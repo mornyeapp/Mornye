@@ -187,26 +187,33 @@ class _ThemePreviewCard extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 24),
-                              Row(
-                                children: [
-                                  AppIcon(
-                                    Icons.skip_previous,
-                                    size: 24,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  AppIcon(
-                                    Icons.play_circle_fill,
-                                    size: 32,
-                                    color: colorScheme.primary,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  AppIcon(
-                                    Icons.skip_next,
-                                    size: 24,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ],
+                              // A narrow card, as at a large Interface size,
+                              // shrinks the controls rather than cut them.
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AppIcon(
+                                      Icons.skip_previous,
+                                      size: 24,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    AppIcon(
+                                      Icons.play_circle_fill,
+                                      size: 32,
+                                      color: colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    AppIcon(
+                                      Icons.skip_next,
+                                      size: 24,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),

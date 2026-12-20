@@ -530,23 +530,27 @@ extension _QueueTabSections on _QueueTabState {
 
   /// Albums | Singles switch at the top of the Albums page.
   Widget _buildAlbumsModeToggle(BuildContext context) {
-    final l10n = context.l10n;
     final inset = 16 + wideListInset(context);
     return Padding(
-      // A phone's pills carry 4dp of their gap at the start.
-      padding: materialPhoneLayout(context)
+      // Material's pills carry 4dp of their gap at the start.
+      padding: materialRefreshedLayout(context)
           ? EdgeInsetsDirectional.fromSTEB(inset - 4, 4, inset, 0)
           : EdgeInsetsDirectional.fromSTEB(inset, 8, inset, 0),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
-        child: LibraryViewToggle(
-          labels: [l10n.historyFilterAlbums, l10n.historyFilterSingles],
-          selected: _albumsShowSingles ? 1 : 0,
-          onChanged: (index) => _setAlbumsShowSingles(index == 1),
-        ),
+        child: _albumsModeToggle(context),
       ),
     );
   }
+
+  Widget _albumsModeToggle(BuildContext context) => LibraryViewToggle(
+    labels: [
+      context.l10n.historyFilterAlbums,
+      context.l10n.historyFilterSingles,
+    ],
+    selected: _albumsShowSingles ? 1 : 0,
+    onChanged: (index) => _setAlbumsShowSingles(index == 1),
+  );
 
   /// Artists across downloaded and scanned music, alphabetically under
   /// pinned letter headers. Tapping one opens that artist's albums.
@@ -879,9 +883,9 @@ class _LibrarySectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // A phone's letters and months sit in line with the content of the
-    // boxed run under them, with air above.
-    final plain = materialPhoneLayout(context);
+    // A phone's or tablet's letters and months sit in line with the content
+    // of the boxed run under them, with air above.
+    final plain = _touchLibrary(context);
     final tokens = context.tokens;
     // Opaque, so the pinned header covers the rows scrolling under it.
     return ColoredBox(
@@ -961,7 +965,7 @@ class _BrowseRow extends StatelessWidget {
             )
           : ownCover(context),
     );
-    final row = materialPhoneLayout(context)
+    final row = _touchLibrary(context)
         ? _phoneRow(context, artwork)
         : _filledRow(context, artwork);
     return Consumer(

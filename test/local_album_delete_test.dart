@@ -12,6 +12,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/selection_actions.dart';
 
 class _Library extends LocalLibraryNotifier {
   @override
@@ -54,8 +55,8 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
-  // Both styles delete through the same page code; the Material bar names
-  // its delete button with the count.
+  // Both styles delete through the same page code; the Material bar keeps
+  // Delete under More.
   testWidgets('songs deleted on a local album page leave its list', (
     tester,
   ) async {
@@ -101,7 +102,7 @@ void main() {
 
     await tester.longPress(find.text('Song 2'));
     await _settle(tester);
-    await tester.tap(find.text('Delete 1 track'));
+    await tapSelectionAction(tester, 'Delete');
     await _settle(tester);
     await tester.tap(find.text('Delete').last);
     await _settle(tester);

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
 
 void main() {
@@ -9,8 +10,9 @@ void main() {
     WidgetTester tester,
     double selection, {
     bool reducedMotion = false,
+    Size size = const Size(400, 800),
   }) async {
-    tester.view.physicalSize = const Size(400, 800);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -59,6 +61,25 @@ void main() {
       length += span[i] * span[i];
     }
     return along / length;
+  }
+
+  for (final (name, size) in [
+    ('tablet', const Size(1280, 800)),
+    ('computer', const Size(1280, 800)),
+  ]) {
+    testWidgets('a $name pill crossfades as a phone pill does', (tester) async {
+      debugDesktopPlatformOverride = name == 'computer';
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await pump(tester, 0, size: size);
+      await pump(tester, 1, size: size);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(fill(tester), inExclusiveRange(0.05, 0.95));
+      await tester.pumpAndSettle();
+      expect(fill(tester), closeTo(1, 1e-3));
+      // Reduced motion still swaps at once.
+      await pump(tester, 0, size: size, reducedMotion: true);
+      expect(fill(tester), closeTo(0, 1e-3));
+    });
   }
 
   testWidgets('a jump between pages crossfades the fill', (tester) async {

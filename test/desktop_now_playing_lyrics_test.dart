@@ -23,12 +23,17 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopWindowFullScreen;
+import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/widgets/player_playback_controls.dart';
 
 import 'support/app_icon_finder.dart';
+import 'support/empty_lyrics_sidecar.dart';
 import 'support/tooltip_finder.dart';
 
 const _track = MediaItem(
@@ -47,6 +52,13 @@ final _lrc = [
   for (var i = 0; i < 80; i++) '${_timestamp(i * 3)}Lyric line $i',
 ].join('\n');
 
+/// Looping animations elsewhere in the player keep pumpAndSettle busy.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 30; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
 const _ttml = '''
 <tt xmlns="http://www.w3.org/ns/ttml"><body><div>
 <p begin="0s" end="120s"><span begin="0s" end="60s">Timed </span><span begin="60s" end="120s">words</span></p>
@@ -58,6 +70,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     debugDesktopPlatformOverride = true;
     desktopInspectorPanel.value = null;
+    DesktopNowPlaying.debugResetRestingPanel();
   });
 
   tearDown(() {
@@ -208,10 +221,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         expect(repaints, greaterThan(0));
 
+        // Mornye closes the panel side and its words move while it fades
+        // out; Material turns to Up next, which hides the lyrics at once.
         desktopInspectorPanel.value = null;
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
-        expect(tester.widget<SyncedLyricsView>(view).animateWords, isTrue);
+        expect(tester.widget<SyncedLyricsView>(view).animateWords, mornye);
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pump();
         expect(tester.widget<SyncedLyricsView>(view).animateWords, isFalse);
@@ -343,8 +358,8 @@ void main() {
       final dx = slide.transform.getTranslation().x * 2;
       expect(dx, dx.roundToDouble(), reason: '$label slid between pixels');
 
-      if (panel.opacity == 0) return;
-      expect(layer.opacity.value, 1, reason: '$label hid the lyrics');
+      // The lyrics cross-fade with Up next, which the page rests on.
+      if (panel.opacity == 0 || layer.opacity.value == 0) return;
       expect(listShown(), isTrue, reason: '$label hid the lyrics');
       final viewport = tester.getRect(
         find.descendant(of: view, matching: find.byType(Scrollable)).first,
@@ -367,6 +382,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
         checkFrame('open $cycle frame $frame');
       }
+      // Hiding the lyrics turns the page to Up next.
       desktopInspectorPanel.value = null;
       for (var frame = 0; frame < 25; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -395,6 +411,205 @@ void main() {
     expect(coverWidths, hasLength(1));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  group('the panel a page rests on', () {
+    Future<void> pumpPage(
+      WidgetTester tester, {
+      required Future<Map<String, dynamic>> Function() readMetadata,
+      bool mornye = false,
+      Size window = const Size(1520, 1000),
+    }) async {
+      tester.view.physicalSize = window;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => Stream.value(_track),
+            ),
+            playbackStateProvider.overrideWith(
+              (ref) => Stream.value(
+                PlaybackState(processingState: AudioProcessingState.ready),
+              ),
+            ),
+            playQueueProvider.overrideWith(
+              (ref) => Stream.value(const [_track]),
+            ),
+            systemVolumeProvider.overrideWith((ref) => Stream.value(0.5)),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: DesktopNowPlaying(
+                metadataControllerFactory: () => PlayerMetadataController(
+                  readMetadata: (_) => readMetadata(),
+                  parseLyrics: (raw) async => LyricsParser.parse(raw ?? ''),
+                  sidecar: const EmptyLyricsSidecar(),
+                  lrcFile: const EmptyLyricsSidecar(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+    }
+
+    const lyricsLayer = ValueKey('desktop-now-playing-lyrics');
+    // The panel side's opacity: a hidden side may keep its panel built.
+    bool sideShown(WidgetTester tester) =>
+        tester
+            .renderObject<RenderOpacity>(
+              find
+                  .ancestor(
+                    of: find.byKey(lyricsLayer),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity ==
+        1;
+    bool showsLyrics(WidgetTester tester) =>
+        sideShown(tester) &&
+        !tester.widget<IgnorePointer>(find.byKey(lyricsLayer)).ignoring;
+    bool showsQueue(WidgetTester tester) =>
+        sideShown(tester) &&
+        find.byType(DesktopMaterialQueue).evaluate().isNotEmpty;
+    // The player column, faded out under a panel in a one pane window.
+    double playerOpacity(WidgetTester tester) => tester
+        .renderObject<RenderOpacity>(
+          find
+              .ancestor(
+                of: find.byType(PlayerPlaybackControls),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    Future<Map<String, dynamic>> withLyrics() async => {'lyrics': _lrc};
+
+    for (final mornye in [false, true]) {
+      testWidgets('${mornye ? 'Mornye' : 'Material'} with none chosen', (
+        tester,
+      ) async {
+        await pumpPage(tester, readMetadata: withLyrics, mornye: mornye);
+        expect(showsLyrics(tester), isFalse);
+        if (mornye) {
+          // Mornye's cover column stands alone.
+          expect(find.byType(MornyePlayerQueue), findsNothing);
+        } else {
+          // Material shows Up next beside the player.
+          expect(showsQueue(tester), isTrue);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+
+    testWidgets('Material shows one pane at a time when the window cannot '
+        'hold both', (tester) async {
+      // The smallest window, with a larger Interface size: 800 x 600 at 1.3.
+      await pumpPage(
+        tester,
+        readMetadata: withLyrics,
+        window: const Size(615, 461),
+      );
+      expect(showsQueue(tester), isFalse);
+      expect(showsLyrics(tester), isFalse);
+      expect(playerOpacity(tester), 1);
+      // A chosen panel takes the page; choosing it again brings the player
+      // back.
+      desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+      await settle(tester);
+      expect(showsQueue(tester), isTrue);
+      expect(playerOpacity(tester), 0);
+      expect(tester.takeException(), isNull);
+      desktopInspectorPanel.value = null;
+      await settle(tester);
+      expect(showsQueue(tester), isFalse);
+      expect(playerOpacity(tester), 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      // The smallest window at the default size holds both, and its short
+      // cover leaves the transport its width.
+      await pumpPage(
+        tester,
+        readMetadata: withLyrics,
+        window: const Size(800, 600),
+      );
+      expect(showsQueue(tester), isTrue);
+      expect(playerOpacity(tester), 1);
+      final cover = tester.getSize(
+        find.byWidgetPredicate(
+          (widget) => widget is PlayerArtwork && widget.iconSize == 96,
+        ),
+      );
+      expect(cover.width, cover.height);
+      expect(cover.width, lessThan(272));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Material turns to Up next when the lyrics hide and keeps '
+        'them across a full screen close', (tester) async {
+      addTearDown(() => desktopWindowFullScreen.value = false);
+      await pumpPage(tester, readMetadata: withLyrics);
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      await settle(tester);
+      expect(showsLyrics(tester), isTrue);
+      desktopInspectorPanel.value = null;
+      await settle(tester);
+      expect(showsLyrics(tester), isFalse);
+      expect(showsQueue(tester), isTrue);
+
+      // Closing the page in full screen drops the chosen panel, not the
+      // lyrics the next opening rests on.
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      await settle(tester);
+      desktopWindowFullScreen.value = true;
+      desktopInspectorPanel.value = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPage(tester, readMetadata: withLyrics);
+      expect(showsLyrics(tester), isTrue);
+      expect(showsQueue(tester), isFalse);
+
+      // Its button hides them as it hides chosen ones.
+      await tester.tap(findByTooltip('Lyrics (Ctrl+Shift+L)').first);
+      await settle(tester);
+      expect(showsLyrics(tester), isFalse);
+      expect(showsQueue(tester), isTrue);
+      expect(desktopInspectorPanel.value, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Material rests on lyrics while they load and leaves them '
+        'for Up next when the song has none', (tester) async {
+      addTearDown(() => desktopWindowFullScreen.value = false);
+      await pumpPage(tester, readMetadata: withLyrics);
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      await settle(tester);
+      desktopWindowFullScreen.value = true;
+      desktopInspectorPanel.value = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+      final read = Completer<Map<String, dynamic>>();
+      await pumpPage(tester, readMetadata: () => read.future);
+      expect(showsLyrics(tester), isTrue);
+      read.complete(const {});
+      await settle(tester);
+      expect(showsLyrics(tester), isFalse);
+      expect(showsQueue(tester), isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   for (final mornye in [false, true]) {

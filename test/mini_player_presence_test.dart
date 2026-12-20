@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/rendering.dart';
@@ -23,44 +24,51 @@ const _song = MediaItem(
 final _card = find.byType(FloatingChromeSurface);
 final _chrome = find.byType(FloatingChrome);
 
-Widget _app(Stream<MediaItem?> songs, {bool reduceMotion = false}) =>
-    ProviderScope(
-      overrides: [
-        currentMediaItemProvider.overrideWithBuild((ref, notifier) => songs),
-        playbackStateProvider.overrideWith((ref) => const Stream.empty()),
-        playbackPlayingProvider.overrideWithValue(false),
-        playbackLoadingProvider.overrideWithValue(false),
-        playbackPositionProvider.overrideWithValue(Duration.zero),
-        activeRemotePlaybackProvider.overrideWithValue(null),
-        mornyeLiquidGlassProvider.overrideWithValue(false),
-        backdropBlurEnabledProvider.overrideWithValue(false),
-      ],
-      child: MaterialApp(
-        theme: AppTheme.dark(),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(disableAnimations: reduceMotion),
-          child: child!,
-        ),
-        home: Scaffold(
-          body: Align(
-            alignment: Alignment.bottomCenter,
-            child: FloatingChrome(
-              child: const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(height: FloatingChrome.gap),
-                  MiniPlayer(floating: true, bottomPadding: FloatingChrome.gap),
-                ],
-              ),
-            ),
-          ),
+Widget _app(
+  Stream<MediaItem?> songs, {
+  bool reduceMotion = false,
+  bool bar = true,
+}) => ProviderScope(
+  overrides: [
+    currentMediaItemProvider.overrideWithBuild((ref, notifier) => songs),
+    playbackStateProvider.overrideWith((ref) => const Stream.empty()),
+    playbackPlayingProvider.overrideWithValue(false),
+    playbackLoadingProvider.overrideWithValue(false),
+    playbackPositionProvider.overrideWithValue(Duration.zero),
+    activeRemotePlaybackProvider.overrideWithValue(null),
+    mornyeLiquidGlassProvider.overrideWithValue(false),
+    backdropBlurEnabledProvider.overrideWithValue(false),
+  ],
+  child: MaterialApp(
+    theme: AppTheme.dark(),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+      child: child!,
+    ),
+    home: Scaffold(
+      body: Align(
+        alignment: Alignment.bottomCenter,
+        // Beside a rail the card floats alone, with no gap under it.
+        child: FloatingChrome(
+          child: bar
+              ? const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(height: FloatingChrome.gap),
+                    MiniPlayer(
+                      floating: true,
+                      bottomPadding: FloatingChrome.gap,
+                    ),
+                  ],
+                )
+              : const MiniPlayer(floating: true, bottomPadding: 0),
         ),
       ),
-    );
+    ),
+  ),
+);
 
 /// The card's opacity as drawn.
 double _opacity(WidgetTester tester) {
@@ -73,6 +81,22 @@ double _opacity(WidgetTester tester) {
     if (node is RenderOpacity) opacity *= node.opacity;
   }
   return opacity;
+}
+
+/// Where a clip above the card cuts it first, or infinity where none does.
+double _cutAt(WidgetTester tester) {
+  var cut = double.infinity;
+  for (
+    var node = tester.renderObject(_card).parent;
+    node != null;
+    node = node.parent
+  ) {
+    if (node is RenderClipRect && node.clipBehavior != Clip.none) {
+      final bottom = node.localToGlobal(node.size.bottomLeft(Offset.zero)).dy;
+      cut = math.min(cut, bottom);
+    }
+  }
+  return cut;
 }
 
 /// Delivers [song] and builds the frame it changes.
@@ -171,6 +195,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(_card, findsNothing);
     expect(tester.getRect(_chrome).top, bare);
+  });
+
+  testWidgets('with no bar under it the card comes and goes past the '
+      'window\'s edge', (tester) async {
+    // A landscape tablet: the card floats beside the rail, over a taskbar.
+    tester.view.physicalSize = const Size(2388, 1668);
+    tester.view.devicePixelRatio = 2;
+    tester.view.padding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
+    final songs = StreamController<MediaItem?>();
+    addTearDown(songs.close);
+    await tester.pumpWidget(_app(songs.stream, bar: false));
+    await _play(tester, songs, null);
+    await tester.pumpAndSettle();
+    final edge = tester.getRect(_chrome).bottom;
+    final floor = edge - 24 - FloatingChrome.bottomMargin;
+
+    Future<int> uncut() async {
+      var below = 0;
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (_card.evaluate().isEmpty) break;
+        final card = tester.getRect(_card);
+        if (card.bottom > floor + 0.5) below++;
+        // Only the window cuts it, never a line above the taskbar.
+        expect(
+          _cutAt(tester),
+          greaterThanOrEqualTo(math.min(card.bottom, edge)),
+        );
+      }
+      return below;
+    }
+
+    await _play(tester, songs, _song);
+    expect(await uncut(), greaterThan(3));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_card).bottom, closeTo(floor, 0.01));
+    await _play(tester, songs, null);
+    expect(await uncut(), greaterThan(3));
+    await tester.pumpAndSettle();
+    expect(_card, findsNothing);
+  });
+
+  testWidgets('over a bar the card is cut at the bar\'s edge as it goes', (
+    tester,
+  ) async {
+    final songs = await _phone(tester, song: _song);
+    final floor = tester.getRect(_chrome).bottom - FloatingChrome.bottomMargin;
+
+    await _play(tester, songs, null);
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final card = tester.getRect(_card);
+      if (card.bottom + FloatingChrome.gap > floor + 0.5) {
+        expect(_cutAt(tester), closeTo(floor, 0.01));
+      }
+    }
   });
 
   testWidgets('a cleared card sinks away with its last song, then goes', (

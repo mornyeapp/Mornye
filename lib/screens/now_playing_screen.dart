@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:audio_service/audio_service.dart';
@@ -1068,80 +1069,99 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       else if (!mornye)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 28),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              // A station keeps a place among its stations
-                              // and a sleep timer here; talk its sleep timer.
-                              if (kind.isLive) ...[
-                                PlayerStationFavoriteButton(
-                                  mediaItem: mediaItem,
-                                  width: PlayerPlaybackModeToolbar.segmentWidth,
-                                  color: colorScheme.onSurfaceVariant,
-                                  pillScheme: footerScheme,
-                                ),
-                                PlayerSleepButton(
-                                  colorScheme: colorScheme,
-                                  width: PlayerPlaybackModeToolbar.segmentWidth,
-                                  pillScheme: footerScheme,
-                                ),
-                              ] else if (kind.isSpoken) ...[
-                                PlayerSleepButton(
-                                  colorScheme: colorScheme,
-                                  width: PlayerPlaybackModeToolbar.segmentWidth,
-                                  pillScheme: footerScheme,
-                                ),
-                                // A pill like the lyrics toggle of a song.
-                                ExpressiveIconButton(
-                                  key: const ValueKey(
-                                    'material-transcript-toggle',
+                          child: LayoutBuilder(
+                            builder: (context, footer) {
+                              // Four segments and their gaps; a narrow phone
+                              // narrows them evenly instead of overflowing.
+                              final segment = math.min(
+                                PlayerPlaybackModeToolbar.segmentWidth,
+                                (footer.maxWidth - 3 * context.tokens.gapSm) /
+                                    4,
+                              );
+                              return Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  // A station keeps a place among its stations
+                                  // and a sleep timer here; talk its sleep timer.
+                                  if (kind.isLive) ...[
+                                    PlayerStationFavoriteButton(
+                                      mediaItem: mediaItem,
+                                      width: segment,
+                                      color: colorScheme.onSurfaceVariant,
+                                      pillScheme: footerScheme,
+                                    ),
+                                    PlayerSleepButton(
+                                      colorScheme: colorScheme,
+                                      width: segment,
+                                      pillScheme: footerScheme,
+                                    ),
+                                  ] else if (kind.isSpoken) ...[
+                                    PlayerSleepButton(
+                                      colorScheme: colorScheme,
+                                      width: segment,
+                                      pillScheme: footerScheme,
+                                    ),
+                                    // A pill like the lyrics toggle of a song.
+                                    ExpressiveIconButton(
+                                      key: const ValueKey(
+                                        'material-transcript-toggle',
+                                      ),
+                                      tooltip: _currentPage == 1
+                                          ? context.l10n.nowPlayingTabPlayer
+                                          : context.l10n.nowPlayingTranscript,
+                                      selected: _showsPage(1),
+                                      width: segment,
+                                      foregroundColor: _showsPage(1)
+                                          ? footerScheme.onPrimaryContainer
+                                          : colorScheme.onSurfaceVariant,
+                                      backgroundColor: _showsPage(1)
+                                          ? footerScheme.primaryContainer
+                                          : footerScheme.surfaceContainerHigh,
+                                      icon: const AppIcon(
+                                        Icons.subtitles_outlined,
+                                      ),
+                                      onPressed: _toggleMaterialLyrics,
+                                    ),
+                                  ] else ...[
+                                    // Filled pills like the shuffle and repeat
+                                    // segments between them.
+                                    ExpressiveIconButton(
+                                      key: const ValueKey(
+                                        'material-lyrics-toggle',
+                                      ),
+                                      tooltip: _currentPage == 1
+                                          ? context.l10n.nowPlayingTabPlayer
+                                          : context.l10n.nowPlayingTabLyrics,
+                                      selected: _showsPage(1),
+                                      width: segment,
+                                      foregroundColor: _showsPage(1)
+                                          ? footerScheme.onPrimaryContainer
+                                          : colorScheme.onSurfaceVariant,
+                                      backgroundColor: _showsPage(1)
+                                          ? footerScheme.primaryContainer
+                                          : footerScheme.surfaceContainerHigh,
+                                      icon: const AppIcon(
+                                        Icons.lyrics_outlined,
+                                      ),
+                                      onPressed: _toggleMaterialLyrics,
+                                    ),
+                                    PlayerPlaybackModeToolbar(
+                                      colorScheme: footerScheme,
+                                      width: segment,
+                                    ),
+                                  ],
+                                  AudioOutputButton(
+                                    color: colorScheme.onSurfaceVariant,
+                                    backgroundColor:
+                                        footerScheme.surfaceContainerHigh,
+                                    width: segment,
+                                    // A phone's header has no Devices button.
+                                    linkDevices: materialPhone,
                                   ),
-                                  tooltip: _currentPage == 1
-                                      ? context.l10n.nowPlayingTabPlayer
-                                      : context.l10n.nowPlayingTranscript,
-                                  selected: _showsPage(1),
-                                  width: PlayerPlaybackModeToolbar.segmentWidth,
-                                  foregroundColor: _showsPage(1)
-                                      ? footerScheme.onPrimaryContainer
-                                      : colorScheme.onSurfaceVariant,
-                                  backgroundColor: _showsPage(1)
-                                      ? footerScheme.primaryContainer
-                                      : footerScheme.surfaceContainerHigh,
-                                  icon: const AppIcon(Icons.subtitles_outlined),
-                                  onPressed: _toggleMaterialLyrics,
-                                ),
-                              ] else ...[
-                                // Filled pills like the shuffle and repeat
-                                // segments between them.
-                                ExpressiveIconButton(
-                                  key: const ValueKey('material-lyrics-toggle'),
-                                  tooltip: _currentPage == 1
-                                      ? context.l10n.nowPlayingTabPlayer
-                                      : context.l10n.nowPlayingTabLyrics,
-                                  selected: _showsPage(1),
-                                  width: PlayerPlaybackModeToolbar.segmentWidth,
-                                  foregroundColor: _showsPage(1)
-                                      ? footerScheme.onPrimaryContainer
-                                      : colorScheme.onSurfaceVariant,
-                                  backgroundColor: _showsPage(1)
-                                      ? footerScheme.primaryContainer
-                                      : footerScheme.surfaceContainerHigh,
-                                  icon: const AppIcon(Icons.lyrics_outlined),
-                                  onPressed: _toggleMaterialLyrics,
-                                ),
-                                PlayerPlaybackModeToolbar(
-                                  colorScheme: footerScheme,
-                                ),
-                              ],
-                              AudioOutputButton(
-                                color: colorScheme.onSurfaceVariant,
-                                backgroundColor:
-                                    footerScheme.surfaceContainerHigh,
-                                width: PlayerPlaybackModeToolbar.segmentWidth,
-                                // A phone's header has no Devices button.
-                                linkDevices: materialPhone,
-                              ),
-                            ],
+                                ],
+                              );
+                            },
                           ),
                         ),
                       // Landscape has no row to spare; the toolbar's devices

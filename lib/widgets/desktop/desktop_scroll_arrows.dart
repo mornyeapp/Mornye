@@ -226,7 +226,7 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
             color: colorScheme.secondaryContainer,
             shape: const CircleBorder(),
             elevation: 2,
-            shadowColor: Colors.black38,
+            shadowColor: colorScheme.shadow.withValues(alpha: 0x61 / 0xFF),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => _page(forward ? 1 : -1),
