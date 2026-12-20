@@ -438,6 +438,30 @@ void main() {
       );
     });
 
+    // A 393 dp phone at the Interface sizes 1.15 and 1.3, and a 360 dp one
+    // at 1.3: two columns while a title keeps its room, then one.
+    for (final (width, columns) in [(341.0, 2), (302.0, 1), (277.0, 1)]) {
+      testWidgets('a phone ${width.round()} wide sets $columns column(s)', (
+        tester,
+      ) async {
+        await _open(tester, _home, width: width);
+        expect(tester.takeException(), isNull);
+        final first = _box(tester, 1);
+        final second = _box(tester, 2);
+        if (columns == 2) {
+          expect(second.top, first.top);
+          expect(second.left, greaterThan(first.right));
+        } else {
+          expect(second.left, first.left);
+          expect(second.top, greaterThan(first.bottom));
+          expect(find.text('Artist of Quick 1'), findsOneWidget);
+        }
+        // Every title keeps more room than a short word beside its cover.
+        final title = tester.getRect(find.text('Quick 1'));
+        expect(first.right - title.left, greaterThanOrEqualTo(64));
+      });
+    }
+
     testWidgets('a tap plays that song with the others after it', (
       tester,
     ) async {

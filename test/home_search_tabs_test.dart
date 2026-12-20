@@ -454,6 +454,33 @@ void main() {
     });
   }
 
+  // A 393 and a 360 dp phone at the largest Interface size, with the mini
+  // player and the bar over the bottom 150 dp.
+  for (final size in [const Size(302, 655), const Size(277, 600)]) {
+    testWidgets('Material Search keeps its empty state above the floating '
+        'chrome at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(bottom: 150);
+      addTearDown(tester.view.reset);
+      final extensions = _StartupExtensions();
+      await _pumpStartupHome(
+        tester,
+        extensions,
+        _StartupExplore(),
+        mornye: false,
+        mode: HomeTabMode.search,
+      );
+      extensions.update(const ExtensionState(isInitialized: true));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final action = find.text('Get extensions');
+      expect(find.text('No search providers yet'), findsOneWidget);
+      expect(tester.getRect(action).bottom, lessThan(size.height - 150));
+      expect(action.hitTestable(), findsOneWidget);
+    });
+  }
+
   testWidgets('Search can show restored feed content before extensions '
       'finish', (tester) async {
     final explore = _StartupExplore();

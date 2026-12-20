@@ -9,6 +9,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// [header] at rest in a window of [size] at Interface size [scale], over a
 /// root so a page has somewhere to go back to.
@@ -134,4 +135,41 @@ void main() {
       });
     }
   }
+
+  testWidgets('a short computer pane keeps the large title on every page', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(tester.view.reset);
+    for (final pushed in [false, true]) {
+      // 1000 x 600 at 1.3 leaves a 461 dp tall window inside the app.
+      await _pump(
+        tester,
+        pushed
+            ? const AppSliverHeader.page(title: 'Library')
+            : const AppSliverHeader.tabRoot(title: 'Library'),
+        size: const Size(1000, 600),
+        band: 0,
+        scale: 1.3,
+        pushed: pushed,
+      );
+      final scaffold = find.byType(Scaffold).last;
+      expect(
+        MediaQuery.sizeOf(tester.element(scaffold)).height,
+        lessThan(shortWindowHeight),
+      );
+      final title = find.text('Library');
+      expect(title, findsOneWidget);
+      expect(_opacity(tester, title), 1);
+      final inner = tester.renderObject<RenderBox>(scaffold);
+      final top = tester
+          .renderObject<RenderBox>(title)
+          .localToGlobal(Offset.zero, ancestor: inner)
+          .dy;
+      // The large line under a see-through row, not a word in a filled row.
+      expect(top, greaterThanOrEqualTo(kToolbarHeight));
+      expect(find.byType(TopBarFrost), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 }
