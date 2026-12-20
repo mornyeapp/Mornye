@@ -58,8 +58,8 @@ Future<void> showAddTracksToPlaylistSheet(
   await showAppModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
-    // A Material phone draws the shared handle with its title block.
-    showDragHandle: !context.isMornye && !materialPhoneLayout(context),
+    // The refreshed Material sheet draws the shared handle with its title.
+    showDragHandle: !context.isMornye && !materialRefreshedLayout(context),
     isScrollControlled: true,
     // The picker keeps its lighter glass tint.
     mornyeGlass: false,
@@ -272,14 +272,14 @@ class _PlaylistPickerSheetContentState
       );
     }
 
-    final phone = materialPhoneLayout(context);
+    final refreshed = materialRefreshedLayout(context);
     final tokens = context.tokens;
     return SafeArea(
       top: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (phone) ...[
+          if (refreshed) ...[
             // The title block of the shared sheets.
             const AppSheetHandle(),
             Padding(
@@ -366,9 +366,10 @@ class _PlaylistPickerSheetContentState
           ),
           Flexible(
             child: ConstrainedBox(
-              // A phone lists about five playlists before it scrolls.
+              // The refreshed sheet lists about five playlists on a phone
+              // before it scrolls.
               constraints: BoxConstraints(
-                maxHeight: phone
+                maxHeight: refreshed
                     ? MediaQuery.sizeOf(context).height * 0.5
                     : 320,
               ),
@@ -403,11 +404,11 @@ class _PlaylistPickerSheetContentState
                         index: index,
                         count: playlists.length,
                         child: _PlaylistPickerRow(
-                          // A phone row marks the choice at its end instead.
+                          // A refreshed row marks the choice at its end.
                           leading: _PlaylistPickerThumbnail(
                             playlist: playlist,
                             isSelected:
-                                !context.isMornye && !phone && isSelected,
+                                !context.isMornye && !refreshed && isSelected,
                           ),
                           title: Text(playlist.name),
                           subtitle: Text(
@@ -828,23 +829,39 @@ class _PlaylistPickerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!context.isMornye) {
       final selected = this.selected;
-      // A phone row shows its choice as a check circle at the end.
-      final mark = selected != null && materialPhoneLayout(context)
-          ? Semantics(
-              checked: selected,
-              child: Icon(
-                selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                color: selected && enabled
-                    ? Theme.of(context).colorScheme.primary
-                    : null,
-              ),
-            )
-          : null;
+      if (materialRefreshedLayout(context)) {
+        // The choice is a check circle at the end. A live row's check grows
+        // over its ring as the shared choice mark does; the box gives under
+        // a press.
+        final mark = switch (selected) {
+          null => null,
+          final selected when !enabled => Icon(
+            selected ? Icons.check_circle : Icons.radio_button_unchecked,
+          ),
+          final selected => Stack(
+            alignment: Alignment.center,
+            children: [
+              const Icon(Icons.radio_button_unchecked),
+              SettingsChoiceMark(selected: selected, icon: Icons.check_circle),
+            ],
+          ),
+        };
+        return AppSheetOption(
+          leading: leading,
+          title: title,
+          subtitle: subtitle,
+          trailing: mark == null
+              ? null
+              : Semantics(checked: selected, child: mark),
+          enabled: enabled,
+          selected: selected,
+          onTap: onTap,
+        );
+      }
       return ListTile(
         leading: leading,
         title: title,
         subtitle: subtitle,
-        trailing: mark,
         enabled: enabled,
         onTap: onTap,
       );
