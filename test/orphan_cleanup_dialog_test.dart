@@ -57,9 +57,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // A phone keeps the cleanup behind Advanced.
-    expect(find.text('Cleanup Orphaned Downloads'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('settings-advanced')));
+    // The cleanup sits with the download history, in view.
+    await tester.scrollUntilVisible(
+      find.text('Cleanup Orphaned Downloads'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     // It acts at once, so it shows no page arrow.
