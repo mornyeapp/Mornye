@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 /// Lets a finger that long pressed one row slide over others to select them,
@@ -71,7 +72,10 @@ class DragSelectController {
   void _onPointer(PointerEvent event) {
     if (event.pointer != _pointer) return;
     if (event is PointerMoveEvent) {
-      _position = event.position;
+      final row = _items[_anchor] ?? _items.values.firstOrNull;
+      _position = row == null
+          ? event.position
+          : AdaptiveUiScale.fromWindow(row.context, event.position);
       _retarget();
       _syncAutoScrollTicker();
     } else if (event is PointerUpEvent || event is PointerCancelEvent) {
@@ -109,6 +113,11 @@ class DragSelectController {
     }
   }
 
+  // The finger, the rows and the bars are all in the units MediaQuery uses.
+  static Rect _onScreen(BuildContext context, RenderBox box) =>
+      AdaptiveUiScale.fromWindow(context, box.localToGlobal(Offset.zero)) &
+      box.size;
+
   /// The list the rows scroll in, and the part of it a finger can reach.
   /// Measured each time: a collapsing header moves the list mid gesture.
   (ScrollPosition, Rect)? _viewport() {
@@ -121,7 +130,7 @@ class DragSelectController {
     // Bars the list runs under are not part of it. Read without registering a
     // permanent MediaQuery dependency on the row element during pointer moves.
     final media = row.context.getInheritedWidgetOfExactType<MediaQuery>()?.data;
-    final rect = box.localToGlobal(Offset.zero) & box.size;
+    final rect = _onScreen(row.context, box);
     if (media == null) return (scrollable.position, rect);
     return (
       scrollable.position,
@@ -152,7 +161,7 @@ class DragSelectController {
     for (final MapEntry(key: id, value: row) in _items.entries) {
       final box = row.context.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
-      final bounds = box.localToGlobal(Offset.zero) & box.size;
+      final bounds = _onScreen(row.context, box);
       // A held row kept alive off screen has no place on it.
       if (!bounds.isFinite) continue;
       final dx = point.dx < bounds.left
@@ -263,7 +272,10 @@ class _DragSelectItemState extends State<DragSelectItem> {
       onPointerDown: (event) {
         if (controller.isActive) return;
         controller._pointer = event.pointer;
-        controller._position = event.position;
+        controller._position = AdaptiveUiScale.fromWindow(
+          context,
+          event.position,
+        );
       },
       onPointerUp: lifted,
       onPointerCancel: lifted,

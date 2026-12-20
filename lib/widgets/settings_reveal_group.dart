@@ -295,13 +295,13 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
 
 /// The narrowest group, inside its page margins, that sets a drawing
 /// beside its rows rather than above them.
-const double settingsFigureBesideWidth = 640;
+const double settingsFigureBesideWidth = 600;
 
 /// Whether a group of [children] sets its leading drawing beside the rest:
-/// a wide Material layout and a drawing over two rows or more.
+/// a wide Material layout and a drawing over at least one row.
 bool _figureApplies(BuildContext context, List<Widget> children) =>
-    children.length > 2 &&
-    children.first is SettingsPreviewRow &&
+    children.length > 1 &&
+    children.first is SettingsDrawing &&
     materialWideLayout(context);
 
 /// A plain group whose leading drawing stands beside its rows where the
@@ -364,8 +364,9 @@ class SettingsFigureBeside extends StatefulWidget {
   /// The group's rows without the drawing's own.
   final List<Widget> rows;
 
-  /// The drawing's share of [width], no wider than a phone's group.
-  static double figureWidth(double width) => (width * 0.42).clamp(300, 360);
+  /// The drawing's share of [width], no wider than a phone's group; the
+  /// rows keep about a phone's width at the narrowest.
+  static double figureWidth(double width) => (width * 0.42).clamp(260, 360);
 
   @override
   State<SettingsFigureBeside> createState() => _SettingsFigureBesideState();

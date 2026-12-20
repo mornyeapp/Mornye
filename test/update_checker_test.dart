@@ -521,7 +521,8 @@ void main() {
   testWidgets('written notes show whole, without the folded commit list', (
     tester,
   ) async {
-    // A tablet keeps the dialog with the notes as one text.
+    // A Mornye tablet keeps the dialog with the notes as one text; a
+    // Material one lists them as the phone sheet does.
     tester.view.physicalSize = const Size(800, 1280);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -534,6 +535,7 @@ void main() {
       ProviderScope(
         overrides: [lowEndDeviceProvider.overrideWithValue(false)],
         child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(

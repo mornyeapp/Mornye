@@ -21,6 +21,9 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart' show AppDialogAction;
+import 'package:mornye/widgets/selection_bottom_bar.dart'
+    show SelectionBottomBar;
 
 class _Settings extends SettingsNotifier {
   @override
@@ -169,6 +172,27 @@ class _SelectionCollections extends LibraryCollectionsNotifier {
   }
 }
 
+/// The playlist bar's download and delete actions. The refreshed Material
+/// bar names its pills plainly, as its title carries the count.
+Finder _downloadPlaylists(AppLocalizations l10n, bool mornye, int count) =>
+    _barAction(
+      mornye ? l10n.bulkDownloadPlaylistsButton(count) : l10n.dialogDownload,
+    );
+
+Finder _deletePlaylists(AppLocalizations l10n, bool mornye, int count) =>
+    _barAction(
+      mornye ? l10n.selectionDeletePlaylistsCount(count) : l10n.dialogDelete,
+    );
+
+Finder _barAction(String label) => find.descendant(
+  of: find.byType(SelectionBottomBar),
+  matching: find.text(label),
+);
+
+/// A confirmation's button, not the bar pill that may share its name.
+Finder _dialogAction(String label) =>
+    find.widgetWithText(AppDialogAction, label);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Local local;
@@ -263,7 +287,7 @@ void main() {
         await tester.ensureVisible(find.text('Second'));
         await tester.tap(find.text('Second'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(l10n.bulkDownloadPlaylistsButton(2)));
+        await tester.tap(_downloadPlaylists(l10n, mornye, 2));
         await tester.pumpAndSettle();
         expect(
           find.text(l10n.dialogDownloadPlaylistsMessage(3, 2)),
@@ -272,9 +296,9 @@ void main() {
         await tester.tap(find.text(l10n.dialogCancel));
         await tester.pumpAndSettle();
         expect(calls, isEmpty);
-        await tester.tap(find.text(l10n.bulkDownloadPlaylistsButton(2)));
+        await tester.tap(_downloadPlaylists(l10n, mornye, 2));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(l10n.dialogDownload));
+        await tester.tap(_dialogAction(l10n.dialogDownload));
         await tester.pumpAndSettle();
         expect(calls, hasLength(1));
         expect(services, ['example']);
@@ -292,7 +316,7 @@ void main() {
           ],
         );
         expect(find.text(l10n.snackbarAddedTracksToQueue(3)), findsOneWidget);
-        expect(find.text(l10n.bulkDownloadPlaylistsButton(2)), findsNothing);
+        expect(_downloadPlaylists(l10n, mornye, 2), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -334,15 +358,15 @@ void main() {
       await tester.ensureVisible(find.text('First'));
       await tester.longPress(find.text('First'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.bulkDownloadPlaylistsButton(1)));
+      await tester.tap(_downloadPlaylists(l10n, mornye, 1));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.dialogDownload));
+      await tester.tap(_dialogAction(l10n.dialogDownload));
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
       expect(find.text(l10n.extensionsNoDownloadProvider), findsOneWidget);
       expect(find.text(l10n.snackbarAddedTracksToQueue(1)), findsNothing);
       // The selection stays, so the person can try again later.
-      expect(find.text(l10n.bulkDownloadPlaylistsButton(1)), findsOneWidget);
+      expect(_downloadPlaylists(l10n, mornye, 1), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -382,7 +406,7 @@ void main() {
       await tester.ensureVisible(find.text('Second'));
       await tester.tap(find.text('Second'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.selectionDeletePlaylistsCount(2)));
+      await tester.tap(_deletePlaylists(l10n, mornye, 2));
       await tester.pumpAndSettle();
       expect(
         find.text(l10n.collectionDeletePlaylistsMessage(2)),
@@ -392,9 +416,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
       expect(find.text('First'), findsOneWidget);
-      await tester.tap(find.text(l10n.selectionDeletePlaylistsCount(2)));
+      await tester.tap(_deletePlaylists(l10n, mornye, 2));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.dialogDelete));
+      await tester.tap(_dialogAction(l10n.dialogDelete));
       await tester.pumpAndSettle();
       expect(calls, [
         ['First', 'Second'],
@@ -402,7 +426,7 @@ void main() {
       expect(find.text('First'), findsNothing);
       expect(find.text('Second'), findsNothing);
       expect(find.text('Keep'), findsOneWidget);
-      expect(find.text(l10n.selectionDeletePlaylistsCount(2)), findsNothing);
+      expect(_deletePlaylists(l10n, mornye, 2), findsNothing);
       expect(find.text(l10n.collectionPlaylistsDeleted(2)), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
