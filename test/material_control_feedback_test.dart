@@ -67,6 +67,16 @@ double _give(WidgetTester tester, Finder finder) =>
     tester.renderObject<RenderBox>(finder).size.width -
     tester.getRect(finder).width;
 
+/// How many dp [finder]'s width gives under a finger's full press of the
+/// pressable surface around it, sized by that surface.
+double _fingerGive(WidgetTester tester, Finder finder) {
+  final surface = tester.getSize(
+    find.ancestor(of: finder, matching: find.byType(ExpressivePressable)).first,
+  );
+  return tester.renderObject<RenderBox>(finder).size.width *
+      (1 - ExpressivePressable.touchScale(surface));
+}
+
 Future<TestGesture> _hold(WidgetTester tester, Finder finder) async {
   final gesture = await tester.startGesture(tester.getCenter(finder));
   await tester.pump(kPressTimeout);
@@ -114,10 +124,9 @@ void main() {
       final gesture = await _hold(tester, face);
       final drawn = tester.getRect(face).width;
       final laid = tester.renderObject<RenderBox>(face).size.width;
-      expect(
-        laid - drawn,
-        closeTo(ExpressivePressable.defaultPressedGive, 0.1),
-      );
+      // A chip takes a finger's press for its size: about 0.92.
+      expect(laid - drawn, closeTo(_fingerGive(tester, face), 0.1));
+      expect(drawn / laid, lessThan(0.93));
       expect(taps, 0);
       // Lifting there taps the chip, and it springs back.
       await gesture.up();
@@ -211,7 +220,7 @@ void main() {
           final gesture = await _hold(tester, find.byType(M3EChip));
           expect(
             _give(tester, find.byType(M3EChip)),
-            closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+            closeTo(_fingerGive(tester, find.byType(M3EChip)), 0.1),
             reason: name,
           );
           await gesture.up();
@@ -570,10 +579,8 @@ void main() {
       final gesture = await _hold(tester, find.text('Row 1'));
       final laid = tester.renderObject<RenderBox>(box('row 1')).size.width;
       final drawn = tester.getRect(box('row 1')).width;
-      expect(
-        laid - drawn,
-        closeTo(ExpressivePressable.defaultPressedGive, 0.1),
-      );
+      // A phone-wide row gives its 12 dp, no more.
+      expect(laid - drawn, closeTo(ExpressivePressable.largestTouchGive, 0.1));
       expect(_drawnScale(tester, box('row 0')), 1);
       expect(_drawnScale(tester, box('row 2')), 1);
       await gesture.up();
@@ -604,7 +611,7 @@ void main() {
       }
       expect(
         _give(tester, box('row 1')),
-        closeTo(ExpressivePressable.defaultPressedGive, 0.3),
+        closeTo(ExpressivePressable.largestTouchGive, 0.3),
       );
       await gesture.moveBy(const Offset(0, -60));
       await tester.pumpAndSettle();
@@ -1202,7 +1209,7 @@ void main() {
       final laid = tester.renderObject<RenderBox>(face()).size.width;
       expect(
         laid - tester.getRect(face()).width,
-        closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+        closeTo(_fingerGive(tester, face()), 0.1),
       );
       await gesture.up();
       await tester.pumpAndSettle();

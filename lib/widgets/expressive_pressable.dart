@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -19,9 +20,9 @@ typedef ExpressivePressBuilder =
       ValueChanged<bool> onHighlightChanged,
     );
 
-/// A Material surface that gives a little under a press and springs back,
-/// and with [pressedShape] tightens its corners as a pressed button. On a
-/// phone, tablet or computer alike; a mouse click gives too.
+/// A Material surface that gives under a press and springs back, and with
+/// [pressedShape] tightens its corners as a pressed button. On a phone,
+/// tablet or computer alike; a mouse click gives too, less deeply.
 ///
 /// Nothing ticks at rest, and the press only repaints the surface. Reduced
 /// motion, Mornye and TV keep the ink alone.
@@ -34,7 +35,7 @@ class ExpressivePressable extends StatefulWidget {
     this.color,
     this.shape = const RoundedRectangleBorder(),
     this.pressedShape,
-    this.pressedScale = defaultPressedScale,
+    this.pressedScale,
     this.pressedGive,
     this.tapBounce = true,
     this.underlay,
@@ -48,7 +49,7 @@ class ExpressivePressable extends StatefulWidget {
   const ExpressivePressable.builder({
     super.key,
     required ExpressivePressBuilder this.builder,
-    this.pressedScale = defaultPressedScale,
+    this.pressedScale,
     this.pressedGive,
     this.tapBounce = true,
   }) : child = null,
@@ -68,7 +69,7 @@ class ExpressivePressable extends StatefulWidget {
     super.key,
     required Widget this.child,
     this.enabled = true,
-    this.pressedScale = defaultPressedScale,
+    this.pressedScale,
     this.pressedGive = defaultPressedGive,
     this.tapBounce = true,
   }) : builder = null,
@@ -81,14 +82,29 @@ class ExpressivePressable extends StatefulWidget {
        splashFactory = null,
        _tracks = true;
 
-  /// How far a pressed surface gives.
+  /// How far a surface gives under a mouse click, unless [pressedGive] says.
   static const defaultPressedScale = 0.97;
 
-  /// How far, in dp, a pressed control's longer side gives in all.
+  /// How far, in dp, a clicked control's longer side gives in all.
   static const defaultPressedGive = 6.0;
 
-  /// The deepest a [pressedGive] goes, for the smallest controls.
+  /// The deepest a give goes, for the smallest controls: the bar's depth.
   static const smallestGiveScale = 0.9;
+
+  /// The most a finger presses any surface in, in dp.
+  static const largestTouchGive = 12.0;
+
+  /// How far, in dp, a finger presses in a surface whose longer side is
+  /// [longest]: 8 at 100 (a chip, 0.92), 11 at 190 (a tile, 0.94), 12 from
+  /// 225 on (a phone-wide row, 0.97), so each reads alike at arm's length.
+  static double touchGive(double longest) =>
+      math.min(8 * math.sqrt(math.max(longest, 1.0) / 100), largestTouchGive);
+
+  /// The scale a finger's full press gives a surface of [size].
+  static double touchScale(Size size) {
+    final longest = math.max(size.longestSide, 1.0);
+    return (1 - touchGive(longest) / longest).clamp(smallestGiveScale, 1.0);
+  }
 
   final Widget? child;
   final ExpressivePressBuilder? builder;
@@ -113,16 +129,18 @@ class ExpressivePressable extends StatefulWidget {
   /// The ink's splash; null takes the theme's.
   final InteractiveInkFeatureFactory? splashFactory;
 
-  /// The scale under a press; 1 keeps the size.
-  final double pressedScale;
+  /// The scale under any press; 1 keeps the size. Null sizes a finger's
+  /// press by the surface ([touchGive]) and a click by [pressedGive].
+  final double? pressedScale;
 
-  /// When set, the surface's longer side gives this many dp under a press,
-  /// whatever its size (no deeper than [smallestGiveScale]), in place of
-  /// [pressedScale]: a wide row and a small chip then give alike.
+  /// When set, the surface's longer side gives this many dp under a mouse
+  /// click, whatever its size (no deeper than [smallestGiveScale]); null
+  /// clicks to [defaultPressedScale].
   final double? pressedGive;
 
-  /// Whether a tap too quick to show still gives a little. Off for a
-  /// surface that something opening out of it covers at once.
+  /// Whether a tap let go before the press showed still goes most of the
+  /// way in before it springs back. Off for a surface that something
+  /// opening out of it covers at once.
   final bool tapBounce;
 
   /// For [ExpressivePressable.tracking]: false lets a disabled control stay.
@@ -146,7 +164,8 @@ class PhonePressable extends StatelessWidget {
   )
   builder;
 
-  /// See [ExpressivePressable.pressedGive]; null keeps the default scale.
+  /// See [ExpressivePressable.pressedGive]: a click's give; a finger's is
+  /// sized by the surface either way.
   final double? pressedGive;
 
   @override
@@ -215,32 +234,13 @@ class _PressTrackerState extends State<PressTracker> {
 
   void _report(bool pressed) => widget.onHighlightChanged?.call(pressed);
 
-  /// Whether [event] lands on a control inside [PressTracker.child] other
-  /// than the row's own ink: more than one pointer listener on its way up.
-  bool _onInnerControl(PointerDownEvent event) {
-    final own = context.findRenderObject();
-    if (own == null) return false;
-    final result = HitTestResult();
-    RendererBinding.instance.hitTestInView(
-      result,
-      event.position,
-      event.viewId,
-    );
-    var handlers = 0;
-    for (final entry in result.path) {
-      if (identical(entry.target, own)) break;
-      if (entry.target is RenderPointerListener) handlers++;
-    }
-    return handlers > 1;
-  }
-
   void _down(PointerDownEvent event) {
     if (_pointer != null ||
         !widget.enabled ||
         widget.onHighlightChanged == null ||
         (event.kind == PointerDeviceKind.mouse &&
             event.buttons != kPrimaryButton) ||
-        (widget.yieldToInnerControls && _onInnerControl(event))) {
+        (widget.yieldToInnerControls && _landsOnInnerControl(context, event))) {
       return;
     }
     _pointer = event.pointer;
@@ -295,19 +295,25 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   // A fiftieth of the press is a fraction of a pixel of scale.
   static const _tolerance = Tolerance(distance: 0.02, velocity: 0.1);
 
-  /// The push a release gives a press too quick to show: about half way in.
-  static const _quickTapVelocity = 20.0;
+  /// How far a tap let go early goes in before it springs back.
+  static const _tapDepth = 0.75;
 
   /// Made on the first press, so a surface never pressed has no ticker.
   AnimationController? _controller;
   final _press = ProxyAnimation(kAlwaysDismissedAnimation);
 
+  /// Whether the press now running came from a mouse, which gives less.
+  final _clicked = ValueNotifier(false);
+
   /// How deep a touch in a scroll view presses before [_scrollWindow] has
   /// passed, so a scroll that starts on the surface stays calm.
-  static const _tentativeDepth = 0.5;
+  static const _tentativeDepth = 0.2;
 
-  /// About three frames: a scroll has taken the finger by then.
-  static const _scrollWindow = Duration(milliseconds: 50);
+  /// About five frames: even a slow scroll has taken the finger by then.
+  static const _scrollWindow = Duration(milliseconds: 80);
+
+  /// Past the tap delay: an ink that has not lit by then never will.
+  static const _inkWait = Duration(milliseconds: 140);
 
   /// Pressed by whichever report came first: a finger or the ink.
   bool _pressed = false;
@@ -319,6 +325,13 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   final _fingers = <int, Offset>{};
   bool _slid = false;
   bool? _lifted;
+
+  /// The finger that pressed the surface ahead of its ink, in a scroll view.
+  int? _ahead;
+
+  /// Whether the ink lit for the press now running, so it is a live tap.
+  bool _inkLit = false;
+  Timer? _inkCheck;
 
   /// Whether a scroll view around the surface can take a finger from it.
   bool _inScroll = false;
@@ -335,9 +348,22 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     final controller = _controller;
     if (controller != null && !_moves(context)) {
       _pressed = false;
+      _ahead = null;
+      _runs++;
       _window?.cancel();
+      _inkCheck?.cancel();
       controller.value = 0;
     }
+  }
+
+  /// The ink, or a tracker standing in for it, lit or went out.
+  void _onInk(bool pressed) {
+    if (pressed && !_inkLit) {
+      _inkLit = true;
+      // A finger that went ahead goes deeper once its ink is sure.
+      if (_pressed && _ahead != null && _window == null) _pressFully();
+    }
+    _onHighlightChanged(pressed);
   }
 
   void _onHighlightChanged(bool pressed) {
@@ -358,19 +384,13 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     );
     _press.parent = controller;
     if (!_inScroll) {
-      _springTo(controller, 1, _inSpring, controller.velocity);
+      _springTo(controller, 1, _inSpring);
       return;
     }
-    // In a scroll view the first frames go half as deep; a finger still
+    // In a scroll view the first frames go a fifth as deep; a finger still
     // there after the window, or a mouse, presses all the way.
-    _springTo(controller, _tentativeDepth, _inSpring, controller.velocity);
-    _window = Timer(_scrollWindow, () {
-      // Restarted inside a frame, after this one's tick, the deeper spring
-      // moves on the very next frame instead of holding one still.
-      SchedulerBinding.instance
-        ..scheduleFrameCallback((_) => _pressFully())
-        ..ensureVisualUpdate();
-    });
+    _springTo(controller, _tentativeDepth, _inSpring);
+    _window = Timer(_scrollWindow, _pressFully);
   }
 
   void _pressFully() {
@@ -378,36 +398,86 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     _window = null;
     final controller = _controller;
     if (!mounted || !_pressed || controller == null) return;
-    _springTo(controller, 1, _inSpring, controller.velocity);
+    // A finger ahead of an ink that has not lit yet waits for it.
+    if (_ahead != null && !_inkLit) return;
+    _springTo(controller, 1, _inSpring);
   }
 
   void _release() {
     _releasing = false;
+    final lit = _inkLit;
+    _inkLit = false;
     final controller = _controller;
     if (!mounted || _pressed || controller == null) return;
-    // Only a finger lifted in place, or a key, is a tap; a tap whose down
-    // and up land in one frame still gives a little.
+    // Only a finger lifted in place, or a key, is a tap.
     final tapped = _fingers.isEmpty && (_lifted ?? true);
     _lifted = null;
     if (!tapped) {
       // A scroll took the finger: straight back, never deeper.
-      _springTo(controller, 0, _outSpring, math.min(controller.velocity, 0));
+      _springTo(controller, 0, _outSpring, inward: false);
       return;
     }
-    final kick = widget.tapBounce && controller.value < 0.5
-        ? _quickTapVelocity / MotionPace.timeScale
-        : 0.0;
-    _springTo(controller, 0, _outSpring, controller.velocity + kick);
+    if (!widget.tapBounce || !lit) {
+      _springTo(controller, 0, _outSpring);
+      return;
+    }
+    // A tap let go before the press showed goes most of the way in first.
+    _run(
+      controller,
+      () => _TapBounce(
+        inSpring: MotionPace.spring(_inSpring),
+        outSpring: MotionPace.spring(_outSpring),
+        from: controller.value,
+        velocity: controller.velocity,
+        depth: _tapDepth,
+        tolerance: _tolerance,
+      ),
+      0,
+    );
   }
 
   void _fingerDown(PointerDownEvent event) {
     _fingers[event.pointer] = event.position;
     _slid = false;
     _lifted = null;
+    final mouse = event.kind == PointerDeviceKind.mouse;
+    _clicked.value = mouse;
     // A mouse cannot scroll by dragging, so its click needs no window.
-    if (event.kind == PointerDeviceKind.mouse && _window != null) {
+    if (mouse && _window != null) {
       _pressFully();
     }
+    // In a scroll view the ink waits out the tap delay; the finger goes
+    // first, as a fifth of a press until the scroll window has passed.
+    if (_inScroll &&
+        !mouse &&
+        !widget._tracks &&
+        _ahead == null &&
+        !_pressed &&
+        !_releasing &&
+        event.buttons == kPrimaryButton &&
+        _canPress &&
+        !_landsOnInnerControl(context, event)) {
+      _ahead = event.pointer;
+      _inkCheck?.cancel();
+      _inkCheck = Timer(_inkWait, () {
+        _inkCheck = null;
+        if (_ahead != null && !_inkLit) _letFingerGo();
+      });
+      _onHighlightChanged(true);
+    }
+  }
+
+  /// Whether the surface's own ink can answer a touch at all.
+  bool get _canPress =>
+      widget.builder != null ||
+      widget.onTap != null ||
+      widget.onLongPress != null;
+
+  void _letFingerGo() {
+    _ahead = null;
+    _inkCheck?.cancel();
+    _inkCheck = null;
+    _onHighlightChanged(false);
   }
 
   void _fingerMove(PointerMoveEvent event) {
@@ -417,43 +487,78 @@ class _ExpressivePressableState extends State<ExpressivePressable>
       event.kind,
       MediaQuery.maybeGestureSettingsOf(context),
     );
-    if ((event.position - origin).distance > slop) _slid = true;
+    if ((event.position - origin).distance > slop) {
+      _slid = true;
+      if (_ahead == event.pointer) _letFingerGo();
+    }
   }
 
   void _fingerUp(PointerUpEvent event) {
     if (_fingers.remove(event.pointer) != null) _lifted = !_slid;
+    if (_ahead == event.pointer) _letFingerGo();
   }
 
   void _fingerCancel(PointerCancelEvent event) {
     if (_fingers.remove(event.pointer) != null) _lifted = false;
+    if (_ahead == event.pointer) _letFingerGo();
   }
 
+  /// Springs to [target] from where the press stands; without [inward] it
+  /// never carries a speed deeper in.
   void _springTo(
     AnimationController controller,
     double target,
-    SpringDescription spring,
-    double velocity,
+    SpringDescription spring, {
+    bool inward = true,
+  }) => _run(
+    controller,
+    () => SpringSimulation(
+      MotionPace.spring(spring),
+      controller.value,
+      target,
+      inward ? controller.velocity : math.min(controller.velocity, 0),
+      tolerance: _tolerance,
+    ),
+    target,
+  );
+
+  /// Bumped by every run, so one still waiting for its frame gives way.
+  int _runs = 0;
+
+  void _run(
+    AnimationController controller,
+    Simulation Function() simulation,
+    double target,
   ) {
-    controller
-        .animateWith(
-          SpringSimulation(
-            MotionPace.spring(spring),
-            controller.value,
-            target,
-            velocity,
-            tolerance: _tolerance,
-          ),
-        )
-        // A settled spring stops near its end; at rest it is exact.
-        .then((_) {
-          if (mounted && !controller.isAnimating) controller.value = target;
-        });
+    final run = ++_runs;
+    void start() {
+      if (!mounted || run != _runs) return;
+      controller.animateWith(simulation())
+      // A settled spring stops near its end; at rest it is exact.
+      .then((_) {
+        if (mounted && !controller.isAnimating) controller.value = target;
+      });
+    }
+
+    // Started inside a frame, after the running spring's own tick, a new
+    // spring moves on the very next frame instead of holding one still.
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase.index > SchedulerPhase.idle.index &&
+        phase.index < SchedulerPhase.postFrameCallbacks.index) {
+      start();
+      return;
+    }
+    SchedulerBinding.instance
+      ..scheduleFrameCallback((_) => start())
+      ..ensureVisualUpdate();
   }
 
   @override
   void dispose() {
     _window?.cancel();
+    _inkCheck?.cancel();
     _controller?.dispose();
+    _clicked.dispose();
     super.dispose();
   }
 
@@ -469,7 +574,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
       child: InkWell(
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
-        onHighlightChanged: _onHighlightChanged,
+        onHighlightChanged: _onInk,
         customBorder: fill == null ? shape : null,
         splashFactory: widget.splashFactory,
         child: widget.child,
@@ -486,7 +591,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     if (widget._tracks) {
       surface = PressTracker(
         enabled: widget.enabled,
-        onHighlightChanged: _onHighlightChanged,
+        onHighlightChanged: _onInk,
         child: widget.child!,
       );
     } else if (builder != null) {
@@ -495,7 +600,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
         type: MaterialType.transparency,
         textStyle: DefaultTextStyle.of(context).style,
         animationDuration: Duration.zero,
-        child: builder(context, _onHighlightChanged),
+        child: builder(context, _onInk),
       );
     } else if (pressedShape == null) {
       surface = _surface(widget.shape);
@@ -520,6 +625,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
       child: RepaintBoundary(
         child: _PressScale(
           press: _press,
+          clicked: _clicked,
           pressedScale: widget.pressedScale,
           pressedGive: widget.pressedGive,
           child: surface,
@@ -529,22 +635,86 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   }
 }
 
+/// Whether [event] lands on a control inside the widget at [context] other
+/// than its own ink: more than one pointer listener on its way up.
+bool _landsOnInnerControl(BuildContext context, PointerDownEvent event) {
+  final own = context.findRenderObject();
+  if (own == null) return false;
+  final result = HitTestResult();
+  RendererBinding.instance.hitTestInView(result, event.position, event.viewId);
+  var handlers = 0;
+  for (final entry in result.path) {
+    if (identical(entry.target, own)) break;
+    if (entry.target is RenderPointerListener) handlers++;
+  }
+  return handlers > 1;
+}
+
+/// A tap let go early: in on [inSpring] until [depth], then back to rest on
+/// [outSpring] from there, with the speed it had.
+class _TapBounce extends Simulation {
+  _TapBounce({
+    required SpringDescription inSpring,
+    required SpringDescription outSpring,
+    required double from,
+    required double velocity,
+    required double depth,
+    required super.tolerance,
+  }) {
+    final going = SpringSimulation(
+      inSpring,
+      from,
+      1,
+      math.max(velocity, 0),
+      tolerance: tolerance,
+    );
+    var turn = 0.0;
+    while (going.x(turn) < depth && turn < 1) {
+      turn += 0.002;
+    }
+    _in = going;
+    _turn = turn;
+    _out = SpringSimulation(
+      outSpring,
+      going.x(turn),
+      0,
+      going.dx(turn),
+      tolerance: tolerance,
+    );
+  }
+
+  late final SpringSimulation _in;
+  late final SpringSimulation _out;
+  late final double _turn;
+
+  @override
+  double x(double time) => time < _turn ? _in.x(time) : _out.x(time - _turn);
+
+  @override
+  double dx(double time) => time < _turn ? _in.dx(time) : _out.dx(time - _turn);
+
+  @override
+  bool isDone(double time) => time >= _turn && _out.isDone(time - _turn);
+}
+
 /// Scales its child about its centre as [press] runs, in paint only.
 class _PressScale extends SingleChildRenderObjectWidget {
   const _PressScale({
     required this.press,
+    required this.clicked,
     required this.pressedScale,
     required this.pressedGive,
     super.child,
   });
 
   final Animation<double> press;
-  final double pressedScale;
+  final ValueListenable<bool> clicked;
+  final double? pressedScale;
   final double? pressedGive;
 
   @override
   _RenderPressScale createRenderObject(BuildContext context) =>
-      _RenderPressScale(press, pressedScale, pressedGive);
+      _RenderPressScale(press, clicked, pressedScale, pressedGive);
 
   @override
   void updateRenderObject(
@@ -553,13 +723,22 @@ class _PressScale extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..press = press
+      ..clicked = clicked
       ..pressedScale = pressedScale
       ..pressedGive = pressedGive;
   }
 }
 
 class _RenderPressScale extends RenderProxyBox {
-  _RenderPressScale(this._press, this._pressedScale, this._pressedGive);
+  _RenderPressScale(
+    this._press,
+    this.clicked,
+    this._pressedScale,
+    this._pressedGive,
+  );
+
+  /// Read at paint: the press under way came from a mouse.
+  ValueListenable<bool> clicked;
 
   Animation<double> _press;
   set press(Animation<double> value) {
@@ -572,8 +751,8 @@ class _RenderPressScale extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  double _pressedScale;
-  set pressedScale(double value) {
+  double? _pressedScale;
+  set pressedScale(double? value) {
     if (value == _pressedScale) return;
     _pressedScale = value;
     markNeedsPaint();
@@ -586,10 +765,14 @@ class _RenderPressScale extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  /// The scale at a full press: [_pressedGive] dp off the longer side.
+  /// The scale at a full press: a set scale, else a finger's give sized by
+  /// the surface, or a click's [_pressedGive] dp off the longer side.
   double get _fullScale {
+    final scale = _pressedScale;
+    if (scale != null) return scale;
+    if (!clicked.value) return ExpressivePressable.touchScale(size);
     final give = _pressedGive;
-    if (give == null) return _pressedScale;
+    if (give == null) return ExpressivePressable.defaultPressedScale;
     final longest = math.max(size.longestSide, 1.0);
     return (1 - give / longest).clamp(
       ExpressivePressable.smallestGiveScale,
