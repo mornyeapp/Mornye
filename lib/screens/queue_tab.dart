@@ -1840,11 +1840,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                             onPressed: () => ref
                                 .read(downloadQueueProvider.notifier)
                                 .togglePause(),
-                            icon: Icon(
-                              isPaused
-                                  ? Icons.play_arrow_rounded
-                                  : Icons.pause_rounded,
-                              size: 20,
+                            icon: GlyphSwap(
+                              value: isPaused,
+                              child: Icon(
+                                isPaused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                                size: 20,
+                              ),
                             ),
                             tooltip: isPaused
                                 ? context.l10n.actionResume

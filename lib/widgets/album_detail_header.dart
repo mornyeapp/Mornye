@@ -1494,7 +1494,8 @@ class HeaderFilledButton extends StatelessWidget {
     }
     return ExpressiveButton(
       onPressed: onPressed,
-      icon: AppIcon(icon, size: 18),
+      // A glyph that changes, as Play to Pause, swaps on a spring.
+      icon: GlyphSwap(value: icon, child: AppIcon(icon, size: 18)),
       style: FilledButton.styleFrom(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,

@@ -29,6 +29,7 @@ import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
 import 'package:mornye/widgets/podcasts/podcast_selection_bar.dart';
@@ -907,7 +908,7 @@ class PodcastShowActions extends StatelessWidget {
     );
     final follow = ExpressiveButton(
       onPressed: onFollow,
-      icon: AppIcon(followIcon, size: 20),
+      icon: GlyphSwap(value: followIcon, child: AppIcon(followIcon, size: 20)),
       style: FilledButton.styleFrom(
         backgroundColor: scheme.secondaryContainer,
         foregroundColor: scheme.onSecondaryContainer,

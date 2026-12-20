@@ -22,6 +22,7 @@ import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart'
     show DesktopCoverHover;
 import 'package:mornye/widgets/desktop/reveal_action.dart';
+import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_details.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -504,10 +505,26 @@ class PodcastDownloadControl extends ConsumerWidget {
   final PodcastEpisodeView view;
   final bool canDownload;
 
-  // Each state's button gives under the finger, as the row's play does.
+  // Each state's button gives under the finger, as the row's play does,
+  // and a new state comes in as on the download queue's rows.
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      PhonePressGive(enabled: canDownload, child: _control(context, ref));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final control = _control(context, ref);
+    if (!materialRefreshedLayout(context)) return control;
+    final phase = canDownload
+        ? ref.watch(podcastDownloadStateProvider(view.id)).phase
+        : null;
+    final shown = switch (phase) {
+      null => 'off',
+      PodcastDownloadPhase.none when view.isDownloaded => 'done',
+      PodcastDownloadPhase.queued || PodcastDownloadPhase.running => 'active',
+      final phase => phase.name,
+    };
+    return PhonePressGive(
+      enabled: canDownload,
+      child: DownloadStateSwitcher(state: shown, child: control),
+    );
+  }
 
   Widget _control(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;

@@ -12,6 +12,7 @@ import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -945,10 +946,14 @@ class TrackGridPlayButton extends StatelessWidget {
             color: colorScheme.primary,
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            icon,
-            size: compact ? 16 : 18,
-            color: colorScheme.onPrimary,
+          // Play and pause swap as the mini player's do.
+          child: GlyphSwap(
+            value: icon,
+            child: Icon(
+              icon,
+              size: compact ? 16 : 18,
+              color: colorScheme.onPrimary,
+            ),
           ),
         ),
       ),
