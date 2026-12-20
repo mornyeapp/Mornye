@@ -1760,8 +1760,8 @@ class _MiniPlayerCoverState extends ConsumerState<_MiniPlayerCover> {
 }
 
 const double _floatingHeight = 64;
-const double _floatingRadius = 20;
-const double _floatingCoverRadius = 10;
+const double _floatingRadius = FloatingChromeSurface.radius;
+const double _floatingCoverRadius = 6;
 
 TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);

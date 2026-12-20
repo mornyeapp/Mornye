@@ -3188,6 +3188,13 @@
   "appearanceGroupFont": "Font",
   "appearanceGroupMotion": "Animasi",
   "appearanceGroupEffects": "Efek",
+  "appSettingsDownloadHistory": "Histori download",
+  "appSettingsTroubleshooting": "Pemecahan masalah",
+  "linkPartSharing": "Berbagi dan sinkronisasi",
+  "linkPartSharingHint": "Lagu yang ditampilkan, lagu yang dibagikan, dan yang tetap sinkron",
+  "linkPartTheirSongs": "Lagu dari perangkat lain",
+  "linkPartYourSongs": "Lagu Anda di perangkat lain",
+  "linkPartKeepInSync": "Tetap sinkron",
   "appearanceInterfaceSizeDescription": "Memperkecil atau memperbesar semua yang ada di aplikasi. Ukuran lebih kecil juga membuat tombol lebih kecil untuk diketuk.",
   "@appearanceInterfaceSizeDescription": {
     "description": "Explanation under the Interface size slider"
@@ -7736,7 +7743,7 @@
   "@optionsEmbedMetadataSubtitleOn": {
     "description": "Subtitle when metadata embedding is enabled"
   },
-  "optionsEmbedMetadataSubtitleOff": "Mati (lanjutan): lewati semua penyematan metadata",
+  "optionsEmbedMetadataSubtitleOff": "Mati: lewati semua penyematan metadata",
   "@optionsEmbedMetadataSubtitleOff": {
     "description": "Subtitle when metadata embedding is disabled"
   },
@@ -12585,6 +12592,12 @@
   "gaplessPlayback": "Pemutaran tanpa jeda",
   "playbackSound": "Suara",
   "playbackSoundHint": "Kerasnya suara, perlindungan pendengaran, dan output audio",
+  "playbackAudioOutputHint": "Audio spasial, mesin pemutar, dan DAC USB",
+  "playbackLoudness": "Kenyaringan",
+  "playbackVolumeBar": "Bilah volume",
+  "playbackEngine": "Mesin pemutar",
+  "playbackUsbDacs": "DAC USB dan pemutar hi-res",
+  "playbackOwnArtwork": "Sampul milikmu",
   "gaplessPlaybackHint": "Tanpa hening di antara lagu",
   "autoMixHint": "Padukan satu lagu ke lagu berikutnya, pas di ketukan",
   "playbackNormalizationHint": "Putar semua lagu dengan keras suara yang mirip",
@@ -12819,5 +12832,17 @@
   "playbackControlsComputerHint": "Tombol lompat dan yang diputar saat antrean kosong",
   "playbackAccounts": "Akun terhubung",
   "playbackVibration": "Getaran",
-  "listeningStatsHint": "Lihat apa dan seberapa banyak yang kamu dengarkan"
+  "listeningStatsHint": "Lihat apa dan seberapa banyak yang kamu dengarkan",
+  "appIconTitle": "Ikon aplikasi",
+  "appIconMatchColor": "Samakan dengan warna aplikasi",
+  "appIconMatchColorSubtitle": "Memakai ikon yang paling mirip dengan warna aplikasi",
+  "appIconLeaveNote": "Ikon berganti setelah kamu keluar dari aplikasi. Di beberapa layar utama, ikonnya perlu ditambahkan lagi.",
+  "appIconTeal": "Hijau kebiruan (default)",
+  "appIconGreen": "Hijau",
+  "appIconPurple": "Ungu",
+  "appIconBlue": "Biru",
+  "appIconRed": "Merah",
+  "appIconOrange": "Oranye",
+  "appIconPink": "Merah muda",
+  "appIconBlack": "Hitam"
 }

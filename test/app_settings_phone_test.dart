@@ -24,9 +24,10 @@ Future<ProviderContainer> _open(
   AppSettings settings = const AppSettings(),
   bool mornye = false,
   String? search,
+  Size size = const Size(400, 1000),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(400, 1000);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   Widget page = const AppSettingsPage();
@@ -109,25 +110,64 @@ void main() {
     expect(_row('Update Channel'), findsOneWidget);
   });
 
-  testWidgets('rare rows wait behind Advanced', (tester) async {
-    await _open(tester);
-    final l10n = _l10n(tester);
-    final rare = [
-      l10n.cleanupOrphanedDownloads,
-      l10n.extensionVerificationBrowserTitle,
-      l10n.optionsDetailedLogging,
-    ];
-    for (final title in rare) {
-      expect(_row(title), findsNothing);
-    }
-    // History stays in view: it is what people come here to clear.
-    expect(_row(l10n.settingsSaveDownloadHistory), findsOneWidget);
-    expect(_row(l10n.settingsAdvancedCount(3)), findsOneWidget);
-    await _tap(tester, _advanced);
-    for (final title in rare) {
-      expect(_row(title), findsOneWidget);
-    }
-  });
+  for (final size in [const Size(400, 1000), const Size(800, 1200)]) {
+    testWidgets('every row shows in a group named for it (${size.width})', (
+      tester,
+    ) async {
+      await _open(tester, size: size);
+      final l10n = _l10n(tester);
+      expect(_advanced, findsNothing);
+      expect(_row(l10n.settingsAdvanced), findsNothing);
+      // The drawing shows a phone's tab bar, so only a phone has it.
+      expect(
+        find.byType(StartupTabPreview, skipOffstage: false),
+        size.width < 600 ? findsOneWidget : findsNothing,
+      );
+      Rect group(String title) => tester.getRect(
+        find.ancestor(
+          of: _row(title),
+          matching: find.byType(SettingsGroup, skipOffstage: false),
+        ),
+      );
+      Rect header(String title) =>
+          tester.getRect(find.text(title, skipOffstage: false));
+      for (final (heading, rows) in [
+        (
+          l10n.appSettingsUpdates,
+          [
+            l10n.optionsCheckUpdates,
+            l10n.optionsUpdateChannel,
+            l10n.optionsAutoUpdateExtensions,
+          ],
+        ),
+        (
+          l10n.appSettingsDownloadHistory,
+          [
+            l10n.settingsSaveDownloadHistory,
+            l10n.optionsClearHistory,
+            l10n.cleanupOrphanedDownloads,
+          ],
+        ),
+        (
+          l10n.appSettingsTroubleshooting,
+          [l10n.extensionVerificationBrowserTitle, l10n.optionsDetailedLogging],
+        ),
+      ]) {
+        for (final row in rows) {
+          expect(_row(row), findsOneWidget, reason: row);
+          // Each row sits in the group right under its heading.
+          final box = group(row);
+          expect(box.top, greaterThan(header(heading).bottom), reason: row);
+          expect(box.top - header(heading).bottom, lessThan(24), reason: row);
+        }
+      }
+      // The rare ones come last.
+      expect(
+        header(l10n.appSettingsTroubleshooting).top,
+        greaterThan(group(l10n.cleanupOrphanedDownloads).bottom),
+      );
+    });
+  }
 
   for (final checks in [true, false]) {
     testWidgets('search lands on every row (checks for updates $checks)', (

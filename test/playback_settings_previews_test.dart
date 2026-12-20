@@ -281,12 +281,9 @@ void main() {
   });
 
   // First: the saved fine volume loads once per run, in this test's zone.
-  testWidgets('precise volume shows its steps inside its Advanced row', (
-    tester,
-  ) async {
-    await _pump(tester, _part(PlaybackSettingsSection.sound));
-    expect(find.byType(FineVolumePreview), findsNothing);
-    await _tap(tester, _l10n.settingsAdvanced);
+  testWidgets('precise volume shows its steps in its own row', (tester) async {
+    await _pump(tester, _part(PlaybackSettingsSection.volume));
+    await _show(tester, find.text(_l10n.precisePlayerVolume));
     expect(_one<FineVolumePreview>(tester).fine, isFalse);
     expect(find.text(_l10n.precisePlayerVolumeShortHint), findsOneWidget);
 
@@ -295,10 +292,10 @@ void main() {
     expect(_one<FineVolumePreview>(tester).fine, isTrue);
   });
 
-  testWidgets('Sound draws leveling and the loud limit from the settings', (
+  testWidgets('Volume draws leveling and the loud limit from the settings', (
     tester,
   ) async {
-    await _pump(tester, _part(PlaybackSettingsSection.sound));
+    await _pump(tester, _part(PlaybackSettingsSection.volume));
     expect(_one<NormalizationPreview>(tester).on, isFalse);
     expect(find.text(_l10n.playbackNormalizationHint), findsOneWidget);
     expect(find.text(_l10n.libraryPlaybackNormalizationSubtitle), findsNothing);
@@ -316,7 +313,7 @@ void main() {
   testWidgets('bit-perfect output draws leveling off', (tester) async {
     await _pump(
       tester,
-      _part(PlaybackSettingsSection.sound),
+      _part(PlaybackSettingsSection.volume),
       settings: const AppSettings(
         playbackNormalization: true,
         usbBitPerfect: true,
@@ -403,7 +400,7 @@ void main() {
   });
 
   testWidgets('Audio output draws the path sound takes', (tester) async {
-    await _pump(tester, _part(PlaybackSettingsSection.sound));
+    await _pump(tester, _part(PlaybackSettingsSection.output));
     await _show(tester, find.byType(OutputPathPreview));
     expect(_one<SpatialAudioPreview>(tester).on, isTrue);
     expect(_one<SkipSilencePreview>(tester).skipping, isFalse);
@@ -413,7 +410,7 @@ void main() {
 
     await _pump(
       tester,
-      _part(PlaybackSettingsSection.sound),
+      _part(PlaybackSettingsSection.output),
       settings: const AppSettings(usbBitPerfect: true, usbDirect: true),
     );
     await _show(tester, find.byType(OutputPathPreview));
@@ -424,7 +421,7 @@ void main() {
 
     await _pump(
       tester,
-      _part(PlaybackSettingsSection.sound),
+      _part(PlaybackSettingsSection.output),
       settings: const AppSettings(usbBitPerfect: true),
     );
     await _show(tester, find.byType(OutputPathPreview));
@@ -466,7 +463,7 @@ void main() {
   ) async {
     await _pump(
       tester,
-      const PlaybackSettingsPage(section: PlaybackSettingsSection.sound),
+      const PlaybackSettingsPage(section: PlaybackSettingsSection.volume),
       size: _tablet,
     );
     expect(find.byType(NormalizationPreview), findsOneWidget);

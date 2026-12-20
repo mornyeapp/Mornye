@@ -39,9 +39,11 @@ Future<ProviderContainer> _pumpPage(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        // Material keeps the engine rows in Sound at every size.
+        // Material's part with the output rows, at every size.
         home: PlaybackSettingsPage(
-          section: mornye ? null : PlaybackSettingsSection.sound,
+          section: mornye
+              ? null
+              : playbackSectionFor(_l10n, _l10n.sectionAudioOutput),
         ),
       ),
     ),

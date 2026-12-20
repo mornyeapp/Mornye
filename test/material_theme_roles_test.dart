@@ -443,13 +443,14 @@ void main() {
         );
         expect(cardFill(tester, SettingsInfoTone.error), scheme.errorContainer);
 
+        // The chip's own fill sits inside the surface its press gives on.
         final chip = tester.widget<Material>(
           find
               .descendant(
                 of: find.byType(SettingsChoiceChip),
                 matching: find.byType(Material),
               )
-              .first,
+              .last,
         );
         expect(chip.color, scheme.surfaceContainerHigh);
       }

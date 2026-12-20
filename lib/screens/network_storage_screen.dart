@@ -38,6 +38,8 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show MediaRowColumns, mediaRowColumns, mediaSearchRowWidth;
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
@@ -462,23 +464,27 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                                 10,
                               )
                             : EdgeInsets.all(context.tokens.gapLg),
-                        // A Mornye computer keeps the search a short field.
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: context.isMornye && isDesktopPlatform
-                                  ? 320
-                                  : double.infinity,
-                            ),
-                            child: AppSearchField(
-                              controller: _search,
-                              hintText: context.l10n.subsonicSearch,
-                              clearTooltip: context.l10n.dialogClear,
-                              samplesBackdrop: false,
-                              compact: context.isMornye && isDesktopPlatform,
-                              onClear: _load,
-                              onSubmitted: (_) => _load(),
+                        // A Mornye computer keeps the search a short field;
+                        // a wide Material pane, the width of the media pages'.
+                        child: mediaSearchRowWidth(
+                          context,
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: context.isMornye && isDesktopPlatform
+                                    ? 320
+                                    : double.infinity,
+                              ),
+                              child: AppSearchField(
+                                controller: _search,
+                                hintText: context.l10n.subsonicSearch,
+                                clearTooltip: context.l10n.dialogClear,
+                                samplesBackdrop: false,
+                                compact: context.isMornye && isDesktopPlatform,
+                                onClear: _load,
+                                onSubmitted: (_) => _load(),
+                              ),
                             ),
                           ),
                         ),
@@ -494,28 +500,31 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                       connection != null &&
                       connection.writable)
                     SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            AppActionButton(
-                              onPressed: _selectingDestination
-                                  ? null
-                                  : _chooseUploadFolder,
-                              icon: const AppIcon.adaptive(
-                                Icons.cloud_upload_outlined,
+                      child: _readingWidth(
+                        context,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              AppActionButton(
+                                onPressed: _selectingDestination
+                                    ? null
+                                    : _chooseUploadFolder,
+                                icon: const AppIcon.adaptive(
+                                  Icons.cloud_upload_outlined,
+                                ),
+                                label: Text(context.l10n.networkUploadHere),
                               ),
-                              label: Text(context.l10n.networkUploadHere),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              context.l10n.networkUploadDescription,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            if (_selectingDestination)
-                              const AppProgressIndicator.linear(),
-                          ],
+                              const SizedBox(height: 8),
+                              Text(
+                                context.l10n.networkUploadDescription,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              if (_selectingDestination)
+                                const AppProgressIndicator.linear(),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -526,12 +535,15 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                       connection.protocol != NetworkProtocol.http &&
                       (!_subsonic || widget.path.isEmpty))
                     SliverToBoxAdapter(
-                      child: materialPhoneLayout(context)
-                          ? _buildPhoneFolderActions(
+                      child: materialRefreshedLayout(context)
+                          ? _readingWidth(
                               context,
-                              connection,
-                              added: added,
-                              isDownloadDestination: isDownloadDestination,
+                              _buildPhoneFolderActions(
+                                context,
+                                connection,
+                                added: added,
+                                isDownloadDestination: isDownloadDestination,
+                              ),
                             )
                           : Padding(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -622,11 +634,11 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                               ),
                             ),
                     ),
-                  // A phone says an open folder's failure where its rows
+                  // Material says an open folder's failure where its rows
                   // would be: what failed, why, and Retry.
                   if (_failed &&
                       connection != null &&
-                      materialPhoneLayout(context))
+                      materialRefreshedLayout(context))
                     SliverToBoxAdapter(
                       child: EmptyState(
                         icon: Icons.cloud_off_outlined,
@@ -683,57 +695,16 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                           title: context.l10n.networkConnections,
                         ),
                       ),
-                    // One group for every connection, as on the settings pages.
                     if (_connections.isNotEmpty)
                       SliverToBoxAdapter(
-                        child: SettingsGroup(
-                          children: [
-                            for (final (index, c) in _connections.indexed)
-                              SettingsItem(
-                                key: ValueKey('network-connection:${c.id}'),
-                                icon: switch ((
-                                  links.containsKey(c.id),
-                                  context.isMornye,
-                                )) {
-                                  (true, true) =>
-                                    CupertinoIcons.desktopcomputer,
-                                  (true, false) => Icons.computer,
-                                  (false, true) => CupertinoIcons.cloud,
-                                  (false, false) => Icons.dns_outlined,
-                                },
-                                showIconInMornye: true,
-                                title: c.name,
-                                subtitle:
-                                    '${_kindLabel(c, links)} · ${c.root.host}',
-                                onTap: () => _open(c),
-                                showDivider: index < _connections.length - 1,
-                                // Link manages a paired computer: only its
-                                // streaming quality is chosen here.
-                                trailing: links.containsKey(c.id)
-                                    ? _NetworkIconAction(
-                                        tooltip:
-                                            context.l10n.networkStreamQuality,
-                                        onPressed: () => _editQuality(c),
-                                        icon: Icons.edit_outlined,
-                                        cupertinoIcon: CupertinoIcons.pencil,
-                                      )
-                                    : _NetworkIconAction(
-                                        tooltip:
-                                            context.l10n.networkEditConnection,
-                                        onPressed: () => _edit(c),
-                                        icon: Icons.edit_outlined,
-                                        cupertinoIcon: CupertinoIcons.pencil,
-                                      ),
-                              ),
-                          ],
-                        ),
+                        child: _connectionGroups(context, links),
                       ),
                   ],
                   if (!_loading && !_failed && connection != null) ...[
                     SliverToBoxAdapter(
                       child: Padding(
-                        // A phone lines the place up with the section labels.
-                        padding: materialPhoneLayout(context)
+                        // Material lines the place up with the section labels.
+                        padding: materialRefreshedLayout(context)
                             ? const EdgeInsets.fromLTRB(32, 12, 32, 12)
                             : const EdgeInsets.fromLTRB(24, 4, 24, 20),
                         child: Text(
@@ -748,7 +719,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                         ),
                       ),
                     ),
-                    if (visible.isEmpty && materialPhoneLayout(context))
+                    if (visible.isEmpty && materialRefreshedLayout(context))
                       SliverToBoxAdapter(
                         child: EmptyState(
                           icon: _searched
@@ -814,8 +785,8 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                                       )
                                     : _play(entry),
                         );
-                        // A phone's folder is a connected run of boxed rows.
-                        if (materialPhoneLayout(context)) {
+                        // A Material folder is a connected run of boxed rows.
+                        if (materialRefreshedLayout(context)) {
                           return ConnectedGroupRow(
                             index: index,
                             count: visible.length,
@@ -856,6 +827,59 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// The saved connections, one group as on the settings pages; a wide
+  /// Material pane splits several into two columns that read down.
+  Widget _connectionGroups(BuildContext context, Map<String, String> links) {
+    Widget group(List<NetworkConnection> connections) => SettingsGroup(
+      children: [
+        for (final (index, c) in connections.indexed)
+          SettingsItem(
+            key: ValueKey('network-connection:${c.id}'),
+            icon: switch ((links.containsKey(c.id), context.isMornye)) {
+              (true, true) => CupertinoIcons.desktopcomputer,
+              (true, false) => Icons.computer,
+              (false, true) => CupertinoIcons.cloud,
+              (false, false) => Icons.dns_outlined,
+            },
+            showIconInMornye: true,
+            title: c.name,
+            subtitle: '${_kindLabel(c, links)} · ${c.root.host}',
+            onTap: () => _open(c),
+            showDivider: index < connections.length - 1,
+            // Link manages a paired computer: only its streaming quality is
+            // chosen here.
+            trailing: links.containsKey(c.id)
+                ? _NetworkIconAction(
+                    tooltip: context.l10n.networkStreamQuality,
+                    onPressed: () => _editQuality(c),
+                    icon: Icons.edit_outlined,
+                    cupertinoIcon: CupertinoIcons.pencil,
+                  )
+                : _NetworkIconAction(
+                    tooltip: context.l10n.networkEditConnection,
+                    onPressed: () => _edit(c),
+                    icon: Icons.edit_outlined,
+                    cupertinoIcon: CupertinoIcons.pencil,
+                  ),
+          ),
+      ],
+    );
+    if (!materialWideLayout(context) || _connections.length < 3) {
+      return group(_connections);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        if (mediaRowColumns(context, width) < 2) return group(_connections);
+        final split = (_connections.length + 1) ~/ 2;
+        return MediaRowColumns.halves(width, [
+          group(_connections.sublist(0, split)),
+          group(_connections.sublist(split)),
+        ]);
+      },
     );
   }
 
@@ -2390,6 +2414,19 @@ class _NetworkUploadStatus extends ConsumerWidget {
   }
 }
 
+/// A block you read on a wide Material pane: the first column once the
+/// pane's rows split in two, so its lines stay short; elsewhere as it is.
+Widget _readingWidth(BuildContext context, Widget child) {
+  if (!materialWideLayout(context)) return child;
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      if (mediaRowColumns(context, width) < 2) return child;
+      return MediaRowColumns.halves(width, [child, const SizedBox.shrink()]);
+    },
+  );
+}
+
 class _NetworkProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Padding(
@@ -2429,7 +2466,7 @@ class _NetworkMessage extends StatelessWidget {
         ],
       );
     }
-    return SettingsGroup(
+    final group = SettingsGroup(
       children: [
         Padding(
           padding: const EdgeInsets.all(24),
@@ -2473,6 +2510,7 @@ class _NetworkMessage extends StatelessWidget {
         ),
       ],
     );
+    return _readingWidth(context, group);
   }
 }
 

@@ -83,7 +83,8 @@ FilesSettingsSection? filesSectionFor(AppLocalizations l10n, String label) {
 class FilesSettingsPage extends ConsumerStatefulWidget {
   const FilesSettingsPage({super.key, this.section});
 
-  /// The part a phone opens directly; null shows the whole page.
+  /// The part the refreshed Material layout opens directly; null shows the
+  /// landing there and the whole page in Mornye and on a TV.
   final FilesSettingsSection? section;
 
   @override
@@ -191,8 +192,8 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
   @override
   Widget build(BuildContext context) {
     _settings = ref.watch(settingsProvider);
-    // A phone splits the page into a short list of smaller pages.
-    if (materialPhoneLayout(context)) return _buildPhone(context);
+    // Material splits the page into a short list of smaller pages.
+    if (materialRefreshedLayout(context)) return _buildPhone(context);
     return PopScope(
       canPop: true,
       child: Scaffold(
@@ -318,7 +319,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     showDivider: false,
   );
 
-  /// Every part in one list, as on a tablet, a computer and in Mornye.
+  /// Every part in one list, as in Mornye and on a TV.
   List<Widget> _allSlivers() {
     final colorScheme = Theme.of(context).colorScheme;
     return [
@@ -613,10 +614,6 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
-          advanced: [
-            if (_android && _androidSdkVersion >= 33)
-              _allFilesAccessRow(withNote: true),
-          ],
           children: [
             _downloadDirectoryRow(),
             _networkDestinationRow(),
@@ -653,6 +650,18 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
           ],
         ),
       ),
+      // Rarely needed, so last; Android 13 and later only.
+      if (_android && _androidSdkVersion >= 33) ...[
+        SliverToBoxAdapter(
+          child: SettingsSectionHeader(title: l10n.sectionStorageAccess),
+        ),
+        SliverToBoxAdapter(
+          child: SettingsGroup(
+            connected: true,
+            children: [_allFilesAccessRow(withNote: true)],
+          ),
+        ),
+      ],
     ];
   }
 
@@ -798,12 +807,14 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            FolderTreePreview(
-              ready: samples != null,
-              files: [
-                FolderTreeFile(id: 'song', name: samples?.song ?? ''),
-                FolderTreeFile(id: 'single', name: samples?.single ?? ''),
-              ],
+            _TreeDrawing(
+              child: FolderTreePreview(
+                ready: samples != null,
+                files: [
+                  FolderTreeFile(id: 'song', name: samples?.song ?? ''),
+                  FolderTreeFile(id: 'single', name: samples?.single ?? ''),
+                ],
+              ),
             ),
             _filenameFormatRow(),
             _singleFilenameFormatRow(),
@@ -896,7 +907,12 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            FolderTreePreview(files: _treeFiles(), ready: _samples != null),
+            _TreeDrawing(
+              child: FolderTreePreview(
+                files: _treeFiles(),
+                ready: _samples != null,
+              ),
+            ),
             _separateSinglesRow(),
             SettingsReveal(
               visible: separate,

@@ -11,7 +11,9 @@ import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart' show AppAlertDialog;
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
+import 'package:mornye/widgets/error_card.dart' show StateBadge;
 import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
@@ -165,6 +167,33 @@ void main() {
         find.byKey(const ValueKey('downloads-desktop-heading')),
         findsNothing,
       );
+    });
+  }
+
+  for (final (label, mornye, desktop) in [
+    ('a Material computer', false, true),
+    ('a Mornye tablet', true, false),
+  ]) {
+    testWidgets('$label opens a failed download '
+        '${mornye ? 'without' : 'with'} the prompt badge', (tester) async {
+      await _pump(tester, busy, mornye: mornye, desktop: desktop);
+      await tester.tap(find.text('Song 2'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AppAlertDialog),
+          matching: find.text('Track not found'),
+        ),
+        findsOneWidget,
+      );
+      if (mornye) {
+        expect(find.byType(StateBadge), findsNothing);
+      } else {
+        expect(
+          tester.widget<StateBadge>(find.byType(StateBadge)).failure,
+          true,
+        );
+      }
     });
   }
 }

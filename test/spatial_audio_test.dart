@@ -53,8 +53,8 @@ Map<String, Object?> _android({
   },
 };
 
-/// Playback in Mornye; Material's Sound part, where it keeps the output
-/// rows at every size.
+/// Playback in Mornye; in Material, the part with the output rows at
+/// every size.
 Future<ProviderContainer> _pumpPage(
   WidgetTester tester, {
   required bool mornye,
@@ -79,7 +79,9 @@ Future<ProviderContainer> _pumpPage(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: PlaybackSettingsPage(
-          section: mornye ? null : PlaybackSettingsSection.sound,
+          section: mornye
+              ? null
+              : playbackSectionFor(_l10n, _l10n.sectionAudioOutput),
         ),
       ),
     ),
@@ -370,7 +372,8 @@ void main() {
       item = tester.widget<SettingsSwitchItem>(_row);
       expect(item.subtitle, endsWith('Not used with direct USB output.'));
 
-      await tester.tap(find.text(_title));
+      // Material's group heading carries the same name.
+      await tester.tap(find.descendant(of: _row, matching: find.text(_title)));
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).spatialAudio, isFalse);
       item = tester.widget<SettingsSwitchItem>(_row);

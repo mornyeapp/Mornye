@@ -90,10 +90,13 @@ void main() {
       expect(_switchFinder, findsOneWidget);
       final item = tester.widget<SettingsSwitchItem>(_switchFinder);
       expect(item.value, isTrue);
+      // Material at every size has the one-line note.
       expect(
         item.subtitle,
-        'Installs updates for enabled extensions in the background when no '
-        'download is running.',
+        mornye
+            ? 'Installs updates for enabled extensions in the background when '
+                  'no download is running.'
+            : 'In the background, while nothing is downloading',
       );
       expect(
         tester.getTopLeft(find.text(_title)).dy,
