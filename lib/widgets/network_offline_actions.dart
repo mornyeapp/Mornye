@@ -329,9 +329,13 @@ class OfflineAvailabilityCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = offlineAvailabilityLabel(context, item);
     if (label == null) return child;
-    return Tooltip(
-      message: label,
-      child: Stack(children: [child, badge]),
+    // The label rides on the badge, so a long press on the picture stays
+    // the cell's.
+    return Stack(
+      children: [
+        child,
+        OfflineAvailabilityBadge(item: item, inset: inset, tooltip: true),
+      ],
     );
   }
 }
@@ -343,10 +347,15 @@ class OfflineAvailabilityBadge extends StatelessWidget {
     super.key,
     required this.item,
     this.inset = 0,
+    this.tooltip = false,
   });
 
   final UnifiedLibraryItem item;
   final double inset;
+
+  /// Shows the label on hover or a long press on the badge; a mark in flight
+  /// needs none.
+  final bool tooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -354,25 +363,26 @@ class OfflineAvailabilityBadge extends StatelessWidget {
     if (label == null) return const SizedBox.shrink();
     final local = item.historyItem?.originFilePath != null;
     final colors = Theme.of(context).colorScheme;
+    final mark = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        shape: BoxShape.circle,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: AppIcon.adaptive(
+          local ? Icons.offline_pin : Icons.cloud,
+          size: 14,
+          fill: 1,
+          color: colors.onSecondaryContainer,
+          semanticLabel: label,
+        ),
+      ),
+    );
     return PositionedDirectional(
       bottom: inset,
       start: inset,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.secondaryContainer,
-          shape: BoxShape.circle,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: AppIcon.adaptive(
-            local ? Icons.offline_pin : Icons.cloud,
-            size: 14,
-            fill: 1,
-            color: colors.onSecondaryContainer,
-            semanticLabel: label,
-          ),
-        ),
-      ),
+      child: tooltip ? Tooltip(message: label, child: mark) : mark,
     );
   }
 }

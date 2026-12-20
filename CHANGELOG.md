@@ -29,6 +29,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Songs saved from your computer pick up where they stopped**: When saving a song from your computer to your phone is cut off, the phone keeps what already arrived and the next try, or *Retry*, fetches only the rest. If the song changed on the computer in the meantime, it starts over, so a saved song is never pieced together from two versions. This needs this version on the computer too.
 - **Songs sent from your phone to your computer pick up where they stopped**: When copying a song from your phone to your computer is cut off, the computer keeps what already arrived and the next try, or *Retry*, sends only the rest. A song that changed on the phone in the meantime starts over. A computer that runs out of room now says *Not enough storage* instead of a plain failure. This needs this version on both devices.
 
+### Fixed
+
+- **Selecting a server song by its cover**: Holding the cover of a song that is only on your server now starts a selection, as holding the rest of the row does. Before, it only showed the "server only" label.
+
 ## [5.5.5] - 2026-12-19
 
 ### Added
