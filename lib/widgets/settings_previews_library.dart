@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_window.dart';
 
 /// A rounded bar standing in for a line of text.
 class _Line extends StatelessWidget {
@@ -251,11 +253,17 @@ class LibraryOpenViewPreview extends StatelessWidget {
           singles: value.dy,
           rtl: Directionality.of(context) == TextDirection.rtl,
           ink: ink,
+          window: _windowInkOf(context),
         ),
       ),
     );
   }
 }
+
+/// A computer's colours for its window drawings, or null on a phone.
+SettingsWindowInk? _windowInkOf(BuildContext context) => isDesktopPlatform
+    ? SettingsWindowInk.of(Theme.of(context).colorScheme)
+    : null;
 
 class _LibraryViewPainter extends CustomPainter {
   _LibraryViewPainter({
@@ -263,6 +271,7 @@ class _LibraryViewPainter extends CustomPainter {
     required this.singles,
     required this.rtl,
     required this.ink,
+    this.window,
   });
 
   final double page;
@@ -270,8 +279,23 @@ class _LibraryViewPainter extends CustomPainter {
   final bool rtl;
   final _ScreenInk ink;
 
+  /// A computer draws its window in place of a phone.
+  final SettingsWindowInk? window;
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (window case final window?) {
+      paintSettingsWindow(
+        canvas,
+        settingsWindowIn(size),
+        window,
+        tab: SettingsWindowTab.library,
+        rtl: rtl,
+        page: (canvas) =>
+            _windowLibrary(canvas, ink, page: page, singles: singles),
+      );
+      return;
+    }
     final scale = size.height / _screen.height;
     final origin = Offset((size.width - _screen.width * scale) / 2, 0);
     _paintPhone(canvas, origin, scale, ink, rtl: rtl, (canvas) {
@@ -286,7 +310,295 @@ class _LibraryViewPainter extends CustomPainter {
       old.page != page ||
       old.singles != singles ||
       old.rtl != rtl ||
+      old.window != window ||
       !old.ink.same(ink);
+}
+
+// A computer window's Library, in window points: the page starts at
+// settingsWindowLeft and runs to settingsWindowRight.
+const double _windowWidth = settingsWindowRight - settingsWindowLeft;
+
+/// The Library tab in a computer window: its title, the chips with [page]
+/// chosen, and that page below, sliding across as the pager does.
+void _windowLibrary(
+  Canvas canvas,
+  _ScreenInk ink, {
+  required double page,
+  double singles = 0,
+  int? current,
+}) {
+  _textBar(canvas, 246, 74, 92, 30, ink.soft(ink.text, 0.85));
+  const widths = [72.0, 82.0, 76.0, 80.0, 84.0, 80.0];
+  Rect chip(int index) {
+    var left = settingsWindowLeft;
+    for (var i = 0; i < index; i++) {
+      left += widths[i] + 8;
+    }
+    return Rect.fromLTWH(left, 120, widths[index], 40);
+  }
+
+  for (var index = 0; index < widths.length; index++) {
+    final rect = chip(index);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(20)),
+      _fill(ink.group),
+    );
+    _textBar(
+      canvas,
+      rect.left + 18,
+      rect.center.dy,
+      rect.width - 36,
+      11,
+      ink.soft(ink.quiet, 0.45),
+    );
+  }
+  final from = page.floor().clamp(0, widths.length - 1);
+  final to = page.ceil().clamp(0, widths.length - 1);
+  final picked = Rect.lerp(chip(from), chip(to), page - from)!;
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(picked, const Radius.circular(20)),
+    _fill(ink.button),
+  );
+  _textBar(
+    canvas,
+    picked.left + 18,
+    picked.center.dy,
+    picked.width - 36,
+    11,
+    ink.soft(ink.onButton, 0.85),
+  );
+
+  canvas.save();
+  canvas.clipRect(Rect.fromLTRB(settingsWindowPage.left, 168, 1280, 720));
+  const shiftBy = 1060.0;
+  for (var index = 0; index < libraryPreviewPages.length; index++) {
+    final shift = (index - page) * shiftBy;
+    if (shift.abs() >= shiftBy) continue;
+    canvas.save();
+    canvas.translate(shift, 0);
+    switch (libraryPreviewPages[index]) {
+      case 'albums':
+        _windowCovers(canvas, ink, top: 236, singles: singles);
+      case 'artists':
+        _windowRows(canvas, ink, leading: _Leading.artist);
+      case 'genres':
+        _windowRows(canvas, ink, leading: _Leading.genre);
+      case 'playlists':
+        _windowCovers(canvas, ink, top: 236);
+      case 'folders':
+        _windowRows(canvas, ink, leading: _Leading.folder);
+      default:
+        _windowSongs(canvas, ink, current: current);
+    }
+    canvas.restore();
+  }
+  canvas.restore();
+}
+
+/// A page's count at its start and its tool buttons at its end.
+void _windowToolbar(Canvas canvas, _ScreenInk ink, int boxes) {
+  _textBar(canvas, 248, 200, 62, 12, ink.soft(ink.quiet, 0.6));
+  for (var index = 0; index < boxes; index++) {
+    final right = settingsWindowRight - index * 51;
+    canvas.drawRRect(
+      RRect.fromLTRBR(right - 48, 178, right, 222, const Radius.circular(16)),
+      _fill(ink.group),
+    );
+  }
+}
+
+/// A boxed row across the page, with its rounded ends.
+RRect _windowRow(double top, {required bool first}) {
+  final outer = Radius.circular(first ? 20 : 4);
+  return RRect.fromRectAndCorners(
+    Rect.fromLTWH(settingsWindowLeft, top, _windowWidth, 68),
+    topLeft: outer,
+    topRight: outer,
+    bottomLeft: const Radius.circular(4),
+    bottomRight: const Radius.circular(4),
+  );
+}
+
+/// Songs as boxed rows; row [current] is the song playing, lit.
+void _windowSongs(Canvas canvas, _ScreenInk ink, {int? current}) {
+  _windowToolbar(canvas, ink, 3);
+  for (var row = 0; row < 7; row++) {
+    final top = 236 + row * 71.0;
+    final lit = row == current;
+    canvas.drawRRect(
+      _windowRow(top, first: row == 0),
+      _fill(lit ? ink.lit : ink.group),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(settingsWindowLeft + 12, top + 8, 52, 52),
+        const Radius.circular(10),
+      ),
+      _fill(lit ? ink.accent : ink.thumb),
+    );
+    _windowRowText(canvas, ink, top, row);
+    canvas.drawCircle(
+      Offset(settingsWindowRight - 36, top + 34),
+      24,
+      _fill(ink.button),
+    );
+  }
+}
+
+void _windowRowText(Canvas canvas, _ScreenInk ink, double top, int row) {
+  _textBar(
+    canvas,
+    settingsWindowLeft + 80,
+    top + 24,
+    const [210.0, 168.0, 240.0, 190.0, 226.0, 156.0, 232.0][row % 7],
+    15,
+    ink.soft(ink.text, 0.72),
+  );
+  _textBar(
+    canvas,
+    settingsWindowLeft + 80,
+    top + 46,
+    const [130.0, 168.0, 112.0, 150.0][row % 4],
+    11,
+    ink.soft(ink.quiet, 0.45),
+  );
+}
+
+/// Artists, genres or folders as boxed rows with their leading shapes.
+void _windowRows(Canvas canvas, _ScreenInk ink, {required _Leading leading}) {
+  _windowToolbar(canvas, ink, 2);
+  for (var row = 0; row < 7; row++) {
+    final top = 236 + row * 71.0;
+    canvas.drawRRect(_windowRow(top, first: row == 0), _fill(ink.group));
+    _leadingGlyph(
+      canvas,
+      ink,
+      Rect.fromLTWH(settingsWindowLeft + 12, top + 8, 52, 52),
+      leading,
+    );
+    _windowRowText(canvas, ink, top, row);
+  }
+}
+
+/// Covers in a grid across the page, each with its title under it. Albums
+/// have their own two chips, [singles] of the way to Singles.
+void _windowCovers(
+  Canvas canvas,
+  _ScreenInk ink, {
+  required double top,
+  double? singles,
+}) {
+  if (singles != null) {
+    const subs = [
+      Rect.fromLTWH(settingsWindowLeft, 180, 82, 36),
+      Rect.fromLTWH(settingsWindowLeft + 90, 180, 76, 36),
+    ];
+    for (final rect in subs) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(18)),
+        _fill(ink.group),
+      );
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.lerp(subs[0], subs[1], singles)!,
+        const Radius.circular(18),
+      ),
+      _fill(ink.button),
+    );
+  } else {
+    _windowToolbar(canvas, ink, 1);
+  }
+  const side = 194.0;
+  for (var index = 0; index < 10; index++) {
+    final rect = Rect.fromLTWH(
+      settingsWindowLeft + index % 5 * (side + 14.5),
+      top + index ~/ 5 * (side + 56),
+      side,
+      side,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(16)),
+      _fill(index.isEven ? ink.group : ink.thumb),
+    );
+    _textBar(
+      canvas,
+      rect.left + 2,
+      rect.bottom + 20,
+      const [120.0, 96.0, 132.0, 86.0, 110.0][index % 5],
+      13,
+      ink.soft(ink.text, 0.72),
+    );
+  }
+}
+
+/// A song's details page in a computer window: the cover beside its title,
+/// artist and album with the Play button, then its tags in boxed rows.
+void _windowDetails(Canvas canvas, _ScreenInk ink) {
+  canvas.drawCircle(const Offset(256, 28), 20, _fill(ink.group));
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTWH(settingsWindowLeft, 64, 236, 236),
+      const Radius.circular(24),
+    ),
+    _fill(ink.lit),
+  );
+  const x = settingsWindowLeft + 268;
+  for (final (y, width, thickness, color) in [
+    (110.0, 260.0, 28.0, ink.soft(ink.text, 0.85)),
+    (148.0, 170.0, 16.0, ink.soft(ink.quiet, 0.7)),
+    (174.0, 110.0, 13.0, ink.soft(ink.quiet, 0.5)),
+  ]) {
+    _textBar(canvas, x, y, width, thickness, color);
+  }
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTWH(x, 228, 168, 48),
+      const Radius.circular(24),
+    ),
+    _fill(ink.accent),
+  );
+  canvas.drawPath(
+    Path()
+      ..moveTo(x + 56, 242)
+      ..lineTo(x + 70, 252)
+      ..lineTo(x + 56, 262)
+      ..close(),
+    _fill(ink.onAccent),
+  );
+  _textBar(canvas, x + 80, 252, 30, 11, ink.onAccent);
+  for (final dx in const [200.0, 256.0]) {
+    canvas.drawCircle(Offset(x + dx, 252), 24, _fill(ink.group));
+  }
+  for (var row = 0; row < 7; row++) {
+    final top = 332 + row * 53.0;
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(settingsWindowLeft, top, _windowWidth, 50),
+        topLeft: Radius.circular(row == 0 ? 20 : 4),
+        topRight: Radius.circular(row == 0 ? 20 : 4),
+        bottomLeft: const Radius.circular(4),
+        bottomRight: const Radius.circular(4),
+      ),
+      _fill(ink.group),
+    );
+    _textBar(
+      canvas,
+      settingsWindowLeft + 20,
+      top + 25,
+      const [62.0, 46.0, 52.0, 80.0, 70.0][row % 5],
+      11,
+      ink.soft(ink.quiet, 0.6),
+    );
+    _textBar(
+      canvas,
+      settingsWindowLeft + 200,
+      top + 25,
+      const [180.0, 210.0, 150.0, 40.0, 46.0][row % 5],
+      13,
+      ink.soft(ink.text, 0.72),
+    );
+  }
 }
 
 // A phone at the size every drawing here shows one, and the screen it
@@ -1377,6 +1689,7 @@ class SongTapPreview extends StatelessWidget {
           plays: value,
           rtl: Directionality.of(context) == TextDirection.rtl,
           ink: ink,
+          window: _windowInkOf(context),
         ),
       ),
     );
@@ -1384,15 +1697,44 @@ class SongTapPreview extends StatelessWidget {
 }
 
 class _SongTapPainter extends CustomPainter {
-  _SongTapPainter({required this.plays, required this.rtl, required this.ink});
+  _SongTapPainter({
+    required this.plays,
+    required this.rtl,
+    required this.ink,
+    this.window,
+  });
 
   /// 0 opens the details, 1 plays.
   final double plays;
   final bool rtl;
   final _ScreenInk ink;
 
+  /// A computer shows what the click does in its one window.
+  final SettingsWindowInk? window;
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (window case final window?) {
+      paintSettingsWindow(
+        canvas,
+        settingsWindowIn(size),
+        window,
+        tab: SettingsWindowTab.library,
+        playing: plays,
+        rtl: rtl,
+        page: (canvas) {
+          _windowFade(canvas, 1 - plays, () => _windowDetails(canvas, ink));
+          _windowFade(canvas, plays, () {
+            _windowLibrary(canvas, ink, page: 0, current: 1);
+            // Where the pointer clicked the song.
+            const click = Offset(settingsWindowLeft + 420, 236 + 71 + 34);
+            canvas.drawCircle(click, 30, _fill(ink.soft(ink.accent, 0.22)));
+            canvas.drawCircle(click, 30, _pen(ink.soft(ink.accent, 0.8), 6));
+          });
+        },
+      );
+      return;
+    }
     final scale = size.height / _screen.height;
     final width = _screen.width * scale;
     const gap = 28.0;
@@ -1429,7 +1771,21 @@ class _SongTapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SongTapPainter old) =>
-      old.plays != plays || old.rtl != rtl || !old.ink.same(ink);
+      old.plays != plays ||
+      old.rtl != rtl ||
+      old.window != window ||
+      !old.ink.same(ink);
+}
+
+/// Paints what [paint] draws at [alpha], or nothing once it is gone.
+void _windowFade(Canvas canvas, double alpha, void Function() paint) {
+  if (alpha <= 0.01) return;
+  final layer = alpha < 0.99;
+  if (layer) {
+    canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, alpha));
+  }
+  paint();
+  if (layer) canvas.restore();
 }
 
 /// Two song rows pushed aside by a swipe: one way uncovers Play next, the
