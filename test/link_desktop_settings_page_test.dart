@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
@@ -45,6 +45,7 @@ void main() {
     bool mornye = false,
     bool enabled = true,
     bool pushed = false,
+    Locale? locale,
     bool? trustNetwork,
     List<String>? trustedSubnets,
   }) async {
@@ -67,7 +68,8 @@ void main() {
           theme: mornye
               ? MornyeTheme.build(Brightness.light)
               : AppTheme.light(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          locale: locale,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           // Pushed over a root page, as in the app, so a stray pop shows.
           initialRoute: pushed ? '/link' : '/',
@@ -83,6 +85,19 @@ void main() {
   }
 
   Finder pin() => find.byKey(const ValueKey('link-pairing-pin'));
+
+  testWidgets(
+    'Ukrainian desktop sharing uses the localized heading and switch',
+    (tester) async {
+      const locale = Locale('uk');
+      await pumpPage(tester, locale: locale, enabled: false);
+      final uk = lookupAppLocalizations(locale);
+      expect(find.text(uk.linkDesktopSettingsTitle), findsWidgets);
+      expect(find.text(uk.linkDesktopEnableTitle), findsOneWidget);
+      expect(find.text(uk.linkDesktopEnableSubtitle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';

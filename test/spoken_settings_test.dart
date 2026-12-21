@@ -37,6 +37,7 @@ Future<ProviderContainer> _pump(
   WidgetTester tester,
   Widget page, {
   bool mornye = false,
+  Locale? locale,
   AppSettings settings = const AppSettings(),
   bool permission = true,
   int downloadsSize = 0,
@@ -68,6 +69,7 @@ Future<ProviderContainer> _pump(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
+        locale: locale,
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -103,6 +105,19 @@ Future<AppLocalizations> _l10n(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'Ukrainian podcast settings use the localized heading and controls',
+    (tester) async {
+      const locale = Locale('uk');
+      await _pump(tester, const PodcastsSettingsPage(), locale: locale);
+      final uk = lookupAppLocalizations(locale);
+      expect(find.text(uk.settingsSpokenSection), findsWidgets);
+      expect(find.text(uk.settingsRadioTab), findsOneWidget);
+      expect(find.text(uk.settingsPodcastAutoRefresh), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
 

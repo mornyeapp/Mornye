@@ -47,7 +47,8 @@ class _SpectrogramView extends StatelessWidget {
     );
     final channelLabels = [
       l10n.audioAnalysisChannels,
-      for (var channel = 0; channel < channels; channel++) 'Ch ${channel + 1}',
+      for (var channel = 0; channel < channels; channel++)
+        l10n.audioAnalysisChannelNumber(channel + 1),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -189,7 +190,11 @@ class _SpectrogramView extends StatelessWidget {
                                     const SizedBox(width: 6),
                                     AppChoiceChip(
                                       singleChoice: true,
-                                      label: Text('Ch ${channel + 1}'),
+                                      label: Text(
+                                        context.l10n.audioAnalysisChannelNumber(
+                                          channel + 1,
+                                        ),
+                                      ),
                                       selected: selectedChannel == channel,
                                       onSelected: channelLoading
                                           ? null

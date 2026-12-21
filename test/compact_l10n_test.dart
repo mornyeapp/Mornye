@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,43 @@ import 'package:mornye/l10n/app_localizations_en.dart';
 import 'package:mornye/l10n/supported_locales.dart';
 
 void main() {
+  test('Crowdin source has no duplicate ARB metadata keys', () {
+    // Inspect each entry before the decoded map discards repeated keys.
+    final seen = <String>{};
+    final duplicates = <String>{};
+    jsonDecode(
+      File('lib/l10n/arb/app_en.arb').readAsStringSync(),
+      reviver: (key, value) {
+        if (key is String && key.startsWith('@') && !seen.add(key)) {
+          duplicates.add(key);
+        }
+        return value;
+      },
+    );
+    expect(duplicates, isEmpty);
+  });
+
+  test('Ukrainian settings and channel labels survive compact generation', () {
+    final uk = lookupAppLocalizations(const Locale('uk'));
+    final en = lookupAppLocalizations(const Locale('en'));
+    for (final (localized, english) in [
+      (uk.linkDesktopSettingsTitle, en.linkDesktopSettingsTitle),
+      (uk.linkDesktopSettingsSubtitle, en.linkDesktopSettingsSubtitle),
+      (uk.settingsSpokenSection, en.settingsSpokenSection),
+      (uk.settingsSpokenSubtitle, en.settingsSpokenSubtitle),
+      (uk.audioAnalysisChannelNumber(2), en.audioAnalysisChannelNumber(2)),
+    ]) {
+      expect(localized, isNotEmpty);
+      expect(localized, isNot(english));
+    }
+    expect(uk.audioAnalysisChannelNumber(2), contains('2'));
+    expect(uk.settingsPodcastDownloadsSize('12 MB'), contains('12 MB'));
+    for (final count in [1, 2, 5, 21, 22]) {
+      expect(uk.linkDesktopStatusRunning(count), contains('$count'));
+      expect(uk.linkDesktopCatalogSongs(count), contains('$count'));
+    }
+  });
+
   test(
     'album and artist counts preserve the actual totals in every locale',
     () {

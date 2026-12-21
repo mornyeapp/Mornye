@@ -453,7 +453,7 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
           '${l10n.audioAnalysisSampleRate}: ${data.sampleRate} Hz',
           '${l10n.audioAnalysisNyquist}: '
               '${(data.sampleRate / 2000).toStringAsFixed(1)} kHz',
-          if (channel >= 0) 'Ch ${channel + 1}',
+          if (channel >= 0) l10n.audioAnalysisChannelNumber(channel + 1),
         ],
       );
       final saved = await FilePicker.saveFile(

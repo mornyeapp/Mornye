@@ -6278,6 +6278,7 @@
   "@audioAnalysisBitDepth": {
     "description": "Bit depth metric label"
   },
+  "audioAnalysisChannelNumber": "Kanal {channel}",
   "audioAnalysisChannels": "Channel",
   "@audioAnalysisChannels": {
     "description": "Channels metric label"

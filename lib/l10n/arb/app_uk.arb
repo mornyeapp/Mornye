@@ -379,6 +379,31 @@
   "@navLibrary": {
     "description": "Bottom navigation - Library tab"
   },
+  "navRadio": "Радіо",
+  "libraryPodcasts": "Подкасти",
+  "libraryAudiobooks": "Аудіокниги",
+  "settingsSpokenSection": "Подкасти й аудіокниги",
+  "settingsSpokenSubtitle": "Вкладка «Радіо», нові епізоди, завантаження та папки з аудіокнигами",
+  "settingsRadioTab": "Вкладка «Радіо»",
+  "settingsRadioTabSubtitle": "Радіостанції, подкасти й аудіокниги на окремій вкладці",
+  "settingsRadioTabMovesSettings": "Радіостанції, подкасти й аудіокниги на окремій вкладці. Налаштування можна буде відкрити кнопкою профілю на головному екрані.",
+  "settingsPodcastAutoRefresh": "Перевіряти наявність нових епізодів",
+  "settingsPodcastAutoRefreshSubtitle": "Шукати нові епізоди під час запуску застосунку та кожні кілька годин",
+  "settingsPodcastNotice": "Сповіщати про нові епізоди",
+  "settingsPodcastNoticeSubtitle": "Показувати сповіщення, коли виходить новий епізод подкасту, на який ви підписані",
+  "settingsPodcastAutoDownload": "Завантажувати нові епізоди",
+  "settingsPodcastAutoDownloadSubtitle": "Зберігати найновіші епізоди кожного подкасту для прослуховування офлайн",
+  "settingsPodcastRemovePlayed": "Видаляти завантаження після прослуховування",
+  "settingsPodcastRemovePlayedSubtitle": "Видаляти завантажений епізод після того, як ви його прослухаєте",
+  "settingsPodcastFolder": "Папка для епізодів",
+  "settingsPodcastFolderApp": "У застосунку, де їх може відтворювати лише Mornye",
+  "settingsPodcastFolderUseApp": "Зберігати нові епізоди в застосунку",
+  "settingsPodcastFolderInLibrary": "Ця папка входить до бібліотеки, тому епізоди відображатимуться як пісні. Виберіть папку поза бібліотекою.",
+  "settingsPodcastDownloads": "Завантажені епізоди",
+  "settingsPodcastDownloadsSize": "Використано {size}",
+  "settingsPodcastDownloadsNone": "Немає завантажених епізодів",
+  "settingsAudiobookFolders": "Папки з аудіокнигами",
+  "settingsAudiobookFoldersSubtitle": "Виберіть папки, у яких зберігаються ваші аудіокниги",
   "navSettings": "Налаштування",
   "@navSettings": {
     "description": "Bottom navigation - Settings tab"
@@ -5466,6 +5491,7 @@
   "@audioAnalysisBitDepth": {
     "description": "Bit depth metric label"
   },
+  "audioAnalysisChannelNumber": "Кан. {channel}",
   "audioAnalysisChannels": "Канали",
   "@audioAnalysisChannels": {
     "description": "Channels metric label"
@@ -9167,27 +9193,27 @@
   "@desktopDownloadsCancel": {
     "description": "Tooltip of the button that cancels one download in the desktop downloads popover"
   },
-  "linkDesktopSettingsTitle": "Mornye on your phone",
+  "linkDesktopSettingsTitle": "Mornye на вашому телефоні",
   "@linkDesktopSettingsTitle": {
     "description": "Desktop Settings page that shares this computer's library with the Mornye phone app over the local network"
   },
-  "linkDesktopSettingsSubtitle": "Stream your library and control playback from your phone",
+  "linkDesktopSettingsSubtitle": "Слухайте музику з бібліотеки й керуйте відтворенням із телефона",
   "@linkDesktopSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your phone entry in desktop Settings"
   },
-  "linkDesktopEnableTitle": "Share with Mornye on your phone",
+  "linkDesktopEnableTitle": "Надати доступ Mornye на телефоні",
   "@linkDesktopEnableTitle": {
     "description": "Switch that turns on the local server phones connect to"
   },
-  "linkDesktopEnableSubtitle": "Your phone can browse, play and download through this computer on your local network",
+  "linkDesktopEnableSubtitle": "Через цей комп’ютер у локальній мережі можна переглядати, відтворювати й завантажувати музику на телефоні",
   "@linkDesktopEnableSubtitle": {
     "description": "Subtitle of the switch that shares the library with phones, while it is off"
   },
-  "linkDesktopStatusStarting": "Starting",
+  "linkDesktopStatusStarting": "Запуск",
   "@linkDesktopStatusStarting": {
     "description": "Status of the phone link server while it starts"
   },
-  "linkDesktopStatusRunning": "On, {count, plural, =0{no phone connected} =1{1 phone connected} other{{count} phones connected}}",
+  "linkDesktopStatusRunning": "Увімкнено, {count, plural, =0{немає підключених телефонів} one{підключено {count} телефон} few{підключено {count} телефони} many{підключено {count} телефонів} other{підключено {count} телефона}}",
   "@linkDesktopStatusRunning": {
     "description": "Status of the phone link server while it runs, with the number of connected phones",
     "placeholders": {
@@ -9196,7 +9222,7 @@
       }
     }
   },
-  "linkDesktopStatusFailed": "Could not start: {error}",
+  "linkDesktopStatusFailed": "Не вдалося запустити: {error}",
   "@linkDesktopStatusFailed": {
     "description": "Status of the phone link server when it failed to start",
     "placeholders": {
@@ -9205,35 +9231,35 @@
       }
     }
   },
-  "linkDesktopFirewallHint": "Your computer may ask whether Mornye can accept incoming network connections. Allow it so your phone can connect.",
+  "linkDesktopFirewallHint": "Якщо комп’ютер запитає, чи може Mornye приймати вхідні мережеві з’єднання, надайте дозвіл, щоб телефон міг підключитися.",
   "@linkDesktopFirewallHint": {
     "description": "Hint shown while the phone link server is on, about the operating system firewall prompt"
   },
-  "linkDesktopSectionComputer": "This computer",
+  "linkDesktopSectionComputer": "Цей комп’ютер",
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
-  "linkDesktopDeviceName": "Name",
+  "linkDesktopDeviceName": "Назва",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
   },
-  "linkDesktopDeviceNameHint": "Phones show this name when they find this computer",
+  "linkDesktopDeviceNameHint": "Телефони показуватимуть цю назву, коли знайдуть комп’ютер",
   "@linkDesktopDeviceNameHint": {
     "description": "Helper text of the field that renames this computer for phones"
   },
-  "linkDesktopAddress": "Address",
+  "linkDesktopAddress": "Адреса",
   "@linkDesktopAddress": {
     "description": "Row that shows the network addresses phones and Subsonic apps connect to"
   },
-  "linkDesktopSecurityCode": "Security code",
+  "linkDesktopSecurityCode": "Код безпеки",
   "@linkDesktopSecurityCode": {
     "description": "Row that shows the short certificate fingerprint phones compare while pairing"
   },
-  "linkDesktopSecurityCodeHint": "Your phone shows the same code when it pairs",
+  "linkDesktopSecurityCodeHint": "Під час створення пари на телефоні з’явиться той самий код",
   "@linkDesktopSecurityCodeHint": {
     "description": "Subtitle explaining the security code row"
   },
-  "linkDesktopCatalogSongs": "{count, plural, =1{1 song shared} other{{count} songs shared}}",
+  "linkDesktopCatalogSongs": "{count, plural, one{Доступна {count} пісня} few{Доступні {count} пісні} many{Доступно {count} пісень} other{Доступно {count} пісні}}",
   "@linkDesktopCatalogSongs": {
     "description": "How many Library songs phones can see",
     "placeholders": {
@@ -9242,27 +9268,27 @@
       }
     }
   },
-  "linkDesktopSectionPhones": "Phones",
+  "linkDesktopSectionPhones": "Телефони",
   "@linkDesktopSectionPhones": {
     "description": "Section of the phone link settings that lists paired phones"
   },
-  "linkDesktopPairPhone": "Pair a phone",
+  "linkDesktopPairPhone": "Створити пару з телефоном",
   "@linkDesktopPairPhone": {
     "description": "Row and dialog title that shows a code to pair a phone with this computer"
   },
-  "linkDesktopPairPhoneSubtitle": "Show a code to enter on your phone",
+  "linkDesktopPairPhoneSubtitle": "Показати код для введення на телефоні",
   "@linkDesktopPairPhoneSubtitle": {
     "description": "Subtitle of the Pair a phone row"
   },
-  "linkDesktopNoDevices": "No phones paired yet",
+  "linkDesktopNoDevices": "Ще немає спарених телефонів",
   "@linkDesktopNoDevices": {
     "description": "Shown in the paired phones list when it is empty"
   },
-  "linkDesktopDeviceConnected": "Connected",
+  "linkDesktopDeviceConnected": "Підключено",
   "@linkDesktopDeviceConnected": {
     "description": "Status of a paired phone that is connected now"
   },
-  "linkDesktopDeviceLastSeen": "Last seen {date}",
+  "linkDesktopDeviceLastSeen": "Востаннє в мережі {date}",
   "@linkDesktopDeviceLastSeen": {
     "description": "Status of a paired phone that is not connected",
     "placeholders": {
@@ -9271,19 +9297,20 @@
       }
     }
   },
-  "linkDesktopDeviceNeverSeen": "Not connected yet",
+  "linkDesktopDeviceNeverSeen": "Ще не підключено",
   "@linkDesktopDeviceNeverSeen": {
     "description": "Status of a paired device that never connected"
   },
-  "linkDesktopSubsonicApp": "Subsonic app",
+  "linkPermissionsLimited": "Обмежений доступ",
+  "linkDesktopSubsonicApp": "Застосунок Subsonic",
   "@linkDesktopSubsonicApp": {
     "description": "Label of a paired device that is a third-party Subsonic app"
   },
-  "linkDesktopRevoke": "Remove",
+  "linkDesktopRevoke": "Вилучити",
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
-  "linkDesktopRevokeTitle": "Remove {name}?",
+  "linkDesktopRevokeTitle": "Вилучити {name}?",
   "@linkDesktopRevokeTitle": {
     "description": "Title of the dialog that confirms removing a paired device",
     "placeholders": {
@@ -9292,11 +9319,11 @@
       }
     }
   },
-  "linkDesktopRevokeMessage": "It has to pair again before it can connect to this computer.",
+  "linkDesktopRevokeMessage": "Для підключення до цього комп’ютера потрібно буде знову створити пару.",
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
-  "linkDesktopRevoked": "{name} removed",
+  "linkDesktopRevoked": "Вилучено {name}",
   "@linkDesktopRevoked": {
     "description": "Snackbar after removing a paired device",
     "placeholders": {
@@ -9305,27 +9332,27 @@
       }
     }
   },
-  "linkDesktopSectionOtherApps": "Other apps",
+  "linkDesktopSectionOtherApps": "Інші застосунки",
   "@linkDesktopSectionOtherApps": {
     "description": "Section of the phone link settings for third-party Subsonic apps"
   },
-  "linkDesktopAddSubsonicApp": "Add another Subsonic app",
+  "linkDesktopAddSubsonicApp": "Додати інший застосунок Subsonic",
   "@linkDesktopAddSubsonicApp": {
     "description": "Row and dialog title that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAddSubsonicAppSubtitle": "Create a key for a Subsonic player on another device",
+  "linkDesktopAddSubsonicAppSubtitle": "Створити ключ для програвача Subsonic на іншому пристрої",
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
-  "linkDesktopAppName": "App name",
+  "linkDesktopAppName": "Назва застосунку",
   "@linkDesktopAppName": {
     "description": "Field label for the name of a third-party Subsonic app"
   },
-  "linkDesktopCreateKey": "Create key",
+  "linkDesktopCreateKey": "Створити ключ",
   "@linkDesktopCreateKey": {
     "description": "Button that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAppKeyTitle": "Connect {name}",
+  "linkDesktopAppKeyTitle": "Підключити {name}",
   "@linkDesktopAppKeyTitle": {
     "description": "Title of the dialog that shows the details for a new Subsonic app key",
     "placeholders": {
@@ -9334,23 +9361,23 @@
       }
     }
   },
-  "linkDesktopAppKeyMessage": "Enter these details in the app. The key is shown only now.",
+  "linkDesktopAppKeyMessage": "Введіть ці дані в застосунку. Ключ показується лише один раз.",
   "@linkDesktopAppKeyMessage": {
     "description": "Message of the dialog that shows a new Subsonic app key"
   },
-  "linkDesktopServerAddress": "Server address",
+  "linkDesktopServerAddress": "Адреса сервера",
   "@linkDesktopServerAddress": {
     "description": "Label of the server address a Subsonic app connects to"
   },
-  "linkDesktopUsername": "Username",
+  "linkDesktopUsername": "Ім’я користувача",
   "@linkDesktopUsername": {
     "description": "Label of the username a Subsonic app uses"
   },
-  "linkDesktopApiKey": "Password or API key",
+  "linkDesktopApiKey": "Пароль або ключ API",
   "@linkDesktopApiKey": {
     "description": "Label of the key a Subsonic app uses as its password or API key"
   },
-  "linkDesktopCopy": "Copy {label}",
+  "linkDesktopCopy": "Скопіювати «{label}»",
   "@linkDesktopCopy": {
     "description": "Tooltip of a copy button next to a value",
     "placeholders": {
@@ -9359,11 +9386,11 @@
       }
     }
   },
-  "linkDesktopPairInstructions": "Open Mornye on your phone, choose this computer and enter this code.",
+  "linkDesktopPairInstructions": "Відкрийте Mornye на телефоні, виберіть цей комп’ютер і введіть цей код.",
   "@linkDesktopPairInstructions": {
     "description": "Instructions in the pairing dialog above the code"
   },
-  "linkDesktopPairCheckCode": "Check that your phone shows security code {code}.",
+  "linkDesktopPairCheckCode": "Переконайтеся, що на телефоні відображається код безпеки {code}.",
   "@linkDesktopPairCheckCode": {
     "description": "Line in the pairing dialog asking to compare the short certificate fingerprint",
     "placeholders": {
@@ -9372,7 +9399,7 @@
       }
     }
   },
-  "linkDesktopPairExpires": "The code expires in {time}",
+  "linkDesktopPairExpires": "Код втратить чинність через {time}",
   "@linkDesktopPairExpires": {
     "description": "Countdown in the pairing dialog, as minutes and seconds",
     "placeholders": {
@@ -9381,7 +9408,7 @@
       }
     }
   },
-  "linkDesktopPaired": "Paired with {name}",
+  "linkDesktopPaired": "Створено пару з {name}",
   "@linkDesktopPaired": {
     "description": "Snackbar after a phone paired",
     "placeholders": {
@@ -9390,15 +9417,15 @@
       }
     }
   },
-  "linkDesktopPairExpired": "The code expired. Pair again to get a new one.",
+  "linkDesktopPairExpired": "Термін дії коду минув. Почніть створення пари знову, щоб отримати новий код.",
   "@linkDesktopPairExpired": {
     "description": "Snackbar when the pairing code expired"
   },
-  "linkDesktopPairAttempts": "Too many wrong codes. Pair again to get a new one.",
+  "linkDesktopPairAttempts": "Забагато невдалих спроб. Почніть створення пари знову, щоб отримати новий код.",
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
-  "linkDesktopPairFailed": "Could not start pairing",
+  "linkDesktopPairFailed": "Не вдалося почати створення пари",
   "@linkDesktopPairFailed": {
     "description": "Snackbar when the pairing code could not be created"
   },
@@ -9601,11 +9628,17 @@
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No computers found",
+  "linkPhoneHostTitle": "Надати доступ іншим телефонам",
+  "linkDesktopTrustNetworkTitle": "Довіряти цій мережі",
+  "linkDesktopTrustNetworkSubtitle": "Нові телефони в цій мережі створюватимуть пару без PIN-коду й підтвердження. Довіреною стане лише поточна мережа комп’ютера. В інших мережах потрібне підтвердження. Щоб довіряти іншій мережі, вимкніть і знову ввімкніть цей параметр.",
+  "linkHideDisconnectedTitle": "Приховувати пісні за відсутності з’єднання",
+  "linkHideDisconnectedSubtitle": "Пісні зі спареного пристрою зникають із бібліотеки, коли пристрій відключено, і повертаються після підключення",
+  "linkHideDisconnectedNeedsSongs": "Спочатку ввімкніть показ пісень зі спарених пристроїв.",
+  "linkNoneFoundTitle": "Пристроїв не знайдено",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings.",
+  "linkNoneFound": "У налаштуваннях Mornye на комп’ютері ввімкніть «Надати доступ Mornye на телефоні» або на іншому телефоні ввімкніть «Надати доступ іншим телефонам».",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },

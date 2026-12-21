@@ -2430,14 +2430,6 @@
       }
     }
   },
-  "@dialogImportPlaylistMessage": {
-    "description": "Dialog message - import playlist confirmation",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "snackbarAddedToQueue": "Added \"{trackName}\" to queue",
   "@snackbarAddedToQueue": {
     "description": "Snackbar - track added to download queue",
@@ -7656,6 +7648,15 @@
   "audioAnalysisBitDepth": "Bit Depth",
   "@audioAnalysisBitDepth": {
     "description": "Bit depth metric label"
+  },
+  "audioAnalysisChannelNumber": "Ch {channel}",
+  "@audioAnalysisChannelNumber": {
+    "description": "Short numbered audio channel label for the spectrogram, exported image and statistics. Channel numbers start at 1.",
+    "placeholders": {
+      "channel": {
+        "type": "int"
+      }
+    }
   },
   "audioAnalysisChannels": "Channels",
   "@audioAnalysisChannels": {
