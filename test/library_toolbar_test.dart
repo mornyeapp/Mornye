@@ -2220,6 +2220,28 @@ void main() {
       await drag.moveBy(const Offset(-60, 0));
       await tester.pump();
       expect(page(tester), inExclusiveRange(2, 3));
+      // Only Artists and its neighbour follow this part of the swipe.
+      LibraryPill pill(int index) => tester.widget<LibraryPill>(
+        find.byKey(ValueKey('library-page-pill-$index')),
+      );
+      var idleBuilds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        final widget = element.widget;
+        if (widget is LibraryPill && widget.selection == 0) idleBuilds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      for (var i = 0; i < 6; i++) {
+        await drag.moveBy(const Offset(-8, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        final at = page(tester);
+        expect(at, inExclusiveRange(2, 2.5));
+        expect(pill(2).selection, closeTo(3 - at, 0.001));
+        expect(pill(3).selection, closeTo(at - 2, 0.001));
+      }
+      expect(idleBuilds, 0);
+      await drag.moveBy(const Offset(48, 0));
       await drag.moveBy(const Offset(90, 0));
       await drag.up();
       for (var i = 0; i < 20; i++) {

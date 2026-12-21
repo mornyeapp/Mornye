@@ -233,40 +233,47 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
     final animation = _controller.animation!;
     // Wider screens have room for each page's count; a phone keeps none.
     final counts = !materialPhoneLayout(context);
-    final pills = AnimatedBuilder(
-      animation: animation,
-      builder: (context, _) {
-        final children = [
-          for (final (index, (label, count)) in widget.tabs.indexed)
-            KeyedSubtree(
-              key: _pillKeys[index],
-              child: LibraryPill(
-                key: ValueKey('library-page-pill-$index'),
-                label: label,
-                count: counts ? count : null,
-                // 1 on the selected page, easing to 0 one page away.
-                selection: (1 - (animation.value - index).abs()).clamp(
-                  0.0,
-                  1.0,
-                ),
-                selected: _controller.index == index,
-                onTap: () => widget.onSelected(index),
-              ),
-            ),
-        ];
-        return AppChoiceChipGroup(
-          child: isDesktopPlatform
-              // A pill fills the width it is offered, so each is laid out
-              // unbounded, as in the scrolling row.
-              ? Wrap(
-                  children: [
-                    for (final child in children)
-                      UnconstrainedBox(child: child),
-                  ],
-                )
-              : Row(children: children),
-        );
-      },
+    Widget pill(int index, double selection) {
+      final (label, count) = widget.tabs[index];
+      final child = KeyedSubtree(
+        key: _pillKeys[index],
+        child: LibraryPill(
+          key: ValueKey('library-page-pill-$index'),
+          label: label,
+          count: counts ? count : null,
+          selection: selection,
+          selected: _controller.index == index,
+          onTap: () => widget.onSelected(index),
+        ),
+      );
+      // A wrapped pill takes its label's width, as in the scrolling row.
+      return isDesktopPlatform ? UnconstrainedBox(child: child) : child;
+    }
+
+    // A swipe only changes the two pills it crosses. Reuse the others
+    // until the parent rebuilds, e.g. with new labels or counts.
+    final idle = List<Widget?>.filled(widget.tabs.length, null);
+    Widget pillAt(int index, double page) {
+      final selection = (1 - (page - index).abs()).clamp(0.0, 1.0);
+      if (selection == 0 && _controller.index != index) {
+        return idle[index] ??= pill(index, 0);
+      }
+      return pill(index, selection);
+    }
+
+    final pills = AppChoiceChipGroup(
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, _) {
+          final page = animation.value;
+          final children = [
+            for (var i = 0; i < idle.length; i++) pillAt(i, page),
+          ];
+          return isDesktopPlatform
+              ? Wrap(children: children)
+              : Row(children: children);
+        },
+      ),
     );
     // Pills carry 4dp of their gap on each side.
     final padding = EdgeInsets.symmetric(horizontal: widget.pillInset - 4);
