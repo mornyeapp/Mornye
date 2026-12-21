@@ -694,6 +694,12 @@ class _AppChoiceChipGroupState extends State<AppChoiceChipGroup>
   late final _group = _ChipGroup(this);
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _group._end();
+  }
+
+  @override
   void dispose() {
     _group.dispose();
     super.dispose();

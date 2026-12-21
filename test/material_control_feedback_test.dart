@@ -1129,6 +1129,99 @@ void main() {
       expect(inkOf(pill('Alone')).splashFactory, isNull);
     });
 
+    Widget pages(int selected) => Center(
+      child: LibraryViewToggle(
+        labels: const ['One', 'Two', 'Three'],
+        selected: selected,
+        onChanged: (_) {},
+      ),
+    );
+
+    testWidgets('an untouched pill stays built while the fill travels', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      final theme = AppTheme.dark();
+      await tester.pumpWidget(_host(pages(0), theme: theme));
+      await tester.pumpWidget(_host(pages(1), theme: theme));
+      await tester.pump(const Duration(milliseconds: 16));
+      final last = tester.widget<Text>(find.text('Three'));
+      var builds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        if (element.widget case Text(data: 'Three')) builds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(builds, 0);
+      expect(tester.widget<Text>(find.text('Three')), same(last));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a swipe leaves other labels in place with the latest tap', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      var picked = -1;
+      Future<void> show(int step, {String last = 'C', int? count}) =>
+          tester.pumpWidget(
+            _host(
+              AppChoiceChipGroup(
+                child: Row(
+                  children: [
+                    for (final (i, label) in ['A', 'B', last].indexed)
+                      LibraryPill(
+                        label: label,
+                        count: count,
+                        selection: (1 - (i - step / 10).abs()).clamp(0.0, 1.0),
+                        selected: i == (step / 10).round(),
+                        onTap: () => picked = step,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+
+      await show(0);
+      final untouched = tester.widget<Text>(find.text('C'));
+      for (var step = 1; step <= 10; step++) {
+        await show(step);
+        expect(tester.widget<Text>(find.text('C')), same(untouched));
+      }
+      await tester.tap(find.text('C'));
+      await tester.pumpAndSettle();
+      expect(picked, 10);
+      await show(10, last: 'D');
+      expect(find.text('D'), findsOneWidget);
+      await show(10, last: 'D', count: 9);
+      expect(find.text('D  9', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('reducing motion stops a travelling choice on its target', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      final theme = AppTheme.dark();
+      await tester.pumpWidget(_host(pages(0), theme: theme));
+      await tester.pumpWidget(_host(pages(1), theme: theme));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await tester.pumpWidget(
+        _host(pages(1), theme: theme, reduceMotion: true),
+      );
+      final scheme = Theme.of(tester.element(pill('Two'))).colorScheme;
+      expect(fillsOf(tester, pill('One')).travelling, isEmpty);
+      expect(fillsOf(tester, pill('Two')).travelling, isEmpty);
+      expect(fillsOf(tester, pill('Two')).own, [
+        scheme.secondaryContainer.toARGB32(),
+      ]);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
     testWidgets('pills that follow a swipe keep following it, and a count '
         'keeps its lighter weight', (tester) async {
       _view(tester, _phone);

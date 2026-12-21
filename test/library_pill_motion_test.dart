@@ -11,13 +11,14 @@ void main() {
     double selection, {
     bool reducedMotion = false,
     Size size = const Size(400, 800),
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light(),
+        theme: theme ?? AppTheme.light(),
         home: Builder(
           builder: (context) => MediaQuery(
             data: MediaQuery.of(
@@ -101,6 +102,21 @@ void main() {
       expect(took, lessThan(const Duration(milliseconds: 400)));
     }
     await tester.pumpAndSettle();
+    expect(fill(tester), closeTo(1, 1e-3));
+  });
+
+  testWidgets('reducing motion settles a pill during its crossfade', (
+    tester,
+  ) async {
+    final theme = AppTheme.light();
+    await pump(tester, 0, theme: theme);
+    await pump(tester, 1, theme: theme);
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(fill(tester), inExclusiveRange(0.05, 0.95));
+    await pump(tester, 1, theme: theme, reducedMotion: true);
+    expect(fill(tester), closeTo(1, 1e-3));
+    expect(tester.binding.transientCallbackCount, 0);
+    await pump(tester, 1, theme: theme);
     expect(fill(tester), closeTo(1, 1e-3));
   });
 

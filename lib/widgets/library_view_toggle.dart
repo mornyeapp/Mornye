@@ -177,6 +177,24 @@ class _LibraryPillState extends State<LibraryPill>
   double get _shown =>
       _easing ? _ease!.value.clamp(0.0, 1.0) : widget.selection;
 
+  // A swipe updates every pill, but only the ones it touches change colour.
+  Widget? _face;
+  double? _lastFill;
+  double? _lastLabel;
+
+  // A reused face still calls the latest handler from its parent.
+  void _tap() => widget.onTap();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _face = null;
+    if (_easing && MediaQuery.disableAnimationsOf(context)) {
+      _ease?.stop();
+      _easing = false;
+    }
+  }
+
   @override
   bool get choiceSelected => widget.selected;
 
@@ -200,6 +218,11 @@ class _LibraryPillState extends State<LibraryPill>
   @override
   void didUpdateWidget(LibraryPill oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.label != oldWidget.label ||
+        widget.count != oldWidget.count ||
+        widget.selected != oldWidget.selected) {
+      _face = null;
+    }
     final target = widget.selection;
     if (target == oldWidget.selection) return;
     final shown = _easing ? _ease!.value : oldWidget.selection;
@@ -238,16 +261,17 @@ class _LibraryPillState extends State<LibraryPill>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final corners = context.tokens.borderRadiusCover;
     final group = choiceGroup;
-    if (group == null) return _build(context);
+    if (group == null) return _build(theme, corners);
     return ListenableBuilder(
       listenable: group,
-      builder: (context, _) => _build(context),
+      builder: (context, _) => _build(theme, corners),
     );
   }
 
-  Widget _build(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget _build(ThemeData theme, BorderRadius corners) {
     final colors = theme.colorScheme;
     final grouped = choiceGroup != null;
     // While a chosen fill travels, it alone shows the choice.
@@ -256,13 +280,21 @@ class _LibraryPillState extends State<LibraryPill>
         : choiceGroupRole == AppChoiceGroupRole.arriving
         ? _held
         : 0.0;
-    final onTap = widget.onTap;
-    const shape = StadiumBorder();
     // A label takes the chosen colour as the travelling fill covers it.
+    final shown = grouped
+        ? math.max(selection, choiceGroupCoverage)
+        : selection;
+    final face = _face;
+    if (face != null && _lastFill == selection && _lastLabel == shown) {
+      return face;
+    }
+    _lastFill = selection;
+    _lastLabel = shown;
+    const shape = StadiumBorder();
     final labelColor = Color.lerp(
       colors.onSurfaceVariant,
       colors.onSecondaryContainer,
-      grouped ? math.max(selection, choiceGroupCoverage) : selection,
+      shown,
     )!;
     final fill = Color.lerp(
       colors.surfaceContainerLow,
@@ -290,7 +322,7 @@ class _LibraryPillState extends State<LibraryPill>
             maxLines: 1,
             style: labelStyle,
           );
-    return MergeSemantics(
+    return _face = MergeSemantics(
       child: Semantics(
         selected: widget.selected,
         button: true,
@@ -299,7 +331,7 @@ class _LibraryPillState extends State<LibraryPill>
         // so the whole 48dp row answers.
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onTap,
+          onTap: _tap,
           excludeFromSemantics: true,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
@@ -320,10 +352,8 @@ class _LibraryPillState extends State<LibraryPill>
               // still shows in its give.
               splashFactory: grouped ? NoSplash.splashFactory : null,
               shape: shape,
-              pressedShape: RoundedRectangleBorder(
-                borderRadius: context.tokens.borderRadiusCover,
-              ),
-              onTap: onTap,
+              pressedShape: RoundedRectangleBorder(borderRadius: corners),
+              onTap: _tap,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 36),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
