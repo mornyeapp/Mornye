@@ -19,6 +19,7 @@ Future<void> _pumpApp(
   bool reducedMotion = false,
   Size? size,
   double? interfaceSize,
+  Widget home = const Scaffold(body: Text('home')),
 }) async {
   if (size != null) {
     tester.view.physicalSize = size;
@@ -40,7 +41,7 @@ Future<void> _pumpApp(
               userScale: interfaceSize,
               child: Builder(builder: (context) => motion(context, child!)),
             ),
-      home: const Scaffold(body: Text('home')),
+      home: home,
     ),
   );
 }
@@ -267,6 +268,60 @@ void main() {
     }
     expect(arrived, isTrue);
   });
+
+  for (final opaque in [true, false]) {
+    testWidgets('a Material Android push skips the page behind a solid veil '
+        '(opaque: $opaque)', (tester) async {
+      const key = Key('covered page');
+      final title = ValueNotifier('home');
+      addTearDown(title.dispose);
+      await _pumpApp(
+        tester,
+        material.copyWith(
+          platform: TargetPlatform.android,
+          scaffoldBackgroundColor: opaque ? Colors.white : Colors.white70,
+        ),
+        size: _phone,
+        home: RepaintBoundary(
+          key: key,
+          child: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: title,
+              builder: (_, value, _) => Text(value),
+            ),
+          ),
+        ),
+      );
+      final page = tester.renderObject(find.byKey(key));
+      final home = tester.state(find.byType(Scaffold));
+      _push('page');
+      await tester.pump();
+      await _frames(tester, 2);
+      expect(_shownBelow(tester, 'home'), greaterThan(0));
+      expect(page.debugLayer!.attached, isTrue);
+
+      // Sample the part of the push after the veil finishes fading in.
+      await _frames(tester, 2);
+      expect(_shownBelow(tester, 'home'), opaque ? 0 : greaterThan(0));
+      var framesInScene = 0;
+      for (var frame = 0; frame < 32; frame++) {
+        await tester.pump(const Duration(microseconds: 8333));
+        if (page.debugLayer!.attached) framesInScene++;
+      }
+      expect(find.text('home'), findsOneWidget);
+      expect(framesInScene, opaque ? 0 : 32);
+
+      title.value = 'updated';
+      await tester.pumpAndSettle();
+      _navigatorKey.currentState!.pop();
+      await tester.pump();
+      await _frames(tester, 1);
+      expect(page.debugLayer!.attached, isTrue);
+      expect(find.text('updated'), findsOneWidget);
+      expect(tester.state(find.byType(Scaffold).first), same(home));
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('a Material phone push lands as the card a pop leaves as', (
     tester,

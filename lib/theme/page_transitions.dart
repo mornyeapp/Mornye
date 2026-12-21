@@ -801,21 +801,24 @@ class _CoveredPage extends AnimatedWidget {
         ? reach
         : MaterialPhonePageTransitionsBuilder._coveredShift;
     final page = Theme.of(context).scaffoldBackgroundColor;
-    return ColoredBox(
-      color: amount > 0 || veil > 0 ? page : Colors.transparent,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          color: veil > 0
-              ? page.withValues(alpha: page.a * veil)
-              : Colors.black.withValues(
-                  alpha:
-                      MaterialPhonePageTransitionsBuilder._scrim * scrim.value,
-                ),
-        ),
-        child: FractionalTranslation(
-          translation: Offset(-shift * amount * direction, 0),
-          child: child,
+    final tint = veil > 0
+        ? page.withValues(alpha: page.a * veil)
+        : Colors.black.withValues(
+            alpha: MaterialPhonePageTransitionsBuilder._scrim * scrim.value,
+          );
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(color: tint),
+      // Once the veil is solid, leave the page and its backdrop filters
+      // out of the scene. Keep its layout, semantics and Hero positions.
+      child: Visibility.maintain(
+        visible: tint.a < 1,
+        child: ColoredBox(
+          color: amount > 0 || veil > 0 ? page : Colors.transparent,
+          child: FractionalTranslation(
+            translation: Offset(-shift * amount * direction, 0),
+            child: child,
+          ),
         ),
       ),
     );
