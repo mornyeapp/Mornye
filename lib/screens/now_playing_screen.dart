@@ -1742,7 +1742,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   }) {
     // The footer rises with a phone's controls as the player opens.
     if (morphs) {
-      child = PlayerMorphPart(role: PlayerMorphRole.band, child: child);
+      child = PlayerMorphPart(
+        role: PlayerMorphRole.band,
+        // Keep the same parent when rotating with the output picker open.
+        child: materialPhoneLayout(context)
+            ? RepaintBoundary(child: child)
+            : child,
+      );
     }
     if (!context.isMornye) {
       return collapse

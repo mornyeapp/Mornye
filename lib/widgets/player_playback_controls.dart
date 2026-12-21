@@ -184,7 +184,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
     // Time runs left to right in every language: the timeline and the
     // transport keep their order in right-to-left layouts, as Material and
     // Apple's guidelines ask for media controls.
-    return Directionality(
+    final controls = Directionality(
       textDirection: TextDirection.ltr,
       child: Column(
         children: [
@@ -683,6 +683,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
         ],
       ),
     );
+    // A phone slides and fades the whole row during a player drag. Keep its
+    // buttons painted while the timeline still updates independently.
+    return phone ? RepaintBoundary(child: controls) : controls;
   }
 }
 

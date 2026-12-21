@@ -949,6 +949,25 @@ void main() {
     final route = routes.last! as NowPlayingRoute;
     final held = tester.state(find.byType(NowPlayingScreen));
 
+    // The drag moves the controls and fades the footer while their contents
+    // stay still. Track those contents, excluding the advancing timeline.
+    final transport = tester.renderObject(
+      find.descendant(
+        of: find.byType(NowPlayingScreen),
+        matching: find.byType(ExpressivePlaybackTransport),
+      ),
+    );
+    final lyrics = tester.renderObject(
+      find.byKey(const ValueKey('material-lyrics-toggle')),
+    );
+    var paints = 0;
+    final oldPaint = debugOnProfilePaint;
+    debugOnProfilePaint = (object) {
+      oldPaint?.call(object);
+      if (object == transport || object == lyrics) paints++;
+    };
+    addTearDown(() => debugOnProfilePaint = oldPaint);
+
     final gesture = await tester.startGesture(const Offset(180, 300));
     for (var step = 0; step < 5; step++) {
       await gesture.moveBy(const Offset(0, 20));
@@ -979,6 +998,8 @@ void main() {
     expect(route.isCurrent, isTrue);
     expect(route.morphFrame, isNull);
     expect(tester.state(find.byType(NowPlayingScreen)), same(held));
+    expect(transport.attached && lyrics.attached, isTrue);
+    expect(paints, 0);
     expect(
       tester.getRect(find.byKey(_surface)),
       Offset.zero & tester.view.physicalSize / 3,

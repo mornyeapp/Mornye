@@ -1356,9 +1356,13 @@ void main() {
           isTrue,
         );
       }
+      // The output picker may still be waiting for a choice on rotation.
+      final output = find.byType(AudioOutputButton);
+      final outputState = mornye ? null : tester.state(output);
       tester.view.physicalSize = const Size(844, 390);
       await settlePlayer(tester);
       if (!mornye) {
+        expect(tester.state(output), same(outputState));
         expect(find.byType(MaterialPlayerBackdrop), findsOneWidget);
         expect(
           tester
