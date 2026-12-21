@@ -23,6 +23,7 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_selection_line.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
@@ -298,9 +299,8 @@ void main() {
       expect(find.byType(SelectionBottomBar), findsNothing);
     });
 
-    testWidgets('desktop selection bar stays bounded (mornye: $mornye)', (
-      tester,
-    ) async {
+    testWidgets('desktop selection bar stays bounded, or docks as a line in '
+        'Material (mornye: $mornye)', (tester) async {
       debugDesktopPlatformOverride = true;
       await _pumpAlbum(tester, mornye: mornye);
 
@@ -311,6 +311,13 @@ void main() {
       await _click(tester, find.text('Alpha'));
       await tester.sendKeyUpEvent(toggle);
       await tester.pumpAndSettle();
+
+      if (!mornye) {
+        // One line along the page's foot.
+        final line = tester.getRect(find.byType(DesktopSelectionLine));
+        expect((line.left, line.right, line.bottom), (0, 1280, 900));
+        return;
+      }
 
       // The bar's ends sit inside a 640pt column centered on the page.
       final close = tester.getRect(
