@@ -785,19 +785,22 @@ void main() {
       });
     }
 
-    testWidgets('a computer sets the compact tiles across its pane', (
+    testWidgets('a computer sets nine songs in three boxes of rows', (
       tester,
     ) async {
       await _open(tester, _home, desktop: true, width: 1280);
       expect(tester.takeException(), isNull);
       expect(find.byKey(_grid), findsOneWidget);
+      // Down each box, then on to the next.
+      expect(_box(tester, 3).left, _box(tester, 1).left);
+      expect(_box(tester, 2).top, _box(tester, 1).bottom);
       expect(_box(tester, 4).top, _box(tester, 1).top);
-      expect(_box(tester, 5).top, greaterThan(_box(tester, 1).bottom));
-      expect(find.text('Quick 9'), findsNothing);
+      expect(_box(tester, 4).left, greaterThan(_box(tester, 1).right));
+      expect(_box(tester, 9).top, _box(tester, 3).top);
     });
 
-    testWidgets('the desktop top stays above it', (tester) async {
-      await _open(tester, _home, desktop: true, width: 1280);
+    testWidgets('a landscape tablet\'s top stays above it', (tester) async {
+      await _open(tester, _home, width: 1280);
       expect(tester.takeException(), isNull);
       expect(
         _top(tester, 'Continue listening'),
@@ -806,12 +809,11 @@ void main() {
       expect(_top(tester, 'Shortcuts'), lessThan(_top(tester, 'Quick play')));
     });
 
-    testWidgets('on the desktop Shortcuts moved first take the top with '
-        'them', (tester) async {
+    testWidgets('on a landscape tablet Shortcuts moved first take the top '
+        'with them', (tester) async {
       await _open(
         tester,
         _home,
-        desktop: true,
         width: 1280,
         settings: AppSettings(
           homeFeedProvider: AppSettings.homeFeedProviderOff,
@@ -852,46 +854,40 @@ void main() {
             .topLeft
             .x;
 
-    for (final (device, desktop, cover) in [
-      ('tablet', false, 148.0),
-      ('computer', true, 168.0),
-    ]) {
-      testWidgets('a Material $device takes the phone headings, shelves and '
-          'quiet Edit', (tester) async {
-        await _open(
-          tester,
-          ProviderScope(overrides: [recommended], child: _home),
-          desktop: desktop,
-          width: 1280,
-          saved: false,
-        );
-        expect(tester.takeException(), isNull);
-        final theme = Theme.of(tester.element(find.text('Quick play')));
-        expect(
-          tester.widget<Text>(find.text('Quick play')).style?.fontSize,
-          theme.textTheme.titleLarge?.fontSize,
-        );
-        // A heading that opens a page gives under a press.
-        expect(
-          find.ancestor(
-            of: find.text('Recommended for you'),
-            matching: find.byType(ExpressivePressable),
-          ),
-          findsOneWidget,
-        );
-        expect(tester.getSize(tileOf('Newest').first).width, cover);
-        expect(radiusOf(tester, 'Newest'), 16);
-        await tester.ensureVisible(find.text('Edit Home'));
-        expect(
-          tester
-              .renderObject<RenderParagraph>(find.text('Edit Home'))
-              .text
-              .style
-              ?.color,
-          theme.colorScheme.onSurfaceVariant,
-        );
-      });
-    }
+    testWidgets('a Material tablet takes the phone headings, shelves and '
+        'quiet Edit', (tester) async {
+      await _open(
+        tester,
+        ProviderScope(overrides: [recommended], child: _home),
+        width: 1280,
+        saved: false,
+      );
+      expect(tester.takeException(), isNull);
+      final theme = Theme.of(tester.element(find.text('Quick play')));
+      expect(
+        tester.widget<Text>(find.text('Quick play')).style?.fontSize,
+        theme.textTheme.titleLarge?.fontSize,
+      );
+      // A heading that opens a page gives under a press.
+      expect(
+        find.ancestor(
+          of: find.text('Recommended for you'),
+          matching: find.byType(ExpressivePressable),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.getSize(tileOf('Newest').first).width, 148);
+      expect(radiusOf(tester, 'Newest'), 16);
+      await tester.ensureVisible(find.text('Edit Home'));
+      expect(
+        tester
+            .renderObject<RenderParagraph>(find.text('Edit Home'))
+            .text
+            .style
+            ?.color,
+        theme.colorScheme.onSurfaceVariant,
+      );
+    });
 
     testWidgets('TV keeps its shelf, tiles and grid of shortcuts', (
       tester,

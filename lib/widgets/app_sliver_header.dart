@@ -50,6 +50,7 @@ class AppSliverHeader extends StatelessWidget {
     this.contentInset,
     this.desktopToolbar,
     this.markTitle,
+    this.headingEnd,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -70,6 +71,7 @@ class AppSliverHeader extends StatelessWidget {
        titleTrailingWidth = null,
        desktopToolbar = null,
        markTitle = null,
+       headingEnd = null,
        _showLeading = true;
 
   final String title;
@@ -114,6 +116,10 @@ class AppSliverHeader extends StatelessWidget {
   /// leaves with the page. Other layouts show [title] as usual.
   final String? markTitle;
 
+  /// A refreshed Material tab root's controls at the end of the large
+  /// title's line. They leave with it, unlike [titleTrailing].
+  final Widget? headingEnd;
+
   final bool _showLeading;
 
   /// Left inset of the collapsed title when a leading button is present: enough
@@ -125,6 +131,9 @@ class AppSliverHeader extends StatelessWidget {
 
   /// Square slot for [titleTrailing]: a 44pt avatar in a 56pt touch target.
   static const double _titleTrailingExtent = 56;
+
+  /// The tallest [headingEnd].
+  static const double _headingEndExtent = 40;
 
   /// [titleTrailing]'s size beside [markTitle]'s word.
   static const double _trailingLatchedScale = 0.9;
@@ -851,6 +860,7 @@ class AppSliverHeader extends StatelessWidget {
     // The line fits the width of its slot. Only its opacity depends on the
     // changing height of the bar, including when the word takes over.
     final bar = band + kToolbarHeight;
+    final titleSize = titleStyle.fontSize!;
     final heading = LayoutBuilder(
       builder: (context, constraints) {
         // A long line shrinks toward the bar's size before it ellipsizes.
@@ -858,34 +868,57 @@ class AppSliverHeader extends StatelessWidget {
         final fontSize = line.width > room
             ? math.max(
                 tokens.headerCollapsedTitleSize,
-                (_materialTitleSize * room / line.width).floorToDouble(),
+                (titleSize * room / line.width).floorToDouble(),
               )
-            : _materialTitleSize;
+            : titleSize;
         return Text(
           title,
-          style: fontSize == _materialTitleSize
+          style: fontSize == titleSize
               ? titleStyle
               : titleStyle.copyWith(
                   fontSize: fontSize,
-                  height: _materialTitleLineHeight / fontSize,
+                  height: switch (titleStyle.height) {
+                    null => null,
+                    final height => height * titleSize / fontSize,
+                  },
                 ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         );
       },
     );
-    Widget fadingHeading(BuildContext context) {
+    double headingOpacity(BuildContext context) {
       final settings = context
           .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
       final under = bar - (settings.currentExtent - tokens.gapLg - lineHeight);
+      return (1 - (under / lineHeight - 0.25) / 0.65).clamp(0.0, 1.0);
+    }
+
+    Widget fadingHeading(BuildContext context) {
       return Opacity(
-        opacity: (1 - (under / lineHeight - 0.25) / 0.65).clamp(0.0, 1.0),
+        opacity: headingOpacity(context),
         // Still the page's heading for a screen reader.
         alwaysIncludeSemantics: true,
         child: heading,
       );
     }
 
+    final headingEnd = this.headingEnd;
+    Widget fadingHeadingEnd(BuildContext context) {
+      final opacity = headingOpacity(context);
+      return ExcludeFocus(
+        excluding: opacity == 0,
+        child: IgnorePointer(
+          ignoring: opacity == 0,
+          child: Opacity(opacity: opacity, child: headingEnd),
+        ),
+      );
+    }
+
+    // The controls center on the line, which keeps its place.
+    final headingRow = headingEnd == null
+        ? lineHeight
+        : math.max(lineHeight, _headingEndExtent);
     final flexibleSpace = FrostedBarSpace(
       lead: tokens.gapLg + lineHeight,
       child: Stack(
@@ -899,18 +932,29 @@ class AppSliverHeader extends StatelessWidget {
           ),
           PositionedDirectional(
             start: contentMargin,
-            end: tokens.gapLg,
-            bottom: tokens.gapLg,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Semantics(
-                header: true,
-                namesRoute: switch (theme.platform) {
-                  TargetPlatform.iOS || TargetPlatform.macOS => false,
-                  _ => true,
-                },
-                child: Builder(builder: fadingHeading),
-              ),
+            end: headingEnd == null ? tokens.gapLg : _contentMargin,
+            bottom: tokens.gapLg - (headingRow - lineHeight) / 2,
+            height: headingEnd == null ? null : headingRow,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Semantics(
+                      header: true,
+                      namesRoute: switch (theme.platform) {
+                        TargetPlatform.iOS || TargetPlatform.macOS => false,
+                        _ => true,
+                      },
+                      child: Builder(builder: fadingHeading),
+                    ),
+                  ),
+                ),
+                if (headingEnd != null) ...[
+                  SizedBox(width: tokens.gapXl),
+                  Builder(builder: fadingHeadingEnd),
+                ],
+              ],
             ),
           ),
         ],

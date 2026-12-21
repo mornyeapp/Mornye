@@ -97,7 +97,16 @@ void main() {
             : const Size(430, 932);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        await _pumpHome(tester, mornye: mornye, mixes: [_mix]);
+        await _pumpHome(
+          tester,
+          mornye: mornye,
+          mixes: [_mix],
+          overrides: [
+            // A Material computer's Top Picks wait for the albums too.
+            if (desktop && !mornye)
+              homeLibraryAlbumsProvider.overrideWith((ref) async => const []),
+          ],
+        );
 
         final title = find.text('Hip-Hop Mix');
         await tester.scrollUntilVisible(
@@ -116,7 +125,10 @@ void main() {
           // Music's Home has no tools.
           expect(find.text('Shortcuts', skipOffstage: false), findsNothing);
         } else {
-          expect(find.text('Mixes for you'), findsOneWidget);
+          expect(
+            find.text(desktop ? 'Top Picks for You' : 'Mixes for you'),
+            findsOneWidget,
+          );
           expect(find.byType(LibraryMixCover), findsOneWidget);
           expect(find.byType(MornyeMixBanner), findsNothing);
         }

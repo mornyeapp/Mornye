@@ -481,8 +481,8 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
 void _openBook(BuildContext context, Audiobook book) =>
     pushPage<void>(context, (_) => AudiobookScreen(bookId: book.id));
 
-/// The menu of a book in the grid or under Continue.
-Future<void> _showBookMenu(
+/// The menu of a book in the grid, under Continue or on Home.
+Future<void> showAudiobookMenu(
   BuildContext context,
   WidgetRef ref,
   Audiobook book,
@@ -678,7 +678,7 @@ class _ContinueRow extends ConsumerWidget {
       audiobookLength(context, progress.remaining),
     );
     void menu(Offset position) =>
-        unawaited(_showBookMenu(context, ref, book, position));
+        unawaited(showAudiobookMenu(context, ref, book, position));
     Future<void> tap() => current
         ? ref.read(musicPlayerControllerProvider).togglePlayPause(playing)
         : playBook(ref, book);
@@ -836,7 +836,7 @@ class _BookTile extends ConsumerWidget {
       child: DesktopContextMenuRegion(
         touch: true,
         onContextMenu: (position) =>
-            unawaited(_showBookMenu(context, ref, book, position)),
+            unawaited(showAudiobookMenu(context, ref, book, position)),
         // The tile gives under a press with ink, as the shelf tiles.
         child: materialRefreshedLayout(context)
             ? PhonePressable(

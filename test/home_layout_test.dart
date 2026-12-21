@@ -178,6 +178,24 @@ void main() {
       expect(older.shows(HomeSection.onRepeat), isFalse);
     });
 
+    test('a Material computer leads with the mixes until they are moved', () {
+      final shipped = const HomeLayout().computerSections;
+      expect(shipped.toSet(), HomeSection.values.toSet());
+      expect(shipped, hasLength(HomeSection.values.length));
+      expect(
+        shipped.indexOf(HomeSection.mixes),
+        lessThan(shipped.indexOf(HomeSection.continueListening)),
+      );
+      expect(
+        [...shipped]..remove(HomeSection.mixes),
+        [...HomeSection.values]..remove(HomeSection.mixes),
+      );
+      final saved = const HomeLayout().withOrder(HomeSection.values);
+      expect(saved.computerSections, HomeSection.values);
+      final hidden = const HomeLayout().withVisible(HomeSection.mixes, false);
+      expect(hidden.shows(HomeSection.mixes), isFalse);
+    });
+
     test('a saved order leads and the rest land where they ship', () {
       final layout = const HomeLayout().withOrder([
         HomeSection.onRepeat,
@@ -524,6 +542,88 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('what you pinned'), findsNothing);
+    });
+
+    group('on a Material computer', () {
+      setUp(() => debugDesktopPlatformOverride = true);
+      tearDown(() => debugDesktopPlatformOverride = null);
+
+      double top(WidgetTester tester, String name) =>
+          tester.getTopLeft(find.text(name)).dy;
+
+      testWidgets('Top Picks takes the place of Mixes for you', (tester) async {
+        await _open(tester, const HomeLayoutPage());
+        expect(find.text('Mixes for you'), findsNothing);
+        expect(
+          find.text("Today's mixes, Loved and albums from your Library"),
+          findsOneWidget,
+        );
+        // Shipped first, until the person moves a section.
+        expect(
+          top(tester, 'Top Picks for You'),
+          lessThan(top(tester, 'Continue listening')),
+        );
+        await tester.tap(switchOf('Top Picks for You'));
+        await _settle(tester);
+        expect(_settingsOf(tester, HomeLayoutPage).homeLayout.hidden, {
+          'mixes',
+        });
+      });
+
+      testWidgets('a saved order keeps the mixes\' place', (tester) async {
+        final layout = const HomeLayout().withOrder(HomeSection.values);
+        await _open(
+          tester,
+          const HomeLayoutPage(),
+          settings: AppSettings(homeLayout: layout),
+        );
+        expect(
+          top(tester, 'Top Picks for You'),
+          greaterThan(top(tester, 'Quick play')),
+        );
+      });
+
+      testWidgets('the Shortcuts are only shown or hidden', (tester) async {
+        await _open(tester, const HomeLayoutPage());
+        expect(
+          top(tester, 'Shortcuts'),
+          lessThan(top(tester, 'Top Picks for You')),
+        );
+        expect(switchOf('Shortcuts'), findsNothing);
+        expect(
+          find.byType(AppSwitch),
+          findsNWidgets(find.byIcon(Icons.drag_handle).evaluate().length + 1),
+        );
+        await tester.tap(find.byType(AppSwitch).first);
+        await _settle(tester);
+        expect(_settingsOf(tester, HomeLayoutPage).homeLayout.hidden, {
+          'shortcuts',
+        });
+      });
+
+      testWidgets('dragging saves the order the page shows', (tester) async {
+        await _open(tester, const HomeLayoutPage());
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byIcon(Icons.drag_handle).first),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        for (var step = 0; step < 6; step++) {
+          await gesture.moveBy(const Offset(0, 15));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await gesture.up();
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        final layout = _settingsOf(tester, HomeLayoutPage).homeLayout;
+        final places = layout.computerSections;
+        expect(
+          places.indexOf(HomeSection.mixes),
+          greaterThan(places.indexOf(HomeSection.continueListening)),
+        );
+        expect(layout.sections, places);
+        expect(places.toSet(), HomeSection.values.toSet());
+        expect(places, hasLength(HomeSection.values.length));
+      });
     });
 
     testWidgets('Mornye\'s Reset Home promises no shortcuts', (tester) async {

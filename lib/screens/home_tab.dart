@@ -75,7 +75,10 @@ import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopCheckRow, DesktopGlyphButton, DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
+import 'package:mornye/widgets/desktop/control_cursor.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
+import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/desktop/list_tab_stop.dart';
 import 'package:mornye/widgets/desktop/row_action_reveal.dart';
 import 'package:mornye/widgets/explore_featured_section.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
@@ -84,17 +87,29 @@ import 'package:mornye/providers/library_mixes_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/providers/playing_playlist_provider.dart';
+import 'package:mornye/providers/preview_player_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
+import 'package:mornye/widgets/audiobooks/audiobooks_view.dart'
+    show showAudiobookMenu;
+import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
+    show showPodcastEpisodeMenu;
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
+import 'package:mornye/widgets/radio/radio_services.dart'
+    show radioStationPlaybackProvider;
+import 'package:mornye/widgets/radio/radio_station_tile.dart'
+    show showRadioStationMenu;
 import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
+import 'package:mornye/models/theme_settings.dart' show AppThemeStyle;
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/screens/favorite_artists_screen.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
@@ -161,9 +176,15 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/extension_icon_image.dart';
+import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
 import 'package:mornye/widgets/library_radio_art.dart';
+import 'package:mornye/widgets/library_selection_playback_actions.dart'
+    show enqueueLibraryItemsWithFeedback;
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
+import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/playlist_picker_sheet.dart'
+    show showAddTracksToPlaylistSheet;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
@@ -191,6 +212,7 @@ import 'package:mornye/screens/library_directory_screen.dart';
 export 'package:mornye/screens/extension_collection_screens.dart';
 
 part 'home_tab_context.dart';
+part 'home_tab_covers.dart';
 part 'home_tab_desktop.dart';
 part 'home_tab_helpers.dart';
 part 'home_tab_explore.dart';
@@ -1149,6 +1171,8 @@ class _HomeTabState extends ConsumerState<HomeTab>
             slivers: [
               if (searchToolbar)
                 _buildDesktopSearchToolbarSliver()
+              else if (greeting != null && _homeDesktop(context))
+                _HomeCoversHeader(greeting: greeting)
               else
                 _buildHeaderSliver(greeting: greeting),
               if (_showsHome)
@@ -1551,6 +1575,12 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildHomeSectionsSliver(AppMotionSpec sectionMotion) {
+    if (_homeDesktop(context)) {
+      return _HomeSections(
+        inset: _homeCoversStart,
+        sliverMotion: sectionMotion,
+      );
+    }
     final lazyShelves =
         !isDesktopPlatform && (context.isMornye || _homeRefreshed(context));
     // Mornye's sections add 8 to reach its page margin.

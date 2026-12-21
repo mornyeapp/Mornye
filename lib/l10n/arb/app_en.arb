@@ -14033,6 +14033,10 @@
   "@homeSectionAboutMixes": {
     "description": "Edit Home: what the Mixes for you section shows"
   },
+  "homeSectionAboutComputerPicks": "Today's mixes, Loved and albums from your Library",
+  "@homeSectionAboutComputerPicks": {
+    "description": "Edit Home on a computer: what the Top Picks for You section shows (Material style)"
+  },
   "homeSectionAboutRecentlyAdded": "The newest songs in your Library",
   "@homeSectionAboutRecentlyAdded": {
     "description": "Edit Home: what the Recently added section shows"

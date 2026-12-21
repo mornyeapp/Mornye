@@ -335,7 +335,7 @@ void main() {
     );
   });
 
-  testWidgets('a Material computer sets its pins as pills under Pinned', (
+  testWidgets('a Material computer shows its pins as covers under Pinned', (
     tester,
   ) async {
     debugDesktopPlatformOverride = true;
@@ -343,24 +343,27 @@ void main() {
     _savePins([_folderPin('First Album'), HomePin.loved]);
     await _open(tester, _home(mornye: false), size: const Size(1280, 800));
     expect(tester.takeException(), isNull);
-    // The shortcuts' pills wrap above; the pins keep their own section.
-    final row = find.byKey(const ValueKey('home-shortcut-pills'));
+    // The shortcuts sit beside the greeting; the pins keep their section.
+    final chips = find.byKey(const ValueKey('home-shortcut-chips'));
     expect(
-      find.descendant(of: row, matching: find.text('First Album')),
+      find.descendant(of: chips, matching: find.text('First Album')),
       findsNothing,
     );
     expect(find.text('Pinned'), findsOneWidget);
-    final pin = find
-        .ancestor(of: find.text('Loved'), matching: find.byType(Material))
-        .first;
-    final scheme = Theme.of(tester.element(pin)).colorScheme;
-    expect(tester.widget<Material>(pin).color, scheme.surfaceContainerLow);
-    expect(tester.widget<Material>(pin).shape, isA<StadiumBorder>());
     final album = tester.getRect(find.text('First Album'));
     final loved = tester.getRect(find.text('Loved'));
     expect(loved.center.dy, moreOrLessEquals(album.center.dy));
     expect(loved.left, greaterThan(album.right));
     expect(album.top, greaterThan(tester.getRect(find.text('Pinned')).bottom));
+
+    // The pin's own menu, from a right click.
+    await tester.tap(
+      find.text('First Album'),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await _settle(tester);
+    expect(find.text('Unpin'), findsOneWidget);
   });
 
   for (final mornye in [false, true]) {

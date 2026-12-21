@@ -345,7 +345,12 @@ void main() {
           desktop: desktop,
         );
         expect(tester.takeException(), isNull);
-        expect(find.byType(SettingsGroup), findsWidgets);
+        expect(find.text('1 song on your wishlist'), findsOneWidget);
+        // The Material computer has its own box of rows.
+        expect(
+          find.byType(SettingsGroup),
+          desktop ? findsNothing : findsWidgets,
+        );
       });
 
       testWidgets('$name keeps the empty state', (tester) async {

@@ -20,6 +20,67 @@ class _HomeUnfinishedSection extends ConsumerWidget {
     );
     void open(Widget page) => pushPage<void>(context, (_) => page);
     final rows = unfinished.rows;
+    if (_homeDesktop(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _HomeCoversHeading(title: l10n.homeUnfinishedTitle),
+          _HomeNoteRows(
+            rows: [
+              for (final row in rows)
+                if (unfinished.countOf(row) case final count)
+                  switch (row) {
+                    HomeUnfinishedRow.wishlist => _HomeNoteRow(
+                      icon: Icons.add_circle_outline,
+                      title: l10n.homeUnfinishedWishlist(count),
+                      onTap: () => open(
+                        const LibraryTracksFolderScreen(
+                          mode: LibraryTracksFolderMode.wishlist,
+                        ),
+                      ),
+                    ),
+                    HomeUnfinishedRow.incompleteAlbums => _HomeNoteRow(
+                      icon: Icons.rule,
+                      title: l10n.homeUnfinishedAlbums(count),
+                      trailing: AppIconButton(
+                        key: const ValueKey('home-unfinished-fill-albums'),
+                        onPressed: () => showAlbumGapFill(context, ref),
+                        icon: const Icon(Icons.download),
+                        tooltip: l10n.albumGapsDownload,
+                      ),
+                      onTap: () => open(const _HomeIncompleteAlbumsPage()),
+                    ),
+                    HomeUnfinishedRow.recognized => _HomeNoteRow(
+                      icon: Icons.mic,
+                      title: l10n.homeUnfinishedRecognized(count),
+                      onTap: () => _openRecognition(context),
+                    ),
+                    HomeUnfinishedRow.failedDownloads => _HomeNoteRow(
+                      icon: Icons.error_outline,
+                      title: l10n.homeUnfinishedFailed(count),
+                      // As in the queue header: no retry while the queue runs.
+                      trailing: queueRuns
+                          ? null
+                          : AppIconButton(
+                              key: const ValueKey('home-unfinished-retry'),
+                              onPressed: () => ref
+                                  .read(downloadQueueProvider.notifier)
+                                  .retryAllFailed(),
+                              icon: const Icon(Icons.replay_rounded),
+                              tooltip: l10n.queueRetryAllFailed(count),
+                            ),
+                      onTap: () => open(
+                        const Scaffold(
+                          body: QueueTab(librarySection: 'downloads'),
+                        ),
+                      ),
+                    ),
+                  },
+            ],
+          ),
+        ],
+      );
+    }
     if (_homeMornyeDesktop(context)) {
       return _HomeSection(
         title: l10n.homeUnfinishedTitle,
@@ -142,9 +203,7 @@ class _HomeUnfinishedSection extends ConsumerWidget {
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: _homeDesktopColumnsMinWidth,
-          ),
+          constraints: const BoxConstraints(maxWidth: _homeWideColumnsMinWidth),
           child: SettingsGroup(
             margin: EdgeInsets.zero,
             connected: true,

@@ -203,8 +203,8 @@ Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
 }
 
 /// A pin's menu on Home: Move to front and Unpin, then [more] in a group
-/// of its own.
-void _showHomePinMenu(
+/// of its own. Done once the menu closes.
+Future<void> _showHomePinMenu(
   BuildContext context,
   WidgetRef ref,
   HomePin pin,
@@ -215,7 +215,7 @@ void _showHomePinMenu(
   // Read up front: unpinning removes the tile that opened the menu.
   final pins = ref.read(homePinsProvider.notifier);
   final first = ref.read(homePinsProvider).firstOrNull == pin;
-  showContextMenu(
+  return showContextMenu(
     context,
     position: position,
     title: pin.title,
@@ -392,8 +392,9 @@ class _HomePinShelfTile extends ConsumerWidget {
   }
 }
 
-/// What the person pinned: a shelf on Mornye, and on the Material desktop,
-/// where the Shortcuts may sit beside the player, pills that wrap.
+/// What the person pinned: a shelf on Mornye, and pills that wrap on a wide
+/// Material tablet, whose Shortcuts may sit beside the player. A Material
+/// computer has [_HomePinCovers].
 class _HomePinsSection extends ConsumerWidget {
   const _HomePinsSection({required this.inset});
 

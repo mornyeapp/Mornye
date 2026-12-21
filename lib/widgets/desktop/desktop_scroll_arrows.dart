@@ -21,9 +21,24 @@ typedef DesktopScrollArrowsBuilder =
 /// without them a mouse user cannot reach the rest of a shelf. Phones and
 /// tablets get the list unchanged.
 class DesktopScrollArrows extends StatefulWidget {
-  const DesktopScrollArrows({super.key, required this.builder});
+  const DesktopScrollArrows({
+    super.key,
+    required this.builder,
+    this.pageOf,
+    this.edge = 8,
+    this.centerAt,
+  });
 
   final DesktopScrollArrowsBuilder builder;
+
+  /// How far a press scrolls a list this wide; null for most of its width.
+  final double Function(double viewport)? pageOf;
+
+  /// Space between a Material button and the edge of this widget.
+  final double edge;
+
+  /// Where the Material buttons center, from the top; null for the middle.
+  final double? centerAt;
 
   @override
   State<DesktopScrollArrows> createState() => _DesktopScrollArrowsState();
@@ -62,11 +77,13 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
   void _page(int direction) {
     if (!_controller.hasClients) return;
     final position = _controller.position;
-    final target =
-        (position.pixels + direction * position.viewportDimension * 0.8).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        );
+    final page =
+        widget.pageOf?.call(position.viewportDimension) ??
+        position.viewportDimension * 0.8;
+    final target = (position.pixels + direction * page).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.jumpTo(target);
     } else {
@@ -92,6 +109,8 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
       },
       onExit: (_) => _hovered.value = false,
       child: Stack(
+        // A button at the edge keeps its shadow.
+        clipBehavior: Clip.none,
         children: [
           list,
           // A zero-size child paints and hits nothing, as no child did.
@@ -137,6 +156,7 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
       builder: (context, edges, _) {
         final (hasBack, hasForward) = edges;
         return Stack(
+          clipBehavior: Clip.none,
           children: [
             if (hasBack) _arrow(context, forward: false),
             if (hasForward) _arrow(context, forward: true),
@@ -219,11 +239,13 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
         ),
       );
     }
+    final centerAt = widget.centerAt;
     return PositionedDirectional(
-      start: forward ? null : 8,
-      end: forward ? 8 : null,
+      start: forward ? null : widget.edge,
+      end: forward ? widget.edge : null,
       top: 0,
-      bottom: 0,
+      bottom: centerAt == null ? 0 : null,
+      height: centerAt == null ? null : 2 * centerAt,
       child: Center(
         child: Tooltip(
           message: forward ? l10n.desktopScrollForward : l10n.desktopScrollBack,

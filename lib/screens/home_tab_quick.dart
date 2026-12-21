@@ -22,8 +22,7 @@ const _homeQuickGridMaxWidth = 600.0;
 /// Space between Quick play boxes, across and down.
 const _homeQuickGap = 4.0;
 
-/// The narrowest compact tile on a tablet or computer before the grid
-/// drops a column.
+/// The narrowest compact tile on a tablet before the grid drops a column.
 const _homeWideQuickTileMinWidth = 220.0;
 
 /// The stretches of a Library of [trackCount] songs the day's picks are
@@ -104,17 +103,20 @@ final homeQuickSongsProvider =
         settingsProvider.select((s) => s.localLibraryEnabled),
       );
       final memo = ref.read(_homeShelfMemoProvider);
+      final count = _homeCoversIn(ref)
+          ? _homeComputerQuickSongCount
+          : _homeQuickSongCount;
       // Songs played from outside the Library come back without an entry.
       final played = [
         for (final (track: _, :item) in await _homeReplayableTracks(
           ref,
-          limit: 2 * _homeQuickSongCount,
+          limit: 2 * count,
           followPlays: false,
         ))
           ?item,
       ];
       var pool = const <UnifiedLibraryItem>[];
-      if (played.length < _homeQuickSongCount) {
+      if (played.length < count) {
         final counts = await ref.watch(
           libraryCountsProvider(
             LibraryCountsRequest.all(localLibraryEnabled: includeLocal),
@@ -140,6 +142,7 @@ final homeQuickSongsProvider =
         played: played,
         pool: pool,
         day: listeningDay(DateTime.now()),
+        limit: count,
       );
       final last = memo.quickSongs;
       if (last != null && _sameLibraryItems(last, songs)) return last;
@@ -158,9 +161,9 @@ bool _sameLibraryItems(
 }
 
 /// Library songs one tap from playing: compact tiles two across on a
-/// Material phone and three or four on a tablet or computer, a shelf where
-/// another style's page is wide. A tap plays the song with the others after
-/// it.
+/// Material phone and three or four on a tablet, a shelf where another
+/// style's page is wide. A tap plays the song with the others after it. A
+/// Material computer has [_HomeQuickBoxes].
 class _HomeQuickPlay extends ConsumerWidget {
   const _HomeQuickPlay({required this.inset});
 
@@ -313,8 +316,8 @@ class _HomeQuickPlay extends ConsumerWidget {
     );
   }
 
-  /// A tablet's or computer's grid: as many columns of compact tiles as
-  /// fit the [width], up to four, in rows that hold up to nine songs.
+  /// A tablet's grid: as many columns of compact tiles as fit the [width],
+  /// up to four, in rows that hold up to nine songs.
   Widget _wideGrid(
     BuildContext context,
     WidgetRef ref,

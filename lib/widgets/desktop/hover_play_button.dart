@@ -5,9 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/models/download_history.dart';
+import 'package:mornye/providers/collection_track_sort_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -268,6 +271,49 @@ class _DesktopCoverHoverState extends State<DesktopCoverHover> {
       ),
     );
   }
+}
+
+/// Plays the playlist [id], or Loved without one, in the order its page
+/// lists it. Does nothing while it holds no songs.
+Future<void> playSavedPlaylist(
+  WidgetRef ref,
+  String? id, {
+  bool shuffle = false,
+}) async {
+  if (id != null) {
+    await ref
+        .read(libraryCollectionsProvider.notifier)
+        .ensurePlaylistLoaded(id);
+  }
+  final collections = ref.read(libraryCollectionsProvider);
+  final entries = id == null
+      ? collections.loved
+      : collections.playlistById(id)?.tracks ?? const <CollectionTrackEntry>[];
+  final sort =
+      ref.read(collectionTrackSortsProvider)[id == null
+          ? 'loved'
+          : playlistTrackSortKey(id)] ??
+      CollectionTrackSort.custom;
+  final tracks = [
+    for (final entry in sortCollectionEntries(entries, sort)) entry.track,
+  ];
+  if (tracks.isEmpty) return;
+  final player = ref.read(musicPlayerControllerProvider);
+  final playback = ref.read(playbackProvider.notifier);
+  final playing = ref.read(playingPlaylistProvider.notifier);
+  if (!shuffle) {
+    await player.setShuffle(false);
+    return playing.follow(id, () => playback.playTrackList(tracks));
+  }
+  // Shuffle turns on after a song starts, as on the playlist's page.
+  await playing.follow(
+    id,
+    () => playback.playTrackList(
+      tracks,
+      startIndex: Random().nextInt(tracks.length),
+    ),
+  );
+  await player.setShuffle(true);
 }
 
 /// Plays one album whose tracks come from both Library sources.
