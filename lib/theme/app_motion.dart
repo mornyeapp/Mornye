@@ -143,7 +143,12 @@ class SteadyStartTicks implements TickerProvider {
   /// reported before the touch must not skip most of the entrance.
   static Duration frameFor(BuildContext context) {
     final rate = displayOf(View.maybeOf(context))?.refreshRate;
-    return frameForRate(rate != null && rate > 60 ? rate : 60);
+    final frame = frameForRate(rate != null && rate > 60 ? rate : 60);
+    // At half speed on a 480 Hz display, one tick of the effects spring
+    // still rounds to zero alpha. Its first visible sample is at 2 ms
+    // of designed time. Only the entrance lead needs this minimum.
+    final visible = MotionPace.duration(const Duration(milliseconds: 2));
+    return frame < visible ? visible : frame;
   }
 
   @visibleForTesting

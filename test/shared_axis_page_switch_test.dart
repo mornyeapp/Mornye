@@ -173,6 +173,24 @@ void main() {
     await settle(tester);
   });
 
+  testWidgets('a fast display never hands off to a blank slow fade', (
+    tester,
+  ) async {
+    addTearDown(tester.view.display.resetRefreshRate);
+    addTearDown(() => MotionPace.speed = 1);
+    await pump(tester);
+    tester.view.display.refreshRate = 480;
+    MotionPace.speed = 0.5;
+    go(1);
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 45));
+    }
+    expect(controller.page, 1);
+    expect((opacity(tester) * 255).round(), 1);
+    await settle(tester);
+  });
+
   testWidgets('a slow first frame does not skip the page leaving', (
     tester,
   ) async {

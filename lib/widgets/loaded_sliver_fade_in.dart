@@ -6,8 +6,8 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
-/// Show some content as soon as it arrives. Keep the original 16 ms lead
-/// on slower displays, but never skip more than one frame on a faster one.
+/// Use the first visible frame when content arrives, keeping the original
+/// 16 ms lead on slower displays.
 Duration loadedFadeFirstFrame(BuildContext context) {
   const limit = Duration(milliseconds: 16);
   final frame = SteadyStartTicks.frameFor(context);

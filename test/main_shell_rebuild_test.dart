@@ -454,6 +454,21 @@ void main() {
     }
   });
 
+  testWidgets('a slow fade on a fast display shows the new destination', (
+    tester,
+  ) async {
+    addTearDown(tester.view.display.resetRefreshRate);
+    addTearDown(() => MotionPace.speed = 1);
+    await pumpShell(tester, desktop: false, mornye: false);
+    tester.view.display.refreshRate = 480;
+    MotionPace.speed = 0.5;
+    ShellNavigationService.requestTab(ShellTab.library);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect((tabOpacity(tester) * 255).round(), 1);
+    await settle(tester);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('a shared podcast feed opens its show on the open tab '
         '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
