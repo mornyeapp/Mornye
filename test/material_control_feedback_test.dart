@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kPressTimeout;
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph, RenderProxyBox;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -28,6 +28,24 @@ import 'support/tooltip_finder.dart';
 
 const _phone = Size(400, 800);
 const _tablet = Size(900, 1200);
+
+class _MeasuredChip extends SingleChildRenderObjectWidget {
+  const _MeasuredChip({required super.child});
+
+  @override
+  _ChipMeasurements createRenderObject(BuildContext context) =>
+      _ChipMeasurements();
+}
+
+class _ChipMeasurements extends RenderProxyBox {
+  int transforms = 0;
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    transforms++;
+    super.applyPaintTransform(child, transform);
+  }
+}
 
 Widget _host(
   Widget child, {
@@ -184,6 +202,31 @@ void main() {
         expect(fill(tester), quiet);
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('parent rebuilds leave the fill on its original clock', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      final frame = ValueNotifier(0);
+      addTearDown(frame.dispose);
+      await tester.pumpWidget(
+        _host(
+          ValueListenableBuilder(
+            valueListenable: frame,
+            builder: (_, i, child) => chip(selected: i > 0),
+          ),
+        ),
+      );
+      final chosen = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme.secondaryContainer;
+      for (var i = 1; i <= 30; i++) {
+        frame.value = i;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(fill(tester), chosen);
     });
 
     testWidgets('a tablet and a computer chip take the phone pill and give; '
@@ -412,6 +455,59 @@ void main() {
         expect(fillsOf(tester, 2), contains(chosen));
         // The group moves nothing.
         expect([for (var i = 0; i < 3; i++) rectOf(tester, i)], laid);
+      });
+
+      testWidgets('a travelling fill shares measurements across the wrap '
+          'and leaves an untouched label alone', (tester) async {
+        _view(tester, _phone);
+        const count = 12;
+        Widget choices(int selected) => AppChoiceChipGroup(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < count; i++)
+                _MeasuredChip(
+                  child: AppChoiceChip(
+                    label: Text('Chip $i'),
+                    selected: selected == i,
+                    onSelected: (_) {},
+                  ),
+                ),
+            ],
+          ),
+        );
+        final selected = ValueNotifier(0);
+        addTearDown(selected.dispose);
+        await tester.pumpWidget(
+          _host(
+            ValueListenableBuilder(
+              valueListenable: selected,
+              builder: (_, i, child) => choices(i),
+            ),
+          ),
+        );
+        selected.value = 1;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final faces = find.byType(M3EChip);
+        final untouched = tester.widget<M3EChip>(faces.last);
+        final measurements = tester.renderObjectList<_ChipMeasurements>(
+          find.byType(_MeasuredChip),
+        );
+        for (final chip in measurements) {
+          chip.transforms = 0;
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+        final transforms = measurements.fold<int>(
+          0,
+          (sum, chip) => sum + chip.transforms,
+        );
+        // Each label checks its coverage and each pill paints its part.
+        // Measuring every neighbour again for every pill grows quadratically.
+        expect(transforms, inInclusiveRange(1, 5 * count));
+        expect(tester.widget<M3EChip>(faces.last), same(untouched));
+        await tester.pumpAndSettle();
       });
 
       testWidgets('between lines of a wrap, and in Mornye, the chips '

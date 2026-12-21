@@ -96,8 +96,7 @@ class _Run {
     // The new child starts once the old one is a quarter gone, so the two
     // barely overlap and no frame between them is empty. In place, it waits
     // until the old one is nearly gone, so two never read on one spot.
-    final delay =
-        _fadeOut.duration * curveTimeFor(_fadeOut, step == 0 ? 0.75 : 0.25);
+    final delay = step == 0 ? _inPlaceDelay : _stepDelay;
     length = [
       if (step != 0) _move.duration,
       _fadeOut.duration,
@@ -116,6 +115,8 @@ class _Run {
   static final _move = SpringCurve(M3EMotion.spatialDefault);
   static final _fadeOut = SpringCurve(M3EMotion.effectsFast);
   static final _fade = SpringCurve(M3EMotion.effectsDefault);
+  static final _inPlaceDelay = _fadeOut.duration * curveTimeFor(_fadeOut, 0.75);
+  static final _stepDelay = _fadeOut.duration * curveTimeFor(_fadeOut, 0.25);
 
   final int step;
   final double distance;
@@ -151,16 +152,26 @@ class _Run {
 class _StepSwapState extends State<StepSwap>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
-  bool _onScreen = false;
   int _ids = 0;
   late _Slot _current = _Slot(_ids++, widget.child);
   List<_Leaving> _leaving = const [];
   _Run? _run;
 
+  bool get _moves =>
+      TickerMode.valuesOf(context).enabled &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      materialRefreshedLayout(context);
+
+  void _finish() {
+    _controller?.stop();
+    _leaving = const [];
+    _run = null;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _onScreen = TickerMode.valuesOf(context).enabled;
+    if (_run != null && !_moves) _finish();
   }
 
   @override
@@ -170,12 +181,8 @@ class _StepSwapState extends State<StepSwap>
       _current = _Slot(_current.id, widget.child);
       return;
     }
-    if (!_onScreen ||
-        MediaQuery.disableAnimationsOf(context) ||
-        !materialRefreshedLayout(context)) {
-      _controller?.stop();
-      _leaving = const [];
-      _run = null;
+    if (!_moves) {
+      _finish();
       _current = _Slot(_ids++, widget.child);
       return;
     }
@@ -293,7 +300,16 @@ class _StepSwapBox extends MultiChildRenderObjectWidget {
   }
 }
 
-class _StepSwapParentData extends ContainerBoxParentData<RenderBox> {}
+class _StepSwapParentData extends ContainerBoxParentData<RenderBox> {
+  // The layer follows its child through interrupted steps.
+  final opacity = LayerHandle<OpacityLayer>();
+
+  @override
+  void detach() {
+    opacity.layer = null;
+    super.detach();
+  }
+}
 
 /// Sizes to its last child, the one shown, and paints the others under it
 /// while they leave.
@@ -341,7 +357,6 @@ class _RenderStepSwap extends RenderBox
 
   Animation<double>? _progress;
   List<_Motion>? _motions;
-  final _layers = <RenderBox, LayerHandle<OpacityLayer>>{};
   final _clip = LayerHandle<ClipRectLayer>();
 
   void update(Animation<double>? progress, List<_Motion>? motions) {
@@ -378,15 +393,14 @@ class _RenderStepSwap extends RenderBox
   @override
   void dispose() {
     _clearLayers();
-    _clip.layer = null;
     super.dispose();
   }
 
   void _clearLayers() {
-    for (final handle in _layers.values) {
-      handle.layer = null;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      (child.parentData! as _StepSwapParentData).opacity.layer = null;
     }
-    _layers.clear();
+    _clip.layer = null;
   }
 
   // Leaving and arriving children fade on layers of their own.
@@ -472,7 +486,6 @@ class _RenderStepSwap extends RenderBox
     final progress = _progress;
     if (motions == null || progress == null || motions.length != childCount) {
       _clearLayers();
-      _clip.layer = null;
       defaultPaint(context, offset);
       return;
     }
@@ -510,31 +523,25 @@ class _RenderStepSwap extends RenderBox
     List<_Motion> motions,
     double t,
   ) {
-    final used = <RenderBox, LayerHandle<OpacityLayer>>{};
     var index = 0;
     for (var child = firstChild; child != null; child = childAfter(child)) {
       final motion = motions[index++](t);
+      final data = child.parentData! as _StepSwapParentData;
+      if (motion.alpha <= 0 || motion.alpha >= 1) data.opacity.layer = null;
       if (motion.alpha <= 0) continue;
-      final at =
-          offset +
-          (child.parentData! as _StepSwapParentData).offset +
-          _shift(motion.along);
+      final at = offset + data.offset + _shift(motion.along);
       if (motion.alpha >= 1) {
         context.paintChild(child, at);
         continue;
       }
       final painted = child;
-      final handle = _layers.remove(painted) ?? LayerHandle<OpacityLayer>();
-      handle.layer = context.pushOpacity(
+      data.opacity.layer = context.pushOpacity(
         at,
         (motion.alpha * 255).round(),
         (context, offset) => context.paintChild(painted, offset),
-        oldLayer: handle.layer,
+        oldLayer: data.opacity.layer,
       );
-      used[painted] = handle;
     }
-    _clearLayers();
-    _layers.addAll(used);
   }
 
   @override

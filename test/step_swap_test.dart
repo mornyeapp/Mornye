@@ -1,5 +1,5 @@
 import 'package:audio_service/audio_service.dart' show MediaItem;
-import 'package:flutter/rendering.dart' show ClipRectLayer;
+import 'package:flutter/rendering.dart' show ClipRectLayer, OpacityLayer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -238,6 +238,25 @@ void main() {
       expect(clips(), resting);
     });
 
+    testWidgets('removing a moving line releases its opacity layers', (
+      tester,
+    ) async {
+      final value = await _pump(tester, _line);
+      final resting = tester.layers.whereType<OpacityLayer>().toSet();
+      value.value = 1;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      final moving = tester.layers
+          .whereType<OpacityLayer>()
+          .where((layer) => !resting.contains(layer))
+          .toList();
+      expect(moving, isNotEmpty);
+      await tester.pumpWidget(const SizedBox());
+      for (final layer in moving) {
+        expect(layer.debugDisposed, isTrue);
+      }
+    });
+
     testWidgets('a Material tablet steps as a phone does', (tester) async {
       final value = await _pump(tester, _line, look: _Look.tablet);
       value.value = 1;
@@ -256,6 +275,43 @@ void main() {
         await tester.pump();
         expect(find.text('First'), findsNothing);
         expect(find.text('Second'), findsOneWidget);
+        expect(tester.binding.transientCallbackCount, 0);
+      });
+    }
+
+    for (final stop in ['reduced motion', 'off screen']) {
+      testWidgets('a step interrupted by $stop drops the old line at once', (
+        tester,
+      ) async {
+        final interrupted = ValueNotifier(false);
+        addTearDown(interrupted.dispose);
+        final value = await _pump(
+          tester,
+          (value) => ValueListenableBuilder(
+            valueListenable: interrupted,
+            builder: (context, stopped, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations: stopped && stop == 'reduced motion',
+              ),
+              child: TickerMode(
+                enabled: !(stopped && stop == 'off screen'),
+                child: child!,
+              ),
+            ),
+            child: _line(value, clip: true),
+          ),
+        );
+        value.value = 1;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 48));
+        expect(_motion(tester), isNotNull);
+        interrupted.value = true;
+        await tester.pump();
+        expect(_motion(tester), isNull);
+        expect(find.text('First'), findsNothing);
+        expect(find.text('Second'), findsOneWidget);
+        interrupted.value = false;
+        await tester.pump();
         expect(tester.binding.transientCallbackCount, 0);
       });
     }

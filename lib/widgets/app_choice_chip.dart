@@ -515,6 +515,11 @@ class _RefreshedChipState extends State<_RefreshedChip>
   @override
   void didUpdateWidget(_RefreshedChip oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // A rebuild around a moving chip must not start its ease over.
+    if (widget.selected == oldWidget.selected &&
+        widget.enabled == oldWidget.enabled) {
+      return;
+    }
     if (!widget.enabled) {
       _tintDelay?.cancel();
       _tintDelay = null;
@@ -601,6 +606,12 @@ class _RefreshedChipState extends State<_RefreshedChip>
     final m3e = M3ETheme.of(context);
     final scheme = m3e.colorScheme;
     final tints = _ease().duration > Duration.zero;
+    // The group ticks every chip, even those on other lines. Reuse the
+    // whole face while its colours stand still. A parent or theme change
+    // builds a fresh closure so new labels and actions always get through.
+    double? lastFill;
+    double? lastShown;
+    late Widget face;
     return PressTracker(
       enabled: widget.enabled && tints,
       onHighlightChanged: _onHeld,
@@ -611,6 +622,9 @@ class _RefreshedChipState extends State<_RefreshedChip>
           final fill = _fill.value;
           // A label crosses as the travelling fill passes over it.
           final shown = math.max(fill, choiceGroupCoverage);
+          if (lastFill == fill && lastShown == shown) return face;
+          lastFill = fill;
+          lastShown = shown;
           final leading = widget.leading;
           final chip = M3ETheme(
             data: AppChoiceChip._phoneTheme(
@@ -641,7 +655,7 @@ class _RefreshedChipState extends State<_RefreshedChip>
                     ),
             ),
           );
-          return choiceGroupPill(
+          return face = choiceGroupPill(
             fill: AppChoiceChip._mix(
               widget.quiet,
               scheme.secondaryContainer,
@@ -955,20 +969,35 @@ class _ChipGroup extends ChangeNotifier {
     return (overlap / own.width).clamp(0.0, 1.0);
   }
 
+  // The pills paint in separate repaint boundaries. Measure their current
+  // transforms once, after layout, and share them only for this paint pass.
+  ({Rect fill, Map<_ChipEntry, Rect?> rects})? _painting;
+
   /// [entry]'s share of its line: its pill widened halfway to each
   /// neighbour, so each part of the travelling fill is drawn under the chip
   /// it passes. Neighbours overlap by a hair in the gap, so no seam shows.
-  Rect? cellOf(_ChipEntry entry) {
-    final own = entry.rectIn(box);
+  ({Rect fill, Rect cell})? shareOf(_ChipEntry entry) {
+    if (!travelling) return null;
+    var painting = _painting;
+    if (painting == null) {
+      final fill = indicator;
+      if (fill == null) return null;
+      painting = _painting = (
+        fill: fill,
+        rects: {for (final chip in _entries) chip: chip.rectIn(box)},
+      );
+      scheduleMicrotask(() => _painting = null);
+    }
+    final own = painting.rects[entry];
     if (own == null) return null;
     var left = own.left - 1e4;
     var right = own.right + 1e4;
     var top = own.top;
     var bottom = own.bottom;
-    for (final other in _entries) {
-      if (identical(other, entry)) continue;
-      final rect = other.rectIn(box);
-      if (rect == null || !_sameLine(own, rect)) continue;
+    for (final rect in painting.rects.values) {
+      if (rect == null || identical(rect, own) || !_sameLine(own, rect)) {
+        continue;
+      }
       top = math.min(top, rect.top);
       bottom = math.max(bottom, rect.bottom);
       if (rect.center.dx < own.center.dx) {
@@ -977,7 +1006,10 @@ class _ChipGroup extends ChangeNotifier {
         right = math.min(right, (own.right + rect.left) / 2 + 0.5);
       }
     }
-    return Rect.fromLTRB(left, top, right, bottom);
+    final cell = Rect.fromLTRB(left, top, right, bottom);
+    return cell.overlaps(painting.fill)
+        ? (fill: painting.fill, cell: cell)
+        : null;
   }
 
   bool _disposed = false;
@@ -1122,13 +1154,9 @@ class _RenderGroupPill extends RenderProxyBox {
         Paint()..color = _fill,
       );
     }
-    final travelling = _group.indicator;
     final box = _group.box;
-    final cell = travelling == null ? null : _group.cellOf(_entry);
-    if (travelling != null &&
-        box != null &&
-        cell != null &&
-        cell.overlaps(travelling)) {
+    final share = _group.shareOf(_entry);
+    if (share != null && box != null) {
       final toLocal = Matrix4.tryInvert(getTransformTo(box));
       if (toLocal != null) {
         // Drawn in the group's space, so the fill is one shape across
@@ -1137,11 +1165,11 @@ class _RenderGroupPill extends RenderProxyBox {
           ..save()
           ..translate(offset.dx, offset.dy)
           ..transform(toLocal.storage)
-          ..clipRect(cell)
+          ..clipRect(share.cell)
           ..drawRRect(
             RRect.fromRectAndRadius(
-              travelling,
-              Radius.circular(travelling.shortestSide / 2),
+              share.fill,
+              Radius.circular(share.fill.shortestSide / 2),
             ),
             Paint()..color = _travelling,
           )

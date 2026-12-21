@@ -176,6 +176,60 @@ void main() {
       );
     });
 
+    testWidgets('the rolling columns keep their clip until layout changes', (
+      tester,
+    ) async {
+      final flag = await _pump(
+        tester,
+        (on) => RollingCountText(on ? '12 of 37' : '11 of 38'),
+      );
+      Path clip() {
+        late Path path;
+        expect(
+          tester.renderObject(find.byType(RollingCountText)),
+          paints..everything((method, arguments) {
+            if (method == #clipPath) path = arguments.first as Path;
+            return true;
+          }),
+        );
+        return path;
+      }
+
+      flag.value = true;
+      await tester.pump();
+      final first = clip();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(clip(), same(first));
+      // A new count while rolling lays out its own changed columns.
+      flag.value = false;
+      await tester.pump();
+      expect(clip(), isNot(same(first)));
+      await _settle(tester);
+      expect(find.text('11 of 38'), findsOneWidget);
+    });
+
+    testWidgets('a count changed off screen is current on return', (
+      tester,
+    ) async {
+      final shown = ValueNotifier(false);
+      addTearDown(shown.dispose);
+      final flag = await _pump(
+        tester,
+        (on) => ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (_, enabled, child) =>
+              TickerMode(enabled: enabled, child: child!),
+          child: count(on),
+        ),
+      );
+      flag.value = true;
+      await tester.pump();
+      shown.value = true;
+      await tester.pump();
+      expect(find.text('27 songs'), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
     testWidgets('a count that gains a digit changes in place, never drawn '
         'twice', (tester) async {
       final flag = await _pump(

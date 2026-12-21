@@ -11,8 +11,8 @@ import 'package:mornye/widgets/settings_group.dart'
 /// down when it shrinks. The words around them change in place.
 ///
 /// Only the Material style rolls, at every size but TV, and not under
-/// reduced motion; elsewhere, and at rest, it builds the plain [Text]. Paint
-/// only: the line takes its new size at once and the digits move inside it.
+/// reduced motion or off screen. Elsewhere, and at rest, it builds the plain
+/// [Text]. The line takes its new size at once and only paint moves.
 class RollingCountText extends StatefulWidget {
   const RollingCountText(
     this.data, {
@@ -95,20 +95,37 @@ class _RollingCountTextState extends State<RollingCountText>
   static final _roll = SpringCurve(M3EMotion.spatialFast);
 
   AnimationController? _controller;
+  late final _progress = _controller!.drive(CurveTween(curve: _roll));
   String? _from;
   List<({TextRange from, TextRange to})>? _changes;
   bool _up = true;
+
+  bool get _moves =>
+      TickerMode.valuesOf(context).enabled &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      materialRefreshedLayout(context);
+
+  void _finish() {
+    _controller?.stop();
+    _from = null;
+    _changes = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_changes != null && !_moves) _finish();
+  }
 
   @override
   void didUpdateWidget(RollingCountText oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.data == widget.data) return;
-    final changes = RollingCountText.changes(oldWidget.data, widget.data);
-    if (changes == null ||
-        MediaQuery.disableAnimationsOf(context) ||
-        !materialRefreshedLayout(context)) {
-      _controller?.stop();
-      _changes = null;
+    final changes = _moves
+        ? RollingCountText.changes(oldWidget.data, widget.data)
+        : null;
+    if (changes == null) {
+      _finish();
       return;
     }
     _from = oldWidget.data;
@@ -123,7 +140,7 @@ class _RollingCountTextState extends State<RollingCountText>
 
   void _onStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && mounted) {
-      setState(() => _changes = null);
+      setState(_finish);
     }
   }
 
@@ -143,14 +160,13 @@ class _RollingCountTextState extends State<RollingCountText>
       textAlign: widget.textAlign,
     );
     final changes = _changes;
-    final controller = _controller;
     final from = _from;
-    if (changes == null || controller == null || from == null) return text;
+    if (changes == null || from == null) return text;
     return _RollingDigits(
       from: from,
       changes: changes,
       up: _up,
-      progress: CurvedAnimation(parent: controller, curve: _roll),
+      progress: _progress,
       child: text,
     );
   }
@@ -194,6 +210,8 @@ class _RenderRollingDigits extends RenderProxyBox {
   TextPainter? _old;
   TextPainter? _new;
   Color? _ink;
+  final _columns = <({Rect from, Rect to, Offset shift})>[];
+  Path? _rest;
 
   void update(
     String from,
@@ -255,6 +273,8 @@ class _RenderRollingDigits extends RenderProxyBox {
     _new?.dispose();
     _old = null;
     _new = null;
+    _columns.clear();
+    _rest = null;
     final paragraph = child;
     if (paragraph is! RenderParagraph) return;
     final style = paragraph.text.style;
@@ -272,6 +292,27 @@ class _RenderRollingDigits extends RenderProxyBox {
     }
     _new = fresh;
     _old = old;
+
+    // The glyph bounds and the clip around the stationary part of the line
+    // depend on layout alone. Only the fades and offsets change each tick.
+    final rest = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size);
+    for (final change in _changes) {
+      final to = _bounds(fresh, change.to);
+      final from = _bounds(old, change.from);
+      if (to == null || from == null) return;
+      // Align the old digits with the end of the new ones.
+      final shift = Offset(to.right - from.right, 0);
+      final column = Rect.fromLTRB(to.left, 0, to.right, size.height);
+      _columns.add((
+        from: Rect.fromLTRB(from.left + shift.dx, 0, to.right, size.height),
+        to: column,
+        shift: shift,
+      ));
+      rest.addRect(column);
+    }
+    _rest = rest;
   }
 
   static Rect? _bounds(TextPainter painter, TextRange range) {
@@ -289,42 +330,25 @@ class _RenderRollingDigits extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     final fresh = _new;
     final old = _old;
+    final rest = _rest;
     final t = _progress.value;
     final child = this.child;
     if (child == null) return;
-    if (fresh == null || old == null || _ink == null || t >= 1) {
+    if (fresh == null ||
+        old == null ||
+        rest == null ||
+        _ink == null ||
+        t >= 1) {
       context.paintChild(child, offset);
       return;
-    }
-    // Each change: where the old digits stand, shifted to end where the new
-    // ones end, as numbers line up, and where the new ones stand.
-    final columns = <({Rect from, Rect to, Offset shift})>[];
-    for (final change in _changes) {
-      final to = _bounds(fresh, change.to);
-      final from = _bounds(old, change.from);
-      if (to == null || from == null) {
-        context.paintChild(child, offset);
-        return;
-      }
-      final shift = Offset(to.right - from.right, 0);
-      columns.add((
-        from: Rect.fromLTRB(from.left + shift.dx, 0, to.right, size.height),
-        to: Rect.fromLTRB(to.left, 0, to.right, size.height),
-        shift: shift,
-      ));
     }
 
     final canvas = context.canvas;
     // The line with the new digits left out.
-    final rest = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(Offset.zero & size);
-    for (final column in columns) {
-      rest.addRect(column.to);
-    }
     canvas
       ..save()
       ..translate(offset.dx, offset.dy)
+      ..save()
       ..clipPath(rest);
     fresh.paint(canvas, Offset.zero);
     canvas.restore();
@@ -332,35 +356,34 @@ class _RenderRollingDigits extends RenderProxyBox {
     // Each column: the old digits leave one way as the new arrive.
     final travel = size.height * 0.7 * (_up ? -1 : 1);
     final settled = t.clamp(0.0, 1.0);
+    final out = (1 - settled * 1.4).clamp(0.0, 1.0);
+    final inward = ((settled - 0.15) / 0.85).clamp(0.0, 1.0);
+    final leaving = out > 0 ? (Paint()..color = _alpha(out)) : null;
+    final arriving = inward > 0 ? (Paint()..color = _alpha(inward)) : null;
     // Each run clipped to itself, so no sliver of a neighbour rolls with it.
-    for (final column in columns) {
-      canvas
-        ..save()
-        ..translate(offset.dx, offset.dy);
-      final out = (1 - settled * 1.4).clamp(0.0, 1.0);
-      if (out > 0) {
+    for (final column in _columns) {
+      if (leaving != null) {
         canvas
           ..save()
           ..clipRect(column.from)
-          ..saveLayer(column.from, Paint()..color = _alpha(out));
+          ..saveLayer(column.from, leaving);
         old.paint(canvas, column.shift + Offset(0, travel * t));
         canvas
           ..restore()
           ..restore();
       }
-      final inward = ((settled - 0.15) / 0.85).clamp(0.0, 1.0);
-      if (inward > 0) {
+      if (arriving != null) {
         canvas
           ..save()
           ..clipRect(column.to)
-          ..saveLayer(column.to, Paint()..color = _alpha(inward));
+          ..saveLayer(column.to, arriving);
         fresh.paint(canvas, Offset(0, -travel * (1 - t)));
         canvas
           ..restore()
           ..restore();
       }
-      canvas.restore();
     }
+    canvas.restore();
   }
 
   // A layer's opacity, as the alpha of the paint that composites it; only
