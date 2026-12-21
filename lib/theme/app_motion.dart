@@ -114,9 +114,13 @@ double curveTimeFor(Curve curve, double value) {
 /// way. Here a late frame among a run's first counts as one frame, so the
 /// transition starts late and plays whole.
 class SteadyStartTicks implements TickerProvider {
-  const SteadyStartTicks(this.vsync, {this.held});
+  const SteadyStartTicks(this.vsync, {this.held, this.enabled});
 
   final TickerProvider vsync;
+
+  /// A controller shared with another transition can pass its ticks
+  /// through unchanged, then start fresh when the next entrance begins.
+  final bool Function()? enabled;
 
   /// True while a run that has not moved yet should stay at its start. No
   /// run waits longer than [holdLimit].
@@ -146,12 +150,17 @@ class SteadyStartTicks implements TickerProvider {
     var frames = 0;
     var moved = false;
     return vsync.createTicker((elapsed) {
+      final steady = enabled?.call() ?? true;
       // A run that starts again counts from zero.
-      if (elapsed < last) {
+      if (!steady || elapsed < last) {
         last = Duration.zero;
         leftOut = Duration.zero;
         frames = 0;
         moved = false;
+      }
+      if (!steady) {
+        onTick(elapsed);
+        return;
       }
       final step = elapsed - last;
       last = elapsed;

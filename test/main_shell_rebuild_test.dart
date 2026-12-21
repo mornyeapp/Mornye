@@ -531,6 +531,24 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a late first frame still shows the start of the incoming '
+        'Material destination ($platform)', (tester) async {
+      await pumpShell(tester, desktop: desktop, mornye: false);
+      ShellNavigationService.requestTab(ShellTab.library);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tabPage(tester), 1.0);
+      final first = tabOpacity(tester);
+      // Building the destination took several frames. The next frame
+      // should still be early in the entrance, with no blank in between.
+      await tester.pump(const Duration(milliseconds: 150));
+      final next = tabOpacity(tester);
+      expect(next, inExclusiveRange(first, 0.65));
+      await settle(tester);
+      expect(tabOpacity(tester), 1);
+      expect(tabPage(tester), 1.0);
+    });
+
     testWidgets('no frame of a Material destination change is blank '
         '($platform)', (tester) async {
       await pumpShell(tester, desktop: desktop, mornye: false);
@@ -586,6 +604,32 @@ void main() {
       expect(tabPage(tester), 1.0);
       expect(tabOpacity(tester), 1);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('enabling reduced motion finishes a Material destination '
+        'change in progress ($platform)', (tester) async {
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await pumpShell(tester, desktop: desktop, mornye: false);
+      // First during the exit, then during the entrance.
+      for (final (tab, page, delay) in [
+        (ShellTab.library, 1.0, 32),
+        (ShellTab.home, 0.0, 100),
+      ]) {
+        ShellNavigationService.requestTab(tab);
+        await tester.pump();
+        await tester.pump(Duration(milliseconds: delay));
+        expect(tabOpacity(tester), inExclusiveRange(0, 1));
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        await tester.pump();
+        await tester.pump();
+        expect(tabPage(tester), page);
+        expect(tabOpacity(tester), 1);
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+        await settle(tester);
+      }
     });
 
     testWidgets('rapid Material destination changes settle on the last one '

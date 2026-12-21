@@ -135,6 +135,14 @@ Future<void> _open(WidgetTester tester, double share) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _pumpFor(WidgetTester tester, int milliseconds) async {
+  while (milliseconds > 0) {
+    final step = milliseconds.clamp(1, 16);
+    await tester.pump(Duration(milliseconds: step));
+    milliseconds -= step;
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -168,13 +176,13 @@ void main() {
     _home = tester.element(player.first);
     unawaited(_show(_home, 0.95));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await _pumpFor(tester, 1000);
     expect(_depthOf(tester, player.first), closeTo(0.06, 0.001));
     // The sheet moves the player, not the shell under it.
     expect(_depth(tester, _page), 0);
     Navigator.of(_home).pop();
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await _pumpFor(tester, 1000);
     expect(_depthOf(tester, player.first), 0);
   });
   testWidgets('a taller sheet makes the page under it recede further', (
@@ -196,13 +204,37 @@ void main() {
     expect(depths[3], closeTo(0.06, 0.001));
   });
 
+  testWidgets('a slow first frame does not skip the sheet opening', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    final sheet = find.byType(BottomSheet);
+    Future<double> firstTop(Duration elapsed) async {
+      unawaited(_show(_home, 0.9));
+      await tester.pump();
+      await tester.pump(elapsed);
+      final top = tester.getTopLeft(sheet).dy;
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(sheet).dy, lessThan(top));
+      Navigator.of(_home).pop();
+      await tester.pumpAndSettle();
+      return top;
+    }
+
+    // One frame on the test display at 60 Hz.
+    final normal = await firstTop(const Duration(microseconds: 16667));
+    expect(normal, lessThan(_phone.height / _ratio));
+    final late = await firstTop(const Duration(milliseconds: 120));
+    expect(late, closeTo(normal, 0.01));
+  });
+
   testWidgets('the depth follows the sheet opening, a drag and leaving', (
     tester,
   ) async {
     await _pumpShell(tester);
     unawaited(_show(_home, 0.9));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
+    await _pumpFor(tester, 120);
     final opening = _depth(tester, _page);
     expect(opening, greaterThan(0.005));
     expect(opening, lessThan(0.055));
@@ -229,7 +261,7 @@ void main() {
 
     Navigator.of(_home).pop();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 80));
+    await _pumpFor(tester, 80);
     final leaving = _depth(tester, _page);
     expect(leaving, greaterThan(0));
     expect(leaving, lessThan(0.06));

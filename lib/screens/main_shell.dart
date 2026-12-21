@@ -288,6 +288,18 @@ class _MainShellState extends ConsumerState<MainShell>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _keepTabAcrossStyles();
+    if (MediaQuery.disableAnimationsOf(context) &&
+        (_tabLeaving || _tabJumpTransitionController.isAnimating)) {
+      // A page jump can notify the tab's navigator. Finish after layout.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !MediaQuery.disableAnimationsOf(context)) return;
+        if (_tabLeaving) {
+          _showCurrentTabPage();
+        } else {
+          _tabJumpTransitionController.value = 1;
+        }
+      });
+    }
     final l10n = context.l10n;
     final languageTag = Localizations.localeOf(context).toLanguageTag();
     if (identical(l10n, _servicesL10n) && languageTag == _servicesLanguageTag) {
@@ -343,7 +355,9 @@ class _MainShellState extends ConsumerState<MainShell>
     _selection = ValueNotifier(tabs.indexOf(startupTab));
     _pageController = PageController(initialPage: _currentIndex);
     _tabJumpTransitionController = AnimationController(
-      vsync: this,
+      // Building a destination for the first time can take several frames.
+      // Keep its entrance in step with a page pushed on the navigator.
+      vsync: SteadyStartTicks(this),
       duration: const Duration(milliseconds: 180),
       value: 1,
     );

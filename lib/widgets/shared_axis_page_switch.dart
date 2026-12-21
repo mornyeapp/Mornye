@@ -5,6 +5,7 @@ import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -123,6 +124,9 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
   static const _slideTolerance = Tolerance(distance: 0.3, velocity: 3);
 
   // Made on the first switch, so a pager only swiped has no tickers.
+  // The short exit already limits its own steps. Give just the incoming
+  // page the same protection from a slow first build as a pushed page.
+  late final _ticks = SteadyStartTicks(this, enabled: () => !_leaving);
   AnimationController? _fade;
   AnimationController? _slide;
   final _opacity = ProxyAnimation(kAlwaysCompleteAnimation);
@@ -138,6 +142,23 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
   void initState() {
     super.initState();
     _switches[widget.controller] = this;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_target == null || !MediaQuery.disableAnimationsOf(context)) return;
+    // Jumping reports the page to the surrounding tab. Let its build finish.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !MediaQuery.disableAnimationsOf(context)) return;
+      final page = _target;
+      if (page == null) return;
+      final leaving = _leaving;
+      _settle();
+      if (leaving && widget.controller.hasClients) {
+        widget.controller.jumpToPage(page);
+      }
+    });
   }
 
   @override
@@ -186,8 +207,8 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     _target = page;
     // A switch picked while one fades out only renames where it lands.
     if (_leaving) return;
-    final fade = _fade ??= AnimationController(vsync: this, value: 1);
-    final slide = _slide ??= AnimationController.unbounded(vsync: this);
+    final fade = _fade ??= AnimationController(vsync: _ticks, value: 1);
+    final slide = _slide ??= AnimationController.unbounded(vsync: _ticks);
     _opacity.parent = fade;
     _offset.parent = slide;
     setState(() => _leaving = true);
@@ -291,13 +312,19 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
           ignoring: _leaving,
           child: FadeTransition(
             opacity: _opacity,
-            child: AnimatedBuilder(
-              animation: _offset,
-              builder: (context, child) => Transform.translate(
-                offset: Offset(_offset.value, 0),
-                child: child,
-              ),
-              child: widget.child,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // A pager fills its viewport. Convert the spring's logical
+                // pixels to a fraction once per width, then move at paint.
+                final width = constraints.maxWidth;
+                final unit = width > 0 ? 1 / width : 0.0;
+                return RepaintingSlideTransition(
+                  position: _offset.drive(
+                    Tween<Offset>(begin: Offset.zero, end: Offset(unit, 0)),
+                  ),
+                  child: widget.child,
+                );
+              },
             ),
           ),
         ),

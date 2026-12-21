@@ -939,6 +939,12 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
   Object? _page;
   double _share = 0;
 
+  // Keep the controller that ModalBottomSheetRoute also uses for dragging.
+  // A slow first layout should not skip the start of the sheet's rise.
+  @override
+  AnimationController createAnimationController() =>
+      super.createAnimationController()..resync(SteadyStartTicks(navigator!));
+
   @override
   void install() {
     super.install();

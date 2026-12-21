@@ -68,18 +68,9 @@ void main() {
       .value;
 
   /// How far the pages are drawn from where they lie.
-  double shift(WidgetTester tester) => tester
-      .widget<Transform>(
-        find
-            .descendant(
-              of: find.byType(SharedAxisPageSwitch),
-              matching: find.byType(Transform),
-            )
-            .first,
-      )
-      .transform
-      .getTranslation()
-      .x;
+  double shift(WidgetTester tester) =>
+      tester.getTopLeft(find.byType(PageView)).dx -
+      tester.getTopLeft(find.byType(SharedAxisPageSwitch)).dx;
 
   void go(int page) =>
       SharedAxisPageSwitch.animateToPage(controller, page, motion: _motion);
@@ -162,6 +153,52 @@ void main() {
     expect(controller.page, 2);
   });
 
+  testWidgets('a late first frame keeps the new page coming in', (
+    tester,
+  ) async {
+    await pump(tester);
+    go(2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(controller.page, 2);
+    final first = shift(tester);
+    final shown = opacity(tester);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(shift(tester), inExclusiveRange(first * 0.5, first));
+    expect(opacity(tester), inExclusiveRange(shown, 0.65));
+    await settle(tester);
+  });
+
+  testWidgets('a slide moves the pager without rebuilding its animation', (
+    tester,
+  ) async {
+    await pump(tester);
+    go(2);
+    await tester.pump();
+    final atRest = shift(tester);
+    var builds = 0;
+    final old = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      old?.call(element, builtOnce);
+      if (element.widget is AnimatedBuilder &&
+          element.findAncestorWidgetOfExactType<SharedAxisPageSwitch>() !=
+              null) {
+        builds++;
+      }
+    };
+    try {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = old;
+    }
+    expect(shift(tester), lessThan(atRest));
+    expect(builds, 0);
+    await settle(tester);
+  });
+
   testWidgets('right to left reading slides the other way', (tester) async {
     await pump(tester, direction: TextDirection.rtl);
     go(2);
@@ -234,6 +271,25 @@ void main() {
     expect(find.text('page 2'), findsOneWidget);
     expect(opacity(tester), 1);
     expect(built, [2]);
+  });
+
+  testWidgets('enabling reduced motion during a switch shows its target', (
+    tester,
+  ) async {
+    await pump(tester);
+    for (final page in [2, 1]) {
+      go(page);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      if (page == 1) await tester.pump(const Duration(milliseconds: 50));
+      expect(opacity(tester), inExclusiveRange(0, 1));
+      await pump(tester, reducedMotion: true);
+      await tester.pump();
+      expect(controller.page, page);
+      expect(opacity(tester), 1);
+      expect(shift(tester), 0);
+      await pump(tester);
+    }
   });
 
   testWidgets('a Material tablet switches without the page between', (

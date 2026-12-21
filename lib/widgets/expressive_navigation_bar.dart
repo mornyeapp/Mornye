@@ -225,10 +225,20 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   static const _minSlot = 48.0;
   static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
+  // The leading edge drives the slots and their labels. Evaluate its
+  // spring once per tick, and let the trailing edge finish on its own.
+  final _leadProgress = ValueNotifier(1.0);
+  late final _weightProgress = Animation<double>.fromValueListenable(
+    _leadProgress,
+  );
   late final AnimationController _motion = AnimationController(
     vsync: this,
     value: 1,
-  );
+  )..addListener(_followLead);
+
+  void _followLead() {
+    _leadProgress.value = _leadCurve.transform(_motion.value);
+  }
 
   /// The selection weights the move started from, one per destination.
   late List<double> _fromWeights = _oneHot(widget.selectedIndex);
@@ -253,17 +263,15 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     for (var i = 0; i < widget.destinations.length; i++) i == index ? 1.0 : 0.0,
   ];
 
-  double get _lead => _leadCurve.transform(_motion.value);
+  double get _lead => _leadProgress.value;
   double get _trail => _trailCurve.transform(_motion.value);
 
-  List<double> get _weights {
-    final to = _oneHot(widget.selectedIndex);
-    if (_fromWeights.length != to.length) return to;
-    final t = _lead;
-    return [
-      for (var i = 0; i < to.length; i++)
-        lerpDouble(_fromWeights[i], to[i], t)!,
-    ];
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) && _motion.isAnimating) {
+      _motion.value = 1;
+    }
   }
 
   @override
@@ -320,6 +328,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   @override
   void dispose() {
     _motion.dispose();
+    _leadProgress.dispose();
     super.dispose();
   }
 
@@ -366,10 +375,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       child: SizedBox(
         height: FloatingNavigationBar.height,
         child: LayoutBuilder(
-          builder: (context, constraints) => AnimatedBuilder(
-            animation: _motion,
-            builder: (context, _) => _buildRow(context, constraints.maxWidth),
-          ),
+          builder: (context, constraints) =>
+              _buildRow(context, constraints.maxWidth),
         ),
       ),
     );
@@ -395,85 +402,130 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       for (final labelRoom in room)
         math.min(widest, bare + (labelRoom > 0 ? _labelGap + labelRoom : 0)),
     ];
+    final selected = widget.selectedIndex.clamp(0, count - 1);
+    final rest = count > 1 ? (row - pills[selected]) / (count - 1) : 0.0;
+    final settledLeft = selected * rest;
+    _pill = (settledLeft / row, (settledLeft + pills[selected]) / row);
+    // Only destinations gaining or losing the pill need to animate their
+    // contents. A quick return may have more than two in flight.
+    final weights = [
+      for (var i = 0; i < count; i++)
+        if (_fromWeights[i] == 0 && i != selected)
+          kAlwaysDismissedAnimation
+        else if (!_motion.isAnimating)
+          i == selected ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation
+        else
+          _weightProgress.drive(
+            Tween<double>(begin: _fromWeights[i], end: i == selected ? 1 : 0),
+          ),
+    ];
+    final chosen = navigationPillColors(scheme);
+    return CustomMultiChildLayout(
+      delegate: _FloatingBarLayout(
+        motion: _motion,
+        pill: () => _currentPill!,
+        rtl: Directionality.of(context) == TextDirection.rtl,
+        widths: pills,
+        weights: weights,
+      ),
+      children: [
+        LayoutId(
+          id: _FloatingBarLayout.indicator,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: const StadiumBorder(),
+              color: chosen.fill,
+            ),
+          ),
+        ),
+        for (var i = 0; i < count; i++)
+          LayoutId(
+            id: i,
+            child: _FloatingDestination(
+              destination: widget.destinations[i],
+              selected: i == selected,
+              progress: weights[i],
+              labelRoom: room[i],
+              labelStyle: style,
+              restColor: scheme.onSurfaceVariant,
+              chosenColor: chosen.content,
+              onTap: () => widget.onDestinationSelected(i),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Move the pill and the hit boxes during layout. Their gestures, tooltips
+/// and semantics stay mounted without rebuilding the row on each tick.
+class _FloatingBarLayout extends MultiChildLayoutDelegate {
+  _FloatingBarLayout({
+    required Animation<double> motion,
+    required this.pill,
+    required this.rtl,
+    required this.widths,
+    required this.weights,
+  }) : super(relayout: motion);
+
+  static const indicator = -1;
+  final (double, double) Function() pill;
+  final bool rtl;
+  final List<double> widths;
+  final List<Animation<double>> weights;
+
+  @override
+  void performLayout(Size size) {
+    const inset = _FloatingNavigationBarState._inset;
+    const height = _FloatingNavigationBarState._pillHeight;
+    final row = size.width - 2 * inset;
+    double place(double left, double extent) =>
+        inset + (rtl ? row - left - extent : left);
+    final (start, end) = pill();
+    final width = math.max(0.0, (end - start) * row);
+    layoutChild(
+      indicator,
+      BoxConstraints.tightFor(width: width, height: height),
+    );
+    positionChild(
+      indicator,
+      Offset(place(start * row, width), (size.height - height) / 2),
+    );
+
     // A destination takes its pill's width by its weight; the others share
     // what is left.
-    List<double> slots(List<double> weights) {
-      var taken = 0.0;
-      for (var i = 0; i < count; i++) {
-        taken += weights[i] * pills[i];
-      }
-      final rest = count > 1 ? (row - taken) / (count - 1) : 0.0;
-      return [
-        for (var i = 0; i < count; i++)
-          weights[i] * pills[i] + (1 - weights[i]) * rest,
-      ];
+    final count = widths.length;
+    var taken = 0.0;
+    for (var i = 0; i < count; i++) {
+      taken += weights[i].value * widths[i];
     }
-
-    final selected = widget.selectedIndex.clamp(0, count - 1);
-    final settled = slots(_oneHot(selected));
-    var settledLeft = 0.0;
-    for (var i = 0; i < selected; i++) {
-      settledLeft += settled[i];
-    }
-    _pill = (settledLeft / row, (settledLeft + pills[selected]) / row);
-    final weights = _weights;
-    final widths = slots(weights);
-    final pill = _currentPill!;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    double place(double left, double extent) =>
-        _inset + (rtl ? row - left - extent : left);
-
-    final pillLeft = pill.$1 * row;
-    final pillWidth = math.max(0.0, (pill.$2 - pill.$1) * row);
-    final chosen = navigationPillColors(scheme);
-    final children = <Widget>[
-      Positioned(
-        left: place(pillLeft, pillWidth),
-        width: pillWidth,
-        top: (FloatingNavigationBar.height - _pillHeight) / 2,
-        height: _pillHeight,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: const StadiumBorder(),
-            color: chosen.fill,
-          ),
-        ),
-      ),
-    ];
+    final rest = count > 1 ? (row - taken) / (count - 1) : 0.0;
     var left = 0.0;
     for (var i = 0; i < count; i++) {
-      final weight = weights[i].clamp(0.0, 1.0);
-      children.add(
-        Positioned(
-          left: place(left, widths[i]),
-          width: widths[i],
-          top: 0,
-          bottom: 0,
-          child: _FloatingDestination(
-            destination: widget.destinations[i],
-            selected: i == selected,
-            weight: weight,
-            labelRoom: room[i],
-            labelStyle: style,
-            color: Color.lerp(scheme.onSurfaceVariant, chosen.content, weight)!,
-            onTap: () => widget.onDestinationSelected(i),
-          ),
-        ),
-      );
-      left += widths[i];
+      final weight = weights[i].value;
+      final slot = weight * widths[i] + (1 - weight) * rest;
+      layoutChild(i, BoxConstraints.tightFor(width: slot, height: size.height));
+      positionChild(i, Offset(place(left, slot), 0));
+      left += slot;
     }
-    return Stack(children: children);
   }
+
+  @override
+  bool shouldRelayout(_FloatingBarLayout oldDelegate) =>
+      rtl != oldDelegate.rtl ||
+      widths != oldDelegate.widths ||
+      weights != oldDelegate.weights;
 }
 
 class _FloatingDestination extends StatelessWidget {
   const _FloatingDestination({
     required this.destination,
     required this.selected,
-    required this.weight,
+    required this.progress,
     required this.labelRoom,
     required this.labelStyle,
-    required this.color,
+    required this.restColor,
+    required this.chosenColor,
     required this.onTap,
   });
 
@@ -481,22 +533,22 @@ class _FloatingDestination extends StatelessWidget {
   final bool selected;
 
   /// How far the pill has reached this destination, 0 to 1.
-  final double weight;
+  final Animation<double> progress;
   final double labelRoom;
   final TextStyle labelStyle;
-  final Color color;
+  final Color restColor;
+  final Color chosenColor;
   final VoidCallback onTap;
 
   /// A small target gives more than a card for the same feel.
   static const _pressedScale = 0.9;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _content(double weight, Color color) {
     final icon = selected
         ? destination.selectedIcon ?? destination.icon
         : destination.icon;
     final reveal = labelRoom * weight;
-    final content = Row(
+    return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconTheme.merge(
@@ -534,6 +586,10 @@ class _FloatingDestination extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MergeSemantics(
       child: Semantics(
         container: true,
@@ -557,22 +613,29 @@ class _FloatingDestination extends StatelessWidget {
               // The icon and label give under a press; the pill stays.
               child: ExpressivePressable.builder(
                 pressedScale: _pressedScale,
-                builder: (context, onHighlightChanged) => InkWell(
-                  onTap: onTap,
-                  onHighlightChanged: onHighlightChanged,
-                  customBorder: const StadiumBorder(),
-                  overlayColor: WidgetStateProperty.resolveWith(
-                    (states) => color.withValues(
-                      alpha: states.contains(WidgetState.pressed)
-                          ? 0.10
-                          : states.contains(WidgetState.hovered)
-                          ? 0.08
-                          : states.contains(WidgetState.focused)
-                          ? 0.10
-                          : 0,
-                    ),
-                  ),
-                  child: Center(child: content),
+                builder: (context, onHighlightChanged) => AnimatedBuilder(
+                  animation: progress,
+                  builder: (context, _) {
+                    final weight = progress.value.clamp(0.0, 1.0);
+                    final color = Color.lerp(restColor, chosenColor, weight)!;
+                    return InkWell(
+                      onTap: onTap,
+                      onHighlightChanged: onHighlightChanged,
+                      customBorder: const StadiumBorder(),
+                      overlayColor: WidgetStateProperty.resolveWith(
+                        (states) => color.withValues(
+                          alpha: states.contains(WidgetState.pressed)
+                              ? 0.10
+                              : states.contains(WidgetState.hovered)
+                              ? 0.08
+                              : states.contains(WidgetState.focused)
+                              ? 0.10
+                              : 0,
+                        ),
+                      ),
+                      child: Center(child: _content(weight, color)),
+                    );
+                  },
                 ),
               ),
             ),
