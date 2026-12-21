@@ -141,6 +141,31 @@ void main() {
         return result;
       }
 
+      test(
+        'old coverless NAS rows retry once without rescanning covered songs',
+        () async {
+          storage.tree[''] = [track('large.flac'), track('ok.flac')];
+          coverPath = (await File(
+            '${directory.path}/embedded.image',
+          ).writeAsBytes([1, 2, 3])).path;
+          await scan();
+          // A pre-upgrade scan kept the regular file version even if it
+          // dropped the artwork.
+          await database.rawUpdate(
+            'UPDATE library SET cover_path = NULL WHERE file_path = ?',
+            ['network://nas/large.flac'],
+          );
+          reads.clear();
+          final refreshed = await scan();
+          expect(reads, ['large.flac']);
+          final rows = await refreshed.rows().toList();
+          expect(rows.every((row) => row['coverPath'] != null), isTrue);
+          reads.clear();
+          await scan();
+          expect(reads, isEmpty);
+        },
+      );
+
       test('persisted rows skip unchanged files in bounded batches', () async {
         storage.tree[''] = List.generate(130, (i) => track('$i.flac'));
         final first = await scan();

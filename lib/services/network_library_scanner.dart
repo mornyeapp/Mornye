@@ -310,10 +310,11 @@ class NetworkLibraryScanner {
             // first read is still running. Consume results in listing order.
             final result =
                 Future.sync(() async {
+                  final cover = cached?['coverPath'] as String?;
                   if (candidate.version != null &&
-                      cached?['networkFileVersion'] == candidate.version &&
+                      cached?['networkFileVersion'] ==
+                          _coverVersion(candidate.version, cover) &&
                       cached?['filePath'] == trackSource) {
-                    final cover = cached!['coverPath'] as String?;
                     if (cover == null ||
                         cover.isEmpty ||
                         await File(cover).exists()) {
@@ -381,7 +382,7 @@ class NetworkLibraryScanner {
                 ..['networkFileVersion'] =
                     cover != null && cover.isNotEmpty && coverPath == null
                     ? null
-                    : next.candidate.version;
+                    : _coverVersion(next.candidate.version, coverPath);
               encodedRow = '${jsonEncode(row)}\n';
             }
           } catch (error) {
@@ -465,6 +466,13 @@ typedef _PendingNetworkTrack = ({
   _NetworkCandidate candidate,
   Future<_NetworkTags> result,
 });
+
+// Older scans skipped artwork above 4 MiB. Retry only rows without a cover
+// once, then reuse even a genuine absence until the file changes.
+String? _coverVersion(String? version, String? coverPath) =>
+    version != null && (coverPath == null || coverPath.isEmpty)
+    ? 'cover16:$version'
+    : version;
 
 String? _networkFileVersion(NetworkConnection connection, NetworkEntry entry) {
   final etag = entry.etag?.trim();

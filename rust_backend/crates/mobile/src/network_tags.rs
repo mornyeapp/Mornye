@@ -18,8 +18,11 @@ use std::{
 };
 
 const BLOCK: u64 = 256 * 1024;
-const MAX_BYTES: usize = 16 * 1024 * 1024;
-const MAX_REQUESTS: usize = 80;
+const MAX_COVER_BYTES: usize = 16 << 20;
+// A 16 MiB picture takes over 21 MiB in a base64 Vorbis comment. Leave
+// room for the surrounding tags, block alignment and the audio tail.
+const MAX_BYTES: usize = 24 << 20;
+const MAX_REQUESTS: usize = MAX_BYTES / BLOCK as usize + 1;
 const DEADLINE: Duration = Duration::from_secs(20);
 
 fn proxy_session(url: &str, timeout: Duration) -> Result<NetworkSession, String> {
@@ -185,7 +188,7 @@ fn read_internal(
     };
     if let Some(cover) = cover
         && !cover.data.is_empty()
-        && cover.data.len() <= 4 * 1024 * 1024
+        && cover.data.len() <= MAX_COVER_BYTES
     {
         if let Some(directory) = cache_directory {
             // Artwork I/O failures preserve successfully parsed tags/lyrics.
@@ -849,6 +852,50 @@ mod tests {
             assert!(transferred <= 4 * BLOCK as usize, "{transferred} bytes");
         }
     }
+    #[test]
+    fn large_embedded_covers_keep_their_bytes_and_oversize_keeps_tags() {
+        let cache = tempfile::tempdir().unwrap();
+        for size in [(4 << 20) + 1, MAX_COVER_BYTES, MAX_COVER_BYTES + 1] {
+            let mut data = atom(b"ftyp", b"isom\0\0\0\0");
+            let mut picture = vec![0, 0, 0, 13, 0, 0, 0, 0, 0xff, 0xd8];
+            picture.resize(size + 8, 0x55);
+            picture[size + 6..].copy_from_slice(&[0xff, 0xd9]);
+            let mut ilst = atom(b"covr", &atom(b"data", &picture));
+            ilst.extend(atom(b"\xa9nam", &atom(b"data", b"\0\0\0\x01\0\0\0\0Title")));
+            let mut meta = vec![0; 4];
+            meta.extend(atom(b"ilst", &ilst));
+            // Include the audio sample entry so the quality probe can seek
+            // past the artwork instead of searching a trackless movie.
+            let mut stsd = vec![0, 0, 0, 0, 0, 0, 0, 1];
+            stsd.extend(atom(b"mp4a", &[0; 28]));
+            let mut track = atom(b"stsd", &stsd);
+            for kind in [b"stbl", b"minf", b"mdia", b"trak"] {
+                track = atom(kind, &track);
+            }
+            track.extend(atom(b"udta", &atom(b"meta", &meta)));
+            data.extend(atom(b"moov", &track));
+            data.extend(atom(b"mdat", &[0; 1024]));
+            let fixture = Fixture::new(data, true);
+            let metadata = read_to_cache(
+                &fixture.url,
+                "song.m4a",
+                cache.path().to_str().unwrap(),
+                &|| Ok(()),
+            )
+            .unwrap();
+            assert_eq!(metadata["title"], "Title");
+            assert!(metadata.get("cover_base64").is_none());
+            if size <= MAX_COVER_BYTES {
+                let path = metadata["cover_path"].as_str().expect("missing cover");
+                let saved = fs::read(path).unwrap();
+                assert_eq!(saved.len(), size);
+                assert!(saved == picture[8..]);
+            } else {
+                assert!(metadata.get("cover_path").is_none());
+            }
+        }
+    }
+
     #[test]
     fn seeks_past_audio_to_mp4_tail_tags() {
         let mut data = atom(b"ftyp", b"isom\0\0\0\0");
