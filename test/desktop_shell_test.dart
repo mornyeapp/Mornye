@@ -31,6 +31,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart' show showAppDialog;
 import 'package:mornye/widgets/app_bottom_sheet.dart' show showAppBottomSheet;
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_mark.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
@@ -1664,12 +1665,19 @@ void main() {
       double railWidth() =>
           tester.getSize(find.byType(DesktopNavigationRail)).width;
       expect(railWidth(), closeTo(desktopCollapsedRailWidth, 0.5));
-      Finder menuIcon(IconData icon) =>
-          find.byWidgetPredicate((w) => w is AppIcon && w.icon == icon);
-      expect(menuIcon(Icons.menu), findsOneWidget);
-      // The menu button sits over the destination icons.
+      // The app's icon, 40dp in a 48dp button, where three lines used to be.
+      final appIcon = find.byType(AppIconMark);
+      final menu = find.byKey(const ValueKey('desktop-rail-menu'));
+      expect(find.descendant(of: menu, matching: appIcon), findsOneWidget);
       expect(
-        tester.getCenter(menuIcon(Icons.menu)).dx,
+        find.descendant(of: menu, matching: find.byType(AppIcon)),
+        findsNothing,
+      );
+      expect(tester.getSize(appIcon), const Size.square(40));
+      expect(tester.getSize(menu), const Size.square(48));
+      // It sits over the destination icons.
+      expect(
+        tester.getCenter(appIcon).dx,
         closeTo(tester.getCenter(findByTooltip('library (Ctrl+2)')).dx, 0.5),
       );
       // No labels under the icons: tooltips and semantics name them, and
@@ -1710,7 +1718,8 @@ void main() {
       expect(widths.where((width) => width > desktopSidebarWidth), isEmpty);
       await tester.pumpAndSettle();
       expect(railWidth(), closeTo(desktopSidebarWidth, 0.5));
-      expect(menuIcon(Icons.menu_open), findsOneWidget);
+      // The same picture in both states.
+      expect(appIcon, findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('desktop-rail-menu')));
       widths.clear();

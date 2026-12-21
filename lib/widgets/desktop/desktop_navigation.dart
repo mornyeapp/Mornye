@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/app_icon_variant.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
@@ -19,6 +20,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_icon_mark.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -975,9 +977,9 @@ int _positionOf(List<DesktopDestination> destinations, ShellTab tab) =>
 
 /// Material 3 Expressive navigation rail for desktop windows: collapsed, or
 /// expanded to [desktopSidebarWidth] when [extended], with the Store and
-/// Settings anchored at the bottom. A menu button on top toggles it when [onToggleExtended] is
-/// set. Expanded, the user's playlists follow the destinations when
-/// [onOpenLibraryLink] opens them.
+/// Settings anchored at the bottom. The app's icon on top toggles it when
+/// [onToggleExtended] is set. Expanded, the user's playlists follow the
+/// destinations when [onOpenLibraryLink] opens them.
 class DesktopNavigationRail extends StatelessWidget {
   const DesktopNavigationRail({
     super.key,
@@ -994,13 +996,17 @@ class DesktopNavigationRail extends StatelessWidget {
   final ValueChanged<ShellTab> onSelected;
   final bool extended;
 
-  /// Collapses or expands the rail; null hides the menu button, as in
-  /// windows too narrow for the expanded rail.
+  /// Collapses or expands the rail; null hides the app's icon that does it,
+  /// as in windows too narrow for the expanded rail.
   final VoidCallback? onToggleExtended;
 
   /// Opens a playlist ([DesktopSidebarLink.playlistId]) or the list of them
   /// ([DesktopSidebarLink.allPlaylistsId]) in the Library tab.
   final ValueChanged<String>? onOpenLibraryLink;
+
+  /// The side of the app's icon on top of the rail: its mark comes out as
+  /// large as the destination glyphs below it.
+  static const double _appIconSize = 40;
 
   Widget _menuButton(BuildContext context) {
     final toggle = onToggleExtended!;
@@ -1011,7 +1017,18 @@ class DesktopNavigationRail extends StatelessWidget {
         context.l10n.desktopShortcutToggleSidebar,
         DesktopCommand.toggleSidebar,
       ),
-      icon: AppIcon(extended ? Icons.menu_open : Icons.menu),
+      // A computer always wears the brand icon; hover frames it.
+      style: IconButton.styleFrom(
+        padding: const EdgeInsets.all(4),
+        minimumSize: const Size.square(_appIconSize + 8),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(
+            AppIconMark.cornerRadius(_appIconSize) + 4,
+          ),
+        ),
+      ),
+      icon: const AppIconMark(icon: AppIconVariant.brand, size: _appIconSize),
       onPressed: toggle,
     );
   }
