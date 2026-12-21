@@ -66,6 +66,7 @@ import 'package:sqflite/sqflite.dart';
 import 'support/empty_library_lyrics.dart';
 import 'support/library_playback_recorder.dart';
 import 'support/page_back.dart';
+import 'support/scroll_rebuilds.dart';
 import 'support/tooltip_finder.dart';
 
 class _Settings extends SettingsNotifier {
@@ -1664,6 +1665,51 @@ void main() {
       }
       expect(columns.last, greaterThan(columns.first));
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final section in ['artists', 'genres']) {
+    testWidgets('scrolling the $section list keeps mounted titles', (
+      tester,
+    ) async {
+      final desktop = section == 'genres';
+      final entries = [
+        for (var i = 0; i < 100; i++)
+          LibraryBrowseEntry(
+            source: '',
+            key: '$i',
+            name: 'Entry $i',
+            artist: section == 'artists' ? 'Entry $i' : '',
+            samplePath: '',
+            trackCount: 2,
+          ),
+      ];
+      await pumpLibrary(
+        tester,
+        desktop: desktop,
+        size: desktop ? const Size(1280, 900) : const Size(390, 844),
+        settings: AppSettings(
+          historyFilterMode: section,
+          listeningStatisticsEnabled: false,
+        ),
+        overrides: [
+          libraryGenresProvider.overrideWith((ref) async => entries),
+          libraryBrowsePageLoaderProvider.overrideWithValue(
+            (_) async => LibraryBrowsePage(entries),
+          ),
+        ],
+      );
+      await expectStableTitlesWhileScrolling(tester, {
+        for (var i = 2; i <= 6; i++) 'Entry $i',
+      });
+      if (desktop) {
+        double top(int index) =>
+            tester.getTopLeft(find.text('Entry $index')).dy;
+        expect(top(2), top(3));
+        tester.view.physicalSize = const Size(800, 900);
+        await tester.pump();
+        expect(top(3), greaterThan(top(2)));
+      }
     });
   }
 

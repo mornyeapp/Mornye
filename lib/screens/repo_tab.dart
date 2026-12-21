@@ -22,6 +22,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/screens/repo/extension_details_screen.dart';
 import 'package:mornye/screens/repo/repositories_screen.dart';
@@ -437,13 +438,11 @@ class _RepoTabState extends ConsumerState<RepoTab> {
         ),
       );
     }
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final side = settingsHorizontalInset(
-          context,
-          constraints.crossAxisExtent,
-        );
-        if (_storeTwoRuns(context, constraints.crossAxisExtent - side * 2)) {
+    return SliverLayoutInfoBuilder<double>(
+      select: (constraints) => constraints.crossAxisExtent,
+      builder: (context, width) {
+        final side = settingsHorizontalInset(context, width);
+        if (_storeTwoRuns(context, width - side * 2)) {
           // The first half down the left run, the rest down the right.
           final half = (extensions.length + 1) ~/ 2;
           const gap = _desktopGridGap / 2;

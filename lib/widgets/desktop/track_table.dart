@@ -32,6 +32,7 @@ import 'package:mornye/widgets/desktop/row_action_reveal.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, settingsGroupColor;
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/track_card.dart' show CurrentTrackArtworkTheme;
 
 part 'track_table_widths.dart';
@@ -687,9 +688,9 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     final onContextMenu = widget.onContextMenu;
     final focus = DesktopListScope.focusOf(context);
     final rowHeight = TrackTableLayout.libraryRowHeightFor(context);
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final extent = constraints.crossAxisExtent;
+    return SliverLayoutInfoBuilder<double>(
+      select: (constraints) => constraints.crossAxisExtent,
+      builder: (context, extent) {
         final layout = _TableWidths.library(columns, extent, preferred);
         final widths = layout.widths;
         return SliverMainAxisGroup(
@@ -764,24 +765,26 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   }
 
   Widget _buildTable() {
+    // Only the pane width affects the columns. Replacing a list delegate
+    // on every scroll frame would rebuild all its mounted rows.
     final preferences = widget.columnWidths;
     final trailing = _hasTrailing ? widget.trailingWidth : TrackTableLayout.gap;
     if (preferences == null) {
       if (widget.libraryLayout) return _buildLibraryTable(const {});
       if (context.isMornye) return _buildPlainTable(widget.columns);
-      return SliverLayoutBuilder(
-        builder: (context, constraints) => _buildPlainTable(
-          _shownColumns(context, constraints.crossAxisExtent, trailing),
-        ),
+      return SliverLayoutInfoBuilder<double>(
+        select: (constraints) => constraints.crossAxisExtent,
+        builder: (context, extent) =>
+            _buildPlainTable(_shownColumns(context, extent, trailing)),
       );
     }
     return ValueListenableBuilder<Map<String, double>>(
       valueListenable: preferences,
       builder: (context, preferred, _) {
         if (widget.libraryLayout) return _buildLibraryTable(preferred);
-        return SliverLayoutBuilder(
-          builder: (context, constraints) {
-            final extent = constraints.crossAxisExtent;
+        return SliverLayoutInfoBuilder<double>(
+          select: (constraints) => constraints.crossAxisExtent,
+          builder: (context, extent) {
             final mornye = context.isMornye;
             final columns = mornye
                 ? widget.columns

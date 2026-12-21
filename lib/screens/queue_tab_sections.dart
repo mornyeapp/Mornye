@@ -644,12 +644,9 @@ extension _QueueTabSections on _QueueTabState {
                     ),
                     sliver: SliverMainAxisGroup(
                       slivers: [
-                        SliverLayoutBuilder(
-                          builder: (context, constraints) {
-                            final columns = _browseColumns(
-                              context,
-                              constraints.crossAxisExtent,
-                            );
+                        _browseColumns(
+                          context,
+                          builder: (context, columns) {
                             return _LibrarySectionList(
                               sections: sections,
                               columns: columns,
@@ -775,12 +772,9 @@ extension _QueueTabSections on _QueueTabState {
                       wideListInset(context),
                       0,
                     ),
-                    sliver: SliverLayoutBuilder(
-                      builder: (context, constraints) {
-                        final columns = _browseColumns(
-                          context,
-                          constraints.crossAxisExtent,
-                        );
+                    sliver: _browseColumns(
+                      context,
+                      builder: (context, columns) {
                         return _LibrarySectionList(
                           sections: _sparseSectionsAsOneRun(
                             sections,

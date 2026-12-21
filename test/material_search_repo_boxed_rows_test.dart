@@ -25,6 +25,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/scroll_rebuilds.dart';
 import 'support/search_results_fixture.dart';
 
 /// Songs with a preview and a quality, so a row could show every control.
@@ -459,6 +460,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('scrolling the Material Store keeps mounted titles', (
+    tester,
+  ) async {
+    await _pumpRepo(tester, mornye: false, size: const Size(393, 360));
+    await expectStableTitlesWhileScrolling(tester, {
+      'Example metadata',
+      'Example lyrics',
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('a Material phone Repo row is boxed, with a plain version', (
     tester,

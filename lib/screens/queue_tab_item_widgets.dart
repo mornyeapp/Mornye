@@ -11,15 +11,22 @@ bool _touchLibrary(BuildContext context) =>
 bool _computerLibrary(BuildContext context) =>
     materialRefreshedLayout(context) && isDesktopPlatform;
 
-/// Artists or Genres rows side by side in a pane of [width]: on a Material
-/// computer two from 840, three from 1400; one elsewhere.
-int _browseColumns(BuildContext context, double width) {
-  if (!_computerLibrary(context)) return 1;
-  return width >= 1400
-      ? 3
-      : width >= 840
-      ? 2
-      : 1;
+/// Artists and Genres on a Material computer: two columns from 840, three
+/// from 1400. Keep the same section list until a breakpoint changes.
+Widget _browseColumns(
+  BuildContext context, {
+  required Widget Function(BuildContext context, int columns) builder,
+}) {
+  if (!_computerLibrary(context)) return builder(context, 1);
+  return SliverLayoutInfoBuilder<int>(
+    select: (constraints) {
+      final width = constraints.crossAxisExtent;
+      if (width >= 1400) return 3;
+      if (width >= 840) return 2;
+      return 1;
+    },
+    builder: builder,
+  );
 }
 
 /// The striped desktop Songs table's columns, before any are hidden.
