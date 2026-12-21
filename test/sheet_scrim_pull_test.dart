@@ -208,6 +208,51 @@ void main() {
     expect(rest, greaterThan(armed));
   });
 
+  testWidgets('Material: only the tint changes as the sheet rises', (
+    tester,
+  ) async {
+    await _pumpPage(
+      tester,
+      show: (context) => showAppModalBottomSheet<void>(
+        context: context,
+        builder: (_) => const SizedBox(height: 300),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final start = await _shade(tester);
+    var builds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (element.widget is ModalBarrier) builds++;
+    };
+    try {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(await _shade(tester), greaterThan(start));
+    expect(builds, 0);
+    await tester.pumpAndSettle();
+    final route = ModalRoute.of(tester.element(find.byType(BottomSheet)))!;
+    final barrier = tester.widget<ModalBarrier>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ModalBarrier &&
+            widget.semanticsLabel == route.barrierLabel,
+      ),
+    );
+    expect(barrier.semanticsOnTapHint, isNotEmpty);
+    expect(barrier.clipDetailsNotifier, isNotNull);
+    await tester.tapAt(_spot);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
   testWidgets('Material: the scrim at rest is the one a plain sheet has', (
     tester,
   ) async {

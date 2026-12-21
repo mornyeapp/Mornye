@@ -1510,10 +1510,14 @@ void main() {
         same(Navigator.of(page, rootNavigator: true)),
       );
       // Its scrim lies over the card and the bar, which take no taps.
+      final route = ModalRoute.of(tester.element(sheet))!;
       final scrim = find.byWidgetPredicate(
-        (widget) => widget is ModalBarrier && (widget.color?.a ?? 0) > 0,
+        (widget) =>
+            widget is ModalBarrier &&
+            widget.semanticsLabel == route.barrierLabel,
       );
       expect(scrim, findsOneWidget);
+      expect(route.barrierColor?.a, greaterThan(0));
       for (final part in chrome) {
         expect(tester.getRect(scrim).contains(tester.getCenter(part)), isTrue);
         expect(part.hitTestable(), findsNothing);

@@ -53,8 +53,15 @@ mixin OverlayUnderlayRoute<T> on ModalRoute<T> {
   Rect Function(Size)? barrierTintBounds(BuildContext context) => null;
 
   @override
-  Widget buildModalBarrier() {
-    final barrier = super.buildModalBarrier();
+  Widget buildModalBarrier() =>
+      paintBarrier(super.buildModalBarrier(), tintBounds: barrierTintBounds);
+
+  /// A sheet with a live page beneath it can use the same painted tint
+  /// without taking an underlay snapshot.
+  static Widget paintBarrier(
+    Widget barrier, {
+    Rect Function(Size)? Function(BuildContext)? tintBounds,
+  }) {
     if (barrier is! AnimatedModalBarrier) return barrier;
     // Follow the route's own colour animation in paint. The dismissal
     // gestures and accessibility actions stay in place between ticks.
@@ -68,7 +75,7 @@ mixin OverlayUnderlayRoute<T> on ModalRoute<T> {
     );
     return Builder(
       builder: (context) => CustomPaint(
-        painter: _BarrierTint(barrier.color, barrierTintBounds(context)),
+        painter: _BarrierTint(barrier.color, tintBounds?.call(context)),
         child: dismissal,
       ),
     );

@@ -32,7 +32,8 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/output_waves_glyph.dart';
-import 'package:mornye/widgets/player_underlay.dart' show SheetRecede;
+import 'package:mornye/widgets/player_underlay.dart'
+    show OverlayUnderlayRoute, SheetRecede;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/sheet_drag.dart';
@@ -981,7 +982,7 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
   @override
   Widget buildModalBarrier() => ValueListenableBuilder<double>(
     valueListenable: sheetOpen,
-    child: super.buildModalBarrier(),
+    child: OverlayUnderlayRoute.paintBarrier(super.buildModalBarrier()),
     builder: (context, open, barrier) => Opacity(
       opacity: barrierCurve.transform(open.clamp(0.0, 1.0)),
       alwaysIncludeSemantics: true,
