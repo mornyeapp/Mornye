@@ -1196,7 +1196,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   !_searchingLibrary &&
                   !homeFeedDisabled)
                 _buildBrowseSliver(),
-              _buildHomeSectionsSliver(sectionMotion),
+              if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
               if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
               if (showExploreLoading) _buildExploreLoadingSliver(),
               if (showsResultState && !showLibraryResults)
@@ -1551,27 +1551,27 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildHomeSectionsSliver(AppMotionSpec sectionMotion) {
-    final lazyShelves = _showsHome && context.isMornye && !isDesktopPlatform;
+    final lazyShelves =
+        !isDesktopPlatform && (context.isMornye || _homeRefreshed(context));
+    // Mornye's sections add 8 to reach its page margin.
+    final inset =
+        (context.isMornye ? mornyePageMargin() - 8 : 16) +
+        homeContentInset(context);
     Widget home({bool expanded = false}) => _HomeSections(
-      // Mornye's sections add 8 to reach its page margin.
-      inset:
-          (context.isMornye ? mornyePageMargin() - 8 : 16) +
-          homeContentInset(context),
+      inset: inset,
       sliverMotion: lazyShelves ? sectionMotion : null,
       expanded: expanded,
     );
     // A Material tablet's top follows its pane's width.
-    final sections = !_showsHome
-        ? const SizedBox.shrink()
-        : _homeMaterialWide(context) && !isDesktopPlatform
-        ? LayoutBuilder(
-            builder: (context, constraints) => home(
-              expanded: constraints.maxWidth >= expandedLayoutBreakpoint,
-            ),
-          )
-        : home();
-    if (lazyShelves) return sections;
-    return SliverToBoxAdapter(child: _resizeSection(sectionMotion, sections));
+    if (lazyShelves && _homeMaterialWide(context)) {
+      return SliverLayoutInfoBuilder<bool>(
+        select: (constraints) =>
+            constraints.crossAxisExtent >= expandedLayoutBreakpoint,
+        builder: (context, expanded) => home(expanded: expanded),
+      );
+    }
+    if (lazyShelves) return home();
+    return SliverToBoxAdapter(child: _resizeSection(sectionMotion, home()));
   }
 
   /// Opens or closes the space a Home section takes. Sections stay where

@@ -128,9 +128,12 @@ class AppSearchField extends StatelessWidget {
     // Material fades a new placeholder in where the old one was.
     final swapHint = materialRefreshedLayout(context);
 
-    final field = ValueListenableBuilder<TextEditingValue>(
-      valueListenable: controller,
-      builder: (context, value, _) => TextField(
+    final placeholder = swapHint
+        ? placeholderStyle(context, style, hintStyle)
+        : null;
+
+    TextField input({required bool showClear}) {
+      return TextField(
         controller: controller,
         focusNode: focusNode,
         autofocus: autofocus,
@@ -146,7 +149,7 @@ class AppSearchField extends StatelessWidget {
                   // One line, as a field gives its hint text.
                   child: Text(
                     hintText,
-                    style: placeholderStyle(context, style, hintStyle),
+                    style: placeholder,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -190,7 +193,7 @@ class AppSearchField extends StatelessWidget {
                   : AppIcon(mornye ? CupertinoIcons.search : Icons.search)),
           suffixIcon:
               suffixIcon ??
-              (value.text.isEmpty
+              (!showClear
                   ? null
                   : AppIconButton(
                       tooltip: clearTooltip,
@@ -250,7 +253,17 @@ class AppSearchField extends StatelessWidget {
         // Clear its remembered field so the keyboard stays dismissed.
         onTapOutside: (_) =>
             (focusNode ?? FocusManager.instance.primaryFocus)?.unfocus(),
-      ),
+      );
+    }
+
+    // TextField listens to edits itself. Keep its decoration through cursor
+    // moves and typing until the clear action needs to appear or disappear.
+    late final plain = input(showClear: false);
+    late final withClear = input(showClear: true);
+    final field = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) =>
+          suffixIcon != null || value.text.isEmpty ? plain : withClear,
     );
     if (!mornye) return field;
     if (compact) {

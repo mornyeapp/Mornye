@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
@@ -80,7 +81,11 @@ List<Override> _libraryOverrides() => [
 
 /// Home with nothing but its pins: no extensions, feed, played song or
 /// Library shelves.
-Widget _home({required bool mornye, bool targetsExist = true}) => ProviderScope(
+Widget _home({
+  required bool mornye,
+  bool targetsExist = true,
+  Widget page = const HomeTab(mode: HomeTabMode.browse),
+}) => ProviderScope(
   overrides: [
     ..._libraryOverrides(),
     homePinTargetExistsProvider.overrideWithValue((pin) async => targetsExist),
@@ -112,7 +117,7 @@ Widget _home({required bool mornye, bool targetsExist = true}) => ProviderScope(
     theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
-    home: const HomeTab(mode: HomeTabMode.browse),
+    home: page,
   ),
 );
 
@@ -401,6 +406,60 @@ void main() {
         find.byType(LibraryDirectoryScreen),
       );
       expect(screen.folderKey, _folder('Second Album').key);
+      expect(find.text('Song b1'), findsWidgets);
+    });
+
+    testWidgets('a $style pin can finish opening after scrolling away', (
+      tester,
+    ) async {
+      _savePins([_folderPin('Second Album')]);
+      final exists = Completer<bool>();
+      await _open(
+        tester,
+        _home(
+          mornye: mornye,
+          page: ProviderScope(
+            overrides: [
+              homePinTargetExistsProvider.overrideWithValue(
+                (_) => exists.future,
+              ),
+              homeRecentlyAddedProvider.overrideWith(
+                (ref) async => (items: [_song('a1')], trackCount: 1),
+              ),
+              homeRecommendationsProvider.overrideWith(
+                (ref) async => [_song('b1').toTrack()],
+              ),
+              homeNewReleasesProvider.overrideWith(
+                (ref) => Stream.value([
+                  WeeklyRelease(
+                    id: 'release',
+                    name: 'Last album',
+                    artist: 'Artist',
+                    providerId: 'example',
+                    date: DateTime(2026, 11),
+                  ),
+                ]),
+              ),
+            ],
+            child: const HomeTab(mode: HomeTabMode.browse),
+          ),
+        ),
+        size: const Size(400, 440),
+      );
+      await _reveal(tester, 'Second Album');
+      final pin = tester.element(find.text('Second Album'));
+      final vertical = Scrollable.of(pin, axis: Axis.vertical).position;
+      await tester.tap(find.text('Second Album'));
+      await tester.scrollUntilVisible(
+        find.text('Edit Home'),
+        220,
+        scrollable: find.byWidget(vertical.context.storageContext.widget),
+      );
+      await _settle(tester);
+      expect(pin.mounted, isFalse);
+      exists.complete(true);
+      await _settle(tester);
+      expect(find.byType(LibraryDirectoryScreen), findsOneWidget);
       expect(find.text('Song b1'), findsWidgets);
     });
 

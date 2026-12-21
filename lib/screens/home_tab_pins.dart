@@ -107,15 +107,15 @@ Widget _homePinArtwork(
 
 /// Opens the pinned album, playlist, artist, genre or folder as the Library
 /// does. A target that is gone says so and offers to unpin.
-Future<void> _openHomePin(
-  BuildContext context,
-  WidgetRef ref,
-  HomePin pin,
-) async {
+Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
+  // A lookup may outlive the tile when its shelf scrolls off screen.
+  // Keep the navigation and feedback tied to the Home page.
+  final context = Scaffold.of(tile).context;
+  final providers = ProviderScope.containerOf(context, listen: false);
   final l10n = context.l10n;
-  final pins = ref.read(homePinsProvider.notifier);
+  final pins = providers.read(homePinsProvider.notifier);
   final card = takeTappedCard();
-  final exists = await ref.read(homePinTargetExistsProvider)(pin);
+  final exists = await providers.read(homePinTargetExistsProvider)(pin);
   if (!context.mounted) return;
   if (!exists) {
     showAppSnackBar(
@@ -174,7 +174,7 @@ Future<void> _openHomePin(
       screen = LibraryArtistScreen(artist: pin.title);
     case HomePinKind.genre:
       // The genre's own entry counts its songs while they load.
-      final genres = await ref
+      final genres = await providers
           .read(libraryGenresProvider.future)
           .catchError((Object _) => const <LibraryBrowseEntry>[]);
       if (!context.mounted) return;
@@ -278,7 +278,7 @@ class _HomePinShortcutTile extends ConsumerWidget {
       onContainer: colorScheme.onSurface,
       badge: colorScheme.secondaryContainer,
       onBadge: colorScheme.onSecondaryContainer,
-      onTap: () => _openHomePin(context, ref, pin),
+      onTap: () => _openHomePin(context, pin),
       onMenu: (position) => _showHomePinMenu(
         context,
         ref,
@@ -329,7 +329,7 @@ class _HomePinShortcutTile extends ConsumerWidget {
       label: shown.title,
       icon: icon,
       leading: leading,
-      onTap: () => _openHomePin(context, ref, pin),
+      onTap: () => _openHomePin(context, pin),
       onMenu: (position) => _showHomePinMenu(
         context,
         ref,
@@ -382,7 +382,7 @@ class _HomePinShelfTile extends ConsumerWidget {
         cover: pin.kind == HomePinKind.artist
             ? ClipOval(child: artwork)
             : artwork,
-        onTap: () => _openHomePin(context, ref, pin),
+        onTap: () => _openHomePin(context, pin),
         onLongPress: () {
           final origin = contextMenuOriginOf(context);
           if (origin != null) showMenu(origin);

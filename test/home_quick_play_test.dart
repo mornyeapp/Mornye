@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +36,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/tooltip_finder.dart';
 
 UnifiedLibraryItem _song(String name, {String? album, String? artist}) =>
     UnifiedLibraryItem.fromLocalLibrary(
@@ -54,7 +57,24 @@ const _box9Key = ValueKey('home-quick-play-local_Quick 9');
 const _home = HomeTab(mode: HomeTabMode.browse);
 const _noFeed = AppSettings(homeFeedProvider: AppSettings.homeFeedProviderOff);
 
+class _PendingPlayer extends MusicPlayerController {
+  final result = Completer<bool>();
+  int requests = 0;
+
+  @override
+  Future<bool> resumeSavedSession() {
+    requests++;
+    return result.future;
+  }
+
+  @override
+  Future<bool> shuffleLibrary({String? artist}) => result.future;
+}
+
 class _PlaybackRecorder extends PlaybackController {
+  _PlaybackRecorder({this.pending});
+
+  final Future<void>? pending;
   final paths = <String>[];
   final queues = <List<String>>[];
   final starts = <int>[];
@@ -68,6 +88,7 @@ class _PlaybackRecorder extends PlaybackController {
     paths.add(externalPath);
     queues.add([for (final media in queue) media.source]);
     starts.add(startIndex);
+    await pending;
   }
 }
 
@@ -117,6 +138,17 @@ Future<void> _settle(WidgetTester tester) async {
   for (var frame = 0; frame < 8; frame++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
+}
+
+Future<ScrollPosition> _scrollToEnd(WidgetTester tester, Element from) async {
+  final vertical = Scrollable.of(from, axis: Axis.vertical).position;
+  await tester.scrollUntilVisible(
+    find.text('Edit Home'),
+    220,
+    scrollable: find.byWidget(vertical.context.storageContext.widget),
+  );
+  await _settle(tester);
+  return vertical;
 }
 
 /// Opens [page] in a [width] wide window with [songs] as the Quick play
@@ -266,7 +298,110 @@ void main() {
   });
 
   group('Home', () {
-    for (final (device, width) in [('phone', 393.0), ('tablet', 960.0)]) {
+    for (final mornye in [false, true]) {
+      final style = mornye ? 'Mornye' : 'Material';
+      testWidgets('$style keeps a scrolled-away card only while resuming', (
+        tester,
+      ) async {
+        final controller = _PendingPlayer();
+        await _open(
+          tester,
+          ProviderScope(
+            overrides: [
+              musicPlayerControllerProvider.overrideWithValue(controller),
+              homeRecommendationsProvider.overrideWith(
+                (ref) async => [for (final song in _nine) song.toTrack()],
+              ),
+            ],
+            child: _home,
+          ),
+          mornye: mornye,
+          height: 440,
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(HomeTab)),
+        );
+        final before = container.read(playbackResumeProvider.future);
+        await tester.tap(findByTooltip('Play').first);
+        await tester.pump();
+        expect(controller.requests, 1);
+        final saved = tester.element(find.text('Saved song'));
+        final vertical = await _scrollToEnd(tester, saved);
+        expect(saved.mounted, isTrue);
+        controller.result.complete(true);
+        await _settle(tester);
+        expect(
+          container.read(playbackResumeProvider.future),
+          isNot(same(before)),
+        );
+        expect(saved.mounted, isFalse);
+        vertical.jumpTo(0);
+        await _settle(tester);
+        expect(find.text('Saved song'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final shuffle in [false, true]) {
+      final action = shuffle ? 'Shuffle library' : 'Quick 1';
+      testWidgets('$action reports failure after its row scrolls away', (
+        tester,
+      ) async {
+        final player = _PendingPlayer();
+        final play = Completer<void>();
+        await _open(
+          tester,
+          ProviderScope(
+            overrides: [
+              musicPlayerControllerProvider.overrideWithValue(player),
+              playbackProvider.overrideWith(
+                () => _PlaybackRecorder(pending: play.future),
+              ),
+              homeRecommendationsProvider.overrideWith(
+                (ref) async => [_song('Suggestion').toTrack()],
+              ),
+              homeNewReleasesProvider.overrideWith(
+                (ref) => Stream.value([
+                  WeeklyRelease(
+                    id: 'release',
+                    name: 'Release',
+                    artist: 'Artist',
+                    providerId: 'example',
+                    date: DateTime(2026, 11),
+                  ),
+                ]),
+              ),
+            ],
+            child: _home,
+          ),
+          saved: false,
+          height: 440,
+        );
+        final tile = tester.element(find.text(action));
+        await tester.tap(find.text(action));
+        await _scrollToEnd(tester, tile);
+        expect(tile.mounted, isFalse);
+        if (shuffle) {
+          player.result.complete(false);
+        } else {
+          play.completeError(StateError('File missing'));
+        }
+        await _settle(tester);
+        expect(
+          find.textContaining(
+            shuffle ? 'Your library is empty' : 'Cannot open file',
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+
+    for (final (device, width, mornye) in [
+      ('phone', 393.0, true),
+      ('tablet', 960.0, true),
+      ('Material phone', 393.0, false),
+      ('Material tablet', 960.0, false),
+    ]) {
       testWidgets('$device builds nearby shelves and restores their scroll', (
         tester,
       ) async {
@@ -286,6 +421,7 @@ void main() {
         final layout = const HomeLayout()
             .withOrder(order)
             .withVisible(HomeSection.topPicks, false);
+        var release = 0;
         await _open(
           tester,
           ProviderScope(
@@ -300,7 +436,7 @@ void main() {
                 (ref) => Stream.value([
                   WeeklyRelease(
                     id: 'release',
-                    name: 'Last shelf album',
+                    name: 'Last shelf album ${++release}',
                     artist: 'Artist',
                     providerId: 'example',
                     date: DateTime(2026, 11),
@@ -310,7 +446,7 @@ void main() {
             ],
             child: _home,
           ),
-          mornye: true,
+          mornye: mornye,
           width: width,
           height: 640,
           settings: _noFeed.copyWith(homeLayout: layout),
@@ -327,10 +463,22 @@ void main() {
           [
             'Recently added',
             'Quick play',
-            if (device == 'tablet') 'Recommended for you',
+            if (width >= 600 || !mornye) 'Recommended for you',
           ],
         );
-        expect(find.text('Last shelf album'), findsNothing);
+        expect(find.textContaining('Last shelf album'), findsNothing);
+
+        // A new album on a distant shelf leaves the mounted songs alone.
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(HomeTab)),
+        );
+        final titles = find.textContaining(RegExp(r'^Quick \d'));
+        final before = tester.widgetList<Text>(titles).toList();
+        expect(before, isNotEmpty);
+        container.invalidate(homeNewReleasesProvider);
+        await _settle(tester);
+        expect(release, 2);
+        expect(tester.widgetList<Text>(titles), before);
 
         final recent = find.byKey(
           const PageStorageKey(HomeSection.recentlyAdded),
@@ -347,7 +495,7 @@ void main() {
         recentPosition().jumpTo(180);
         await tester.pump();
         await tester.scrollUntilVisible(
-          find.text('Last shelf album'),
+          find.text('Last shelf album 2'),
           260,
           scrollable: find.byWidget(vertical.context.storageContext.widget),
         );
@@ -356,9 +504,7 @@ void main() {
         await _settle(tester);
         expect(recentPosition().pixels, 180);
 
-        final settings = ProviderScope.containerOf(
-          tester.element(find.byType(HomeTab)),
-        ).read(settingsProvider.notifier);
+        final settings = container.read(settingsProvider.notifier);
         settings.setHomeLayout(
           layout.withOrder([order[1], order[0], ...order.skip(2)]),
         );
@@ -383,6 +529,44 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('Quick play and Recently added update independently', (
+      tester,
+    ) async {
+      var revision = 0;
+      var picks = _nine;
+      await _open(
+        tester,
+        ProviderScope(
+          overrides: [
+            homeQuickSongsProvider.overrideWith((ref) async => picks),
+            homeRecentlyAddedProvider.overrideWith(
+              (ref) async => (
+                items: [_song('Download ${++revision}')],
+                trackCount: revision,
+              ),
+            ),
+          ],
+          child: _home,
+        ),
+      );
+      expect(find.text('Download 1'), findsOneWidget);
+      final titles = find.textContaining(RegExp(r'^Quick \d'));
+      final before = tester.widgetList<Text>(titles).toList();
+      expect(before, hasLength(6));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeTab)),
+      );
+      container.invalidate(homeRecentlyAddedProvider);
+      await _settle(tester);
+      final download = tester.widget<Text>(find.text('Download 2'));
+      expect(tester.widgetList<Text>(titles), before);
+      picks = [_song('Today')];
+      container.invalidate(homeQuickSongsProvider);
+      await _settle(tester);
+      expect(find.text('Today'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('Download 2')), same(download));
+    });
 
     testWidgets('a phone shows six songs in two columns under the shortcuts', (
       tester,

@@ -162,18 +162,19 @@ bool _sameLibraryItems(
 /// another style's page is wide. A tap plays the song with the others after
 /// it.
 class _HomeQuickPlay extends ConsumerWidget {
-  const _HomeQuickPlay({required this.songs, required this.inset});
+  const _HomeQuickPlay({required this.inset});
 
-  final List<UnifiedLibraryItem> songs;
   final double inset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final songs = ref.watch(homeQuickSongsProvider.select((s) => s.value));
+    if (songs == null) return const SizedBox.shrink();
     final colorScheme = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
         if (_homeMaterialWide(context)) {
-          return _wideGrid(context, ref, constraints.maxWidth);
+          return _wideGrid(context, ref, songs, constraints.maxWidth);
         }
         if (constraints.maxWidth >= _homeQuickGridMaxWidth) {
           return _HomeShelfSize(
@@ -314,7 +315,12 @@ class _HomeQuickPlay extends ConsumerWidget {
 
   /// A tablet's or computer's grid: as many columns of compact tiles as
   /// fit the [width], up to four, in rows that hold up to nine songs.
-  Widget _wideGrid(BuildContext context, WidgetRef ref, double width) {
+  Widget _wideGrid(
+    BuildContext context,
+    WidgetRef ref,
+    List<UnifiedLibraryItem> songs,
+    double width,
+  ) {
     final gap = context.tokens.gapSm;
     final columns =
         ((width - 2 * inset + gap) / (_homeWideQuickTileMinWidth + gap))

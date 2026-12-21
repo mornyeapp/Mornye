@@ -63,6 +63,11 @@ Future<TextEditingController> _host(
   bool mornye = false,
   bool reducedMotion = false,
   String text = '',
+  FocusNode? focus,
+  ValueChanged<String>? onChanged,
+  ValueChanged<String>? onSubmitted,
+  VoidCallback? onClear,
+  Widget? suffix,
 }) async {
   final controller = TextEditingController(text: text);
   addTearDown(controller.dispose);
@@ -87,7 +92,11 @@ Future<TextEditingController> _host(
                 controller: controller,
                 hintText: 'Search',
                 clearTooltip: 'Clear',
-                onClear: () {},
+                focusNode: focus,
+                onChanged: onChanged,
+                onSubmitted: onSubmitted,
+                onClear: onClear ?? () {},
+                suffixIcon: suffix,
               ),
             ),
           ),
@@ -121,6 +130,74 @@ Future<(List<int>, int)> _typeAndWatch(
 
 void main() {
   tearDown(() => debugAndroidTvOverride = null);
+
+  for (final mornye in [false, true]) {
+    testWidgets(
+      '${mornye ? 'Mornye' : 'Material'} keeps Clear while typing and selecting',
+      (tester) async {
+        final controller = await _host(tester, mornye: mornye, text: 'a');
+        await tester.showKeyboard(find.byType(EditableText));
+        await tester.pumpAndSettle();
+        final field = tester.widget<TextField>(find.byType(TextField));
+        final previous = debugOnRebuildDirtyWidget;
+        var builds = 0;
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          previous?.call(element, builtOnce);
+          if (element.widget is AppIconButton) builds++;
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previous);
+        for (final text in ['ab', 'abc', 'abcd']) {
+          await tester.enterText(find.byType(EditableText), text);
+          await tester.pump();
+        }
+        controller.selection = const TextSelection.collapsed(offset: 1);
+        await tester.pump();
+        expect(controller.text, 'abcd');
+        expect(builds, 0);
+        expect(tester.widget<TextField>(find.byType(TextField)), same(field));
+        await tester.tap(find.byType(AppIconButton));
+        await tester.pump();
+        expect(controller.text, isEmpty);
+        expect(find.byType(AppIconButton), findsNothing);
+      },
+    );
+  }
+
+  testWidgets('a focused search follows a replacement controller and actions', (
+    tester,
+  ) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    final original = await _host(
+      tester,
+      focus: focus,
+      suffix: const Icon(Icons.mic),
+    );
+    await tester.enterText(find.byType(EditableText), 'first');
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.mic), findsOneWidget);
+    expect(find.byType(AppIconButton), findsNothing);
+
+    final actions = <String>[];
+    final replacement = await _host(
+      tester,
+      focus: focus,
+      onChanged: actions.add,
+      onSubmitted: (value) => actions.add('submitted $value'),
+      onClear: () => actions.add('cleared'),
+    );
+    expect(focus.hasFocus, isTrue);
+    expect(find.byIcon(Icons.mic), findsNothing);
+    await tester.enterText(find.byType(EditableText), 'next');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(AppIconButton));
+    await tester.pumpAndSettle();
+    expect(actions, ['next', 'submitted next', 'cleared']);
+    expect(replacement.text, isEmpty);
+    expect(original.text, 'first');
+  });
 
   testWidgets('the clear button pops in as the first letter is typed', (
     tester,
