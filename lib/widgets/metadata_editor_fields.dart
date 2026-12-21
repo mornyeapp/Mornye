@@ -301,7 +301,6 @@ class MetadataEditorSelectionField extends StatelessWidget {
         ),
       );
     }
-    final radius = BorderRadius.circular(14);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
@@ -322,37 +321,73 @@ class MetadataEditorSelectionField extends StatelessWidget {
               ),
             ),
           ),
-          Material(
-            color: metadataEditorFieldFill(context, cs),
-            borderRadius: radius,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: enabled ? onTap : null,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: enabled ? cs.onSurface : cs.outline,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.expand_more_rounded,
-                      color: enabled ? cs.onSurfaceVariant : cs.outline,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          _OpenerBox(
+            colorScheme: cs,
+            text: value,
+            onTap: enabled ? onTap : null,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The box of a row that opens something: a choice, or a section set as
+/// [MetadataEditorSectionCard.boxed].
+class _OpenerBox extends StatelessWidget {
+  const _OpenerBox({
+    required this.colorScheme,
+    required this.text,
+    required this.onTap,
+    this.open = false,
+  });
+
+  final ColorScheme colorScheme;
+  final String text;
+  final VoidCallback? onTap;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = colorScheme;
+    final enabled = onTap != null;
+    final turn = AppMotion.spatialFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return Material(
+      color: metadataEditorFieldFill(context, cs),
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: enabled ? cs.onSurface : cs.outline,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedRotation(
+                turns: open ? 0.5 : 0,
+                duration: turn.duration,
+                curve: turn.curve,
+                child: Icon(
+                  Icons.expand_more_rounded,
+                  color: enabled ? cs.onSurfaceVariant : cs.outline,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -368,6 +403,10 @@ class MetadataEditorSectionCard extends StatelessWidget {
   final VoidCallback? onHeaderTap;
   final bool expanded;
 
+  /// On a phone, a folding section opens from a choice's box instead of a
+  /// bare label.
+  final bool boxed;
+
   const MetadataEditorSectionCard({
     super.key,
     required this.colorScheme,
@@ -376,6 +415,7 @@ class MetadataEditorSectionCard extends StatelessWidget {
     required this.children,
     this.onHeaderTap,
     this.expanded = true,
+    this.boxed = false,
   });
 
   RoundedRectangleBorder _sectionCardShape(ColorScheme cs) {
@@ -539,7 +579,21 @@ class MetadataEditorSectionCard extends StatelessWidget {
       ),
     );
     final collapsible = onHeaderTap != null;
-    final Widget header = collapsible
+    final Widget header = collapsible && boxed
+        ? Padding(
+            padding: EdgeInsets.only(bottom: expanded ? tokens.gapMd : 0),
+            child: Semantics(
+              button: true,
+              expanded: expanded,
+              child: _OpenerBox(
+                colorScheme: cs,
+                text: title,
+                onTap: onHeaderTap,
+                open: expanded,
+              ),
+            ),
+          )
+        : collapsible
         ? Semantics(
             button: true,
             expanded: expanded,
@@ -579,7 +633,7 @@ class MetadataEditorSectionCard extends StatelessWidget {
     );
     return Padding(
       // The fields keep 14 below each; a section starts 32 under the last.
-      padding: EdgeInsets.only(top: collapsible ? 4 : 18),
+      padding: EdgeInsets.only(top: collapsible && !boxed ? 4 : 18),
       child: unfold.duration == Duration.zero
           ? column
           : AnimatedSize(

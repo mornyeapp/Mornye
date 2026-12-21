@@ -132,16 +132,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Find metadata with no field chosen says to choose one', (
-    tester,
-  ) async {
+  Future<void> pumpEditor(WidgetTester tester, {ThemeData? theme}) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          theme: AppTheme.dark(),
+          theme: theme ?? AppTheme.dark(),
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
@@ -160,6 +158,40 @@ void main() {
     );
     // The embedded cover read never finishes here, so no pumpAndSettle.
     await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  for (final (name, theme) in [
+    ('dark', AppTheme.dark()),
+    ('light', AppTheme.light()),
+  ]) {
+    testWidgets('auto-fill opens from the box a choice has ($name)', (
+      tester,
+    ) async {
+      await pumpEditor(tester, theme: theme);
+      Finder box(String text) => find
+          .ancestor(of: find.text(text), matching: find.byType(Material))
+          .first;
+      final section = tester.widget<Material>(box('Auto-fill from online'));
+      final sectionBox = tester.getRect(box('Auto-fill from online'));
+      expect(sectionBox.height, greaterThanOrEqualTo(48));
+
+      await tester.tap(find.text('Auto-fill from online'));
+      await tester.pump(const Duration(milliseconds: 500));
+      const source = 'Automatic (provider priority)';
+      final choice = tester.widget<Material>(box(source));
+      expect(choice.color, section.color);
+      expect(choice.borderRadius, section.borderRadius);
+      final choiceBox = tester.getRect(box(source));
+      expect(choiceBox.size, sectionBox.size);
+      expect(choiceBox.left, sectionBox.left);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('Find metadata with no field chosen says to choose one', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
     await tester.tap(find.text('Auto-fill from online'));
     await tester.pump(const Duration(milliseconds: 500));
     final findButton = find.text('Find metadata');

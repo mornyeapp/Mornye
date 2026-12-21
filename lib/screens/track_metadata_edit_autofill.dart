@@ -671,6 +671,7 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
       title: context.l10n.editMetadataAutoFill,
       onHeaderTap: () => _setState(() => _showAutoFill = !_showAutoFill),
       expanded: _showAutoFill,
+      boxed: true,
       children: [
         if (_showAutoFill) ...[
           if (phone)
