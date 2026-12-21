@@ -513,7 +513,13 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     value: widget.open ? 1 : 0,
-  );
+  )..addStatusListener(_updateVisibility);
+
+  // Only the endpoints hide the shell or unmount the player. Between them
+  // the player's transform and fade can move without rebuilding focus.
+  void _updateVisibility(AnimationStatus status) {
+    if (status.isCompleted || status.isDismissed) setState(() {});
+  }
 
   // The entrance in use: the fade covers the first [_fadeEnd] of it.
   AppMotionSpec _fade = _initialEntrance;
@@ -529,6 +535,14 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
   Curve _exitCurve = Easing.standardAccelerate;
 
   bool _slides = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) && _controller.isAnimating) {
+      _controller.value = widget.open ? 1 : 0;
+    }
+  }
 
   @override
   void didUpdateWidget(_NowPlayingTransition oldWidget) {
@@ -587,6 +601,29 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
   double _entranceOffset(double t) =>
       _distance * (1 - _move.curve.transform(t));
 
+  Widget _movePlayer(BuildContext context, Widget? child) {
+    final t = _controller.value;
+    if (_slides) {
+      return FractionalTranslation(
+        translation: Offset(0, 1 - Curves.easeInOut.transform(t)),
+        child: child,
+      );
+    }
+    final opacity = widget.open
+        ? _entranceOpacity(t)
+        : _exitFrom <= 0
+        ? 0.0
+        : _exitOpacity * (1 - _exitCurve.transform(1 - t / _exitFrom));
+    return Transform.translate(
+      offset: Offset(0, widget.open ? _entranceOffset(t) : _exitOffset),
+      child: Opacity(
+        key: const ValueKey('desktop-now-playing-fade'),
+        opacity: opacity.clamp(0.0, 1.0),
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final shellChild = RepaintBoundary(
@@ -604,71 +641,29 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
         ),
       ),
     );
-    return AnimatedBuilder(
-      animation: _controller,
-      child: nowPlayingChild,
-      builder: (context, cachedNowPlaying) {
-        final t = _controller.value;
-        final exiting = !widget.open;
-        final opacity = exiting
-            ? _exitFrom <= 0
-                  ? 0.0
-                  : _exitOpacity * (1 - _exitCurve.transform(1 - t / _exitFrom))
-            : _entranceOpacity(t);
-        final offset = exiting ? _exitOffset : _entranceOffset(t);
-        final covered = widget.open && _controller.isCompleted;
-        if (_slides) {
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Visibility(
-                visible: !covered,
-                maintainState: true,
-                child: shellChild,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Visibility(
+          visible: !widget.open || !_controller.isCompleted,
+          maintainState: true,
+          child: shellChild,
+        ),
+        // Focus leaves either surface as soon as the other opens, so a
+        // field underneath cannot take Space while the player moves.
+        if (widget.open || !_controller.isDismissed)
+          IgnorePointer(
+            ignoring: !widget.open,
+            child: ExcludeFocus(
+              excluding: !widget.open,
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: _movePlayer,
+                child: nowPlayingChild,
               ),
-              if (widget.open || !_controller.isDismissed)
-                IgnorePointer(
-                  ignoring: exiting,
-                  child: ExcludeFocus(
-                    excluding: exiting,
-                    child: FractionalTranslation(
-                      translation: Offset(0, 1 - Curves.easeInOut.transform(t)),
-                      child: cachedNowPlaying,
-                    ),
-                  ),
-                ),
-            ],
-          );
-        }
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            Visibility(
-              visible: !covered,
-              maintainState: true,
-              // Focus leaves the shell as soon as Now Playing opens, and leaves
-              // Now Playing as soon as it closes, as without the transition, so
-              // a field left focused underneath cannot take Space meanwhile.
-              child: shellChild,
             ),
-            if (widget.open || !_controller.isDismissed)
-              IgnorePointer(
-                ignoring: exiting,
-                child: ExcludeFocus(
-                  excluding: exiting,
-                  child: Transform.translate(
-                    offset: Offset(0, offset),
-                    child: Opacity(
-                      key: const ValueKey('desktop-now-playing-fade'),
-                      opacity: opacity.clamp(0.0, 1.0),
-                      child: cachedNowPlaying,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
+          ),
+      ],
     );
   }
 }

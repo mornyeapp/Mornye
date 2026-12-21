@@ -274,7 +274,7 @@ void main() {
     VoidCallback? onOpenProfile,
     UserProfile profile = const UserProfile(name: 'Ada Lovelace'),
     Widget? nowPlaying,
-    bool reducedMotion = false,
+    bool? reducedMotion,
     double? interfaceSize,
     Widget body = const Center(child: Text('content')),
   }) async {
@@ -539,6 +539,50 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+      'Now Playing keeps focus and visibility stable while moving ($mornye)',
+      (tester) async {
+        addTearDown(() => desktopNowPlayingOpen.value = false);
+        await pumpShell(
+          tester,
+          mornye: mornye,
+          width: 1400,
+          nowPlaying: const ColoredBox(color: Colors.black),
+        );
+        desktopNowPlayingOpen.value = true;
+        await tester.pump();
+        final player = find.byKey(const ValueKey('desktop-now-playing'));
+        final wrappers = {
+          ...find
+              .ancestor(of: player, matching: find.byType(ExcludeFocus))
+              .evaluate(),
+          ...find
+              .ancestor(
+                of: find.text('content'),
+                matching: find.byType(Visibility),
+              )
+              .evaluate(),
+        };
+        expect(wrappers, isNotEmpty);
+        var builds = 0;
+        final previous = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          previous?.call(element, builtOnce);
+          if (wrappers.contains(element)) builds++;
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previous);
+        final rise = nowPlayingRise(tester);
+        for (var frame = 0; frame < 24; frame++) {
+          await tester.pump(const Duration(microseconds: 8333));
+        }
+        expect(nowPlayingRise(tester), lessThan(rise));
+        expect(find.text('content'), findsOneWidget);
+        expect(builds, 0);
+        await tester.pumpAndSettle();
+        expect(find.text('content'), findsNothing);
+      },
+    );
+
     testWidgets('Now Playing can follow how far it has opened ($mornye)', (
       tester,
     ) async {
@@ -692,6 +736,57 @@ void main() {
       await tester.pump();
       expect(find.byKey(const ValueKey('desktop-now-playing')), findsNothing);
       expect(find.text('content'), findsOneWidget);
+    });
+
+    testWidgets('Reduce Motion settles Now Playing mid-entry and mid-exit '
+        '($mornye)', (tester) async {
+      final dispatcher = tester.platformDispatcher;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      addTearDown(() => desktopNowPlayingOpen.value = false);
+      final shellFocus = FocusNode();
+      addTearDown(shellFocus.dispose);
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1400,
+        body: Focus(focusNode: shellFocus, child: const Text('content')),
+        nowPlaying: const ColoredBox(color: Colors.black),
+      );
+      shellFocus.requestFocus();
+      await tester.pump();
+      expect(shellFocus.hasPrimaryFocus, isTrue);
+      final player = find.byKey(const ValueKey('desktop-now-playing'));
+
+      desktopNowPlayingOpen.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final motion = tester
+          .widget<DesktopNowPlayingProgress>(
+            find.byType(DesktopNowPlayingProgress),
+          )
+          .progress;
+      expect(motion.value, inExclusiveRange(0, 1));
+      const reduce = FakeAccessibilityFeatures(disableAnimations: true);
+      dispatcher.accessibilityFeaturesTestValue = reduce;
+      await tester.pump();
+      expect(motion.value, 1);
+      expect(nowPlayingRise(tester), 0);
+      expect(shellFocus.hasPrimaryFocus, isFalse);
+      expect(find.text('content'), findsNothing);
+
+      dispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pump();
+      desktopNowPlayingOpen.value = false;
+      await tester.pump();
+      shellFocus.requestFocus();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(motion.value, inExclusiveRange(0, 1));
+      dispatcher.accessibilityFeaturesTestValue = reduce;
+      await tester.pump();
+      expect(motion.value, 0);
+      expect(player, findsNothing);
+      expect(find.text('content'), findsOneWidget);
+      expect(shellFocus.hasPrimaryFocus, isTrue);
     });
 
     testWidgets('a resize keeps the sidebar, inspector and player controls '
