@@ -19,23 +19,27 @@ const _progress = LinkOfflineProgress(
 );
 
 class _Offline extends NetworkOfflineNotifier {
-  int cancels = 0;
+  _Offline([this._onCancel]);
+
+  final void Function()? _onCancel;
 
   @override
   LinkOfflineProgress? build() => _progress;
 
   @override
-  void cancel() => cancels++;
+  void cancel() => _onCancel?.call();
 }
 
 class _Upload extends NetworkUploadNotifier {
-  int cancels = 0;
+  _Upload([this._onCancel]);
+
+  final void Function()? _onCancel;
 
   @override
   NetworkUploadStatus? build() => const NetworkUploadStatus(_progress);
 
   @override
-  void cancel() => cancels++;
+  void cancel() => _onCancel?.call();
 }
 
 Future<void> _open(
@@ -75,7 +79,8 @@ void main() {
   testWidgets('saving offline shows the progress prompt with Cancel', (
     tester,
   ) async {
-    final offline = _Offline();
+    var cancels = 0;
+    final offline = _Offline(() => cancels++);
     await _open(
       tester,
       mornye: false,
@@ -89,13 +94,14 @@ void main() {
     expect(bar.detail, 'Example song');
     await tester.tap(find.text('Cancel'));
     await tester.pump();
-    expect(offline.cancels, 1);
+    expect(cancels, 1);
   });
 
   testWidgets('uploading shows the same prompt with its own title', (
     tester,
   ) async {
-    final upload = _Upload();
+    var cancels = 0;
+    final upload = _Upload(() => cancels++);
     await _open(
       tester,
       mornye: false,
@@ -106,7 +112,7 @@ void main() {
     expect(find.text('3 / 12'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pump();
-    expect(upload.cancels, 1);
+    expect(cancels, 1);
   });
 
   testWidgets('Mornye keeps its plain progress sheet', (tester) async {
