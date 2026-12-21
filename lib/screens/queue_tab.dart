@@ -1400,7 +1400,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     // a box around the header slivers. Keep scrolling content out of it, as
     // it can pass behind either button.
     Widget libraryScrollView({
-      required NestedScrollViewHeaderSliversBuilder headerSliverBuilder,
+      required List<Widget> headerSlivers,
       required Widget body,
     }) {
       final groupToolbar =
@@ -1410,7 +1410,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       final scroll = NestedScrollView(
         key: _libraryScrollKey,
         controller: _libraryScrollController,
-        headerSliverBuilder: headerSliverBuilder,
+        // Crossing the top changes the inner scroll flag. The header only
+        // changes with the Library, so reuse its search field and tabs.
+        headerSliverBuilder: (_, _) => headerSlivers,
         body: groupToolbar
             ? GlassBackdropGroup(enabled: false, child: body)
             : body,
@@ -1441,7 +1443,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
               context,
             ).copyWith(overscroll: false),
             child: libraryScrollView(
-              headerSliverBuilder: (context, innerBoxIsScrolled) => [
+              headerSlivers: [
                 if (widget.librarySection == null)
                   AppSliverHeader.tabRoot(
                     title: context.l10n.navLibrary,

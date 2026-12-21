@@ -448,6 +448,39 @@ void main() {
     });
   }
 
+  testWidgets('Library keeps its search and pills across the top of the grid', (
+    tester,
+  ) async {
+    await pumpLibrary(
+      tester,
+      size: const Size(393, 807),
+      dates: List.filled(120, DateTime(2026, 1, 12)),
+      settings: const AppSettings(
+        defaultLibraryView: 'all',
+        historyViewMode: 'grid',
+        listeningStatisticsEnabled: false,
+      ),
+    );
+    final inner = tester
+        .state<NestedScrollViewState>(find.byType(NestedScrollView))
+        .innerController;
+    final search = find.byType(AppSearchField, skipOffstage: false);
+    final pill = find.byKey(
+      const ValueKey('library-page-pill-0'),
+      skipOffstage: false,
+    );
+    final field = tester.widget(search);
+    final songs = tester.widget(pill);
+    for (final offset in [1200.0, 0.0, 600.0, 0.0]) {
+      inner.jumpTo(offset);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(inner.offset, offset);
+      expect(tester.widget(search), same(field));
+      expect(tester.widget(pill), same(songs));
+    }
+  });
+
   testWidgets('fast grid scrubbing builds only the cards in view', (
     tester,
   ) async {
