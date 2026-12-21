@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 
@@ -34,6 +35,7 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
     show DesktopSegmentedControl;
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/motion/selected_row_morph.dart';
@@ -424,8 +426,14 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (isDesktopPlatform && context.isMornye) return _desktopPage(context);
+  Widget build(BuildContext context) => DesktopTopRowPage(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: isDesktopPlatform && context.isMornye
+        ? _desktopPage(context)
+        : _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = context.tokens;
     final l10n = context.l10n;
@@ -433,13 +441,15 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
     final busy = materialRefreshedLayout(context) && _sharing;
     const working = AppLoadingIndicator(size: 18, strokeWidth: 2);
     return Scaffold(
-      appBar: AppBar(
-        leading: AppIconButton(
-          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          icon: const AppIcon(Icons.close),
-          onPressed: () => Navigator.of(context).maybePop(),
+      appBar: DesktopTopRowBar(
+        bar: AppBar(
+          leading: AppIconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            icon: const AppIcon(Icons.close),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          title: Text(l10n.lyricsShareTitle),
         ),
-        title: Text(l10n.lyricsShareTitle),
       ),
       body: SafeArea(
         top: false,
@@ -778,7 +788,7 @@ class _DesktopShareBar extends StatelessWidget {
               bottom: 0,
               start: desktopTitleBarInContentFor(context) && !fullScreen
                   ? controlsInset
-                  : 20,
+                  : math.max(20, DesktopWindowButtonRoom.leadingOf(context)),
               child: Center(child: button),
             ),
             child: DesktopGlyphButton(

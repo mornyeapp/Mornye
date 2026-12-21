@@ -4,6 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopOwnTitleBarFor, desktopTitleBarHeightFor;
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 
 /// The top counterpart of [FloatingChrome] behind a Material phone's pinned
@@ -96,6 +98,25 @@ class FrostedBarSpace extends StatelessWidget {
       children: behind ? [frost, child] : [child, frost],
     );
   }
+}
+
+/// The flexible space of a clear Mornye toolbar on a computer: frosted where
+/// the row also holds the window buttons, which float on no glass of their
+/// own; null with a native title bar.
+Widget? desktopRowFrost(BuildContext context, {Color? color}) {
+  if (!desktopOwnTitleBarFor(context)) return null;
+  return Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        height: desktopTitleBarHeightFor(context),
+        child: TopBarFrost(color: color),
+      ),
+    ],
+  );
 }
 
 class _TopBarFrostPaint extends LeafRenderObjectWidget {

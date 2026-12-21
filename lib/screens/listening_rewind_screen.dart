@@ -33,10 +33,12 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show
+        DesktopTitleBarColor,
         DesktopWindowDragArea,
         desktopTitleBarHeightFor,
         desktopTitleBarInContentFor,
@@ -417,22 +419,25 @@ class ListeningRewindScreen extends ConsumerWidget {
     final foreground = mornye ? Colors.white : colors.onSurface;
     Widget message(String text) =>
         _RewindMessage(text: text, foreground: foreground);
-    return Scaffold(
-      backgroundColor: background,
-      body: rewind.when(
-        loading: () => Center(child: AppLoadingIndicator(color: foreground)),
-        error: (_, _) => message(context.l10n.listeningRewindLoadError),
-        data: (rewind) => rewind.isEmpty
-            ? message(
-                ref.watch(
-                      settingsProvider.select(
-                        (s) => s.listeningStatisticsEnabled,
-                      ),
-                    )
-                    ? context.l10n.listeningRewindEmpty
-                    : context.l10n.listeningRewindRecordingOff,
-              )
-            : _RewindStory(rewind: rewind, period: period),
+    return DesktopTopRowPage(
+      color: background,
+      child: Scaffold(
+        backgroundColor: background,
+        body: rewind.when(
+          loading: () => Center(child: AppLoadingIndicator(color: foreground)),
+          error: (_, _) => message(context.l10n.listeningRewindLoadError),
+          data: (rewind) => rewind.isEmpty
+              ? message(
+                  ref.watch(
+                        settingsProvider.select(
+                          (s) => s.listeningStatisticsEnabled,
+                        ),
+                      )
+                      ? context.l10n.listeningRewindEmpty
+                      : context.l10n.listeningRewindRecordingOff,
+                )
+              : _RewindStory(rewind: rewind, period: period),
+        ),
       ),
     );
   }
@@ -496,7 +501,7 @@ class _RewindMessage extends StatelessWidget {
         ),
         PositionedDirectional(
           top: 8,
-          end: 8,
+          end: math.max(8, DesktopWindowButtonRoom.trailingOf(context)),
           child: _CloseButton(color: foreground),
         ),
       ],

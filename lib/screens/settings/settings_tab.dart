@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -50,6 +50,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
@@ -848,17 +849,25 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       child: Builder(
         builder: (context) {
           final theme = Theme.of(context);
+          final listWidth = mornye ? 260.0 : 320.0;
+          final rtl = Directionality.of(context) == TextDirection.rtl;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                key: const ValueKey('settings-category-list'),
-                width: mornye ? 260 : 320,
-                child: Material(
-                  color: mornye
-                      ? theme.scaffoldBackgroundColor
-                      : theme.colorScheme.surfaceContainerLow,
-                  child: _buildCategoryList(context),
+              // The page beside the list keeps it clear of the window
+              // buttons, except in a right-to-left language.
+              DesktopWindowButtonRoom.pane(
+                context,
+                rightInset: rtl ? 0 : detailColumnWidth,
+                child: SizedBox(
+                  key: const ValueKey('settings-category-list'),
+                  width: listWidth,
+                  child: Material(
+                    color: mornye
+                        ? theme.scaffoldBackgroundColor
+                        : theme.colorScheme.surfaceContainerLow,
+                    child: Builder(builder: _buildCategoryList),
+                  ),
                 ),
               ),
               if (mornye)
@@ -916,6 +925,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                                   MornyeSettingsTheme.desktopColumnWidth,
                                 )
                               : constraints.maxWidth;
+                          final beside = constraints.maxWidth - width;
                           // Pages measure the detail pane, not the window.
                           return Align(
                             alignment: mornye
@@ -930,7 +940,17 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                                 // A semantics container keeps the detail
                                 // routes' modal barriers from hiding the
                                 // category list.
-                                child: detailChild,
+                                child: DesktopWindowButtonRoom.pane(
+                                  context,
+                                  rightInset:
+                                      (rtl ? listWidth : 0) +
+                                      (mornye
+                                          ? beside / 2
+                                          : rtl
+                                          ? 0
+                                          : beside),
+                                  child: detailChild,
+                                ),
                               ),
                             ),
                           );
@@ -978,7 +998,12 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     final children = <Widget>[
       if (!mornye)
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 20, 12, 12),
+          padding: EdgeInsetsDirectional.fromSTEB(
+            max(12, DesktopWindowButtonRoom.leadingOf(context)),
+            20,
+            12,
+            12,
+          ),
           child: Semantics(
             header: true,
             child: Text(

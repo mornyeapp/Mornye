@@ -15,6 +15,7 @@
 #include "dolby_media_player.h"
 #include "taskbar_controls.h"
 #include "win32_window.h"
+#include "window_frame.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -57,6 +58,26 @@ class FlutterWindow : public Win32Window {
   void SetTitleBarColor(int rgb, bool dark);
   void ApplyTitleBarColor();
 
+  // Whether the window now shows the frame without a title bar, where the
+  // page reaches the top edge and draws the window buttons
+  // (lib/widgets/desktop/desktop_window_buttons.dart).
+  bool HasPageFrame() const;
+  // The hit test code of a screen point in that frame's client area:
+  // a window button, the top resize edge, or HTCLIENT for the page.
+  LRESULT PageFrameHitTest(POINT screen);
+  // Handles the mouse over the window buttons. Windows never tells the page,
+  // as it opens the window layouts only over a button it knows about.
+  bool HandleWindowButtonMouse(UINT message, WPARAM hit);
+  void SetWindowButtonState(LRESULT hovered, LRESULT pressed);
+  flutter::EncodableValue WindowFrame() const;
+  void NotifyWindowFrame();
+  void ShowSystemMenu();
+  // Lets the points of |PageFrameHitTest| through the Flutter view, which
+  // covers the whole client area.
+  static LRESULT CALLBACK PassFrameHits(HWND view, UINT message, WPARAM wparam,
+                                        LPARAM lparam, UINT_PTR id,
+                                        DWORD_PTR window);
+
   flutter::DartProject project_;
 
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
@@ -89,6 +110,14 @@ class FlutterWindow : public Win32Window {
 
   std::optional<COLORREF> title_bar_color_;
   bool title_bar_dark_ = false;
+
+  bool page_frame_ = false;
+  bool snap_layouts_ = false;
+  bool maximized_ = false;
+  window_frame::Buttons window_buttons_;
+  // HTMINBUTTON, HTMAXBUTTON, HTCLOSE, or HTNOWHERE for none.
+  LRESULT hovered_button_ = HTNOWHERE;
+  LRESULT pressed_button_ = HTNOWHERE;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

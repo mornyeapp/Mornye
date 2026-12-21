@@ -29,6 +29,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/hires_report_view.dart' show HiResSongColors;
 import 'package:mornye/widgets/player_artwork.dart';
@@ -420,7 +421,12 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DesktopTopRowPage(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = context.tokens;
@@ -430,13 +436,15 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
       textStyle: WidgetStatePropertyAll(theme.textTheme.titleMedium),
     );
     return Scaffold(
-      appBar: AppBar(
-        leading: AppIconButton(
-          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          icon: const AppIcon(Icons.close),
-          onPressed: () => Navigator.of(context).maybePop(),
+      appBar: DesktopTopRowBar(
+        bar: AppBar(
+          leading: AppIconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            icon: const AppIcon(Icons.close),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          title: Text(l10n.profileShare),
         ),
-        title: Text(l10n.profileShare),
       ),
       body: SafeArea(
         top: false,

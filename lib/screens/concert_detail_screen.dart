@@ -22,6 +22,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -724,24 +725,27 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
       backgroundColor: scheme.surface,
       body: CustomScrollView(
         slivers: [
-          SliverAppBar(
-            pinned: true,
-            // The page passes under the bar, which frosts it.
-            backgroundColor: frosted ? Colors.transparent : scheme.surface,
-            scrolledUnderElevation: frosted ? 0 : null,
-            flexibleSpace: frosted
-                ? const FrostedBarSpace(child: SizedBox.expand())
-                : null,
-            actions: [
-              Builder(
-                builder: (context) => AppIconButton(
-                  icon: const Icon(Icons.share_outlined),
-                  tooltip: context.l10n.trackMetadataShare,
-                  onPressed: () => _share(context),
+          DesktopTopRow(
+            trailing: 4,
+            child: SliverAppBar(
+              pinned: true,
+              // The page passes under the bar, which frosts it.
+              backgroundColor: frosted ? Colors.transparent : scheme.surface,
+              scrolledUnderElevation: frosted ? 0 : null,
+              flexibleSpace: frosted
+                  ? const FrostedBarSpace(child: SizedBox.expand())
+                  : null,
+              actions: [
+                Builder(
+                  builder: (context) => AppIconButton(
+                    icon: const Icon(Icons.share_outlined),
+                    tooltip: context.l10n.trackMetadataShare,
+                    onPressed: () => _share(context),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 4),
-            ],
+                const SizedBox(width: 4),
+              ],
+            ),
           ),
           ..._materialColumns(
             context,

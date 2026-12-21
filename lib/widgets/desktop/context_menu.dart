@@ -20,6 +20,8 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopOwnTitleBarFor, desktopTitleBarHeightFor;
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialWideLayout;
@@ -261,6 +263,7 @@ Future<bool> _showExpressiveContextMenu(
           menuTheme,
           Directionality.of(context),
           aboveEnd: aboveEnd,
+          topRow: _windowButtonRow(context),
         )
       : (position: M3EMenuAnchorPosition.bottomStart, anchor: point);
   late final OverlayEntry entry;
@@ -327,6 +330,11 @@ Future<bool> _showExpressiveContextMenu(
   return result.future;
 }
 
+/// The row a menu leaves to the app's own window buttons, which stay above
+/// every menu.
+double _windowButtonRow(BuildContext context) =>
+    desktopOwnTitleBarFor(context) ? desktopTitleBarHeightFor(context) : 0;
+
 /// Height of a row of a Material menu on a computer, sized for a pointer.
 const double materialPointerMenuRowHeight = 36;
 
@@ -357,7 +365,9 @@ M3EMenuTheme? wideMaterialMenuTheme(
       dividerVerticalPadding: tokens.gapXs,
       maxHeight: math.max(
         base.maxHeight,
-        MediaQuery.sizeOf(context).height - 2 * edge,
+        MediaQuery.sizeOf(context).height -
+            2 * edge -
+            _windowButtonRow(context),
       ),
       screenEdgePadding: edge,
       // The package's own opening stretches the text; WideMenuTransition
@@ -491,8 +501,10 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
   M3EMenuTheme theme,
   TextDirection direction, {
   bool aboveEnd = false,
+  double topRow = 0,
 }) {
   final edge = theme.screenEdgePadding;
+  final top = topRow + edge;
   final gap = theme.anchorOffset;
   final fromEnd =
       aboveEnd ||
@@ -502,10 +514,10 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
   var y = point.dy;
   var above = false;
   if (aboveEnd || point.dy + gap + size.height > window.height - edge) {
-    if (point.dy - gap - size.height >= edge) {
+    if (point.dy - gap - size.height >= top) {
       above = true;
     } else {
-      y = math.max(edge - gap, window.height - edge - gap - size.height);
+      y = math.max(top - gap, window.height - edge - gap - size.height);
     }
   }
   final position = switch ((above, fromEnd)) {

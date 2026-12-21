@@ -29,6 +29,7 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart'
     show shareOriginOf;
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -84,15 +85,18 @@ Future<void> openCoverViewer(
       label: label,
       enter: enter,
       exit: exit,
-      builder: (_) => CoverViewer(
-        cover: cover,
-        songFile: songFile,
-        preview: preview,
-        title: title,
-        artist: artist,
-        origin: origin,
-        enter: enter,
-        exit: exit,
+      builder: (_) => DesktopTopRowPage(
+        color: Colors.black,
+        child: CoverViewer(
+          cover: cover,
+          songFile: songFile,
+          preview: preview,
+          title: title,
+          artist: artist,
+          origin: origin,
+          enter: enter,
+          exit: exit,
+        ),
       ),
     ),
   );
@@ -736,7 +740,12 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
     final bar = SafeArea(
       bottom: false,
       child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(edge + 4, 8, edge + 4, 16),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          math.max(edge + 4, DesktopWindowButtonRoom.leadingOf(context)),
+          8,
+          math.max(edge + 4, DesktopWindowButtonRoom.trailingOf(context)),
+          16,
+        ),
         child: Row(
           children: [
             HeaderCircleButton(

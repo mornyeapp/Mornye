@@ -242,7 +242,7 @@ class _RewindStoryState extends State<_RewindStory>
     final palette = palettes[_index];
     final lastSlide = _index == _slides.length - 1;
     final desktop = _desktopChrome(context);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    final story = AnnotatedRegion<SystemUiOverlayStyle>(
       value:
           ThemeData.estimateBrightnessForColor(palette.background) ==
               Brightness.dark
@@ -422,7 +422,12 @@ class _RewindStoryState extends State<_RewindStory>
               ] else
                 SafeArea(
                   child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 0),
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      math.max(16, DesktopWindowButtonRoom.leadingOf(context)),
+                      8,
+                      math.max(4, DesktopWindowButtonRoom.trailingOf(context)),
+                      0,
+                    ),
                     child: Row(
                       children: [
                         Expanded(
@@ -446,6 +451,12 @@ class _RewindStoryState extends State<_RewindStory>
         ),
       ),
     );
+    return DesktopTitleBarColor(
+      layer: 3,
+      ownTitleBarOnly: true,
+      color: palette.background,
+      child: story,
+    );
   }
 }
 
@@ -468,6 +479,7 @@ class _DesktopRewindBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controlsInset = desktopWindowControlsWidthFor(context) + 12;
+    final buttonRoom = DesktopWindowButtonRoom.of(context);
     return SizedBox(
       height: desktopTitleBarHeightFor(context),
       child: Stack(
@@ -479,7 +491,9 @@ class _DesktopRewindBar extends StatelessWidget {
             Center(
               child: Padding(
                 // Clear of the window controls and close on both sides.
-                padding: EdgeInsets.symmetric(horizontal: controlsInset + 44),
+                padding: EdgeInsets.symmetric(
+                  horizontal: math.max(controlsInset + 44, buttonRoom + 8),
+                ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: progressWidth),
                   child: progress,
@@ -494,7 +508,7 @@ class _DesktopRewindBar extends StatelessWidget {
               bottom: 0,
               start: desktopTitleBarInContentFor(context) && !fullScreen
                   ? controlsInset
-                  : 20,
+                  : math.max(20, DesktopWindowButtonRoom.leadingOf(context)),
               child: Center(child: button),
             ),
             child: _DesktopRewindButton(

@@ -86,6 +86,7 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
             scrolledUnderElevation: 0,
+            flexibleSpace: desktopRowFrost(context),
             leadingWidth: 64,
             leading: Padding(
               padding: const EdgeInsetsDirectional.only(start: 8),

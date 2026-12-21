@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart' show desktopRowFrost;
 import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderCircleButton, HeaderFilledButton, HeaderMetaItem, HeaderMetaRow;
 import 'package:mornye/widgets/desktop/detail_header.dart'
@@ -526,6 +527,7 @@ class _ExtensionDetailsScreenState
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
             scrolledUnderElevation: 0,
+            flexibleSpace: desktopRowFrost(context),
             leadingWidth: 64,
             leading: Padding(
               padding: const EdgeInsetsDirectional.only(start: 8),

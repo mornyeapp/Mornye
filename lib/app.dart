@@ -35,6 +35,10 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/android_keyboard_lifecycle.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/computer_scrollbar.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart'
+    show DesktopScrollbarRoom;
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopOwnTitleBarPlatform;
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/keyboard_focus_ring.dart';
 import 'package:mornye/widgets/desktop/library_drop_target.dart';
@@ -150,10 +154,13 @@ class _VerticalScrollbarBehavior extends MaterialScrollBehavior {
     if (axisDirectionToAxis(details.direction) == Axis.horizontal) {
       return child;
     }
-    if (isDesktopPlatform && !context.isMornye) {
-      return ComputerScrollbar(controller: details.controller, child: child);
-    }
-    return super.buildScrollbar(context, child, details);
+    Widget scrollbar(BuildContext context, Widget child) =>
+        isDesktopPlatform && !context.isMornye
+        ? ComputerScrollbar(controller: details.controller, child: child)
+        : super.buildScrollbar(context, child, details);
+    return desktopOwnTitleBarPlatform
+        ? DesktopScrollbarRoom(scrollbar: scrollbar, child: child)
+        : scrollbar(context, child);
   }
 }
 

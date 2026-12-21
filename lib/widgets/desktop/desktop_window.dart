@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderMouseRegion;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
@@ -14,24 +15,79 @@ bool? debugDesktopTitleBarInContentOverride;
 
 /// Whether the window content reaches under a transparent title bar, with
 /// the window controls over the top of the sidebar. The macOS
-/// window does this (`macos/Runner/MainFlutterWindow.swift`); Windows and
-/// Linux keep their native frame.
+/// window does this (`macos/Runner/MainFlutterWindow.swift`). For Windows
+/// see [desktopHasOwnTitleBar]; Linux keeps its native frame.
 bool get desktopTitleBarInContent =>
     debugDesktopTitleBarInContentOverride ??
     (isDesktopPlatform &&
         Platform.isMacOS &&
         desktopWindowMode.value == DesktopWindowMode.windowed);
 
-class DesktopWindowModeScope
-    extends InheritedNotifier<ValueNotifier<DesktopWindowMode>> {
-  DesktopWindowModeScope({super.key, required super.child})
-    : super(notifier: desktopWindowMode);
+/// Whether the app runs where the page can replace the title bar
+/// ([desktopHasOwnTitleBar]). Widgets for that sit in the tree only there,
+/// and stay in it when the frame changes, so no page loses its state.
+bool get desktopOwnTitleBarPlatform =>
+    defaultTargetPlatform == TargetPlatform.windows;
+
+/// Whether the window's frame has no title bar of its own. Only the Windows
+/// runner says so (`windows/runner/flutter_window.cpp`), and only while it
+/// is true; without its word the window keeps its native title bar.
+final desktopOwnTitleBar = ValueNotifier<bool>(false);
+
+/// Whether the page reaches the top edge of the window and the app draws
+/// the window buttons in the page's top row.
+bool get desktopHasOwnTitleBar =>
+    desktopOwnTitleBarPlatform &&
+    desktopOwnTitleBar.value &&
+    desktopWindowMode.value == DesktopWindowMode.windowed;
+
+class DesktopWindowModeScope extends InheritedNotifier<Listenable> {
+  DesktopWindowModeScope({
+    super.key,
+    this.windowControls = true,
+    required super.child,
+  }) : super(notifier: _frame);
+
+  /// False in the mini player, which has controls of its own.
+  final bool windowControls;
+
+  static final Listenable _frame = Listenable.merge([
+    desktopWindowMode,
+    desktopOwnTitleBar,
+  ]);
+
+  @override
+  bool updateShouldNotify(DesktopWindowModeScope oldWidget) =>
+      windowControls != oldWidget.windowControls ||
+      super.updateShouldNotify(oldWidget);
 }
 
 bool desktopTitleBarInContentFor(BuildContext context) {
   context.dependOnInheritedWidgetOfExactType<DesktopWindowModeScope>();
   return desktopTitleBarInContent;
 }
+
+/// [desktopHasOwnTitleBar], following the window; false in the mini player.
+bool desktopOwnTitleBarFor(BuildContext context) {
+  final scope = context
+      .dependOnInheritedWidgetOfExactType<DesktopWindowModeScope>();
+  return desktopHasOwnTitleBar && (scope?.windowControls ?? true);
+}
+
+/// The window buttons the app draws, in their order from the left.
+enum DesktopWindowButton { minimize, maximize, close }
+
+/// Width of one window button, that of a Windows caption button.
+const double desktopWindowButtonWidth = 46;
+
+/// Width the page's top row keeps free at its right: the three buttons and
+/// 8 px before them.
+const double desktopWindowButtonsRoom = desktopWindowButtonWidth * 3 + 8;
+
+/// Height of the window buttons: the page's own top row, which is Material's
+/// toolbar or Mornye's.
+double desktopWindowButtonHeight({required bool mornye}) =>
+    mornye ? desktopTitleBarHeight : 56;
 
 /// Height of the title bar row at the top of the window content. The
 /// traffic lights sit centered in it, so the sidebar starts below it. Keep
@@ -41,10 +97,14 @@ const double desktopTitleBarHeight = 52;
 /// Width the traffic lights take at the leading edge of the title bar row.
 const double desktopWindowControlsWidth = 78;
 
-/// [desktopTitleBarHeight] in the app's logical pixels. The traffic lights
-/// keep their native size at every Interface size, so the row does too.
+/// Height of the title bar row in the app's logical pixels. The traffic
+/// lights and the window buttons keep their native size at every Interface
+/// size, so the row does too.
 double desktopTitleBarHeightFor(BuildContext context) =>
-    desktopTitleBarHeight / AdaptiveUiScale.of(context);
+    (desktopOwnTitleBarFor(context)
+        ? desktopWindowButtonHeight(mornye: context.isMornye)
+        : desktopTitleBarHeight) /
+    AdaptiveUiScale.of(context);
 
 /// [desktopWindowControlsWidth] in the app's logical pixels.
 double desktopWindowControlsWidthFor(BuildContext context) =>
@@ -97,6 +157,110 @@ DesktopWindowMode? _parseWindowMode(Object? value) {
   return null;
 }
 
+/// Whether the window fills the screen, so the maximize button offers to
+/// restore it. Followed only with an own title bar.
+final desktopWindowMaximized = ValueNotifier<bool>(false);
+
+/// The window button under the pointer and the one held down. Windows keeps
+/// the pointer from the page over them, so the runner reports both.
+typedef DesktopWindowButtonState = ({
+  DesktopWindowButton? hovered,
+  DesktopWindowButton? pressed,
+});
+
+final desktopWindowButtonState = ValueNotifier<DesktopWindowButtonState>((
+  hovered: null,
+  pressed: null,
+));
+
+/// The system's colors for the window buttons while a contrast theme is on.
+@immutable
+class DesktopWindowContrast {
+  const DesktopWindowContrast({
+    required this.background,
+    required this.foreground,
+    required this.highlight,
+    required this.onHighlight,
+  });
+
+  final Color background;
+  final Color foreground;
+  final Color highlight;
+  final Color onHighlight;
+
+  static DesktopWindowContrast? _parse(Object? value) {
+    if (value is! List || value.length != 4) return null;
+    final colors = [
+      for (final rgb in value)
+        if (rgb is int) Color(0xff000000 | rgb),
+    ];
+    return colors.length != 4
+        ? null
+        : DesktopWindowContrast(
+            background: colors[0],
+            foreground: colors[1],
+            highlight: colors[2],
+            onHighlight: colors[3],
+          );
+  }
+}
+
+final desktopWindowContrast = ValueNotifier<DesktopWindowContrast?>(null);
+
+/// Whether the system shows its window layouts under a hovered maximize
+/// button, where a tooltip would cover them.
+bool desktopWindowSnapLayouts = false;
+
+void _receiveWindowFrame(Object? value) {
+  if (value is! Map) return;
+  desktopWindowMaximized.value = value['maximized'] == true;
+  desktopWindowContrast.value = DesktopWindowContrast._parse(value['contrast']);
+  desktopWindowSnapLayouts = value['snapLayouts'] == true;
+  desktopOwnTitleBar.value = value['ownTitleBar'] == true;
+}
+
+void _receiveWindowButtons(Object? value) {
+  if (value is! Map) return;
+  DesktopWindowButton? button(String key) =>
+      DesktopWindowButton.values.asNameMap()[value[key]];
+  desktopWindowButtonState.value = (
+    hovered: button('hovered'),
+    pressed: button('pressed'),
+  );
+}
+
+/// Asks the Windows runner which frame the window has. Called before the
+/// first frame, so the first page already leaves room for the buttons.
+Future<void> loadDesktopWindowFrame() async {
+  if (!isDesktopPlatform || !desktopOwnTitleBarPlatform) return;
+  try {
+    _receiveWindowFrame(
+      await _windowChannel.invokeMethod<Object?>('getWindowFrame'),
+    );
+  } on MissingPluginException {
+    // An older runner keeps the native title bar.
+  } on PlatformException {
+    // The window may close while the call is in flight.
+  }
+}
+
+/// Tells the runner how large each window button is drawn, in the window's
+/// logical pixels. It finds them from the window's top right corner.
+Future<void> setDesktopWindowButtons(Size button) => _invokeWindow(
+  'setWindowButtons',
+  {'width': button.width, 'height': button.height},
+);
+
+/// Opens the window's system menu at the pointer.
+Future<void> showDesktopSystemMenu() => _invokeWindow('showSystemMenu');
+
+/// Starts moving the window with the pointer that is down.
+Future<void> dragDesktopWindow() => _invokeWindow('startDrag');
+
+/// What a double click on a native title bar does.
+Future<void> doubleClickDesktopTitleBar() =>
+    _invokeWindow('titleBarDoubleClick');
+
 /// Follows the window in and out of full screen. Call once at startup.
 void listenDesktopWindowFullScreen() {
   if (!isDesktopPlatform) return;
@@ -104,6 +268,10 @@ void listenDesktopWindowFullScreen() {
   _windowChannel.setMethodCallHandler((call) async {
     if (call.method == 'hotKey' && call.arguments is int) {
       onDesktopHotKey?.call(call.arguments as int);
+    } else if (call.method == 'windowFrameChanged') {
+      _receiveWindowFrame(call.arguments);
+    } else if (call.method == 'windowButtonsChanged') {
+      _receiveWindowButtons(call.arguments);
     } else if (call.method == 'windowModeChanged') {
       final mode = _parseWindowMode(call.arguments);
       if (mode != null) _receiveWindowMode(mode);
@@ -283,26 +451,39 @@ bool get desktopNativeTitleBarColored =>
 /// Gives the native title bar the color of what shows under it, so the
 /// window reads as one piece. The highest [layer] mounted wins, then the
 /// newest: the shell covers the app's page color and Now Playing covers the
-/// shell.
+/// shell. Without a native title bar the color still sets the window's
+/// border, and the window buttons over it ([dark]).
 class DesktopTitleBarColor extends StatefulWidget {
   const DesktopTitleBarColor({
     super.key,
     required this.color,
     this.layer = 0,
+    this.ownTitleBarOnly = false,
     required this.child,
   });
 
   final Color color;
   final int layer;
+
+  /// Counts only while this page reaches the window's top edge
+  /// ([desktopHasOwnTitleBar]), not for a native bar above it.
+  final bool ownTitleBarOnly;
   final Widget child;
 
   static final _mounted = <_DesktopTitleBarColorState>[];
   static int? _sent;
   static bool _scheduled = false;
 
+  /// Whether the top of the window is dark, so what sits on it is light;
+  /// null until a color is known.
+  static final dark = ValueNotifier<bool?>(null);
+
   /// Forgets the color the runner has, so the next one is sent again.
   @visibleForTesting
-  static void debugReset() => _sent = null;
+  static void debugReset() {
+    _sent = null;
+    dark.value = null;
+  }
 
   static void _changed() {
     if (!desktopNativeTitleBarColored || _scheduled) return;
@@ -312,6 +493,7 @@ class DesktopTitleBarColor extends StatefulWidget {
       _scheduled = false;
       _DesktopTitleBarColorState? top;
       for (final state in _mounted) {
+        if (state.widget.ownTitleBarOnly && !desktopHasOwnTitleBar) continue;
         if (top == null || state.widget.layer >= top.widget.layer) top = state;
       }
       if (top == null) return;
@@ -320,12 +502,11 @@ class DesktopTitleBarColor extends StatefulWidget {
       if (rgb == _sent) return;
       _sent = rgb;
       final luminance = color.computeLuminance();
+      // A dark bar takes the light title and caption buttons.
+      final dark = (luminance + 0.05) * (luminance + 0.05) <= 0.15;
+      DesktopTitleBarColor.dark.value = dark;
       unawaited(
-        _invokeWindow('setTitleBarColor', {
-          'color': rgb,
-          // A dark bar takes the light title and caption buttons.
-          'dark': (luminance + 0.05) * (luminance + 0.05) <= 0.15,
-        }),
+        _invokeWindow('setTitleBarColor', {'color': rgb, 'dark': dark}),
       );
     });
   }
@@ -461,7 +642,7 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
         (event.position - lastPosition).distance <= kDoubleTapSlop) {
       _lastDown = null;
       _lastPosition = null;
-      unawaited(_invokeWindow('titleBarDoubleClick'));
+      unawaited(doubleClickDesktopTitleBar());
       return;
     }
     _lastDown = event.timeStamp;
@@ -482,7 +663,7 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
               () => _WindowPanRecognizer(debugOwner: this),
               (recognizer) => recognizer
                 ..onControl = _onControl
-                ..onStart = (_) => unawaited(_invokeWindow('startDrag')),
+                ..onStart = (_) => unawaited(dragDesktopWindow()),
             ),
       },
       child: child,

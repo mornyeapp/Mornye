@@ -13,6 +13,8 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopOwnTitleBarPlatform;
 import 'package:mornye/widgets/error_card.dart' show StateBadge;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -53,7 +55,12 @@ Route<T> appDialogRoute<T>({
   if (context.isMornye) {
     return _MornyeDialogRoute<T>(
       context: context,
-      builder: (context) => themes.wrap(Builder(builder: builder)),
+      builder: (context) => themes.wrap(
+        // A tall dialog stops under the window buttons the app draws.
+        desktopOwnTitleBarPlatform
+            ? SafeArea(child: Builder(builder: builder))
+            : Builder(builder: builder),
+      ),
       barrierDismissible: barrierDismissible,
     );
   }

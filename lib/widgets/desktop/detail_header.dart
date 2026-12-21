@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -354,28 +355,81 @@ List<Widget> desktopDetailHeaderSlivers(
           ],
         ];
 
+  final toolbarEnd = refreshed
+      ? detailHeaderEdgeInset(context)
+      : mornye
+      ? 8.0
+      : 16.0;
   return [
-    SliverLayoutInfoBuilder(
-      select: (constraints) =>
-          appBarTitle != null || (!mornye && constraints.scrollOffset > 200),
-      builder: (context, showTitle) {
-        // A refreshed bar is a phone's: a 56 dp row, the back button's
-        // circle at the edge inset, actions in the same circle, the word
-        // after the button.
-        if (refreshed) {
+    DesktopTopRow(
+      trailing: toolbarEnd,
+      child: SliverLayoutInfoBuilder(
+        select: (constraints) =>
+            appBarTitle != null || (!mornye && constraints.scrollOffset > 200),
+        builder: (context, showTitle) {
+          // A refreshed bar is a phone's: a 56 dp row, the back button's
+          // circle at the edge inset, actions in the same circle, the word
+          // after the button.
+          if (refreshed) {
+            return SliverAppBar(
+              pinned: true,
+              automaticallyImplyLeading: false,
+              // Material frosts the page that passes under its bar.
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+              flexibleSpace: FrostedBarSpace(
+                color: backgroundColor ?? theme.colorScheme.surface,
+                child: const SizedBox.expand(),
+              ),
+              centerTitle: false,
+              titleSpacing: back == null ? inset : 0,
+              title: AnimatedOpacity(
+                opacity: showTitle ? 1 : 0,
+                duration: titleFade.duration,
+                curve: titleFade.curve,
+                child: Text(
+                  appBarTitle ?? title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+              leadingWidth: back == null
+                  ? null
+                  : BarBackButton.slotWidth(context),
+              leading: back == null || back is BarBackButton
+                  ? back
+                  : Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: detailHeaderEdgeInset(context),
+                      ),
+                      child: AppIconButtonTone(
+                        style: barControlStyle(theme.colorScheme),
+                        child: back,
+                      ),
+                    ),
+              actionsPadding: EdgeInsetsDirectional.only(end: toolbarEnd),
+              actions: withSearch(
+                barActions(context, trailing.isEmpty ? null : trailing),
+                toolbarSearch,
+              ),
+            );
+          }
           return SliverAppBar(
             pinned: true,
             automaticallyImplyLeading: false,
-            // Material frosts the page that passes under its bar.
-            backgroundColor: Colors.transparent,
+            toolbarHeight: _toolbarHeight,
+            // Mornye controls float over the pane.
+            backgroundColor: mornye
+                ? Colors.transparent
+                : backgroundColor ?? theme.colorScheme.surface,
             surfaceTintColor: Colors.transparent,
-            scrolledUnderElevation: 0,
-            flexibleSpace: FrostedBarSpace(
-              color: backgroundColor ?? theme.colorScheme.surface,
-              child: const SizedBox.expand(),
-            ),
-            centerTitle: false,
-            titleSpacing: back == null ? inset : 0,
+            scrolledUnderElevation: mornye ? 0 : null,
+            flexibleSpace: mornye
+                ? desktopRowFrost(context, color: backgroundColor)
+                : null,
+            titleSpacing: 0,
             title: AnimatedOpacity(
               opacity: showTitle ? 1 : 0,
               duration: titleFade.duration,
@@ -384,92 +438,48 @@ List<Widget> desktopDetailHeaderSlivers(
                 appBarTitle ?? title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-            leadingWidth: back == null
-                ? null
-                : BarBackButton.slotWidth(context),
-            leading: back == null || back is BarBackButton
-                ? back
+            leadingWidth: _toolbarHeight + 12,
+            leading: back == null
+                ? const SizedBox.shrink()
                 : Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      start: detailHeaderEdgeInset(context),
-                    ),
-                    child: AppIconButtonTone(
-                      style: barControlStyle(theme.colorScheme),
+                    padding: EdgeInsetsDirectional.only(start: mornye ? 8 : 16),
+                    child: Align(
+                      alignment: mornye
+                          ? AlignmentDirectional.centerStart
+                          : Alignment.center,
                       child: back,
                     ),
                   ),
-            actionsPadding: EdgeInsetsDirectional.only(
-              end: detailHeaderEdgeInset(context),
-            ),
+            actionsPadding: EdgeInsetsDirectional.only(end: toolbarEnd),
             actions: withSearch(
-              barActions(context, trailing.isEmpty ? null : trailing),
-              toolbarSearch,
+              trailing.isEmpty
+                  ? null
+                  : mornye
+                  ? [
+                      MornyeActionCapsule(
+                        extent: _mornyeToolbarExtent,
+                        children: trailing,
+                      ),
+                    ]
+                  : trailing,
+              // Mornye sets the field on glass of its own, as the list passes
+              // under the bar.
+              toolbarSearch == null || !mornye
+                  ? toolbarSearch
+                  : MornyeActionCapsule(
+                      extent: _mornyeToolbarExtent,
+                      inset: 0,
+                      children: [toolbarSearch],
+                    ),
             ),
           );
-        }
-        return SliverAppBar(
-          pinned: true,
-          automaticallyImplyLeading: false,
-          toolbarHeight: _toolbarHeight,
-          // Mornye controls float over the pane.
-          backgroundColor: mornye
-              ? Colors.transparent
-              : backgroundColor ?? theme.colorScheme.surface,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: mornye ? 0 : null,
-          titleSpacing: 0,
-          title: AnimatedOpacity(
-            opacity: showTitle ? 1 : 0,
-            duration: titleFade.duration,
-            curve: titleFade.curve,
-            child: Text(
-              appBarTitle ?? title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          leadingWidth: _toolbarHeight + 12,
-          leading: back == null
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: EdgeInsetsDirectional.only(start: mornye ? 8 : 16),
-                  child: Align(
-                    alignment: mornye
-                        ? AlignmentDirectional.centerStart
-                        : Alignment.center,
-                    child: back,
-                  ),
-                ),
-          actionsPadding: EdgeInsetsDirectional.only(end: mornye ? 8 : 16),
-          actions: withSearch(
-            trailing.isEmpty
-                ? null
-                : mornye
-                ? [
-                    MornyeActionCapsule(
-                      extent: _mornyeToolbarExtent,
-                      children: trailing,
-                    ),
-                  ]
-                : trailing,
-            // Mornye sets the field on glass of its own, as the list passes
-            // under the bar.
-            toolbarSearch == null || !mornye
-                ? toolbarSearch
-                : MornyeActionCapsule(
-                    extent: _mornyeToolbarExtent,
-                    inset: 0,
-                    children: [toolbarSearch],
-                  ),
-          ),
-        );
-      },
+        },
+      ),
     ),
     SliverToBoxAdapter(
       child: Padding(

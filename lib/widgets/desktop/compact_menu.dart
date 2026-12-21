@@ -9,6 +9,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopOwnTitleBarFor, desktopTitleBarHeightFor;
 
 /// Height of one row of a [CompactMenu].
 const double compactMenuRowHeight = 24;
@@ -254,6 +256,12 @@ class _CompactMenuRoute<T> extends PopupRoute<T> {
         anchor: anchor,
         preferAbove: preferAbove,
         textDirection: Directionality.of(context),
+        // The app's own window buttons stay above every menu.
+        top:
+            _windowMargin +
+            (desktopOwnTitleBarFor(context)
+                ? desktopTitleBarHeightFor(context)
+                : 0),
       ),
       child: CompactMenuScope(child: themes.wrap(Builder(builder: builder))),
     ),
@@ -265,11 +273,15 @@ class _CompactMenuLayout extends SingleChildLayoutDelegate {
     required this.anchor,
     required this.preferAbove,
     required this.textDirection,
+    required this.top,
   });
 
   final Rect? anchor;
   final bool preferAbove;
   final TextDirection textDirection;
+
+  /// The highest a menu starts.
+  final double top;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -281,7 +293,7 @@ class _CompactMenuLayout extends SingleChildLayoutDelegate {
             constraints.maxWidth - _windowMargin * 2,
           ),
         ),
-        maxHeight: math.max(0.0, constraints.maxHeight - _windowMargin * 2),
+        maxHeight: math.max(0.0, constraints.maxHeight - top - _windowMargin),
       );
 
   @override
@@ -290,15 +302,12 @@ class _CompactMenuLayout extends SingleChildLayoutDelegate {
       _windowMargin,
       size.width - _windowMargin - childSize.width,
     );
-    final maxY = math.max(
-      _windowMargin,
-      size.height - _windowMargin - childSize.height,
-    );
+    final maxY = math.max(top, size.height - _windowMargin - childSize.height);
     final anchor = this.anchor;
     if (anchor == null) {
       return Offset(
         ((size.width - childSize.width) / 2).clamp(_windowMargin, maxX),
-        (size.height * 0.18).clamp(_windowMargin, maxY),
+        (size.height * 0.18).clamp(top, maxY),
       );
     }
     final rtl = textDirection == TextDirection.rtl;
@@ -311,15 +320,16 @@ class _CompactMenuLayout extends SingleChildLayoutDelegate {
     final below = anchor.bottom + gap;
     final above = anchor.top - gap - childSize.height;
     final fitsBelow = below <= maxY;
-    final fitsAbove = above >= _windowMargin;
+    final fitsAbove = above >= top;
     final y = preferAbove
         ? (fitsAbove || !fitsBelow ? above : below)
         : (fitsBelow || !fitsAbove ? below : above);
-    return Offset(x.clamp(_windowMargin, maxX), y.clamp(_windowMargin, maxY));
+    return Offset(x.clamp(_windowMargin, maxX), y.clamp(top, maxY));
   }
 
   @override
   bool shouldRelayout(_CompactMenuLayout oldDelegate) =>
+      top != oldDelegate.top ||
       anchor != oldDelegate.anchor ||
       preferAbove != oldDelegate.preferAbove ||
       textDirection != oldDelegate.textDirection;

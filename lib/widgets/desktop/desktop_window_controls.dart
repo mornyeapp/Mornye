@@ -19,6 +19,7 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart'
     show desktopNowPlayingOpen;
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/desktop/desktop_window_buttons.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -95,8 +96,10 @@ class DesktopWindowModeSetting extends StatelessWidget {
       );
 }
 
-/// Borderless window controls stay above pages and dialogs. Fullscreen keeps
-/// the entire surface for content. The mini player supplies its own controls.
+/// Borderless window controls stay above pages and dialogs, and so do the
+/// window buttons of a windowed page without a native title bar. Fullscreen
+/// keeps the entire surface for content. The mini player supplies its own
+/// controls.
 class DesktopWindowFrame extends ConsumerWidget {
   const DesktopWindowFrame({
     super.key,
@@ -124,6 +127,7 @@ class DesktopWindowFrame extends ConsumerWidget {
       settingsProvider.select((s) => s.borderlessTitleBarAutoHide),
     );
     return DesktopWindowModeScope(
+      windowControls: showControls,
       child: ValueListenableBuilder<DesktopWindowMode>(
         valueListenable: desktopWindowMode,
         // The page color, for screens that show before or without the shell.
@@ -166,6 +170,22 @@ class DesktopWindowFrame extends ConsumerWidget {
     required bool floating,
   }) {
     final left = Directionality.of(context) == TextDirection.rtl;
+    final ownTitleBar = desktopOwnTitleBarFor(context);
+    if (desktopOwnTitleBarPlatform) {
+      // Dialogs, sheets and pages without a bar of their own start under
+      // the window buttons; the shell takes this row back for its pages.
+      final media = MediaQuery.of(context);
+      child = MediaQuery(
+        data: ownTitleBar
+            ? media.copyWith(
+                padding: media.padding.copyWith(
+                  top: desktopTitleBarHeightFor(context),
+                ),
+              )
+            : media,
+        child: DesktopTopRowGestures(enabled: ownTitleBar, child: child),
+      );
+    }
     // The replacement title bar sits above the root navigator. Give
     // its tooltips an overlay while keeping the navigator mounted.
     return Overlay.wrap(
@@ -217,6 +237,13 @@ class DesktopWindowFrame extends ConsumerWidget {
                   ),
                 ),
               ),
+            ),
+          // Windows puts them at the right in every language.
+          if (ownTitleBar)
+            const Positioned(
+              top: 0,
+              right: 0,
+              child: RepaintBoundary(child: DesktopWindowButtons()),
             ),
         ],
       ),

@@ -30,6 +30,7 @@ import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/utils/editorial_notes.dart';
@@ -205,21 +206,23 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
         return page;
       }
       return Scaffold(
-        appBar: AppBar(
-          title: Text(title),
-          leadingWidth: context.isMornye ? 68 : null,
-          leading: context.isMornye
-              ? Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 12),
-                  child: HeaderCircleButton(
-                    icon: Icons.arrow_back,
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                )
-              : null,
+        appBar: DesktopTopRowBar(
+          bar: AppBar(
+            title: Text(title),
+            leadingWidth: context.isMornye ? 68 : null,
+            leading: context.isMornye
+                ? Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 12),
+                    child: HeaderCircleButton(
+                      icon: Icons.arrow_back,
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  )
+                : null,
+          ),
         ),
         body: loadingBody,
       );
@@ -311,7 +314,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: DesktopTopRowBar(bar: AppBar(title: Text(title))),
       body: Center(
         child: Padding(padding: const EdgeInsets.all(16), child: card),
       ),

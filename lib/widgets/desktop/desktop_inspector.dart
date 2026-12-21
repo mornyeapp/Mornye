@@ -21,8 +21,12 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart'
     show DesktopSidebar;
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show desktopTitleBarHeightFor, desktopWindowFullScreen;
+    show
+        DesktopTitleBarColor,
+        desktopTitleBarHeightFor,
+        desktopWindowFullScreen;
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
@@ -185,12 +189,36 @@ class DesktopInspector extends ConsumerWidget {
       DesktopInspectorPanel.upNext => l10n.nowPlayingUpNext,
     };
 
+    // At the window's right edge the window buttons sit over the panel's top.
+    final buttonRoom = DesktopWindowButtonRoom.trailingOf(context);
+
     Widget content(BuildContext context) {
       final colorScheme = Theme.of(context).colorScheme;
+      final close = AppIconButton(
+        key: const ValueKey('desktop-inspector-close'),
+        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+        color: colorScheme.onSurfaceVariant,
+        icon: AppIcon(mornye ? CupertinoIcons.xmark : Icons.close),
+        onPressed: () => desktopInspectorPanel.value = null,
+      );
+      final underButtons = buttonRoom > 0;
       final header = Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 8, 4),
+        padding: underButtons
+            ? EdgeInsetsDirectional.fromSTEB(
+                8,
+                4,
+                buttonRoom,
+                math.max(
+                  4,
+                  desktopTitleBarHeightFor(context) -
+                      4 -
+                      context.tokens.minTouchTarget,
+                ),
+              )
+            : const EdgeInsetsDirectional.fromSTEB(20, 8, 8, 4),
         child: Row(
           children: [
+            if (underButtons) ...[close, const SizedBox(width: 4)],
             Expanded(
               child: Semantics(
                 header: true,
@@ -204,13 +232,7 @@ class DesktopInspector extends ConsumerWidget {
                 ),
               ),
             ),
-            AppIconButton(
-              key: const ValueKey('desktop-inspector-close'),
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              color: colorScheme.onSurfaceVariant,
-              icon: AppIcon(mornye ? CupertinoIcons.xmark : Icons.close),
-              onPressed: () => desktopInspectorPanel.value = null,
-            ),
+            if (!underButtons) close,
           ],
         ),
       );
@@ -255,11 +277,15 @@ class DesktopInspector extends ConsumerWidget {
       }
       // The player capsule's toggles close Mornye's panel, which has no
       // header. Beside the content, Up Next sets its mode buttons in the
-      // title bar row and lyrics start under it.
+      // title bar row and lyrics start under it. Window buttons in that row
+      // move both under them.
       if (mornye) {
-        final top = glass
+        final queue = panel == DesktopInspectorPanel.upNext && hasTrack;
+        final top = underButtons
+            ? desktopTitleBarHeightFor(context) + (queue ? 2 : 0)
+            : glass
             ? 12.0
-            : panel == DesktopInspectorPanel.upNext && hasTrack
+            : queue
             ? 8.0
             : desktopTitleBarHeightFor(context);
         return Padding(
@@ -276,7 +302,7 @@ class DesktopInspector extends ConsumerWidget {
       );
     }
 
-    final Widget panelSurface;
+    Widget panelSurface;
     final mornyeContent = Material(
       type: MaterialType.transparency,
       child: Builder(builder: content),
@@ -295,6 +321,15 @@ class DesktopInspector extends ConsumerWidget {
           child: mornyeContent,
         ),
       );
+      if (buttonRoom > 0) {
+        // Light window buttons over the dark glass in either appearance.
+        panelSurface = DesktopTitleBarColor(
+          layer: 1,
+          ownTitleBarOnly: true,
+          color: const Color(0xff363636),
+          child: panelSurface,
+        );
+      }
     } else if (mornye) {
       // Beside the content it is a side panel in the sidebar's material,
       // tinted with it.

@@ -141,6 +141,91 @@ LRESULT CALLBACK AccessibilityGate(HWND window, UINT message, WPARAM wparam,
   return ::DefSubclassProc(window, message, wparam, lparam);
 }
 
+constexpr UINT_PTR kFrameHitsId = 0x4D46;
+
+// Has Windows work the frame out again, at the same size and place.
+void RefreshFrame(HWND hwnd) {
+  ::SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                     SWP_FRAMECHANGED);
+}
+
+UINT WindowDpi(HWND hwnd) {
+  const UINT dpi = ::GetDpiForWindow(hwnd);
+  return dpi == 0 ? USER_DEFAULT_SCREEN_DPI : dpi;
+}
+
+// Height of the edge that resizes a window, also how far a maximized one
+// hangs over the screen.
+int ResizeEdge(UINT dpi) {
+  return ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
+         ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+}
+
+// The edges of the screen under |window| that hide a taskbar.
+window_frame::HiddenBars HiddenBars(const RECT& window) {
+  window_frame::HiddenBars bars;
+  MONITORINFO monitor = {};
+  monitor.cbSize = sizeof(monitor);
+  if (!::GetMonitorInfo(::MonitorFromRect(&window, MONITOR_DEFAULTTONEAREST),
+                        &monitor)) {
+    return bars;
+  }
+  const auto hides = [&monitor](UINT edge) {
+    APPBARDATA data = {};
+    data.cbSize = sizeof(data);
+    data.uEdge = edge;
+    data.rc = monitor.rcMonitor;
+    return ::SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &data) != 0;
+  };
+  bars.left = hides(ABE_LEFT);
+  bars.top = hides(ABE_TOP);
+  bars.right = hides(ABE_RIGHT);
+  bars.bottom = hides(ABE_BOTTOM);
+  return bars;
+}
+
+window_frame::Rect FrameRect(const RECT& rect) {
+  return {rect.left, rect.top, rect.right, rect.bottom};
+}
+
+bool IsWindowButton(LRESULT hit) {
+  return hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE;
+}
+
+// The button's name in Dart, null for none.
+flutter::EncodableValue WindowButtonName(LRESULT hit) {
+  switch (hit) {
+    case HTMINBUTTON:
+      return flutter::EncodableValue("minimize");
+    case HTMAXBUTTON:
+      return flutter::EncodableValue("maximize");
+    case HTCLOSE:
+      return flutter::EncodableValue("close");
+    default:
+      return flutter::EncodableValue();
+  }
+}
+
+// The button colors of a contrast theme, null without one.
+flutter::EncodableValue ContrastColors() {
+  HIGHCONTRASTW contrast = {};
+  contrast.cbSize = sizeof(contrast);
+  if (!::SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast),
+                               &contrast, 0) ||
+      (contrast.dwFlags & HCF_HIGHCONTRASTON) == 0) {
+    return flutter::EncodableValue();
+  }
+  flutter::EncodableList colors;
+  for (const int index :
+       {COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT}) {
+    const COLORREF color = ::GetSysColor(index);
+    colors.emplace_back(static_cast<int32_t>(
+        (GetRValue(color) << 16) | (GetGValue(color) << 8) | GetBValue(color)));
+  }
+  return flutter::EncodableValue(colors);
+}
+
 double NumberArgument(const flutter::EncodableValue* arguments,
                       const char* key, double fallback) {
   const auto* map = std::get_if<flutter::EncodableMap>(arguments);
@@ -206,6 +291,14 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
+  // Before the view exists, so it starts at the size it keeps. Only Windows
+  // 11 takes a border color, and it brought the window layouts too.
+  const COLORREF default_border = 0xFFFFFFFF;
+  snap_layouts_ = SUCCEEDED(DwmSetWindowAttribute(
+      GetHandle(), kDwmBorderColor, &default_border, sizeof(default_border)));
+  page_frame_ = true;
+  RefreshFrame(GetHandle());
+
   RECT frame = GetClientArea();
 
   // The size here must match the window dimensions to avoid unnecessary surface
@@ -222,6 +315,12 @@ bool FlutterWindow::OnCreate() {
       ::SetWindowSubclass(view, AccessibilityGate, kAccessibilityGateId, 0);
   LogAccessibility(gated ? L"gate installed before plugins and focus"
                          : L"gate not installed");
+  if (!::SetWindowSubclass(view, PassFrameHits, kFrameHitsId,
+                           reinterpret_cast<DWORD_PTR>(this))) {
+    // Without it nothing could click the buttons: keep the title bar.
+    page_frame_ = false;
+    RefreshFrame(GetHandle());
+  }
 
   RegisterPlugins(flutter_controller_->engine());
   dolby_media_players_ = std::make_unique<DolbyMediaPlayers>(
@@ -397,8 +496,49 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         }
         return 0;
       }
+      if (HasPageFrame() && !IsIconic(hwnd)) {
+        // The first rectangle of either form of the message: the window's
+        // on the way in, the client area's on the way out.
+        auto* rect = reinterpret_cast<RECT*>(lparam);
+        const RECT bounds = *rect;
+        const LRESULT result = DefWindowProc(hwnd, message, wparam, lparam);
+        const bool maximized = IsZoomed(hwnd) != FALSE;
+        const auto client = window_frame::ClientArea(
+            FrameRect(bounds), FrameRect(*rect), maximized,
+            ResizeEdge(WindowDpi(hwnd)),
+            maximized ? HiddenBars(bounds) : window_frame::HiddenBars());
+        *rect = {client.left, client.top, client.right, client.bottom};
+        return result;
+      }
+      break;
+    case WM_NCMOUSEMOVE:
+    case WM_NCMOUSELEAVE:
+    case WM_NCLBUTTONDOWN:
+    case WM_NCLBUTTONDBLCLK:
+    case WM_NCLBUTTONUP:
+      if (HasPageFrame() && HandleWindowButtonMouse(message, wparam)) return 0;
+      break;
+    case WM_SIZE:
+      if (wparam != SIZE_MINIMIZED &&
+          maximized_ != (wparam == SIZE_MAXIMIZED)) {
+        maximized_ = wparam == SIZE_MAXIMIZED;
+        NotifyWindowFrame();
+      }
+      break;
+    case WM_SETTINGCHANGE:
+    case WM_SYSCOLORCHANGE:
+      // A contrast theme brings its own button colors.
+      if (message == WM_SYSCOLORCHANGE || wparam == SPI_SETHIGHCONTRAST) {
+        NotifyWindowFrame();
+      }
       break;
     case WM_NCHITTEST:
+      if (HasPageFrame()) {
+        // The side and bottom edges are still the system's.
+        const LRESULT hit = DefWindowProc(hwnd, message, wparam, lparam);
+        if (hit != HTCLIENT) return hit;
+        return PageFrameHitTest({GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
+      }
       if (window_mode_ == "borderless" && !mini_player_ && !IsZoomed(hwnd)) {
         RECT bounds;
         GetWindowRect(hwnd, &bounds);
@@ -427,6 +567,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         FitFullScreen();
         return 0;
       }
+      if (message == WM_DPICHANGED && HasPageFrame()) {
+        // The edges scale too, also when the size stays the same.
+        const LRESULT result =
+            Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+        RefreshFrame(hwnd);
+        return result;
+      }
       break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
@@ -453,6 +600,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       AdjustWindowRectExForDpi(
           &frame, static_cast<DWORD>(GetWindowLongPtr(hwnd, GWL_STYLE)), FALSE,
           static_cast<DWORD>(GetWindowLongPtr(hwnd, GWL_EXSTYLE)), dpi);
+      // The page itself reaches the top edge.
+      if (HasPageFrame()) frame.top = 0;
       auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
       info->ptMinTrackSize.x = frame.right - frame.left;
       info->ptMinTrackSize.y = frame.bottom - frame.top;
@@ -504,6 +653,18 @@ void FlutterWindow::HandleWindowCall(
   } else if (method == "zoomWindow" || method == "titleBarDoubleClick") {
     ZoomWindow();
     result->Success();
+  } else if (method == "getWindowFrame") {
+    result->Success(WindowFrame());
+  } else if (method == "setWindowButtons") {
+    window_buttons_.width =
+        NumberArgument(call.arguments(), "width", window_buttons_.width);
+    window_buttons_.height =
+        NumberArgument(call.arguments(), "height", window_buttons_.height);
+    result->Success();
+  } else if (method == "showSystemMenu") {
+    // Answer first: the menu runs its own loop until it closes.
+    result->Success();
+    ShowSystemMenu();
   } else if (method == "setTitleBarColor") {
     SetTitleBarColor(
         static_cast<int>(NumberArgument(call.arguments(), "color", 0)),
@@ -547,6 +708,7 @@ bool FlutterWindow::OpenMiniPlayer(double width, double height) {
     mini_player_restore_placement_.length = sizeof(WINDOWPLACEMENT);
     GetWindowPlacement(hwnd, &mini_player_restore_placement_);
     mini_player_restore_style_ = GetWindowLongPtr(hwnd, GWL_STYLE);
+    SetWindowButtonState(HTNOWHERE, HTNOWHERE);
     mini_player_ = true;
     if (IsZoomed(hwnd)) {
       ShowWindow(hwnd, SW_RESTORE);
@@ -661,6 +823,7 @@ bool FlutterWindow::SetWindowMode(const std::string& mode) {
     if (IsZoomed(hwnd) || IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
   }
   const bool maximized = IsZoomed(hwnd);
+  SetWindowButtonState(HTNOWHERE, HTNOWHERE);
   window_mode_ = mode;
   LONG_PTR style = windowed_style_;
   LONG_PTR ex_style = windowed_ex_style_;
@@ -684,6 +847,7 @@ bool FlutterWindow::SetWindowMode(const std::string& mode) {
     if (was_fullscreen)
       SetWindowPlacement(hwnd, &fullscreen_restore_placement_);
   }
+  NotifyWindowFrame();
   NotifyWindowMode();
   return true;
 }
@@ -700,11 +864,160 @@ void FlutterWindow::SetTitleBarColor(int rgb, bool dark) {
   title_bar_dark_ = dark;
   ApplyTitleBarColor();
   // Windows 10 repaints its caption only when the frame changes.
-  if (repaint && GetHandle() != nullptr) {
-    SetWindowPos(GetHandle(), nullptr, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
-                     SWP_FRAMECHANGED);
+  if (repaint && GetHandle() != nullptr) RefreshFrame(GetHandle());
+}
+
+bool FlutterWindow::HasPageFrame() const {
+  return page_frame_ && window_mode_ == "windowed" && !mini_player_;
+}
+
+LRESULT FlutterWindow::PageFrameHitTest(POINT screen) {
+  const HWND hwnd = GetHandle();
+  RECT client;
+  if (hwnd == nullptr || !GetClientRect(hwnd, &client) ||
+      !ScreenToClient(hwnd, &screen)) {
+    return HTCLIENT;
   }
+  const UINT dpi = WindowDpi(hwnd);
+  const auto part = window_frame::PartAt(
+      screen.x, screen.y, client.right,
+      static_cast<double>(dpi) / USER_DEFAULT_SCREEN_DPI, window_buttons_,
+      IsZoomed(hwnd) ? 0 : ResizeEdge(dpi));
+  switch (part) {
+    case window_frame::Part::kMinimize:
+      return HTMINBUTTON;
+    case window_frame::Part::kMaximize:
+      return HTMAXBUTTON;
+    case window_frame::Part::kClose:
+      return HTCLOSE;
+    case window_frame::Part::kTop:
+      return HTTOP;
+    case window_frame::Part::kTopLeft:
+      return HTTOPLEFT;
+    case window_frame::Part::kPage:
+      break;
+  }
+  return HTCLIENT;
+}
+
+bool FlutterWindow::HandleWindowButtonMouse(UINT message, WPARAM hit) {
+  const HWND hwnd = GetHandle();
+  if (message == WM_NCMOUSELEAVE) {
+    SetWindowButtonState(HTNOWHERE, pressed_button_);
+    return false;
+  }
+  const LRESULT button = IsWindowButton(static_cast<LRESULT>(hit))
+                             ? static_cast<LRESULT>(hit)
+                             : HTNOWHERE;
+  LRESULT pressed = pressed_button_;
+  bool clicked = false;
+  if (message == WM_NCMOUSEMOVE) {
+    if (button != HTNOWHERE && hovered_button_ == HTNOWHERE) {
+      TRACKMOUSEEVENT track = {};
+      track.cbSize = sizeof(track);
+      track.dwFlags = TME_LEAVE | TME_NONCLIENT;
+      track.hwndTrack = hwnd;
+      TrackMouseEvent(&track);
+    }
+    // The button came up elsewhere.
+    if (GetKeyState(VK_LBUTTON) >= 0) pressed = HTNOWHERE;
+  } else if (message == WM_NCLBUTTONUP) {
+    clicked = button != HTNOWHERE && button == pressed;
+    pressed = HTNOWHERE;
+  } else {
+    pressed = button;
+  }
+  // While one button is held, the others do not light up.
+  const bool lit = !clicked && (pressed == HTNOWHERE || pressed == button);
+  SetWindowButtonState(lit ? button : HTNOWHERE, pressed);
+  if (clicked) {
+    if (button == HTMINBUTTON) {
+      ShowWindow(hwnd, SW_MINIMIZE);
+    } else if (button == HTMAXBUTTON) {
+      ZoomWindow();
+    } else {
+      PostMessage(hwnd, WM_CLOSE, 0, 0);
+    }
+  }
+  // Windows would draw and track its own buttons on a press it gets.
+  return button != HTNOWHERE;
+}
+
+void FlutterWindow::SetWindowButtonState(LRESULT hovered, LRESULT pressed) {
+  if (hovered == hovered_button_ && pressed == pressed_button_) return;
+  hovered_button_ = hovered;
+  pressed_button_ = pressed;
+  if (!window_channel_) return;
+  // A press shows only while the pointer is on its button.
+  window_channel_->InvokeMethod(
+      "windowButtonsChanged",
+      std::make_unique<flutter::EncodableValue>(flutter::EncodableMap{
+          {flutter::EncodableValue("hovered"), WindowButtonName(hovered)},
+          {flutter::EncodableValue("pressed"),
+           WindowButtonName(pressed == hovered ? pressed : HTNOWHERE)},
+      }));
+}
+
+flutter::EncodableValue FlutterWindow::WindowFrame() const {
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("ownTitleBar"),
+       flutter::EncodableValue(page_frame_ && window_mode_ == "windowed")},
+      {flutter::EncodableValue("maximized"),
+       flutter::EncodableValue(maximized_)},
+      {flutter::EncodableValue("snapLayouts"),
+       flutter::EncodableValue(snap_layouts_)},
+      {flutter::EncodableValue("contrast"), ContrastColors()},
+  });
+}
+
+void FlutterWindow::NotifyWindowFrame() {
+  if (window_channel_) {
+    window_channel_->InvokeMethod(
+        "windowFrameChanged",
+        std::make_unique<flutter::EncodableValue>(WindowFrame()));
+  }
+}
+
+void FlutterWindow::ShowSystemMenu() {
+  const HWND hwnd = GetHandle();
+  if (hwnd == nullptr || !HasPageFrame()) return;
+  const HMENU menu = GetSystemMenu(hwnd, FALSE);
+  POINT at;
+  if (menu == nullptr || !GetCursorPos(&at)) return;
+  // The system sets these only when it opens the menu itself.
+  const bool maximized = IsZoomed(hwnd) != FALSE;
+  const auto enable = [menu](UINT item, bool enabled) {
+    EnableMenuItem(menu, item,
+                   MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
+  };
+  enable(SC_RESTORE, maximized);
+  enable(SC_MOVE, !maximized);
+  enable(SC_SIZE, !maximized);
+  enable(SC_MINIMIZE, true);
+  enable(SC_MAXIMIZE, !maximized);
+  ReleaseCapture();
+  const UINT align = GetSystemMetrics(SM_MENUDROPALIGNMENT) != 0
+                         ? TPM_RIGHTALIGN
+                         : TPM_LEFTALIGN;
+  const auto command = static_cast<WPARAM>(TrackPopupMenu(
+      menu, TPM_RETURNCMD | align, at.x, at.y, 0, hwnd, nullptr));
+  if (command != 0) PostMessage(hwnd, WM_SYSCOMMAND, command, 0);
+}
+
+LRESULT CALLBACK FlutterWindow::PassFrameHits(HWND view, UINT message,
+                                              WPARAM wparam, LPARAM lparam,
+                                              UINT_PTR id, DWORD_PTR window) {
+  auto* self = reinterpret_cast<FlutterWindow*>(window);
+  if (message == WM_NCHITTEST) {
+    if (self->HasPageFrame() &&
+        self->PageFrameHitTest({GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}) !=
+            HTCLIENT) {
+      return HTTRANSPARENT;
+    }
+  } else if (message == WM_NCDESTROY) {
+    ::RemoveWindowSubclass(view, PassFrameHits, id);
+  }
+  return ::DefSubclassProc(view, message, wparam, lparam);
 }
 
 void FlutterWindow::ApplyTitleBarColor() {

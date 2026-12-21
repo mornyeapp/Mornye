@@ -69,7 +69,7 @@ import 'package:mornye/widgets/desktop/desktop_table_columns.dart'
     show restoreDesktopSongsColumns;
 import 'package:mornye/widgets/desktop/desktop_wheel_smoother.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show listenDesktopWindowFullScreen;
+    show listenDesktopWindowFullScreen, loadDesktopWindowFrame;
 
 final _log = AppLogger('Main');
 _StartupBenchmark? _startupBenchmark;
@@ -247,6 +247,7 @@ void main() {
         AudioService.setAndroidBrowserStartHandler(_startBrowserPlayback);
       }
       if (isDesktopPlatform) {
+        unawaited(loadDesktopWindowFrame());
         restoreDesktopSidebar(prefs);
         desktopBindings.restore(prefs);
         restoreDesktopSongsColumns(prefs);

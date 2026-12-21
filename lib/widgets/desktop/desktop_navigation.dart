@@ -31,6 +31,7 @@ import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
@@ -202,7 +203,11 @@ class DesktopShellLayout extends ConsumerWidget {
     valueListenable: desktopMiniPlayerOpen,
     builder: (context, mini, window) {
       mini = mini && show;
-      final mediaQuery = MediaQuery.of(context);
+      var mediaQuery = MediaQuery.of(context);
+      // The pages' own bars are the window's top row.
+      if (desktopOwnTitleBarPlatform) {
+        mediaQuery = mediaQuery.removePadding(removeTop: true);
+      }
       if (!mini) _fullWindowSize = mediaQuery.size;
       final full = mini ? _fullWindowSize : null;
       // Follow native resize frames instead of running a second animation
@@ -296,17 +301,24 @@ class DesktopShellLayout extends ConsumerWidget {
       );
 
   /// A native title bar takes the color it sits on: the Mornye sidebar's,
-  /// or the window's around the Material rail.
+  /// or the window's around the Material rail. The app's own window buttons
+  /// sit on the page, or on the sidebar in a right-to-left language.
   Widget _titleBarColored(BuildContext context, Widget shell) =>
       ValueListenableBuilder<Color?>(
         valueListenable: ShellNavigationService.chromeSurface,
-        builder: (context, tint, shell) => DesktopTitleBarColor(
-          layer: 1,
-          color: context.isMornye
-              ? DesktopSidebar.panelColor(context, tint)
-              : Theme.of(context).colorScheme.surface,
-          child: shell!,
-        ),
+        builder: (context, tint, shell) {
+          final surface = Theme.of(context).colorScheme.surface;
+          return DesktopTitleBarColor(
+            layer: 1,
+            color: !context.isMornye
+                ? surface
+                : desktopOwnTitleBarFor(context) &&
+                      !_underWindowButtons(context)
+                ? tint ?? surface
+                : DesktopSidebar.panelColor(context, tint),
+            child: shell!,
+          );
+        },
         child: shell,
       );
 
@@ -363,7 +375,9 @@ class DesktopShellLayout extends ConsumerWidget {
                     desktopCollapsedRailWidth / AdaptiveUiScale.of(context),
                   ),
                   child: const DesktopWindowDragArea(zoomOnDoubleClick: true),
-                ),
+                )
+              else if (_underWindowButtons(context))
+                SizedBox(height: desktopTitleBarHeightFor(context)),
               // Expanded by default and always collapsed below
               // [desktopExpandedRailBreakpoint]; the rail's menu button and
               // the sidebar shortcut toggle it in wider windows.
@@ -398,6 +412,12 @@ class DesktopShellLayout extends ConsumerWidget {
     );
   }
 }
+
+/// Whether the navigation has the window buttons over it: they stay at the
+/// window's right, where a right-to-left language puts the navigation.
+bool _underWindowButtons(BuildContext context) =>
+    desktopOwnTitleBarFor(context) &&
+    Directionality.of(context) == TextDirection.rtl;
 
 /// The Material island over the bottom of the pane. It rises into place on
 /// the surface spring and drops away on M3's standard accelerate curve, and
@@ -911,12 +931,20 @@ class _DesktopContentArea extends StatelessWidget {
     Widget? besideContent;
     Widget? stackedContent;
     final content = LayoutBuilder(
-      builder: (context, pane) =>
-          mornye &&
-              overlayInspector &&
-              pane.maxWidth >= _capsuleBesideInspectorWidth
-          ? (besideContent ??= buildContent(true))
-          : (stackedContent ??= buildContent(false)),
+      builder: (context, pane) {
+        final content =
+            mornye &&
+                overlayInspector &&
+                pane.maxWidth >= _capsuleBesideInspectorWidth
+            ? (besideContent ??= buildContent(true))
+            : (stackedContent ??= buildContent(false));
+        return desktopOwnTitleBarPlatform
+            ? DesktopWindowButtonRoom(
+                rightInset: _AreaWidth.rightInsetOf(context, pane.maxWidth),
+                child: content,
+              )
+            : content;
+      },
     );
     // One structure for every state, so opening the inspector never
     // remounts the destinations.
@@ -931,6 +959,12 @@ class _DesktopContentArea extends StatelessWidget {
         ),
       ],
     );
+    if (desktopOwnTitleBarPlatform) {
+      return LayoutBuilder(
+        builder: (context, area) =>
+            _AreaWidth(width: area.maxWidth, child: pane),
+      );
+    }
     if (!desktopTitleBarInContentFor(context)) return pane;
     // Pages keep their clicks in the title bar row; a drag that starts on
     // it moves the window.
@@ -948,6 +982,27 @@ class _DesktopContentArea extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The width [_DesktopContentArea] has for its pane and the inspector.
+class _AreaWidth extends InheritedWidget {
+  const _AreaWidth({required this.width, required super.child});
+
+  final double width;
+
+  /// How far the right edge of a pane [pane] wide is from the window's: the
+  /// inspector is between them, or a right-to-left window's navigation.
+  static double rightInsetOf(BuildContext context, double pane) {
+    final area = context
+        .dependOnInheritedWidgetOfExactType<_AreaWidth>()!
+        .width;
+    return Directionality.of(context) == TextDirection.rtl
+        ? math.max(0, MediaQuery.sizeOf(context).width - area)
+        : area - pane;
+  }
+
+  @override
+  bool updateShouldNotify(_AreaWidth oldWidget) => width != oldWidget.width;
 }
 
 /// Material's scrim while the inspector floats over the page as a side
@@ -1503,7 +1558,7 @@ class _SidebarHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: desktopTitleBarInContentFor(context)
+    height: desktopTitleBarInContentFor(context) || _underWindowButtons(context)
         ? desktopTitleBarHeightFor(context)
         : height,
     child: const DesktopWindowDragArea(

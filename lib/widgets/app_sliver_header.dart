@@ -15,8 +15,9 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show desktopWindowActive;
+    show desktopOwnTitleBarFor, desktopTitleBarHeightFor, desktopWindowActive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/motion/mark_title_latch.dart';
@@ -439,6 +440,11 @@ class AppSliverHeader extends StatelessWidget {
     // page, and only the status bar's band stays.
     final scrollsAway =
         (titleLed || desktopRoot) && (toolbar != null || !shortWindow);
+    // With the window buttons in the page's top row, that row frosts what
+    // scrolls under them.
+    final frostedRow = desktopRoot && desktopOwnTitleBarFor(context)
+        ? desktopTitleBarHeightFor(context)
+        : 0.0;
     final edgeInset = detailHeaderEdgeInset(context);
     // A Mornye phone's page controls float on glass with plain glyphs, as
     // the system's toolbar buttons do.
@@ -517,6 +523,45 @@ class AppSliverHeader extends StatelessWidget {
           ],
         ),
       );
+      if (toolbar == null && frostedRow > 0) {
+        return SliverAppBar(
+          expandedHeight: maxHeight,
+          toolbarHeight: 0,
+          collapsedHeight: frostedRow,
+          pinned: true,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          automaticallyImplyLeading: false,
+          flexibleSpace: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: _FadesUnderRow(
+                  row: frostedRow,
+                  line: lineHeight,
+                  below: tokens.gapLg,
+                  child: heading,
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: frostedRow,
+                // Clear at rest also where the title starts within the row.
+                child: TopBarFrost(
+                  lead: math.min(
+                    tokens.gapLg + lineHeight,
+                    math.max(0, maxHeight - frostedRow),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
       return SliverAppBar(
         expandedHeight: maxHeight,
         toolbarHeight: 0,
@@ -808,7 +853,7 @@ class AppSliverHeader extends StatelessWidget {
     // single blur. A moving title action may pass under one of the controls.
     return barGlass && titleTrailing == null
         ? BackdropGroup(child: header)
-        : header;
+        : DesktopTopRow(trailing: edgeInset, child: header);
   }
 
   /// A Material phone's header: the large [title] leaves with the page,
@@ -842,6 +887,11 @@ class AppSliverHeader extends StatelessWidget {
     // A shrunk long line keeps the same line height.
     final line = _titleExtent(context, title, titleStyle);
     final lineHeight = line.height;
+    // The controls center on the line, which keeps its place.
+    final headingEnd = this.headingEnd;
+    final headingRow = headingEnd == null
+        ? lineHeight
+        : math.max(lineHeight, _headingEndExtent);
     // A tab root in a short portrait window, as a small phone or a large
     // Interface size makes, sets its large line right under the row.
     final size = MediaQuery.sizeOf(context);
@@ -851,8 +901,16 @@ class AppSliverHeader extends StatelessWidget {
         size.height >= size.width &&
         size.height < _lowWindowHeight;
     // At rest the large line paints whole below the row, also where a short
-    // landscape, computer or scaled header would tuck it under.
-    final underRow = kToolbarHeight + tokens.gapLg + lineHeight;
+    // landscape, computer or scaled header would tuck it under. The window
+    // buttons, taller than the row at a small Interface size, also need the
+    // line's controls whole below them.
+    final buttons = desktopOwnTitleBarFor(context)
+        ? desktopTitleBarHeightFor(context)
+        : 0.0;
+    final underRow = math.max(
+      kToolbarHeight + tokens.gapLg + lineHeight,
+      buttons + tokens.gapLg + (headingRow + lineHeight) / 2,
+    );
     final expandedHeight = low ? underRow : math.max(maxHeight, underRow);
     // Scrolled this far, the large line's middle is under the row.
     final latchAt =
@@ -887,25 +945,14 @@ class AppSliverHeader extends StatelessWidget {
         );
       },
     );
-    double headingOpacity(BuildContext context) {
-      final settings = context
-          .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
-      final under = bar - (settings.currentExtent - tokens.gapLg - lineHeight);
-      return (1 - (under / lineHeight - 0.25) / 0.65).clamp(0.0, 1.0);
-    }
 
-    Widget fadingHeading(BuildContext context) {
-      return Opacity(
-        opacity: headingOpacity(context),
-        // Still the page's heading for a screen reader.
-        alwaysIncludeSemantics: true,
-        child: heading,
-      );
-    }
-
-    final headingEnd = this.headingEnd;
     Widget fadingHeadingEnd(BuildContext context) {
-      final opacity = headingOpacity(context);
+      final opacity = _FadesUnderRow.opacityOf(
+        context,
+        row: bar,
+        line: lineHeight,
+        below: tokens.gapLg,
+      );
       return ExcludeFocus(
         excluding: opacity == 0,
         child: IgnorePointer(
@@ -915,10 +962,6 @@ class AppSliverHeader extends StatelessWidget {
       );
     }
 
-    // The controls center on the line, which keeps its place.
-    final headingRow = headingEnd == null
-        ? lineHeight
-        : math.max(lineHeight, _headingEndExtent);
     final flexibleSpace = FrostedBarSpace(
       lead: tokens.gapLg + lineHeight,
       child: Stack(
@@ -946,7 +989,12 @@ class AppSliverHeader extends StatelessWidget {
                         TargetPlatform.iOS || TargetPlatform.macOS => false,
                         _ => true,
                       },
-                      child: Builder(builder: fadingHeading),
+                      child: _FadesUnderRow(
+                        row: bar,
+                        line: lineHeight,
+                        below: tokens.gapLg,
+                        child: heading,
+                      ),
                     ),
                   ),
                 ),
@@ -960,7 +1008,8 @@ class AppSliverHeader extends StatelessWidget {
         ],
       ),
     );
-    return SliverLayoutInfoBuilder<bool>(
+    final barEnd = trailing == null ? edgeInset : trailingInset;
+    final header = SliverLayoutInfoBuilder<bool>(
       select: (constraints) =>
           constraints.scrollOffset > 0 && constraints.scrollOffset >= latchAt,
       builder: (context, latched) => MarkTitleLatch(
@@ -993,9 +1042,7 @@ class AppSliverHeader extends StatelessWidget {
               ),
             ),
           ),
-          actionsPadding: EdgeInsetsDirectional.only(
-            end: trailing == null ? edgeInset : trailingInset,
-          ),
+          actionsPadding: EdgeInsetsDirectional.only(end: barEnd),
           actions: [
             ...?barActions(context, actions),
             if (trailing != null)
@@ -1020,7 +1067,49 @@ class AppSliverHeader extends StatelessWidget {
         ),
       ),
     );
+    return DesktopTopRow(trailing: barEnd, child: header);
   }
+}
+
+/// Fades a header's large title out as it passes under the pinned [row].
+class _FadesUnderRow extends StatelessWidget {
+  const _FadesUnderRow({
+    required this.row,
+    required this.line,
+    required this.below,
+    required this.child,
+  });
+
+  final double row;
+
+  /// The title's line height, and the space under it in the header.
+  final double line;
+  final double below;
+  final Widget child;
+
+  static double opacityOf(
+    BuildContext context, {
+    required double row,
+    required double line,
+    required double below,
+  }) {
+    final settings = context
+        .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
+    // Whole at rest, also where it starts within the row.
+    final under = math.min(
+      row - (settings.currentExtent - below - line),
+      settings.maxExtent - settings.currentExtent,
+    );
+    return (1 - (under / line - 0.25) / 0.65).clamp(0.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: opacityOf(context, row: row, line: line, below: below),
+    // Still the page's heading for a screen reader.
+    alwaysIncludeSemantics: true,
+    child: child,
+  );
 }
 
 /// The bar's [MarkTitle]. Without the mark nothing is painted at rest, so the
@@ -1105,6 +1194,9 @@ class _MornyeDesktopToolbar extends StatelessWidget {
 
   static const double height = 52;
 
+  /// Room after the last button.
+  static const double _trailing = 8;
+
   final String title;
   final List<Widget>? actions;
   final Widget? leading;
@@ -1125,7 +1217,10 @@ class _MornyeDesktopToolbar extends StatelessWidget {
       data: TooltipTheme.of(
         context,
       ).copyWith(waitDuration: const Duration(days: 1)),
-      child: _bar(context, colorScheme, active),
+      child: DesktopTopRow(
+        trailing: _trailing,
+        child: _bar(context, colorScheme, active),
+      ),
     );
   }
 
@@ -1176,7 +1271,7 @@ class _MornyeDesktopToolbar extends StatelessWidget {
           ),
         ),
       ),
-      actionsPadding: const EdgeInsetsDirectional.only(end: 8),
+      actionsPadding: const EdgeInsetsDirectional.only(end: _trailing),
       actions: actions == null
           ? null
           : [

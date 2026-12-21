@@ -49,6 +49,7 @@ import 'package:mornye/widgets/album_related_shelves.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
@@ -393,7 +394,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
     if (tracks.isEmpty && !_loadingTracks && _loadError == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(widget.albumName)),
+        appBar: DesktopTopRowBar(bar: AppBar(title: Text(widget.albumName))),
         body: Center(child: Text(context.l10n.noTracksFoundForAlbum)),
       );
     }

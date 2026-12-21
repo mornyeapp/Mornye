@@ -13,6 +13,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart'
     show ContextMenuAction;
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
 import 'package:mornye/theme/mornye_theme.dart';
@@ -412,12 +413,17 @@ class _RadioTabToolbar extends StatelessWidget {
 
   /// The search field's width, as on the Library sections' toolbars.
   static const double _searchWidth = 220;
+  static const double _narrowSearchWidth = 100;
 
   /// Room between the toolbar's buttons.
   static const double _gap = 9;
 
-  /// Equal segments as wide as the longest label with room around it.
-  static double _switcherWidth(BuildContext context, List<String> labels) {
+  /// Equal segments as wide as the longest label, with room around it or
+  /// just enough to read.
+  static ({double wide, double snug}) _switcherWidths(
+    BuildContext context,
+    List<String> labels,
+  ) {
     final style = Theme.of(
       context,
     ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600);
@@ -432,7 +438,8 @@ class _RadioTabToolbar extends StatelessWidget {
       widest = math.max(widest, painter.width);
       painter.dispose();
     }
-    return (labels.length * (widest + 32) + 6).clamp(240.0, 480.0);
+    final wide = (labels.length * (widest + 32) + 6).clamp(240.0, 480.0);
+    return (wide: wide, snug: math.min(wide, labels.length * (widest + 8) + 6));
   }
 
   @override
@@ -440,6 +447,8 @@ class _RadioTabToolbar extends StatelessWidget {
     final scope = RadioTabScope._of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
     final search = this.search;
+    final switcher = _switcherWidths(context, scope.labels);
+    final buttonRoom = DesktopWindowButtonRoom.trailingOf(context);
     final tools = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -471,12 +480,25 @@ class _RadioTabToolbar extends StatelessWidget {
             style: MornyeToolbarDisc.style(colorScheme, active: active),
           ),
           child: CustomMultiChildLayout(
-            delegate: _RadioTabToolbarLayout(Directionality.of(context)),
+            delegate: _RadioTabToolbarLayout(
+              Directionality.of(context),
+              end: math.max(8, buttonRoom),
+              // Beside the window buttons a narrow window has no room for
+              // the wide segments and the tools.
+              narrowing: buttonRoom == 0
+                  ? null
+                  : (
+                      snug: switcher.snug,
+                      tools:
+                          buttons.length * (36 + _gap) +
+                          (search == null ? 0 : _narrowSearchWidth),
+                    ),
+            ),
             children: [
               LayoutId(
                 id: _Slot.switcher,
                 child: SizedBox(
-                  width: _switcherWidth(context, scope.labels),
+                  width: switcher.wide,
                   child: MornyeSegmentedControl(
                     labels: scope.labels,
                     selectedIndex: scope.selected,
@@ -498,30 +520,53 @@ class _RadioTabToolbar extends StatelessWidget {
 /// end. A narrow window moves the switcher toward the start, then narrows
 /// the search field.
 class _RadioTabToolbarLayout extends MultiChildLayoutDelegate {
-  _RadioTabToolbarLayout(this.direction);
+  _RadioTabToolbarLayout(
+    this.direction, {
+    required this.end,
+    required this.narrowing,
+  });
 
   final TextDirection direction;
 
-  /// The edges and gap of the desktop toolbar.
+  /// The edges and gap of the desktop toolbar. Its end also clears the
+  /// window buttons where the page has them.
+  final double end;
   static const double _start = 17;
-  static const double _end = 8;
   static const double _gap = 12;
+
+  /// The narrowest switcher that keeps its labels, and the room the tools
+  /// need beside it. Null leaves the switcher its width.
+  final ({double snug, double tools})? narrowing;
 
   @override
   void performLayout(Size size) {
-    final switcher = layoutChild(_Slot.switcher, BoxConstraints.loose(size));
-    final room = math.max(
-      0.0,
-      size.width - _start - switcher.width - _gap - _end,
+    final bar = math.max(0.0, size.width - _start - end);
+    final narrowing = this.narrowing;
+    final switcher = layoutChild(
+      _Slot.switcher,
+      BoxConstraints.loose(
+        narrowing == null
+            ? size
+            : Size(
+                math.max(
+                  math.min(narrowing.snug, bar),
+                  bar - _gap - narrowing.tools,
+                ),
+                size.height,
+              ),
+      ),
     );
+    final room = math.max(0.0, bar - switcher.width - _gap);
     final tools = layoutChild(
       _Slot.tools,
       BoxConstraints.loose(Size(room, size.height)),
     );
-    final toolsStart = size.width - _end - tools.width;
+    final toolsStart = size.width - end - tools.width;
     var start = (size.width - switcher.width) / 2;
     if (tools.width > 0 && start + switcher.width + _gap > toolsStart) {
       start = math.max(_start, toolsStart - _gap - switcher.width);
+    } else if (narrowing != null) {
+      start = math.min(start, _start + bar - switcher.width);
     }
     final rtl = direction == TextDirection.rtl;
     positionChild(
@@ -533,11 +578,13 @@ class _RadioTabToolbarLayout extends MultiChildLayoutDelegate {
     );
     positionChild(
       _Slot.tools,
-      Offset(rtl ? _end : toolsStart, (size.height - tools.height) / 2),
+      Offset(rtl ? end : toolsStart, (size.height - tools.height) / 2),
     );
   }
 
   @override
   bool shouldRelayout(_RadioTabToolbarLayout oldDelegate) =>
-      direction != oldDelegate.direction;
+      direction != oldDelegate.direction ||
+      end != oldDelegate.end ||
+      narrowing != oldDelegate.narrowing;
 }

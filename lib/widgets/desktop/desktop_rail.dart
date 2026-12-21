@@ -280,7 +280,9 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
       padding: EdgeInsets.fromLTRB(
         _panelMargin,
         // The window's buttons already keep it off the top.
-        desktopTitleBarInContentFor(context) ? 0 : _panelMargin,
+        desktopTitleBarInContentFor(context) || _underWindowButtons(context)
+            ? 0
+            : _panelMargin,
         _panelMargin,
         _panelMargin,
       ),

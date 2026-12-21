@@ -35,6 +35,7 @@ import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
     show toggleDesktopMiniPlayer;
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/playing_song_file_actions.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
@@ -307,6 +308,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   static double _controlsTop(BuildContext context) =>
       (desktopTitleBarHeightFor(context) - 36) / 2;
 
+  /// Where a control starts at an end of the row: [edge] from the window's
+  /// edge, or past the window buttons where they take [room].
+  static double _besideWindowButtons(double room, double edge) =>
+      room > 0 ? room + 8 : edge;
+
   static Widget _closeButton(BuildContext context, bool mornye) => _RoundButton(
     key: const ValueKey('desktop-now-playing-close'),
     tooltip: desktopTooltip(
@@ -431,7 +437,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                 start: desktopTitleBarInContentFor(context) && !fullScreen
                     ? desktopWindowControlsWidthFor(context) +
                           (mornye ? 23 : 12)
-                    : DesktopNowPlaying._controlsStart,
+                    : _besideWindowButtons(
+                        DesktopWindowButtonRoom.leadingOf(context),
+                        DesktopNowPlaying._controlsStart,
+                      ),
                 child: button!,
               ),
               child: mornye
@@ -461,7 +470,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
             ),
             PositionedDirectional(
               top: _controlsTop(context),
-              end: DesktopNowPlaying._volumeEnd(mornye),
+              end: _besideWindowButtons(
+                DesktopWindowButtonRoom.trailingOf(context),
+                DesktopNowPlaying._volumeEnd(mornye),
+              ),
               width: DesktopNowPlaying._volumeWidth(mornye),
               child: _Capsule(
                 child: PlayerVolumeControl(

@@ -76,6 +76,7 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopCheckRow, DesktopGlyphButton, DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/control_cursor.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/list_tab_stop.dart';
@@ -1170,7 +1171,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               if (searchToolbar)
-                _buildDesktopSearchToolbarSliver()
+                ..._buildDesktopSearchToolbarSlivers()
               else if (greeting != null && _homeDesktop(context))
                 _HomeCoversHeader(greeting: greeting)
               else
@@ -1260,7 +1261,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   /// Centers the search field with the scope control at the trailing edge.
-  Widget _buildDesktopSearchToolbarSliver() {
+  List<Widget> _buildDesktopSearchToolbarSlivers() {
     final extensions = ref.watch(extensionProvider.select((s) => s.extensions));
     final providerId = HomeSearchProviderPolicy.resolveProvider(
       ref.watch(settingsProvider.select((s) => s.searchProvider)),
@@ -1314,45 +1315,89 @@ class _HomeTabState extends ConsumerState<HomeTab>
         ? desktopTitleBarHeightFor(context)
         : 0.0;
     final side = mornye ? 8.0 : 24.0;
-    return SliverAppBar(
-      pinned: true,
-      automaticallyImplyLeading: false,
-      toolbarHeight: mornye ? 52 : titleBarInset + 60,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      surfaceTintColor: Colors.transparent,
-      titleSpacing: 0,
-      title: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth - 2 * side;
-          final centeredField = math.min(
-            mornye ? 462.0 : 480.0,
-            width - 2 * (scopeWidth + gap),
-          );
-          return Padding(
-            padding: EdgeInsets.fromLTRB(side, titleBarInset, side, 0),
-            child: centeredField >= 280
-                ? Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      SizedBox(width: centeredField, child: _buildSearchBar()),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
+    // The window buttons hold the row's end where the app draws them.
+    final buttonRoom = DesktopWindowButtonRoom.trailingOf(context);
+    final end = math.max(side, buttonRoom);
+    const narrowestField = 280.0;
+    double centeredFieldFor(double width, {required bool besideScope}) =>
+        math.min(
+          mornye ? 462.0 : 480.0,
+          width - 2 * (end + (besideScope ? scopeWidth + gap : 0)),
+        );
+    // A narrow window gives the row to the field, and the scope control
+    // its own line in the page.
+    bool scopeInPage(double width) =>
+        buttonRoom > 0 &&
+        centeredFieldFor(width, besideScope: true) < narrowestField;
+    return [
+      SliverAppBar(
+        pinned: true,
+        automaticallyImplyLeading: false,
+        toolbarHeight: mornye ? 52 : titleBarInset + 60,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        titleSpacing: 0,
+        title: LayoutBuilder(
+          builder: (context, constraints) {
+            final beside = !scopeInPage(constraints.maxWidth);
+            final centeredField = centeredFieldFor(
+              constraints.maxWidth,
+              besideScope: beside,
+            );
+            if (centeredField < narrowestField) {
+              // A narrow window has no room to center the field.
+              return Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  side,
+                  titleBarInset,
+                  end,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(child: _buildSearchBar()),
+                    if (beside) ...[const SizedBox(width: gap), scope],
+                  ],
+                ),
+              );
+            }
+            return Padding(
+              padding: EdgeInsets.only(top: titleBarInset),
+              child: Stack(
+                children: [
+                  Center(
+                    child: SizedBox(
+                      width: centeredField,
+                      child: _buildSearchBar(),
+                    ),
+                  ),
+                  if (beside)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(end: end),
                         child: scope,
                       ),
-                    ],
-                  )
-                // A narrow window has no room to center the field.
-                : Row(
-                    children: [
-                      Expanded(child: _buildSearchBar()),
-                      const SizedBox(width: gap),
-                      scope,
-                    ],
-                  ),
-          );
-        },
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
-    );
+      if (buttonRoom > 0)
+        SliverLayoutInfoBuilder(
+          select: (constraints) => scopeInPage(constraints.crossAxisExtent),
+          builder: (context, inPage) => SliverToBoxAdapter(
+            child: inPage
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 8),
+                    child: Center(child: scope),
+                  )
+                : null,
+          ),
+        ),
+    ];
   }
 
   Widget _buildLibraryPromptSliver() {
