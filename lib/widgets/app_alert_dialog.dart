@@ -166,7 +166,8 @@ class AppDialogSurface extends StatelessWidget {
 /// short accelerating fade with no scale, rather than the spring played
 /// backwards at entrance length. A dismissal during the entrance plays the
 /// entrance back instead of jumping to the exit's start.
-class _MaterialDialogRoute<T> extends RawDialogRoute<T> {
+class _MaterialDialogRoute<T> extends RawDialogRoute<T>
+    with _DialogEntrance<T> {
   _MaterialDialogRoute({
     required BuildContext context,
     required WidgetBuilder builder,
@@ -193,6 +194,10 @@ class _MaterialDialogRoute<T> extends RawDialogRoute<T> {
 
   final AppMotionSpec _scale;
   final AppMotionSpec _fade;
+
+  @override
+  Widget buildModalBarrier() =>
+      OverlayUnderlayRoute.paintBarrier(super.buildModalBarrier());
 
   static final Animatable<double> _exitFade = Tween<double>(
     begin: 1,
@@ -244,8 +249,21 @@ class _MaterialDialogRoute<T> extends RawDialogRoute<T> {
   }
 }
 
+/// Give a dialog its first frames even when building it runs late. Its
+/// short dismissal still follows wall time, including on an early cancel.
+mixin _DialogEntrance<T> on RawDialogRoute<T> {
+  @override
+  AnimationController createAnimationController() =>
+      super.createAnimationController()..resync(
+        SteadyStartTicks(
+          navigator!,
+          enabled: () => controller?.status == AnimationStatus.forward,
+        ),
+      );
+}
+
 class _MornyeDialogRoute<T> extends RawDialogRoute<T>
-    with OverlayUnderlayRoute<T> {
+    with _DialogEntrance<T>, OverlayUnderlayRoute<T> {
   _MornyeDialogRoute({
     required BuildContext context,
     required WidgetBuilder builder,

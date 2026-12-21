@@ -232,7 +232,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     _leadProgress,
   );
   late final AnimationController _motion = AnimationController(
-    vsync: this,
+    vsync: SteadyStartTicks(this),
     value: 1,
   )..addListener(_followLead);
 

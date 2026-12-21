@@ -37,12 +37,13 @@ class _LazyTabViewState extends State<LazyTabView>
   final _mountedTabs = <Key>{};
   final _hiddenTabs = <Key, Widget>{};
   bool _preloadScheduled = false;
-  late final _fade = AnimationController(vsync: this, value: 1)
-    ..addStatusListener((status) {
-      if (status == AnimationStatus.completed && _leaving != null) {
-        setState(() => _leaving = null);
-      }
-    });
+  late final _fade =
+      AnimationController(vsync: SteadyStartTicks(this), value: 1)
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed && _leaving != null) {
+            setState(() => _leaving = null);
+          }
+        });
 
   late final _fadeOut = ReverseAnimation(_fade);
   // Skip the destination's paint while the old tab still covers every pixel.

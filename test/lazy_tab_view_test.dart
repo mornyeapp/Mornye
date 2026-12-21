@@ -6,6 +6,13 @@ import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 
+// A single long pump simulates a missed frame at the start of a tab fade.
+Future<void> _advance(WidgetTester tester, int milliseconds) async {
+  for (var left = milliseconds; left > 0; left -= 10) {
+    await tester.pump(Duration(milliseconds: left < 10 ? left : 10));
+  }
+}
+
 void main() {
   testWidgets(
     'Search preloads at idle without mounting other tabs or taking focus',
@@ -448,6 +455,42 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('loading a tab leaves its first frame visible at 120 Hz', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    Future<void> show(int index) => tester.pumpWidget(
+      MaterialApp(
+        home: LazyTabView(
+          index: index,
+          fade: const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
+          children: const [Text('Home'), Text('Search')],
+        ),
+      ),
+    );
+    await show(0);
+    await show(1);
+    await tester.pump(const Duration(milliseconds: 120));
+    final fade = tester.widget<FadeTransition>(
+      find
+          .ancestor(
+            of: find.text('Search'),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    );
+    expect(fade.opacity.value, closeTo(8333 / 150000, 0.001));
+    await tester.pumpAndSettle();
+    expect(fade.opacity.value, 1);
+    final home = tester.widget<Visibility>(
+      find
+          .ancestor(of: find.text('Home'), matching: find.byType(Visibility))
+          .first,
+    );
+    expect(home.visible, isFalse);
+  });
+
   testWidgets('a quick return keeps the visible mix and skips a fleeting tab', (
     tester,
   ) async {
@@ -486,13 +529,13 @@ void main() {
 
     await select(0);
     await select(1);
-    await tester.pump(const Duration(milliseconds: 60));
+    await _advance(tester, 60);
     final part = opacity('Library');
     expect(part, inExclusiveRange(0, 0.5));
     await select(0);
     expect(opacity('Home'), closeTo(1 - part, 0.001));
     expect(opacity('Library'), 1);
-    await tester.pump(const Duration(milliseconds: 60));
+    await _advance(tester, 60);
     expect(visible('Library'), isFalse);
     expect(opacity('Home'), 1);
 
@@ -553,7 +596,7 @@ void main() {
     final home = tester.element(find.text('Home'));
     expect(cached('Home'), isFalse);
     await show(1);
-    await tester.pump(const Duration(milliseconds: 50));
+    await _advance(tester, 50);
     expect(cached('Home'), isTrue);
     expect(cached('Library'), isFalse);
     expect(opacity('Home'), closeTo(0.75, 0.001));
@@ -677,7 +720,7 @@ void main() {
         .value;
     selected.value = 1;
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 75));
+    await _advance(tester, 75);
     expect(opacity('home'), 1);
     expect(opacity('library'), closeTo(0.5, 0.01));
     // Only the tab shown takes touches while the other fades.
@@ -698,7 +741,7 @@ void main() {
 
     selected.value = 0;
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 75));
+    await _advance(tester, 75);
     expect(opacity('home'), closeTo(0.5, 0.01));
     expect(opacity('library'), 1);
     await tester.tapAt(tester.getCenter(find.byType(LazyTabView)));

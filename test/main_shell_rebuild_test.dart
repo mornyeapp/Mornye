@@ -861,7 +861,7 @@ void main() {
         );
         expect(shell.enabled, isFalse);
         expect(
-          shell.playerFilterQuality,
+          shell.motionFilterQuality,
           !lowEnd && defaultTargetPlatform == TargetPlatform.android
               ? FilterQuality.low
               : null,
@@ -878,7 +878,7 @@ void main() {
     await pumpShell(tester, desktop: false, mornye: true);
     final shell = tester.widget<PlayerUnderlay>(find.byType(PlayerUnderlay));
     expect(shell.enabled, isTrue);
-    expect(shell.playerFilterQuality, isNull);
+    expect(shell.motionFilterQuality, isNull);
     expect(find.byType(MornyeBottomBar), findsOneWidget);
     expect(find.byType(FloatingNavigationBar), findsNothing);
     expect(find.byType(FloatingChrome), findsNothing);

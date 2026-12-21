@@ -131,7 +131,7 @@ Widget _app(
         if (!underlay) return Scaffold(body: chrome);
         return PlayerUnderlay(
           enabled: false,
-          playerFilterQuality: FilterQuality.low,
+          motionFilterQuality: FilterQuality.low,
           child: Scaffold(body: Stack(children: [const _Page(), chrome])),
         );
       },

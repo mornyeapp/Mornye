@@ -299,14 +299,8 @@ class _PageSheetRoute<T> extends PopupRoute<T>
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => AnimatedBuilder(
-    animation: animation,
-    builder: (context, child) => FractionalTranslation(
-      translation: Offset(0, _slide.value),
-      child: child,
-    ),
-    child: child,
-  );
+  ) =>
+      FractionalTranslation(translation: Offset(0, _slide.value), child: child);
 
   @override
   void dispose() {

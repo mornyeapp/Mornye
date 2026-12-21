@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/rendering.dart' show RenderTransform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,8 @@ Future<void> _pumpShell(
   Size size = _phone,
   bool still = false,
   bool nested = false,
+  bool live = false,
+  FilterQuality? filter,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = _ratio;
@@ -95,6 +98,8 @@ Future<void> _pumpShell(
         ),
         // The shell recedes as under the player; a tab pushes inside it.
         home: PlayerUnderlay(
+          enabled: !live,
+          motionFilterQuality: filter,
           child: Stack(
             children: [
               SizedBox.expand(key: _page),
@@ -145,6 +150,39 @@ Future<void> _pumpFor(WidgetTester tester, int milliseconds) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final filter in [null, FilterQuality.low]) {
+    testWidgets(
+      'a moving sheet scales the live shell at its chosen quality ($filter)',
+      (tester) async {
+        await _pumpShell(tester, live: true, filter: filter);
+        final shell = tester.renderObject<RenderTransform>(
+          find.byType(PlayerUnderlay),
+        );
+        Future<void> check(double share, {required bool recedes}) async {
+          final done = _show(_home, share);
+          await tester.pump();
+          await _pumpFor(tester, 72);
+          expect(_depth(tester, _page) > 0, recedes);
+          expect(shell.filterQuality, recedes ? filter : null);
+          await tester.pumpAndSettle();
+          expect(shell.filterQuality, isNull);
+          expect(_depth(tester, _page) > 0, recedes);
+          Navigator.of(_home).pop();
+          await tester.pump();
+          await _pumpFor(tester, 48);
+          expect(shell.filterQuality, recedes ? filter : null);
+          await tester.pumpAndSettle();
+          await done;
+          expect(shell.filterQuality, isNull);
+          expect(_depth(tester, _page), 0);
+        }
+
+        await check(0.7, recedes: true);
+        await check(0.15, recedes: false);
+      },
+    );
+  }
 
   testWidgets('under a sheet from the full player the player recedes', (
     tester,

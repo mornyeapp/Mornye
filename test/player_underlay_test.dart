@@ -161,7 +161,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the live filter only follows player growth and keeps taps', (
+  testWidgets('the live filter follows player growth and keeps taps', (
     tester,
   ) async {
     var taps = 0;
@@ -171,7 +171,7 @@ void main() {
       textDirection: TextDirection.ltr,
       child: PlayerUnderlay(
         enabled: false,
-        playerFilterQuality: quality,
+        motionFilterQuality: quality,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => taps++,

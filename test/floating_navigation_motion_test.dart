@@ -47,6 +47,32 @@ Finder _pill() => find.descendant(
 );
 
 void main() {
+  testWidgets('a late first tick moves the pill by one display frame', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(_bar(index));
+    await tester.pumpAndSettle();
+    final start = tester.getRect(_pill());
+    Future<Rect> firstFrame(Duration elapsed) async {
+      index.value = 4;
+      await tester.pump();
+      await tester.pump(elapsed);
+      return tester.getRect(_pill());
+    }
+
+    final onTime = await firstFrame(const Duration(microseconds: 8333));
+    expect(onTime.right, greaterThan(start.right));
+    await tester.pumpAndSettle();
+    index.value = 0;
+    await tester.pumpAndSettle();
+    expect(await firstFrame(const Duration(milliseconds: 120)), onTime);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a moving navigation pill keeps its touch and tooltip widgets', (
     tester,
   ) async {
@@ -85,7 +111,11 @@ void main() {
     final context = tester.element(find.byType(FloatingNavigationBar));
     index.value = 4;
     await tester.pump();
-    await tester.pump(AppMotion.surface(context).duration);
+    final duration = AppMotion.surface(context).duration;
+    const frame = Duration(milliseconds: 16);
+    for (var left = duration; left > Duration.zero; left -= frame) {
+      await tester.pump(left < frame ? left : frame);
+    }
     final start = tester.getRect(_pill());
     final target = find.ancestor(
       of: find.text('Search'),
@@ -131,7 +161,9 @@ void main() {
       final home = tester.getRect(_pill());
       await tester.tap(find.byIcon(Icons.search));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 64));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
       final partial = tester.getRect(_pill());
       expect(partial, isNot(home));
       index.value = 0;

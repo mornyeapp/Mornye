@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart' show debugAndroidTvOverride;
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 
 const _app = Key('app');
@@ -217,8 +218,24 @@ void main() {
     builder: (_) => const SizedBox(width: double.infinity, height: 300),
   );
 
-  Future<void> checkTint(WidgetTester tester, {required bool mornye}) async {
-    await _pumpPage(tester, mornye: mornye, show: showSheet);
+  Future<void> checkTint(
+    WidgetTester tester, {
+    required bool mornye,
+    bool dialog = false,
+  }) async {
+    const content = Key('dialog');
+    await _pumpPage(
+      tester,
+      mornye: mornye,
+      show: dialog
+          ? (context) => showAppDialog<void>(
+              context: context,
+              builder: (_) => const Center(
+                child: SizedBox.square(key: content, dimension: 100),
+              ),
+            )
+          : showSheet,
+    );
     await tester.tap(find.text('open'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
@@ -239,7 +256,8 @@ void main() {
     expect(await _shade(tester), greaterThan(start));
     expect(builds, 0);
     await tester.pumpAndSettle();
-    final route = ModalRoute.of(tester.element(find.byType(BottomSheet)))!;
+    final target = dialog ? find.byKey(content) : find.byType(BottomSheet);
+    final route = ModalRoute.of(tester.element(target))!;
     final barrier = tester.widget<ModalBarrier>(
       find.byWidgetPredicate(
         (widget) =>
@@ -247,12 +265,21 @@ void main() {
             widget.semanticsLabel == route.barrierLabel,
       ),
     );
-    expect(barrier.semanticsOnTapHint, isNotEmpty);
-    expect(barrier.clipDetailsNotifier, isNotNull);
+    expect(barrier.semanticsLabel, isNotEmpty);
+    expect(barrier.dismissible, isTrue);
+    if (!dialog) {
+      expect(barrier.semanticsOnTapHint, isNotEmpty);
+      expect(barrier.clipDetailsNotifier, isNotNull);
+    }
     await tester.tapAt(_spot);
     await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsNothing);
+    expect(target, findsNothing);
   }
+
+  testWidgets(
+    'Material dialogs keep their dismissal target while the tint changes',
+    (tester) => checkTint(tester, mornye: false, dialog: true),
+  );
 
   testWidgets(
     'Material: only the tint changes as the sheet rises',

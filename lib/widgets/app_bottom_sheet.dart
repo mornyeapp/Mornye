@@ -1025,7 +1025,12 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
       1.0,
     );
     final open = (animation?.value ?? 0).clamp(0.0, 1.0);
-    SheetRecede.drive(this, _page, recedeDepth * reach * open);
+    SheetRecede.drive(
+      this,
+      _page,
+      recedeDepth * reach * open,
+      moving: open < 1,
+    );
   }
 
   @override

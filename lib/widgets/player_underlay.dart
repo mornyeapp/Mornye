@@ -10,16 +10,16 @@ class PlayerUnderlay extends StatefulWidget {
   const PlayerUnderlay({
     super.key,
     this.enabled = true,
-    this.playerFilterQuality,
+    this.motionFilterQuality,
     required this.child,
   });
 
   /// False always paints the page live.
   final bool enabled;
 
-  /// Scale the live page at its native text size during a player move.
+  /// Keep text at its native size as the player or a sheet moves the page.
   /// A null quality draws directly, without an intermediate layer.
-  final FilterQuality? playerFilterQuality;
+  final FilterQuality? motionFilterQuality;
 
   final Widget child;
 
@@ -204,7 +204,7 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
   Widget build(BuildContext context) => _Recede(
     fill: Theme.of(context).colorScheme.surface,
     followsPlayer: true,
-    playerFilterQuality: widget.playerFilterQuality,
+    motionFilterQuality: widget.motionFilterQuality,
     child: Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _touch,
@@ -237,7 +237,7 @@ class PageRecede extends StatelessWidget {
 /// route picks the page with [find] and moves it with [drive] as it moves.
 abstract final class SheetRecede {
   static final _pages = <Element, _RenderRecede>{};
-  static final _drives = <Object, (_RenderRecede, double)>{};
+  static final _drives = <Object, (_RenderRecede, double, bool)>{};
 
   /// The outermost receding page drawn by [route], or null.
   static Object? find(ModalRoute<dynamic> route) {
@@ -264,10 +264,15 @@ abstract final class SheetRecede {
 
   /// Recedes [page] by [depth] of its size for [sheet]; a page under two
   /// sheets takes the deeper. A depth of 0 lets the sheet go.
-  static void drive(Object sheet, Object? page, double depth) {
+  static void drive(
+    Object sheet,
+    Object? page,
+    double depth, {
+    bool moving = false,
+  }) {
     final before = _drives[sheet]?.$1;
     if (page is _RenderRecede && depth > 0) {
-      _drives[sheet] = (page, depth);
+      _drives[sheet] = (page, depth, moving);
     } else {
       _drives.remove(sheet);
     }
@@ -278,10 +283,14 @@ abstract final class SheetRecede {
   static void _settle(_RenderRecede page) {
     if (!_pages.containsValue(page)) return;
     var depth = 0.0;
-    for (final (target, value) in _drives.values) {
-      if (identical(target, page) && value > depth) depth = value;
+    var moving = false;
+    for (final (target, value, active) in _drives.values) {
+      if (identical(target, page) && value > depth) {
+        depth = value;
+        moving = active;
+      }
     }
-    page.sheetDepth = depth;
+    page.followSheet(depth, moving);
   }
 }
 
@@ -291,12 +300,12 @@ class _Recede extends SingleChildRenderObjectWidget {
   const _Recede({
     required this.fill,
     this.followsPlayer = false,
-    this.playerFilterQuality,
+    this.motionFilterQuality,
     super.child,
   });
 
   final Color? fill;
-  final FilterQuality? playerFilterQuality;
+  final FilterQuality? motionFilterQuality;
 
   /// Only the shell follows the phone player.
   final bool followsPlayer;
@@ -304,7 +313,7 @@ class _Recede extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) {
     final page = _RenderRecede(fill, followsPlayer: followsPlayer)
-      ..playerFilterQuality = playerFilterQuality;
+      ..motionFilterQuality = motionFilterQuality;
     SheetRecede._pages[context as Element] = page;
     return page;
   }
@@ -313,7 +322,7 @@ class _Recede extends SingleChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, _RenderRecede renderObject) {
     renderObject
       ..fill = fill
-      ..playerFilterQuality = playerFilterQuality;
+      ..motionFilterQuality = motionFilterQuality;
   }
 }
 
@@ -326,10 +335,10 @@ class _RenderRecede extends RenderTransform {
 
   final bool followsPlayer;
 
-  FilterQuality? _playerFilterQuality;
-  set playerFilterQuality(FilterQuality? value) {
-    if (_playerFilterQuality == value) return;
-    _playerFilterQuality = value;
+  FilterQuality? _motionFilterQuality;
+  set motionFilterQuality(FilterQuality? value) {
+    if (_motionFilterQuality == value) return;
+    _motionFilterQuality = value;
     if (attached) _follow();
   }
 
@@ -342,9 +351,11 @@ class _RenderRecede extends RenderTransform {
 
   /// How much smaller a sheet over this page makes it.
   double _sheetDepth = 0;
-  set sheetDepth(double value) {
-    if (_sheetDepth == value) return;
-    _sheetDepth = value;
+  bool _sheetMoving = false;
+  void followSheet(double depth, bool moving) {
+    if (_sheetDepth == depth && _sheetMoving == moving) return;
+    _sheetDepth = depth;
+    _sheetMoving = moving;
     _follow();
   }
 
@@ -374,8 +385,8 @@ class _RenderRecede extends RenderTransform {
     final player = followsPlayer ? NowPlayingRoute.growth.value : 0.0;
     final scale = 1 - _depth * player - _sheetDepth;
     // Avoid rasterizing the Library's glyphs at a new size every frame.
-    // Sheets on their own and the resting shell need no extra layer.
-    filterQuality = player > 0 ? _playerFilterQuality : null;
+    // A settled sheet still holds the page back but needs no extra layer.
+    filterQuality = player > 0 || _sheetMoving ? _motionFilterQuality : null;
     transform = Matrix4.diagonal3Values(scale, scale, 1);
   }
 

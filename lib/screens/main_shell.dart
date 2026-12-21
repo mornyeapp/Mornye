@@ -1505,7 +1505,7 @@ class _MainShellState extends ConsumerState<MainShell>
         ),
         child: PlayerUnderlay(
           enabled: context.isMornye,
-          playerFilterQuality: filterUnderlay
+          motionFilterQuality: filterUnderlay
               ? PageScalePolicy.filterFor(context)
               : null,
           child: shell,
