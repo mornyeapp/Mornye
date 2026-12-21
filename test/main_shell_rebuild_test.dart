@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/scheduler.dart';
@@ -35,6 +36,7 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -48,6 +50,7 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -114,7 +117,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final router = GoRouter(
-      routes: [GoRoute(path: '/', builder: (_, _) => const MainShell())],
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) =>
+              PageScalePolicy(lowEnd: lowEnd, child: const MainShell()),
+        ),
+      ],
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(
@@ -842,8 +851,34 @@ void main() {
     }
   });
 
+  for (final lowEnd in [false, true]) {
+    testWidgets(
+      'Material player scaling follows the device policy (lowEnd $lowEnd)',
+      (tester) async {
+        await pumpShell(tester, desktop: false, mornye: false, lowEnd: lowEnd);
+        final shell = tester.widget<PlayerUnderlay>(
+          find.byType(PlayerUnderlay),
+        );
+        expect(shell.enabled, isFalse);
+        expect(
+          shell.playerFilterQuality,
+          !lowEnd && defaultTargetPlatform == TargetPlatform.android
+              ? FilterQuality.low
+              : null,
+        );
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+  }
+
   testWidgets('a Mornye phone keeps its own bar', (tester) async {
     await pumpShell(tester, desktop: false, mornye: true);
+    final shell = tester.widget<PlayerUnderlay>(find.byType(PlayerUnderlay));
+    expect(shell.enabled, isTrue);
+    expect(shell.playerFilterQuality, isNull);
     expect(find.byType(MornyeBottomBar), findsOneWidget);
     expect(find.byType(FloatingNavigationBar), findsNothing);
     expect(find.byType(FloatingChrome), findsNothing);

@@ -3,15 +3,24 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/widgets/transition_snapshot.dart';
 
-/// The page under the full player and animated modal overlays. While a route
-/// moves over it, the page is drawn as one picture, so its glass and lists are
-/// not painted again on every frame of the move. A touch on the page or an
-/// active video banner ends the picture early so live content stays live.
+/// The page under the full player and animated modal overlays. A shell with
+/// [enabled] takes a picture during the move. A touch or active video ends
+/// it early. Other shells keep painting their live contents as they recede.
 class PlayerUnderlay extends StatefulWidget {
-  const PlayerUnderlay({super.key, this.enabled = true, required this.child});
+  const PlayerUnderlay({
+    super.key,
+    this.enabled = true,
+    this.playerFilterQuality,
+    required this.child,
+  });
 
   /// False always paints the page live.
   final bool enabled;
+
+  /// Scale the live page at its native text size during a player move.
+  /// A null quality draws directly, without an intermediate layer.
+  final FilterQuality? playerFilterQuality;
+
   final Widget child;
 
   static final ValueNotifier<int> _overlayMotions = ValueNotifier<int>(0);
@@ -195,6 +204,7 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
   Widget build(BuildContext context) => _Recede(
     fill: Theme.of(context).colorScheme.surface,
     followsPlayer: true,
+    playerFilterQuality: widget.playerFilterQuality,
     child: Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _touch,
@@ -278,23 +288,32 @@ abstract final class SheetRecede {
 /// The page shrinking about its centre as a phone player grows or a sheet
 /// opens over it, on its own colour. Only painted: nothing builds again.
 class _Recede extends SingleChildRenderObjectWidget {
-  const _Recede({required this.fill, this.followsPlayer = false, super.child});
+  const _Recede({
+    required this.fill,
+    this.followsPlayer = false,
+    this.playerFilterQuality,
+    super.child,
+  });
 
   final Color? fill;
+  final FilterQuality? playerFilterQuality;
 
   /// Only the shell follows the phone player.
   final bool followsPlayer;
 
   @override
   RenderObject createRenderObject(BuildContext context) {
-    final page = _RenderRecede(fill, followsPlayer: followsPlayer);
+    final page = _RenderRecede(fill, followsPlayer: followsPlayer)
+      ..playerFilterQuality = playerFilterQuality;
     SheetRecede._pages[context as Element] = page;
     return page;
   }
 
   @override
   void updateRenderObject(BuildContext context, _RenderRecede renderObject) {
-    renderObject.fill = fill;
+    renderObject
+      ..fill = fill
+      ..playerFilterQuality = playerFilterQuality;
   }
 }
 
@@ -306,6 +325,13 @@ class _RenderRecede extends RenderTransform {
   static const _depth = 0.06;
 
   final bool followsPlayer;
+
+  FilterQuality? _playerFilterQuality;
+  set playerFilterQuality(FilterQuality? value) {
+    if (_playerFilterQuality == value) return;
+    _playerFilterQuality = value;
+    if (attached) _follow();
+  }
 
   Color? _fill;
   set fill(Color? value) {
@@ -347,6 +373,9 @@ class _RenderRecede extends RenderTransform {
   void _follow() {
     final player = followsPlayer ? NowPlayingRoute.growth.value : 0.0;
     final scale = 1 - _depth * player - _sheetDepth;
+    // Avoid rasterizing the Library's glyphs at a new size every frame.
+    // Sheets on their own and the resting shell need no extra layer.
+    filterQuality = player > 0 ? _playerFilterQuality : null;
     transform = Matrix4.diagonal3Values(scale, scale, 1);
   }
 

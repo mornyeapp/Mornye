@@ -1488,9 +1488,12 @@ class _MainShellState extends ConsumerState<MainShell>
         ),
       ),
     );
+    // Mornye holds its glass bar still. Material keeps the page live
+    // beneath the player, including covers and playback progress.
+    final filterUnderlay =
+        !context.isMornye &&
+        Theme.of(context).platform == TargetPlatform.android;
     return DownloadQueueFeedback(
-      // Mornye's glass bar is the costly part of a page under a moving
-      // player. Material flies its cover as a Hero out of the live page.
       child: ValueListenableBuilder<Animation<double>?>(
         valueListenable: _settingsSlide,
         builder: (context, slide, child) => ClipRect(
@@ -1500,7 +1503,13 @@ class _MainShellState extends ConsumerState<MainShell>
               : MornyeSheetBackdropClipper(context, slide),
           child: child,
         ),
-        child: PlayerUnderlay(enabled: context.isMornye, child: shell),
+        child: PlayerUnderlay(
+          enabled: context.isMornye,
+          playerFilterQuality: filterUnderlay
+              ? PageScalePolicy.filterFor(context)
+              : null,
+          child: shell,
+        ),
       ),
     );
   }

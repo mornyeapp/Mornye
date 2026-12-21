@@ -131,6 +131,7 @@ Widget _app(
         if (!underlay) return Scaffold(body: chrome);
         return PlayerUnderlay(
           enabled: false,
+          playerFilterQuality: FilterQuality.low,
           child: Scaffold(body: Stack(children: [const _Page(), chrome])),
         );
       },
@@ -1231,6 +1232,10 @@ void main() {
       frames++;
       // Receding the page does not move the mini player's landing slot.
       expect(route.morphFrame!.from.card.top, closeTo(mini.top, 0.5));
+      final shell = tester.renderObject<RenderTransform>(
+        find.byType(PlayerUnderlay, skipOffstage: false),
+      );
+      expect(shell.filterQuality, open > 0 ? FilterQuality.low : null);
       expect(
         _pageScale(tester),
         closeTo(1 - 0.06 * open.clamp(0.0, 1.0), 1e-6),
