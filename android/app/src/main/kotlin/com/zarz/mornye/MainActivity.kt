@@ -89,6 +89,7 @@ open class MainActivity: DiscordRpcActivity() {
     private val LARGE_JSON_RESULT_FILE_KEY = "__json_file"
     private val LARGE_JSON_RESULT_FILE_THRESHOLD_BYTES = 256 * 1024
     private var keyboardDismissalPending = false
+    private val displayRefresh = FlutterDisplayRefresh(this)
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     internal var backendChannel: MethodChannel? = null
     internal var audioOutputChannel: MethodChannel? = null
@@ -473,7 +474,13 @@ open class MainActivity: DiscordRpcActivity() {
             packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
             packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
 
+    override fun onStart() {
+        super.onStart()
+        if (!isTelevisionDevice()) flutterEngine?.let(displayRefresh::start)
+    }
+
     override fun onStop() {
+        displayRefresh.stop()
         keyboardDismissalPending = !isTelevisionDevice()
         super.onStop()
         applyAppIconAfterLeaving()
