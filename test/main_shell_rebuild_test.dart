@@ -32,6 +32,7 @@ import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
@@ -424,6 +425,34 @@ void main() {
       .value;
   double? tabPage(WidgetTester tester) =>
       tester.widget<PageView>(tabView()).controller!.page;
+
+  testWidgets('each destination starts one frame in on the current display', (
+    tester,
+  ) async {
+    addTearDown(tester.view.display.resetRefreshRate);
+    await pumpShell(tester, desktop: false, mornye: false);
+    final fade = AppMotion.effects(
+      tester.element(tabView()),
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    for (final (hz, tab) in [
+      (120.0, ShellTab.library),
+      (90.0, ShellTab.home),
+      (60.0, ShellTab.library),
+    ]) {
+      tester.view.display.refreshRate = hz;
+      ShellNavigationService.requestTab(tab);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      final frame = (Duration.microsecondsPerSecond / hz).round();
+      final expected = fade.curve.transform(
+        frame / fade.duration.inMicroseconds,
+      );
+      expect(tabOpacity(tester), closeTo(expected, 0.00001), reason: '$hz Hz');
+      expect((tabOpacity(tester) * 255).round(), greaterThan(0));
+      await settle(tester);
+    }
+  });
 
   for (final mornye in [false, true]) {
     testWidgets('a shared podcast feed opens its show on the open tab '

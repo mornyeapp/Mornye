@@ -133,6 +133,46 @@ void main() {
     expect(controller.page, 2);
   });
 
+  testWidgets('the exit hands off as soon as the last pixel fades', (
+    tester,
+  ) async {
+    await pump(tester);
+    go(1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    await tester.pump(const Duration(microseconds: 44999));
+    // The old page is already transparent after rounding to 8-bit alpha.
+    expect(controller.page, 1);
+    expect((opacity(tester) * 255).round(), greaterThan(0));
+    await settle(tester);
+  });
+
+  testWidgets('two 120 Hz steps reach the first 60 Hz pose', (tester) async {
+    addTearDown(tester.view.display.resetRefreshRate);
+    await pump(tester);
+    Future<void> pick(double hz, int page) async {
+      tester.view.display.refreshRate = hz;
+      go(page);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 45));
+      await tester.pump(const Duration(milliseconds: 45));
+      expect(controller.page, page);
+    }
+
+    await pick(60, 1);
+    final shown = opacity(tester);
+    final offset = shift(tester);
+    await settle(tester);
+    await pick(120, 2);
+    expect((opacity(tester) * 255).round(), greaterThan(0));
+    expect(opacity(tester), lessThan(shown));
+    expect(shift(tester), greaterThan(offset));
+    await tester.pump(const Duration(microseconds: 8334));
+    expect(opacity(tester), closeTo(shown, 0.00002));
+    expect(shift(tester), closeTo(offset, 0.001));
+    await settle(tester);
+  });
+
   testWidgets('a slow first frame does not skip the page leaving', (
     tester,
   ) async {

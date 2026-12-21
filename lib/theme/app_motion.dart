@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/view_display.dart';
 
 /// A duration and curve pair for implicit animations.
 @immutable
@@ -132,9 +133,18 @@ class SteadyStartTicks implements TickerProvider {
   /// A frame is late when it brings more than this many frames at once.
   static const double _late = 2.5;
 
-  /// Only this many frames of a run can be late. Frames that stay slow
-  /// after them are the device's pace, and waiting for each would drag.
+  /// Cover the first three frames and the same opening at higher refresh
+  /// rates. Count real time here so a slow device cannot prolong the window.
   static const int _first = 3;
+  static const Duration _opening = Duration(milliseconds: 50);
+
+  /// The lead for an entrance that must already show on its first frame.
+  /// Keep the 60 Hz lead on a slow or missing display: a low idle rate
+  /// reported before the touch must not skip most of the entrance.
+  static Duration frameFor(BuildContext context) {
+    final rate = displayOf(View.maybeOf(context))?.refreshRate;
+    return frameForRate(rate != null && rate > 60 ? rate : 60);
+  }
 
   @visibleForTesting
   static Duration frameForRate(double? rate) {
@@ -144,40 +154,52 @@ class SteadyStartTicks implements TickerProvider {
 
   @override
   Ticker createTicker(TickerCallback onTick) {
+    int? startedAt;
     var last = Duration.zero;
     var leftOut = Duration.zero;
     var frames = 0;
-    var moved = false;
+    var openingEnd = Duration.zero;
     return vsync.createTicker((elapsed) {
-      final steady = enabled?.call() ?? true;
-      // A run that starts again counts from zero.
-      if (!steady || elapsed < last) {
-        last = Duration.zero;
-        leftOut = Duration.zero;
-        frames = 0;
-        moved = false;
-      }
-      if (!steady) {
+      if (!(enabled?.call() ?? true)) {
+        startedAt = null;
         onTick(elapsed);
         return;
       }
-      final step = elapsed - last;
+      // A run restarted inside a frame can have a first tick later than
+      // the last tick of the previous run. Compare their actual start times.
+      final binding = WidgetsBinding.instance;
+      final start =
+          binding.currentFrameTimeStamp.inMicroseconds - elapsed.inMicroseconds;
+      if (startedAt != start) {
+        startedAt = start;
+        last = Duration.zero;
+        leftOut = Duration.zero;
+        frames = 0;
+      }
+      final previous = last;
       last = elapsed;
-      if (!moved && elapsed < holdLimit && (held?.call() ?? false)) {
+      if (frames == 0 && elapsed < holdLimit && (held?.call() ?? false)) {
         // Not begun: none of the time so far counts.
         leftOut = elapsed;
-        frames = 0;
         return;
       }
-      if (step > Duration.zero) frames++;
-      if (frames <= _first && step > Duration.zero) {
-        // On Wayland a view can refer to a display that is no longer
-        // registered. FlutterView.display asserts or throws in that case.
-        final displays = WidgetsBinding.instance.platformDispatcher.displays;
-        final frame = frameForRate(displays.firstOrNull?.refreshRate);
-        if (step > frame * _late) leftOut += step - frame;
+      final step = elapsed - previous;
+      if (step > Duration.zero) {
+        if (frames < _first || previous < openingEnd) {
+          // The display may switch to a higher rate just after the touch.
+          final dispatcher = binding.platformDispatcher;
+          final display =
+              displayOf(dispatcher.implicitView) ??
+              dispatcher.displays.firstOrNull;
+          final frame = frameForRate(display?.refreshRate);
+          if (frames == 0) {
+            // Round to the nearest frame, excluding any hold before it.
+            openingEnd = previous + _opening - frame * 0.5;
+          }
+          if (step > frame * _late) leftOut += step - frame;
+        }
+        frames++;
       }
-      moved = moved || elapsed > leftOut;
       onTick(elapsed - leftOut);
     });
   }

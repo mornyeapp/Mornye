@@ -365,7 +365,7 @@ class _MainShellState extends ConsumerState<MainShell>
       vsync: this,
       duration: _tabExitDuration,
       value: 1,
-    );
+    )..addListener(_onTabExit);
     ShellNavigationService.registerTabSelectionHandler(
       owner: this,
       initialTab: startupTab,
@@ -753,16 +753,21 @@ class _MainShellState extends ConsumerState<MainShell>
       return;
     }
     _tabLeaving = true;
-    _tabExitController.value = shown;
     _tabExitController
-        .animateTo(
-          0,
-          duration: MotionPace.duration(_tabExitDuration) * shown,
-          curve: Easing.standardAccelerate,
-        )
-        .whenCompleteOrCancel(() {
-          if (mounted && _tabLeaving) _showCurrentTabPage();
-        });
+      ..value = shown
+      ..animateTo(
+        0,
+        duration: MotionPace.duration(_tabExitDuration) * shown,
+        curve: Easing.standardAccelerate,
+      );
+  }
+
+  void _onTabExit() {
+    // The last tick can round to transparent a frame before animateTo
+    // completes. Switch on that tick so a blank page never reaches paint.
+    if (_tabLeaving && _tabExitController.value < 0.5 / 255) {
+      _showCurrentTabPage();
+    }
   }
 
   /// Jumps to the page of [_currentIndex] and fades it in. The fade starts a
@@ -770,12 +775,9 @@ class _MainShellState extends ConsumerState<MainShell>
   void _showCurrentTabPage() {
     _tabLeaving = false;
     _jumpToPage(_currentIndex);
-    _playTabFadeThrough(along: _oneFrame);
+    _playTabFadeThrough(along: SteadyStartTicks.frameFor(context));
     _tabExitController.value = 1;
   }
-
-  /// One frame at 60 Hz.
-  static const _oneFrame = Duration(microseconds: 16667);
 
   /// Fades the Material tab view in after a destination change: opacity on
   /// the effects spring, a scale up from 92 percent on the standard spatial

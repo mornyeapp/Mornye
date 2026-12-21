@@ -61,22 +61,22 @@ class SharedAxisPageSwitch extends StatefulWidget {
 
 final _switches = Expando<_SharedAxisPageSwitchState>();
 
-/// [simulation] as it is one frame (at 60 Hz) after it starts.
+/// [simulation] one display frame into its run.
 class _Along extends Simulation {
-  _Along(this.simulation) : super(tolerance: simulation.tolerance);
-
-  static const _oneFrame = 1 / 60;
+  _Along(this.simulation, this.seconds)
+    : super(tolerance: simulation.tolerance);
 
   final Simulation simulation;
+  final double seconds;
 
   @override
-  double x(double time) => simulation.x(time + _oneFrame);
+  double x(double time) => simulation.x(time + seconds);
 
   @override
-  double dx(double time) => simulation.dx(time + _oneFrame);
+  double dx(double time) => simulation.dx(time + seconds);
 
   @override
-  bool isDone(double time) => simulation.isDone(time + _oneFrame);
+  bool isDone(double time) => simulation.isDone(time + seconds);
 }
 
 /// [curve] from [from] to [to] over [seconds], on a clock that moves at
@@ -207,7 +207,8 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     _target = page;
     // A switch picked while one fades out only renames where it lands.
     if (_leaving) return;
-    final fade = _fade ??= AnimationController(vsync: _ticks, value: 1);
+    final fade = _fade ??= (AnimationController(vsync: _ticks, value: 1)
+      ..addListener(_onFade));
     final slide = _slide ??= AnimationController.unbounded(vsync: _ticks);
     _opacity.parent = fade;
     _offset.parent = slide;
@@ -226,13 +227,15 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
         Easing.standardAccelerate,
       ),
     );
-    fade
-        .animateWith(
-          _Unskipped(fade.value, 0, seconds, Easing.standardAccelerate),
-        )
-        .whenCompleteOrCancel(() {
-          if (mounted && _leaving) _arrive();
-        });
+    fade.animateWith(
+      _Unskipped(fade.value, 0, seconds, Easing.standardAccelerate),
+    );
+  }
+
+  void _onFade() {
+    // Hand off when the outgoing page rounds to zero alpha, before a
+    // near-zero frame can paint as a blank between the two pages.
+    if (_leaving && _fade!.value < 0.5 / 255) _arrive();
   }
 
   void _arrive() {
@@ -249,6 +252,9 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     widget.controller.jumpToPage(page);
     // Both start a frame along, so the frame of the jump already shows the
     // picked page.
+    final frame =
+        SteadyStartTicks.frameFor(context).inMicroseconds /
+        Duration.microsecondsPerSecond;
     fade
         .animateWith(
           _Along(
@@ -259,6 +265,7 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
               0,
               tolerance: _fadeTolerance,
             ),
+            frame,
           ),
         )
         .then((_) {
@@ -275,6 +282,7 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
               0,
               tolerance: _slideTolerance,
             ),
+            frame,
           ),
         )
         .then((_) {
