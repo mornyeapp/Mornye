@@ -218,6 +218,7 @@ void _showHomePinMenu(
   showContextMenu(
     context,
     position: position,
+    title: pin.title,
     groups: [
       [
         ContextMenuAction(

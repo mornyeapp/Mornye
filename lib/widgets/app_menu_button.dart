@@ -5,6 +5,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/action_menu_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
@@ -33,8 +34,9 @@ class AppMenuItem<T extends Object> {
   final bool destructive;
 }
 
-/// Overflow and picker menus. Expressive builds open the M3E menu from an
-/// icon button; Mornye and reduced motion keep the popup menu.
+/// Overflow and picker menus. A Material phone opens the rows as a bottom
+/// sheet; a tablet or a computer opens the M3E menu from an icon button, and
+/// Mornye and reduced motion there keep the popup menu.
 class AppMenuButton<T extends Object> extends StatelessWidget {
   const AppMenuButton({
     super.key,
@@ -44,12 +46,17 @@ class AppMenuButton<T extends Object> extends StatelessWidget {
     this.tooltip,
     this.offset = Offset.zero,
     this.alignStart = false,
+    this.fieldPicker = false,
   });
 
   final Widget icon;
   final List<AppMenuItem<T>> items;
   final ValueChanged<T> onSelected;
   final String? tooltip;
+
+  /// A value picked inside a text field keeps its menu at the field on a
+  /// phone too, where a sheet would take the keyboard away.
+  final bool fieldPicker;
 
   /// Popup offset; the M3E menu places itself below the anchor.
   final Offset offset;
@@ -90,6 +97,23 @@ class AppMenuButton<T extends Object> extends StatelessWidget {
                         ],
                       ],
                     ),
+                  );
+                  if (picked != null) onSelected(picked);
+                },
+        ),
+      );
+    }
+    if (!fieldPicker && materialPhoneLayout(context)) {
+      return Builder(
+        builder: (button) => AppIconButton(
+          icon: icon,
+          tooltip: tooltip,
+          onPressed: items.isEmpty
+              ? null
+              : () async {
+                  final picked = await showAppMenuSheet<T>(
+                    button,
+                    items: items,
                   );
                   if (picked != null) onSelected(picked);
                 },
@@ -412,7 +436,8 @@ Widget menuScrollbar(
 }
 
 /// Opens a Material 3 Expressive menu popup anchored to [context]'s render
-/// box, falling back to [showMenu] when expressive motion is off.
+/// box, falling back to [showMenu] when expressive motion is off. A Material
+/// phone opens [items] as a bottom sheet instead.
 Future<T?> showAppMenuPopup<T extends Object>({
   required BuildContext context,
   required List<AppMenuItem<T>> items,
@@ -421,6 +446,9 @@ Future<T?> showAppMenuPopup<T extends Object>({
   Rect? fallbackAnchor,
 }) {
   if (items.isEmpty) return Future<T?>.value();
+  if (materialPhoneLayout(context)) {
+    return showAppMenuSheet<T>(context, items: items);
+  }
   if (!materialExpressiveEnabled(context)) {
     final colorScheme = Theme.of(context).colorScheme;
     final box = context.findRenderObject();

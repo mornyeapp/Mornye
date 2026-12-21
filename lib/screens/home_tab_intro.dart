@@ -3707,6 +3707,7 @@ class _HomeShortcuts extends ConsumerWidget {
     showContextMenu(
       context,
       position: position,
+      title: _entry(context, ref, shortcuts[slot]).label,
       groups: [
         [
           ContextMenuAction(

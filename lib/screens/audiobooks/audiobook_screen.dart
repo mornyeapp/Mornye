@@ -931,6 +931,8 @@ class _BookmarkList extends ConsumerWidget {
             showContextMenu(
               context,
               position: position,
+              title: bookmark.note.isEmpty ? place : bookmark.note,
+              subtitle: at,
               groups: [
                 [
                   ContextMenuAction(

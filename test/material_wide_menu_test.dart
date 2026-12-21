@@ -12,6 +12,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/song_action_sheet.dart';
 
 import 'support/app_icon_finder.dart';
 
@@ -420,16 +421,13 @@ void main() {
     expect(find.byType(WideMenuTransition), findsOneWidget);
   });
 
-  testWidgets('a phone keeps its menu unchanged', (tester) async {
+  testWidgets('a phone opens the rows as a sheet, not a menu', (tester) async {
     _window(tester, const Size(400, 800), desktop: false);
     await _open(tester, const Offset(40, 120), []);
 
     expect(find.byType(WideMenuTransition), findsNothing);
-    final theme = tester
-        .widget<M3EMenuPopup<int>>(find.byType(M3EMenuPopup<int>))
-        .themeOverride;
-    expect(theme?.openInstantly ?? false, isFalse);
-    expect(findAppIcon(Icons.check), findsNothing);
+    expect(find.byType(M3EMenuPopup<int>), findsNothing);
+    expect(find.byType(SongActionSheet), findsOneWidget);
   });
 
   testWidgets('Mornye on a computer keeps its compact menu', (tester) async {

@@ -58,6 +58,7 @@ Future<void> showCollectionTrackSortMenu(
   );
   await showHeaderMenu(
     button,
+    choiceTitle: l10n.albumSortSongs,
     groups: [
       [
         action(

@@ -98,6 +98,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
         );
     return showHeaderMenu(
       button,
+      choiceTitle: l10n.audiobookSort,
       groups: [
         [
           choice(
@@ -494,6 +495,8 @@ Future<void> _showBookMenu(
   await showContextMenu(
     context,
     position: position,
+    title: book.title,
+    subtitle: book.author,
     groups: [
       [
         ContextMenuAction(

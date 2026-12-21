@@ -186,6 +186,7 @@ class _SearchProviderDropdown extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 8),
       child: AppMenuButton<String>(
+        fieldPicker: true,
         icon: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

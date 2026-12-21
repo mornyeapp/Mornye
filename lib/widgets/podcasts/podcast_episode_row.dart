@@ -806,6 +806,8 @@ Future<void> showPodcastEpisodeMenu(
     context,
     position: position,
     origin: contextMenuOriginOf(context),
+    title: view.episode.title,
+    subtitle: view.show.title,
     groups: [
       if (playerUi)
         [

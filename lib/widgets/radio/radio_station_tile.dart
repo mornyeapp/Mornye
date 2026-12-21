@@ -341,6 +341,7 @@ Future<void> showRadioStationMenu(
     context,
     position: position,
     origin: position,
+    title: station.name,
     groups: [
       [
         ContextMenuAction(

@@ -89,7 +89,8 @@ void main() {
   for (final measured in [false, true]) {
     testWidgets('menu without motion opens on its button at interface size 0.8 '
         '(screen anchor: $measured)', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      // A tablet: a phone opens these rows as a sheet.
+      tester.view.physicalSize = const Size(820, 1180);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(

@@ -385,6 +385,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     await showContextMenu(
       context,
       position: position,
+      title: folder.name,
       groups: [
         [
           ContextMenuAction(

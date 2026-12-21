@@ -1569,6 +1569,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                             onContextMenu: (position) => showContextMenu(
                               context,
                               position: position,
+                              title: name,
                               groups: [
                                 [
                                   ContextMenuAction(
@@ -1891,6 +1892,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     showContextMenu(
       context,
       position: position,
+      title: entry.name,
+      subtitle: entry.artist,
       groups: [
         [
           ContextMenuAction(

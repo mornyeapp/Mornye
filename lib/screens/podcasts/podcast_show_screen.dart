@@ -761,6 +761,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     void pick(PodcastEpisodeSort sort) => setState(() => _sort = sort);
     await showHeaderMenu(
       button,
+      choiceTitle: l10n.podcastSort,
       groups: [
         [
           ContextMenuAction(
@@ -786,6 +787,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     void pick(PodcastEpisodeFilter filter) => setState(() => _filter = filter);
     await showHeaderMenu(
       button,
+      choiceTitle: l10n.podcastFilter,
       groups: [
         [
           ContextMenuAction(

@@ -322,6 +322,8 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     await showContextMenu(
       context,
       position: position,
+      // A sheet would close the keyboard on the line being written.
+      keepAnchored: true,
       groups: [
         [
           ContextMenuAction(

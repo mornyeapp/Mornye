@@ -67,6 +67,7 @@ Future<void> showAlbumTrackSortMenu(
   void pick(AlbumTrackSort next) => choices.setSort(albumKey, next);
   await showHeaderMenu(
     button,
+    choiceTitle: l10n.albumSortSongs,
     groups: [
       [
         ContextMenuAction(

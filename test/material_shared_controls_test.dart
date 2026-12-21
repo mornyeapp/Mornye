@@ -43,13 +43,16 @@ void _usePhoneView(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-AppMenuButton<String> _menu({ValueChanged<String>? onSelected}) =>
-    AppMenuButton(
-      icon: const Icon(Icons.more_vert),
-      tooltip: 'Options',
-      items: const [AppMenuItem(value: 'choose', label: 'Choose item')],
-      onSelected: onSelected ?? (_) {},
-    );
+AppMenuButton<String> _menu({
+  ValueChanged<String>? onSelected,
+  bool fieldPicker = false,
+}) => AppMenuButton(
+  icon: const Icon(Icons.more_vert),
+  tooltip: 'Options',
+  fieldPicker: fieldPicker,
+  items: const [AppMenuItem(value: 'choose', label: 'Choose item')],
+  onSelected: onSelected ?? (_) {},
+);
 
 void main() {
   testWidgets('provider menu anchors fit their icon and dropdown arrow', (
@@ -684,11 +687,14 @@ void main() {
     });
   }
 
+  // A phone's only menu at its control is a picker inside a field.
   testWidgets('the expressive menu sits on the raised neutral tier', (
     tester,
   ) async {
     _usePhoneView(tester);
-    await tester.pumpWidget(_host(_menu(), theme: AppTheme.dark()));
+    await tester.pumpWidget(
+      _host(_menu(fieldPicker: true), theme: AppTheme.dark()),
+    );
     await tester.tap(findByTooltip('Options'));
     await tester.pumpAndSettle();
     final popup = tester.widget<M3EMenuPopup<Object>>(

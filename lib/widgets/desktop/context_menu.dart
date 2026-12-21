@@ -15,12 +15,14 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/action_menu_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialWideLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialWideLayout;
 
 /// One row of a desktop context menu. Use `Icons.*`; Mornye swaps in the
 /// Cupertino glyph.
@@ -52,9 +54,11 @@ const double _mornyeMenuWidth = 280;
 
 /// Shows [groups] as a context menu at [position], in global coordinates.
 ///
-/// Material opens the M3E menu popup of More buttons, or under reduced
-/// motion a [MenuAnchor] with the M3 Expressive menu container; Mornye
-/// opens the dense [MornyeContextMenu]. Empty groups are dropped and a
+/// A Material phone opens the rows as a bottom sheet
+/// ([showActionMenuSheet]), where [position] plays no part. A Material
+/// tablet or computer opens the M3E menu popup of More buttons, or under
+/// reduced motion a [MenuAnchor] with the M3 Expressive menu container;
+/// Mornye opens the dense [MornyeContextMenu]. Empty groups are dropped and a
 /// divider sets the remaining ones apart, inside the one menu surface. The
 /// chosen action runs once the menu has been dismissed, so it can open its
 /// own dialog or sheet. The future completes after that action has started,
@@ -69,6 +73,11 @@ const double _mornyeMenuWidth = 280;
 ///
 /// [aboveEnd] opens the expressive Material menu above [position] with its
 /// trailing edge there, as a docked bar's More does, whatever its height.
+///
+/// [title] and [subtitle] name the item a held finger chose, one of many on
+/// its page; only the phone's sheet shows them, as it covers the item.
+/// [keepAnchored] keeps the menu at [position] on a phone too, for a row of
+/// an editor whose keyboard a sheet would close.
 Future<bool> showContextMenu(
   BuildContext context, {
   required Offset position,
@@ -77,6 +86,9 @@ Future<bool> showContextMenu(
   Offset? origin,
   bool roundControl = false,
   bool aboveEnd = false,
+  String? title,
+  String? subtitle,
+  bool keepAnchored = false,
 }) async {
   final mornye = context.isMornye;
   final visible = [
@@ -134,6 +146,15 @@ Future<bool> showContextMenu(
           );
     chosen?.onSelected?.call();
     return chosen != null;
+  }
+  // A phone has no pointer to anchor a menu to: its rows come up as a sheet.
+  if (!keepAnchored && materialPhoneLayout(context)) {
+    return showActionMenuSheet(
+      context,
+      groups: visible,
+      title: title,
+      subtitle: subtitle,
+    );
   }
   if (materialExpressiveEnabled(context)) {
     return _showExpressiveContextMenu(

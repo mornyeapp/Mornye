@@ -1068,6 +1068,7 @@ class _BrowseRow extends StatelessWidget {
         onContextMenu: (position) => showContextMenu(
           context,
           position: position,
+          title: entry.name,
           groups: [
             [
               ContextMenuAction(

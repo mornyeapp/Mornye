@@ -1569,6 +1569,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         onContextMenu: (position) => showContextMenu(
           context,
           position: position,
+          title: albumName,
+          subtitle: artistName,
           groups: [
             [
               ContextMenuAction(
