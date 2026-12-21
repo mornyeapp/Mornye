@@ -47,8 +47,13 @@ class TrackListTable extends ConsumerStatefulWidget {
     this.showHeader = true,
     this.numbered = true,
     this.numberColumn = true,
+    this.numbers,
     this.showQuality,
   });
+
+  /// The number of each row with artwork where it is not its place in
+  /// [tracks], such as a found song's place in the whole list.
+  final List<int>? numbers;
 
   /// Whether the quality column shows. Null shows it when a song names a
   /// quality; a table that continues another passes that table's answer.
@@ -143,6 +148,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         widget.rowActionPinned != oldWidget.rowActionPinned ||
         widget.showRowMenu != oldWidget.showRowMenu ||
         widget.numbered != oldWidget.numbered ||
+        !listEquals(widget.numbers, oldWidget.numbers) ||
         !listEquals(widget.covers, oldWidget.covers) ||
         !listEquals(widget.artworkSources, oldWidget.artworkSources) ||
         !listEquals(widget.tracks, oldWidget.tracks) ||
@@ -192,7 +198,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           number: !widget.numbered
               ? null
               : showArtwork
-              ? i + 1
+              ? (widget.numbers?[i] ?? i + 1)
               : tracks[i].trackNumber,
           disc: tracks[i].discNumber,
           title: tracks[i].name,

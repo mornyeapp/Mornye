@@ -240,11 +240,16 @@ class AppIconButton extends StatelessWidget {
 class AppIconButtonTone extends InheritedWidget {
   const AppIconButtonTone({
     super.key,
-    required this.style,
+    required ButtonStyle this.style,
     required super.child,
   });
 
-  final ButtonStyle style;
+  /// Keeps the buttons under it plain inside a toned row, such as a search
+  /// field's own clear button.
+  const AppIconButtonTone.plain({super.key, required super.child})
+    : style = null;
+
+  final ButtonStyle? style;
 
   static ButtonStyle? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppIconButtonTone>()?.style;

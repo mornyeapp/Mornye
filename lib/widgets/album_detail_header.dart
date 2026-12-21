@@ -106,7 +106,11 @@ class AlbumDetailHeader extends StatelessWidget {
     this.desktopCompactArtworkSize,
     this.desktopDescription,
     this.awaitArtwork = true,
+    this.toolbarSearch,
   });
+
+  /// Desktop only: a compact field set in the toolbar before its buttons.
+  final Widget? toolbarSearch;
 
   /// Whether a Material phone page with a cover in a file holds its entrance
   /// until the cover, backdrop and colours are ready. Off where the opener
@@ -425,6 +429,7 @@ class AlbumDetailHeader extends StatelessWidget {
         leading: leading,
         backgroundColor: backgroundColor,
         compactArtworkSize: desktopCompactArtworkSize,
+        toolbarSearch: toolbarSearch,
       );
 
   // A centered cover's details sit as tight as the platform's and close with

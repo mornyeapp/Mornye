@@ -85,6 +85,8 @@ TextStyle desktopDetailSubtitleStyle(BuildContext context) {
 ///
 /// A Mornye header with artwork sets [description] just over [actions];
 /// the header grows past the artwork when the two need more room.
+///
+/// [toolbarSearch] is a compact field set before the toolbar's buttons.
 List<Widget> desktopDetailHeaderSlivers(
   BuildContext context, {
   required String title,
@@ -102,6 +104,7 @@ List<Widget> desktopDetailHeaderSlivers(
   Widget? leading,
   Color? backgroundColor,
   double? compactArtworkSize,
+  Widget? toolbarSearch,
 }) {
   final theme = Theme.of(context);
   final mornye = context.isMornye;
@@ -339,6 +342,17 @@ List<Widget> desktopDetailHeaderSlivers(
     context,
     AppMotionSpec(context.tokens.motionFast, Curves.linear),
   );
+  // The field keeps its own fill, out of the buttons' circles.
+  List<Widget>? withSearch(List<Widget>? buttons, Widget? field) =>
+      field == null
+      ? buttons
+      : [
+          field,
+          if (buttons != null && buttons.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            ...buttons,
+          ],
+        ];
 
   return [
     SliverLayoutInfoBuilder(
@@ -390,7 +404,10 @@ List<Widget> desktopDetailHeaderSlivers(
             actionsPadding: EdgeInsetsDirectional.only(
               end: detailHeaderEdgeInset(context),
             ),
-            actions: barActions(context, trailing.isEmpty ? null : trailing),
+            actions: withSearch(
+              barActions(context, trailing.isEmpty ? null : trailing),
+              toolbarSearch,
+            ),
           );
         }
         return SliverAppBar(
@@ -430,16 +447,27 @@ List<Widget> desktopDetailHeaderSlivers(
                   ),
                 ),
           actionsPadding: EdgeInsetsDirectional.only(end: mornye ? 8 : 16),
-          actions: trailing.isEmpty
-              ? null
-              : mornye
-              ? [
-                  MornyeActionCapsule(
+          actions: withSearch(
+            trailing.isEmpty
+                ? null
+                : mornye
+                ? [
+                    MornyeActionCapsule(
+                      extent: _mornyeToolbarExtent,
+                      children: trailing,
+                    ),
+                  ]
+                : trailing,
+            // Mornye sets the field on glass of its own, as the list passes
+            // under the bar.
+            toolbarSearch == null || !mornye
+                ? toolbarSearch
+                : MornyeActionCapsule(
                     extent: _mornyeToolbarExtent,
-                    children: trailing,
+                    inset: 0,
+                    children: [toolbarSearch],
                   ),
-                ]
-              : trailing,
+          ),
         );
       },
     ),

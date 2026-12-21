@@ -63,6 +63,7 @@ import 'package:mornye/controllers/confirm_and_delete_tracks.dart';
 import 'package:mornye/controllers/library_tracks_folder_data.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
+import 'package:mornye/widgets/collection_find.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/collection_track_sort_button.dart';
@@ -115,6 +116,16 @@ class _LibraryTracksFolderScreenState
 
   /// Songs just removed, kept on screen while their rows close up.
   final _leavingRows = LeavingRows<String>();
+
+  /// Find narrows the rows; the header, Play and lookups keep every song.
+  final _find = CollectionFind();
+  final _findMatcher = CollectionFindMatcher<CollectionTrackEntry>(
+    (entry) => collectionFindSongText(
+      entry.track.name,
+      entry.track.artistName,
+      entry.track.albumName,
+    ),
+  );
 
   List<CollectionTrackEntry>? _orderDraft;
   List<String> _orderBefore = const [];
@@ -169,6 +180,7 @@ class _LibraryTracksFolderScreenState
 
   void _editOrder(List<CollectionTrackEntry> entries) {
     exitSelectionMode();
+    _find.close();
     setState(() {
       _orderDraft = [...entries];
       _orderBefore = [for (final entry in entries) entry.key];
@@ -235,6 +247,7 @@ class _LibraryTracksFolderScreenState
   void initState() {
     super.initState();
     TrackArtworkFolder.instance.addListener(_artworkFolderChanged);
+    _find.addListener(_findChanged);
     if (widget.mode == LibraryTracksFolderMode.playlist &&
         widget.playlistId != null) {
       Future.microtask(_loadPlaylist);
@@ -243,9 +256,24 @@ class _LibraryTracksFolderScreenState
 
   void _artworkFolderChanged() => setState(() {});
 
+  void _findChanged() => setState(() {});
+
+  /// A phone's Find bar takes the header's place, over the list's start.
+  void _openFind() {
+    if (scrollController.hasClients) scrollController.jumpTo(0);
+    _find.open();
+  }
+
+  /// The header and every song come back, from the top.
+  void _closeFind() {
+    if (scrollController.hasClients) scrollController.jumpTo(0);
+    _find.close();
+  }
+
   @override
   void dispose() {
     TrackArtworkFolder.instance.removeListener(_artworkFolderChanged);
+    _find.dispose();
     super.dispose();
   }
 
@@ -457,7 +485,13 @@ class _LibraryTracksFolderScreenState
     );
     entries = _orderDraft ?? _sortedEntries(entries, sort);
     _folderData.update(entries);
-    pruneSelection(_folderData.keys);
+    // Where each shown song stands in the whole list, while Find narrows it.
+    final findRows = _editingOrder
+        ? null
+        : _findMatcher.rows(entries, _find.query);
+    final shownEntries = collectionFindShown(entries, findRows);
+    final ids = collectionFindShown(_folderData.ids, findRows);
+    pruneSelection(findRows == null ? _folderData.keys : ids.toSet());
 
     final title = switch (widget.mode) {
       LibraryTracksFolderMode.wishlist => context.l10n.collectionWishlist,
@@ -505,20 +539,31 @@ class _LibraryTracksFolderScreenState
     final rowHistory = !isDesktopPlatform && !_editingOrder
         ? _folderData.historyForRows
         : null;
-    final ids = _folderData.ids;
+    // New words lay out their rows at once; a song removed while they stay
+    // still closes up.
     final rowSlots = _leavingRows.slots(
       ids,
-      membership: _folderData.keys,
+      membership: findRows == null ? _folderData.keys : null,
       animate:
           rowHistory != null &&
           materialRefreshedLayout(context) &&
           !MediaQuery.disableAnimationsOf(context),
-      identity: (widget.mode, widget.playlistId, sort),
+      identity: (
+        widget.mode,
+        widget.playlistId,
+        sort,
+        findRows == null ? null : _find.query.terms.join(' '),
+      ),
     );
     // Only while a row closes up do slots and songs differ.
     final rowIndex = identical(rowSlots, ids)
         ? null
-        : {for (var i = 0; i < entries.length; i++) entries[i].key: i};
+        : {
+            for (var i = 0; i < shownEntries.length; i++)
+              shownEntries[i].key: i,
+          };
+    // A found song's place in the whole list, which it plays from.
+    int whole(int index) => findRows?[index] ?? index;
     final needsSongFiles =
         TrackArtworkFolder.instance.enabled ||
         (isDesktopPlatform && _folderData.needsDesktopCoverLookup);
@@ -543,7 +588,9 @@ class _LibraryTracksFolderScreenState
       selectionBarBuilder: showsSelectionBar
           ? _selectionBarBuilder(context, colorScheme, entries, ids)
           : null,
-      appBar: _buildAppBar(context, colorScheme, title, entries, playlist),
+      appBar: _find.isOpen && !isDesktopPlatform
+          ? CollectionFindBar(find: _find, title: title, onClose: _closeFind)
+          : _buildAppBar(context, colorScheme, title, entries, playlist),
       slivers: [
         if (_editingOrder && isDesktopPlatform && context.isMornye)
           // A quiet note over the song covers, as the table's footer.
@@ -605,6 +652,8 @@ class _LibraryTracksFolderScreenState
               message: emptySubtitle,
             ),
           )
+        else if (shownEntries.isEmpty)
+          const CollectionFindNoMatch()
         else if (_editingOrder)
           CollectionReorderSliver(
             entries: entries,
@@ -623,36 +672,50 @@ class _LibraryTracksFolderScreenState
           )
         else if (inHistory != null)
           TrackListTable(
-            tracks: folderTracks,
+            tracks: collectionFindShown(folderTracks, findRows),
             ids: ids,
-            isInHistory: inHistory,
+            isInHistory: collectionFindShown(inHistory, findRows),
             selectedIds: selectedIds,
             onSelect: applyDesktopClick,
             onActivate: (index) =>
-                _activateEntry(entries, folderTracks, inHistory, index),
+                _activateEntry(entries, folderTracks, inHistory, whole(index)),
             onContextMenu: (index, position) => showSelectionMenu(
-              entries[index].key,
+              entries[whole(index)].key,
               () => _showEntryMenu(
                 context,
                 entries,
                 folderTracks,
                 inHistory,
-                index,
+                whole(index),
                 position,
               ),
             ),
             showArtwork: true,
             showAlbum: true,
+            // Found songs keep their numbers and the whole list's columns.
+            numbers: findRows == null
+                ? null
+                : [for (final row in findRows) row + 1],
+            showQuality: findRows == null
+                ? null
+                : folderTracks.any(
+                    (track) => track.audioQuality?.isNotEmpty ?? false,
+                  ),
             covers: _folderData.needsDesktopCoverLookup
-                ? _folderData.desktopCovers(resolvedCovers)
+                ? switch (_folderData.desktopCovers(resolvedCovers)) {
+                    final covers? => collectionFindShown(covers, findRows),
+                    null => null,
+                  }
                 : null,
-            artworkSources: artworkSources,
+            artworkSources: artworkSources == null
+                ? null
+                : collectionFindShown(artworkSources, findRows),
           )
         else if (rowHistory != null)
           SliverPadding(
             padding: EdgeInsets.symmetric(
               horizontal: wideListInset(context),
-            ).copyWith(top: collectionRunTopGap(context)),
+            ).copyWith(top: _find.isOpen ? 0 : collectionRunTopGap(context)),
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate(
                 (context, slot) {
@@ -666,7 +729,8 @@ class _LibraryTracksFolderScreenState
                       onGone: () => setState(() => _leavingRows.gone(key)),
                     );
                   }
-                  final entry = entries[index];
+                  final entry = shownEntries[index];
+                  final trackIndex = whole(index);
                   final isSelected = selectedIds.contains(entry.key);
                   return LeavingRow.live(
                     _leavingRows,
@@ -679,13 +743,15 @@ class _LibraryTracksFolderScreenState
                         entry.key,
                         StaggeredListItem(
                           index: index,
+                          // Found rows show at once, without the reveal.
+                          animate: !_find.active,
                           child: _CollectionTrackTile(
                             entry: entry,
-                            artworkSource: artworkSources?[index],
+                            artworkSource: artworkSources?[trackIndex],
                             mode: widget.mode,
                             folderTracks: folderTracks,
-                            trackIndex: index,
-                            history: rowHistory(index),
+                            trackIndex: trackIndex,
+                            history: rowHistory(trackIndex),
                             isSelectionMode: isSelectionMode,
                             isSelected: isSelected,
                             onTap: isSelectionMode
@@ -711,7 +777,8 @@ class _LibraryTracksFolderScreenState
         if (playlist case final playlist?
             when playlist.tracks.isNotEmpty &&
                 !showsSelectionBar &&
-                !_editingOrder)
+                !_editingOrder &&
+                !_find.active)
           CollectionEndSliver(
             key: ValueKey(playlist.id),
             builder: (context) => [
@@ -726,12 +793,18 @@ class _LibraryTracksFolderScreenState
       ],
     );
     return PopScope(
-      canPop: !_editingOrder,
+      canPop: !_editingOrder && !_find.isOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _editingOrder) _cancelOrder();
+        if (didPop) return;
+        if (_editingOrder) {
+          _cancelOrder();
+        } else if (_find.isOpen && !isSelectionMode) {
+          // Registered before the scaffold's, so a selection ends first.
+          _closeFind();
+        }
       },
       child: DesktopListScope(
-        onSelectAll: entries.isEmpty || _editingOrder
+        onSelectAll: shownEntries.isEmpty || _editingOrder
             ? null
             : () => selectAll(ids),
         onClearSelection: _editingOrder
@@ -1270,6 +1343,8 @@ class _LibraryTracksFolderScreenState
       colorScheme,
     ), buildBackground);
     final sortable = !_editingOrder && !isSelectionMode && entries.length > 1;
+    // Never beside a manual reorder.
+    final findable = !_editingOrder && entries.length > 1;
     final toolbarActions = <Widget>[
       if (_editingOrder)
         // A Mornye computer saves from an accent capsule push button.
@@ -1303,6 +1378,7 @@ class _LibraryTracksFolderScreenState
                 [
                   if (sortable)
                     collectionTrackSortAction(button, ref, _sortKey),
+                  if (findable) collectionFindAction(button, _openFind),
                 ],
                 ...moreMenu(),
               ],
@@ -1431,6 +1507,9 @@ class _LibraryTracksFolderScreenState
         if (toolbarActions.isNotEmpty)
           HeaderToolbarGroup(children: toolbarActions),
       ],
+      toolbarSearch: findable && isDesktopPlatform
+          ? CollectionFindField(find: _find, title: title)
+          : null,
       moreMenu: moreMenu,
       // Centered so the tight leading slot cannot stretch it; the computer
       // header of Mornye places its 36 pt button itself.
@@ -1565,7 +1644,8 @@ class _LibraryTracksFolderScreenState
       ],
       if (linkTransfers) desktopLinkTransferTrackActions(context, ref, tracks),
       [
-        if (entries.length > 1)
+        // Never while Find narrows the list.
+        if (entries.length > 1 && !_find.active)
           ContextMenuAction(
             icon: Icons.swap_vert,
             label: context.l10n.playlistEditOrder,

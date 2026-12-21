@@ -899,6 +899,8 @@
   "librarySearchHint": "Search your library",
   "libraryFindIn": "Find in {section}",
   "@libraryFindIn": { "description": "Placeholder of the search field in the toolbar of a Library page on a computer, such as Find in Albums", "placeholders": { "section": { "type": "String" } } },
+  "collectionFindInList": "Find in this list",
+  "@collectionFindInList": { "description": "Row of the More menu, or tooltip of the search button, of an opened playlist, Loved, Wishlist or folder on a phone; opens a field that narrows the page's songs to the ones that match" },
   "libraryEditSections": "Edit Library",
   "@libraryEditSections": {
     "description": "Tooltip of the Library header button that lets the person choose which Library sections show and drag them into another order"
