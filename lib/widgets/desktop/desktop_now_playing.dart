@@ -76,6 +76,26 @@ class DesktopNowPlaying extends ConsumerStatefulWidget {
 
   final PlayerMetadataController Function()? metadataControllerFactory;
 
+  static const _controlsStart = 20.0;
+  static double _volumeEnd(bool mornye) => mornye ? 8.5 : 20;
+  static double _volumeWidth(bool mornye) => mornye ? 179 : 260;
+
+  /// Center the floating controls until they would overlap the volume.
+  /// At the smallest sizes, fit them between the two player controls.
+  static EdgeInsetsDirectional windowControlInsets(
+    BuildContext context,
+    double width,
+  ) {
+    final mornye = context.isMornye;
+    final start = _controlsStart + (mornye ? 75 : 48);
+    final end = _volumeEnd(mornye) + _volumeWidth(mornye);
+    final remaining = MediaQuery.sizeOf(context).width - width - end;
+    return EdgeInsetsDirectional.only(
+      start: remaining.clamp(start, end),
+      end: end,
+    );
+  }
+
   /// Forgets the panel last shown, for tests.
   @visibleForTesting
   static void debugResetRestingPanel() {
@@ -411,7 +431,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                 start: desktopTitleBarInContentFor(context) && !fullScreen
                     ? desktopWindowControlsWidthFor(context) +
                           (mornye ? 23 : 12)
-                    : 20,
+                    : DesktopNowPlaying._controlsStart,
                 child: button!,
               ),
               child: mornye
@@ -441,8 +461,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
             ),
             PositionedDirectional(
               top: _controlsTop(context),
-              end: mornye ? 8.5 : 20,
-              width: mornye ? 179 : 260,
+              end: DesktopNowPlaying._volumeEnd(mornye),
+              width: DesktopNowPlaying._volumeWidth(mornye),
               child: _Capsule(
                 child: PlayerVolumeControl(
                   foreground: mornye ? Colors.white : colorScheme.onSurface,

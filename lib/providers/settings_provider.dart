@@ -1377,6 +1377,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setDesktopSongsTable(bool enabled) =>
       _commit(state.copyWith(desktopSongsTable: enabled));
 
+  void setBorderlessTitleBarAutoHide(BorderlessTitleBarAutoHide value) =>
+      _commit(state.copyWith(borderlessTitleBarAutoHide: value));
+
   void setInterfaceScale(double scale) =>
       _commit(state.copyWith(interfaceScale: interfaceScaleFromJson(scale)));
 

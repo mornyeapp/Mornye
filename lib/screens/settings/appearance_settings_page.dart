@@ -60,6 +60,7 @@ AppearanceSettingsSection? appearanceSectionFor(
   return <String, AppearanceSettingsSection>{
     l10n.sectionLayout: layout,
     l10n.desktopWindowMode: layout,
+    l10n.desktopTitleBarAutoHide: layout,
     l10n.appearanceInterfaceSize: layout,
     l10n.appearanceHideStatusBar: layout,
     l10n.appearanceSeasonalDecoration: layout,
@@ -169,7 +170,12 @@ class AppearanceSettingsPage extends ConsumerWidget {
 
             if (isDesktopPlatform)
               const SliverToBoxAdapter(
-                child: SettingsGroup(children: [DesktopWindowModeSetting()]),
+                child: SettingsGroup(
+                  children: [
+                    DesktopWindowModeSetting(),
+                    _BorderlessTitleBarSetting(),
+                  ],
+                ),
               ),
 
             ...settingsSectionSlivers(
@@ -634,7 +640,10 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       _box(
         SettingsRevealGroup(
           children: [
-            if (isDesktopPlatform) const DesktopWindowModeSetting(),
+            if (isDesktopPlatform) ...[
+              const DesktopWindowModeSetting(),
+              const _BorderlessTitleBarSetting(),
+            ],
             const _InterfaceSizeSlider(short: true),
             if (!isDesktopPlatform)
               SettingsSwitchItem(

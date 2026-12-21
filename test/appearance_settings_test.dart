@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
@@ -20,6 +22,7 @@ import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart'
     show DesktopSidebar;
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/app_icon_finder.dart';
@@ -107,9 +110,11 @@ void main() {
     WidgetTester tester,
     SharedPreferences prefs, {
     bool lowEnd = false,
+    Locale? locale,
+    Size window = const Size(390, 1000),
     Widget home = const MornyeSettingsTheme(child: AppearanceSettingsPage()),
   }) async {
-    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.physicalSize = window;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -126,7 +131,8 @@ void main() {
             theme: light,
             darkTheme: dark,
             themeMode: mode,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            locale: locale,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: home,
           ),
@@ -152,7 +158,83 @@ void main() {
   Future<void> openTextAndMotion(WidgetTester tester) =>
       openPart(tester, 'Text and motion');
 
+  test(
+    'old and unknown borderless title bar settings default to Now Playing',
+    () {
+      for (final json in [
+        <String, dynamic>{},
+        {'borderlessTitleBarAutoHide': 'future'},
+      ]) {
+        expect(
+          AppSettings.fromJson(json).borderlessTitleBarAutoHide,
+          BorderlessTitleBarAutoHide.nowPlaying,
+        );
+      }
+      for (final choice in BorderlessTitleBarAutoHide.values) {
+        final settings = AppSettings(borderlessTitleBarAutoHide: choice);
+        expect(
+          AppSettings.fromJson(
+            settings.toJson(),
+          ).copyWith(animationSpeed: 0.5).borderlessTitleBarAutoHide,
+          choice,
+        );
+      }
+    },
+  );
+
   for (final mornye in [false, true]) {
+    testWidgets('desktop Appearance finds and saves title bar auto-hide '
+        '(Mornye: $mornye)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      SharedPreferences.setMockInitialValues({
+        kThemeStyleKey: mornye ? 'mornye' : 'material',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await openSettings(
+        tester,
+        prefs,
+        locale: Locale(mornye ? 'id' : 'en'),
+        window: const Size(800, 600),
+        home: mornye
+            ? const MornyeSettingsTheme(
+                child: MornyeSettingsForm(child: AppearanceSettingsPage()),
+              )
+            : const AppearanceSettingsPage(
+                section: AppearanceSettingsSection.layout,
+              ),
+      );
+      final l10n = tester.element(find.byType(AppearanceSettingsPage)).l10n;
+      expect(l10n.localeName, mornye ? 'id' : 'en');
+      final entry = SettingsSearchCatalog(l10n).appearance.singleWhere(
+        (entry) => entry.matches(SettingsSearchQuery('auto hide title bar')),
+      );
+      expect(entry.targetLabel, l10n.desktopTitleBarAutoHide);
+      expect(
+        appearanceSectionFor(l10n, entry.targetLabel),
+        AppearanceSettingsSection.layout,
+      );
+      expect(find.textContaining(entry.title), findsOneWidget);
+      await tester.tap(find.text(l10n.desktopTitleBarNowPlaying));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.desktopTitleBarNever), findsOneWidget);
+      await tester.tap(find.text(l10n.desktopTitleBarAlways));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.desktopTitleBarAlways), findsOneWidget);
+      expect(
+        loadBootstrapSettings(prefs).borderlessTitleBarAutoHide,
+        BorderlessTitleBarAutoHide.always,
+      );
+      debugDesktopPlatformOverride = false;
+      expect(
+        SettingsSearchCatalog(l10n).appearance.any(
+          (entry) => entry.title == l10n.desktopTitleBarAutoHide,
+        ),
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'Android Appearance opens the player widget editor (mornye: $mornye)',
       (tester) async {

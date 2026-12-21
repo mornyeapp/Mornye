@@ -200,6 +200,29 @@ class SettingsSearchCatalog {
              subtitle: l10n.appearanceInterfaceSizeDescription,
              keywords: const ['scale', 'zoom', 'ui size', 'density'],
            ),
+           if (isDesktopPlatform) ...[
+             SettingsSearchEntry(
+               icon: Icons.desktop_windows_outlined,
+               title: l10n.desktopWindowMode,
+               subtitle:
+                   '${l10n.desktopWindowed}, ${l10n.desktopWindowFullscreen}, '
+                   '${l10n.desktopWindowBorderless}',
+               keywords: const ['fullscreen', 'borderless', 'F11'],
+             ),
+             SettingsSearchEntry(
+               icon: Icons.vertical_align_top,
+               title: l10n.desktopTitleBarAutoHide,
+               subtitle: l10n.desktopTitleBarAutoHideHint,
+               keywords: [
+                 l10n.desktopWindowBorderless,
+                 l10n.nowPlayingTitle,
+                 'borderless',
+                 'title bar',
+                 'auto hide',
+                 'window controls',
+               ],
+             ),
+           ],
            if (!isDesktopPlatform)
              SettingsSearchEntry(
                icon: Icons.fullscreen,

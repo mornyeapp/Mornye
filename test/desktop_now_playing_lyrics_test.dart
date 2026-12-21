@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -10,9 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/providers/transcript_provider.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -25,13 +27,14 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show desktopWindowFullScreen;
+    show DesktopWindowMode, desktopWindowFullScreen, desktopWindowMode;
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
+import 'package:mornye/widgets/player_volume_control.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/empty_lyrics_sidecar.dart';
@@ -442,8 +445,15 @@ void main() {
               (ref) => Stream.value(const [_track]),
             ),
             systemVolumeProvider.overrideWith((ref) => Stream.value(0.5)),
-            if (shortcuts)
+            if (shortcuts) ...[
+              downloadHistoryProvider.overrideWithBuild(
+                (ref, notifier) => DownloadHistoryState(),
+              ),
+              libraryCollectionsProvider.overrideWithBuild(
+                (ref, notifier) => LibraryCollectionsState(isLoaded: true),
+              ),
               settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            ],
           ],
           child: MaterialApp(
             theme: mornye
@@ -505,6 +515,84 @@ void main() {
     Future<Map<String, dynamic>> withLyrics() async => {'lyrics': _lrc};
 
     for (final mornye in [false, true]) {
+      testWidgets('borderless controls leave the lyrics and artwork in place '
+          '(Mornye: $mornye)', (tester) async {
+        desktopWindowMode.value = DesktopWindowMode.borderless;
+        desktopNowPlayingOpen.value = true;
+        addTearDown(() {
+          desktopWindowMode.value = DesktopWindowMode.windowed;
+          desktopNowPlayingOpen.value = false;
+        });
+        await pumpPage(
+          tester,
+          readMetadata: withLyrics,
+          mornye: mornye,
+          shortcuts: true,
+        );
+        desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+        await settle(tester);
+        expect(showsLyrics(tester), isTrue);
+        final player = find.byType(DesktopNowPlaying);
+        final controls = findByTooltip('Minimize window').hitTestable();
+        expect(tester.getTopLeft(player), Offset.zero);
+        expect(controls, findsNothing);
+        expect(find.text('Borderless'), findsNothing);
+        final positions = [
+          player,
+          find.byType(PlayerArtwork).first,
+          find.byKey(lyricsLayer),
+        ];
+        final before = positions.map(tester.getRect).toList();
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: const Offset(500, 70));
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(const Offset(500, 1));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(positions.map(tester.getRect), before);
+        await settle(tester);
+        expect(controls, findsOneWidget);
+        expect(positions.map(tester.getRect), before);
+        final closePlayer = find.byKey(
+          const ValueKey('desktop-now-playing-close'),
+        );
+        final volume = find.byType(PlayerVolumeControl);
+        final toolbar = find
+            .ancestor(of: controls, matching: find.byType(Row))
+            .first;
+        expect(
+          tester.getCenter(toolbar).dx,
+          closeTo(tester.getCenter(player).dx, 1),
+        );
+        expect(closePlayer.hitTestable(), findsOneWidget);
+        expect(volume.hitTestable(), findsOneWidget);
+        await mouse.moveTo(const Offset(500, 240));
+        await tester.pump(const Duration(seconds: 1));
+        await settle(tester);
+        expect(controls, findsNothing);
+        expect(positions.map(tester.getRect), before);
+        expect(showsLyrics(tester), isTrue);
+        expect(desktopWindowFullScreen.value, isFalse);
+        // The smallest desktop window at 130% interface size.
+        tester.view.physicalSize = const Size(615, 461);
+        await settle(tester);
+        await mouse.moveTo(const Offset(500, 9));
+        await settle(tester);
+        expect(controls, findsOneWidget);
+        expect(closePlayer.hitTestable(), findsOneWidget);
+        expect(volume.hitTestable(), findsOneWidget);
+        expect(
+          tester.getTopRight(findByTooltip('Close').hitTestable()).dx,
+          lessThan(tester.getTopLeft(volume).dx),
+        );
+        await tester.tap(closePlayer);
+        await settle(tester);
+        expect(desktopNowPlayingOpen.value, isFalse);
+        expect(find.text('Borderless'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
       testWidgets('${mornye ? 'Mornye' : 'Material'} with none chosen', (
         tester,
       ) async {

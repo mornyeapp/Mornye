@@ -871,6 +871,44 @@ class _ThemeModeSelector extends StatelessWidget {
   }
 }
 
+class _BorderlessTitleBarSetting extends ConsumerWidget {
+  const _BorderlessTitleBarSetting();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return SettingsChoiceItem<BorderlessTitleBarAutoHide>(
+      icon: Icons.vertical_align_top,
+      title: l10n.desktopTitleBarAutoHide,
+      description: l10n.desktopTitleBarAutoHideHint,
+      selected: ref.watch(
+        settingsProvider.select((s) => s.borderlessTitleBarAutoHide),
+      ),
+      choices: [
+        AppChoice(
+          BorderlessTitleBarAutoHide.never,
+          Icons.visibility_outlined,
+          l10n.desktopTitleBarNever,
+        ),
+        AppChoice(
+          BorderlessTitleBarAutoHide.nowPlaying,
+          Icons.music_note_outlined,
+          l10n.desktopTitleBarNowPlaying,
+        ),
+        AppChoice(
+          BorderlessTitleBarAutoHide.always,
+          Icons.visibility_off_outlined,
+          l10n.desktopTitleBarAlways,
+        ),
+      ],
+      onSelected: ref
+          .read(settingsProvider.notifier)
+          .setBorderlessTitleBarAutoHide,
+      showDivider: false,
+    );
+  }
+}
+
 /// Scales the whole app. The size applies when the slider is released, so
 /// the slider does not move under the pointer while it is dragged.
 class _InterfaceSizeSlider extends ConsumerWidget {

@@ -11,6 +11,8 @@ part 'settings.g.dart';
 
 enum StartupTab { home, search, library, radio }
 
+enum BorderlessTitleBarAutoHide { never, nowPlaying, always }
+
 enum LockScreenLyricsPreference { original, romanization, translation }
 
 /// A saved Home layout, or the shipped one when there is none to read.
@@ -563,6 +565,11 @@ class AppSettings {
   /// brings back the earlier inset list with fewer columns.
   final bool desktopSongsTable;
 
+  /// In a resizable borderless window, when the top edge reveals the
+  /// window controls over the page instead of reserving a row for them.
+  @JsonKey(unknownEnumValue: BorderlessTitleBarAutoHide.nowPlaying)
+  final BorderlessTitleBarAutoHide borderlessTitleBarAutoHide;
+
   /// Interface size: scales the whole app, on top of the automatic tablet
   /// and TV scale. 1 is the normal size.
   @JsonKey(fromJson: interfaceScaleFromJson)
@@ -887,6 +894,7 @@ class AppSettings {
     this.hideStatusBar = false,
     this.seasonalDecoration = true,
     this.desktopSongsTable = true,
+    this.borderlessTitleBarAutoHide = BorderlessTitleBarAutoHide.nowPlaying,
     this.interfaceScale = 1,
     this.animationSpeed = 1,
     this.extensionVerificationBrowserMode = 'in_app_first',
@@ -1144,6 +1152,7 @@ class AppSettings {
     bool? hideStatusBar,
     bool? seasonalDecoration,
     bool? desktopSongsTable,
+    BorderlessTitleBarAutoHide? borderlessTitleBarAutoHide,
     double? interfaceScale,
     double? animationSpeed,
     String? extensionVerificationBrowserMode,
@@ -1397,6 +1406,8 @@ class AppSettings {
       hideStatusBar: hideStatusBar ?? this.hideStatusBar,
       seasonalDecoration: seasonalDecoration ?? this.seasonalDecoration,
       desktopSongsTable: desktopSongsTable ?? this.desktopSongsTable,
+      borderlessTitleBarAutoHide:
+          borderlessTitleBarAutoHide ?? this.borderlessTitleBarAutoHide,
       interfaceScale: interfaceScale ?? this.interfaceScale,
       animationSpeed: animationSpeed ?? this.animationSpeed,
       extensionVerificationBrowserMode:

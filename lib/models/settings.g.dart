@@ -251,6 +251,13 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   hideStatusBar: json['hideStatusBar'] as bool? ?? false,
   seasonalDecoration: json['seasonalDecoration'] as bool? ?? true,
   desktopSongsTable: json['desktopSongsTable'] as bool? ?? true,
+  borderlessTitleBarAutoHide:
+      $enumDecodeNullable(
+        _$BorderlessTitleBarAutoHideEnumMap,
+        json['borderlessTitleBarAutoHide'],
+        unknownValue: BorderlessTitleBarAutoHide.nowPlaying,
+      ) ??
+      BorderlessTitleBarAutoHide.nowPlaying,
   interfaceScale: json['interfaceScale'] == null
       ? 1
       : interfaceScaleFromJson(json['interfaceScale']),
@@ -503,6 +510,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'hideStatusBar': instance.hideStatusBar,
   'seasonalDecoration': instance.seasonalDecoration,
   'desktopSongsTable': instance.desktopSongsTable,
+  'borderlessTitleBarAutoHide':
+      _$BorderlessTitleBarAutoHideEnumMap[instance.borderlessTitleBarAutoHide]!,
   'interfaceScale': instance.interfaceScale,
   'animationSpeed': instance.animationSpeed,
   'extensionVerificationBrowserMode': instance.extensionVerificationBrowserMode,
@@ -611,6 +620,12 @@ const _$StartupTabEnumMap = {
   StartupTab.search: 'search',
   StartupTab.library: 'library',
   StartupTab.radio: 'radio',
+};
+
+const _$BorderlessTitleBarAutoHideEnumMap = {
+  BorderlessTitleBarAutoHide.never: 'never',
+  BorderlessTitleBarAutoHide.nowPlaying: 'nowPlaying',
+  BorderlessTitleBarAutoHide.always: 'always',
 };
 
 const _$LockScreenLyricsPreferenceEnumMap = {
