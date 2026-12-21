@@ -31,6 +31,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Identifies a song playing nearby through the microphone.
@@ -196,12 +197,10 @@ class _MusicRecognitionScreenState
             ),
           ),
           if (history.isNotEmpty && quiet)
-            SliverLayoutBuilder(
-              builder: (context, constraints) {
-                final side = max(
-                  inset,
-                  (constraints.crossAxisExtent - _desktopColumn) / 2,
-                );
+            SliverLayoutInfoBuilder<double>(
+              select: (constraints) => constraints.crossAxisExtent,
+              builder: (context, width) {
+                final side = max(inset, (width - _desktopColumn) / 2);
                 return SliverPadding(
                   padding: EdgeInsets.fromLTRB(side, 24, side, 24),
                   sliver: SliverMainAxisGroup(

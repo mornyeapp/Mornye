@@ -39,6 +39,7 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaRowColumns, RadioSectionHeading, mediaRowColumns;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 export 'package:mornye/providers/listening_statistics_provider.dart';
 
@@ -1079,9 +1080,9 @@ class _ListeningStatisticsScreenState
       ],
     );
     return [
-      SliverLayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.crossAxisExtent;
+      SliverLayoutInfoBuilder<double>(
+        select: (constraints) => constraints.crossAxisExtent,
+        builder: (context, width) {
           if (mediaRowColumns(context, width) < 2) {
             return SliverMainAxisGroup(slivers: stacked);
           }

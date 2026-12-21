@@ -31,6 +31,7 @@ import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaRowColumns, mediaRowColumns;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
 class ConcertDetailScreen extends StatefulWidget {
@@ -1059,9 +1060,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     return [
       SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-        sliver: SliverLayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.crossAxisExtent;
+        sliver: SliverLayoutInfoBuilder<double>(
+          select: (constraints) => constraints.crossAxisExtent,
+          builder: (context, width) {
             if (mediaRowColumns(context, width) < 2) {
               return SliverMainAxisGroup(slivers: oneColumn);
             }

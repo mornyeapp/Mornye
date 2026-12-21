@@ -24,6 +24,7 @@ import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaRowColumns, mediaRowColumns;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
 class ArtistConcertsScreen extends StatefulWidget {
@@ -258,9 +259,9 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
           else if (materialWideLayout(context))
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-              sliver: SliverLayoutBuilder(
-                builder: (context, constraints) {
-                  final width = constraints.crossAxisExtent;
+              sliver: SliverLayoutInfoBuilder<double>(
+                select: (constraints) => constraints.crossAxisExtent,
+                builder: (context, width) {
                   final count = widget.concerts.length;
                   // From an 840 pane the dates read down two columns.
                   final columns = mediaRowColumns(context, width);

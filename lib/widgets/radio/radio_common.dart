@@ -18,6 +18,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 /// The start inset of a Live radio heading, in line with the row titles. The
@@ -144,9 +145,9 @@ class MediaRowColumns extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverPadding(
     padding: EdgeInsets.symmetric(horizontal: inset),
-    sliver: SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.crossAxisExtent;
+    sliver: SliverLayoutInfoBuilder<double>(
+      select: (constraints) => constraints.crossAxisExtent,
+      builder: (context, width) {
         if (mediaRowColumns(context, width) == 1) {
           return SliverList.builder(
             itemCount: count,
