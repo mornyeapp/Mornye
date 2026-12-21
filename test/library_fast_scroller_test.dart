@@ -572,10 +572,19 @@ void main() {
     await gesture.up();
     await tester.pump(const Duration(seconds: 2));
 
-    // An expanded header already puts the body below it; no extra gap is needed.
+    // The expanding header shortens the track without replacing the control.
     inner.jumpTo(0);
-    outer.jumpTo(0);
+    outer.jumpTo(96);
     await tester.pump();
+    final control = tester.widget<GestureDetector>(thumb());
+    final start = tester.getTopLeft(thumb()).dy;
+    for (final offset in [64.0, 32.0, 0.0]) {
+      outer.jumpTo(offset);
+      await tester.pump();
+      expect(tester.widget<GestureDetector>(thumb()), same(control));
+      expect(tester.getTopLeft(thumb()).dy, closeTo(start + 96 - offset, 1));
+    }
+    // An expanded header already puts the body below it; no extra gap is needed.
     final expandedBody = tester.getRect(find.byType(LibraryFastScroller));
     expect(tester.getTopLeft(thumb()).dy, closeTo(expandedBody.top, 1));
     expect(tester.takeException(), isNull);

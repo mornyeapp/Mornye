@@ -322,9 +322,10 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
       child: SizedBox(
         width: 240,
         height: double.infinity,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final track = constraints.maxHeight;
+        // The header resizes the track as it scrolls. Read its height only
+        // during a drag so layout can move the thumb without rebuilding it.
+        child: Builder(
+          builder: (context) {
             return CustomMultiChildLayout(
               delegate: _ScrollerLayout(
                 fraction: _fraction,
@@ -344,7 +345,7 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
                         behavior: HitTestBehavior.opaque,
                         onVerticalDragStart: _startDrag,
                         onVerticalDragUpdate: (details) =>
-                            _updateDrag(details, track),
+                            _updateDrag(details, context.size!.height),
                         onVerticalDragEnd: (_) => _endDrag(),
                         onVerticalDragCancel: _endDrag,
                         child: _thumbHover(
