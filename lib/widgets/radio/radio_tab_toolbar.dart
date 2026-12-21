@@ -246,7 +246,6 @@ class _MaterialRadioToolbar extends StatelessWidget {
 
   final ValueListenable<RadioTabTools?> tools;
 
-  /// The search field's width, and its width in a narrow pane.
   static const double _searchWidth = 320;
   static const double _narrowSearchWidth = 220;
 

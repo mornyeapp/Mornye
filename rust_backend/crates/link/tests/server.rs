@@ -1166,7 +1166,6 @@ fn phones_resume_an_upload_from_the_bytes_the_desktop_holds() {
     assert_eq!(other_file.json()["error"], "mismatch");
     assert_eq!(held(&key, "v1")["offset"], 0);
     assert_eq!(put("version=v1&size=10&offset=0", b"fLaC ").status, 400);
-    // Only the rest goes.
     let rest = put_proven("version=v1&size=10&offset=5", b"audio", b"fLaC audio");
     assert_eq!(rest.status, 200, "{}", rest.text());
     assert_eq!(rest.json(), json!({"name": name, "size": 10}));

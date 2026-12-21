@@ -89,7 +89,6 @@ class AlbumTrackChoices extends Notifier<Map<String, AlbumTrackChoice>> {
   void setSort(AlbumTrackSortKey key, AlbumTrackSort sort) =>
       _set(key, AlbumTrackChoice(sort: sort, custom: of(key).custom));
 
-  /// Applies [songs], in their new order, as the album's custom order.
   void setCustom(AlbumTrackSortKey key, List<String> songs) => _set(
     key,
     AlbumTrackChoice(

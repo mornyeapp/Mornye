@@ -2593,7 +2593,6 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     }
   }
 
-  /// Opens a pairing window.
   Future<LinkPairingWindow> beginPairing() => _backend.beginPairing();
 
   Future<void> endPairing() async {
@@ -2609,7 +2608,6 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     await _backend.revoke(deviceId);
     _deviceChanges++;
     if (!ref.mounted) return;
-    // An unpaired phone is no choice any more.
     if (state.chosenPhone == deviceId) stopFollowingPhone();
     state = state.copyWith(
       devices: [
@@ -2775,7 +2773,6 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     });
   }
 
-  /// Asks the phone [deviceId] to open [url].
   Future<bool> openOnPhone(String deviceId, String url) async =>
       await _send({
         'type': LinkMessageTypes.open,
@@ -3553,7 +3550,6 @@ enum LinkPickOutcome {
   notAllowed,
 }
 
-/// What a pick sent to the chosen phone came to.
 class LinkPickResult {
   const LinkPickResult(this.outcome, {this.missing = const []});
 

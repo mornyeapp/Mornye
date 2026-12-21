@@ -504,7 +504,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       // Built inside the header, so desktop reads its artwork scheme.
       subtitle: Builder(
         builder: (header) => !context.isMornye && !isDesktopPlatform
-            // A Material phone opens the artist from the line.
             ? ClickableArtistName(
                 artistName: widget.artistName,
                 style: materialHeaderSubtitleStyle(header),

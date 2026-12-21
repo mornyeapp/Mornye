@@ -363,8 +363,6 @@ class _DesktopPagesState extends State<_DesktopPages> {
             key: ValueKey(index),
             child: !_shown.contains(index)
                 ? const SizedBox.shrink()
-                // A page out of sight runs no animation and holds no
-                // keyboard focus.
                 : TickerMode(
                     enabled: index == widget.index,
                     child: ExcludeFocus(
@@ -398,7 +396,6 @@ class _AlivePageState extends State<_AlivePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    // A page out of sight runs no animation and holds no keyboard focus.
     return TickerMode(
       enabled: widget.current,
       child: ExcludeFocus(excluding: !widget.current, child: widget.child),
@@ -450,7 +447,6 @@ class _KeptPageState extends State<_KeptPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    // A page out of sight runs no animation and holds no keyboard focus.
     return TickerMode(
       enabled: widget.current,
       child: ExcludeFocus(

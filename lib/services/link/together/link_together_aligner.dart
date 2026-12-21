@@ -201,7 +201,6 @@ class LinkTogetherAligner {
   final _costs = <int>[];
   final _enterCosts = <int>[];
 
-  /// Whether a nudge runs at [nowMs].
   bool nudging(int nowMs) => (_nudge?.untilMs ?? 0) > nowMs;
 
   /// Whether a sample at [nowMs] would be ignored as unsettled.

@@ -19,7 +19,6 @@ class AppMotionSpec {
   /// flipped, the child leaves the way the spec moves, fastest first.
   Curve get leaving => curve.flipped;
 
-  /// This spec at the pace of [MotionPace].
   AppMotionSpec get paced => MotionPace.timeScale == 1
       ? this
       : AppMotionSpec(MotionPace.duration(duration), curve);

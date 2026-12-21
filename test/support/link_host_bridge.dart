@@ -158,7 +158,6 @@ class LinkBridgedPhone {
     }
   }
 
-  /// The person locked this phone's queue.
   bool queueLocked = false;
 
   final LinkHostBridgeClient client;

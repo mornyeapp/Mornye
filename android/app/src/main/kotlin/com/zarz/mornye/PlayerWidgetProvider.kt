@@ -87,7 +87,6 @@ internal fun playerWidgetSize(width: Int, height: Int): PlayerWidgetSize = when 
     else -> PlayerWidgetSize.MINI
 }
 
-/** Layouts with a progress line, and those that also show the times. */
 private val progressSizes = setOf(
     PlayerWidgetSize.IMMERSIVE, PlayerWidgetSize.WIDE, PlayerWidgetSize.NARROW,
     PlayerWidgetSize.TALL, PlayerWidgetSize.STRIP,
@@ -759,7 +758,6 @@ internal object PlayerWidgetProgress {
         PlayerWidgetProvider.widgetExecutor.execute { step() }
     }
 
-    /** Starts the loop when [state] is moving. */
     fun sync(context: Context, state: JSONObject) {
         app = context.applicationContext
         if (moving(state) && scheduled.compareAndSet(false, true)) main.postDelayed(tick, 1000)
@@ -881,7 +879,6 @@ object PlayerWidgetBridge : FlutterEngine.EngineLifecycleListener {
     /** A seek or a new tempo also moves the progress line, still without the cover. */
     private val lightKeys = textKeys + setOf("position", "positionAt", "speed")
 
-    /** Whether [new] differs from [old] only in [keys]. */
     private fun onlyChanged(old: JSONObject, new: JSONObject, keys: Set<String>): Boolean {
         if (old.length() == 0) return false
         val checked = HashSet<String>()

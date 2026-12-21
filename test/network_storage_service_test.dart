@@ -999,7 +999,6 @@ void main() {
           NetworkStorageService.debugUploadResponseTimeoutOverride = null;
         });
 
-        // Test seam: normal timeout = 100ms, upload response timeout = 500ms
         NetworkStorageService.debugTimeoutOverride = const Duration(
           milliseconds: 100,
         );
@@ -1013,8 +1012,6 @@ void main() {
         final uploadFile = File('${tempDir.path}/test.bin');
         await uploadFile.writeAsBytes(List.generate(1024, (i) => i % 256));
 
-        // 1. Non-upload request with 250ms server delay:
-        // Must fail with TimeoutException because 250ms > normal timeout (100ms).
         await expectLater(
           service.debugRequest(
             client: client,
@@ -1031,8 +1028,6 @@ void main() {
           ),
         );
 
-        // 2. Upload request with the same 250ms server delay:
-        // Must succeed because 250ms < uploadResponseTimeout (500ms).
         final uploadResponse = await service.debugRequest(
           client: client,
           connection: c,
@@ -1043,8 +1038,6 @@ void main() {
         expect(uploadResponse.statusCode, 200);
         await uploadResponse.drain<void>();
 
-        // 3. Upload request exceeding uploadResponseTimeout (650ms delay > 500ms timeout):
-        // Must fail with TimeoutException and abort the request.
         await expectLater(
           service.debugRequest(
             client: client,
@@ -1079,8 +1072,6 @@ void main() {
         final uploadFile = File('${tempDir.path}/test.bin');
         await uploadFile.writeAsBytes(List.generate(1024, (i) => i % 256));
 
-        // 1. Chunk flushing uses dedicated uploadChunkTimeout rather than normal timeout:
-        // Normal timeout is short (50ms), chunk timeout is longer (300ms).
         // A flush delay of 120ms exceeds normal timeout (50ms) but is within
         // chunk timeout (300ms). The upload must succeed.
         NetworkStorageService.debugTimeoutOverride = const Duration(
@@ -1112,8 +1103,6 @@ void main() {
         expect(successfulRequest.aborted, isFalse);
         expect(successfulRequest.chunks.isNotEmpty, isTrue);
 
-        // 2. Stalled chunk flush triggers timeout and aborts the request:
-        // Set chunk timeout short (50ms) with a stalled flush completer.
         NetworkStorageService.debugUploadChunkTimeoutOverride = const Duration(
           milliseconds: 50,
         );

@@ -6,7 +6,6 @@ import 'package:mornye/services/link/link_protocol.dart';
 export 'package:mornye/services/link/link_protocol.dart'
     show LinkTransferState, LinkTransferStatus;
 
-/// Why a Retry did not start.
 enum LinkRetryRefusal {
   /// The other device is not connected.
   disconnected,
@@ -26,7 +25,6 @@ enum LinkRetryRefusal {
 typedef LinkTransferRetry =
     Future<LinkRetryRefusal?> Function(List<int> indexes);
 
-/// Whether [error] is the storage being full.
 bool isLinkNoSpaceError(Object error) {
   if (error is! FileSystemException) return false;
   // ENOSPC is 28 on Linux, Android, macOS and iOS; Windows has two codes.
@@ -34,7 +32,6 @@ bool isLinkNoSpaceError(Object error) {
   return code == 28 || (Platform.isWindows && (code == 112 || code == 39));
 }
 
-/// Which way a transfer goes for this device.
 enum LinkTransferDirection {
   /// The other device's songs are copied here.
   incoming,
@@ -60,7 +57,6 @@ class LinkTransferEntry {
   final String? coverPath;
 }
 
-/// How one song of a transfer stands.
 enum LinkTransferEntryState { pending, running, saved, skipped, failed }
 
 /// A transfer between this device and a linked one (contract section 13):
@@ -229,7 +225,6 @@ class LinkTransfers extends Notifier<List<LinkTransfer>> {
     }
   }
 
-  /// Removes the transfer [id] from the list.
   void remove(String id) {
     _cancels.remove(id);
     _retries.remove(id);
@@ -272,7 +267,6 @@ class LinkTransfers extends Notifier<List<LinkTransfer>> {
   /// Asks the engine running [id] to stop it.
   void cancel(String id) => _cancels[id]?.call();
 
-  /// Removes the transfers that stopped.
   void clearFinished() {
     for (final transfer in state) {
       if (!transfer.active) {

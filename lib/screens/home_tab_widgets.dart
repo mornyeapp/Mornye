@@ -58,7 +58,6 @@ const double _plainShelfGap = 12;
 const double _plainSectionGap = 32;
 const double _plainHeadingGap = 12;
 
-/// The plain Search section heading.
 TextStyle? _plainHeadingStyle(BuildContext context) => Theme.of(context)
     .textTheme
     .titleLarge
@@ -1153,7 +1152,6 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => _buildPages(
       context,
-      // A wide pane shows two pages at once, side by side.
       columns:
           _plainSearchRows(context) &&
               widget.totalPages > 1 &&
@@ -1312,8 +1310,6 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(totalPages, (index) {
                 final isActive = index == _currentPage;
-                // A small indicator: the fast spatial spring; reduced
-                // motion switches at once.
                 final dot = AppMotion.spatialFast(
                   context,
                   const AppMotionSpec(Duration.zero, Curves.linear),

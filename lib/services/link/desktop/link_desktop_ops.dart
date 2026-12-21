@@ -225,7 +225,6 @@ class LinkDesktopOps {
   String? _observedCurrent;
   int _desktopQueueChangedMs = 0;
 
-  /// Registers these ops on [router].
   void register(LinkHostRouter router) {
     router
       ..register(LinkOps.state, (_) async => state().toJson())

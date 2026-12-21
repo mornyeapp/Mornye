@@ -185,7 +185,6 @@ extension _QueueTabFilterSheet on _QueueTabState {
           final tokens = context.tokens;
           final resetButton = ExpressiveButton(
             text: true,
-            // Greyed while there is nothing to reset.
             onPressed: canReset ? reset : null,
             child: Text(context.l10n.libraryFilterReset),
           );

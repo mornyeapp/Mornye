@@ -291,7 +291,6 @@ Future<List<LinkIncomingSong>> linkIncomingSongs(
   ];
 }
 
-/// [song] as the Transfers list shows it.
 LinkTransferEntry linkIncomingEntry(LinkIncomingSong song) => LinkTransferEntry(
   title: song.song.title,
   artist: song.song.artist,
@@ -299,7 +298,6 @@ LinkTransferEntry linkIncomingEntry(LinkIncomingSong song) => LinkTransferEntry(
   coverPath: song.coverPath,
 );
 
-/// [song] as the Transfers list shows it.
 LinkTransferEntry linkOutgoingEntry(LinkOutgoingSong song) => LinkTransferEntry(
   title: song.song.title,
   artist: song.song.artist,

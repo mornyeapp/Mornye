@@ -309,7 +309,6 @@ class NormalizationPreview extends StatelessWidget {
     required this.preamp,
   });
 
-  /// The height of its box on the page.
   static const double height = 56;
 
   final bool on;
@@ -397,7 +396,6 @@ void _paintNormalization(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 class LoudVolumePreview extends StatelessWidget {
   const LoudVolumePreview({super.key, required this.on, required this.level});
 
-  /// The height of its box on the page.
   static const double height = 36;
 
   final bool on;
@@ -462,7 +460,6 @@ void _paintLoudVolume(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 class FineVolumePreview extends StatelessWidget {
   const FineVolumePreview({super.key, required this.fine});
 
-  /// The height of its box in the row.
   static const double height = 32;
 
   final bool fine;
@@ -508,7 +505,6 @@ void _paintFineVolume(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 class SpatialAudioPreview extends StatelessWidget {
   const SpatialAudioPreview({super.key, required this.on});
 
-  /// The height of its box on the page.
   static const double height = 80;
 
   final bool on;
@@ -584,7 +580,6 @@ void _paintSpatial(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 class SkipSilencePreview extends StatelessWidget {
   const SkipSilencePreview({super.key, required this.skipping});
 
-  /// The height of its box on the page.
   static const double height = 40;
 
   final bool skipping;
@@ -668,7 +663,6 @@ enum OutputPath {
 class OutputPathPreview extends StatelessWidget {
   const OutputPathPreview({super.key, required this.path, required this.usb});
 
-  /// The height of its box on the page.
   static const double height = 60;
 
   final OutputPath path;
@@ -745,7 +739,6 @@ class SongChangePreview extends StatelessWidget {
     required this.blendLength,
   });
 
-  /// The height of its box on the page.
   static const double height = 40;
 
   final TransitionPreviewMode mode;
@@ -863,7 +856,6 @@ class AutoplayPreview extends StatelessWidget {
     required this.randomness,
   });
 
-  /// The height of its box on the page.
   static const double height = 98;
 
   final bool on;
@@ -939,7 +931,6 @@ class QueuePreview extends StatelessWidget {
     required this.locked,
   });
 
-  /// The height of its box on the page.
   static const double height = 98;
 
   final bool noDuplicates;
@@ -1003,7 +994,6 @@ void _paintQueue(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 class HeadphonesPreview extends StatelessWidget {
   const HeadphonesPreview({super.key, required this.mode});
 
-  /// The height of its box on the page.
   static const double height = 56;
 
   final String mode;
@@ -1062,7 +1052,6 @@ void _paintHeadphones(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 class RecentsStopPreview extends StatelessWidget {
   const RecentsStopPreview({super.key, required this.stops});
 
-  /// The height of its box in the row.
   static const double height = 64;
 
   final bool stops;
@@ -1207,7 +1196,6 @@ class SkipButtonsPreview extends StatelessWidget {
     required this.rewind,
   });
 
-  /// The height of its box on the page.
   static const double height = 56;
 
   final int back;
@@ -1318,7 +1306,6 @@ class HapticsPreview extends StatelessWidget {
     required this.strength,
   });
 
-  /// The height of its box on the page.
   static const double height = 56;
 
   final bool on;
@@ -1403,7 +1390,6 @@ class LyricsViewPreview extends StatelessWidget with SettingsMockup {
     required this.artBeside,
   });
 
-  /// The height of its box on the page.
   static const double height = 112;
 
   final bool compact;
@@ -1582,7 +1568,6 @@ void _paintLyricsView(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 class RadioTabPreview extends StatelessWidget {
   const RadioTabPreview({super.key, required this.on});
 
-  /// The height of its box on the page.
   static const double height = 88;
 
   final bool on;
@@ -1723,7 +1708,6 @@ class EpisodesPreview extends StatelessWidget {
     required this.removePlayed,
   });
 
-  /// The height of its box on the page.
   static const double height = 58;
 
   final bool check;

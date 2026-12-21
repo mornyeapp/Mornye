@@ -279,14 +279,12 @@ pub(super) fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
     map
 }
 
-/// Writes `bytes` to `dir/name` and returns the path as a string.
 pub(super) fn write_file(dir: &Path, name: &str, bytes: &[u8]) -> String {
     let path = dir.join(name);
     std::fs::write(&path, bytes).expect("write file");
     path.to_string_lossy().into_owned()
 }
 
-/// A PNG of `width` x `height`.
 pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
     let image = image::RgbImage::from_fn(width, height, |x, y| {
         image::Rgb([(x % 256) as u8, (y % 256) as u8, 128])
@@ -377,7 +375,6 @@ pub(super) fn library() -> Fixture {
     })
 }
 
-/// Ids of the `id` fields in a JSON array.
 pub(super) fn ids(value: &Value) -> Vec<String> {
     value
         .as_array()

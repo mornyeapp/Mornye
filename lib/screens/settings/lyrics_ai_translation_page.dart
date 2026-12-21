@@ -132,7 +132,6 @@ class _LyricsAiTranslationPageState
           : l10n.lyricsAiNotSet,
       onTap: () => _editModel(provider, apiKey),
     );
-    // Greyed while it cannot run; the subtitle says why.
     final testRow = SettingsDimmed(
       enabled: ready,
       child: SettingsItem(
@@ -241,7 +240,6 @@ class _LyricsAiTranslationPageState
             if (!settings.lyricsRomanize && settings.usesBuiltInPlayer)
               l10n.lyricsAiRomanizeNeedsRomanize(l10n.lyricsRomanize),
           ]),
-      // Romanization off in Lyrics settings turns it off here too.
       value: settings.lyricsRomanize && settings.lyricsAiRomanize,
       enabled: settings.lyricsRomanize,
       onChanged: notifier.setLyricsAiRomanize,
@@ -938,7 +936,6 @@ class _ModelSheetState extends State<_ModelSheet> {
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _save(),
                   )
-                // Model ids keep keyboard correction off.
                 : AppTextField(
                     controller: _controller,
                     autocorrect: false,

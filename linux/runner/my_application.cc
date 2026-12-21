@@ -36,7 +36,6 @@ struct _MyApplication {
   GtkWidget* header_bar;
   gboolean borderless;
 
-  // Whether the window shows the mini player, and what it restores.
   gboolean mini_player;
   gint restore_x;
   gint restore_y;
@@ -223,7 +222,6 @@ static void close_mini_player(MyApplication* self) {
   if (self->restore_maximized) gtk_window_maximize(window);
 }
 
-// Moves the window with the pointer, as dragging a title bar does.
 static void start_window_drag(MyApplication* self) {
   GtkWindow* window = self->window;
   if (window == nullptr || strcmp(window_mode(self), "fullscreen") == 0) return;

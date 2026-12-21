@@ -422,7 +422,6 @@ class _LinkMetadataUpdatePageState
       final songs = candidates
           .where((candidate) => _selection.chosen(candidate).isNotEmpty)
           .length;
-      // Hidden while nothing is chosen.
       if (songs == 0) return null;
       final button = AppActionButton(
         key: const ValueKey('link-metadata-apply'),

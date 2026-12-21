@@ -1,6 +1,5 @@
 part of 'track_metadata_screen.dart';
 
-/// The cover side of the desktop info layout's header.
 const double _desktopInfoCoverSize = 136;
 
 extension _TrackMetadataHeader on _TrackMetadataScreenState {

@@ -1194,7 +1194,6 @@ class _LibraryTracksFolderScreenState
         : null;
 
     final cacheWidth = detailHeaderCoverCacheWidth(context);
-    // A Mornye computer draws the empty cover's glyph in its own icon set.
     final coverGlyph = isDesktopPlatform && context.isMornye
         ? mornyeIconFor(
             widget.mode == LibraryTracksFolderMode.playlist

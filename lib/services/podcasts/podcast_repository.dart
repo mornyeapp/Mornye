@@ -11,7 +11,6 @@ import 'package:mornye/services/podcasts/podcast_feed_parser.dart';
 import 'package:mornye/services/podcasts/podcast_models.dart';
 import 'package:mornye/utils/ttl_cache.dart';
 
-/// One fetched answer.
 class PodcastResponse {
   const PodcastResponse({
     required this.status,
@@ -38,7 +37,6 @@ class PodcastResponse {
 typedef PodcastFetch =
     Future<PodcastResponse> Function(Uri url, {Map<String, String> headers});
 
-/// Answers larger than this are refused.
 const podcastMaxResponseBytes = 16 << 20;
 
 /// The default [PodcastFetch]: `package:http` with a 20 second timeout and a
@@ -142,7 +140,6 @@ Uri normalizePodcastLink(String input) {
   return uri;
 }
 
-/// A new episode a refresh found, with its show.
 @immutable
 class PodcastNewEpisode {
   const PodcastNewEpisode(this.show, this.episode);

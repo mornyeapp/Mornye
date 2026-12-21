@@ -131,11 +131,9 @@ Future<void> applyLearning(
   await target.suggestionOutcomes.restoreTables(snapshot.of('outcomes'));
 }
 
-/// Writes the learning entry of a backup to [path].
 Future<int> writeLearningBackup(String path) async =>
     writeLearningFile(path, await collectLearning());
 
-/// Restores the learning entry of a backup from [path].
 Future<void> restoreLearningBackup(String path) async =>
     applyLearning(await readLearningFile(path));
 

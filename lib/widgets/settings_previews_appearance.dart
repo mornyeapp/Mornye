@@ -378,7 +378,6 @@ void _glyph(
 void _pageTitle(Canvas canvas, _Ink ink, double length) =>
     _line(canvas, const Offset(41, 126), length, ink.text, width: 26);
 
-/// A section's title over its content.
 void _sectionTitle(
   Canvas canvas,
   _Ink ink,

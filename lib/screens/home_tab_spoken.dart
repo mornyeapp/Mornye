@@ -225,7 +225,6 @@ class _HomeStationsShelf extends ConsumerWidget {
         itemCount: stations.length,
         itemBuilder: (context, index) {
           final station = stations[index];
-          // Where it broadcasts from, else what it plays.
           final about = station.country.isNotEmpty
               ? station.country
               : station.tags.firstOrNull ?? '';

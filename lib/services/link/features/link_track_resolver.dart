@@ -31,7 +31,6 @@ abstract interface class LinkLibraryLookup {
     required String source,
   });
 
-  /// Records with this ISRC.
   Future<List<LinkLocalTrack>> byIsrc(String isrc);
 
   /// Records whose title and artist normalize to [matchKey]

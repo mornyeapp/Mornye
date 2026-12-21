@@ -44,8 +44,6 @@ class LinkPlayerItem {
 
   /// The media id: a Library or history row id, or a path.
   final String id;
-
-  /// The file it plays.
   final String path;
   final String title;
   final String artist;

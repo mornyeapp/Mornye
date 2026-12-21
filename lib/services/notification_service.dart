@@ -844,7 +844,6 @@ class NotificationService {
     );
   }
 
-  /// The title and body of the new episode notice for [episodes].
   @visibleForTesting
   static ({String title, String body}) newEpisodesContent(
     List<({String showTitle, String episodeTitle})> episodes, {

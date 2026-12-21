@@ -7,7 +7,6 @@ import 'package:mornye/services/podcasts/podcast_repository.dart';
 /// refreshes followed shows again.
 const podcastRefreshInterval = Duration(hours: 3);
 
-/// The podcast settings a background refresh follows.
 typedef PodcastRefreshSettings = ({
   bool autoRefresh,
   bool newEpisodeNotice,

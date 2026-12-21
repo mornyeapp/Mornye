@@ -26,7 +26,6 @@ internal object AppIcons {
 
     fun aliasOf(id: String?): String = aliases.getValue(normalize(id))
 
-    /** Aliases to enable and to disable. */
     data class Plan(val enable: Set<String>, val disable: Set<String>) {
         val isEmpty: Boolean get() = enable.isEmpty() && disable.isEmpty()
     }

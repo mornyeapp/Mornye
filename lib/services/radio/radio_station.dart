@@ -84,7 +84,6 @@ class RadioStation {
 
   static String directoryIdFor(String uuid) => '$idPrefix$uuid';
 
-  /// The id of a station the listener added from [streamUrl].
   static String customIdFor(String streamUrl) {
     final digest = sha1.convert(utf8.encode(streamUrl.trim())).toString();
     return '$_customPrefix${digest.substring(0, 16)}';

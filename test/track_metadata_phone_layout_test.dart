@@ -45,7 +45,6 @@ Future<void> _pump(WidgetTester tester, Size size) async {
   await tester.pumpAndSettle();
 }
 
-/// The group that holds [finder].
 Finder _groupOf(Finder finder) =>
     find.ancestor(of: finder, matching: find.byType(SettingsGroup));
 

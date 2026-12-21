@@ -155,7 +155,6 @@ class PlayerWidgetTest {
                         40 to 40, 93 to 102, 93 to 420, 140 to 156, 180 to 102, 373 to 102,
                         120 to 120, 180 to 204, 300 to 160, 373 to 204, 220 to 350, 373 to 420,
                     )
-                    // Every size in today's look, then in the classic one.
                     val cases = listOf("detailed", PLAYER_WIDGET_CLASSIC).flatMap { look ->
                         sizes.map { (width, height) -> Triple(width, height, look) }
                     }

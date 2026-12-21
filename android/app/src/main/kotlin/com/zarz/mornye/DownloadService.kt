@@ -248,8 +248,6 @@ class DownloadService : Service() {
                     headerSerial in 1..sinceStateSerial &&
                     headerJson != null
                 ) {
-                    // Caller already consumed this items payload; serve the
-                    // cached compact header instead of re-parsing the file.
                     state = JSONObject(headerJson)
                 } else {
                     state = AtomicFile(stateFile).openRead().bufferedReader(Charsets.UTF_8).use {
@@ -366,14 +364,8 @@ class DownloadService : Service() {
     private var currentArtistName = ""
     internal var currentStatus = "preparing"
     internal var queueCount = 0
-    // Signature of the last home-screen widget push; keeps widget updates
-    // event-driven (track/status/queue changes, throttled percent ticks),
-    // never per byte.
     private var widgetSignature = ""
     private var lastWidgetPushAt = 0L
-    // NotificationManager updates are also deduplicated by the visible
-    // notification state. Progress writers can report many byte-level changes
-    // that render the same percentage/text.
     private var lastNotificationSignature: String? = null
     internal var lastProgress = 0L
     internal var lastTotal = 0L
@@ -384,9 +376,6 @@ class DownloadService : Service() {
     internal val nativeWorkerTerminalStatuses = mutableMapOf<String, String>()
     internal val nativeReplayGainEntries = mutableListOf<JSONObject>()
     internal val nativeReplayGainRequestAlbumKeys = mutableMapOf<String, String>()
-    // One coordinator polls the backend's delta progress stream for all native workers.
-    // Individual workers consume this cache instead of parsing the complete
-    // multi-progress JSON independently.
     internal val nativeWorkerProgressLock = Any()
     internal val nativeWorkerProgressItems = mutableMapOf<String, NativeBackendProgress>()
     internal var nativeWorkerProgressSeq = 0L
@@ -613,11 +602,7 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    /**
-     * Called when the foreground service timeout is reached (Android 15+, API 35+).
-     * dataSync services have a 6-hour limit in a 24-hour period.
-     * We must call stopSelf() within a few seconds to avoid a crash.
-     */
+    /** Android crashes the app unless we call stopSelf() within a few seconds. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         android.util.Log.w("DownloadService", "Foreground service timeout reached (6 hours limit). Stopping service.")
         // Acknowledge Android before cancellation, disk writes or widget IPC.

@@ -45,7 +45,6 @@ class FlutterWindow : public Win32Window {
   // Returns the window to the frame, size and place it had before.
   void CloseMiniPlayer();
 
-  // Moves the window with the mouse, as dragging a title bar does.
   void StartDrag();
 
   bool SetWindowMode(const std::string& mode);
@@ -74,10 +73,8 @@ class FlutterWindow : public Win32Window {
   bool audio_ready_ = false;
   std::set<int> hot_keys_;
 
-  // Frames still to ask for after the window first showed.
   int startup_redraws_left_ = 0;
 
-  // Whether the window shows the mini player, and what it restores.
   bool mini_player_ = false;
   WINDOWPLACEMENT mini_player_restore_placement_ = {};
   LONG_PTR mini_player_restore_style_ = 0;
@@ -90,7 +87,6 @@ class FlutterWindow : public Win32Window {
   LONG_PTR windowed_ex_style_ = 0;
   WINDOWPLACEMENT fullscreen_restore_placement_ = {};
 
-  // The title bar color the app asked for, once it has.
   std::optional<COLORREF> title_bar_color_;
   bool title_bar_dark_ = false;
 };

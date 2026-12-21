@@ -141,7 +141,6 @@ LRESULT CALLBACK AccessibilityGate(HWND window, UINT message, WPARAM wparam,
   return ::DefSubclassProc(window, message, wparam, lparam);
 }
 
-// Reads a number from the call arguments, or |fallback| when it is missing.
 double NumberArgument(const flutter::EncodableValue* arguments,
                       const char* key, double fallback) {
   const auto* map = std::get_if<flutter::EncodableMap>(arguments);

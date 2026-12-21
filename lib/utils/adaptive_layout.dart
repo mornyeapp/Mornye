@@ -320,10 +320,7 @@ const double searchCoverLayoutMinWidth = 840;
 /// rather than growing covers far past it.
 const double searchCoverMinExtent = 160;
 
-/// The cover side of a search result shelf.
 const double searchCoverShelfExtent = 176;
-
-/// The space between search result covers.
 const double searchCoverGap = 16;
 
 /// The height of a Mornye Top Results card.
@@ -347,7 +344,6 @@ const double searchDesktopRowHeight = 48;
 /// The space between columns of flat result rows, as desktop row grids set.
 const double searchDesktopRowGap = 26;
 
-/// Columns of flat result rows across a pane [width] wide.
 int searchDesktopRowColumns(double width) => width >= 840
     ? 3
     : width >= 520
@@ -378,13 +374,11 @@ double searchShelfExtentFor(
   );
 }
 
-/// Columns of a search result grid [width] wide.
 int searchCoverGridColumns(double width) =>
     ((width + searchCoverGap) / (searchCoverMinExtent + searchCoverGap))
         .floor()
         .clamp(2, 12);
 
-/// The cover side of a search result grid [width] wide.
 double searchCoverGridExtent(double width) {
   final columns = searchCoverGridColumns(width);
   return (width - searchCoverGap * (columns - 1)) / columns;

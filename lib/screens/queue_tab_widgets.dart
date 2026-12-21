@@ -145,8 +145,6 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
         _controller.index = widget.selectedIndex;
         return;
       }
-      // The indicator moves to the selection on the default spatial
-      // spring; reduced motion moves it at once.
       final motion = AppMotion.spatial(
         context,
         const AppMotionSpec(Duration.zero, Curves.linear),

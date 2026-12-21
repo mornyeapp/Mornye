@@ -32,7 +32,6 @@ enum PodcastDownloadFailure {
   storage,
 }
 
-/// Where one episode's download stands.
 @immutable
 class PodcastDownloadState {
   const PodcastDownloadState({
@@ -97,7 +96,6 @@ class PodcastDownloadState {
   );
 }
 
-/// All episode downloads together.
 @immutable
 class PodcastDownloadsSummary {
   const PodcastDownloadsSummary({
@@ -132,7 +130,6 @@ class PodcastDownloadsSummary {
       Object.hash(queued, running, waitingForWifi, received, total);
 }
 
-/// An open download answer: its status, headers and body bytes.
 class PodcastByteResponse {
   const PodcastByteResponse({
     required this.status,

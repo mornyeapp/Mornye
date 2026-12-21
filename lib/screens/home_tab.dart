@@ -256,7 +256,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
   Timer? _libraryQueryDebounce;
   bool get _searchingLibrary => _searchesLibrary && _offersLibraryScope;
 
-  /// Mornye's desktop field uses the compact toolbar size.
   bool get _compactSearchField => context.isMornye && isDesktopPlatform;
 
   bool _embeddedCoverRefreshScheduled = false;

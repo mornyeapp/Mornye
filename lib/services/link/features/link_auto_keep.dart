@@ -21,7 +21,6 @@ import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('LinkAutoKeep');
 
-/// The kept collection id of Loved.
 const linkKeptLoved = 'loved';
 
 /// Only this computer's downloads, never a second paired computer's.
@@ -38,7 +37,6 @@ Future<List<LinkOfflineSong>> _missingDownloads(LinkServerRecord server) async {
   return linkSongsNotOnThisPhone(downloads);
 }
 
-/// The kept collection id of the playlist [playlistId].
 String linkKeptPlaylist(String playlistId) => 'playlist:$playlistId';
 
 /// The playlist id of the kept collection [collection], or null for Loved

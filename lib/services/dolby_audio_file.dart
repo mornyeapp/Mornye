@@ -147,8 +147,6 @@ bool _contains(Uint8List bytes, List<int> pattern) {
 enum DolbyCodec {
   /// Dolby Digital Plus (E-AC-3), the format of most Dolby Atmos music.
   eac3,
-
-  /// AC-4.
   ac4,
 }
 

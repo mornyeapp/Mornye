@@ -256,7 +256,6 @@ final linkProfileAccessProvider = Provider<LinkProfileAccess>(
   LinkProfileAccess.new,
 );
 
-/// This device's profile sync state.
 final linkProfileSyncProvider = Provider<LinkSoundSync>(
   (ref) => LinkSoundSync(
     access: ref.watch(linkProfileAccessProvider),
@@ -280,7 +279,6 @@ final linkProfileSyncOptionProvider =
       ),
     );
 
-/// The profile group ("Sync profile").
 final linkProfileSyncGroup = LinkSyncGroup(
   op: LinkSoundSyncOps.profile,
   scope: LinkSyncScopes.profile,

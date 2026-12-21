@@ -5,9 +5,7 @@ import 'package:html/parser.dart' as html;
 import 'package:mornye/services/podcasts/podcast_models.dart';
 import 'package:xml/xml.dart';
 
-/// Why a feed could not be read or used.
 enum PodcastFeedError {
-  /// The link is not one a feed can be fetched from.
   invalidUrl,
 
   /// No answer: offline, a refused connection or a TLS failure.
@@ -16,8 +14,6 @@ enum PodcastFeedError {
 
   /// The server answered with an error status, kept in [PodcastFeedException.status].
   httpStatus,
-
-  /// The answer is larger than a feed may be.
   tooLarge,
 
   /// The answer is not an RSS or Atom feed.

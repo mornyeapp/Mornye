@@ -364,7 +364,6 @@ class RadioStationCard extends ConsumerWidget {
     final colors = theme.colorScheme;
     final playback = ref.watch(radioStationPlaybackProvider(station.id));
     final current = playback.isCurrent;
-    // Where it broadcasts from, else what it plays.
     final about = station.country.isNotEmpty
         ? station.country
         : radioTagLabel(station.tags.firstOrNull ?? '');

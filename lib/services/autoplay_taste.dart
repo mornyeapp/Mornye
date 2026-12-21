@@ -1015,7 +1015,6 @@ class AutoplayTaste {
   static Future<_TasteRun?> _trainOnWorker(List<Map<String, Object?>> rows) =>
       _trainNativeTasteFromRows(rows);
 
-  /// The model autoplay uses now, if any.
   @visibleForTesting
   AutoplayTasteModel? get model => _model;
 

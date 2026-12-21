@@ -976,7 +976,6 @@ void main() {
       await click(tester, find.text('Alpha'));
       expect(fillColor(tester, 'Alpha'), albumRowSelectionColor(scheme));
 
-      // Typing in the search field.
       await click(tester, find.byType(AppSearchField));
       expect(fillColor(tester, 'Alpha'), gray);
       expect(textColor(tester, 'Alpha'), scheme.onSurface);

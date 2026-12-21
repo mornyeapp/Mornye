@@ -142,7 +142,6 @@ class _RadioViewState extends ConsumerState<RadioView> {
     );
   }
 
-  /// The rows of the More menu.
   List<ContextMenuAction> _moreActions(BuildContext context) {
     final l10n = context.l10n;
     final favorites = ref.read(radioProvider).favorites;

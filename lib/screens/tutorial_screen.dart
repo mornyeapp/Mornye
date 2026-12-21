@@ -573,7 +573,6 @@ class _AnimatedReadyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     if (_desktopPanel(context)) {
-      // A closing line on the window, not a filled card.
       return Text(
         text,
         textAlign: TextAlign.center,

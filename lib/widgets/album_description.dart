@@ -647,7 +647,6 @@ class _ExceptRect extends CustomClipper<Path> {
   bool shouldReclip(_ExceptRect oldClipper) => oldClipper.rect != rect;
 }
 
-/// Only [rect].
 class _OnlyRect extends CustomClipper<Rect> {
   const _OnlyRect(this.rect);
 

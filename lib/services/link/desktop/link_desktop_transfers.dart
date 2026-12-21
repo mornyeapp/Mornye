@@ -180,7 +180,6 @@ class LinkDesktopTransfers {
   final _unsentCancels = <String, String>{};
   bool _closed = false;
 
-  /// Registers `transfers/offer` on [router].
   void register(LinkHostRouter router) =>
       router.register(LinkOps.transfersOffer, _offer);
 
@@ -493,7 +492,6 @@ class LinkDesktopTransfers {
     _incoming.remove(job.id);
     _finish(job, LinkTransferState.failed, reason: 'disconnected');
     _givenUp[job.id] = (job: job, at: _now());
-    // Bounded: the oldest give way.
     while (_givenUp.length > 200) {
       _givenUp.remove(_givenUp.keys.first);
     }
@@ -810,7 +808,6 @@ class LinkDesktopTransfers {
       if (_outgoing[id] != deviceId) return;
       _endOutgoing(id, LinkTransferState.failed);
       _late[id] = deviceId;
-      // Bounded: the oldest give way.
       while (_late.length > 200) {
         _late.remove(_late.keys.first);
       }

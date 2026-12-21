@@ -33,7 +33,6 @@ class DesktopSelectionLine extends ConsumerWidget {
   /// Each a [SelectionActionButton] or a [SelectionActionSource].
   final List<Object> entries;
 
-  /// A button's height on the line.
   static const double buttonHeight = 40;
 
   static const double _padding = 14;

@@ -119,7 +119,6 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   Future<void> _scrollToLatest(int generation) async {
-    // A short follow of the newest row; reduced motion jumps to it.
     final jump = MediaQuery.disableAnimationsOf(context);
     await WidgetsBinding.instance.endOfFrame;
     while (mounted &&
@@ -458,7 +457,6 @@ class _LogScreenState extends State<LogScreen> {
                       ),
                       child: Row(
                         children: [
-                          // A computer's rows carry no leading glyph.
                           if (!MornyeSettingsTheme.desktopList(context)) ...[
                             AppIcon(
                               Icons.filter_list,

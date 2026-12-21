@@ -6,7 +6,6 @@ import 'dart:typed_data';
 
 import 'package:mornye/constants/app_info.dart';
 
-/// Why an [OpenHttp] request failed.
 enum OpenHttpFailure {
   dns,
   connect,

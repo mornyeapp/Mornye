@@ -129,7 +129,6 @@ String? linkFileLyricsText(Object? value) {
 String linkPhoneSourceId(String deviceId) =>
     'link-phone-${sha256.convert(utf8.encode(deviceId)).toString().substring(0, 16)}';
 
-/// Whether [id] is a [linkPhoneSourceId].
 bool isLinkPhoneSourceId(String id) =>
     RegExp(r'^link-phone-[0-9a-f]{16}$').hasMatch(id);
 
@@ -250,7 +249,6 @@ final _transferId = RegExp(r'^[0-9a-f]{32}$');
 bool isLinkTransferId(String? value) =>
     value != null && _transferId.hasMatch(value);
 
-/// A new random transfer id.
 String newLinkTransferId([Random? random]) {
   final source = random ?? Random.secure();
   return [

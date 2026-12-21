@@ -345,7 +345,6 @@ class _AppRows {
     onTap: () => page._cleanupOrphanedDownloads(context, ref),
   );
 
-  // Greyed out with nothing to clear: say why.
   Widget clearHistory() => SettingsDimmed(
     enabled: hasHistory,
     child: SettingsItem(

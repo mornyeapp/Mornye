@@ -1536,7 +1536,6 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     state = state.withoutItem(id);
     _saveQueueToStorage();
 
-    // Clean stale album RG entries when a track is removed from the queue.
     // Only purge for items that were NOT completed: completed items' RG data
     // must survive removal because album gain is computed after the last track
     // finishes, by which time earlier completed tracks have been removed.

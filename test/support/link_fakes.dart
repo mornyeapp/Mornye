@@ -112,7 +112,6 @@ class FakeLinkClient implements LinkClientApi, LinkHostPermissionsClient {
   @override
   Stream<Set<LinkPermission>?> get hostPermissionChanges => _permissions.stream;
 
-  /// The host allows [next] from now on.
   void setHostPermissions(Set<LinkPermission>? next) {
     hostPermissions = next;
     _permissions.add(next);
@@ -158,7 +157,6 @@ class FakeLinkClient implements LinkClientApi, LinkHostPermissionsClient {
   Future<void> Function(String name, int size, void Function(int sent) sent)?
   whileUploading;
 
-  /// The file names uploaded so far, with their bytes.
   final uploads = <({String name, List<int> bytes})>[];
 
   /// What each file name was uploaded for.
@@ -482,7 +480,6 @@ class FakeLibraryRows {
   List<Map<String, dynamic>> rows;
   final queries = <QueueLibraryDbQuery>[];
 
-  /// The Library revision the library sees.
   LinkPhoneLibraryRevision revision = (
     downloads: 0,
     library: 0,

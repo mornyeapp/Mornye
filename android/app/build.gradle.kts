@@ -225,7 +225,7 @@ android {
             }
             reset()
             include(*rustAndroidAbis.toTypedArray())
-            isUniversalApk = true // Also generate universal APK
+            isUniversalApk = true
         }
     }
 }

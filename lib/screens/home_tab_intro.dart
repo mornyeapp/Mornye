@@ -2011,7 +2011,6 @@ class _HomeContinueListeningProgress extends ConsumerWidget {
     }
     final onContainer = this.onContainer;
     if (_homeRefreshed(context) && onContainer == null) {
-      // A thin line on the quiet card.
       return RepaintBoundary(
         child: Directionality(
           textDirection: TextDirection.ltr,

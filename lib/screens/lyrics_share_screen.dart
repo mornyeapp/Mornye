@@ -1482,7 +1482,6 @@ class LyricsShareCard extends StatelessWidget {
         Directionality.of(context);
     final song = _song(scheme, foreground, secondary);
     final brand = ShareCardBrand(foreground: foreground, light: light);
-    // Centered lines sit in the middle; others at the side they read from.
     final side = align == LyricsCardAlign.center
         ? Alignment.center
         : AlignmentDirectional.centerStart.resolve(cardDirection);

@@ -178,7 +178,6 @@ class LyricsViewPreview extends StatelessWidget with SettingsDrawing {
                       ),
                       LayoutId(
                         id: _Line.after,
-                        // One line fading out, not a wrapped one cut short.
                         child: Text(
                           l10n.lyricsSampleLineAfter,
                           maxLines: 1,

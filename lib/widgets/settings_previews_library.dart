@@ -129,7 +129,6 @@ const _rowOuter = Radius.circular(12);
 const _rowInner = Radius.circular(3);
 const _thumb = 28.0;
 
-/// The height of a drawing of two boxed rows.
 const _twoRows = _rowHeight * 2 + _rowGap;
 
 /// A boxed row's fill: one step above the group, as a row on its page.
@@ -144,7 +143,6 @@ Color _thumbFill(BuildContext context) => Color.alphaBlend(
   _rowFill(context),
 );
 
-/// The corners of row [index] of [count] in a connected list.
 BorderRadius _rowRadius(int index, int count) => BorderRadius.vertical(
   top: index == 0 ? _rowOuter : _rowInner,
   bottom: index == count - 1 ? _rowOuter : _rowInner,

@@ -18,7 +18,6 @@ final _log = AppLogger('SongTempoStore');
 class SongTempo {
   const SongTempo({this.speed = 1, this.keepPitch = true, this.pitch = 0});
 
-  /// The app's own speed and pitch settings.
   SongTempo.of(AppSettings settings)
     : speed = settings.playbackSpeed,
       keepPitch = settings.playbackKeepPitch,
@@ -72,7 +71,6 @@ class SongTempoStore extends ChangeNotifier {
   }) : _read = read ?? _readStore,
        _write = write ?? _writeStore;
 
-  /// The app's store.
   static final instance = SongTempoStore();
 
   /// The most songs kept; saving another forgets the oldest.

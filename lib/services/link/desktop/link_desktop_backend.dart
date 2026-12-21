@@ -119,11 +119,9 @@ class LinkPairedDevice {
 
   bool get isSubsonicApp => platform == 'subsonic';
 
-  /// Whether [permission] is allowed.
   bool allows(LinkPermission permission) =>
       permissions?.contains(permission) ?? true;
 
-  /// This device with the owner's [chosen] permissions.
   LinkPairedDevice withPermissions(Set<LinkPermission> chosen) =>
       LinkPairedDevice(
         deviceId: deviceId,
@@ -138,7 +136,6 @@ class LinkPairedDevice {
       );
 }
 
-/// An open pairing window.
 class LinkPairingWindow {
   const LinkPairingWindow({
     required this.pin,

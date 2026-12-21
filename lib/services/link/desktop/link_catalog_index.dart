@@ -133,7 +133,6 @@ class DesktopLinkCatalogIndex implements LinkCatalogIndex {
   /// null.
   String? coverFor(String id) => _covers[id];
 
-  /// The catalog song that plays the file at [path].
   String? songIdForPath(String path) => _byPath[linkCleanPath(path)];
 
   /// The catalog song behind a player item: by its file, then by its media

@@ -25,7 +25,6 @@ internal fun errorJson(message: String): String {
     }
 
     /**
-     * Detect whether a content URI belongs to the MediaStore provider.
      * Samsung One UI may return MediaStore URIs from SAF tree traversal,
      * which require READ_MEDIA_AUDIO / READ_EXTERNAL_STORAGE permission
      * instead of SAF tree permission.
@@ -112,7 +111,6 @@ internal fun Context.copyUriToTemp(
                     ?: ""
             ).lowercase(Locale.ROOT)
             val extFromName = extFromFileName(nameHint)
-            // The MIME type only matters when the name has no extension.
             val extFromMime = if (extFromName.isNotBlank()) "" else extFromMimeType(
                 try { contentResolver.getType(uri) } catch (_: Exception) { null },
             )
@@ -123,8 +121,6 @@ internal fun Context.copyUriToTemp(
                 contentResolver.openInputStream(uri)
             }?.absolutePath
         } catch (e: SecurityException) {
-            // SAF permission denied - try MediaStore fallback for Samsung One UI
-            // which may return MediaStore URIs from SAF tree traversal
             if (isMediaStoreUri(uri)) {
                 android.util.Log.d(
                     "Mornye",
@@ -149,12 +145,6 @@ internal fun Context.copyUriToTemp(
         }
     }
 
-    /**
-     * Fallback for Samsung One UI: read a MediaStore content URI using
-     * READ_MEDIA_AUDIO / READ_EXTERNAL_STORAGE permission instead of SAF.
-     * This handles the case where SAF tree traversal returns MediaStore URIs
-     * that the SAF document provider cannot access.
-     */
 internal fun Context.copyMediaStoreUriToTemp(coreBackend: CoreBackend, uri: Uri, fallbackExt: String?): String? {
         try {
             val ext = resolveMediaStoreExt(uri, fallbackExt)
@@ -377,7 +367,6 @@ internal fun Context.writeUriFromPath(uri: Uri, srcPath: String): Boolean {
     }
 
     /**
-     * Get the parent DocumentFile directory for a SAF document URI.
      * The child URI must be a tree-based document URI (e.g. from SAF tree scan).
      * Returns a DocumentFile that supports findFile() for sibling lookup.
      */

@@ -135,7 +135,6 @@ List<Track> orderHomeRecommendations(
   return [for (final index in positions) ordered[index]];
 }
 
-/// The most songs recommendations start from.
 const homeRecommendationPoolSize = 45;
 
 /// The songs a person's recommendations start from: the most played, the
@@ -168,7 +167,6 @@ int homeRecommendationRound(String day) {
 bool homeRecommendationControlDay(String day) =>
     homeRecommendationRound(day) % 4 == 0;
 
-/// Where the shelf's order is stored.
 const homeRecommendationOrderKey = 'home_recommendation_order_v1';
 
 /// The key a recommended song is ordered and logged under.
@@ -298,7 +296,6 @@ List<Track> _tracksOf(List<dynamic> json) => [
     if (track is Map<String, dynamic>) Track.fromJson(track),
 ];
 
-/// The most songs of one genre its recommendations start from.
 const homeGenreRecommendationPoolSize = 30;
 
 /// The songs a genre's recommendations start from: the genre mix's songs in

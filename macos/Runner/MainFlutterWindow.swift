@@ -91,10 +91,8 @@ class MainFlutterWindow: NSWindow {
     return name?.takeRetainedValue() as String?
   }
 
-  /// The full window's frame and minimum size while the mini player shows.
   private var miniPlayerRestore: (frame: NSRect, minSize: NSSize)?
 
-  /// Where the mini player last sat, by its top-left corner.
   private static let miniPlayerOriginKey = "MornyeMiniPlayerTopLeft"
 
   override func awakeFromNib() {

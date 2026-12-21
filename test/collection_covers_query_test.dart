@@ -23,7 +23,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 /// Every read the databases ran, with the rows it returned.
 final _reads = <({String sql, Object? arguments, int rows})>[];
 
-/// Rows of playlist songs read.
 int _playlistRowsRead() => _reads
     .where((read) => read.sql.contains('SELECT track_json FROM'))
     .fold(0, (sum, read) => sum + read.rows);

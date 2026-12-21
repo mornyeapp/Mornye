@@ -54,7 +54,6 @@ class MetadataEditorController {
 
   TextEditingController? operator [](String key) => _fields[key];
 
-  /// Notifies on every edit of a text field.
   Listenable get textChanges => Listenable.merge(_fields.values);
 
   /// Whether a field or the explicit flag differs from the opened values.

@@ -137,8 +137,6 @@ enum ReEnrichMatch {
 
   /// Anything else a provider returned for the search.
   other,
-
-  /// Nothing was found.
   none;
 
   static ReEnrichMatch fromWire(Object? value) => switch (value) {

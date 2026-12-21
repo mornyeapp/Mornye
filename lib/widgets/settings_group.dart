@@ -1067,7 +1067,6 @@ class SettingsItem extends StatelessWidget {
     final chevron = onTap != null && showChevron
         ? AppIcon(
             context.isMornye ? CupertinoIcons.forward : Icons.chevron_right,
-            // A quieter arrow on a Material phone.
             size: chevronSize,
             color: colorScheme.onSurfaceVariant,
           )

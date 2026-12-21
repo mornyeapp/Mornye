@@ -95,7 +95,6 @@ LyricSupplementTag? readLyricSupplementTag(String row) {
 String lyricSupplementRow(String kind, int key, String payload) =>
     '[x-${_tagNames[kind] ?? kind}:$key:$payload]';
 
-/// [text] as a tag value.
 String encodeLyricTextTag(String text) => _escape(text, words: false);
 
 /// [words] as a `-words` tag value. Empty when a word cannot be given a

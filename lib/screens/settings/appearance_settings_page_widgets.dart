@@ -589,7 +589,6 @@ class _MornyeAccentPicker extends StatelessWidget {
           assert(MornyeAccent.values.length == count);
           final width = constraints.maxWidth;
           if (MornyeSettingsTheme.desktopList(context)) {
-            // A computer sets small swatches from the row's leading edge.
             return Align(
               alignment: AlignmentDirectional.centerStart,
               child: Wrap(

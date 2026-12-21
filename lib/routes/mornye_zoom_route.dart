@@ -125,7 +125,6 @@ bool _materialGrows(_MornyeZoomSourceState source, NavigatorState navigator) {
   return !seen.isEmpty && seen.height >= card.height / 2;
 }
 
-/// Pushes [builder]'s page on [cardPageRoute].
 Future<T?> pushCardPage<T>(
   BuildContext context,
   WidgetBuilder builder, {
@@ -149,8 +148,6 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
   }) : _cardBounds = cardBounds;
 
   final WidgetBuilder builder;
-
-  /// The card's corner radius.
   final double cardRadius;
 
   /// The card's bounds on screen, null once it is gone.

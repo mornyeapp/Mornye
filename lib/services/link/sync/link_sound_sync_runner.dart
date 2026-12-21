@@ -162,7 +162,6 @@ class LinkSyncGroup {
   final ProviderListenable<LinkSyncCarrier>? carrier;
 }
 
-/// The sound settings group ("Sync sound settings").
 final linkSoundSyncGroup = LinkSyncGroup(
   op: LinkSoundSyncOps.preferences,
   label: 'sound settings',

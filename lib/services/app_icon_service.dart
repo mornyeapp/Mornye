@@ -4,7 +4,6 @@ import 'package:mornye/models/app_icon_variant.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
-/// What the platform reports about the launcher icon.
 @immutable
 class AppIconPlatformState {
   const AppIconPlatformState({

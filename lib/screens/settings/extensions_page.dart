@@ -235,7 +235,6 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
                           constraints.maxWidth,
                         );
                         if (MornyeSettingsTheme.desktopList(context)) {
-                          // A computer's push button, under the list.
                           final edge = inset + context.tokens.rowPaddingH;
                           return Padding(
                             padding: EdgeInsets.fromLTRB(edge, 12, edge, 4),

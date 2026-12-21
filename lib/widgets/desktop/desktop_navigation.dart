@@ -2384,7 +2384,6 @@ class _SidebarSectionHeader extends StatelessWidget {
               fontWeight: FontWeight.w600,
               // The Mac's tracking at 11pt, as the reference's headings.
               letterSpacing: 0.06,
-              // An inactive window dims the panel's text.
               color: active
                   ? null
                   : style.color?.withValues(

@@ -14,7 +14,6 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart' show isContentUri;
 import 'package:mornye/utils/logger.dart';
 
-/// What analyzing one song found.
 class SongAnalysisResult {
   const SongAnalysisResult.described(Float32List this.features) : retry = false;
 

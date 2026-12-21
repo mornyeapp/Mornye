@@ -1419,7 +1419,6 @@ class _ShareRow extends StatelessWidget {
             child: Text(
               '$rank',
               style: TextStyle(
-                // The first place stands out.
                 color: rank == 1 ? ink.foreground : ink.secondary,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,

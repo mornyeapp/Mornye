@@ -318,7 +318,6 @@ class LinkTransferGlyph extends StatelessWidget {
               ? (scheme.surfaceContainerHighest, scheme.onSurface)
               : (scheme.secondaryContainer, scheme.onSecondaryContainer)
         : (scheme.surfaceContainerHighest, scheme.onSurfaceVariant);
-    // This device and the linked one: a computer and a phone.
     final here = isDesktopPlatform ? Icons.computer : Icons.phone_android;
     final there = isDesktopPlatform ? Icons.phone_android : Icons.computer;
     final outgoing = transfer.direction == LinkTransferDirection.outgoing;

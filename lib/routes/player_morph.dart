@@ -344,7 +344,6 @@ class PlayerMorphPart extends SingleChildRenderObjectWidget {
 /// The parts drawn in each player route, which it repaints as it moves.
 final _partsOf = Expando<Set<RenderPlayerMorphPart>>('player morph parts');
 
-/// The parts on [route]'s page.
 Set<RenderPlayerMorphPart> playerMorphParts(NowPlayingRoute route) =>
     _partsOf[route] ??= <RenderPlayerMorphPart>{};
 

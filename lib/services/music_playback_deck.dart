@@ -375,6 +375,9 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   final bool _platformChainsPlayers;
   bool get _chainsPlayers => debugChainsPlayers ?? _platformChainsPlayers;
   bool _equalizerDisposed = false;
+
+  // Effects use getDuration() to wait for native player creation without
+  // changing playback.
   static const _effects = MethodChannel('xyz.luan/audioplayers');
   bool _equalizerSent = false;
   bool get appliesEqualizer => !_direct && equalizerApplied(_ordinary.playerId);
@@ -420,7 +423,6 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       return;
     }
     try {
-      // Public API waits for native player creation without changing playback.
       if (!_equalizerSent) await _ordinary.getDuration();
       if (_disposed || _equalizerDisposed) return;
       // A higher raise lowers the player first and a lower one waits for the
@@ -493,7 +495,6 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     if (enabled == _spatialAudioSent) return;
     _spatialAudioSent = enabled;
     try {
-      // Public API waits for native player creation without changing playback.
       await _ordinary.getDuration();
       if (_disposed) return;
       await _effects
@@ -530,7 +531,6 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     if (pitch == _pitchSent) return;
     _pitchSent = pitch;
     try {
-      // Public API waits for native player creation without changing playback.
       await _ordinary.getDuration();
       if (_disposed) return;
       await _effects

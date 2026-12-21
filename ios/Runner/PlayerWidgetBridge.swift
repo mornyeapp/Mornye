@@ -151,7 +151,6 @@ final class PlayerWidgetBridge {
         try encoded.write(to: directory.appendingPathComponent("player.json"), options: .atomic)
         cachedState = state
         cachedEncoded = encoded
-        // Only sweep old cover images when a new artwork file was actually written.
         if wroteArtwork {
             for url in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
                 if url.lastPathComponent.hasPrefix("cover-"), url.pathExtension == "png",

@@ -24,7 +24,6 @@ class RadioDirectoryException implements Exception {
       '${detail == null ? '' : ': $detail'})';
 }
 
-/// A country the directory knows, with how many stations it lists there.
 @immutable
 class RadioCountry {
   const RadioCountry({
@@ -47,7 +46,6 @@ class RadioCountry {
   int get hashCode => Object.hash(code, name);
 }
 
-/// A tag the directory knows, with how many stations carry it.
 @immutable
 class RadioTag {
   const RadioTag({required this.name, required this.stationCount});
@@ -62,7 +60,6 @@ class RadioTag {
   int get hashCode => name.hashCode;
 }
 
-/// How a station list is sorted.
 enum RadioStationOrder {
   clicks('clickcount'),
   votes('votes'),
@@ -204,7 +201,6 @@ class RadioDirectory {
   @visibleForTesting
   String? get currentMirror => _mirror;
 
-  /// Stations matching [query].
   Future<List<RadioStation>> search(RadioStationQuery query) =>
       _stations('/json/stations/search', query.toParameters());
 
@@ -216,7 +212,6 @@ class RadioDirectory {
   Future<List<RadioStation>> topByVotes({int limit = 50}) =>
       _stations('/json/stations/topvote/$limit', const {'hidebroken': 'true'});
 
-  /// The most played stations in [countryCode].
   Future<List<RadioStation>> topInCountry(
     String countryCode, {
     RadioStationOrder order = RadioStationOrder.clicks,

@@ -631,7 +631,6 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       _box(
         SettingsRevealGroup(
           children: [
-            // A computer has a window mode and no status bar.
             if (isDesktopPlatform) const DesktopWindowModeSetting(),
             const _InterfaceSizeSlider(short: true),
             if (!isDesktopPlatform)

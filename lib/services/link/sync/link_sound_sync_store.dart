@@ -46,7 +46,6 @@ abstract interface class LinkSoundSyncStorage {
 class LinkSoundPreferencesStorage implements LinkSoundSyncStorage {
   const LinkSoundPreferencesStorage({this.name = key});
 
-  /// Where the sound settings keep their state.
   static const key = 'link_sound_sync_v1';
 
   /// The preference this state is kept under; each synced group has one.

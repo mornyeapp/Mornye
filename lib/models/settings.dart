@@ -316,17 +316,14 @@ class AppSettings {
   /// Download new episodes of followed shows as they appear.
   final bool podcastAutoDownload;
 
-  /// Delete an episode's download once the episode was heard.
   final bool podcastRemovePlayedDownloads;
 
   /// Where finished episode downloads go: empty keeps them in the app's own
   /// folder, else a folder path or an Android storage tree URI.
   final String podcastFolder;
 
-  /// The name [podcastFolder] is shown by.
   final String podcastFolderLabel;
 
-  /// Save a backup to [autoBackupFolder] when one is due.
   final bool autoBackupEnabled;
 
   /// How often an automatic backup is due: `daily` or `weekly`.
@@ -335,7 +332,6 @@ class AppSettings {
   /// Where automatic backups go: a folder path or an Android storage tree.
   final String autoBackupFolder;
 
-  /// The name [autoBackupFolder] is shown by.
   final String autoBackupFolderLabel;
 
   /// The iOS security-scoped bookmark of [autoBackupFolder].
@@ -661,10 +657,8 @@ class AppSettings {
   /// line-synced, then plain) instead of the first provider's lyrics.
   /// [lyricsProviders] order still decides between equals.
   final bool lyricsPreferBestTiming;
-  final bool
-  lyricsIncludeTranslationNetease; // Append translated lyrics (Netease)
-  final bool
-  lyricsIncludeRomanizationNetease; // Append romanized lyrics (Netease)
+  final bool lyricsIncludeTranslationNetease;
+  final bool lyricsIncludeRomanizationNetease;
   final bool
   lyricsMultiPersonWordByWord; // Enable v1/v2 + [bg:] tags for Apple/QQ syllable lyrics
   final bool

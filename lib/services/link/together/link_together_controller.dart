@@ -20,7 +20,6 @@ final _log = AppLogger('LinkTogether');
 
 enum LinkTogetherPhase { idle, starting, active }
 
-/// How a start of Play together went.
 enum LinkTogetherStart { started, nothingPlaying, needsUpdate, failed }
 
 /// Play together on this phone: whether it runs, which device owns the

@@ -102,7 +102,6 @@ class LinkCollectionSyncStore {
     return _deviceId = rows.first['device_id']! as String;
   }
 
-  /// The newest sequence number.
   Future<int> latestSeq() async {
     final rows = await (await _open()).rawQuery(
       'SELECT seq FROM $linkSyncStateTable WHERE id = 1',

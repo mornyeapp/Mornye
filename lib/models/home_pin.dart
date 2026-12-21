@@ -35,7 +35,6 @@ class HomePin {
     coverFile: coverFile,
   );
 
-  /// A user playlist by its id.
   factory HomePin.playlist({
     required String id,
     required String name,
@@ -49,7 +48,6 @@ class HomePin {
     title: 'Loved',
   );
 
-  /// A Library artist by name.
   factory HomePin.artist({
     required String name,
     String? cover,
@@ -64,7 +62,6 @@ class HomePin {
     source: source,
   );
 
-  /// A Library genre by its key.
   factory HomePin.genre({
     required String key,
     required String name,
@@ -80,7 +77,6 @@ class HomePin {
     source: source,
   );
 
-  /// A Library folder by its key.
   factory HomePin.folder({
     required String key,
     required String name,

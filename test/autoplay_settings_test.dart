@@ -431,7 +431,6 @@ void main() {
   }
 }
 
-/// Song analysis kept in memory.
 class _MemoryStore implements SongAnalysisStore {
   final rows = <String, SongAnalysisRecord>{};
 

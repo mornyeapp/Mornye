@@ -2656,7 +2656,6 @@ class _LibraryRowViewState extends State<_LibraryRowView> {
       Widget star(bool on) => ValueListenableBuilder<bool>(
         valueListenable: _hovered,
         builder: (context, hovered, _) {
-          // An empty star shows under the pointer and on the marked row.
           if (!on && !hovered && !selected) return const SizedBox.shrink();
           final icon = Center(
             child: AppIcon.adaptive(

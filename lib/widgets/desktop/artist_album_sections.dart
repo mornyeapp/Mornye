@@ -111,7 +111,6 @@ List<ArtistAlbumSection> artistAlbumSections(
   return sections;
 }
 
-/// The album a song belongs to, as the Library's album keys group them.
 String _albumKey(UnifiedLibraryItem song) {
   return LibraryDatabase.albumKeyFor(
     song.albumName,

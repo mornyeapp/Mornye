@@ -140,7 +140,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   bool get _artistSplit =>
       _artists && isDesktopPlatform && widget.artist == null;
 
-  /// Width of the split's artist list.
   static const _artistListWidth = 300.0;
 
   /// The artist a click chose in the split list.

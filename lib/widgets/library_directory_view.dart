@@ -1356,7 +1356,6 @@ class _DesktopFolderRow extends StatefulWidget {
   static const double cover = 32;
   static const double _coverGap = 10;
 
-  /// The end gutter, as the Songs table's.
   static const double _endGutter = TrackTableLayout.libraryGutter;
 
   final double gutter;

@@ -12,7 +12,6 @@ const podcastUserAgent = '${AppInfo.appName}/${AppInfo.version}';
 String podcastHash16(String value) =>
     sha1.convert(utf8.encode(value)).toString().substring(0, 16);
 
-/// The id of the show whose feed is [feedUrl].
 String podcastShowId(String feedUrl) => 'podcast:${podcastHash16(feedUrl)}';
 
 /// The 16 hex digits of a show id, used in episode ids and folder names.

@@ -37,8 +37,6 @@ const _rowGap = 2.0;
 const _outer = Radius.circular(12);
 const _inner = Radius.circular(4);
 
-/// The corners of row [index] of [count] in a connected list, as the app's
-/// boxed lists round them.
 BorderRadius _rowCorners(int index, int count) => BorderRadius.vertical(
   top: index == 0 ? _outer : _inner,
   bottom: index == count - 1 ? _outer : _inner,

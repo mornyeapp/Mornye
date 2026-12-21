@@ -61,7 +61,6 @@ AppIconVariant appIconForColor(Color color) {
   return best ?? AppIconVariant.brand;
 }
 
-/// Each Mornye accent has its own icon.
 AppIconVariant appIconForAccent(MornyeAccent accent) => switch (accent) {
   MornyeAccent.red => AppIconVariant.red,
   MornyeAccent.orange => AppIconVariant.orange,

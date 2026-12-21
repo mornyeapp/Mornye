@@ -58,7 +58,6 @@ Duration? _seconds(Object? value) {
   return Duration(milliseconds: (seconds * 1000).round());
 }
 
-/// The inline chapters of [episode] as [MediaChapter]s.
 List<MediaChapter> podcastInlineChapters(PodcastEpisode episode) => [
   for (final chapter in episode.inlineChapters)
     MediaChapter(

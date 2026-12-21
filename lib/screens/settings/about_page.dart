@@ -815,7 +815,6 @@ class _AboutSettingsItem extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  // A computer's rows carry no leading glyph.
                   if (!desktop) ...[
                     SizedBox(
                       width: 40,

@@ -275,8 +275,6 @@ object SafDownloadHandler {
                     respObj.put("saf_staged_output", true)
                     respObj.put("saf_staged_file_name", document.name ?: stagedFileName)
                 } else if (useStagedOutput) {
-                    // Legacy caller (foreground Dart queue): publish here by
-                    // renaming the staged file to its final name.
                     val published = replaceFinalDocument(context, targetDir, document, finalFileName)
                     if (published == null) {
                         document.delete()

@@ -844,7 +844,6 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     }
   }
 
-  /// Desktop watches library folders unless automatic scans are off.
   static bool _desktopLibraryWatchEnabled(AppSettings settings) =>
       settings.localLibraryEnabled && settings.localLibraryAutoScan != 'off';
 

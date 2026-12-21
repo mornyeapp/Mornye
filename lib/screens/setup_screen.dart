@@ -862,10 +862,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
                 const Icon(Icons.arrow_forward),
               ],
             ),
-            icon: const SizedBox.shrink(), // Custom layout
+            icon: const SizedBox.shrink(),
           )
         : FloatingActionButton.extended(
-            // Like Next, it waits for this step: no folder, nothing to save.
             onPressed: _isLoading || _selectedDirectory == null
                 ? null
                 : _completeSetup,

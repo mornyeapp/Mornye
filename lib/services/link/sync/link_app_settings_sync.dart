@@ -84,7 +84,6 @@ final linkAppSettingsAccessProvider = Provider<LinkSoundSettingsAccess>(
   LinkAppSettingsAccess.new,
 );
 
-/// This device's app settings sync state.
 final linkAppSettingsSyncProvider = Provider<LinkSoundSync>(
   (ref) => LinkSoundSync(
     access: ref.watch(linkAppSettingsAccessProvider),
@@ -101,7 +100,6 @@ final linkAppSettingsSyncOptionProvider =
       ),
     );
 
-/// The app settings group ("Sync settings").
 final linkAppSettingsSyncGroup = LinkSyncGroup(
   op: LinkSoundSyncOps.app,
   scope: LinkSyncScopes.app,
