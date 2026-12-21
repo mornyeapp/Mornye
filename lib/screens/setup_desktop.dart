@@ -105,6 +105,22 @@ extension _SetupScreenDesktop on _SetupScreenState {
               label: context.l10n.setupSelectFolder,
               onPressed: _isLoading ? null : _selectDirectory,
             ),
+          // Says what else choosing this folder does, once it does.
+          if (_folderIsOwnChoice)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  context.l10n.setupFolderLibraryNote,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    height: 1.3,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
           const ExtensionStorageSetting(panel: true),
         ],
       ),

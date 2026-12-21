@@ -2054,6 +2054,10 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupFolderLibraryNote": "Music already in this folder is added to your Library.",
+  "@setupFolderLibraryNote": {
+    "description": "Note under the folder a person chose in setup: its existing music is scanned into the Library"
+  },
   "setupSelectFolder": "Select Folder",
   "@setupSelectFolder": {
     "description": "Button to select folder"

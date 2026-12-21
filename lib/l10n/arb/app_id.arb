@@ -1333,6 +1333,10 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupFolderLibraryNote": "Musik yang sudah ada di folder ini ikut masuk ke Koleksi.",
+  "@setupFolderLibraryNote": {
+    "description": "Note under the folder a person chose in setup: its existing music is scanned into the Library"
+  },
   "setupSelectFolder": "Pilih Folder",
   "@setupSelectFolder": {
     "description": "Button to select folder"

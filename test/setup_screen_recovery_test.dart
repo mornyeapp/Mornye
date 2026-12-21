@@ -9,7 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/setup_screen.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -29,9 +31,57 @@ const _permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
 const _treeUri =
     'content://com.android.externalstorage.documents/tree/primary%3AMusic';
 const _selection = '{"tree_uri":"$_treeUri","display_name":"Music"}';
+const _libraryNote = 'Music already in this folder is added to your Library.';
 
-Widget _setup() => ProviderScope(
-  overrides: [settingsProvider.overrideWith(_Settings.new)],
+/// Records the folders setup hands to the Library and the scans it starts.
+class _Library extends LocalLibraryNotifier {
+  final added = <(String path, String name)>[];
+  final scanned = <String>[];
+
+  @override
+  LocalLibraryState build() => LocalLibraryState();
+
+  @override
+  Future<LocalLibrarySource> addSource({
+    required String path,
+    required String displayName,
+    String? bookmark,
+    String? volumeId,
+    bool isRemovable = false,
+  }) async {
+    added.add((path, displayName));
+    return LocalLibrarySource(
+      id: 'setup',
+      path: path,
+      displayName: displayName,
+    );
+  }
+
+  @override
+  Future<void> startSourceScan(
+    String sourceId, {
+    bool forceFullScan = false,
+    bool notify = true,
+    bool waitForCurrentScan = false,
+  }) async => scanned.add(sourceId);
+}
+
+class _RefusingLibrary extends _Library {
+  @override
+  Future<LocalLibrarySource> addSource({
+    required String path,
+    required String displayName,
+    String? bookmark,
+    String? volumeId,
+    bool isRemovable = false,
+  }) => Future.error(StateError('The library database is closed'));
+}
+
+Widget _setup([_Library? library]) => ProviderScope(
+  overrides: [
+    settingsProvider.overrideWith(_Settings.new),
+    if (library != null) localLibraryProvider.overrideWith(() => library),
+  ],
   child: const MaterialApp(
     locale: Locale('en'),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -155,11 +205,11 @@ void main() {
     }
   });
 
-  Future<void> openFolderStep(WidgetTester tester) async {
+  Future<void> openFolderStep(WidgetTester tester, [_Library? library]) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_setup());
+    await tester.pumpWidget(_setup(library));
     await tester.pumpAndSettle();
     expect(find.text('1/5'), findsOneWidget);
     for (var step = 0; step < 4; step++) {
@@ -404,9 +454,11 @@ void main() {
       'setup_progress_v1',
       jsonEncode({'step': 4, 'directory': folder, 'treeUri': ''}),
     );
-    await tester.pumpWidget(_setup());
+    final library = _Library();
+    await tester.pumpWidget(_setup(library));
     await tester.pumpAndSettle();
     expect(find.text(folder), findsOneWidget);
+    expect(find.text(_libraryNote), findsNothing);
     await tester.tap(find.text('Get Started'));
     // The folder is created on disk, which fake time does not run.
     for (var i = 0; i < 5; i++) {
@@ -416,6 +468,60 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
     expect(prefs.getBool('saf_migration_prompt_shown'), isTrue);
+    // The app's own folder holds no music yet, so it is not scanned.
+    expect(library.added, isEmpty);
+    final settings = ProviderScope.containerOf(
+      tester.element(find.byType(SetupScreen)),
+    ).read(settingsProvider);
+    expect(settings.localLibraryEnabled, isFalse);
+  });
+
+  testWidgets('a folder the person chose joins the Library and is scanned', (
+    tester,
+  ) async {
+    final library = _Library();
+    await openFolderStep(tester, library);
+    expect(find.text(_libraryNote), findsNothing);
+    await tester.tap(find.text('Select Folder'));
+    await tester.pump();
+    retainedSelection = _selection;
+    picker.complete(_selection);
+    await tester.pumpAndSettle();
+    // The folder's card says so before the person goes on.
+    expect(find.text(_libraryNote), findsOneWidget);
+    expect(library.added, isEmpty);
+
+    await tester.tap(find.text('Get Started'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(library.added, [(_treeUri, 'Music')]);
+    expect(library.scanned, ['setup']);
+    final settings = ProviderScope.containerOf(
+      tester.element(find.byType(SetupScreen)),
+    ).read(settingsProvider);
+    expect(settings.localLibraryEnabled, isTrue);
+    expect(settings.downloadTreeUri, _treeUri);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a folder the Library refuses does not hold setup back', (
+    tester,
+  ) async {
+    final library = _RefusingLibrary();
+    await openFolderStep(tester, library);
+    await tester.tap(find.text('Select Folder'));
+    await tester.pump();
+    retainedSelection = _selection;
+    picker.complete(_selection);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Get Started'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(library.scanned, isEmpty);
+    expect(prefs.getString('setup_progress_v1'), isNull);
+    expect(tester.takeException(), isNull);
   });
 
   void phone(WidgetTester tester) {

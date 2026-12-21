@@ -653,6 +653,13 @@ extension _SetupScreenSteps on _SetupScreenState {
                   maxLines: phone ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+                // Says what else choosing this folder does, once it does.
+                subtitle: _folderIsOwnChoice
+                    ? Text(
+                        context.l10n.setupFolderLibraryNote,
+                        style: TextStyle(color: colorScheme.onSurfaceVariant),
+                      )
+                    : null,
                 trailing: AppIconButton(
                   tooltip: context.l10n.setupChangeFolderTooltip,
                   icon: const Icon(Icons.edit),

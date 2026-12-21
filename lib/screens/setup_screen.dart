@@ -34,6 +34,7 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/saf_migration_prompt_store.dart';
 import 'package:mornye/services/setup_progress_store.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/constants/language_choices.dart';
@@ -88,8 +89,24 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   String? _selectedDirectory;
   String? _selectedDirectoryBookmark;
   String? _selectedTreeUri;
+
+  /// The folder a computer offers before the person chooses one.
+  String? _desktopDefaultDirectory;
   bool _isLoading = false;
   int _androidSdkVersion = 0;
+
+  /// Whether the person chose the folder themselves. Such a folder also
+  /// becomes a Library folder; the app's own default holds no music yet.
+  bool get _folderIsOwnChoice {
+    final folder = _selectedDirectory;
+    if (folder == null) return false;
+    if (_isDesktop) return folder != _desktopDefaultDirectory;
+    return switch (_platform) {
+      TargetPlatform.android => _selectedTreeUri?.isNotEmpty ?? false,
+      TargetPlatform.iOS => _selectedDirectoryBookmark?.isNotEmpty ?? false,
+      _ => false,
+    };
+  }
 
   int get _totalSteps => _isDesktop || isAndroidTv
       ? 3
@@ -147,7 +164,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
         _nearbyRefused = draft['nearbyRefused'] == true;
       }
       if (_isDesktop) {
-        _selectedDirectory ??= await resolveDesktopDefaultOutputDirectory();
+        _desktopDefaultDirectory = await resolveDesktopDefaultOutputDirectory();
+        _selectedDirectory ??= _desktopDefaultDirectory;
       } else if (isAndroidTv) {
         _selectedDirectory ??= await _getDefaultDirectory();
       }
@@ -691,6 +709,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       if (_platform == TargetPlatform.android) {
         await const SafMigrationPromptStore().markShown();
       }
+      await _addChosenFolderToLibrary();
       await ref.read(settingsProvider.notifier).setFirstLaunchComplete();
       await _progressStore.clear();
 
@@ -704,6 +723,33 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  /// Adds a folder the person chose to the Library, so the music already
+  /// in it shows in the app. The scan runs on after setup has closed.
+  Future<void> _addChosenFolderToLibrary() async {
+    if (!_folderIsOwnChoice) return;
+    final folder = _selectedDirectory!;
+    final treeUri = _selectedTreeUri ?? '';
+    try {
+      final library = ref.read(localLibraryProvider.notifier);
+      final source = await library.addSource(
+        path: treeUri.isEmpty ? folder : treeUri,
+        // A tree the picker did not name is named from its address.
+        displayName: folder == treeUri ? '' : folder,
+        bookmark: _selectedDirectoryBookmark,
+      );
+      if (!mounted) return;
+      ref.read(settingsProvider.notifier).setLocalLibraryEnabled(true);
+      unawaited(
+        library.startSourceScan(source.id).catchError((Object e, StackTrace s) {
+          _log.e('The setup folder scan failed', e, s);
+        }),
+      );
+    } catch (e, stack) {
+      // Setup still finishes; the folder can be added in Library settings.
+      _log.e('Could not add the setup folder to the Library', e, stack);
     }
   }
 
