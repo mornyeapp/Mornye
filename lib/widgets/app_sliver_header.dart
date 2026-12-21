@@ -182,6 +182,26 @@ class AppSliverHeader extends StatelessWidget {
     TextStyle style,
   ) => _titleExtent(context, text, style).height;
 
+  /// [style] shrunk toward [floor] until [title] fits [room] on one line,
+  /// in a line still [lineHeight] tall; [style] itself when it fits.
+  static TextStyle _fitTitle(
+    BuildContext context,
+    String title,
+    TextStyle style, {
+    required double room,
+    required double floor,
+    required double lineHeight,
+  }) {
+    final size = style.fontSize!;
+    final width = _titleExtent(context, title, style).width;
+    if (!room.isFinite || room <= 0 || width <= room) return style;
+    final fitted = math.max(floor, (size * room / width).floorToDouble());
+    return style.copyWith(
+      fontSize: fitted,
+      height: lineHeight / MediaQuery.textScalerOf(context).scale(fitted),
+    );
+  }
+
   /// The form's glyph buttons are 22 pt, 4 pt apart, not phone touch
   /// targets.
   static Widget _formGlyphButtons(BuildContext context, Widget child) =>
@@ -460,13 +480,26 @@ class AppSliverHeader extends StatelessWidget {
                     TargetPlatform.iOS || TargetPlatform.macOS => false,
                     _ => true,
                   },
-                  child: Text(
-                    title,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleLarge!.merge(wideTitleStyle),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  // A phone's title shrinks before it ellipsizes, as a larger
+                  // Interface size leaves it less room beside its controls.
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleLarge!.merge(
+                        titleLed
+                            ? _fitTitle(
+                                context,
+                                title,
+                                wideTitleStyle,
+                                room: constraints.maxWidth,
+                                floor: tokens.headerCollapsedTitleSize,
+                                lineHeight: lineHeight,
+                              )
+                            : wideTitleStyle,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ),
