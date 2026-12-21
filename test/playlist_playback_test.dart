@@ -402,6 +402,12 @@ Future<Finder> _selectionAction(WidgetTester tester, String label) async {
   );
   for (final text in {label, plain}) {
     if (inBar(text).evaluate().isNotEmpty) return inBar(text);
+    // A computer's line short of room names its buttons by tooltips.
+    final named = find.descendant(
+      of: find.byType(SelectionBottomBar),
+      matching: findByTooltip(text),
+    );
+    if (named.evaluate().isNotEmpty) return named;
   }
   await tester.tap(findByTooltip('More'));
   await tester.pumpAndSettle();

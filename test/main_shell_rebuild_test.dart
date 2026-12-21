@@ -41,6 +41,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_selection_line.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
@@ -1540,7 +1541,10 @@ void main() {
       final bar = tester.getRect(
         find.descendant(
           of: find.byType(SelectionBottomBar),
-          matching: find.byType(FloatingChromeSurface),
+          // A computer docks one line.
+          matching: find.byType(
+            desktop ? DesktopSelectionLine : FloatingChromeSurface,
+          ),
         ),
       );
       if (desktop) {

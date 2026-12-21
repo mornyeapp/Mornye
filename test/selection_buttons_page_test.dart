@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,8 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart';
@@ -21,10 +24,14 @@ Future<ProviderContainer> _open(
   bool player = true,
   bool reduceMotion = false,
   List<SelectionActionButton>? offered,
+  bool desktop = false,
+  bool mornye = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
+  debugDesktopPlatformOverride = desktop;
+  addTearDown(() => debugDesktopPlatformOverride = null);
   // Tall enough that every row is laid out.
-  tester.view.physicalSize = const Size(412, 1800);
+  tester.view.physicalSize = Size(desktop ? 1280 : 412, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -38,7 +45,7 @@ Future<ProviderContainer> _open(
         ),
       ],
       child: MaterialApp(
-        theme: AppTheme.light(),
+        theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         builder: (context, child) => MediaQuery(
@@ -162,8 +169,16 @@ double _headingTop(WidgetTester tester) =>
 
 /// Drags [id]'s handle by [dy] in small steps, a frame each, and returns
 /// the gesture still held.
-Future<TestGesture> _drag(WidgetTester tester, _Id id, double dy) async {
-  final gesture = await tester.startGesture(tester.getCenter(_handleOf(id)));
+Future<TestGesture> _drag(
+  WidgetTester tester,
+  _Id id,
+  double dy, {
+  PointerDeviceKind kind = PointerDeviceKind.touch,
+}) async {
+  final gesture = await tester.startGesture(
+    tester.getCenter(_handleOf(id)),
+    kind: kind,
+  );
   await tester.pump(const Duration(milliseconds: 16));
   final steps = (dy.abs() / 8).ceil();
   for (var step = 0; step < steps; step++) {
@@ -460,5 +475,99 @@ void main() {
     );
     await gesture.up();
     await tester.pumpAndSettle();
+  });
+
+  group('on a computer', () {
+    List<_Id> lineOf(WidgetTester tester) => tester
+        .widget<SelectionLineDrawing>(find.byType(SelectionLineDrawing))
+        .buttons;
+
+    for (final (look, desktop, mornye, slots) in [
+      ('Material on a computer', true, false, 4),
+      ('Material on a wide tablet', false, false, 3),
+      ('Mornye on a computer', true, true, 3),
+    ]) {
+      testWidgets('$look keeps $slots in the bar', (tester) async {
+        await _open(tester, desktop: desktop, mornye: mornye);
+        if (!desktop) {
+          // As wide as a computer's window.
+          tester.view.physicalSize = const Size(1280, 1800);
+          await tester.pumpAndSettle();
+        }
+        final rows = _rows(tester);
+        final last = tester.getTopLeft(_row(_Id.values[slots - 1])).dy;
+        final next = tester.getTopLeft(_row(_Id.values[slots])).dy;
+        expect(_headingTop(tester), inExclusiveRange(last, next));
+        expect(rows.take(slots), [
+          for (final id in _Id.values.take(slots)) _name(id),
+        ]);
+        final line = slots == 4;
+        expect(
+          find.byType(SelectionLineDrawing),
+          line ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(SelectionBarDrawing),
+          line ? findsNothing : findsOneWidget,
+        );
+        expect(
+          line ? lineOf(tester) : _barOf(tester),
+          _Id.values.take(slots).toList(),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a row dragged into the line with the mouse sends its fourth '
+        'to More', (tester) async {
+      final container = await _open(tester, desktop: true);
+      final from = tester.getCenter(_handleOf(_Id.convert)).dy;
+      final to = tester.getCenter(_handleOf(_Id.playNext)).dy;
+      final gesture = await _drag(
+        tester,
+        _Id.convert,
+        to - from - 12,
+        kind: PointerDeviceKind.mouse,
+      );
+      expect(lineOf(tester), [
+        _Id.play,
+        _Id.convert,
+        _Id.playNext,
+        _Id.addToQueue,
+      ]);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        selectionActionOrder(
+          container.read(settingsProvider).selectionBarOrder,
+        ).take(5),
+        [
+          _Id.play,
+          _Id.convert,
+          _Id.playNext,
+          _Id.addToQueue,
+          _Id.addToPlaylist,
+        ],
+      );
+      // Add to playlist now leads More.
+      expect(
+        tester.getTopLeft(_row(_Id.addToPlaylist)).dy,
+        greaterThan(_headingTop(tester)),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('from the line, the drawing is that line', (tester) async {
+      await _open(tester, desktop: true, offered: _library);
+      // Nothing saved: the fourth comes in the app's order.
+      expect(lineOf(tester), [
+        _Id.playNext,
+        _Id.addToQueue,
+        _Id.addToPlaylist,
+        _Id.saveOffline,
+      ]);
+      expect(_notHere(_Id.play), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

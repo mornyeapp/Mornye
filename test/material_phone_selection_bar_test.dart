@@ -1,5 +1,10 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart'
+    show FontLoader, LogicalKeyboardKey, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EMenuPopup;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
@@ -10,9 +15,11 @@ import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show FloatingChromeSurface;
+import 'package:mornye/widgets/desktop/desktop_selection_line.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -57,29 +64,55 @@ Widget _app(
   double textScale = 1,
   GlobalKey? chromeKey,
   AppSettings? settings,
+  Locale? locale,
+  String? fontFamily,
+  double interfaceSize = 1,
+  double under = 0,
 }) => ProviderScope(
   overrides: [
     musicPlayerControllerProvider.overrideWithValue(_Controller()),
     if (settings != null) initialSettingsProvider.overrideWithValue(settings),
   ],
   child: MaterialApp(
-    theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    theme: mornye
+        ? MornyeTheme.build(Brightness.dark)
+        : AppTheme.light(fontFamily: fontFamily),
+    locale: locale,
+    // The app's own list carries Material's strings in every language.
+    localizationsDelegates: locale == null
+        ? AppLocalizations.localizationsDelegates
+        : appLocalizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
-    builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(textScale)),
-      child: child!,
-    ),
-    home: SelectionOverlayHost(
-      bottomBarKey: chromeKey,
-      child: Scaffold(
-        body: _Shows(bar: bar),
-        bottomNavigationBar: chromeKey == null
-            ? null
-            : SizedBox(key: chromeKey, height: 150),
-      ),
+    builder: (context, child) {
+      Widget text(BuildContext context) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      );
+      return interfaceSize == 1
+          ? text(context)
+          : AdaptiveUiScaler(
+              userScale: interfaceSize,
+              child: Builder(builder: text),
+            );
+    },
+    home: Column(
+      children: [
+        Expanded(
+          child: SelectionOverlayHost(
+            bottomBarKey: chromeKey,
+            child: Scaffold(
+              body: _Shows(bar: bar),
+              bottomNavigationBar: chromeKey == null
+                  ? null
+                  : SizedBox(key: chromeKey, height: 150),
+            ),
+          ),
+        ),
+        // A computer's player bar, say, under the pages.
+        SizedBox(height: under),
+      ],
     ),
   ),
 );
@@ -119,13 +152,14 @@ LibraryTrackSelectionBar _libraryBar({
   int count = 3,
   VoidCallback? onConvert,
   VoidCallback? onDelete,
+  VoidCallback? onReEnrich,
 }) => LibraryTrackSelectionBar(
   selectedCount: count,
   allSelected: false,
   onClose: () {},
   onToggleSelectAll: () {},
   bottomPadding: 0,
-  onReEnrich: () {},
+  onReEnrich: onReEnrich ?? () {},
   onConvert: onConvert ?? () {},
   onReplayGain: ({required remove}) {},
   onDelete: onDelete ?? () {},
@@ -405,25 +439,374 @@ void main() {
     expect(findByTooltip('More'), findsNothing);
   });
 
-  testWidgets('a Material computer shows the same bar at a readable width', (
-    tester,
-  ) async {
-    debugDesktopPlatformOverride = true;
-    addTearDown(() => debugDesktopPlatformOverride = null);
-    tester.view.physicalSize = const Size(1280, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(_libraryBar()));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(SelectionActionGrid), findsNothing);
-    for (final label in ['Play next', 'Add to queue', 'Add to playlist']) {
-      expect(_inBar(label), findsOneWidget);
+  group('on a Material computer', () {
+    // Wide enough for the labels in the test font, whose glyphs are each a
+    // full em wide.
+    void computer(WidgetTester tester, {double width = 1600}) {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
     }
-    expect(findByTooltip('More'), findsOneWidget);
-    final bar = tester.getRect(find.byType(FloatingChromeSurface));
-    expect(bar.width, lessThanOrEqualTo(640));
-    expect(bar.center.dx, closeTo(640, 1));
+
+    List<double> centresX(WidgetTester tester, List<String> labels) => [
+      for (final label in labels) tester.getCenter(_inBar(label)).dx,
+    ];
+
+    testWidgets('the bar is one docked line: close, the count, Select All, '
+        'four actions and More', (tester) async {
+      computer(tester);
+      await tester.pumpWidget(_app(_libraryBar()));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FloatingChromeSurface), findsNothing);
+      expect(find.byType(SelectionActionGrid), findsNothing);
+      // Before an order is saved, the fourth comes in the app's order.
+      final labels = [
+        '3 selected',
+        'Select All',
+        'Play next',
+        'Add to queue',
+        'Add to playlist',
+        'Authenticity',
+        'More',
+      ];
+      final xs = centresX(tester, labels);
+      expect(xs, orderedEquals([...xs]..sort()));
+      final line = tester.getCenter(_inBar('3 selected')).dy;
+      for (final label in labels) {
+        expect(tester.getCenter(_inBar(label)).dy, closeTo(line, 1));
+      }
+      for (final label in ['Re-enrich', 'Convert Format', 'Delete']) {
+        expect(find.text(label), findsNothing);
+      }
+      // Docked along the pane's foot, the toolbar's height.
+      final bar = tester.getRect(find.byType(DesktopSelectionLine));
+      expect(bar, const Rect.fromLTRB(0, 736, 1600, 800));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a click on More opens a menu above it with the rest, then '
+        'the way to choose the buttons', (tester) async {
+      computer(tester);
+      var converted = 0;
+      await tester.pumpWidget(_app(_libraryBar(onConvert: () => converted++)));
+      await tester.pumpAndSettle();
+      await tester.tap(_inBar('More'), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+
+      final order = [
+        'Re-enrich',
+        'Convert Format',
+        'Rescan ReplayGain',
+        'Remove ReplayGain',
+        'Delete',
+        'Customize buttons',
+      ];
+      final tops = [
+        for (final label in order) tester.getTopLeft(find.text(label)).dy,
+      ];
+      expect(tops, orderedEquals([...tops]..sort()));
+      expect(
+        tester.getBottomLeft(find.text('Customize buttons')).dy,
+        lessThan(tester.getTopLeft(_inBar('More')).dy),
+      );
+      await tester.tap(
+        find.text('Convert Format'),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(converted, 1);
+      expect(find.text('Rescan ReplayGain'), findsNothing);
+
+      await tester.tap(_inBar('More'), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('Customize buttons'),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      final page = tester.widget<SelectionButtonsPage>(
+        find.byType(SelectionButtonsPage),
+      );
+      expect([
+        for (final action in page.offered!) action.label,
+      ], contains('Delete'));
+      // The page draws this line.
+      expect(find.byType(SelectionLineDrawing), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('keys reach each button, and More opens to the arrows', (
+      tester,
+    ) async {
+      computer(tester);
+      var reEnriched = 0;
+      var converted = 0;
+      await tester.pumpWidget(
+        _app(
+          _libraryBar(
+            onReEnrich: () => reEnriched++,
+            onConvert: () => converted++,
+          ),
+          // Re-enrich in the line, Convert first in More.
+          settings: AppSettings(
+            selectionBarOrder: [
+              for (final id in [
+                SelectionActionId.reEnrich,
+                SelectionActionId.playNext,
+                SelectionActionId.addToQueue,
+                SelectionActionId.addToPlaylist,
+                SelectionActionId.convert,
+              ])
+                id.name,
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tabTo(String label) async {
+        final node = Focus.of(tester.element(_inBar(label)));
+        for (var i = 0; i < 12 && !node.hasFocus; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(node.hasFocus, isTrue, reason: label);
+      }
+
+      await tabTo('Re-enrich');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(reEnriched, 1);
+
+      await tabTo('More');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('Convert Format'), findsOneWidget);
+      // The menu takes focus on its first row.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(converted, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the order the person chose leads the line, Delete at its '
+        'end', (tester) async {
+      computer(tester);
+      await tester.pumpWidget(
+        _app(
+          _libraryBar(),
+          settings: AppSettings(
+            selectionBarOrder: [
+              SelectionActionId.delete.name,
+              SelectionActionId.convert.name,
+              SelectionActionId.reEnrich.name,
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final labels = [
+        'Convert Format',
+        'Re-enrich',
+        'Play next',
+        'Delete',
+        'More',
+      ];
+      final xs = centresX(tester, labels);
+      expect(xs, orderedEquals([...xs]..sort()));
+      for (final label in ['Add to queue', 'Add to playlist']) {
+        expect(find.text(label), findsNothing);
+      }
+    });
+
+    // Six actions: four on the line, two and the way to choose in More, the
+    // shortest More the line has (five actions all fit on it).
+    Widget shortMore() => Builder(
+      builder: (context) => SelectionBottomBar(
+        selectedCount: 2,
+        allSelected: false,
+        onClose: () {},
+        onToggleSelectAll: () {},
+        bottomPadding: 0,
+        children: [
+          for (final label in ['One', 'Two', 'Three', 'Four', 'Five', 'Six'])
+            SelectionActionButton(
+              icon: Icons.star_outline,
+              label: label,
+              onPressed: () {},
+              colorScheme: Theme.of(context).colorScheme,
+            ),
+        ],
+      ),
+    );
+
+    for (final (window, size) in [
+      ('1280 x 800', 1.0),
+      ('1280 x 800 at Interface size 0.8', 0.8),
+    ]) {
+      testWidgets('in a $window window a short More menu opens above it, '
+          'from its end', (tester) async {
+        computer(tester, width: 1280);
+        await tester.pumpWidget(
+          _app(shortMore(), interfaceSize: size, under: 200),
+        );
+        await tester.pumpAndSettle();
+        final button = tester.getRect(
+          find.ancestor(
+            of: _inBar('More'),
+            matching: find.byType(ExpressiveButton),
+          ),
+        );
+        final line = tester.getRect(find.byType(DesktopSelectionLine));
+        await tester.tap(_inBar('More'), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Five'), findsOneWidget);
+        expect(find.text('Customize buttons'), findsOneWidget);
+        final menu = tester.getRect(
+          find.descendant(
+            of: find.byType(M3EMenuPopup<int>),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        // It would fit below too: above is the rule, not the room.
+        expect(button.top + menu.height, lessThan(800 - 20));
+        expect(menu.bottom, lessThanOrEqualTo(button.top));
+        expect(menu.right, closeTo(button.right, 1));
+        // Clear of the line, and so of a player bar under it.
+        expect(menu.bottom, lessThanOrEqualTo(line.top));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    // Short of room, labels go from the end, More's first; every button
+    // stays. Measured in the app's own font, loaded under a name of its own
+    // so the other cases keep the test font. The panes are a 1280 window's
+    // beside the open sidebar, and an 800 window's beside the rail.
+    group('in the app font', () {
+      const family = 'Selection line font';
+      setUpAll(() async {
+        await (FontLoader(
+          family,
+        )..addFont(rootBundle.load('assets/fonts/GoogleSansFlex.ttf'))).load();
+      });
+
+      for (final (name, locale, width, count, labels, icons) in [
+        (
+          'English, 1280',
+          'en',
+          1060.0,
+          3,
+          [
+            'Play next',
+            'Add to queue',
+            'Add to playlist',
+            'Authenticity',
+            'More',
+          ],
+          <String>[],
+        ),
+        (
+          'Indonesian, 1280',
+          'id',
+          1060.0,
+          3,
+          [
+            'Putar selanjutnya',
+            'Tambah ke antrean',
+            'Tambah ke playlist',
+            'Cek keaslian',
+            'Lainnya',
+          ],
+          <String>[],
+        ),
+        (
+          'Indonesian, 1280, a three-digit count',
+          'id',
+          1060.0,
+          120,
+          [
+            'Putar selanjutnya',
+            'Tambah ke antrean',
+            'Tambah ke playlist',
+            'Cek keaslian',
+          ],
+          ['Lainnya'],
+        ),
+        (
+          'German, 1280',
+          'de',
+          1060.0,
+          3,
+          ['Als Nächstes spielen', 'Zur Warteschlange hinzufügen'],
+          ['Zur Playlist hinzufügen', 'Authenticity', 'Mehr'],
+        ),
+        (
+          'English, 800 x 600',
+          'en',
+          704.0,
+          3,
+          ['Play next', 'Add to queue'],
+          ['Add to playlist', 'Authenticity', 'More'],
+        ),
+      ]) {
+        testWidgets('$name: labels on ${labels.length}, icons on '
+            '${icons.length}', (tester) async {
+          computer(tester, width: width);
+          await tester.pumpWidget(
+            _app(
+              _libraryBar(count: count),
+              locale: Locale(locale),
+              fontFamily: family,
+            ),
+          );
+          await tester.pumpAndSettle();
+          final line = find.byType(DesktopSelectionLine);
+          final named = <String, double>{};
+          for (final label in labels) {
+            expect(_inBar(label), findsOneWidget, reason: label);
+            named[label] = tester.getCenter(_inBar(label)).dx;
+          }
+          for (final label in icons) {
+            expect(_inBar(label), findsNothing, reason: label);
+            final icon = find.descendant(
+              of: line,
+              matching: findByTooltip(label),
+            );
+            expect(icon, findsOneWidget, reason: label);
+            named[label] = tester.getCenter(icon).dx;
+          }
+          // In the line's order: the labelled ones lead.
+          final xs = [
+            for (final label in [...labels, ...icons]) named[label]!,
+          ];
+          expect(xs, orderedEquals([...xs]..sort()));
+          expect(tester.takeException(), isNull);
+        });
+      }
+    });
+
+    for (final (look, desktop, mornye) in [
+      ('a wide tablet', false, false),
+      ('the Mornye computer', true, true),
+    ]) {
+      testWidgets('$look keeps its bar', (tester) async {
+        computer(tester);
+        debugDesktopPlatformOverride = desktop;
+        await tester.pumpWidget(_app(_libraryBar(), mornye: mornye));
+        await tester.pumpAndSettle();
+        expect(find.byType(DesktopSelectionLine), findsNothing);
+        if (mornye) {
+          expect(find.text('Delete 3 tracks'), findsOneWidget);
+        } else {
+          expect(find.byType(FloatingChromeSurface), findsOneWidget);
+          expect(_inBar('Re-enrich'), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   testWidgets('Mornye keeps its panel', (tester) async {

@@ -11,6 +11,10 @@ const _shippedRanks = [
   SelectionActionId.addToPlaylist,
 ];
 
+/// The buttons a Material computer's one-line selection bar keeps beside
+/// More.
+const desktopSelectionSlots = 4;
+
 /// The actions the saved [order] names, in its order, then the others in
 /// the order the app ships. Unknown names are skipped.
 List<SelectionActionId> selectionActionOrder(List<String> order) {
@@ -21,6 +25,12 @@ List<SelectionActionId> selectionActionOrder(List<String> order) {
     ...SelectionActionId.values.where((id) => !named.contains(id)),
   ];
 }
+
+/// [order] with every action named, for a bar longer than the buttons it
+/// shipped with: before an order is saved it fills in the app's order.
+List<String> filledSelectionOrder(List<String> order) => [
+  for (final id in selectionActionOrder(order)) id.name,
+];
 
 /// The selection bar's split of [actions], listed in the screen's order:
 /// the buttons in view, then More's groups, destructive last.

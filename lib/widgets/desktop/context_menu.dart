@@ -66,6 +66,9 @@ const double _mornyeMenuWidth = 280;
 /// [roundControl] is as in [showMornyeContextMenu]. On desktop Mornye opens
 /// the compact [CompactMenu] at [position] instead, with [quickActions] as
 /// its first group.
+///
+/// [aboveEnd] opens the expressive Material menu above [position] with its
+/// trailing edge there, as a docked bar's More does, whatever its height.
 Future<bool> showContextMenu(
   BuildContext context, {
   required Offset position,
@@ -73,6 +76,7 @@ Future<bool> showContextMenu(
   List<ContextMenuAction> quickActions = const [],
   Offset? origin,
   bool roundControl = false,
+  bool aboveEnd = false,
 }) async {
   final mornye = context.isMornye;
   final visible = [
@@ -132,7 +136,12 @@ Future<bool> showContextMenu(
     return chosen != null;
   }
   if (materialExpressiveEnabled(context)) {
-    return _showExpressiveContextMenu(context, position, visible);
+    return _showExpressiveContextMenu(
+      context,
+      position,
+      visible,
+      aboveEnd: aboveEnd,
+    );
   }
   var chosen = false;
   await navigator.push(
@@ -159,8 +168,9 @@ Future<bool> showContextMenu(
 Future<bool> _showExpressiveContextMenu(
   BuildContext context,
   Offset position,
-  List<List<ContextMenuAction>> groups,
-) {
+  List<List<ContextMenuAction>> groups, {
+  bool aboveEnd = false,
+}) {
   final overlay = Overlay.of(context, rootOverlay: true);
   final overlayBox = overlay.context.findRenderObject();
   final point = overlayBox is RenderBox
@@ -229,6 +239,7 @@ Future<bool> _showExpressiveContextMenu(
           Size(width ?? natural, _wideMenuHeight(menuTheme!, children)),
           menuTheme,
           Directionality.of(context),
+          aboveEnd: aboveEnd,
         )
       : (position: M3EMenuAnchorPosition.bottomStart, anchor: point);
   late final OverlayEntry entry;
@@ -450,29 +461,33 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
 /// Where a menu of [size] opened at [point] hangs, as a computer's own menus
 /// do: below the pointer, above it when only that fits, else moved up until
 /// its foot meets the window's edge. It hangs from its trailing corner when
-/// it would run past the window's trailing edge.
+/// it would run past the window's trailing edge, or always with [aboveEnd],
+/// which puts it above whenever that fits.
 ({M3EMenuAnchorPosition position, Offset anchor}) _pointerMenuOpening(
   Offset point,
   Size window,
   Size size,
   M3EMenuTheme theme,
-  TextDirection direction,
-) {
+  TextDirection direction, {
+  bool aboveEnd = false,
+}) {
   final edge = theme.screenEdgePadding;
   final gap = theme.anchorOffset;
-  final overflows = direction == TextDirection.rtl
-      ? point.dx - size.width < edge
-      : point.dx + size.width > window.width - edge;
+  final fromEnd =
+      aboveEnd ||
+      (direction == TextDirection.rtl
+          ? point.dx - size.width < edge
+          : point.dx + size.width > window.width - edge);
   var y = point.dy;
   var above = false;
-  if (point.dy + gap + size.height > window.height - edge) {
+  if (aboveEnd || point.dy + gap + size.height > window.height - edge) {
     if (point.dy - gap - size.height >= edge) {
       above = true;
     } else {
       y = math.max(edge - gap, window.height - edge - gap - size.height);
     }
   }
-  final position = switch ((above, overflows)) {
+  final position = switch ((above, fromEnd)) {
     (true, true) => M3EMenuAnchorPosition.topEnd,
     (true, false) => M3EMenuAnchorPosition.topStart,
     (false, true) => M3EMenuAnchorPosition.bottomEnd,

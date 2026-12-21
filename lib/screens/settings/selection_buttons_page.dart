@@ -10,7 +10,9 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -24,6 +26,9 @@ import 'package:mornye/widgets/settings_previews.dart';
 
 /// The buttons the selection bar keeps beside More.
 const _slots = 3;
+
+/// Whether the bar is a Material computer's one-line bar.
+bool _lineBar(BuildContext context) => isDesktopPlatform && !context.isMornye;
 
 /// [id]'s glyph, as its button in the bar draws it.
 IconData selectionActionIcon(SelectionActionId id) => switch (id) {
@@ -70,10 +75,10 @@ String selectionActionName(AppLocalizations l10n, SelectionActionId id) =>
       SelectionActionId.removeDownload => l10n.dialogDelete,
     };
 
-/// The bar's buttons from the first [_slots] of [rows], a Delete last, as
+/// The bar's buttons from the first [slots] of [rows], a Delete last, as
 /// the bar places it.
-List<SelectionActionId> _inBar(List<SelectionActionId> rows) {
-  final first = rows.take(_slots);
+List<SelectionActionId> _inBar(List<SelectionActionId> rows, int slots) {
+  final first = rows.take(slots);
   return [
     ...first.where((id) => id != SelectionActionId.delete),
     ...first.where((id) => id == SelectionActionId.delete),
@@ -81,21 +86,22 @@ List<SelectionActionId> _inBar(List<SelectionActionId> rows) {
 }
 
 /// [items] after a drag left [moved] somewhere: the rows in order, with the
-/// bar kept at [_slots]. A row dropped into the bar sends the bar's last
+/// bar kept at [slots]. A row dropped into the bar sends the bar's last
 /// other row to the top of More; a row taken out brings More's first up.
 /// Null in [items] is the heading between the groups.
 List<SelectionActionId> _settle(
   List<SelectionActionId?> items,
   SelectionActionId moved,
+  int slots,
 ) {
   final heading = items.indexOf(null);
   final rows = items.whereType<SelectionActionId>().toList();
-  if (heading < _slots) {
+  if (heading < slots) {
     final up = rows.indexWhere((id) => id != moved, heading);
     if (up >= 0) rows.insert(heading, rows.removeAt(up));
-  } else if (heading > _slots) {
+  } else if (heading > slots) {
     final down = rows.lastIndexWhere((id) => id != moved, heading - 1);
-    if (down >= 0) rows.insert(_slots, rows.removeAt(down));
+    if (down >= 0) rows.insert(slots, rows.removeAt(down));
   }
   return rows;
 }
@@ -138,6 +144,9 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
   /// The order as the drag would leave it, while one runs and until the
   /// drop lands in the settings.
   List<String>? _dragOrder;
+
+  /// The buttons the bar keeps beside More, as the last build found it.
+  int _barSlots = _slots;
 
   @override
   void dispose() {
@@ -191,9 +200,18 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
   }) {
     final offered = widget.offered;
     if (offered == null) {
-      return (buttons: _inBar(_rows(order, player: player)), more: true);
+      return (
+        buttons: _inBar(_rows(order, player: player), _barSlots),
+        more: true,
+      );
     }
-    final split = splitSelectionActions(offered, order: order);
+    final split = _barSlots == _slots
+        ? splitSelectionActions(offered, order: order)
+        : splitSelectionActions(
+            offered,
+            order: filledSelectionOrder(order),
+            slots: _barSlots,
+          );
     return (
       buttons: [for (final action in split.inBar) ?action.id],
       more: split.more.isNotEmpty,
@@ -201,9 +219,9 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
   }
 
   List<SelectionActionId?> _itemsOf(List<SelectionActionId> rows) => [
-    ...rows.take(_slots),
+    ...rows.take(_barSlots),
     null,
-    ...rows.skip(_slots),
+    ...rows.skip(_barSlots),
   ];
 
   /// The rows after [moved] goes from item [from] to item [to], counted
@@ -213,7 +231,7 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
     final moved = items.removeAt(from);
     if (moved == null) return items.whereType<SelectionActionId>().toList();
     items.insert(to.clamp(0, items.length), moved);
-    return _settle(items, moved);
+    return _settle(items, moved, _barSlots);
   }
 
   void _onReorderStart(int index) {
@@ -326,6 +344,8 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
       settingsProvider.select((s) => s.selectionBarOrder),
     );
     final player = ref.watch(playerUiEnabledProvider);
+    final line = _lineBar(context);
+    _barSlots = line ? desktopSelectionSlots : _slots;
     final rows = _rows(saved, player: player);
     _items = _itemsOf(rows);
     final bar = _bar(_dragOrder ?? saved, player: player);
@@ -372,10 +392,12 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
           child: _ActionRow(
             id: id,
             index: index,
-            first: index == 0 || index == _slots + 1,
-            last: index == _slots - 1 || index == _items.length - 1,
+            first: index == 0 || index == _barSlots + 1,
+            last: index == _barSlots - 1 || index == _items.length - 1,
             // From a bar, the rows that bar shows, fallbacks too.
-            inBar: offered == null ? index < _slots : bar.buttons.contains(id),
+            inBar: offered == null
+                ? index < _barSlots
+                : bar.buttons.contains(id),
             here: here,
           ),
         );
@@ -389,13 +411,21 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
             child: SettingsGroup(
               connected: true,
               children: [
-                SettingsPreviewRow(
-                  height: 128,
-                  child: SelectionBarDrawing(
-                    buttons: bar.buttons,
-                    more: bar.more,
+                if (line)
+                  SettingsPreviewRow(
+                    child: SelectionLineDrawing(
+                      buttons: bar.buttons,
+                      more: bar.more,
+                    ),
+                  )
+                else
+                  SettingsPreviewRow(
+                    height: 128,
+                    child: SelectionBarDrawing(
+                      buttons: bar.buttons,
+                      more: bar.more,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -681,6 +711,125 @@ class SelectionBarDrawing extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A Material computer's one-line selection bar in small, [buttons] and
+/// More as the line lays them out; a changed button pops in.
+class SelectionLineDrawing extends StatelessWidget {
+  const SelectionLineDrawing({
+    super.key,
+    required this.buttons,
+    this.more = true,
+  });
+
+  final List<SelectionActionId> buttons;
+
+  /// Whether the line ends with More.
+  final bool more;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final label = theme.textTheme.labelLarge;
+    Widget button(SelectionActionId? id) {
+      final danger = id == SelectionActionId.delete;
+      final foreground = danger
+          ? scheme.onErrorContainer
+          : scheme.onSecondaryContainer;
+      return Container(
+        key: ValueKey(id),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: ShapeDecoration(
+          color: danger ? scheme.errorContainer : scheme.secondaryContainer,
+          shape: const StadiumBorder(),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(
+              id == null ? Icons.more_horiz : selectionActionIcon(id),
+              size: 18,
+              color: foreground,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              id == null
+                  ? MaterialLocalizations.of(context).moreButtonTooltip
+                  : selectionActionName(l10n, id),
+              maxLines: 1,
+              style: label?.copyWith(color: foreground),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final swap = AppMotion.spatialFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    final fade = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox.square(
+            dimension: 40,
+            child: AppIcon(Icons.close, color: scheme.onSurfaceVariant),
+          ),
+          SizedBox(width: tokens.gapXs),
+          Text(
+            l10n.selectionSelected(3),
+            maxLines: 1,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          SizedBox(width: tokens.gapMd),
+          Text(
+            l10n.actionSelectAll,
+            style: label?.copyWith(color: scheme.primary),
+          ),
+          SizedBox(width: tokens.gapXl),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: tokens.gapSm,
+            children: [
+              for (final (index, id) in buttons.indexed)
+                AnimatedSwitcher(
+                  key: ValueKey(index),
+                  duration: swap.duration,
+                  reverseDuration: fade.duration,
+                  switchInCurve: swap.curve,
+                  switchOutCurve: fade.leaving,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.center,
+                    children: [...previous, ?current],
+                  ),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(
+                      scale: Tween(begin: 0.6, end: 1.0).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: button(id),
+                ),
+              if (more) button(null),
+            ],
+          ),
+        ],
       ),
     );
   }

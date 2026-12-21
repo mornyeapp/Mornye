@@ -15,6 +15,7 @@ import 'package:mornye/theme/page_transitions.dart' show SteadyPageRoute;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton, DesktopTextAction;
+import 'package:mornye/widgets/desktop/desktop_selection_line.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart'
     show desktopDetailBottomInset;
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -579,6 +580,15 @@ class SelectionBottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (materialRefreshedLayout(context)) {
       final entries = _phoneBarEntries(context, children);
+      if (entries != null && entries.isNotEmpty && isDesktopPlatform) {
+        return DesktopSelectionLine(
+          selectedCount: selectedCount,
+          allSelected: allSelected,
+          onClose: onClose,
+          onToggleSelectAll: onToggleSelectAll,
+          entries: entries,
+        );
+      }
       if (entries != null && entries.isNotEmpty) {
         return _MaterialPhoneSelectionBar(
           selectedCount: selectedCount,
