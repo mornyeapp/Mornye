@@ -439,9 +439,11 @@ class AudioCompareView extends StatelessWidget {
       ),
       (
         label: l10n.audioCompareOffset,
-        value: l10n.audioCompareOffsetValue(
-          result.offsetFrames.toString(),
-          result.offsetMs.toStringAsFixed(1),
+        value: _keepUnits(
+          l10n.audioCompareOffsetValue(
+            result.offsetFrames.toString(),
+            result.offsetMs.toStringAsFixed(1),
+          ),
         ),
         detail: result.offsetFrames > 0
             ? l10n.audioCompareOffsetLater
@@ -493,18 +495,26 @@ class AudioCompareView extends StatelessWidget {
   }
 }
 
+// A narrow row may break between values, never between a number and its
+// unit: these join them with a no-break space.
 String _formatKHz(int hz) {
   final khz = hz / 1000;
-  return '${khz == khz.roundToDouble() ? khz.toStringAsFixed(0) : khz.toStringAsFixed(1)} kHz';
+  return '${khz == khz.roundToDouble() ? khz.toStringAsFixed(0) : khz.toStringAsFixed(1)}\u00a0kHz';
 }
 
 String _formatDb(double db) {
-  if (db <= audioCompareFloorDb) return '-${(-audioCompareFloorDb).round()} dB';
-  return '${db.toStringAsFixed(1)} dB';
+  if (db <= audioCompareFloorDb) {
+    return '-${(-audioCompareFloorDb).round()}\u00a0dB';
+  }
+  return '${db.toStringAsFixed(1)}\u00a0dB';
 }
 
 String _signedDb(double db, {int digits = 1}) =>
-    '${db > 0 ? '+' : ''}${db.toStringAsFixed(digits)} dB';
+    '${db > 0 ? '+' : ''}${db.toStringAsFixed(digits)}\u00a0dB';
+
+/// [text] with each number held to the word after it, its unit.
+String _keepUnits(String text) =>
+    text.replaceAllMapped(RegExp(r'(\d) '), (match) => '${match[1]}\u00a0');
 
 String _audioCompareFileDetail(
   BuildContext context,
@@ -1357,7 +1367,7 @@ class _ResidualTimelineState extends State<_ResidualTimeline> {
                         ? l10n.audioCompareTimelineHint
                         // A narrow row breaks after the time, never in "dB".
                         : '${formatClock(result.windows[selected].startSeconds)}'
-                              '   ${_formatDb(values[selected]).replaceAll(' ', '\u00a0')}',
+                              '   ${_formatDb(values[selected])}',
                     key: const ValueKey('audio-compare-readout'),
                     style:
                         (selected == null
