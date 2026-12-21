@@ -317,5 +317,37 @@ void main() {
         });
       }
     }
+
+    // A paired computer's page once read 'What MacBook Pro ...' at 390 dp.
+    for (final (width, scale) in [
+      (360.0, 1.0),
+      (390.0, 1.0),
+      (412.0, 1.0),
+      (360.0, 1.3),
+    ]) {
+      testWidgets('a ${width.round()} dp Mornye phone at $scale names a '
+          'paired computer\'s page whole', (tester) async {
+        debugDesktopPlatformOverride = false;
+        addTearDown(tester.view.reset);
+        final title = lookupAppLocalizations(
+          const Locale('en'),
+        ).linkComputerPermissionsTitle('MacBook Pro');
+        await _pump(
+          tester,
+          AppSliverHeader.page(title: title),
+          size: Size(width, 800),
+          band: 24,
+          scale: scale,
+          pushed: true,
+          theme: MornyeTheme.build(Brightness.dark),
+        );
+        final text = find.text(title);
+        expect(
+          tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.getRect(text).right, lessThanOrEqualTo(width));
+      });
+    }
   });
 }

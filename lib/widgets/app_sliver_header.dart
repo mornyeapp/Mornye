@@ -665,24 +665,39 @@ class AppSliverHeader extends StatelessWidget {
                     (((_leadingClearance + edgeInset) - contentMargin) *
                         expandRatio)
               : contentMargin;
-          // A long Material phone title, as a greeting, shrinks toward the
-          // collapsed size before it ellipsizes.
+          // A long phone title, as a greeting or a computer's name, shrinks
+          // toward the collapsed size before it ellipsizes.
           final titleRoom = constraints.maxWidth - contentMargin - titleEnd;
+          final mornyeFit = context.isMornye && !isDesktopPlatform
+              ? _fitTitle(
+                  context,
+                  title,
+                  wideTitleStyle,
+                  room: titleRoom,
+                  floor: tokens.headerCollapsedTitleSize,
+                  lineHeight: lineHeight,
+                )
+              : null;
           final titleWidth = materialPhone && titleRoom > 0
               ? _titleExtent(context, title, wideTitleStyle).width
               : 0.0;
-          final expandedTitleSize = titleWidth > titleRoom
-              ? math.max(
-                  tokens.headerCollapsedTitleSize,
-                  (_materialTitleSize * titleRoom / titleWidth).floorToDouble(),
-                )
-              : wideTitleSize;
-          final expandedTitleStyle = expandedTitleSize == wideTitleSize
-              ? wideTitleStyle
-              : wideTitleStyle.copyWith(
-                  fontSize: expandedTitleSize,
-                  height: _materialTitleLineHeight / expandedTitleSize,
-                );
+          final expandedTitleSize =
+              mornyeFit?.fontSize ??
+              (titleWidth > titleRoom
+                  ? math.max(
+                      tokens.headerCollapsedTitleSize,
+                      (_materialTitleSize * titleRoom / titleWidth)
+                          .floorToDouble(),
+                    )
+                  : wideTitleSize);
+          final expandedTitleStyle =
+              mornyeFit ??
+              (expandedTitleSize == wideTitleSize
+                  ? wideTitleStyle
+                  : wideTitleStyle.copyWith(
+                      fontSize: expandedTitleSize,
+                      height: _materialTitleLineHeight / expandedTitleSize,
+                    ));
           final fontSize =
               tokens.headerCollapsedTitleSize +
               (expandedTitleSize - tokens.headerCollapsedTitleSize) *
