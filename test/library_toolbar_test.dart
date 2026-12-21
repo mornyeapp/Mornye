@@ -1098,24 +1098,9 @@ void main() {
     // Android Back hides the keyboard without moving the cursor.
     tester.testTextInput.hide();
     await tester.pump();
-    // A phone picks the layout in the Sort sheet.
-    final l10n = l10nOf(tester);
-    await tester.tap(toolButton(l10n.libraryFilterSort));
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.tap(
-      find
-          .descendant(
-            of: find.byKey(const ValueKey('library-sort-sheet-layout')),
-            matching: find.text(l10n.appearanceHistoryViewGrid),
-          )
-          .hitTestable()
-          .first,
-    );
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    // A phone switches the layout with the last of its tools.
+    await tester.tap(toolButton(l10nOf(tester).appearanceHistoryViewGrid));
+    await tester.pump();
     expect(
       ProviderScope.containerOf(
         tester.element(find.byType(QueueTab)),
@@ -1951,7 +1936,14 @@ void main() {
       expect(group, findsOneWidget);
       expect(tester.getRect(group).right, painted(0).right);
       final l10n = l10nOf(tester);
-      for (final tooltip in [l10n.libraryFilterSort, l10n.libraryFilterTitle]) {
+      // Shuffle, Sort, Filter and the list or grid switch.
+      expect(tester.widget<M3EButtonGroup>(group).actions, hasLength(4));
+      for (final tooltip in [
+        l10n.actionShuffle,
+        l10n.libraryFilterSort,
+        l10n.libraryFilterTitle,
+        l10n.appearanceHistoryViewGrid,
+      ]) {
         final tool = toolButton(tooltip);
         expect(tool, findsOneWidget);
         expect(tester.getSize(tool).width, greaterThanOrEqualTo(48));

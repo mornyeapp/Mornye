@@ -279,7 +279,7 @@ extension _QueueTabSections on _QueueTabState {
     VoidCallback? onShuffle,
   }) {
     if (materialPhoneLayout(context)) {
-      // Icons alone; list or grid sits in the Sort sheet.
+      // Icons alone, so the four fit beside the count.
       return [
         _phoneTools(context, [
           if (onShuffle != null)
@@ -294,9 +294,10 @@ extension _QueueTabSections on _QueueTabState {
               child: const AppIcon(Icons.sort),
             ),
             tooltip: context.l10n.libraryFilterSort,
-            onPressed: (_) => _showSortSheet(context, viewMode: viewMode),
+            onPressed: (_) => _showSortSheet(context),
           ),
           _filterTool(context),
+          if (viewMode != null) _viewTool(context, viewMode),
         ]),
       ];
     }
@@ -311,7 +312,6 @@ extension _QueueTabSections on _QueueTabState {
     }
     final l10n = context.l10n;
     final filterCount = _activeFilterCount;
-    final grid = viewMode == 'grid';
     return [
       ToolButtonGroup(
         tools: [
@@ -341,19 +341,25 @@ extension _QueueTabSections on _QueueTabState {
             onPressed: (_) => _showFilterSheet(context),
             onLongPress: filterCount > 0 ? _resetFilters : null,
           ),
-          if (viewMode != null)
-            ToolButton(
-              icon: AppIcon(grid ? Icons.view_list : Icons.grid_view),
-              tooltip: grid
-                  ? l10n.appearanceHistoryViewList
-                  : l10n.appearanceHistoryViewGrid,
-              onPressed: (_) => ref
-                  .read(settingsProvider.notifier)
-                  .setHistoryViewMode(grid ? 'list' : 'grid'),
-            ),
+          if (viewMode != null) _viewTool(context, viewMode),
         ],
       ),
     ];
+  }
+
+  /// The list or grid switch of the Songs page, named for the layout a tap
+  /// gives.
+  ToolButton _viewTool(BuildContext context, String viewMode) {
+    final grid = viewMode == 'grid';
+    return ToolButton(
+      icon: AppIcon(grid ? Icons.view_list : Icons.grid_view),
+      tooltip: grid
+          ? context.l10n.appearanceHistoryViewList
+          : context.l10n.appearanceHistoryViewGrid,
+      onPressed: (_) => ref
+          .read(settingsProvider.notifier)
+          .setHistoryViewMode(grid ? 'list' : 'grid'),
+    );
   }
 
   /// A phone's Library tools as one quiet connected set ending on the edge
@@ -435,12 +441,10 @@ extension _QueueTabSections on _QueueTabState {
     builder: (context) => AppScrollableSheet(builder: builder),
   );
 
-  /// The sort choices; given a [viewMode], led by the list or grid choice
-  /// that a phone keeps here rather than in the tools.
+  /// The sort choices: a menu below [anchor] on a computer, else a sheet.
   Future<void> _showSortSheet(
     BuildContext context, {
     BuildContext? anchor,
-    String? viewMode,
   }) async {
     if (_showSortMenu(context, anchor: anchor)) return;
     final selected = await _showLibraryOptionsSheet<String>(
@@ -450,44 +454,7 @@ extension _QueueTabSections on _QueueTabState {
         child: SingleChildScrollView(
           controller: scrollController,
           padding: EdgeInsets.only(bottom: sheetContext.tokens.gapLg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (viewMode != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    sheetContext.tokens.gapLg,
-                    0,
-                    sheetContext.tokens.gapLg,
-                    sheetContext.tokens.gapMd,
-                  ),
-                  child: SettingsSegmentedChoice<String>(
-                    key: const ValueKey('library-sort-sheet-layout'),
-                    semanticLabel: sheetContext.l10n.sectionLayout,
-                    options: [
-                      SettingsSegmentOption(
-                        value: 'list',
-                        label: sheetContext.l10n.appearanceHistoryViewList,
-                        icon: Icons.view_list,
-                      ),
-                      SettingsSegmentOption(
-                        value: 'grid',
-                        label: sheetContext.l10n.appearanceHistoryViewGrid,
-                        icon: Icons.grid_view,
-                      ),
-                    ],
-                    selected: viewMode,
-                    onChanged: (mode) {
-                      Navigator.pop(sheetContext);
-                      ref
-                          .read(settingsProvider.notifier)
-                          .setHistoryViewMode(mode);
-                    },
-                  ),
-                ),
-              _sortSheetChoices(sheetContext),
-            ],
-          ),
+          child: _sortSheetChoices(sheetContext),
         ),
       ),
     );
