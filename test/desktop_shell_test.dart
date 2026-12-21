@@ -1854,6 +1854,112 @@ void main() {
       expect(find.text('Road trip'), findsNothing);
     });
 
+    testWidgets('the rail builds playlists on demand and keeps the selection '
+        'with the scrolled row', (tester) async {
+      final read = <int>{};
+      final playlists = UnmodifiableListView(
+        Iterable.generate(100, (index) {
+          read.add(index);
+          return _playlist.copyWith(id: '$index', name: 'Playlist $index');
+        }),
+      );
+      final opened = <String>[];
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        selected: ShellTab.library,
+        playlists: playlists,
+        onOpenLibraryLink: opened.add,
+      );
+      expect(read, contains(0));
+      expect(read.length, lessThan(30));
+      final list = find.descendant(
+        of: find.byType(DesktopNavigationRail),
+        matching: find.byType(Scrollable),
+      );
+      read.clear();
+      // Jump over a page of 44 dp rows without building them on the way.
+      tester.state<ScrollableState>(list).position.jumpTo(64 * 44);
+      await tester.pumpAndSettle();
+      expect(read, contains(64));
+      expect(read, isNot(contains(32)));
+      expect(read, isNot(contains(99)));
+      expect(read.length, lessThan(30));
+      final target = find.text('Playlist 64');
+      await tester.tap(target);
+      expect(opened, ['playlist:64']);
+      desktopSidebarLink.value = opened.single;
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('desktop-rail-link:playlist:64'));
+      expect(tester.any(fillOn(tester, row)), isTrue);
+      final focus = Focus.of(tester.element(target));
+      focus.requestFocus();
+      await tester.pump();
+      expect(focus.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final next = Focus.of(tester.element(find.text('Playlist 65')));
+      expect(next.hasPrimaryFocus, isTrue);
+      expect(tester.any(fillOn(tester, row)), isTrue);
+      // Adding a playlist above the visible rows keeps focus on the same one.
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        selected: ShellTab.library,
+        playlists: [_playlist, ...playlists],
+        onOpenLibraryLink: opened.add,
+      );
+      expect(next.hasPrimaryFocus, isTrue);
+      expect(tester.any(fillOn(tester, row)), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final reverse in [false, true]) {
+      testWidgets('the rail keeps keyboard order after scrolling away from '
+          'focus (reverse $reverse)', (tester) async {
+        final opened = <String>[];
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          selected: ShellTab.library,
+          playlists: List.generate(
+            100,
+            (index) =>
+                _playlist.copyWith(id: '$index', name: 'Playlist $index'),
+          ),
+          onOpenLibraryLink: opened.add,
+        );
+        final list = find.descendant(
+          of: find.byType(DesktopNavigationRail),
+          matching: find.byType(Scrollable),
+        );
+        final focus = Focus.of(tester.element(find.text('Playlist 4')));
+        focus.requestFocus();
+        await tester.pump();
+        final position = tester.state<ScrollableState>(list).position;
+        position.jumpTo(60 * 44);
+        await tester.pumpAndSettle();
+        expect(focus.hasPrimaryFocus, isTrue);
+        expect(find.text('Playlist 30', skipOffstage: false), findsNothing);
+        if (reverse) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        if (reverse) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+        final index = reverse ? 3 : 5;
+        final adjacent = find.text('Playlist $index');
+        expect(adjacent.hitTestable(), findsOneWidget);
+        expect(Focus.of(tester.element(adjacent)).hasPrimaryFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(opened, ['playlist:$index']);
+      });
+    }
+
     testWidgets('the rail spring fades the playlists without building them', (
       tester,
     ) async {

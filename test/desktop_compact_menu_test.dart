@@ -409,6 +409,40 @@ void main() {
     expect(menu, findsNothing);
   });
 
+  testWidgets('moving the highlight rebuilds only the affected rows', (
+    tester,
+  ) async {
+    await openMenu(tester);
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(700, 500));
+    final labels = find.descendant(of: menu, matching: find.byType(Text));
+    final rows = labels.evaluate().toSet();
+    expect(rows, hasLength(5));
+    final rebuilt = <String>[];
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (rows.contains(element)) {
+        rebuilt.add((element.widget as Text).data!);
+      }
+    };
+    try {
+      await mouse.moveTo(tester.getCenter(find.text('Play')));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(highlighted(tester, 'Favorite'), isTrue);
+      await mouse.moveTo(const Offset(700, 500));
+      await tester.pump();
+      expect(highlighted(tester, 'Favorite'), isFalse);
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(rebuilt, unorderedEquals(['Play', 'Play', 'Favorite', 'Favorite']));
+  });
+
   testWidgets('a chosen row blinks, then the menu fades as its action runs', (
     tester,
   ) async {

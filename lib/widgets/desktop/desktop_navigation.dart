@@ -2,6 +2,9 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, RenderProxySliver;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -1159,19 +1162,21 @@ class DesktopNavigationRail extends StatelessWidget {
                     children: [
                       ?menu,
                       Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.only(top: 8, bottom: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              group(primary),
-                              if (playlists != null && playlistsShown > 0)
-                                Opacity(
-                                  opacity: playlistsShown,
-                                  child: playlists,
-                                ),
-                            ],
-                          ),
+                        child: CustomScrollView(
+                          slivers: [
+                            SliverPadding(
+                              padding: const EdgeInsets.only(top: 8),
+                              sliver: SliverToBoxAdapter(child: group(primary)),
+                            ),
+                            if (playlists != null && playlistsShown > 0)
+                              SliverOpacity(
+                                opacity: playlistsShown,
+                                sliver: playlists,
+                              ),
+                            const SliverToBoxAdapter(
+                              child: SizedBox(height: 8),
+                            ),
+                          ],
                         ),
                       ),
                       if (bottom.isNotEmpty)
@@ -1207,23 +1212,34 @@ class _RailPlaylists extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final playlists = ref.watch(desktopSidebarPlaylistsProvider);
+    Key rowKey(String id) => ValueKey('desktop-rail-link:$id');
     Widget row(String id, IconData icon, String label) => _RailLinkRow(
-      key: ValueKey('desktop-rail-link:$id'),
+      key: rowKey(id),
       icon: icon,
       label: label,
       selected: id == openId,
       onTap: () => onOpen(id),
     );
-    final ids = [
-      DesktopSidebarLink.allPlaylistsId,
-      for (final playlist in playlists)
-        DesktopSidebarLink.playlistId(playlist.id),
-    ];
-    final open = openId == null ? -1 : ids.indexOf(openId!);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
+    // Resolve only as far as the selection and existing rows need. Their
+    // keys keep keyboard focus on the same playlist after an insertion.
+    final indices = {rowKey(DesktopSidebarLink.allPlaylistsId): 0};
+    var next = 0;
+    int? indexOf(Key key) {
+      final known = indices[key];
+      if (known != null) return known;
+      while (next < playlists.length) {
+        final id = DesktopSidebarLink.playlistId(playlists[next].id);
+        final current = rowKey(id);
+        indices[current] = ++next;
+        if (current == key) return next;
+      }
+      return null;
+    }
+
+    final count = playlists.length + 1;
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverPadding(
           // The heading starts at the destination icons.
           padding: const EdgeInsetsDirectional.fromSTEB(
             _RailDestination._inset + 16,
@@ -1231,51 +1247,84 @@ class _RailPlaylists extends ConsumerWidget {
             _RailDestination._inset,
             8,
           ),
-          child: Semantics(
-            header: true,
-            child: Text(
-              l10n.searchPlaylists,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+          sliver: SliverToBoxAdapter(
+            child: Semantics(
+              header: true,
+              child: Text(
+                l10n.searchPlaylists,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
         ),
-        _RailSelection(
-          selected: open < 0 ? null : open,
-          extent: _RailLinkRow.height,
-          gap: 0,
-          fills: (top, height, fill) => [
-            PositionedDirectional(
-              start: _RailDestination._inset,
-              end: _RailDestination._inset,
-              top: top,
-              height: height,
-              child: fill(1),
-            ),
-          ],
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              row(
-                DesktopSidebarLink.allPlaylistsId,
-                Icons.queue_music,
-                l10n.desktopAllPlaylists,
+        _RailRowsOverSelection(
+          child: SliverFixedExtentList.builder(
+            itemExtent: _RailLinkRow.height,
+            itemCount: count,
+            findChildIndexCallback: indexOf,
+            addRepaintBoundaries: false,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return row(
+                  DesktopSidebarLink.allPlaylistsId,
+                  Icons.queue_music,
+                  l10n.desktopAllPlaylists,
+                );
+              }
+              final playlist = playlists[index - 1];
+              return row(
+                DesktopSidebarLink.playlistId(playlist.id),
+                Icons.playlist_play,
+                playlist.name,
+              );
+            },
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: _RailSelection(
+            selected: openId == null ? null : indexOf(rowKey(openId!)),
+            extent: _RailLinkRow.height,
+            gap: 0,
+            fills: (top, height, fill) => [
+              PositionedDirectional(
+                start: _RailDestination._inset,
+                end: _RailDestination._inset,
+                top: top,
+                height: height,
+                child: fill(1),
               ),
-              for (final playlist in playlists)
-                row(
-                  DesktopSidebarLink.playlistId(playlist.id),
-                  Icons.playlist_play,
-                  playlist.name,
-                ),
             ],
+            child: SizedBox(height: count * _RailLinkRow.height),
           ),
         ),
       ],
     );
+  }
+}
+
+/// The rows and the travelling fill occupy the same space. The sliver
+/// group paints its first child on top, so the list keeps its normal paint
+/// and hit testing while only the fill's box contributes scroll extent.
+class _RailRowsOverSelection extends SingleChildRenderObjectWidget {
+  const _RailRowsOverSelection({required super.child});
+
+  @override
+  RenderProxySliver createRenderObject(BuildContext context) =>
+      _RenderRailRowsOverSelection();
+}
+
+class _RenderRailRowsOverSelection extends RenderProxySliver {
+  @override
+  void performLayout() {
+    super.performLayout();
+    final rows = geometry!;
+    if (rows.scrollOffsetCorrection != null) return;
+    geometry = rows.copyWith(scrollExtent: 0, layoutExtent: 0, cacheExtent: 0);
   }
 }
 
@@ -1480,7 +1529,7 @@ class _RailSelectionState extends State<_RailSelection>
 /// A row in the expanded Material rail's Playlists section: the icon in line
 /// with the destination icons, a stadium hover layer and the selected
 /// destination's fill.
-class _RailLinkRow extends StatelessWidget {
+class _RailLinkRow extends StatefulWidget {
   const _RailLinkRow({
     super.key,
     required this.icon,
@@ -1497,7 +1546,63 @@ class _RailLinkRow extends StatelessWidget {
   static const double height = 44;
 
   @override
+  State<_RailLinkRow> createState() => _RailLinkRowState();
+}
+
+class _RailLinkRowState extends State<_RailLinkRow>
+    with AutomaticKeepAliveClientMixin {
+  bool _focused = false;
+
+  @override
+  bool get wantKeepAlive => _focused;
+
+  // A wheel scroll can leave the focused row outside the sliver's cache.
+  // Bring it back before Tab looks for its neighbours in the focus tree.
+  KeyEventResult _tabAfterScroll(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.tab) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final reverse = keyboard.isShiftPressed;
+    final tab = SingleActivator(LogicalKeyboardKey.tab, shift: reverse);
+    if (!tab.accepts(event, keyboard)) return KeyEventResult.ignored;
+    final row = context.findRenderObject()!;
+    final position = Scrollable.of(context).position;
+    final viewport = RenderAbstractViewport.of(row);
+    final top = viewport.getOffsetToReveal(row, 0).offset - position.pixels;
+    if (top < position.viewportDimension && top + _RailLinkRow.height > 0) {
+      return KeyEventResult.ignored;
+    }
+    position.ensureVisible(row, alignment: 0.5);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !node.hasFocus) return;
+      if (reverse) {
+        node.previousFocus();
+      } else {
+        node.nextFocus();
+      }
+    });
+    return KeyEventResult.handled;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
+    return Focus(
+      canRequestFocus: false,
+      includeSemantics: false,
+      onFocusChange: (focused) {
+        _focused = focused;
+        updateKeepAlive();
+      },
+      onKeyEvent: _tabAfterScroll,
+      child: _surface(context),
+    );
+  }
+
+  Widget _surface(BuildContext context) {
+    final selected = widget.selected;
+    final label = widget.label;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final foreground = selected
@@ -1523,7 +1628,7 @@ class _RailLinkRow extends StatelessWidget {
               shape: const StadiumBorder(),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: onTap,
+                onTap: widget.onTap,
                 onHighlightChanged: onPress,
                 hoverColor: foreground.withValues(alpha: 0.08),
                 splashFactory: press.splashFactory,
@@ -1533,7 +1638,7 @@ class _RailLinkRow extends StatelessWidget {
                   child: Row(
                     children: [
                       const SizedBox(width: 16),
-                      AppIcon(icon, size: 24, color: foreground),
+                      AppIcon(widget.icon, size: 24, color: foreground),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
