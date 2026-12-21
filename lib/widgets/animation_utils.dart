@@ -2,10 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart'
-    show BoxHitTestResult, PipelineOwner, RenderProxyBox;
+    show
+        BoxHitTestResult,
+        PipelineOwner,
+        RenderAbstractViewport,
+        RenderProxyBox;
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
@@ -165,6 +170,28 @@ class _RowRevealState extends State<_RowReveal>
     value: widget.start,
     animationBehavior: AnimationBehavior.normal,
   )..animateTo(1, duration: widget.duration);
+
+  @override
+  void initState() {
+    super.initState();
+    // Restoring a card's scroll cache mounts more rows after the zoom.
+    // Only new rows need a check. Late data can still be on screen.
+    if (context.getInheritedWidgetOfExactType<CardEntrance>()?.opening ==
+        false) {
+      WidgetsBinding.instance.addPostFrameCallback(_settleCachedRow);
+    }
+  }
+
+  void _settleCachedRow(Duration _) {
+    if (!mounted || !_time.isAnimating) return;
+    final row = context.findRenderObject();
+    if (row is! RenderBox || !row.attached || !row.hasSize) return;
+    final viewport = RenderAbstractViewport.maybeOf(row);
+    if (viewport == null) return;
+    // Measure the row itself, before its child's animated offset.
+    final top = row.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    if (top >= viewport.paintBounds.bottom) _time.value = 1;
+  }
 
   @override
   void dispose() {

@@ -1,9 +1,11 @@
 import 'package:flutter/rendering.dart' show debugOnProfilePaint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/collection_scaffold.dart';
 
 void main() {
   Future<void> pumpRows(
@@ -37,11 +39,12 @@ void main() {
   /// The opacity row [index] is drawn with; null when it does not animate.
   double? opacity(WidgetTester tester, int index) {
     final fade = find.descendant(
+      skipOffstage: false,
       of: find.ancestor(
-        of: find.text('row $index'),
-        matching: find.byType(StaggeredListItem),
+        of: find.text('row $index', skipOffstage: false),
+        matching: find.byType(StaggeredListItem, skipOffstage: false),
       ),
-      matching: find.byType(FadeTransition),
+      matching: find.byType(FadeTransition, skipOffstage: false),
     );
     if (fade.evaluate().isEmpty) return null;
     return tester.widget<FadeTransition>(fade).opacity.value;
@@ -49,6 +52,68 @@ void main() {
 
   double rise(WidgetTester tester, int index) =>
       tester.getTopLeft(find.text('row $index')).dy - index * 60;
+
+  for (final lateRows in [false, true]) {
+    testWidgets('refilling the card cache leaves hidden rows still '
+        '(late rows: $lateRows)', (tester) async {
+      tester.view.physicalSize = const Size(400, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final theme = AppTheme.light();
+      final songs = SliverList.builder(
+        itemCount: 30,
+        itemBuilder: (_, i) => StaggeredListItem(
+          index: i,
+          child: SizedBox(height: 60, child: Text('row $i')),
+        ),
+      );
+      Future<void> show({required bool opening, required bool loaded}) =>
+          tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: CardEntrance(
+                opening: opening,
+                child: CollectionScaffold(
+                  scrollController: scroll,
+                  isSelectionMode: false,
+                  onExitSelectionMode: () {},
+                  appBar: const SliverToBoxAdapter(
+                    child: SizedBox(height: 250),
+                  ),
+                  slivers: [if (loaded) songs],
+                ),
+              ),
+            ),
+          );
+
+      await show(opening: true, loaded: !lateRows);
+      await tester.pump(const Duration(milliseconds: 550));
+      final cached = find.text('row 3', skipOffstage: false);
+      expect(cached, findsNothing);
+      await show(opening: false, loaded: !lateRows);
+      if (lateRows) {
+        await tester.pump(const Duration(milliseconds: 16));
+        await show(opening: false, loaded: true);
+        expect(opacity(tester, 0), inExclusiveRange(0, 1));
+        await tester.pump(const Duration(milliseconds: 90));
+        // Row 2 starts at 370, so even the partial row must still rise.
+        expect(opacity(tester, 2), inExclusiveRange(0, 1));
+      } else {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      }
+      expect(cached, findsOneWidget);
+      expect(opacity(tester, 3), 1);
+      scroll.jumpTo(200);
+      await tester.pump();
+      expect(find.text('row 3').hitTestable(), findsOneWidget);
+      expect(opacity(tester, 3), anyOf(isNull, 1));
+      await tester.pumpAndSettle();
+    });
+  }
 
   for (final count in [12, 24]) {
     testWidgets('$count rows rise without rebuilding or repainting text', (
