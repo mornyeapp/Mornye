@@ -432,9 +432,9 @@ void main() {
     tester,
   ) async {
     await _pump(tester, const PodcastsSettingsPage());
-    expect(_one<RadioTabPreview>(tester).on, isFalse);
-    await _tap(tester, _l10n.settingsRadioTab);
     expect(_one<RadioTabPreview>(tester).on, isTrue);
+    await _tap(tester, _l10n.settingsRadioTab);
+    expect(_one<RadioTabPreview>(tester).on, isFalse);
 
     var episodes = _one<EpisodesPreview>(tester);
     expect((episodes.check, episodes.download), (true, false));

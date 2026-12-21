@@ -35,7 +35,7 @@ void main() {
     final settings = container.read(settingsProvider.notifier);
     await settings.ensureLoaded();
     final preferences = await SharedPreferences.getInstance();
-    expect(preferences.getInt('settings_migration_version'), 17);
+    expect(preferences.getInt('settings_migration_version'), 18);
     // What is stored must agree with what the app holds.
     final stored =
         jsonDecode(preferences.getString('app_settings')!)

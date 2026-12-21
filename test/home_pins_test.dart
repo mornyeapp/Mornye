@@ -35,6 +35,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/no_spoken_shelves.dart';
 
 const _root = '/storage/emulated/0/Music';
 
@@ -112,6 +113,7 @@ Widget _home({
     homeQuickSongsProvider.overrideWith((ref) async => const []),
     playerUiEnabledProvider.overrideWithValue(true),
     playbackResumeProvider.overrideWith((ref) async => null),
+    ...noSpokenShelves,
   ],
   child: MaterialApp(
     theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),

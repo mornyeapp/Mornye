@@ -481,7 +481,12 @@ void main() {
   for (final mornye in [false, true]) {
     testWidgets('a shared podcast feed opens its show on the open tab '
         '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
-      await pumpShell(tester, desktop: false, mornye: mornye);
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: mornye,
+        settings: _radioOff,
+      );
       // The service keeps the link for a shell that starts later.
       addTearDown(ShareIntentService().consumePendingUrl);
       ShareIntentService().injectUrl('feed://example.com/show/rss');
@@ -528,6 +533,8 @@ void main() {
       mornye: false,
       style: style,
       size: _portraitTablet,
+      // A Material tablet lists Settings only while Radio is off.
+      settings: _radioOff,
     );
     ShellNavigationService.requestTab(ShellTab.settings);
     await settle(tester);
@@ -772,7 +779,8 @@ void main() {
           .widget<FloatingNavigationBar>(bar)
           .destinations
           .map((d) => d.label),
-      ['Home', 'Library', 'Repo', 'Search'],
+      // Radio is in the bar unless it is switched off.
+      ['Home', 'Library', 'Radio', 'Repo', 'Search'],
     );
     await tester.tap(find.byType(HomeProfileButton));
     await settle(tester);
@@ -1072,6 +1080,7 @@ void main() {
       desktop: false,
       mornye: false,
       size: _portraitTablet,
+      settings: _radioOff,
     );
     // A tablet floats the phone's bar, which names every destination in a
     // tooltip.
@@ -1081,7 +1090,7 @@ void main() {
     final settings = ProviderScope.containerOf(
       tester.element(find.byType(MainShell)),
     ).read(settingsProvider.notifier);
-    // Off by default: Settings is in the bar and Home has no profile button.
+    // Switched off: Settings is in the bar and Home has no profile button.
     expect(destination('Settings'), findsOneWidget);
     expect(destination('Radio'), findsNothing);
     expect(find.byType(HomeProfileButton), findsNothing);
@@ -1736,6 +1745,13 @@ void main() {
 
 /// A portrait tablet: the bar, not the rail, and Settings as a destination.
 const _portraitTablet = Size(800, 1280);
+
+/// The shell's usual test settings with the Radio tab switched off.
+const _radioOff = AppSettings(
+  searchProvider: 'example',
+  hasSearchedBefore: true,
+  showRadioTab: false,
+);
 
 /// A landscape tablet: the rail, and the mini player beside it.
 const _landscapeTablet = Size(1280, 800);

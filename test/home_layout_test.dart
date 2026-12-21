@@ -37,6 +37,7 @@ import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/no_spoken_shelves.dart';
 
 final _song = UnifiedLibraryItem.fromLocalLibrary(
   LocalLibraryItem(
@@ -77,6 +78,7 @@ List<Override> _overrides(
     (ref, notifier) => Stream<MediaItem?>.value(null),
   ),
   playbackResumeProvider.overrideWith((ref) async => null),
+  ...noSpokenShelves,
 ];
 
 Widget _app(

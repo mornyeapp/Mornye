@@ -788,7 +788,7 @@ class AppSettings {
     this.skipBackSeconds = 15,
     this.skipForwardSeconds = 30,
     this.resumeRewind = true,
-    this.showRadioTab = false,
+    this.showRadioTab = true,
     this.podcastAutoRefresh = true,
     this.podcastNewEpisodeNotice = false,
     this.podcastAutoDownload = false,

@@ -97,7 +97,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       ? 30
       : skipForwardSecondsFromJson(json['skipForwardSeconds']),
   resumeRewind: json['resumeRewind'] as bool? ?? true,
-  showRadioTab: json['showRadioTab'] as bool? ?? false,
+  showRadioTab: json['showRadioTab'] as bool? ?? true,
   podcastAutoRefresh: json['podcastAutoRefresh'] as bool? ?? true,
   podcastNewEpisodeNotice: json['podcastNewEpisodeNotice'] as bool? ?? false,
   podcastAutoDownload: json['podcastAutoDownload'] as bool? ?? false,

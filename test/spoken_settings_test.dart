@@ -186,7 +186,7 @@ void main() {
       },
     );
 
-    testWidgets('the Radio tab is off until switched on ($style)', (
+    testWidgets('the Radio tab is on until switched off ($style)', (
       tester,
     ) async {
       debugDesktopPlatformOverride = false;
@@ -197,10 +197,12 @@ void main() {
         mornye: mornye,
       );
       AppSettings settings() => container.read(settingsProvider);
-      expect(settings().showsRadioTab, isFalse);
+      expect(settings().showsRadioTab, isTrue);
       // A phone never lists Settings in the bar, so the tab moves nothing.
       expect(find.textContaining('profile button'), findsNothing);
 
+      await _tap(tester, 'Radio tab');
+      expect(settings().showsRadioTab, isFalse);
       await _tap(tester, 'Radio tab');
       expect(settings().showsRadioTab, isTrue);
       // Another app playing the music leaves nothing for the tab to play.

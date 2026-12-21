@@ -36,6 +36,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/no_spoken_shelves.dart';
 import 'support/tooltip_finder.dart';
 
 UnifiedLibraryItem _song(String name, {String? album, String? artist}) =>
@@ -115,6 +116,7 @@ List<Override> _overrides(
   homeRecentlyPlayedProvider.overrideWith((ref) async => const []),
   homeOnRepeatProvider.overrideWith((ref) async => const []),
   homeLibraryAlbumsProvider.overrideWith((ref) async => const []),
+  ...noSpokenShelves,
   playerUiEnabledProvider.overrideWithValue(player),
   currentMediaItemProvider.overrideWithBuild(
     (ref, notifier) => Stream<MediaItem?>.value(null),
