@@ -26,16 +26,25 @@ class SliverWheelZoom extends SingleChildRenderObjectWidget {
   }
 }
 
+/// Whether the key that turns the wheel into a zoom is down: Ctrl, or Cmd on
+/// a Mac.
+bool desktopWheelZoomKeyHeld() {
+  final keys = HardwareKeyboard.instance;
+  return keys.isControlPressed ||
+      (defaultTargetPlatform == TargetPlatform.macOS && keys.isMetaPressed);
+}
+
+/// Whether a wheel event at [event]'s position lands on a [SliverWheelZoom].
+bool hitsDesktopWheelZoom(GestureBinding binding, PointerEvent event) {
+  final result = HitTestResult();
+  binding.hitTestInView(result, event.position, event.viewId);
+  return result.path.any((entry) => entry.target is _RenderSliverWheelZoom);
+}
+
 class _RenderSliverWheelZoom extends RenderProxySliver {
   _RenderSliverWheelZoom(this.onZoom);
 
   ValueChanged<double> onZoom;
-
-  static bool get _held {
-    final keys = HardwareKeyboard.instance;
-    return keys.isControlPressed ||
-        (defaultTargetPlatform == TargetPlatform.macOS && keys.isMetaPressed);
-  }
 
   // The gaps between cells count too. Being inside the scroll view, this
   // claims the wheel before the scroll view does.
@@ -47,7 +56,7 @@ class _RenderSliverWheelZoom extends RenderProxySliver {
 
   @override
   void handleEvent(PointerEvent event, SliverHitTestEntry entry) {
-    if (event is! PointerScrollEvent || !_held) return;
+    if (event is! PointerScrollEvent || !desktopWheelZoomKeyHeld()) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (resolved) {
       if (resolved is PointerScrollEvent) onZoom(resolved.scrollDelta.dy);
     });
