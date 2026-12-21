@@ -19,6 +19,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
@@ -59,6 +60,7 @@ import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
+import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -118,6 +120,21 @@ class _FakeController implements MusicPlayerController {
 class _Collections extends LibraryCollectionsNotifier {
   @override
   LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
+}
+
+/// Marks the playlist that [playing] names.
+class _PlayingPlaylist extends PlayingPlaylist {
+  _PlayingPlaylist(this.playing);
+
+  final ValueNotifier<String?> playing;
+
+  @override
+  String? build() {
+    void follow() => state = playing.value;
+    playing.addListener(follow);
+    ref.onDispose(() => playing.removeListener(follow));
+    return playing.value;
+  }
 }
 
 class _RemotePlayback implements RemotePlayback {
@@ -397,6 +414,7 @@ void main() {
 
   /// The Material rail's selection fill.
   final railIndicator = find.byKey(const ValueKey('desktop-rail-indicator'));
+  final railPanel = find.byKey(const ValueKey('desktop-rail-panel'));
 
   /// The selection fills centred on [row], a rail destination or row.
   Finder fillOn(WidgetTester tester, Finder row) =>
@@ -910,15 +928,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a native title bar takes the rail color', (tester) async {
+    testWidgets('a native title bar takes the window color around the rail', (
+      tester,
+    ) async {
       final sent = titleBarColors(tester);
       await pumpShell(tester, mornye: false, width: 1400);
       await tester.pump();
 
-      final rail = Theme.of(
+      final window = Theme.of(
         tester.element(find.byType(DesktopNavigationRail)),
-      ).colorScheme.surfaceContainer;
-      expect(sent.last, rail.toARGB32() & 0xffffff);
+      ).colorScheme.surface;
+      expect(sent.last, window.toARGB32() & 0xffffff);
     });
 
     for (final width in [800.0, 900.0]) {
@@ -1035,10 +1055,15 @@ void main() {
             tester.getRect(find.byKey(ValueKey('desktop-rail:${tab.name}')));
         expect(railIndicator, findsOneWidget);
         final full = tester.getRect(railIndicator);
-        // The fill covers the row expanded and the M3 indicator collapsed.
-        expect(full.height, extended ? 56 : 32);
+        // One stadium in both widths, a circle while collapsed, as far from
+        // the panel's side as from its end: the two curves run parallel.
+        expect(full.height, 56);
         expect(full.width, extended ? desktopSidebarWidth - 40 : 56);
         expect(full.center.dy, closeTo(row(ShellTab.home).center.dy, 0.5));
+        final panel = tester.getRect(railPanel);
+        expect(full.left - panel.left, 8);
+        expect(panel.right - full.right, 8);
+        expect(panel.bottom - row(ShellTab.settings).bottom, 7);
 
         // Down: one solid fill stretches, its lower edge in front.
         selected.value = ShellTab.library;
@@ -1090,8 +1115,11 @@ void main() {
         );
         final growing = tester.getRect(fillFinder(tester, ShellTab.settings));
         expect(growing.width, inExclusiveRange(full.width / 2, full.width));
-        // Collapsed, it leaves room around the larger profile picture.
-        expect(growing.height, extended ? full.height : 48);
+        // The collapsed circle grows both ways.
+        expect(
+          growing.height,
+          closeTo(extended ? full.height : growing.width, 0.01),
+        );
         expect(growing.center.dx, closeTo(full.center.dx, 0.5));
         expect(growing.center.dy, closeTo(settings.center.dy, 0.5));
         expect(fillOver(tester, ShellTab.settings).a, inExclusiveRange(0, 1));
@@ -1140,28 +1168,23 @@ void main() {
           of: picture,
           matching: find.byType(ClipOval),
         );
-        expect(tester.getSize(circle), Size.square(reducedMotion ? 28 : 40));
+        expect(tester.getSize(circle), const Size.square(40));
         expect(find.text('settings'), findsNothing);
+        expect(findByTooltip('Ada Lovelace (Ctrl+5)'), findsOneWidget);
         if (!collapsed) {
           final label = tester.getRect(find.text('Ada Lovelace'));
           expect(label.left, greaterThan(tester.getRect(circle).right + 8));
-        } else if (!reducedMotion) {
-          expect(findByTooltip('Ada Lovelace (Ctrl+5)'), findsOneWidget);
         }
-        if (!reducedMotion) {
-          // A screen reader still hears where the name leads.
-          final semantics = tester.ensureSemantics();
-          await tester.pump();
-          expect(
-            tester
-                .getSemantics(
-                  find.byKey(const ValueKey('desktop-rail:settings')),
-                )
-                .label,
-            'Ada Lovelace, settings',
-          );
-          semantics.dispose();
-        }
+        // A screen reader still hears where the name leads.
+        final semantics = tester.ensureSemantics();
+        await tester.pump();
+        expect(
+          tester
+              .getSemantics(find.byKey(const ValueKey('desktop-rail:settings')))
+              .label,
+          'Ada Lovelace, settings',
+        );
+        semantics.dispose();
         // In line with the glyphs of the other destinations.
         final glyph = find.descendant(of: rail, matching: find.byType(AppIcon));
         expect(
@@ -1204,23 +1227,22 @@ void main() {
       expect(tester.getRect(indicator(ShellTab.home)).width, full);
     });
 
-    testWidgets('reduced motion keeps the static rail', (tester) async {
+    testWidgets('reduced motion moves the rail selection at once', (
+      tester,
+    ) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(
         tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
       );
       final selected = await pumpRail(tester, extended: true);
-      expect(find.byType(NavigationRail), findsOneWidget);
-      expect(railIndicator, findsNothing);
-      selected.value = ShellTab.library;
-      await tester.pump();
-      expect(
-        tester
-            .widget<NavigationRail>(find.byType(NavigationRail))
-            .selectedIndex,
-        1,
-      );
+      for (final tab in [ShellTab.library, ShellTab.settings, ShellTab.home]) {
+        selected.value = tab;
+        await tester.pump();
+        expect(railIndicator, findsOneWidget);
+        expect(fillOver(tester, tab).a, 1);
+        expect(tester.binding.transientCallbackCount, 0);
+      }
     });
 
     testWidgets('collapses the rail at 900 and shows the player bar', (
@@ -1262,7 +1284,7 @@ void main() {
       // height, its name clear of the picture, which is larger than a glyph.
       expect(tester.getSize(find.byType(DesktopNavigationRail)).height, 800);
       expect(settings.dy, greaterThan(700));
-      expect(settings.dx, closeTo(home.dx + 10, 1));
+      expect(settings.dx, closeTo(home.dx + 8, 0.5));
 
       await tester.tap(find.text('Ada Lovelace'));
       await tester.tap(find.text('library'));
@@ -1908,8 +1930,8 @@ void main() {
           await giveUnder(tester, song.first, song.first),
           closeTo(ExpressivePressable.defaultPressedGive, 0.1),
         );
-        final railWidth = tester.getSize(find.byType(DesktopNavigationRail));
-        // A destination gives whole, its icon with it, by 6 dp of the rail.
+        final railWidth = tester.getSize(railPanel);
+        // A destination gives whole, its icon with it, by 6 dp of the panel.
         final library = find.byKey(const ValueKey('desktop-rail:library'));
         final ink = find.descendant(
           of: library,
@@ -1926,14 +1948,13 @@ void main() {
           matching: find.byType(IconTheme),
         );
         expect(await giveUnder(tester, ink, icon.last), greaterThan(0));
-        if (collapsed) return;
         final playlist = find.descendant(
           of: find.byKey(const ValueKey('desktop-rail-link:playlist:mix')),
           matching: find.byType(InkWell),
         );
         expect(
           await giveUnder(tester, playlist, playlist),
-          closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+          closeTo(tester.getSize(playlist).width * (1 - scale), 0.1),
         );
         expect(tester.takeException(), isNull);
       });
@@ -2008,13 +2029,26 @@ void main() {
       expect(desktopSidebarCollapsed.value, isTrue);
     });
 
-    testWidgets('expanded rail keeps a gap between indicators', (tester) async {
-      await pumpShell(tester, mornye: false, width: 1400);
-
-      final home = tester.getRect(find.text('home'));
-      final library = tester.getRect(find.text('library'));
-      // 56dp indicators with an 8dp gap: label centers 64dp apart.
-      expect(library.center.dy - home.center.dy, closeTo(56 + 8, 0.5));
+    testWidgets('the rail keeps a gap between its rows', (tester) async {
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        onOpenLibraryLink: (_) {},
+      );
+      Rect ink(String key) => tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(InkWell),
+        ),
+      );
+      for (final (one, next) in [
+        ('desktop-rail:home', 'desktop-rail:library'),
+        ('desktop-rail-link:playlist:mix', 'desktop-rail-link:playlists'),
+      ]) {
+        expect(ink(one).height, 56);
+        expect(ink(next).top - ink(one).bottom, 2);
+      }
     });
 
     testWidgets('collapsed rail shows icons alone and its menu expands it', (
@@ -2098,18 +2132,11 @@ void main() {
     testWidgets('reduced motion snaps the rail and keeps its focus', (
       tester,
     ) async {
-      // The platform flag shortens Flutter's extend controller; the harness
-      // passes the same setting on to MediaQuery, as the app does.
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
       await pumpShell(tester, mornye: false, width: 1400, reducedMotion: true);
-      double railWidth() => tester.getSize(find.byType(NavigationRail)).width;
+      double railWidth() =>
+          tester.getSize(find.byType(DesktopNavigationRail)).width;
       final expanded = railWidth();
-      expect(expanded, greaterThan(desktopCollapsedRailWidth));
-      final rail = tester.element(find.byType(NavigationRail));
+      expect(expanded, desktopSidebarWidth);
       // Keyboard focus on an unselected destination.
       final focus = Focus.of(
         tester.element(
@@ -2133,7 +2160,7 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
       await tester.pump(const Duration(milliseconds: 100));
       expect(railWidth(), collapsed);
-      expect(tester.element(find.byType(NavigationRail)), same(rail));
+      expect(find.text('library'), findsNothing);
       expect(focus.hasPrimaryFocus, isTrue);
 
       desktopSidebarCollapsed.value = false;
@@ -2164,25 +2191,26 @@ void main() {
       final allPlaylists = tester.getRect(find.text('All Playlists'));
       final playlist = tester.getRect(find.text('Road trip'));
       final store = tester.getRect(find.text('repository'));
-      expect(find.text('Playlists'), findsOneWidget);
       expect(
-        allPlaylists.top,
+        playlist.top,
         greaterThan(tester.getRect(find.text('search')).bottom),
       );
-      expect(playlist.top, greaterThan(allPlaylists.bottom));
+      expect(find.text('0 tracks'), findsOneWidget);
+      expect(allPlaylists.top, greaterThan(playlist.bottom));
       // The Store waits at the bottom, over Settings.
-      expect(store.top, greaterThan(playlist.bottom));
+      expect(store.top, greaterThan(allPlaylists.bottom));
       expect(settings.top, greaterThan(store.bottom));
-      // Rows start their icons at the destination icons and fill the rail.
-      final row = tester.getRect(
-        find.byKey(const ValueKey('desktop-rail-link:playlist:mix')),
-      );
-      expect(row.height, 44);
+      // Covers sit under the destination icons.
+      final cover = find.byType(PlaylistCover);
+      expect(tester.getSize(cover), const Size.square(44));
+      double iconCenter(Finder row) => tester
+          .getCenter(
+            find.descendant(of: row, matching: find.byType(AppIcon)).first,
+          )
+          .dx;
       expect(
-        tester
-            .getRect(find.byKey(const ValueKey('desktop-rail-link:playlists')))
-            .width,
-        row.width,
+        tester.getCenter(cover).dx,
+        iconCenter(find.byKey(const ValueKey('desktop-rail:library'))),
       );
 
       await tester.tap(find.text('Road trip'));
@@ -2208,19 +2236,133 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       expect(railIndicator, findsOneWidget);
-      expect(tester.getRect(railIndicator).height, greaterThan(44));
+      expect(tester.getRect(railIndicator).height, greaterThan(56));
       await tester.pumpAndSettle();
-      expect(tester.getRect(railIndicator).height, 44);
+      expect(tester.getRect(railIndicator).height, 56);
       expect(
         selectedFill(find.byKey(const ValueKey('desktop-rail-link:playlists'))),
         isTrue,
       );
 
-      // Collapsed, only the destinations show.
+      // Collapsed, the covers stay where they are without their names, which
+      // a tooltip beside the rail gives.
+      final wide = tester.getRect(cover);
       desktopSidebarCollapsed.value = true;
       await tester.pumpAndSettle();
-      expect(find.text('Playlists'), findsNothing);
       expect(find.text('Road trip'), findsNothing);
+      expect(tester.getRect(cover), wide);
+      opened.clear();
+      await tester.tap(cover);
+      expect(opened, ['playlist:mix']);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(cover));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      final name = tester.getRect(find.text('Road trip'));
+      expect(name.left, greaterThan(tester.getRect(railPanel).right));
+      expect(name.center.dy, closeTo(wide.center.dy, 1));
+    });
+
+    testWidgets('the rail puts a ring around the playlist that plays', (
+      tester,
+    ) async {
+      final playing = ValueNotifier<String?>(null);
+      addTearDown(playing.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ...overrides(),
+            playingPlaylistProvider.overrideWith(
+              () => _PlayingPlaylist(playing),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: DesktopNavigationRail(
+                destinations: _destinations(),
+                selected: ShellTab.home,
+                onSelected: (_) {},
+                extended: false,
+                onOpenLibraryLink: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final ring = find.byKey(const ValueKey('desktop-rail-playing'));
+      double corner() =>
+          (tester
+                      .widget<ClipRRect>(
+                        find
+                            .ancestor(
+                              of: find.byType(PlaylistCover),
+                              matching: find.byType(ClipRRect),
+                            )
+                            .first,
+                      )
+                      .borderRadius
+                  as BorderRadius)
+              .topLeft
+              .x;
+      expect(tester.widget<AnimatedOpacity>(ring).opacity, 0);
+      expect(corner(), 14);
+
+      playing.value = 'mix';
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedOpacity>(ring).opacity, 1);
+      expect(corner(), 22);
+      expect(tester.getSize(ring), const Size.square(52));
+
+      playing.value = 'another';
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedOpacity>(ring).opacity, 0);
+      expect(corner(), 14);
+    });
+
+    testWidgets('a short window scrolls the destinations with the playlists', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        playlists: List.generate(
+          20,
+          (index) => _playlist.copyWith(id: '$index', name: 'Playlist $index'),
+        ),
+        onOpenLibraryLink: (_) {},
+      );
+      final list = find.descendant(
+        of: find.byType(DesktopNavigationRail),
+        matching: find.byType(Scrollable),
+      );
+      final home = find.byKey(const ValueKey('desktop-rail:home'));
+      Future<double> homeAfterScroll() async {
+        tester.state<ScrollableState>(list).position.jumpTo(120);
+        await tester.pumpAndSettle();
+        return tester.getTopLeft(home).dy;
+      }
+
+      final rest = tester.getTopLeft(home).dy;
+      expect(await homeAfterScroll(), rest);
+
+      tester.view.physicalSize = const Size(1400, 480);
+      await tester.pumpAndSettle();
+      tester.state<ScrollableState>(list).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(home).dy, rest);
+      expect(await homeAfterScroll(), rest - 120);
+      // Settings stays in reach.
+      expect(
+        find.byKey(const ValueKey('desktop-rail:settings')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('the rail builds playlists on demand and keeps the selection '
@@ -2248,8 +2390,8 @@ void main() {
         matching: find.byType(Scrollable),
       );
       read.clear();
-      // Jump over a page of 44 dp rows without building them on the way.
-      tester.state<ScrollableState>(list).position.jumpTo(64 * 44);
+      // Jump over a page of 58 dp rows without building them on the way.
+      tester.state<ScrollableState>(list).position.jumpTo(64 * 58);
       await tester.pumpAndSettle();
       expect(read, contains(64));
       expect(read, isNot(contains(32)));
@@ -2309,7 +2451,7 @@ void main() {
         focus.requestFocus();
         await tester.pump();
         final position = tester.state<ScrollableState>(list).position;
-        position.jumpTo(60 * 44);
+        position.jumpTo(60 * 58);
         await tester.pumpAndSettle();
         expect(focus.hasPrimaryFocus, isTrue);
         expect(find.text('Playlist 30', skipOffstage: false), findsNothing);
@@ -2329,7 +2471,7 @@ void main() {
       });
     }
 
-    testWidgets('the rail spring fades the playlists without building them', (
+    testWidgets('the rail spring names the playlists without building them', (
       tester,
     ) async {
       desktopSidebarCollapsed.value = true;
@@ -2341,7 +2483,8 @@ void main() {
         onOpenLibraryLink: (_) {},
       );
       final row = find.byKey(const ValueKey('desktop-rail-link:playlist:mix'));
-      expect(row, findsNothing);
+      expect(row, findsOneWidget);
+      expect(find.text('Road trip'), findsNothing);
 
       desktopSidebarCollapsed.value = false;
       await tester.pump();
@@ -2415,52 +2558,49 @@ void main() {
       expect(selections, [ShellTab.library]);
     });
 
-    testWidgets('a right click on a Mornye sidebar playlist opens its menu', (
-      tester,
-    ) async {
-      final opened = <String>[];
-      await pumpShell(
-        tester,
-        mornye: true,
-        width: 1400,
-        libraryLinks: _libraryLinks,
-        onOpenLibraryLink: opened.add,
-      );
-
-      Future<void> rightClick(String label) async {
-        final gesture = await tester.startGesture(
-          tester.getCenter(find.text(label)),
-          kind: PointerDeviceKind.mouse,
-          buttons: kSecondaryMouseButton,
+    for (final mornye in [true, false]) {
+      testWidgets('a right click on a sidebar playlist opens its menu '
+          '(Mornye $mornye)', (tester) async {
+        final opened = <String>[];
+        await pumpShell(
+          tester,
+          mornye: mornye,
+          width: 1400,
+          libraryLinks: _libraryLinks,
+          onOpenLibraryLink: opened.add,
         );
-        await gesture.up();
+
+        Future<void> rightClick(String label) async {
+          final gesture = await tester.startGesture(
+            tester.getCenter(find.text(label)),
+            kind: PointerDeviceKind.mouse,
+            buttons: kSecondaryMouseButton,
+          );
+          await gesture.up();
+          await tester.pumpAndSettle();
+        }
+
+        // All Playlists is a page, not a playlist: it has no menu.
+        await rightClick('All Playlists');
+        expect(find.text('Rename playlist'), findsNothing);
+
+        await rightClick('Road trip');
+        for (final row in [
+          'Play',
+          'Shuffle',
+          'Open',
+          'Rename playlist',
+          'Pin to Home',
+          'Delete playlist',
+        ]) {
+          expect(find.text(row), findsOneWidget);
+        }
+        await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
-      }
-
-      // All Playlists is a page, not a playlist: it has no menu.
-      await rightClick('All Playlists');
-      expect(find.byType(CompactMenu), findsNothing);
-
-      await rightClick('Road trip');
-      final menu = find.byType(CompactMenu);
-      for (final row in [
-        'Play',
-        'Shuffle',
-        'Open',
-        'Rename playlist',
-        'Pin to Home',
-        'Delete playlist',
-      ]) {
-        expect(
-          find.descendant(of: menu, matching: find.text(row)),
-          findsOneWidget,
-        );
-      }
-      await tester.tap(find.descendant(of: menu, matching: find.text('Open')));
-      await tester.pumpAndSettle();
-      expect(opened, ['playlist:mix']);
-      expect(tester.takeException(), isNull);
-    });
+        expect(opened, ['playlist:mix']);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('expanded rail pills span the rail and take the clicks', (
       tester,

@@ -9,13 +9,14 @@ import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 
-/// Opens the menu of [playlist] in the Mornye sidebar at [position]: play
+/// Opens the menu of [playlist] in the sidebar at [position]: play
 /// and shuffle, then open, rename and pin, then delete. [onDeleted] runs
 /// once the playlist is gone.
 void showSidebarPlaylistMenu(
@@ -55,16 +56,20 @@ void showSidebarPlaylistMenu(
       if (tracks.isEmpty) return;
       final player = ref.read(musicPlayerControllerProvider);
       final playback = ref.read(playbackProvider.notifier);
+      final playing = ref.read(playingPlaylistProvider.notifier);
       if (shuffle) {
         // Shuffle turns on after a song starts, as on the playlist's page.
-        await playback.playTrackList(
-          tracks,
-          startIndex: Random().nextInt(tracks.length),
+        await playing.follow(
+          playlist.id,
+          () => playback.playTrackList(
+            tracks,
+            startIndex: Random().nextInt(tracks.length),
+          ),
         );
         await player.setShuffle(true);
       } else {
         await player.setShuffle(false);
-        await playback.playTrackList(tracks);
+        await playing.follow(playlist.id, () => playback.playTrackList(tracks));
       }
     } catch (error) {
       if (root.mounted) showCannotOpenFileSnackBar(root, error);

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
@@ -8,7 +6,6 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/album_related_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
-import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/track_provider.dart' show ArtistAlbum;
 import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
@@ -37,6 +34,7 @@ import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/track_card.dart' show connectedRunTitleInset;
 
 /// "More by" shelf under a catalog album's songs: the artist's other albums
@@ -272,7 +270,7 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
                   subtitle: l10n.tracksCount(playlist.trackCount),
                   semanticLabel: playlist.name,
                   cover: (context, size) =>
-                      _PlaylistCover(playlist: playlist, size: size),
+                      PlaylistCover(playlist: playlist, size: size),
                   onTap: () => pushCardPage<void>(
                     context,
                     (_) => LibraryTracksFolderScreen(
@@ -752,60 +750,6 @@ class _CatalogCover extends StatelessWidget {
         ),
         errorWidget: (context, _, _) => fallback,
       ),
-    );
-  }
-}
-
-/// A playlist's cover as the playlist picker draws it: its own picture,
-/// else its first song's cover where this device can load it.
-class _PlaylistCover extends ConsumerWidget {
-  const _PlaylistCover({required this.playlist, required this.size});
-
-  final UserPlaylistCollection playlist;
-  final double size;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = Theme.of(context).colorScheme;
-    final cacheWidth = _decodeWidth(context, size);
-    Widget fallback(BuildContext context) => ColoredBox(
-      color: colors.surfaceContainerHighest,
-      child: Center(
-        child: AppIcon.adaptive(
-          Icons.queue_music,
-          size: 40,
-          color: colors.onSurfaceVariant,
-        ),
-      ),
-    );
-    final custom = playlist.coverImagePath;
-    if (custom != null && custom.isNotEmpty) {
-      return Image.file(
-        File(custom),
-        fit: BoxFit.cover,
-        cacheWidth: cacheWidth,
-        filterQuality: FilterQuality.low,
-        errorBuilder: (context, _, _) => fallback(context),
-      );
-    }
-    final first = playlist.previewCover;
-    final cover = collectionCoverIsPortable(first) || playlist.trackCount == 0
-        ? first
-        : ref
-              .watch(
-                playlistCoverProvider((
-                  id: playlist.id,
-                  cover: first,
-                  updatedAt: null,
-                )),
-              )
-              .maybeWhen(data: (cover) => cover, orElse: () => first);
-    if (cover == null || cover.isEmpty) return fallback(context);
-    return LocalOrNetworkCoverImage(
-      url: cover,
-      localCacheWidth: cacheWidth,
-      networkCacheWidth: cacheWidth,
-      placeholder: fallback,
     );
   }
 }

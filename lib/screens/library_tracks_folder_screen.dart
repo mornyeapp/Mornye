@@ -53,6 +53,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -749,6 +750,7 @@ class _LibraryTracksFolderScreenState
                             entry: entry,
                             artworkSource: artworkSources?[trackIndex],
                             mode: widget.mode,
+                            playlistId: widget.playlistId,
                             folderTracks: folderTracks,
                             trackIndex: trackIndex,
                             history: rowHistory(trackIndex),
@@ -865,9 +867,7 @@ class _LibraryTracksFolderScreenState
 
   Future<void> _playFrom(List<Track> tracks, int index) async {
     try {
-      await ref
-          .read(playbackProvider.notifier)
-          .playTrackList(tracks, startIndex: index);
+      await _playList(ref, widget.playlistId, tracks, index);
     } catch (error) {
       if (mounted) showCannotOpenFileSnackBar(context, error);
     }
@@ -1550,7 +1550,7 @@ class _LibraryTracksFolderScreenState
 
     try {
       await ref.read(musicPlayerControllerProvider).setShuffle(false);
-      await ref.read(playbackProvider.notifier).playTrackList(tracks);
+      await _playList(ref, widget.playlistId, tracks, 0);
     } catch (e) {
       if (mounted) showCannotOpenFileSnackBar(context, e);
     }
@@ -1562,9 +1562,12 @@ class _LibraryTracksFolderScreenState
     if (tracks.isEmpty) return;
 
     try {
-      await ref
-          .read(playbackProvider.notifier)
-          .playTrackList(tracks, startIndex: Random().nextInt(tracks.length));
+      await _playList(
+        ref,
+        widget.playlistId,
+        tracks,
+        Random().nextInt(tracks.length),
+      );
       await ref.read(musicPlayerControllerProvider).setShuffle(true);
     } catch (e) {
       if (mounted) showCannotOpenFileSnackBar(context, e);
@@ -1724,10 +1727,27 @@ class _LibraryTracksFolderScreenState
   }
 }
 
+/// Plays [tracks] from [index]; [playlistId] names the playlist they are
+/// from, if any, for the sidebar to mark.
+Future<void> _playList(
+  WidgetRef ref,
+  String? playlistId,
+  List<Track> tracks,
+  int index,
+) => ref
+    .read(playingPlaylistProvider.notifier)
+    .follow(
+      playlistId,
+      () => ref
+          .read(playbackProvider.notifier)
+          .playTrackList(tracks, startIndex: index),
+    );
+
 class _CollectionTrackTile extends ConsumerWidget {
   final CollectionTrackEntry entry;
   final String? artworkSource;
   final LibraryTracksFolderMode mode;
+  final String? playlistId;
   final List<Track> folderTracks;
   final int trackIndex;
   final ProviderListenable<bool> history;
@@ -1740,6 +1760,7 @@ class _CollectionTrackTile extends ConsumerWidget {
     required this.entry,
     this.artworkSource,
     required this.mode,
+    required this.playlistId,
     required this.folderTracks,
     required this.trackIndex,
     required this.history,
@@ -1930,9 +1951,7 @@ class _CollectionTrackTile extends ConsumerWidget {
 
   Future<void> _playFromHere(BuildContext context, WidgetRef ref) async {
     try {
-      await ref
-          .read(playbackProvider.notifier)
-          .playTrackList(folderTracks, startIndex: trackIndex);
+      await _playList(ref, playlistId, folderTracks, trackIndex);
     } catch (error) {
       if (!context.mounted) return;
       showCannotOpenFileSnackBar(context, error);
