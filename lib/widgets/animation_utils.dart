@@ -271,7 +271,16 @@ class ShimmerLoading extends StatefulWidget {
   /// a card or group color so the placeholders keep their contrast on it.
   final Color? surface;
 
-  const ShimmerLoading({super.key, required this.child, this.surface});
+  const ShimmerLoading({super.key, required this.child, this.surface})
+    : _boxesOnly = false;
+
+  // Only for a flat run of SkeletonBox children in one paint coordinate space.
+  const ShimmerLoading._boxes({
+    required this.child,
+    required Color this.surface,
+  }) : _boxesOnly = true;
+
+  final bool _boxesOnly;
 
   @override
   State<ShimmerLoading> createState() => _ShimmerLoadingState();
@@ -321,10 +330,10 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
 
   @override
   Widget build(BuildContext context) {
-    final content = widget.surface == null
+    Widget content() => widget.surface == null
         ? widget.child
         : _SkeletonSurface(color: widget.surface!, child: widget.child);
-    if (MediaQuery.disableAnimationsOf(context)) return content;
+    if (MediaQuery.disableAnimationsOf(context)) return content();
     final surface = widget.surface ?? Theme.of(context).colorScheme.surface;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -335,45 +344,110 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
         ? Color.alphaBlend(Colors.white.withValues(alpha: 0.14), surface)
         : Color.alphaBlend(Colors.black.withValues(alpha: 0.01), surface);
 
+    Shader shader(Rect bounds) {
+      final phase = _phase.value;
+      return LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [baseColor, highlightColor, baseColor],
+        stops: [
+          (phase - 0.3).clamp(0.0, 1.0),
+          phase,
+          (phase + 0.3).clamp(0.0, 1.0),
+        ],
+      ).createShader(bounds);
+    }
+
+    if (widget._boxesOnly && surface.a == 1) {
+      final sweep = _BoxSweep(_phase, shader);
+      return RepaintBoundary(
+        child: CustomPaint(
+          painter: sweep,
+          child: _SkeletonSurface(
+            color: surface,
+            ink: sweep.ink,
+            child: widget.child,
+          ),
+        ),
+      );
+    }
+
     // Outer RepaintBoundary keeps 30Hz shimmer ticks from dirtying enclosing
     // grids/lists; inner RepaintBoundary keeps the static skeleton cached.
     return RepaintBoundary(
       child: RepaintingShaderMask(
         repaint: _phase,
         blendMode: BlendMode.srcATop,
-        shaderCallback: (bounds) {
-          final phase = _phase.value;
-          return LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [baseColor, highlightColor, baseColor],
-            stops: [
-              (phase - 0.3).clamp(0.0, 1.0),
-              phase,
-              (phase + 0.3).clamp(0.0, 1.0),
-            ],
-          ).createShader(bounds);
-        },
+        shaderCallback: shader,
         // The mask moves every frame; the skeleton beneath it does not.
-        child: RepaintBoundary(child: content),
+        child: RepaintBoundary(child: content()),
       ),
     );
+  }
+}
+
+/// The boundary gives the run its own origin. Set the gradient once before
+/// the boxes paint at their laid-out offsets, without masking the whole list.
+class _BoxSweep extends CustomPainter {
+  _BoxSweep(Listenable phase, this.shader) : super(repaint: phase);
+
+  final ShaderCallback shader;
+  final ink = Paint();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    ink.shader = shader(Offset.zero & size);
+  }
+
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(_BoxSweep oldDelegate) => true;
+}
+
+class _SweepBox extends Decoration {
+  _SweepBox(this.ink, double radius) : radius = Radius.circular(radius);
+
+  final Paint ink;
+  final Radius radius;
+
+  @override
+  bool hitTest(Size size, Offset position, {TextDirection? textDirection}) =>
+      RRect.fromRectAndRadius(Offset.zero & size, radius).contains(position);
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _SweepBoxPainter(ink, radius);
+}
+
+class _SweepBoxPainter extends BoxPainter {
+  _SweepBoxPainter(this.ink, this.radius);
+
+  final Paint ink;
+  final Radius radius;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final rect = offset & configuration.size!;
+    canvas.drawRRect(RRect.fromRectAndRadius(rect, radius), ink);
   }
 }
 
 /// The surface a [ShimmerLoading] declared, so still placeholders (reduced
 /// motion) keep their contrast on a card or group as well.
 class _SkeletonSurface extends InheritedWidget {
-  const _SkeletonSurface({required this.color, required super.child});
+  const _SkeletonSurface({required this.color, this.ink, required super.child});
 
   final Color color;
+  final Paint? ink;
 
-  static Color? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_SkeletonSurface>()?.color;
+  static _SkeletonSurface? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SkeletonSurface>();
 
   @override
   bool updateShouldNotify(_SkeletonSurface oldWidget) =>
-      color != oldWidget.color;
+      color != oldWidget.color || ink != oldWidget.ink;
 }
 
 /// A skeleton placeholder box used inside [ShimmerLoading].
@@ -389,11 +463,13 @@ class SkeletonBox extends StatelessWidget {
     this.borderRadius = 8,
   });
 
-  static Color colorFor(BuildContext context) {
-    final surface =
-        _SkeletonSurface.maybeOf(context) ??
-        Theme.of(context).colorScheme.surface;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  static Color colorFor(BuildContext context) =>
+      _colorOn(context, _SkeletonSurface.maybeOf(context));
+
+  static Color _colorOn(BuildContext context, _SkeletonSurface? group) {
+    final theme = Theme.of(context);
+    final surface = group?.color ?? theme.colorScheme.surface;
+    final isDark = theme.brightness == Brightness.dark;
     return isDark
         ? Color.alphaBlend(Colors.white.withValues(alpha: 0.08), surface)
         : Color.alphaBlend(Colors.black.withValues(alpha: 0.06), surface);
@@ -401,13 +477,17 @@ class SkeletonBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final group = _SkeletonSurface.maybeOf(context);
+    final ink = group?.ink;
     return Container(
       width: width,
       height: height,
-      decoration: BoxDecoration(
-        color: colorFor(context),
-        borderRadius: BorderRadius.circular(borderRadius),
-      ),
+      decoration: ink == null
+          ? BoxDecoration(
+              color: _colorOn(context, group),
+              borderRadius: BorderRadius.circular(borderRadius),
+            )
+          : _SweepBox(ink, borderRadius),
     );
   }
 }
@@ -481,7 +561,7 @@ class _MaterialTrackSkeletonRun extends StatelessWidget {
     final plain = materialPhoneLayout(context);
     final fill = settingsGroupColor(context);
     // The horizontal sweep is identical on each fixed-height phone row.
-    // Keep the fills below one mask, bounded to a loading list's ten rows.
+    // Share one gradient above the fills, bounded to ten loading rows.
     final share = plain && itemCount > 1 && itemCount <= 10;
     Widget placeholders(int index) =>
         _MaterialTrackSkeleton(index: index, leading: leading);
@@ -525,7 +605,7 @@ class _MaterialTrackSkeletonRun extends StatelessWidget {
                   right: horizontal,
                   top: vertical,
                   bottom: vertical,
-                  child: ShimmerLoading(
+                  child: ShimmerLoading._boxes(
                     surface: fill,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,

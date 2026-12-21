@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/rendering.dart' show ShaderMaskLayer;
+import 'package:flutter/rendering.dart'
+    show RenderRepaintBoundary, ShaderMaskLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +13,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/extension_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -44,6 +48,19 @@ List<(Rect, BoxDecoration)> _filledRows(WidgetTester tester, Type skeleton) {
   ];
 }
 
+Future<Uint8List> _pixels(WidgetTester tester, Key key) async {
+  final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+  return (await tester.runAsync(() async {
+    final image = await box.toImage();
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      return data!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }))!;
+}
+
 void main() {
   testWidgets('phone album placeholders share one sweep across aligned rows', (
     tester,
@@ -71,20 +88,93 @@ void main() {
       expect(tester.getCenter(numbers.at(index)).dy, rect.center.dy);
     }
 
-    final shader = tester.layers.whereType<ShaderMaskLayer>().single.shader;
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(
-      tester.layers.whereType<ShaderMaskLayer>().single.shader,
-      isNot(same(shader)),
+    expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    final marker = find.descendant(
+      of: numbers.first,
+      matching: find.byType(DecoratedBox),
     );
+    final box = tester.widget<DecoratedBox>(marker);
+    final size = tester.getSize(marker);
+    expect(box.decoration.hitTest(size, Offset.zero), isFalse);
+    expect(box.decoration.hitTest(size, size.center(Offset.zero)), isTrue);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget(marker), same(box));
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.pump();
     expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
+    expect(DecorativePhase.debugClockRunning, isFalse);
     expect(numbers, findsNWidgets(rows.length));
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final (skeleton, direction) in const [
+    (AlbumTrackListSkeleton(itemCount: 3), TextDirection.ltr),
+    (TrackListSkeleton(itemCount: 3), TextDirection.rtl),
+  ]) {
+    testWidgets('${skeleton.runtimeType} sweep matches the mask as it moves', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final theme = direction == TextDirection.ltr
+          ? AppTheme.light()
+          : AppTheme.dark();
+      Widget app(Widget child) => MaterialApp(
+        theme: theme,
+        home: Directionality(
+          textDirection: direction,
+          child: Scaffold(body: child),
+        ),
+      );
+      await tester.pumpWidget(app(skeleton));
+      final run = find.byType(ShimmerLoading);
+      final sweep = tester.widget<ShimmerLoading>(run);
+      final size = tester.getSize(run);
+      await tester.pumpWidget(const SizedBox.shrink());
+      const direct = ValueKey('direct');
+      const masked = ValueKey('masked');
+      Widget sample(Key key, Widget child) => RepaintBoundary(
+        key: key,
+        child: SizedBox.fromSize(size: size, child: child),
+      );
+      await tester.pumpWidget(
+        app(
+          Stack(
+            children: [
+              sample(direct, sweep),
+              sample(
+                masked,
+                ShimmerLoading(surface: sweep.surface, child: sweep.child),
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(tester.layers.whereType<ShaderMaskLayer>(), hasLength(1));
+      Uint8List? previous;
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 238));
+        final actual = await _pixels(tester, direct);
+        final expected = await _pixels(tester, masked);
+        expect(actual.length, expected.length);
+        var changed = 0;
+        var worst = 0;
+        for (var j = 0; j < actual.length; j++) {
+          final difference = (actual[j] - expected[j]).abs();
+          if (difference > worst) worst = difference;
+          if (previous != null && previous[j] != actual[j]) changed++;
+        }
+        expect(worst, lessThanOrEqualTo(2));
+        if (previous != null) expect(changed, greaterThan(100));
+        previous = actual;
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   for (final skeleton in const <Widget>[
     TrackListSkeleton(itemCount: 3),
