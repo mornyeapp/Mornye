@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/widgets/connected_icon_buttons.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -128,19 +127,6 @@ class AppIconButton extends StatelessWidget {
             ? GlyphSwapKind.settle
             : GlyphSwapKind.pop,
         child: selected ? selectedIcon : icon,
-      );
-    }
-    final segment = ConnectedIconSegment.maybeOf(context);
-    if (segment != null) {
-      return ConnectedSegmentButton(
-        segment: segment,
-        icon: icon,
-        selectedIcon: selectedIcon,
-        onPressed: onPressed,
-        tooltip: tooltip,
-        color: color,
-        iconSize: iconSize,
-        isSelected: isSelected,
       );
     }
     if (!materialExpressiveEnabled(context) || _keepsMaterialLayout) {

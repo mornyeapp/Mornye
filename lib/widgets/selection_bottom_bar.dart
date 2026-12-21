@@ -20,6 +20,7 @@ import 'package:mornye/widgets/desktop/detail_header.dart'
     show desktopDetailBottomInset;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_snack_bar.dart' show messageLift;
 import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
@@ -109,8 +110,12 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     if (_owner == null || _builder == null) return 0;
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return 0;
     final bar = _barKey.currentContext?.findRenderObject();
-    final below = widget.bottomBarKey?.currentContext?.findRenderObject();
     if (bar is! RenderBox || !bar.hasSize) return 0;
+    if (widget.bottomBarKey == null && materialRefreshedLayout(context)) {
+      // A computer's toolbar stands above the player, as messages do.
+      return math.max(0, bar.size.height - messageLift.value);
+    }
+    final below = widget.bottomBarKey?.currentContext?.findRenderObject();
     if (below is! RenderBox || !below.hasSize) return 0;
     return math.max(0, bar.size.height - below.size.height);
   }
@@ -769,10 +774,15 @@ class SelectionBottomBar extends StatelessWidget {
         ),
       );
       if (isDesktopPlatform) {
-        // No navigation bar sits under a desktop page, so the toolbar
-        // floats on its own without the backdrop.
+        // The toolbar floats on its own without the backdrop, above the
+        // player, whose room the page's padding tells.
         return Padding(
-          padding: const EdgeInsets.all(floatingMargin),
+          padding: EdgeInsets.fromLTRB(
+            floatingMargin,
+            floatingMargin,
+            floatingMargin,
+            math.max(floatingMargin, MediaQuery.viewPaddingOf(context).bottom),
+          ),
           child: toolbar,
         );
       }

@@ -83,6 +83,23 @@ const _track = MediaItem(id: 'track', title: 'A song', artist: 'An artist');
 ThemeData _theme(bool mornye) =>
     mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light();
 
+/// Clicks the player's button with [key], which the Material player shows
+/// while a mouse rests on it.
+Future<void> _tapInPlayer(WidgetTester tester, String key) async {
+  final island = find.byKey(const ValueKey('desktop-player-island'));
+  TestGesture? mouse;
+  if (island.evaluate().isNotEmpty) {
+    mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getRect(island).centerLeft + const Offset(90, 0));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+  await mouse?.removePointer();
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -480,8 +497,7 @@ void main() {
         final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
         expect(lyrics, findsNothing);
 
-        await tester.tap(find.byKey(const ValueKey('desktop-player-lyrics')));
-        await tester.pumpAndSettle();
+        await _tapInPlayer(tester, 'desktop-player-lyrics');
         expect(lyrics, findsOneWidget);
         expect(
           tester.getSize(lyrics).width,
@@ -506,8 +522,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(upNext, findsOneWidget);
 
-        await tester.tap(find.byKey(const ValueKey('desktop-player-up-next')));
-        await tester.pumpAndSettle();
+        await _tapInPlayer(tester, 'desktop-player-up-next');
         expect(desktopInspectorPanel.value, isNull);
         expect(tester.takeException(), isNull);
       });
@@ -697,16 +712,14 @@ void main() {
         );
 
         // A window that is not full screen shows lyrics in the panel.
-        await tester.tap(find.byKey(const ValueKey('desktop-player-lyrics')));
-        await tester.pumpAndSettle();
+        await _tapInPlayer(tester, 'desktop-player-lyrics');
         expect(player, findsNothing);
         expect(inspectorLyrics, findsOneWidget);
         desktopInspectorPanel.value = null;
 
         desktopWindowFullScreen.value = true;
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('desktop-player-lyrics')));
-        await tester.pumpAndSettle();
+        await _tapInPlayer(tester, 'desktop-player-lyrics');
         expect(player, findsOneWidget);
         expect(
           find.byKey(const ValueKey('desktop-now-playing-lyrics')),

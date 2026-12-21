@@ -44,7 +44,6 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
-import 'package:mornye/widgets/desktop/desktop_selection_line.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
@@ -55,6 +54,7 @@ import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -166,13 +166,15 @@ void main() {
             supportedLocales: AppLocalizations.supportedLocales,
             routerConfig: router,
             // A tablet's own 1.2 times the Interface size, as the app scales.
-            builder: userScale == null
-                ? null
-                : (context, child) => AdaptiveUiScale(
-                    scale: 1.2 * userScale,
-                    userScale: userScale,
-                    child: child!,
-                  ),
+            builder: (context, child) {
+              final content = AppScaffoldMessenger(child: child!);
+              if (userScale == null) return content;
+              return AdaptiveUiScale(
+                scale: 1.2 * userScale,
+                userScale: userScale,
+                child: content,
+              );
+            },
           ),
         ),
       ),
@@ -1705,16 +1707,23 @@ void main() {
       final bar = tester.getRect(
         find.descendant(
           of: find.byType(SelectionBottomBar),
-          // A computer docks one line.
-          matching: find.byType(
-            desktop ? DesktopSelectionLine : FloatingChromeSurface,
-          ),
+          // A computer floats one line.
+          matching: desktop
+              ? find.byKey(const ValueKey('desktop-selection-toolbar'))
+              : find.byType(FloatingChromeSurface),
         ),
       );
       if (desktop) {
         final player = find.byType(DesktopPlayerBar);
-        expect(bar.bottom, lessThanOrEqualTo(tester.getRect(player).top));
+        expect(bar.bottom, tester.getRect(player).top - 12);
         expect(player.hitTestable(), findsOneWidget);
+        // A message floats above both.
+        showAppSnackBar(page, content: const Text('a message'));
+        await settle(tester);
+        expect(
+          tester.getRect(find.text('a message')).bottom,
+          lessThan(bar.top),
+        );
       } else {
         final card = tester.getRect(
           find.descendant(

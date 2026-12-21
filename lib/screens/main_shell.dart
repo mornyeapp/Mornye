@@ -76,6 +76,8 @@ import 'package:mornye/widgets/search_moved_hint.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
+import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
+    show desktopPlayerTucked;
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -333,18 +335,16 @@ class _MainShellState extends ConsumerState<MainShell>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addObserver(_backSwipe);
     usbAudioStatus.addListener(_onUsbAudioStatusChanged);
-    _homePreviewStopObserver = _PreviewStopNavigatorObserver(
-      () => ref.read(previewPlayerProvider.notifier).stop(),
-    );
-    _libraryPreviewStopObserver = _PreviewStopNavigatorObserver(
-      () => ref.read(previewPlayerProvider.notifier).stop(),
-    );
-    _repoPreviewStopObserver = _PreviewStopNavigatorObserver(
-      () => ref.read(previewPlayerProvider.notifier).stop(),
-    );
-    _searchPreviewStopObserver = _PreviewStopNavigatorObserver(
-      () => ref.read(previewPlayerProvider.notifier).stop(),
-    );
+    void onNavigate() {
+      ref.read(previewPlayerProvider.notifier).stop();
+      // A computer's player comes back whole on another page.
+      desktopPlayerTucked.value = false;
+    }
+
+    _homePreviewStopObserver = _PreviewStopNavigatorObserver(onNavigate);
+    _libraryPreviewStopObserver = _PreviewStopNavigatorObserver(onNavigate);
+    _repoPreviewStopObserver = _PreviewStopNavigatorObserver(onNavigate);
+    _searchPreviewStopObserver = _PreviewStopNavigatorObserver(onNavigate);
     final settings = ref.read(settingsProvider);
     final tabs = _tabOrder(settings);
     final startupTab = switch (settings.effectiveStartupTab) {

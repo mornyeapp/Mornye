@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
@@ -177,6 +178,10 @@ class _TransientSnackBar extends SnackBar {
   }
 }
 
+/// The room a computer's floating Material player takes at the bottom of the
+/// window; messages float above it.
+final messageLift = ValueNotifier<double>(0);
+
 /// In the Material style a message eases to its new place when the player's
 /// room comes or goes at once, rising the mini player's 16 dp with it.
 class _PlacedSnackBar extends SnackBar {
@@ -197,10 +202,37 @@ class _PlacedSnackBar extends SnackBar {
 }
 
 class _PlacedSnackBarState extends State<_PlacedSnackBar> {
+  /// Whether a sheet or dialog shows the message in its own messenger, which
+  /// covers the player.
+  late final bool _inSheet =
+      context
+          .findAncestorStateOfType<_AppScaffoldMessengerState>()
+          ?.context
+          .findAncestorStateOfType<_AppScaffoldMessengerState>() !=
+      null;
+
   @override
   Widget build(BuildContext context) => materialRefreshedLayout(context)
-      ? EasedPlace(riseFrom: 16, child: _overPane(context, widget.shown))
+      ? EasedPlace(
+          riseFrom: 16,
+          child: _abovePlayer(context, _overPane(context, widget.shown)),
+        )
       : widget.shown;
+
+  Widget _abovePlayer(BuildContext context, Widget message) {
+    if (!isDesktopPlatform || _inSheet) return message;
+    final motion = AppMotion.surface(context);
+    return ValueListenableBuilder<double>(
+      valueListenable: messageLift,
+      builder: (context, lift, message) => AnimatedPadding(
+        duration: motion.duration,
+        curve: motion.curve,
+        padding: EdgeInsets.only(bottom: lift),
+        child: message,
+      ),
+      child: message,
+    );
+  }
 
   /// A tablet's message takes the floating chrome's width, centred over the
   /// pane beside the rail, as the mini player and bar are.

@@ -19,6 +19,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show FloatingChromeSurface;
+import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_selection_line.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -454,7 +455,7 @@ void main() {
       for (final label in labels) tester.getCenter(_inBar(label)).dx,
     ];
 
-    testWidgets('the bar is one docked line: close, the count, Select All, '
+    testWidgets('the bar is one floating line: close, the count, Select All, '
         'four actions and More', (tester) async {
       computer(tester);
       await tester.pumpWidget(_app(_libraryBar()));
@@ -481,9 +482,13 @@ void main() {
       for (final label in ['Re-enrich', 'Convert Format', 'Delete']) {
         expect(find.text(label), findsNothing);
       }
-      // Docked along the pane's foot, the toolbar's height.
-      final bar = tester.getRect(find.byType(DesktopSelectionLine));
-      expect(bar, const Rect.fromLTRB(0, 736, 1600, 800));
+      // Over the pane's foot, in its middle and as wide as what it holds.
+      final bar = tester.getRect(
+        find.byKey(const ValueKey('desktop-selection-toolbar')),
+      );
+      expect(bar.bottom, 800 - DesktopPlayerBar.islandMargin);
+      expect(bar.center.dx, closeTo(800, 0.5));
+      expect(bar.right - tester.getRect(_inBar('More')).right, lessThan(40));
       expect(tester.takeException(), isNull);
     });
 

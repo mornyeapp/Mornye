@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
@@ -505,6 +507,7 @@ void main() {
       Widget home, {
       required bool mornye,
       Stream<MediaItem?>? items,
+      List<DownloadItem> downloads = const [],
     }) => ProviderScope(
       overrides: [
         currentMediaItemProvider.overrideWithBuild(
@@ -515,6 +518,9 @@ void main() {
         ),
         musicPlayerControllerProvider.overrideWithValue(_Controller()),
         mornyeLiquidGlassProvider.overrideWithValue(false),
+        downloadQueueLookupProvider.overrideWithValue(
+          DownloadQueueLookup.fromItems(downloads),
+        ),
         backdropBlurEnabledProvider.overrideWithValue(false),
         systemVolumeProvider.overrideWith((ref) => Stream.value(0.5)),
         systemVolumeWriterProvider.overrideWithValue((value) async {}),
@@ -547,13 +553,26 @@ void main() {
         app(
           const Scaffold(bottomNavigationBar: DesktopPlayerBar()),
           mornye: false,
+          downloads: [
+            DownloadItem(
+              id: 'download',
+              track: Track(
+                id: 'download',
+                name: 'Download',
+                artistName: 'Artist',
+                albumName: 'Album',
+                duration: 180,
+              ),
+              service: 'example',
+              createdAt: DateTime(2026),
+            ),
+          ],
         ),
       );
       await tester.pumpAndSettle();
 
       final bar = find.byType(DesktopPlayerBar);
-      // Resting chrome keeps its container tier, now from the cover.
-      expect(barFill(tester), cover.surfaceContainer);
+      expect(barFill(tester), cover.surfaceContainerHigh);
       expect(Theme.of(tester.element(find.text('Song'))).colorScheme, cover);
       final transport = tester.widget<ExpressivePlaybackTransport>(
         find.descendant(
@@ -593,7 +612,7 @@ void main() {
         tester.element(find.byType(ExpressivePlaybackTransport)),
       ).colorScheme;
       expect(scheme(), cover);
-      expect(barFill(tester), cover.surfaceContainer);
+      expect(barFill(tester), cover.surfaceContainerHigh);
 
       items.add(track.copyWith(id: 'b', artUri: Uri.file(_coverB)));
       await tester.pump();
@@ -602,10 +621,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 48));
       expect(scheme(), red);
       final moving = barFill(tester);
-      expect(moving, isNot(cover.surfaceContainer));
-      expect(moving, isNot(red.surfaceContainer));
+      expect(moving, isNot(cover.surfaceContainerHigh));
+      expect(moving, isNot(red.surfaceContainerHigh));
       await tester.pumpAndSettle();
-      expect(barFill(tester), red.surfaceContainer);
+      expect(barFill(tester), red.surfaceContainerHigh);
     });
 
     testWidgets('the Material mini player takes the cover scheme', (

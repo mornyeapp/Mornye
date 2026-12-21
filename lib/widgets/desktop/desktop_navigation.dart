@@ -21,6 +21,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_icon_mark.dart';
+import 'package:mornye/widgets/app_snack_bar.dart' show messageLift;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -154,11 +155,10 @@ class _RailProfilePicture extends ConsumerWidget {
 /// The desktop shell: navigation on the leading edge, the content pane and
 /// the trailing inspector.
 ///
-/// Material uses [DesktopNavigationRail] and the player bar docked across
-/// the bottom. With Mornye, [DesktopSidebar] runs the full window height, and
-/// the player floats as a glass capsule at the bottom of the content pane,
-/// which pads its pages so
-/// their last rows scroll clear of it.
+/// Material uses [DesktopNavigationRail], Mornye [DesktopSidebar], both the
+/// full height of the window. The player floats over the bottom of the
+/// content pane, as a card or a glass capsule, and the pane pads its pages
+/// so their last rows scroll clear of it.
 ///
 /// On macOS the window content reaches under a transparent title bar
 /// ([desktopTitleBarInContent]): the traffic lights sit over the top of the
@@ -357,97 +357,84 @@ class DesktopShellLayout extends ConsumerWidget {
               child: _DesktopContentArea(
                 inspectorFitsBeside: breakpoints.besideFits,
                 body: body,
-                floatingPlayer: showPlayer ? playerBar : null,
+                player: playerBar,
                 showPlayer: showPlayer,
-                titleBarDrag: true,
               ),
             ),
           ],
         ),
       );
     }
-    final railBackground = Theme.of(context).colorScheme.surfaceContainer;
-    return Column(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        ColoredBox(
+          color: Theme.of(context).colorScheme.surfaceContainer,
+          child: Column(
             children: [
-              ColoredBox(
-                color: railBackground,
-                child: Column(
-                  children: [
-                    // The traffic lights sit above the rail, in at least
-                    // the window width the rail has at the default size.
-                    if (desktopTitleBarInContentFor(context))
-                      SizedBox(
-                        height: desktopTitleBarHeightFor(context),
-                        width: math.max(
-                          desktopWindowControlsWidthFor(context),
-                          (materialExpressiveEnabled(context)
-                                  ? desktopCollapsedRailWidth
-                                  : 80) /
-                              AdaptiveUiScale.of(context),
-                        ),
-                        child: const DesktopWindowDragArea(
-                          zoomOnDoubleClick: true,
-                        ),
-                      ),
-                    // Expanded by default and always collapsed below
-                    // [desktopExpandedRailBreakpoint]; the rail's menu
-                    // button and the sidebar shortcut toggle it in wider
-                    // windows.
-                    Expanded(
-                      child: ValueListenableBuilder<bool>(
-                        valueListenable: desktopSidebarCollapsed,
-                        builder: (context, collapsed, _) {
-                          final wide = breakpoints.wide;
-                          return DesktopNavigationRail(
-                            destinations: destinations,
-                            selected: selected,
-                            onSelected: onSelected,
-                            extended: !collapsed && wide,
-                            onToggleExtended: wide
-                                ? toggleDesktopSidebar
-                                : null,
-                            onOpenLibraryLink: onOpenLibraryLink,
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+              // The traffic lights sit above the rail, in at least the
+              // window width the rail has at the default size.
+              if (desktopTitleBarInContentFor(context))
+                SizedBox(
+                  height: desktopTitleBarHeightFor(context),
+                  width: math.max(
+                    desktopWindowControlsWidthFor(context),
+                    (materialExpressiveEnabled(context)
+                            ? desktopCollapsedRailWidth
+                            : 80) /
+                        AdaptiveUiScale.of(context),
+                  ),
+                  child: const DesktopWindowDragArea(zoomOnDoubleClick: true),
                 ),
-              ),
+              // Expanded by default and always collapsed below
+              // [desktopExpandedRailBreakpoint]; the rail's menu button and
+              // the sidebar shortcut toggle it in wider windows.
               Expanded(
-                child: _DesktopContentArea(
-                  inspectorFitsBeside: breakpoints.besideFits,
-                  body: body,
-                  showPlayer: showPlayer,
-                  titleBarDrag: true,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: desktopSidebarCollapsed,
+                  builder: (context, collapsed, _) {
+                    final wide = breakpoints.wide;
+                    return DesktopNavigationRail(
+                      destinations: destinations,
+                      selected: selected,
+                      onSelected: onSelected,
+                      extended: !collapsed && wide,
+                      onToggleExtended: wide ? toggleDesktopSidebar : null,
+                      onOpenLibraryLink: onOpenLibraryLink,
+                    );
+                  },
                 ),
               ),
             ],
           ),
         ),
-        _DockedPlayerBar(shown: showPlayer, child: playerBar),
+        Expanded(
+          child: _DesktopContentArea(
+            inspectorFitsBeside: breakpoints.besideFits,
+            body: DesktopPlayerTuck(page: selected, child: body),
+            player: playerBar,
+            showPlayer: showPlayer,
+          ),
+        ),
       ],
     );
   }
 }
 
-/// The Material bar under the rail and the content. It rises into place on
-/// the surface spring and drops away on M3's standard accelerate curve.
-class _DockedPlayerBar extends StatefulWidget {
-  const _DockedPlayerBar({required this.shown, required this.child});
+/// The Material island over the bottom of the pane. It rises into place on
+/// the surface spring and drops away on M3's standard accelerate curve, and
+/// messages float above it meanwhile.
+class _IslandPresence extends StatefulWidget {
+  const _IslandPresence({required this.shown, required this.child});
 
   final bool shown;
   final Widget child;
 
   @override
-  State<_DockedPlayerBar> createState() => _DockedPlayerBarState();
+  State<_IslandPresence> createState() => _IslandPresenceState();
 }
 
-class _DockedPlayerBarState extends State<_DockedPlayerBar>
+class _IslandPresenceState extends State<_IslandPresence>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -455,9 +442,26 @@ class _DockedPlayerBarState extends State<_DockedPlayerBar>
   );
 
   @override
-  void didUpdateWidget(_DockedPlayerBar oldWidget) {
+  void initState() {
+    super.initState();
+    desktopNowPlayingOpen.addListener(_liftMessages);
+    _liftMessages();
+  }
+
+  /// After the frame, since a message on screen follows the value.
+  void _liftMessages() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    // Now Playing covers the island with the rest of the window.
+    messageLift.value = widget.shown && !desktopNowPlayingOpen.value
+        ? DesktopPlayerBar.insetOf(context)
+        : 0;
+  });
+
+  @override
+  void didUpdateWidget(_IslandPresence oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.shown == oldWidget.shown) return;
+    _liftMessages();
     if (widget.shown) {
       final motion = AppMotion.surface(context);
       _controller.animateTo(1, duration: motion.duration, curve: motion.curve);
@@ -474,6 +478,8 @@ class _DockedPlayerBarState extends State<_DockedPlayerBar>
 
   @override
   void dispose() {
+    desktopNowPlayingOpen.removeListener(_liftMessages);
+    WidgetsBinding.instance.addPostFrameCallback((_) => messageLift.value = 0);
     _controller.dispose();
     super.dispose();
   }
@@ -482,16 +488,13 @@ class _DockedPlayerBarState extends State<_DockedPlayerBar>
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _controller,
     child: widget.child,
-    builder: (context, bar) {
+    builder: (context, island) {
       final value = _controller.value;
       if (value == 0) return const SizedBox.shrink();
-      // The bar keeps its height and slides out past the window's edge.
-      return ClipRect(
-        child: Align(
-          alignment: Alignment.topCenter,
-          heightFactor: value,
-          child: bar,
-        ),
+      // It slides out past the window's edge, shadow and all.
+      return Transform.translate(
+        offset: Offset(0, (1 - value) * DesktopPlayerBar.insetOf(context)),
+        child: island,
       );
     },
   );
@@ -788,29 +791,25 @@ class _PaneMediaQuery extends StatelessWidget {
 /// The narrowest pane that fits the Mornye capsule beside the glass inspector.
 const double _capsuleBesideInspectorWidth = mornyeGlassInspectorWidth + 520;
 
-/// The content pane, the trailing inspector and, in Mornye, the floating
-/// player. Pages bring their own search fields (Home, Library), so there is
-/// no shell search bar above them.
+/// The content pane, the trailing inspector and the floating player. The top
+/// of the pane is the window's title bar row, where a drag moves the window.
+/// Pages bring their own search fields (Home, Library), so there is no shell
+/// search bar above them.
 class _DesktopContentArea extends StatelessWidget {
   const _DesktopContentArea({
     required this.inspectorFitsBeside,
     required this.body,
-    this.floatingPlayer,
-    this.showPlayer = true,
-    this.titleBarDrag = false,
+    required this.player,
+    required this.showPlayer,
   });
 
   /// Whether the window is wide enough for the inspector beside the pane.
   final bool inspectorFitsBeside;
   final Widget body;
 
-  /// The Mornye player capsule, floating over the bottom of the pane.
-  final Widget? floatingPlayer;
+  /// Floats over the bottom of the pane while [showPlayer].
+  final Widget player;
   final bool showPlayer;
-
-  /// Whether the top of the pane is the window's title bar row, where a
-  /// drag moves the window.
-  final bool titleBarDrag;
 
   static final Listenable _chromeListenable = Listenable.merge([
     desktopInspectorPanel,
@@ -819,9 +818,7 @@ class _DesktopContentArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final playerInset = floatingPlayer == null
-        ? 0.0
-        : DesktopPlayerBar.floatingInset;
+    final playerInset = showPlayer ? DesktopPlayerBar.insetOf(context) : 0.0;
     final mornye = context.isMornye;
     final pages = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -867,8 +864,7 @@ class _DesktopContentArea extends StatelessWidget {
     Widget pages,
     bool overlayInspector,
   ) {
-    final player = floatingPlayer;
-    final playerInset = player == null ? 0.0 : DesktopPlayerBar.floatingInset;
+    final playerInset = showPlayer ? DesktopPlayerBar.insetOf(context) : 0.0;
     final mornye = context.isMornye;
     Widget buildContent(bool beside) {
       final motion = desktopInspectorMotion(context);
@@ -876,7 +872,7 @@ class _DesktopContentArea extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           pages,
-          if (player != null)
+          if (mornye && showPlayer)
             Positioned(
               left: 0,
               right: 0,
@@ -901,10 +897,18 @@ class _DesktopContentArea extends StatelessWidget {
                 ),
               ),
             ),
-          if (!mornye)
+          if (!mornye) ...[
             Positioned.fill(
               child: _InspectorScrim(open: overlayInspector && panel != null),
             ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: DesktopPlayerBar.islandMargin,
+              height: DesktopPlayerBar.islandHeight,
+              child: _IslandPresence(shown: showPlayer, child: player),
+            ),
+          ],
           // A narrow window's inspector floats above the player.
           PositionedDirectional(
             top: 0,
@@ -949,7 +953,7 @@ class _DesktopContentArea extends StatelessWidget {
         ),
       ],
     );
-    if (!titleBarDrag || !desktopTitleBarInContentFor(context)) return pane;
+    if (!desktopTitleBarInContentFor(context)) return pane;
     // Pages keep their clicks in the title bar row; a drag that starts on
     // it moves the window.
     return Stack(

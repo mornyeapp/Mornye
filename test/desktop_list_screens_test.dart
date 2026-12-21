@@ -23,7 +23,6 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
-import 'package:mornye/widgets/desktop/desktop_selection_line.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
@@ -313,9 +312,12 @@ void main() {
       await tester.pumpAndSettle();
 
       if (!mornye) {
-        // One line along the page's foot.
-        final line = tester.getRect(find.byType(DesktopSelectionLine));
-        expect((line.left, line.right, line.bottom), (0, 1280, 900));
+        // One line in the middle of the page's foot.
+        final line = tester.getRect(
+          find.byKey(const ValueKey('desktop-selection-toolbar')),
+        );
+        expect(line.bottom, lessThan(900));
+        expect(line.center.dx, closeTo(640, 0.5));
         return;
       }
 

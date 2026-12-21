@@ -575,12 +575,8 @@ void main() {
           .widget<Opacity>(find.byKey(ValueKey(key), skipOffstage: false))
           .opacity;
       for (var attempt = 0; attempt < 3; attempt++) {
-        // The idle capsule has no More; its mini player is a menu command.
-        if (mornye) {
-          unawaited(toggleDesktopMiniPlayer());
-        } else {
-          await tester.tap(find.byKey(const ValueKey('desktop-player-mini')));
-        }
+        // The menu command, which needs no song as the player's More does.
+        unawaited(toggleDesktopMiniPlayer());
         await tester.pump();
         expect(opacity('desktop-mini-player-fade'), 0);
         expect(opacity('desktop-mini-player-shell-fade'), 1);

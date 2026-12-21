@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -7,14 +9,16 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/page_transitions.dart' show SteadyPageRoute;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart';
 
-/// A Material computer's selection bar: one docked toolbar with the first
-/// [desktopSelectionSlots] actions and More, labelled as far as room allows.
+/// A Material computer's selection bar: one toolbar floating above the
+/// player with the first [desktopSelectionSlots] actions and More, labelled
+/// as far as room allows.
 class DesktopSelectionLine extends ConsumerWidget {
   const DesktopSelectionLine({
     super.key,
@@ -173,23 +177,27 @@ class DesktopSelectionLine extends ConsumerWidget {
           labelled--;
           total += iconWidth - widths[labelled];
         }
-        return rows[labelled] ??= Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: spacing,
-            children: [
-              for (final (index, slot) in buttons.indexed)
-                button(slot, labelled: index < labelled),
-            ],
-          ),
+        return rows[labelled] ??= Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: spacing,
+          children: [
+            for (final (index, slot) in buttons.indexed)
+              button(slot, labelled: index < labelled),
+          ],
         );
       },
     );
 
-    return Material(
-      color: scheme.surfaceContainer,
+    final toolbar = Material(
+      key: const ValueKey('desktop-selection-toolbar'),
+      color: scheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: scheme.shadow,
+      elevation: 3,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
       child: Padding(
+        // The buttons' faces keep as much space at the end as above.
         padding: EdgeInsetsDirectional.fromSTEB(
           tokens.gapSm,
           tokens.gapSm,
@@ -197,6 +205,7 @@ class DesktopSelectionLine extends ConsumerWidget {
           tokens.gapSm,
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             ExpressiveIconButton(
               onPressed: onClose,
@@ -225,10 +234,23 @@ class DesktopSelectionLine extends ConsumerWidget {
               ),
             ),
             SizedBox(width: tokens.gapMd),
-            Expanded(child: row),
+            Flexible(child: row),
           ],
         ),
       ),
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        DesktopPlayerBar.islandSide,
+        0,
+        DesktopPlayerBar.islandSide,
+        // The page's bottom padding is the player's room.
+        math.max(
+          DesktopPlayerBar.islandMargin,
+          MediaQuery.viewPaddingOf(context).bottom,
+        ),
+      ),
+      child: Center(heightFactor: 1, child: toolbar),
     );
   }
 

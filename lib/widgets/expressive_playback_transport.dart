@@ -36,6 +36,7 @@ class ExpressivePlaybackTransport extends StatefulWidget {
     this.sideFill,
     this.previousIcon,
     this.nextIcon,
+    this.wrapButton,
   });
 
   final ColorScheme colorScheme;
@@ -60,8 +61,8 @@ class ExpressivePlaybackTransport extends StatefulWidget {
   final Widget? trailing;
   final bool compact;
 
-  /// The 40dp desktop size for a bar that also holds the seek row, sized for
-  /// a pointer rather than a thumb.
+  /// The computer player's size: the [mini] pair's buttons with previous
+  /// beside them, [denseWidth] wide.
   final bool dense;
 
   /// Stretches the group, in its resting proportions, so the row spans the
@@ -76,6 +77,16 @@ class ExpressivePlaybackTransport extends StatefulWidget {
   /// of the secondary container, as the Material phone player's veil.
   final Color? sideFill;
 
+  /// Wraps the button in each slot: 0 is previous, 1 play and 2 next.
+  final Widget Function(int slot, Widget button)? wrapButton;
+
+  static const double _gap = 8;
+
+  /// The [dense] group's slots and its width at rest.
+  static const double denseSide = 44 + _gap;
+  static const double densePlay = 60;
+  static const double denseWidth = 2 * denseSide + densePlay;
+
   @override
   State<ExpressivePlaybackTransport> createState() =>
       _ExpressivePlaybackTransportState();
@@ -84,7 +95,7 @@ class ExpressivePlaybackTransport extends StatefulWidget {
 class _ExpressivePlaybackTransportState
     extends State<ExpressivePlaybackTransport>
     with ExpressivePressSquish {
-  static const _gap = 8.0;
+  static const _gap = ExpressivePlaybackTransport._gap;
   static const _sideActionWidth = 48.0;
   static const _minTarget = 48.0;
 
@@ -93,13 +104,13 @@ class _ExpressivePlaybackTransportState
     final compact = widget.compact;
     final dense = widget.dense;
     final mini = widget.mini;
-    final height = mini ? 44.0 : (dense ? 40.0 : (compact ? 56.0 : 72.0));
+    final height = mini || dense ? 44.0 : (compact ? 56.0 : 72.0);
     final restingWidths = mini
         ? [0.0, 60.0, 44.0]
         : dense
-        ? [48.0, 64.0, 48.0]
+        ? [44.0, ExpressivePlaybackTransport.densePlay, 44.0]
         : (compact ? [56.0, 80.0, 56.0] : [68.0, 104.0, 68.0]);
-    final sideIconSize = mini ? 24.0 : (dense ? 20.0 : (compact ? 28.0 : 32.0));
+    final sideIconSize = mini || dense ? 24.0 : (compact ? 28.0 : 32.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final sideActions =
@@ -111,8 +122,8 @@ class _ExpressivePlaybackTransportState
             sideActions * (_sideActionWidth + _gap) -
             2 * _gap;
         var widths = [...restingWidths];
-        // The mini pair keeps its size: it has no previous slot to trade.
-        final adapts = !mini && constraints.hasBoundedWidth;
+        // The mini pair and the computer's group keep their size.
+        final adapts = !mini && !dense && constraints.hasBoundedWidth;
         if (adapts && available < groupWidth) {
           // Narrow phones: previous/next keep a 48dp target and play-pause
           // absorbs the remaining shortfall.
@@ -239,7 +250,11 @@ class _ExpressivePlaybackTransportState
   Widget _slot(int index, double width, double height, Widget child) =>
       pressSlot(
         index,
-        SizedBox(width: math.max(0, width), height: height, child: child),
+        SizedBox(
+          width: math.max(0, width),
+          height: height,
+          child: widget.wrapButton?.call(index, child) ?? child,
+        ),
       );
 
   Widget _button({
