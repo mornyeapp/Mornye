@@ -870,35 +870,84 @@ Future<T?> showAppModalBottomSheet<T>({
     );
     return navigator.push(route);
   }
+  // A choice sheet opened from Settings covers the whole page sheet.
+  final rootNavigator =
+      useRootNavigator || MornyePageSheetScope.maybeOf(context) != null;
+  if (mornye) {
+    final navigator = Navigator.of(context, rootNavigator: rootNavigator);
+    final localizations = MaterialLocalizations.of(context);
+    return navigator.push(
+      _MornyeSheetRoute<T>(
+        capturedThemes: InheritedTheme.capture(
+          from: context,
+          to: navigator.context,
+        ),
+        sheetAnimationStyle: AppMotion.surfaceEntrance(context),
+        isScrollControlled: isScrollControlled,
+        isDismissible: isDismissible,
+        enableDrag: enableDrag,
+        useSafeArea: useSafeArea,
+        showDragHandle: showDragHandle,
+        constraints: constraints,
+        barrierLabel: localizations.scrimLabel,
+        barrierOnTapHint: localizations.scrimOnTapHint(
+          localizations.bottomSheetLabel,
+        ),
+        modalBarrierColor: CupertinoDynamicColor.resolve(
+          kCupertinoModalBarrierColor,
+          context,
+        ),
+        // A sheet can cover the screen, so its glass is the blur, not the lens.
+        builder: mornyeGlass
+            ? (_) => MornyeGlassPanel.overlay(
+                refracts: false,
+                child: Builder(builder: builder),
+              )
+            : builder,
+      ),
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     sheetAnimationStyle: AppMotion.surfaceEntrance(context),
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
-    // From a page sheet, a sheet covers the whole screen, not the page sheet;
-    // in the refreshed Material style it covers the floating chrome too.
-    useRootNavigator:
-        useRootNavigator || MornyePageSheetScope.maybeOf(context) != null,
+    useRootNavigator: rootNavigator,
     useSafeArea: useSafeArea,
     showDragHandle: showDragHandle,
     constraints: constraints,
-    backgroundColor: mornye ? Colors.transparent : sheetColor,
-    barrierColor: mornye
-        ? CupertinoDynamicColor.resolve(kCupertinoModalBarrierColor, context)
-        : null,
-    elevation: mornye ? 0 : null,
-    // A sheet can cover the screen, so its glass is the blur, not the lens.
-    // Material groups on a sheet take the stronger step of the raised sheet.
-    builder: (context) => mornye && mornyeGlass
-        ? MornyeGlassPanel.overlay(
-            refracts: false,
-            child: Builder(builder: builder),
-          )
-        : mornye
-        ? builder(context)
-        : SettingsGroupOnSheet(child: Builder(builder: builder)),
+    backgroundColor: sheetColor,
+    builder: (_) => SettingsGroupOnSheet(child: Builder(builder: builder)),
   );
+}
+
+/// Paint only the changing tint, keeping the dismissal target and its
+/// accessibility actions in place while the sheet slides or follows a drag.
+class _MornyeSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _MornyeSheetRoute({
+    required super.builder,
+    super.capturedThemes,
+    required super.isScrollControlled,
+    super.barrierLabel,
+    super.barrierOnTapHint,
+    super.constraints,
+    super.isDismissible,
+    super.modalBarrierColor,
+    super.enableDrag,
+    super.showDragHandle,
+    super.useSafeArea,
+    super.sheetAnimationStyle,
+  }) : super(backgroundColor: Colors.transparent, elevation: 0);
+
+  @override
+  Widget buildModalBarrier() =>
+      OverlayUnderlayRoute.paintBarrier(super.buildModalBarrier());
+
+  // Keep the route's drag controller and account for a late first layout.
+  @override
+  AnimationController createAnimationController() =>
+      super.createAnimationController()..resync(SteadyStartTicks(navigator!));
 }
 
 /// The refreshed Material sheet's route. Its scrim follows a scrolling

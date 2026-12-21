@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart' show debugAndroidTvOverride;
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 
@@ -16,6 +17,7 @@ const _spot = Offset(200, 60);
 Future<void> _pumpPage(
   WidgetTester tester, {
   bool still = false,
+  bool mornye = false,
   required Future<void> Function(BuildContext context) show,
 }) async {
   tester.view.physicalSize = const Size(420, 900);
@@ -26,7 +28,9 @@ Future<void> _pumpPage(
       child: RepaintBoundary(
         key: _app,
         child: MaterialApp(
-          theme: AppTheme.light(),
+          theme: mornye
+              ? MornyeTheme.build(Brightness.light)
+              : AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           builder: (context, child) => MediaQuery(
@@ -208,16 +212,13 @@ void main() {
     expect(rest, greaterThan(armed));
   });
 
-  testWidgets('Material: only the tint changes as the sheet rises', (
-    tester,
-  ) async {
-    await _pumpPage(
-      tester,
-      show: (context) => showAppModalBottomSheet<void>(
-        context: context,
-        builder: (_) => const SizedBox(height: 300),
-      ),
-    );
+  Future<void> showSheet(BuildContext context) => showAppModalBottomSheet<void>(
+    context: context,
+    builder: (_) => const SizedBox(width: double.infinity, height: 300),
+  );
+
+  Future<void> checkTint(WidgetTester tester, {required bool mornye}) async {
+    await _pumpPage(tester, mornye: mornye, show: showSheet);
     await tester.tap(find.text('open'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
@@ -251,6 +252,59 @@ void main() {
     await tester.tapAt(_spot);
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
+  }
+
+  testWidgets(
+    'Material: only the tint changes as the sheet rises',
+    (tester) => checkTint(tester, mornye: false),
+  );
+  testWidgets(
+    'Mornye changes only the tint as its sheet rises',
+    (tester) => checkTint(tester, mornye: true),
+  );
+
+  testWidgets(
+    'Mornye keeps the start of a late sheet entrance and follows a drag',
+    (tester) async {
+      await _pumpPage(tester, mornye: true, show: showSheet);
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final sheet = find.byType(BottomSheet);
+      final route = ModalRoute.of(tester.element(sheet))!;
+      expect(route.animation!.value, inExclusiveRange(0, 0.1));
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(sheet).dy;
+      final drag = await tester.startGesture(tester.getCenter(sheet));
+      await drag.moveBy(const Offset(0, 30));
+      await tester.pump();
+      final pulled = tester.getTopLeft(sheet).dy;
+      await drag.moveBy(const Offset(0, 40));
+      await tester.pump();
+      expect(tester.getTopLeft(sheet).dy, moreOrLessEquals(pulled + 40));
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(sheet).dy, top);
+      await tester.fling(sheet, const Offset(0, 90), 1500);
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+    },
+  );
+
+  testWidgets('Mornye with reduced motion opens and closes the sheet at once', (
+    tester,
+  ) async {
+    await _pumpPage(tester, mornye: true, still: true, show: showSheet);
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    final sheet = find.byType(BottomSheet);
+    expect(
+      ModalRoute.of(tester.element(sheet))!.animation!.isCompleted,
+      isTrue,
+    );
+    await tester.tapAt(_spot);
+    await tester.pump();
+    expect(sheet, findsNothing);
   });
 
   testWidgets('Material: the scrim at rest is the one a plain sheet has', (
