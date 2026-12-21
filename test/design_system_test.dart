@@ -317,6 +317,76 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+      testWidgets('a compact Material field in a toned toolbar keeps its clear '
+          'button plain and inside the focus ring (${platform.name})', (
+        tester,
+      ) async {
+        final controller = TextEditingController(text: 're');
+        addTearDown(controller.dispose);
+        final theme = AppTheme.dark().copyWith(
+          platform: platform,
+          materialTapTargetSize: platform == TargetPlatform.macOS
+              ? MaterialTapTargetSize.shrinkWrap
+              : MaterialTapTargetSize.padded,
+        );
+        final tone = barControlStyle(theme.colorScheme);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Center(
+                child: IconButtonTheme(
+                  data: IconButtonThemeData(style: tone),
+                  child: AppIconButtonTone(
+                    style: tone,
+                    child: SizedBox(
+                      width: 220,
+                      child: AppSearchField(
+                        controller: controller,
+                        hintText: 'Find in Library',
+                        clearTooltip: 'Clear',
+                        onClear: () {},
+                        compact: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final field = tester.getRect(find.byType(AppSearchField));
+        final circle = find.descendant(
+          of: find.byType(AppIconButton),
+          matching: find.byType(Material),
+        );
+        final box = tester.getRect(circle.first);
+        expect(field.height, AppSearchField.compactHeight);
+        expect(box.size, const Size.square(28));
+        expect(box.center.dy, field.center.dy);
+        expect(
+          tester.widget<Material>(circle.first).color ?? Colors.transparent,
+          Colors.transparent,
+        );
+        if (platform == TargetPlatform.macOS) {
+          // As far from the end as from the top, so the arcs run parallel.
+          expect(field.right - box.right, box.top - field.top);
+        } else {
+          expect(field.right - box.right, greaterThan(4));
+        }
+        // The whole height of the field takes the tap on a touch screen.
+        await tester.tapAt(
+          platform == TargetPlatform.android
+              ? Offset(box.center.dx, field.top + 2)
+              : box.center,
+        );
+        await tester.pump();
+        expect(controller.text, isEmpty);
+      });
+    }
+
     testWidgets('a field beside toolbar buttons is as tall as they are in '
         'Mornye only', (tester) async {
       final controller = TextEditingController();

@@ -234,19 +234,17 @@ class CollectionFindField extends StatelessWidget {
     // Among a toolbar's buttons, its clear button keeps the field's look.
     child: IconButtonTheme(
       data: Theme.of(context).iconButtonTheme,
-      child: AppIconButtonTone.plain(
-        child: SizedBox(
-          width: width,
-          child: AppSearchField(
-            key: const ValueKey('collection-find-field'),
-            controller: find.controller,
-            focusNode: find.focusNode,
-            compact: true,
-            samplesBackdrop: false,
-            hintText: context.l10n.libraryFindIn(title),
-            clearTooltip: context.l10n.dialogClear,
-            onClear: () {},
-          ),
+      child: SizedBox(
+        width: width,
+        child: AppSearchField(
+          key: const ValueKey('collection-find-field'),
+          controller: find.controller,
+          focusNode: find.focusNode,
+          compact: true,
+          samplesBackdrop: false,
+          hintText: context.l10n.libraryFindIn(title),
+          clearTooltip: context.l10n.dialogClear,
+          onClear: () {},
         ),
       ),
     ),

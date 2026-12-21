@@ -87,6 +87,31 @@ class AppSearchField extends StatelessWidget {
   /// is as tall as they are ([toolbarHeight]). Material keeps its height.
   final bool besideToolbar;
 
+  /// Between a compact Material field's edge and its clear button's circle.
+  static const _compactClearGap = 4.0;
+
+  /// The Material clear [button] as part of the field: without the circle a
+  /// toolbar gives its own buttons, and inside a compact field's focus ring.
+  Widget _inField(BuildContext context, Widget button) {
+    if (context.isMornye) return button;
+    final theme = Theme.of(context);
+    // A touch target is wider than the circle and brings its own gap.
+    final gap = theme.materialTapTargetSize == MaterialTapTargetSize.shrinkWrap
+        ? _compactClearGap
+        : 0.0;
+    return IconButtonTheme(
+      data: theme.iconButtonTheme,
+      child: AppIconButtonTone.plain(
+        child: compact
+            ? Padding(
+                padding: EdgeInsetsDirectional.only(end: gap),
+                child: Center(widthFactor: 1, child: button),
+              )
+            : button,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -195,31 +220,43 @@ class AppSearchField extends StatelessWidget {
               suffixIcon ??
               (!showClear
                   ? null
-                  : AppIconButton(
-                      tooltip: clearTooltip,
-                      style: form
-                          ? IconButton.styleFrom(
-                              fixedSize: Size.square(height),
-                              minimumSize: Size.square(height),
-                              padding: EdgeInsets.zero,
-                              iconSize: 13,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            )
-                          : null,
-                      icon: swapHint
-                          ? _ClearGlyph(
-                              controller: controller,
-                              child: const AppIcon(Icons.clear),
-                            )
-                          : AppIcon(
-                              mornye
-                                  ? CupertinoIcons.clear_circled_solid
-                                  : Icons.clear,
-                            ),
-                      onPressed: () {
-                        controller.clear();
-                        onClear();
-                      },
+                  : _inField(
+                      context,
+                      AppIconButton(
+                        tooltip: clearTooltip,
+                        style: form
+                            ? IconButton.styleFrom(
+                                fixedSize: Size.square(height),
+                                minimumSize: Size.square(height),
+                                padding: EdgeInsets.zero,
+                                iconSize: 13,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              )
+                            : compact && !mornye
+                            ? IconButton.styleFrom(
+                                fixedSize: Size.square(
+                                  height - 2 * _compactClearGap,
+                                ),
+                                minimumSize: Size.zero,
+                                padding: EdgeInsets.zero,
+                                iconSize: 20,
+                              )
+                            : null,
+                        icon: swapHint
+                            ? _ClearGlyph(
+                                controller: controller,
+                                child: const AppIcon(Icons.clear),
+                              )
+                            : AppIcon(
+                                mornye
+                                    ? CupertinoIcons.clear_circled_solid
+                                    : Icons.clear,
+                              ),
+                        onPressed: () {
+                          controller.clear();
+                          onClear();
+                        },
+                      ),
                     )),
           // Expressive search bar: an outline-free tonal pill. Focus keeps a
           // visible 2dp ring.
