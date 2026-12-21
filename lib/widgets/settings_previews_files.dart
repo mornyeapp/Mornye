@@ -499,31 +499,6 @@ class ArtistFolderPreview extends StatelessWidget {
   }
 }
 
-List<double> _lerpList(List<double> a, List<double> b, double t) => [
-  for (var i = 0; i < b.length; i++)
-    lerpDouble(i < a.length ? a[i] : 0, b[i], t)!,
-];
-
-/// Several levels from 0 to 1 that move together.
-@immutable
-class _Levels {
-  const _Levels(this.values);
-
-  final List<double> values;
-
-  double operator [](int index) => values[index];
-
-  static _Levels lerp(_Levels a, _Levels b, double t) =>
-      _Levels(_lerpList(a.values, b.values, t));
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Levels && listEquals(other.values, values);
-
-  @override
-  int get hashCode => Object.hashAll(values);
-}
-
 /// A backup file with one tile per kind of data, lit when the backup takes
 /// it. The credentials tile is there only while [secretsShown].
 class BackupContentsPreview extends StatelessWidget {
@@ -569,8 +544,8 @@ class BackupContentsPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     double on(bool value) => value ? 1 : 0;
-    return SettingsPreviewMotion<_Levels>(
-      value: _Levels([
+    return SettingsPreviewMotion<PreviewLevels>(
+      value: PreviewLevels([
         on(settings),
         on(history),
         on(collections),
@@ -581,7 +556,7 @@ class BackupContentsPreview extends StatelessWidget {
         // How much room the credentials tile takes.
         on(secretsShown && extensions),
       ]),
-      lerp: _Levels.lerp,
+      lerp: PreviewLevels.lerp,
       builder: (context, lit) => LayoutBuilder(
         builder: (context, constraints) {
           const gap = 8.0;
@@ -765,9 +740,9 @@ class BackupRhythmPreview extends StatelessWidget {
         marks[day] = kept++ < keep ? 1 : 0.22;
       }
     }
-    return SettingsPreviewMotion<_Levels>(
-      value: _Levels(marks),
-      lerp: _Levels.lerp,
+    return SettingsPreviewMotion<PreviewLevels>(
+      value: PreviewLevels(marks),
+      lerp: PreviewLevels.lerp,
       builder: (context, values) => CustomPaint(
         size: Size.infinite,
         painter: _RhythmPainter(
@@ -846,7 +821,7 @@ class _RhythmPainter extends CustomPainter {
 
 /// The levels of a [LinkDevicesPreview]: paired, connected, the other
 /// device is a phone, this phone shows its songs, it shows this phone's.
-extension on _Levels {
+extension on PreviewLevels {
   double get paired => this[0];
   double get connected => this[1];
   double get otherIsPhone => this[2];
@@ -883,15 +858,15 @@ class LinkDevicesPreview extends StatelessWidget with SettingsMockup {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     double on(bool value) => value ? 1 : 0;
-    return SettingsPreviewMotion<_Levels>(
-      value: _Levels([
+    return SettingsPreviewMotion<PreviewLevels>(
+      value: PreviewLevels([
         on(paired),
         on(paired && connected),
         on(otherIsPhone),
         on(paired && phoneGets),
         on(paired && connected && otherGets),
       ]),
-      lerp: _Levels.lerp,
+      lerp: PreviewLevels.lerp,
       builder: (context, values) => CustomPaint(
         size: Size.infinite,
         painter: _LinkPainter(
@@ -921,7 +896,7 @@ class _LinkPainter extends CustomPainter {
     required this.tint,
   });
 
-  final _Levels values;
+  final PreviewLevels values;
   final bool rtl;
 
   /// Rows, fields and bars on a screen.

@@ -964,6 +964,17 @@ class _HomeValues {
         _lerpList(a.shown, b.shown, t),
         lerpDouble(a.length, b.length, t)!,
       );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _HomeValues &&
+      other.length == length &&
+      listEquals(other.top, top) &&
+      listEquals(other.shown, shown);
+
+  @override
+  int get hashCode =>
+      Object.hash(length, Object.hashAll(top), Object.hashAll(shown));
 }
 
 /// Home over two small phones: its top under the greeting, then further
@@ -1156,9 +1167,7 @@ class _HomePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HomePainter old) =>
-      !listEquals(old.values.top, values.top) ||
-      !listEquals(old.values.shown, values.shown) ||
-      old.values.length != values.length ||
+      old.values != values ||
       old.ink != ink ||
       old.outline != outline ||
       old.window != window;
@@ -1177,6 +1186,16 @@ class _BarValues {
     _lerpList(a.present, b.present, t),
     _lerpList(a.chosen, b.chosen, t),
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _BarValues &&
+      listEquals(other.present, present) &&
+      listEquals(other.chosen, chosen);
+
+  @override
+  int get hashCode =>
+      Object.hash(Object.hashAll(present), Object.hashAll(chosen));
 }
 
 /// A small phone on the page the app opens on, under the mini player and
@@ -1286,10 +1305,7 @@ class _StartupPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_StartupPainter old) =>
-      !listEquals(old.values.present, values.present) ||
-      !listEquals(old.values.chosen, values.chosen) ||
-      old.ink != ink ||
-      old.outline != outline;
+      old.values != values || old.ink != ink || old.outline != outline;
 }
 
 /// One cover that makes one trip between two places each time [speed]

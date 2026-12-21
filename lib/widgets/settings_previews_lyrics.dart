@@ -889,6 +889,18 @@ class _LockValues {
         _lerp(a.notification, b.notification, t),
         _lerp(a.widget, b.widget, t),
       );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _LockValues &&
+      other.on == on &&
+      other.keepTitle == keepTitle &&
+      other.version == version &&
+      other.notification == notification &&
+      other.widget == widget;
+
+  @override
+  int get hashCode => Object.hash(on, keepTitle, version, notification, widget);
 }
 
 /// The media card up close with the line in the title's or the artist's
@@ -1327,4 +1339,14 @@ class _TranslationValues {
     _lerp(a.romanized, b.romanized, t),
     _lerp(a.synced, b.synced, t),
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _TranslationValues &&
+      other.translated == translated &&
+      other.romanized == romanized &&
+      other.synced == synced;
+
+  @override
+  int get hashCode => Object.hash(translated, romanized, synced);
 }

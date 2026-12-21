@@ -1981,19 +1981,6 @@ class InLibraryMarkPreview extends StatelessWidget {
   }
 }
 
-bool _sameList(List<double> a, List<double> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
-}
-
-List<double> _lerpShares(List<double> a, List<double> b, double t) => [
-  for (var i = 0; i < b.length; i++)
-    lerpDouble(i < a.length ? a[i] : 0, b[i], t)!,
-];
-
 /// The colour of the [index]th kind in a [StorageShareBar], and of its own
 /// row's [StorageShareLine]: the accent in steps from full to faint.
 Color storageShareColor(ColorScheme colorScheme, int index) {
@@ -2013,9 +2000,9 @@ class StorageShareBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return ExcludeSemantics(
-      child: SettingsPreviewMotion<List<double>>(
-        value: shares,
-        lerp: _lerpShares,
+      child: SettingsPreviewMotion<PreviewLevels>(
+        value: PreviewLevels(shares),
+        lerp: PreviewLevels.lerp,
         builder: (context, value) => CustomPaint(
           size: Size(double.infinity, height),
           painter: _ShareBarPainter(
@@ -2023,7 +2010,7 @@ class StorageShareBar extends StatelessWidget {
             rtl: Directionality.of(context) == TextDirection.rtl,
             track: colorScheme.surfaceContainerHighest,
             colors: [
-              for (var i = 0; i < value.length; i++)
+              for (var i = 0; i < value.values.length; i++)
                 storageShareColor(colorScheme, i),
             ],
           ),
@@ -2044,9 +2031,9 @@ class StorageShareLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return ExcludeSemantics(
-      child: SettingsPreviewMotion<List<double>>(
-        value: [share],
-        lerp: _lerpShares,
+      child: SettingsPreviewMotion<PreviewLevels>(
+        value: PreviewLevels([share]),
+        lerp: PreviewLevels.lerp,
         builder: (context, value) => CustomPaint(
           size: const Size(double.infinity, 4),
           painter: _ShareBarPainter(
@@ -2069,7 +2056,7 @@ class _ShareBarPainter extends CustomPainter {
     required this.colors,
   });
 
-  final List<double> shares;
+  final PreviewLevels shares;
   final bool rtl;
   final Color track;
   final List<Color> colors;
@@ -2089,7 +2076,7 @@ class _ShareBarPainter extends CustomPainter {
     }
     const gap = 2.0;
     var left = 0.0;
-    for (final (index, share) in shares.indexed) {
+    for (final (index, share) in shares.values.indexed) {
       final width = size.width * share.clamp(0.0, 1.0);
       if (width < 0.5) continue;
       canvas.drawRect(
@@ -2109,7 +2096,7 @@ class _ShareBarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ShareBarPainter old) =>
-      !_sameList(old.shares, shares) ||
+      old.shares != shares ||
       old.rtl != rtl ||
       old.track != track ||
       old.colors.length != colors.length ||

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -107,6 +108,7 @@ class SettingsPreviewMotion<T> extends StatelessWidget {
     required this.builder,
   });
 
+  /// Compared by equality on rebuild so an unchanged drawing stays still.
   final T value;
   final T Function(T a, T b, double t) lerp;
   final Widget Function(BuildContext context, T value) builder;
@@ -117,6 +119,7 @@ class SettingsPreviewMotion<T> extends StatelessWidget {
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
+    if (motion.duration == Duration.zero) return builder(context, value);
     return TweenAnimationBuilder<T>(
       tween: _LerpTween<T>(end: value, mix: lerp),
       duration: motion.duration,
@@ -134,6 +137,29 @@ class _LerpTween<T> extends Tween<T> {
   // A spring passes its end; a drawing stops there instead.
   @override
   T lerp(double t) => mix(begin as T, end as T, t.clamp(0.0, 1.0));
+}
+
+/// Several levels from 0 to 1 that move together.
+@immutable
+class PreviewLevels {
+  const PreviewLevels(this.values);
+
+  final List<double> values;
+
+  double operator [](int index) => values[index];
+
+  static PreviewLevels lerp(PreviewLevels a, PreviewLevels b, double t) =>
+      PreviewLevels([
+        for (var i = 0; i < b.values.length; i++)
+          lerpDouble(i < a.values.length ? a[i] : 0, b[i], t)!,
+      ]);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PreviewLevels && listEquals(other.values, values);
+
+  @override
+  int get hashCode => Object.hashAll(values);
 }
 
 /// What happens between two songs: a pause, a seamless join, or a blend
@@ -169,6 +195,17 @@ class _CoverValues {
         fade: lerpDouble(a.fade, b.fade, t)!,
         whole: lerpDouble(a.whole, b.whole, t)!,
       );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _CoverValues &&
+      other.fullScreen == fullScreen &&
+      other.size == size &&
+      other.fade == fade &&
+      other.whole == whole;
+
+  @override
+  int get hashCode => Object.hash(fullScreen, size, fade, whole);
 }
 
 /// Two small phones, the card and the full screen player, with the one in
@@ -332,10 +369,7 @@ class _CoverPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CoverPainter old) =>
-      old.values.fullScreen != values.fullScreen ||
-      old.values.size != values.size ||
-      old.values.fade != values.fade ||
-      old.values.whole != values.whole ||
+      old.values != values ||
       old.page != page ||
       old.frame != frame ||
       old.chosen != chosen;

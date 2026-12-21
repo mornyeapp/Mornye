@@ -14,10 +14,6 @@ import 'package:mornye/widgets/settings_previews.dart';
 
 double _lerp(double a, double b, double t) => lerpDouble(a, b, t)!;
 
-List<double> _lerpList(List<double> a, List<double> b, double t) => [
-  for (var i = 0; i < b.length; i++) _lerp(i < a.length ? a[i] : 0, b[i], t),
-];
-
 /// Shrinks [child] laid out at the full width when it is taller than the
 /// preview, as a large text size can make it.
 class _FitPreview extends StatelessWidget {
@@ -248,13 +244,15 @@ class ConcurrentDownloadsPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return SettingsPreviewMotion<List<double>>(
-      value: [for (var i = 0; i < rows; i++) i < count ? 1.0 : 0.0],
-      lerp: _lerpList,
+    return SettingsPreviewMotion<PreviewLevels>(
+      value: PreviewLevels([
+        for (var i = 0; i < rows; i++) i < count ? 1.0 : 0.0,
+      ]),
+      lerp: PreviewLevels.lerp,
       builder: (context, running) => CustomPaint(
         size: Size.infinite,
         painter: _DownloadRowsPainter(
-          running: running,
+          running: running.values,
           row: colorScheme.surfaceContainerHighest,
           cover: colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
           title: colorScheme.onSurface.withValues(alpha: 0.7),
@@ -822,14 +820,24 @@ class _TagCardValues {
 
   final double embed;
   final double cover;
-  final List<double> tags;
+  final PreviewLevels tags;
 
   static _TagCardValues lerp(_TagCardValues a, _TagCardValues b, double t) =>
       _TagCardValues(
         _lerp(a.embed, b.embed, t),
         _lerp(a.cover, b.cover, t),
-        _lerpList(a.tags, b.tags, t),
+        PreviewLevels.lerp(a.tags, b.tags, t),
       );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _TagCardValues &&
+      other.embed == embed &&
+      other.cover == cover &&
+      other.tags == tags;
+
+  @override
+  int get hashCode => Object.hash(embed, cover, tags);
 }
 
 /// The share of the largest choice an embedded cover takes, so the drawing
@@ -864,9 +872,11 @@ class MetadataTagPreview extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final tokens = context.tokens;
     return SettingsPreviewMotion<_TagCardValues>(
-      value: _TagCardValues(embed ? 1 : 0, embeddedCoverShare(coverDimension), [
-        for (final tag in tags) tag.on ? 1.0 : 0.0,
-      ]),
+      value: _TagCardValues(
+        embed ? 1 : 0,
+        embeddedCoverShare(coverDimension),
+        PreviewLevels([for (final tag in tags) tag.on ? 1.0 : 0.0]),
+      ),
       lerp: _TagCardValues.lerp,
       builder: (context, values) {
         final filled = values.embed.clamp(0.0, 1.0);
