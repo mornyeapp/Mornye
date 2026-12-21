@@ -395,6 +395,59 @@ void main() {
     },
   );
 
+  testWidgets('only visible tabs lay out during a live resize', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.reset);
+    final selected = ValueNotifier(0);
+    addTearDown(selected.dispose);
+    final sizes = <Size>[];
+    final children = [
+      LayoutBuilder(
+        builder: (context, constraints) {
+          sizes.add(constraints.biggest);
+          return const Text('Library');
+        },
+      ),
+      const Text('Search'),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<int>(
+          valueListenable: selected,
+          builder: (context, index, _) => LazyTabView(
+            index: index,
+            fade: const AppMotionSpec(
+              Duration(milliseconds: 150),
+              Curves.linear,
+            ),
+            children: children,
+          ),
+        ),
+      ),
+    );
+    final library = tester.element(find.text('Library'));
+    selected.value = 1;
+    await tester.pump();
+    // The outgoing page still needs to cover the whole viewport.
+    tester.view.physicalSize = const Size(1250, 800);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(sizes.last, const Size(1250, 800));
+    await tester.pumpAndSettle();
+    sizes.clear();
+    for (var frame = 1; frame <= 10; frame++) {
+      tester.view.physicalSize = Size(1250 - frame * 10, 800 - frame * 5);
+      await tester.pump();
+    }
+    expect(sizes, isEmpty);
+    expect(tester.getSize(find.text('Search')), const Size(1150, 750));
+    selected.value = 0;
+    await tester.pump();
+    expect(sizes, [const Size(1150, 750)]);
+    expect(tester.element(find.text('Library')), same(library));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a quick return keeps the visible mix and skips a fleeting tab', (
     tester,
   ) async {

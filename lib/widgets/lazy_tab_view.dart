@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/scheduler.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/transition_snapshot.dart';
@@ -204,16 +205,58 @@ class _LazyTabViewState extends State<LazyTabView>
       maintainState: true,
       maintainAnimation: true,
       maintainSize: true,
-      child: IgnorePointer(
-        ignoring: leaving,
-        child: FadeTransition(
-          opacity: opacity,
-          child: widget.cacheLeaving
-              ? _TabPicture(leaving: leaving, child: page)
-              : page,
+      child: _TabViewport(
+        parked: !shown && !leaving,
+        child: IgnorePointer(
+          ignoring: leaving,
+          child: FadeTransition(
+            opacity: opacity,
+            child: widget.cacheLeaving
+                ? _TabPicture(leaving: leaving, child: page)
+                : page,
+          ),
         ),
       ),
     );
+  }
+}
+
+/// Keep parked lists at their last size during a resize. [HiddenTabMediaQuery]
+/// shields media dependents, but the stack still resizes every child.
+class _TabViewport extends SingleChildRenderObjectWidget {
+  const _TabViewport({required this.parked, required super.child});
+
+  final bool parked;
+
+  @override
+  _RenderTabViewport createRenderObject(BuildContext context) =>
+      _RenderTabViewport(parked);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderTabViewport renderObject,
+  ) {
+    renderObject.parked = parked;
+  }
+}
+
+class _RenderTabViewport extends RenderProxyBox {
+  _RenderTabViewport(this._parked);
+
+  bool _parked;
+  set parked(bool value) {
+    if (_parked == value) return;
+    _parked = value;
+    if (!value) markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final page = child!;
+    final viewport = _parked && page.hasSize ? page.constraints : constraints;
+    page.layout(viewport, parentUsesSize: true);
+    size = constraints.constrain(page.size);
   }
 }
 
