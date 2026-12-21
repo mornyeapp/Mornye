@@ -557,8 +557,22 @@ class RenderPlayerMorphPart extends RenderProxyBox {
     // Shrinking, a row is gone before the edge reaches its foot, so no
     // control is seen cut; over its height, or the room it had under it.
     final room = (_page?.size.height ?? frame.window.bottom) - place.bottom;
-    final span = math.max(1.0, math.min(place.height, room));
     final clear = frame.window.bottom - (top + place.height);
+    // Without a bottom inset the footer rests on the edge. Fit it below
+    // its own top clip as the controls close the gap in MaterialPlayerLayout.
+    const footerGap = 8.0;
+    if (room.abs() < 0.01 && clear > -footerGap) {
+      final scale = ((frame.window.bottom - place.top) / place.height).clamp(
+        0.0,
+        1.0,
+      );
+      return _Look(
+        Matrix4.translationValues(place.width * (1 - scale) / 2, 0, 0)
+          ..scaleByDouble(scale, scale, 1, 1),
+        opacity: (1 + clear / footerGap).clamp(0.0, 1.0),
+      );
+    }
+    final span = math.max(1.0, math.min(place.height, room));
     return _Look(
       Matrix4.translationValues(0, drop, 0),
       opacity: (clear / span).clamp(0.0, 1.0),

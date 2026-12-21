@@ -1029,6 +1029,12 @@ void main() {
         miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
       );
 
+      DragUpdateDetails by(double dy) => DragUpdateDetails(
+        globalPosition: Offset(0, dy),
+        delta: Offset(0, dy),
+        primaryDelta: dy,
+      );
+
       double radius(WidgetTester tester) =>
           (tester.widget<ClipRRect>(find.byKey(surface)).borderRadius
                   as BorderRadius)
@@ -1105,21 +1111,56 @@ void main() {
         navigator.currentState!.push(player);
         await tester.pumpAndSettle();
         player.startDrag();
-        player.updateDrag(
-          DragUpdateDetails(
-            globalPosition: const Offset(0, 166),
-            delta: Offset(0, 166),
-            primaryDelta: 166,
-          ),
-          800,
-        );
+        player.updateDrag(by(166), 800);
         await tester.pump();
         // The surface's top edge stays under the finger, from the screen's
         // top to the card's.
         expect(player.morphFrame?.open, closeTo(1 - 166 / card.top, 0.001));
         expect(tester.getTopLeft(find.byKey(surface)).dy, closeTo(166, 0.01));
         expect(tester.getTopLeft(find.byKey(_sheet)).dy, 0);
+        // Reaching the card before release still lets the finger reverse.
+        player.updateDrag(by(card.top - 166), 800);
+        await tester.pump();
+        expect(tester.getRect(find.byKey(surface)), card);
+        player.updateDrag(by(166 - card.top), 800);
+        await tester.pump();
+        expect(tester.getTopLeft(find.byKey(surface)).dy, closeTo(166, 0.01));
         player.endDrag(DragEndDetails(primaryVelocity: 0), 800);
+        await tester.pumpAndSettle();
+        expect(player.isCurrent, isTrue);
+        expect(player.morphFrame, isNull);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a drag catches a cancelled back swipe where it is', (
+        tester,
+      ) async {
+        final navigator = await pumpApp(tester);
+        final player = cardRoute();
+        navigator.currentState!.push(player);
+        await tester.pumpAndSettle();
+
+        await backGesture(tester, 'startBackGesture', 0);
+        await backGesture(tester, 'updateBackGestureProgress', 1);
+        await tester.pump();
+        await backGesture(tester, 'cancelBackGesture');
+        await tester.pump();
+        await frames(tester, 2);
+        final caught = tester.getRect(find.byKey(surface));
+        expect(caught.top, greaterThan(20));
+        player.startDrag();
+        await tester.pump();
+        expect(
+          tester.getRect(find.byKey(surface)).top,
+          closeTo(caught.top, 0.5),
+        );
+        player.updateDrag(by(20), 800);
+        await tester.pump();
+        expect(
+          tester.getRect(find.byKey(surface)).top,
+          closeTo(caught.top + 20, 0.5),
+        );
+        player.cancelDrag();
         await tester.pumpAndSettle();
         expect(player.isCurrent, isTrue);
         expect(player.morphFrame, isNull);
@@ -1143,20 +1184,12 @@ void main() {
                 .x;
         expect(slideRadius(), 0);
         player.startDrag();
-        void drag(double dy) => player.updateDrag(
-          DragUpdateDetails(
-            globalPosition: Offset(0, dy),
-            delta: Offset(0, dy),
-            primaryDelta: dy,
-          ),
-          400,
-        );
-        drag(8);
+        player.updateDrag(by(8), 400);
         await tester.pump();
         // The corner follows the finger.
         expect(tester.getTopLeft(find.byKey(_sheet)).dy, closeTo(8, 0.01));
         expect(slideRadius(), closeTo(8, 0.01));
-        drag(300);
+        player.updateDrag(by(300), 400);
         await tester.pump();
         expect(slideRadius(), 20);
         player.endDrag(DragEndDetails(primaryVelocity: 0), 400);

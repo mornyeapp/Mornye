@@ -436,7 +436,13 @@ void main() {
     final pagePlay = _transportButtons(page);
     final built = Expando<bool>();
     final builds = <Type, int>{};
+    final copyParts = <Element>{};
+    final copyRebuilds = <Type, int>{};
     debugOnRebuildDirtyWidget = (element, _) {
+      if (copyParts.contains(element)) {
+        final type = element.widget.runtimeType;
+        copyRebuilds[type] = (copyRebuilds[type] ?? 0) + 1;
+      }
       if (built[element] == null) {
         built[element] = true;
         return;
@@ -473,6 +479,15 @@ void main() {
       );
       // The copy's buttons fade out under the finger.
       if (copyPlay.evaluate().isNotEmpty) {
+        if (!copyPlaySeen) {
+          for (final type in [PlayerArtwork, ExpressivePlaybackTransport]) {
+            final part = find.descendant(
+              of: find.byKey(_copy),
+              matching: find.byType(type),
+            );
+            copyParts.add(tester.element(part));
+          }
+        }
         copyPlaySeen = true;
         final shows = _shown(tester, copyPlay);
         expect(shows, lessThanOrEqualTo(copyPlayShows + 0.001));
@@ -490,6 +505,8 @@ void main() {
     }
     expect(seen.any((open) => open > 0.4), isTrue);
     expect(copyPlaySeen, isTrue);
+    // Only the opacity changes while the copy rides the surface.
+    expect(copyRebuilds, isEmpty);
 
     await gesture.up();
     await tester.pump();
@@ -940,7 +957,17 @@ void main() {
     final open = route.morphFrame!.open;
     expect(open, inInclusiveRange(0.8, 0.98));
     await tester.pump(const Duration(milliseconds: 200));
+    final bands = tester
+        .renderObjectList<RenderPlayerMorphPart>(find.byType(PlayerMorphPart))
+        .where((part) => part.role == PlayerMorphRole.band)
+        .toList();
+    final before = [for (final band in bands) band.shown];
+    expect(before, contains(lessThan(1.0)));
     await gesture.up();
+    await tester.pump();
+    // At the same position, returning to open must not flash a control
+    // that was already fading out under the finger.
+    expect([for (final band in bands) band.shown], before);
     var previous = open;
     for (var frame = 0; frame < 60 && route.morphFrame != null; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
@@ -972,6 +999,66 @@ void main() {
       tester.getRect(find.byKey(_surface)),
       Offset.zero & tester.view.physicalSize / 3,
     );
+  });
+
+  testWidgets('a footer at the bottom edge fades back in before a short '
+      'drag settles open', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final routes = _Routes();
+    await tester.pumpWidget(_app(routes, square: true));
+    await _arrive(tester);
+    final mini = tester.getRect(find.byType(MiniPlayer));
+    await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
+    await tester.pumpAndSettle();
+    final route = routes.last! as NowPlayingRoute;
+    final footer = tester.renderObject<RenderPlayerMorphPart>(
+      find.ancestor(
+        of: find.byKey(const ValueKey('material-lyrics-toggle')),
+        matching: find.byType(PlayerMorphPart),
+      ),
+    );
+    final row = footer.child!;
+    final top = row.localToGlobal(Offset.zero).dy;
+    double foot() => row.localToGlobal(Offset(0, row.size.height)).dy;
+    final surface = find.byKey(_surface);
+    expect(foot(), tester.getRect(surface).bottom);
+
+    route.startDrag();
+    await tester.pump();
+    expect(footer.shown, 1);
+    route.updateDrag(
+      DragUpdateDetails(
+        globalPosition: Offset.zero,
+        delta: const Offset(0, 100),
+        primaryDelta: 100,
+      ),
+      tester.getRect(surface).height,
+    );
+    await tester.pump();
+    expect(footer.shown, 0);
+    route.cancelDrag();
+    await tester.pump();
+    var previous = footer.shown;
+    var fading = 0;
+    for (var frame = 0; frame < 60 && route.morphFrame != null; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(footer.shown, greaterThanOrEqualTo(previous));
+      previous = footer.shown;
+      if (footer.shown > 0 && footer.shown < 1) {
+        // The row clears both its own clip and the moving bottom edge.
+        expect(row.localToGlobal(Offset.zero).dy, greaterThanOrEqualTo(top));
+        expect(
+          foot(),
+          lessThanOrEqualTo(tester.getRect(surface).bottom + 0.01),
+        );
+        fading++;
+      }
+    }
+    expect(fading, greaterThan(1));
+    await tester.pumpAndSettle();
+    expect(footer.shown, 1);
   });
 
   testWidgets('a short flick down on a phone shuts the player from where '
@@ -1014,6 +1101,7 @@ void main() {
       title: 'The Next Song Along',
       artist: 'Artist Name',
       duration: Duration(minutes: 3),
+      extras: {'explicit': true},
     );
     final songs = StreamController<MediaItem?>();
     addTearDown(songs.close);
@@ -1039,9 +1127,10 @@ void main() {
     songs.add(next);
     await tester.pump();
 
+    final nextTitle = find.textContaining(next.title);
     final title = find.descendant(
       of: find.byType(NowPlayingScreen),
-      matching: find.text(next.title),
+      matching: nextTitle,
     );
     final seen = <double>[];
     for (var frame = 0; frame < 40; frame++) {
@@ -1061,6 +1150,21 @@ void main() {
     expect(seen.any((open) => open > 0.2 && open < 0.9), isTrue);
     await tester.pumpAndSettle();
     expect(tester.getRect(title).top, lessThan(screen.height * 0.8));
+
+    // The copy that takes over on the way down belongs to the new song.
+    route.navigator!.pop();
+    await tester.pump();
+    final copy = find.byKey(_copy);
+    for (var frame = 0; frame < 40 && copy.evaluate().isEmpty; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(copy, findsOneWidget);
+    expect(
+      find.descendant(of: copy, matching: find.text(_title)),
+      findsNothing,
+    );
+    expect(find.descendant(of: copy, matching: nextTitle), findsWidgets);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

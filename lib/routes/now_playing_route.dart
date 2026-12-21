@@ -117,6 +117,10 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// top edge while fading out during the first frames (and back in on close).
   final WidgetBuilder? miniPlayerHeader;
 
+  // The header follows its own dependencies. Moving it or fading its
+  // buttons does not rebuild the artwork, title and controls.
+  late final _header = Builder(builder: miniPlayerHeader!);
+
   /// The Mornye cover that rises out of the mini player's onto the page's
   /// own as the player grows, once the page's resting cover is known.
   final WidgetBuilder? openingCover;
@@ -479,8 +483,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         }
       }
       moving.value = status.isAnimating;
-      // The frame that removes the closed player shows the mini player's.
-      if (status.isDismissed) {
+      // A finger can reach the card and turn back before letting go.
+      // Keep the same linear mapping until the drag ends.
+      if (status.isDismissed && !_morphDrag) {
         _openLinear = false;
         _openFromProgress = 0;
         coverLanding.value = false;
@@ -728,9 +733,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     _dragGeneration++;
     _releaseVelocity = 0;
     _draggedShut = false;
-    // A drag takes over a cancelled back gesture still settling open.
+    // Read the drawn fraction before clearing a cancelled back gesture
+    // still settling open. Without its target the page reads as fully open.
+    final morphDrag = _startMorphDrag();
     if (isCurrent) _clearDismiss();
-    if (_startMorphDrag()) return;
+    if (morphDrag) return;
     if (_openFrom != null) {
       // A drag takes over a player still growing: it continues as the slide.
       _openFrom = null;
@@ -766,7 +773,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         !morphsParts(context)) {
       return false;
     }
-    final from = _openFrom ?? miniPlayerGeometry?.call();
+    final from = _openFrom ?? _dismissTarget ?? miniPlayerGeometry?.call();
     if (from == null || from.surface.isEmpty) return false;
     final open = _openFraction(controller.value);
     controller.stop();
@@ -1143,7 +1150,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
               pageOrigin: Offset(-bounds.left, -bounds.top),
               child: page!,
             ),
-            ?_partsHandover(context, bounds, from.surface, value),
+            ?_partsHandover(bounds, from.surface, value),
           ],
         );
       },
@@ -1256,7 +1263,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         // player's places, where its copy takes over.
         surfaceOpacity = 1;
         if (card != null) cardFillOpacity = partsCopyOpacity(open);
-        handover = _partsHandover(context, bounds, target.surface, open);
+        handover = _partsHandover(bounds, target.surface, open);
       } else if (card != null) {
         cardFillOpacity = cardFill(_dismissOpen * (1 - progress));
       }
@@ -1295,18 +1302,18 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           from: _morphOrigin(_openFrom!, _openTitle, 0),
           parts: playerMorphParts(this),
           handedOver: _handOver(open),
-          // A finger pulling the open player down shrinks it.
-          closing: _morphDrag,
+          // A downward drag and its return spring share one fade path.
+          // Only a handoff from the bar starts at a positive fraction.
+          closing: _openLinear && _openFromProgress == 0,
         );
         // A phone's page is there from the first frame, under a copy of the
         // mini player that rides its top edge and hands over to its parts.
         surfaceOpacity = 1;
-        handover = _partsHandover(context, bounds, _openFrom!.surface, open);
+        handover = _partsHandover(bounds, _openFrom!.surface, open);
       } else if (_openLinear && miniPlayerHeader != null) {
         final headerOpacity = handoverBarOpacity(open);
         if (headerOpacity > 0) {
           handover = _handoverBar(
-            context,
             bounds: bounds,
             height: _openFrom!.surface.height,
             opacity: headerOpacity,
@@ -1403,16 +1410,10 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// A phone's copy of the mini player [card], on the surface's top edge at
   /// [open]: its buttons fade out, and its cover and lines give way to the
   /// page's own at the hand-over.
-  Widget? _partsHandover(
-    BuildContext context,
-    Rect bounds,
-    Rect card,
-    double open,
-  ) {
+  Widget? _partsHandover(Rect bounds, Rect card, double open) {
     final fading = partsCopyOpacity(open);
     if ((_handedOver && fading <= 0) || miniPlayerHeader == null) return null;
     return _handoverBar(
-      context,
       bounds: bounds,
       height: card.height,
       opacity: 1,
@@ -1423,17 +1424,13 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   /// Collapsed Material mini player content riding the moving surface's top
   /// edge while handing over to the full player.
-  Widget _handoverBar(
-    BuildContext context, {
+  Widget _handoverBar({
     required Rect bounds,
     required double height,
     required double opacity,
     double? width,
     ({bool held, double fading})? copy,
   }) {
-    final header = copy == null
-        ? miniPlayerHeader!(context)
-        : Builder(builder: miniPlayerHeader!);
     return Positioned(
       left: bounds.left,
       top: bounds.top,
@@ -1445,11 +1442,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
             key: const ValueKey('player-mini-handover'),
             opacity: opacity,
             child: copy == null
-                ? header
+                ? _header
                 : PlayerMorphCopy(
                     held: copy.held,
                     fading: copy.fading,
-                    child: header,
+                    child: _header,
                   ),
           ),
         ),

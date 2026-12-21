@@ -357,12 +357,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   }) {
     final mornye = context.isMornye;
     final mediaItem = ref.read(currentMediaItemProvider).value;
-    final isPlaying = ref.read(playbackPlayingProvider);
-    final isLoading = ref.read(playbackLoadingProvider);
-    final remote = ref.read(activeRemotePlaybackProvider) != null;
     final colorScheme = Theme.of(context).colorScheme;
-    final expressive = materialExpressiveEnabled(context);
-    final coverSize = context.tokens.coverMini;
     return NowPlayingRoute(
       child: const NowPlayingScreen(),
       initialOpenProgress: initialOpenProgress,
@@ -395,21 +390,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             },
       miniPlayerHeader: mornye || isDesktopPlatform || mediaItem == null
           ? null
-          : (routeContext) => !mounted
-                ? const SizedBox.shrink()
-                : _buildHandoverHeader(
-                    routeContext,
-                    mediaItem: mediaItem,
-                    colorScheme: colorScheme,
-                    coverSize: coverSize,
-                    isPlaying: isPlaying,
-                    isLoading: isLoading,
-                    remote: remote,
-                    expressive: expressive,
-                    // No cover flies on a phone: its copy stays in the bar.
-                    includeArtwork:
-                        widget.floating && playerMorphsParts(routeContext),
-                  ),
+          : (_) => _handoverHeader(colorScheme),
       openingCover: mornye && mediaItem != null && !_opensFullBleed(mediaItem)
           ? (routeContext) => PlayerArtwork(
               artUri: mediaItem.artUri?.toString(),
@@ -458,23 +439,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     visit(root);
     final paragraph = title;
     if (paragraph == null || !paragraph.hasSize) return null;
-    final span = paragraph.text;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: span.toPlainText(includePlaceholders: false),
-        style: span.style,
-      ),
-      textDirection: paragraph.textDirection,
-      textScaler: paragraph.textScaler,
-      maxLines: 1,
-      strutStyle: paragraph.strutStyle,
-      textHeightBehavior: paragraph.textHeightBehavior,
-      locale: paragraph.locale,
-    )..layout();
-    final baseline = painter.computeDistanceToActualBaseline(
+    // The paragraph caches this until layout changes. Only its transform
+    // needs to follow the moving bar on every frame of a close.
+    final baseline = paragraph.getDryBaseline(
+      paragraph.constraints,
       TextBaseline.alphabetic,
     );
-    painter.dispose();
+    if (baseline == null) return null;
     // In the root overlay's units, as [bounds] is: not the window's.
     final overlay = Navigator.of(
       context,
@@ -487,48 +458,63 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         bounds.top;
   }
 
+  // Playback may have changed since the player opened. Follow the same
+  // song and buttons as the bar, independently of the surface's motion.
+  Widget _handoverHeader(ColorScheme colorScheme, {bool preview = false}) =>
+      Consumer(
+        builder: (context, ref, _) =>
+            _buildHandoverHeader(context, ref, colorScheme, preview: preview),
+      );
+
   Widget _buildHandoverHeader(
-    BuildContext context, {
-    required MediaItem mediaItem,
-    required ColorScheme colorScheme,
-    required double coverSize,
-    required bool isPlaying,
-    required bool isLoading,
-    required bool remote,
-    required bool expressive,
-    bool includeArtwork = false,
+    BuildContext context,
+    WidgetRef ref,
+    ColorScheme colorScheme, {
+    required bool preview,
   }) {
-    final subtitle = remote
-        ? context.l10n.linkPlayingOn(
-            ref.read(activeRemotePlaybackProvider)?.name ?? '',
-          )
+    if (!mounted) return const SizedBox.shrink();
+    final mediaItem = ref.watch(currentMediaItemProvider).value;
+    if (mediaItem == null) return const SizedBox.shrink();
+    final isPlaying = ref.watch(playbackPlayingProvider);
+    final isLoading = ref.watch(playbackLoadingProvider);
+    final device = ref.watch(activeRemotePlaybackProvider);
+    final remote = device != null;
+    final coverSize = context.tokens.coverMini;
+    // No Hero flies over the drag preview or a phone's parts.
+    final parts = widget.floating && playerMorphsParts(context);
+    final includeArtwork = preview || parts;
+    late final subtitle = remote
+        ? context.l10n.linkPlayingOn(device.name)
         : playerSubtitle(context, ref, mediaItem);
     if (widget.floating) {
       final textTheme = Theme.of(context).textTheme;
       // A phone's copy lands on the bar itself, so it draws the same lines,
       // held still.
-      final stillTitles = playerMorphsParts(context)
+      final stillTitles = parts
           ? _titles(
               context,
+              ref,
               mediaItem,
               remote: remote,
               marqueeCycles: null,
               playing: false,
             )
           : null;
-      // Over a growing player the cover and lines stay whole until its own
-      // take over; the buttons fade.
-      final copy = PlayerMorphCopy.maybeOf(context);
-      Widget held(Widget child) => copy == null
-          ? child
-          : Opacity(opacity: copy.held ? 1 : 0, child: child);
-      Widget fading(Widget child) =>
-          copy == null ? child : Opacity(opacity: copy.fading, child: child);
+      // Only the opacity listens to the motion. The buttons fade while the
+      // cover and lines stay whole until the player's own take over.
+      Widget piece(Widget child, {bool fades = false}) => Builder(
+        builder: (context) {
+          final copy = PlayerMorphCopy.maybeOf(context);
+          if (copy == null) return child;
+          final opacity = fades ? copy.fading : (copy.held ? 1.0 : 0.0);
+          return Opacity(opacity: opacity, child: child);
+        },
+      );
       return Material(
         type: MaterialType.transparency,
         child: _floatingRow(
           cover: includeArtwork
-              ? held(
+              ? piece(
                   ClipRRect(
                     borderRadius: BorderRadius.circular(_floatingCoverRadius),
                     child: SizedBox.square(
@@ -545,7 +531,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 )
               // Leave space for the flying Hero cover.
               : SizedBox.square(dimension: coverSize),
-          titles: held(
+          titles: piece(
             stillTitles ??
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -575,7 +561,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                   ],
                 ),
           ),
-          buttons: fading(
+          buttons: piece(
             _floatingButtons(
               context,
               colorScheme: colorScheme,
@@ -585,6 +571,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                   ? ref.read(settingsProvider).skipBackSeconds
                   : null,
             ),
+            fades: true,
           ),
         ),
       );
@@ -643,7 +630,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 ],
               ),
             ),
-            if (expressive) ...[
+            if (materialExpressiveEnabled(context)) ...[
               const SizedBox(width: 8),
               ExpressivePlaybackTransport(
                 colorScheme: colorScheme,
@@ -782,26 +769,6 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         (!mornye || restingCover != null)) {
       _draggingUp.value = true;
     }
-    final colorScheme = Theme.of(context).colorScheme;
-    final isPlaying = ref.read(playbackPlayingProvider);
-    final isLoading = ref.read(playbackLoadingProvider);
-    final remote = ref.read(activeRemotePlaybackProvider) != null;
-    final expressive = materialExpressiveEnabled(context);
-    final coverSize = context.tokens.coverMini;
-    final subtitle = remote
-        ? context.l10n.linkPlayingOn(
-            ref.read(activeRemotePlaybackProvider)?.name ?? '',
-          )
-        : playerSubtitle(context, ref, mediaItem);
-    final artSource = mediaItem.artUri?.toString();
-    final mornyeGradient = mornye
-        ? mornyePlayerGradient(
-            artSource == null || artSource.isEmpty
-                ? null
-                : CoverPalette.peekSourceColor(artSource),
-            fullBleed: false,
-          )
-        : null;
     final floating = widget.floating;
     // On a phone the preview is the player itself, growing under the finger.
     if (floating && !mornye) {
@@ -817,13 +784,29 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         return;
       }
     }
+    final colorScheme = Theme.of(context).colorScheme;
+    final remote = ref.read(activeRemotePlaybackProvider);
+    final subtitle = remote != null
+        ? context.l10n.linkPlayingOn(remote.name)
+        : playerSubtitle(context, ref, mediaItem, listen: false);
+    final artSource = mediaItem.artUri?.toString();
+    final mornyeGradient = mornye
+        ? mornyePlayerGradient(
+            artSource == null || artSource.isEmpty
+                ? null
+                : CoverPalette.peekSourceColor(artSource),
+            fullBleed: false,
+          )
+        : null;
     final entry = OverlayEntry(
-      builder: (overlayContext) => IgnorePointer(
+      builder: (overlayContext) => _DragPreview(
+        followsCover: floating && miniBounds != null && !miniBounds.isEmpty,
         // A stand-in for the bar and the player: neither is read out twice.
         child: ExcludeSemantics(
           child: AnimatedBuilder(
             animation: controller,
-            builder: (context, _) {
+            child: mornye ? null : _handoverHeader(colorScheme, preview: true),
+            builder: (context, header) {
               final progress = controller.value.clamp(0.0, 1.0);
               final size = MediaQuery.sizeOf(context);
               if (!mornye && miniBounds != null && !miniBounds.isEmpty) {
@@ -841,10 +824,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                         borderRadius: BorderRadius.circular(
                           _floatingRadius * (1 - progress),
                         ),
-                        child: _FloatingPreviewFill(
-                          artUri: artSource,
-                          from: colorScheme.surfaceContainerHigh,
-                          progress: progress,
+                        child: ColoredBox(
+                          color: Color.lerp(
+                            Theme.of(context).colorScheme.surface,
+                            colorScheme.surfaceContainerHigh,
+                            NowPlayingRoute.cardFill(progress),
+                          )!,
                           child: child,
                         ),
                       )
@@ -870,17 +855,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                                     height: miniBounds.height,
                                     child: Opacity(
                                       opacity: headerOpacity,
-                                      child: _buildHandoverHeader(
-                                        context,
-                                        mediaItem: mediaItem,
-                                        colorScheme: colorScheme,
-                                        coverSize: coverSize,
-                                        isPlaying: isPlaying,
-                                        isLoading: isLoading,
-                                        remote: remote,
-                                        expressive: expressive,
-                                        includeArtwork: true,
-                                      ),
+                                      child: header,
                                     ),
                                   ),
                                 )
@@ -1215,6 +1190,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   Widget _titles(
     BuildContext context,
+    WidgetRef ref,
     MediaItem mediaItem, {
     required bool remote,
     required int? marqueeCycles,
@@ -1403,6 +1379,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         current: mediaItem,
         builder: (mediaItem) => _titles(
           context,
+          ref,
           mediaItem,
           remote: remote,
           marqueeCycles: marqueeCycles,
@@ -1938,37 +1915,27 @@ class _FloatingPresenceState extends State<_FloatingPresence>
   );
 }
 
-/// The floating card's fill turning into the player's page as a drag up
-/// grows it: the page is in the cover's scheme, the card in the app's. It
-/// changes where the player's own surface does, so letting go hands over
-/// the same colour.
-class _FloatingPreviewFill extends StatelessWidget {
-  const _FloatingPreviewFill({
-    required this.artUri,
-    required this.from,
-    required this.progress,
-    required this.child,
-  });
+/// Follow a new song while the card is held, without rebuilding the
+/// artwork theme for every movement of the finger.
+class _DragPreview extends ConsumerWidget {
+  const _DragPreview({required this.followsCover, required this.child});
 
-  final String? artUri;
-  final Color from;
-  final double progress;
+  final bool followsCover;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => PlayerArtworkTheme(
-    artUri: artUri,
-    animates: false,
-    child: Builder(
-      builder: (context) => ColoredBox(
-        color: Color.lerp(
-          Theme.of(context).colorScheme.surface,
-          from,
-          NowPlayingRoute.cardFill(progress),
-        )!,
-        child: child,
-      ),
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => IgnorePointer(
+    child: followsCover
+        ? PlayerArtworkTheme(
+            artUri: ref.watch(
+              currentMediaItemProvider.select(
+                (item) => item.value?.artUri?.toString(),
+              ),
+            ),
+            animates: false,
+            child: child,
+          )
+        : child,
   );
 }
 

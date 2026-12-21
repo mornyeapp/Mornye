@@ -16,6 +16,7 @@ import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
@@ -661,6 +662,41 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+
+    if (configuration.floating) {
+      testWidgets('the landscape drag preview follows a new cover and title', (
+        tester,
+      ) async {
+        final songs = StreamController<MediaItem?>();
+        addTearDown(songs.close);
+        await pumpPlayer(tester, mediaItems: songs.stream);
+        songs.add(const MediaItem(id: 'one', title: 'First'));
+        await tester.pumpAndSettle();
+        final drag = await tester.startGesture(
+          tester.getCenter(find.text('First')),
+        );
+        await drag.moveBy(const Offset(0, -32));
+        await tester.pump();
+        final preview = find.byKey(const ValueKey('mini-player-drag-preview'));
+        final theme = find.ancestor(
+          of: preview,
+          matching: find.byType(PlayerArtworkTheme),
+        );
+        expect(tester.widget<PlayerArtworkTheme>(theme).artUri, isNull);
+        final artwork = Uri.parse('content://music/cover/2');
+        songs.add(MediaItem(id: 'two', title: 'Second', artUri: artwork));
+        await tester.pump();
+        await tester.pump();
+        expect(
+          find.descendant(of: preview, matching: find.text('Second')),
+          findsOneWidget,
+        );
+        expect(tester.widget<PlayerArtworkTheme>(theme).artUri, '$artwork');
+        await drag.cancel();
+        await tester.pumpAndSettle();
+        expect(preview, findsNothing);
+      });
+    }
 
     testWidgets(
       '${configuration.name}: an upward drag follows the finger live, '
