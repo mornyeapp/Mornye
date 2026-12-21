@@ -72,7 +72,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     expect(deformation(tester)!.getMaxScaleOnAxis(), lessThan(held));
-    await tester.pumpAndSettle();
+    // At 120 Hz the 300 ms rebound should be idle within 400 ms of release.
+    final frames = await tester.pumpAndSettle(
+      const Duration(microseconds: 8333),
+    );
+    expect(frames, lessThanOrEqualTo(40));
     expect(taps, 1);
     expect(deformation(tester), isNull);
     expect(tester.binding.transientCallbackCount, 0);
@@ -142,6 +146,50 @@ void main() {
     await tester.pump();
     expect(taps, 1);
     expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('Reduce Motion stops the spring and keeps the press', (
+    tester,
+  ) async {
+    var taps = 0;
+    void tap() => taps++;
+    await pumpPress(tester, onTap: tap);
+    final press = await tester.startGesture(tester.getCenter(find.byKey(box)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(deformation(tester), isNotNull);
+    await pumpPress(tester, onTap: tap, reduceMotion: true);
+    expect(deformation(tester), isNull);
+    expect(tester.binding.transientCallbackCount, 0);
+    await pumpPress(tester, onTap: tap);
+    expect(deformation(tester)!.getMaxScaleOnAxis(), closeTo(1.1, 0.001));
+    expect(tester.binding.transientCallbackCount, 0);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(taps, 1);
+    expect(deformation(tester), isNull);
+  });
+
+  testWidgets('disabling a held control cancels the old press', (tester) async {
+    var taps = 0;
+    void tap() => taps++;
+    await pumpPress(tester, onTap: tap);
+    final press = await tester.startGesture(tester.getCenter(find.byKey(box)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(deformation(tester), isNotNull);
+    await pumpPress(tester, onTap: tap, enabled: false);
+    expect(tester.binding.transientCallbackCount, 0);
+    await press.up();
+    await pumpPress(tester, onTap: tap);
+    expect(deformation(tester), isNull);
+    final next = await tester.startGesture(tester.getCenter(find.byKey(box)));
+    await hold(tester);
+    expect(deformation(tester), isNotNull);
+    await next.up();
+    await tester.pumpAndSettle();
+    expect(deformation(tester), isNull);
+    expect(taps, 1);
   });
 
   testWidgets('a disabled control stays still', (tester) async {
