@@ -249,6 +249,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   heroAnimationsEnabled: json['heroAnimationsEnabled'] as bool? ?? true,
   forceBackdropBlur: json['forceBackdropBlur'] as bool? ?? false,
   hideStatusBar: json['hideStatusBar'] as bool? ?? false,
+  seasonalDecoration: json['seasonalDecoration'] as bool? ?? true,
   desktopSongsTable: json['desktopSongsTable'] as bool? ?? true,
   interfaceScale: json['interfaceScale'] == null
       ? 1
@@ -500,6 +501,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'heroAnimationsEnabled': instance.heroAnimationsEnabled,
   'forceBackdropBlur': instance.forceBackdropBlur,
   'hideStatusBar': instance.hideStatusBar,
+  'seasonalDecoration': instance.seasonalDecoration,
   'desktopSongsTable': instance.desktopSongsTable,
   'interfaceScale': instance.interfaceScale,
   'animationSpeed': instance.animationSpeed,

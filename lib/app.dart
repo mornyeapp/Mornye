@@ -38,6 +38,7 @@ import 'package:mornye/widgets/desktop/computer_scrollbar.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/keyboard_focus_ring.dart';
 import 'package:mornye/widgets/desktop/library_drop_target.dart';
+import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_pair_request_dialog.dart';
 import 'package:mornye/widgets/link/link_refusal_notices.dart';
@@ -112,12 +113,40 @@ class _FluidScrollBehavior extends _VerticalScrollbarBehavior {
 class _VerticalScrollbarBehavior extends MaterialScrollBehavior {
   const _VerticalScrollbarBehavior();
 
+  /// Holiday snow falls behind what a page scrolls, on phones and tablets.
+  /// A list inside another list is part of that page already.
+  static Widget _snowBehind(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    if (child is SnowBackdrop || isDesktopPlatform || isAndroidTv) return child;
+    if (axisDirectionToAxis(details.direction) == Axis.horizontal ||
+        Scrollable.maybeOf(context, axis: Axis.vertical) != null) {
+      return child;
+    }
+    return SnowBackdrop(child: child);
+  }
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => _snowBehind(
+    context,
+    super.buildOverscrollIndicator(context, child, details),
+    details,
+  );
+
   @override
   Widget buildScrollbar(
     BuildContext context,
     Widget child,
     ScrollableDetails details,
   ) {
+    // A list without overscroll effects comes here without its backdrop.
+    child = _snowBehind(context, child, details);
     if (axisDirectionToAxis(details.direction) == Axis.horizontal) {
       return child;
     }
@@ -287,7 +316,7 @@ class _AppMediaQuery extends ConsumerWidget {
           userScale: interfaceScale,
           child: PageScalePolicy(
             lowEnd: ref.watch(lowEndDeviceProvider),
-            child: child,
+            child: HolidaySnow(child: child),
           ),
         ),
       ),

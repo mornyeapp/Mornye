@@ -26,6 +26,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/transition_snapshot.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
@@ -61,6 +62,7 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.desktopWindowMode: layout,
     l10n.appearanceInterfaceSize: layout,
     l10n.appearanceHideStatusBar: layout,
+    l10n.appearanceSeasonalDecoration: layout,
     l10n.appearanceHistoryView: layout,
     l10n.selectionButtonsTitle: layout,
     l10n.homeContinueListening: layout,
@@ -617,6 +619,7 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       settingsProvider.select(
         (s) => (
           hideStatusBar: s.hideStatusBar,
+          seasonalDecoration: s.seasonalDecoration,
           historyViewMode: s.historyViewMode,
           usesBuiltInPlayer: s.usesBuiltInPlayer,
           homeContinueListening: s.homeContinueListening,
@@ -641,6 +644,19 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
                 subtitle: l10n.appearanceHideStatusBarSubtitle,
                 value: settings.hideStatusBar,
                 onChanged: notifier.setHideStatusBar,
+              ),
+            // In its season, where it snows: Material on a phone or tablet.
+            if (ref.watch(holidaySeasonProvider) &&
+                !context.isMornye &&
+                !isDesktopPlatform &&
+                !isAndroidTv)
+              SettingsSwitchItem(
+                key: const ValueKey('seasonal-decoration'),
+                icon: Icons.ac_unit,
+                title: l10n.appearanceSeasonalDecoration,
+                subtitle: l10n.appearanceSeasonalDecorationSubtitle,
+                value: settings.seasonalDecoration,
+                onChanged: notifier.setSeasonalDecoration,
               ),
           ],
         ),

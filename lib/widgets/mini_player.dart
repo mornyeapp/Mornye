@@ -40,6 +40,7 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
@@ -1643,12 +1644,17 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                         tapBounce: false,
                         builder: (context, onHighlightChanged) {
                           _pressCard = onHighlightChanged;
-                          return FloatingChromeSurface(
-                            borderRadius: BorderRadius.circular(
-                              _floatingRadius,
+                          // Holiday snow settles on the card's top edge.
+                          return SnowLedge(
+                            radius: _floatingRadius,
+                            open: live != null,
+                            child: FloatingChromeSurface(
+                              borderRadius: BorderRadius.circular(
+                                _floatingRadius,
+                              ),
+                              blur: ref.watch(backdropBlurEnabledProvider),
+                              child: swipeable,
                             ),
-                            blur: ref.watch(backdropBlurEnabledProvider),
-                            child: swipeable,
                           );
                         },
                       ),

@@ -8,6 +8,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/audiobooks/audiobooks_view.dart';
+import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
@@ -229,70 +230,75 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     }
     return Scaffold(
       // Stretch overscroll throws inside a NestedScrollView, as in Library.
+      // Its outer list skips the shared scroll behaviour's snow backdrop.
       body: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-        child: NestedScrollView(
-          headerSliverBuilder: (context, _) => [
-            AppSliverHeader.tabRoot(
-              title: l10n.navRadio,
-              alignToContent: true,
-              // The desktop sidebar's account row already opens the profile.
-              titleTrailing: mornye && !isDesktopPlatform
-                  ? const HomeProfileButton()
-                  : null,
-            ),
-            if (materialRefreshedLayout(context))
-              SliverToBoxAdapter(child: _pills(controller, labels, inset))
-            else
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    16 + inset,
-                    mornye ? 8 : 12,
-                    16 + inset,
-                    4,
-                  ),
-                  child: mornye
-                      ? ValueListenableBuilder<int>(
-                          valueListenable: _nearest,
-                          builder: (context, nearest, _) =>
-                              MornyeSegmentedControl(
-                                labels: labels,
-                                selectedIndex: nearest,
-                                onChanged: (index) => radioTabPage.value =
-                                    RadioTabPage.values[index],
-                              ),
-                        )
-                      : TabBar(
-                          controller: controller,
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.start,
-                          tabs: [for (final label in labels) Tab(text: label)],
-                        ),
-                ),
+        child: SnowBackdrop(
+          child: NestedScrollView(
+            headerSliverBuilder: (context, _) => [
+              AppSliverHeader.tabRoot(
+                title: l10n.navRadio,
+                alignToContent: true,
+                // The desktop sidebar's account row already opens the profile.
+                titleTrailing: mornye && !isDesktopPlatform
+                    ? const HomeProfileButton()
+                    : null,
               ),
-          ],
-          body: switch (pager) {
-            final pager? => _pages(
-              pager,
-              pages,
-              physics: const ClampingScrollPhysics(),
-            ),
-            null => TabBarView(
-              controller: controller,
-              // A page swapped in at once would show its loading rows for a
-              // frame on every return, so Mornye keeps the pages it has shown.
-              children: mornye
-                  ? [
-                      for (final (index, page) in pages.indexed)
-                        _KeptPage(
-                          current: index == controller.index,
-                          child: page,
-                        ),
-                    ]
-                  : pages,
-            ),
-          },
+              if (materialRefreshedLayout(context))
+                SliverToBoxAdapter(child: _pills(controller, labels, inset))
+              else
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16 + inset,
+                      mornye ? 8 : 12,
+                      16 + inset,
+                      4,
+                    ),
+                    child: mornye
+                        ? ValueListenableBuilder<int>(
+                            valueListenable: _nearest,
+                            builder: (context, nearest, _) =>
+                                MornyeSegmentedControl(
+                                  labels: labels,
+                                  selectedIndex: nearest,
+                                  onChanged: (index) => radioTabPage.value =
+                                      RadioTabPage.values[index],
+                                ),
+                          )
+                        : TabBar(
+                            controller: controller,
+                            isScrollable: true,
+                            tabAlignment: TabAlignment.start,
+                            tabs: [
+                              for (final label in labels) Tab(text: label),
+                            ],
+                          ),
+                  ),
+                ),
+            ],
+            body: switch (pager) {
+              final pager? => _pages(
+                pager,
+                pages,
+                physics: const ClampingScrollPhysics(),
+              ),
+              null => TabBarView(
+                controller: controller,
+                // A page swapped in at once would show its loading rows for a
+                // frame on every return, so Mornye keeps the pages it has shown.
+                children: mornye
+                    ? [
+                        for (final (index, page) in pages.indexed)
+                          _KeptPage(
+                            current: index == controller.index,
+                            child: page,
+                          ),
+                      ]
+                    : pages,
+              ),
+            },
+          ),
         ),
       ),
     );

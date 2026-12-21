@@ -43,6 +43,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -179,6 +180,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   bool? _cachedShowsRadioTab;
   bool? _cachedLinkListed;
   bool? _cachedMornye;
+  bool? _cachedHolidaySeason;
   List<_Group>? _cachedGroups;
   String _query = '';
   late final AppRemoteConfigService _remoteConfigService =
@@ -252,11 +254,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     final linkListed = builtInPlayer || ref.read(settingsLinkInUseProvider);
     // Search leaves out the rows only the other style shows.
     final mornye = context.isMornye;
+    final holidaySeason = ref.read(holidaySeasonProvider);
     if (identical(_cachedLocalizations, l10n) &&
         _cachedBuiltInPlayer == builtInPlayer &&
         _cachedShowsRadioTab == settings.showsRadioTab &&
         _cachedLinkListed == linkListed &&
         _cachedMornye == mornye &&
+        _cachedHolidaySeason == holidaySeason &&
         _cachedGroups != null) {
       return _cachedGroups!;
     }
@@ -266,6 +270,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       androidAudio: Platform.isAndroid,
       builtInPlayer: builtInPlayer,
       showsRadioTab: settings.showsRadioTab,
+      holidaySeason: holidaySeason,
       mornye: mornye,
     );
     final donate = _Destination(
@@ -576,6 +581,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     _cachedShowsRadioTab = settings.showsRadioTab;
     _cachedLinkListed = linkListed;
     _cachedMornye = mornye;
+    _cachedHolidaySeason = holidaySeason;
     _cachedGroups = groups;
     return groups;
   }

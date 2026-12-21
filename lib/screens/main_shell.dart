@@ -60,6 +60,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -1833,12 +1834,16 @@ class _MainShellState extends ConsumerState<MainShell>
         if (showBar)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: margin),
-            child: _withSelection(
-              (index) => FloatingNavigationBar(
-                selectedIndex: index.clamp(0, maxIndex),
-                onDestinationSelected: _onNavTap,
-                destinations: destinations,
-                blur: blur,
+            // Holiday snow settles on the bar while no mini player covers it.
+            child: SnowLedge(
+              radius: FloatingNavigationBar.height / 2,
+              child: _withSelection(
+                (index) => FloatingNavigationBar(
+                  selectedIndex: index.clamp(0, maxIndex),
+                  onDestinationSelected: _onNavTap,
+                  destinations: destinations,
+                  blur: blur,
+                ),
               ),
             ),
           ),
@@ -1979,7 +1984,8 @@ class _TabNavigatorState extends State<_TabNavigator> {
       onGenerateInitialRoutes: (_, _) => [
         MaterialPageRoute<void>(
           requestFocus: !isAndroidTv,
-          builder: (_) => widget.child,
+          // The holiday snow falls behind a tab's own page only.
+          builder: (_) => SnowPage(child: widget.child),
         ),
       ],
     );

@@ -59,12 +59,13 @@ class SettingsSearchCatalog {
   /// Without [builtInPlayer] (another app plays the music) the entries that
   /// only shape the built-in player are left out, as their pages hide them.
   /// [mornye] false leaves out the rows only the Mornye style shows; null
-  /// keeps them.
+  /// keeps them. [holidaySeason] lists the holiday snow's switch.
   SettingsSearchCatalog(
     AppLocalizations l10n, {
     bool androidAudio = false,
     bool builtInPlayer = true,
     bool showsRadioTab = false,
+    bool holidaySeason = false,
     bool? mornye,
   }) : extensions = [
          SettingsSearchEntry(
@@ -210,6 +211,23 @@ class SettingsSearchCatalog {
                  'immersive',
                  'clock',
                  'notifications',
+               ],
+             ),
+           // Only Material on a phone or a tablet lets it snow.
+           if (holidaySeason &&
+               mornye != true &&
+               !isAndroidTv &&
+               !isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.ac_unit,
+               title: l10n.appearanceSeasonalDecoration,
+               subtitle: l10n.appearanceSeasonalDecorationSubtitle,
+               keywords: const [
+                 'christmas',
+                 'holiday',
+                 'snow',
+                 'snowfall',
+                 'winter',
                ],
              ),
            if (defaultTargetPlatform == TargetPlatform.android && !isAndroidTv)

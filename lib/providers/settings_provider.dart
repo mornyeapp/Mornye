@@ -1366,6 +1366,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setHideStatusBar(bool hidden) =>
       _commit(state.copyWith(hideStatusBar: hidden));
 
+  void setSeasonalDecoration(bool enabled) =>
+      _commit(state.copyWith(seasonalDecoration: enabled));
+
   void setDesktopSongsTable(bool enabled) =>
       _commit(state.copyWith(desktopSongsTable: enabled));
 

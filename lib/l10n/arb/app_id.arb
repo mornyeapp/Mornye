@@ -3202,6 +3202,14 @@
   "@appearanceHideStatusBarSubtitle": {
     "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
   },
+  "appearanceSeasonalDecoration": "Salju musim liburan",
+  "@appearanceSeasonalDecoration": {
+    "description": "Toggle in Appearance for the light snowfall animation the Material style shows behind its pages around Christmas and New Year"
+  },
+  "appearanceSeasonalDecorationSubtitle": "Hujan salju tipis dari 15 sampai 31 Desember",
+  "@appearanceSeasonalDecorationSubtitle": {
+    "description": "Subtitle for the holiday decoration toggle; the dates are fixed"
+  },
   "appearancePlayerWidget": "Sesuaikan widget pemutar",
   "appearancePlayerWidgetSubtitle": "Atur tema, tata letak, transparansi, dan tampilan nama artis di layar utama",
   "appearancePlayerWidgetUnavailable": "Editor widget pemutar tidak dapat dibuka.",

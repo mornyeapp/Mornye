@@ -38,6 +38,7 @@ import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderFilledButton;
@@ -1428,7 +1429,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             ? GlassBackdropGroup(enabled: false, child: body)
             : body,
       );
-      return groupToolbar ? GlassBackdropGroup(child: scroll) : scroll;
+      // Its outer list skips the shared scroll behaviour's backdrop.
+      final snowy = SnowBackdrop(child: scroll);
+      return groupToolbar ? GlassBackdropGroup(child: snowy) : snowy;
     }
 
     final page = PopScope(

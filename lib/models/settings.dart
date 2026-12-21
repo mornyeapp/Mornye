@@ -555,6 +555,10 @@ class AppSettings {
   /// shows for a moment on a swipe from the top.
   final bool hideStatusBar;
 
+  /// Material: a light snowfall behind the tab pages from 15 to 31
+  /// December.
+  final bool seasonalDecoration;
+
   /// Mornye on a computer: Songs is a striped table across the window. Off
   /// brings back the earlier inset list with fewer columns.
   final bool desktopSongsTable;
@@ -881,6 +885,7 @@ class AppSettings {
     this.heroAnimationsEnabled = true,
     this.forceBackdropBlur = false,
     this.hideStatusBar = false,
+    this.seasonalDecoration = true,
     this.desktopSongsTable = true,
     this.interfaceScale = 1,
     this.animationSpeed = 1,
@@ -1137,6 +1142,7 @@ class AppSettings {
     bool? heroAnimationsEnabled,
     bool? forceBackdropBlur,
     bool? hideStatusBar,
+    bool? seasonalDecoration,
     bool? desktopSongsTable,
     double? interfaceScale,
     double? animationSpeed,
@@ -1389,6 +1395,7 @@ class AppSettings {
           heroAnimationsEnabled ?? this.heroAnimationsEnabled,
       forceBackdropBlur: forceBackdropBlur ?? this.forceBackdropBlur,
       hideStatusBar: hideStatusBar ?? this.hideStatusBar,
+      seasonalDecoration: seasonalDecoration ?? this.seasonalDecoration,
       desktopSongsTable: desktopSongsTable ?? this.desktopSongsTable,
       interfaceScale: interfaceScale ?? this.interfaceScale,
       animationSpeed: animationSpeed ?? this.animationSpeed,

@@ -4250,6 +4250,14 @@
   "@appearanceHideStatusBarSubtitle": {
     "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
   },
+  "appearanceSeasonalDecoration": "Holiday snow",
+  "@appearanceSeasonalDecoration": {
+    "description": "Toggle in Appearance for the light snowfall animation the Material style shows behind its pages around Christmas and New Year"
+  },
+  "appearanceSeasonalDecorationSubtitle": "A light snowfall from 15 to 31 December",
+  "@appearanceSeasonalDecorationSubtitle": {
+    "description": "Subtitle for the holiday decoration toggle; the dates are fixed"
+  },
   "appearancePlayerWidget": "Customize player widget",
   "appearancePlayerWidgetSubtitle": "Change the theme, layout, transparency and artist name on your home screen",
   "appearancePlayerWidgetUnavailable": "Couldn’t open the player widget editor.",
