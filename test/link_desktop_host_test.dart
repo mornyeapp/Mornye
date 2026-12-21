@@ -1179,7 +1179,7 @@ void main() {
         sourceHash: hash,
         language: 'id',
         updatedMs: 1,
-        result: const LyricsTranslationResult(['Dari komputer']),
+        result: const LyricsTranslationResult(['From the computer']),
       ),
     );
     await flush(tester);
@@ -1194,11 +1194,11 @@ void main() {
         sourceHash: hash,
         language: 'id',
         updatedMs: 2,
-        result: const LyricsTranslationResult(['Dari HP']),
+        result: const LyricsTranslationResult(['From the phone']),
       ).toJson(),
     });
     await flush(tester);
-    expect(sharing.receivedFor(hash)?.result.translations, ['Dari HP']);
+    expect(sharing.receivedFor(hash)?.result.translations, ['From the phone']);
     final relayed = backend.sent
         .where(
           (entry) =>

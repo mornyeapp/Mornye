@@ -645,17 +645,17 @@ void main() {
           .receive(
             SharedLyricsTranslation(
               sourceHash: LyricsTranslationSource.of(_lyrics).hash,
-              language: 'id',
+              language: 'es',
               updatedMs: 1,
               result: const LyricsTranslationResult([
-                'Halo di sana',
-                'Dunia yang indah',
+                'Hola a todos',
+                'Un mundo hermoso',
               ]),
             ),
           );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Halo di sana', findRichText: true),
+        find.textContaining('Hola a todos', findRichText: true),
         findsWidgets,
       );
       expect(tester.takeException(), isNull);

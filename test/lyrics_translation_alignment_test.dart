@@ -82,8 +82,8 @@ const _readingChunks = [
 ];
 
 const _chunks = [
-  LyricsTranslationChunk('Halo ', 0),
-  LyricsTranslationChunk('dunia', 1),
+  LyricsTranslationChunk('Hola ', 0),
+  LyricsTranslationChunk('mundo', 1),
 ];
 
 void main() {
@@ -97,12 +97,12 @@ void main() {
         final result = applyLyricsTranslation(
           lyrics,
           LyricsTranslationSource.of(lyrics),
-          ['Untukmu'],
+          ['Para ti'],
           romanizations: ['kimi o'],
           romanizationAlignments: [_readingChunks],
         );
         final line = result.lines.single;
-        expect(line.translation, 'Untukmu');
+        expect(line.translation, 'Para ti');
         if (providerReading) {
           expect(line.romanization, 'Original reading');
           expect(
@@ -142,7 +142,7 @@ void main() {
     'malformed pronunciation alignment keeps the reading without invented timing',
     () {
       final reply = parseLyricsTranslationReply(
-        '{"lines":[{"id":0,"text":"Untukmu",'
+        '{"lines":[{"id":0,"text":"Para ti",'
         '"romanization":"kimi o","romanizationAlignment":[{"text":"wrong","source":0}]}]}',
         {0},
       )[0]!;
@@ -152,7 +152,7 @@ void main() {
       final displayed = applyLyricsTranslation(
         lyrics,
         LyricsTranslationSource.of(lyrics),
-        ['Untukmu'],
+        ['Para ti'],
         romanizations: [reply.romanization],
         romanizationAlignments: [reply.romanizationAlignment],
       );
@@ -180,7 +180,7 @@ void main() {
                     'lines': [
                       {
                         'id': 0,
-                        'text': 'Untukmu',
+                        'text': 'Para ti',
                         'romanization': 'kimi o',
                         'romanizationAlignment': [
                           for (final chunk in _readingChunks) chunk.toJson(),
@@ -212,8 +212,8 @@ void main() {
               ['君', 'を'],
             ],
             systemPrompt: lyricsTranslationSystemPrompt(
-              languageName: 'Indonesian',
-              languageCode: 'id',
+              languageName: 'Spanish',
+              languageCode: 'es',
               wordSync: true,
               romanize: true,
             ),
@@ -232,7 +232,7 @@ void main() {
       final shared = SharedLyricsTranslation.fromJson(
         SharedLyricsTranslation(
           sourceHash: 'a' * 64,
-          language: 'id',
+          language: 'es',
           result: cached,
           updatedMs: 1,
         ).toJson(),
@@ -272,14 +272,14 @@ void main() {
     final result = applyLyricsTranslation(
       lyrics,
       source,
-      ['Halo dunia'],
+      ['Hola mundo'],
       alignments: [_chunks],
     );
     for (var i = 0; i < result.lines.length; i++) {
       final line = result.lines[i];
       expect(
         line.translationWords.map((word) => word.text).join(),
-        'Halo dunia',
+        'Hola mundo',
       );
       expect(line.translationWords.map((word) => word.time.inSeconds), [
         i * 10,
@@ -294,7 +294,7 @@ void main() {
     final displayed = applyLyricsTranslation(
       peer,
       LyricsTranslationSource.of(peer),
-      ['Halo dunia'],
+      ['Hola mundo'],
       alignments: [_chunks],
     );
     expect(
@@ -308,9 +308,9 @@ void main() {
       _line(),
       ['Hello', 'world'],
       const [
-        LyricsTranslationChunk('Hai ', 0),
-        LyricsTranslationChunk('semua ', 0),
-        LyricsTranslationChunk('orang', 1),
+        LyricsTranslationChunk('Hola ', 0),
+        LyricsTranslationChunk('a ', 0),
+        LyricsTranslationChunk('todos', 1),
       ],
     );
     expect(words.map((word) => word.time.inSeconds), [0, 1, 2]);
@@ -322,7 +322,7 @@ void main() {
     final line = applyLyricsTranslation(
       lyrics,
       LyricsTranslationSource.of(lyrics),
-      ['Halo dunia'],
+      ['Hola mundo'],
       alignments: [_chunks],
     ).lines.single;
     for (final offset in [
@@ -403,10 +403,10 @@ void main() {
       final result = applyLyricsTranslation(
         lyrics,
         LyricsTranslationSource.of(lyrics),
-        ['Halo dunia'],
+        ['Hola mundo'],
         alignments: [_chunks],
       );
-      expect(result.lines.single.translation, 'Halo dunia');
+      expect(result.lines.single.translation, 'Hola mundo');
       expect(result.lines.single.translationWords, isEmpty);
     }
   });
@@ -414,14 +414,14 @@ void main() {
   test('alignment validation rejects bad indices, text and payloads', () {
     for (final value in [
       [
-        {'text': 'Halo dunia', 'source': -1},
+        {'text': 'Hola mundo', 'source': -1},
       ],
       [
-        {'text': 'Halo ', 'source': 1},
-        {'text': 'dunia', 'source': 0},
+        {'text': 'Hola ', 'source': 1},
+        {'text': 'mundo', 'source': 0},
       ],
       [
-        {'text': 'Halo dunia', 'source': 2},
+        {'text': 'Hola mundo', 'source': 2},
       ],
       [
         {'text': 'Other', 'source': 0},
@@ -429,7 +429,7 @@ void main() {
       List.filled(257, {'text': 'x', 'source': 0}),
     ]) {
       expect(
-        readLyricsTranslationChunks(value, 'Halo dunia', sourceCount: 2),
+        readLyricsTranslationChunks(value, 'Hola mundo', sourceCount: 2),
         isNull,
       );
     }
@@ -454,7 +454,7 @@ void main() {
                     'lines': [
                       {
                         'id': 0,
-                        'text': 'Halo dunia',
+                        'text': 'Hola mundo',
                         'alignment': [
                           for (final chunk in _chunks) chunk.toJson(),
                         ],
@@ -485,8 +485,8 @@ void main() {
               ['Hello', 'world'],
             ],
             systemPrompt: lyricsTranslationSystemPrompt(
-              languageName: 'Indonesian',
-              languageCode: 'id',
+              languageName: 'Spanish',
+              languageCode: 'es',
               wordSync: true,
             ),
           );
@@ -503,15 +503,15 @@ void main() {
       expect(restored!.alignments.single.map((chunk) => chunk.source), [0, 1]);
       final shared = SharedLyricsTranslation(
         sourceHash: 'a' * 64,
-        language: 'id',
+        language: 'es',
         result: restored,
         updatedMs: 1,
       );
       final json = jsonDecode(jsonEncode(shared.toJson()));
       final received = SharedLyricsTranslation.fromJson(json)!;
       expect(received.result.alignments.single.map((chunk) => chunk.text), [
-        'Halo ',
-        'dunia',
+        'Hola ',
+        'mundo',
       ]);
       expect(jsonEncode(json), isNot(contains('time')));
       final peer = _lyrics([_line(offset: 20)]);
@@ -530,8 +530,8 @@ void main() {
     () {
       final shared = SharedLyricsTranslation(
         sourceHash: 'a' * 64,
-        language: 'id',
-        result: const LyricsTranslationResult(['Halo dunia']),
+        language: 'es',
+        result: const LyricsTranslationResult(['Hola mundo']),
         updatedMs: 1,
       );
       expect(
@@ -550,10 +550,10 @@ void main() {
         isNull,
       );
       final parsed = parseLyricsTranslationReply(
-        '{"lines":[{"id":0,"text":"Halo dunia","alignment":[{"text":"wrong","source":0}]}]}',
+        '{"lines":[{"id":0,"text":"Hola mundo","alignment":[{"text":"wrong","source":0}]}]}',
         {0},
       );
-      expect(parsed[0]!.text, 'Halo dunia');
+      expect(parsed[0]!.text, 'Hola mundo');
       expect(parsed[0]!.alignment, isEmpty);
     },
   );

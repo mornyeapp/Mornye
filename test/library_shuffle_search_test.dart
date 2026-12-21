@@ -28,6 +28,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/tool_button_group.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -275,6 +276,42 @@ void main() {
   }
 
   for (final desktop in [false, true]) {
+    testWidgets('the Songs grid watches playback for a details button only '
+        'on a computer (desktop: $desktop)', (tester) async {
+      final playback = mediaItemPlaybackUiProvider((
+        id: 'song-0',
+        path: '/music/song-0.flac',
+      ));
+      var playing = true;
+      await pumpLibrary(
+        tester,
+        desktop: desktop,
+        viewMode: 'grid',
+        songCount: 1,
+        overrides: [
+          playback.overrideWith(
+            (ref) => (isCurrent: true, isPlaying: playing, isLoading: false),
+          ),
+        ],
+      );
+      final button = find.byType(TrackGridPlayButton).hitTestable();
+      final container = ProviderScope.containerOf(tester.element(button));
+      expect(tester.widget<TrackGridPlayButton>(button).icon, Icons.pause);
+      expect(container.read(playback.exists), isTrue);
+      playing = false;
+      container.invalidate(playback);
+      await settle(tester, 5);
+      expect(tester.widget<TrackGridPlayButton>(button).icon, Icons.play_arrow);
+
+      container
+          .read(settingsProvider.notifier)
+          .setLibrarySongTap(AppSettings.librarySongTapPlay);
+      await settle(tester, 5);
+      expect(tester.widget<TrackGridPlayButton>(button).compact, isTrue);
+      // Only a computer needs to keep the current song's button pinned.
+      expect(container.read(playback.exists), desktop);
+    });
+
     for (final mornye in [false, true]) {
       final views = mornye ? ['list'] : ['list', 'grid'];
       for (final viewMode in views) {

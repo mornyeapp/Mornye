@@ -10,13 +10,13 @@ SharedLyricsTranslation update({int version = 1}) => SharedLyricsTranslation(
   language: 'id',
   updatedMs: version,
   result: LyricsTranslationResult(
-    ['Terjemahan $version'],
+    ['Translation $version'],
     romanizations: const ['Reading'],
     romanizationAlignments: const [
       [LyricsTranslationChunk('Reading', 0)],
     ],
     alignments: [
-      [LyricsTranslationChunk('Terjemahan $version', 0)],
+      [LyricsTranslationChunk('Translation $version', 0)],
     ],
   ),
 );
@@ -86,7 +86,7 @@ void main() {
       phone.publish(update(version: 2));
       await flush();
       expect(desktop.receivedFor(update().sourceHash)?.result.translations, [
-        'Terjemahan 2',
+        'Translation 2',
       ]);
       expect(
         desktop.receivedFor(update().sourceHash)?.result.wordSynced,
@@ -111,7 +111,7 @@ void main() {
     await flush();
     expect(messages.first['type'], LinkMessageTypes.lyricsTranslationRequest);
     expect(phone.receivedFor(update().sourceHash)?.result.translations, [
-      'Terjemahan 1',
+      'Translation 1',
     ]);
   });
 
@@ -129,7 +129,7 @@ void main() {
     client.connected();
     await flush();
     expect(phone.receivedFor(update().sourceHash)?.result.translations, [
-      'Terjemahan 3',
+      'Translation 3',
     ]);
   });
 

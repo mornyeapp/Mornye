@@ -2018,6 +2018,20 @@ extension _QueueTabItemWidgets on _QueueTabState {
                 valueListenable: fileExistsListenable,
                 builder: (context, fileExists, child) {
                   if (fileExists) {
+                    final button = SongRowButton(
+                      playButton: _LibraryPlaybackButton(
+                        playbackKey: playbackKey,
+                        playTooltip: context.l10n.a11yPlayTrackByArtist(
+                          item.trackName,
+                          item.artistName,
+                        ),
+                        onPlay: play,
+                        grid: true,
+                      ),
+                      onOpenDetails: open,
+                      size: SongRowButtonSize.grid,
+                    );
+                    if (!RowActionHost.enabled(context)) return button;
                     // On a computer it shows under the pointer, as the album
                     // grid's does, and stays for the current song.
                     return Consumer(
@@ -2029,19 +2043,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
                         ),
                         child: child!,
                       ),
-                      child: SongRowButton(
-                        playButton: _LibraryPlaybackButton(
-                          playbackKey: playbackKey,
-                          playTooltip: context.l10n.a11yPlayTrackByArtist(
-                            item.trackName,
-                            item.artistName,
-                          ),
-                          onPlay: play,
-                          grid: true,
-                        ),
-                        onOpenDetails: open,
-                        size: SongRowButtonSize.grid,
-                      ),
+                      child: button,
                     );
                   }
                   return Tooltip(

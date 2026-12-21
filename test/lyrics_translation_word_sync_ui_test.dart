@@ -122,7 +122,7 @@ void main() {
           final lyrics = applyLyricsTranslation(
             source,
             LyricsTranslationSource.of(source),
-            ['Halo dunia'],
+            ['Hola mundo'],
             romanizations: aiRomaji ? ['kimi o'] : const [],
             romanizationAlignments: aiRomaji
                 ? const [
@@ -134,8 +134,8 @@ void main() {
                 : const [],
             alignments: const [
               [
-                LyricsTranslationChunk('Halo ', 0),
-                LyricsTranslationChunk('dunia', 1),
+                LyricsTranslationChunk('Hola ', 0),
+                LyricsTranslationChunk('mundo', 1),
               ],
             ],
           );
@@ -169,8 +169,8 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          expect(_paint('Halo dunia'), findsOneWidget);
-          final early = await _pixels(tester, 'Halo dunia');
+          expect(_paint('Hola mundo'), findsOneWidget);
+          final early = await _pixels(tester, 'Hola mundo');
           final readingPaint = aiRomaji
               ? find
                     .descendant(
@@ -188,7 +188,7 @@ void main() {
               : await _pixels(tester, '', target: readingPaint);
           await tester.pump(const Duration(seconds: 1));
           expect(
-            await _pixels(tester, 'Halo dunia'),
+            await _pixels(tester, 'Hola mundo'),
             early,
             reason: 'paused translation holds its highlight',
           );
@@ -200,7 +200,7 @@ void main() {
           }
           preview.value = const Duration(seconds: 12);
           await tester.pumpAndSettle();
-          expect(await _pixels(tester, 'Halo dunia'), isNot(early));
+          expect(await _pixels(tester, 'Hola mundo'), isNot(early));
           if (readingPaint != null) {
             expect(
               await _pixels(tester, '', target: readingPaint),
@@ -221,7 +221,7 @@ void main() {
           );
           preview.value = const Duration(seconds: 2);
           await tester.pumpAndSettle();
-          expect(await _pixels(tester, 'Halo dunia'), early);
+          expect(await _pixels(tester, 'Hola mundo'), early);
           if (readingPaint != null) {
             expect(
               await _pixels(tester, '', target: readingPaint),

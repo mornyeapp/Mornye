@@ -547,9 +547,9 @@ void main() {
       sharing.receive(
         SharedLyricsTranslation(
           sourceHash: LyricsTranslationSource.of(_lyrics).hash,
-          language: 'id',
+          language: 'es',
           updatedMs: 100,
-          result: const LyricsTranslationResult(['Halo', 'Dunia']),
+          result: const LyricsTranslationResult(['Hola', 'Mundo']),
         ),
       );
       await Future<void>.delayed(Duration.zero);
@@ -559,7 +559,7 @@ void main() {
       );
       expect(
         controller.display(_lyrics).lines.map((line) => line.translation),
-        ['Halo', 'Dunia', 'Halo'],
+        ['Hola', 'Mundo', 'Hola'],
       );
       final different = ParsedLyrics(
         synced: true,
@@ -609,13 +609,13 @@ void main() {
         .receive(
           SharedLyricsTranslation(
             sourceHash: LyricsTranslationSource.of(_lyrics).hash,
-            language: 'id',
+            language: 'es',
             updatedMs: 100,
-            result: const LyricsTranslationResult(['Halo', 'Dunia']),
+            result: const LyricsTranslationResult(['Hola', 'Mundo']),
           ),
         );
     await Future<void>.delayed(Duration.zero);
-    expect(controller.display(_lyrics).lines.first.translation, 'Halo');
+    expect(controller.display(_lyrics).lines.first.translation, 'Hola');
     container
         .read(settingsProvider.notifier)
         .setLyricsTranslationLanguage('ja');
@@ -635,15 +635,15 @@ void main() {
     sharing.receive(
       SharedLyricsTranslation(
         sourceHash: LyricsTranslationSource.of(_lyrics).hash,
-        language: 'id',
+        language: 'es',
         updatedMs: 100,
-        result: const LyricsTranslationResult(['Halo', 'Dunia']),
+        result: const LyricsTranslationResult(['Hola', 'Mundo']),
       ),
     );
     await pumpEventQueue();
     cache.readGate.complete(const LyricsTranslationResult(['Old', 'Cache']));
     await pumpEventQueue();
-    expect(controller.display(_lyrics).lines.first.translation, 'Halo');
+    expect(controller.display(_lyrics).lines.first.translation, 'Hola');
     expect(published, isEmpty);
     expect(requests, isEmpty);
   });

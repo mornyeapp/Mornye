@@ -1877,7 +1877,7 @@ void main() {
 
   group('SettingsSegmentedChoice', () {
     const numbers = ['0.5x', '0.75x', '1x', '1.25x', '1.5x'];
-    const words = ['Pendek', 'Sedang', 'Panjang'];
+    const words = ['Little', 'Medium', 'Lengthy'];
 
     Future<void> pump(
       WidgetTester tester,

@@ -42,7 +42,7 @@ void main() {
         format == 'large-json' ? 3000 : 2,
         (index) => {
           'id': '$index',
-          'name': 'Lagu $index — 日本語',
+          'name': 'Song $index · 日本語',
           'artist_name': 'Artist',
           'album_name': 'Album',
           'duration': 123000,

@@ -6,7 +6,7 @@ import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 
 // Wider than the menu's usual 224dp beside an icon button, as on a phone.
-const _long = 'Sembunyikan Terjemahan';
+const _long = 'Hide Translation Lines';
 
 Future<void> _openMenu(WidgetTester tester, List<String> labels) async {
   await tester.pumpWidget(

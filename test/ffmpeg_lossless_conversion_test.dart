@@ -266,7 +266,7 @@ void main() {
         targetFormat: 'flac',
         bitrate: '',
         metadata: const {
-          'TITLE': 'Lagu',
+          'TITLE': 'Song',
           'ARTIST': 'Artist',
           'ALBUM': 'Album',
           'LYRICS': '[00:01.00]Lyrics',
@@ -296,7 +296,7 @@ void main() {
       expect(result.exitCode, 0, reason: result.stderr.toString());
       final probe = jsonDecode(result.stdout as String) as Map<String, dynamic>;
       final tags = (probe['format'] as Map<String, dynamic>)['tags'] as Map;
-      expect(tags['TITLE'], 'Lagu');
+      expect(tags['TITLE'], 'Song');
       expect(tags['ARTIST'], 'Artist');
       expect(tags['LYRICS'], '[00:01.00]Lyrics');
       final streams = (probe['streams'] as List).cast<Map<String, dynamic>>();

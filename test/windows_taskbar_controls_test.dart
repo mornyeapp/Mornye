@@ -26,18 +26,18 @@ PlaybackStateMessage _state({
   controls: [
     MediaControlMessage(
       androidIcon: 'unused',
-      label: playing ? 'Jeda' : 'Putar',
+      label: playing ? 'Pause' : 'Play',
       action: playing ? MediaActionMessage.pause : MediaActionMessage.play,
     ),
     if (skip) ...[
       const MediaControlMessage(
         androidIcon: 'unused',
-        label: 'Sebelumnya',
+        label: 'Previous',
         action: MediaActionMessage.skipToPrevious,
       ),
       const MediaControlMessage(
         androidIcon: 'unused',
-        label: 'Berikutnya',
+        label: 'Next',
         action: MediaActionMessage.skipToNext,
       ),
     ],
@@ -88,13 +88,13 @@ void main() {
       'toggle': true,
       'previous': true,
       'next': true,
-      'toggleLabel': 'Jeda',
-      'previousLabel': 'Sebelumnya',
-      'nextLabel': 'Berikutnya',
+      'toggleLabel': 'Pause',
+      'previousLabel': 'Previous',
+      'nextLabel': 'Next',
     });
     await toolbar.update(_state(playing: false));
     expect(updates.last['playing'], isFalse);
-    expect(updates.last['toggleLabel'], 'Putar');
+    expect(updates.last['toggleLabel'], 'Play');
     await toolbar.stop();
     expect(updates.last['visible'], isFalse);
   });

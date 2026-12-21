@@ -205,7 +205,7 @@ void main() {
   });
 
   testWidgets('a menu button widens its menu to a long label', (tester) async {
-    const long = 'Simpan antrean sebagai playlist';
+    const long = 'Save this queue as new playlist';
     await tester.pumpWidget(
       _host(
         Align(
@@ -221,7 +221,7 @@ void main() {
               ),
               AppMenuItem(
                 value: 'lock',
-                label: 'Kunci antrean',
+                label: 'Lock the queue',
                 leading: Icon(Icons.lock_open),
                 selected: false,
               ),

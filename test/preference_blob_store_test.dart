@@ -49,7 +49,7 @@ void main() {
   setUp(() async {
     root = await Directory.systemTemp.createTemp('preference-blob-');
     SharedPreferences.setMockInitialValues({
-      'blob': 'Musik 🎵 日本語',
+      'blob': 'Music 🎵 日本語',
       'timestamp': 123,
       'user_setting': true,
     });
@@ -65,7 +65,7 @@ void main() {
     'migrates exact values, removes owned keys and reads file size',
     () async {
       final snapshot = await store.read(prefs);
-      expect(snapshot.values, {'blob': 'Musik 🎵 日本語', 'timestamp': 123});
+      expect(snapshot.values, {'blob': 'Music 🎵 日本語', 'timestamp': 123});
       expect(snapshot.sizeBytes, await file().length());
       expect(prefs.getKeys(), {'user_setting'});
       expect((await store.read(prefs)).values, snapshot.values);
@@ -115,7 +115,7 @@ void main() {
       );
       final reading = held.read(prefs);
       await started.future;
-      expect(prefs.getString('blob'), 'Musik 🎵 日本語');
+      expect(prefs.getString('blob'), 'Music 🎵 日本語');
       expect(await file().exists(), isFalse);
       gate.complete();
       await reading;
@@ -130,10 +130,10 @@ void main() {
       directory: store.directory,
       persist: (_, _) async => throw const FileSystemException('Disk full'),
     );
-    expect((await failing.read(prefs)).values['blob'], 'Musik 🎵 日本語');
+    expect((await failing.read(prefs)).values['blob'], 'Music 🎵 日本語');
     expect(prefs.containsKey('blob'), isTrue);
     expect(await file().exists(), isFalse);
-    expect((await store.read(prefs)).values['blob'], 'Musik 🎵 日本語');
+    expect((await store.read(prefs)).values['blob'], 'Music 🎵 日本語');
     expect(prefs.containsKey('blob'), isFalse);
   });
 
@@ -273,7 +273,7 @@ void main() {
 
   group('large blobs encoded in a worker', () {
     final large = {
-      'blob': List.generate(9000, (i) => 'Musik 🎵 日本語 "$i"\n').join(),
+      'blob': List.generate(9000, (i) => 'Music 🎵 日本語 "$i"\n').join(),
       'timestamp': 42,
     };
 
@@ -299,7 +299,7 @@ void main() {
     });
 
     test('readAs converts file and legacy values', () async {
-      expect(await store.readAs(prefs, _blobLength), 'Musik 🎵 日本語'.length);
+      expect(await store.readAs(prefs, _blobLength), 'Music 🎵 日本語'.length);
       await store.write(prefs, large);
       expect(
         await store.readAs(prefs, _blobLength),

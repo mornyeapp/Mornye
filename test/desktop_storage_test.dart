@@ -82,11 +82,11 @@ void main() {
         environment: {'HOME': '/home/test'},
         runProcess: (executable, arguments) async {
           command = [executable, ...arguments];
-          return _process(0, '/home/test/Musik\n');
+          return _process(0, '/home/test/Musique\n');
         },
       );
       expect(command, ['xdg-user-dir', 'MUSIC']);
-      expect(path, '/home/test/Musik');
+      expect(path, '/home/test/Musique');
     });
 
     test('Linux falls back to ~/Music when xdg has no Music entry', () async {

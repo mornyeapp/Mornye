@@ -211,7 +211,7 @@ void main() {
             sourceHash: hash,
             language: 'id',
             updatedMs: 1,
-            result: const LyricsTranslationResult(['Dari HP']),
+            result: const LyricsTranslationResult(['From the phone']),
           ),
         );
         await tester.pump();
@@ -227,12 +227,12 @@ void main() {
             sourceHash: hash,
             language: 'id',
             updatedMs: 2,
-            result: const LyricsTranslationResult(['Dari komputer']),
+            result: const LyricsTranslationResult(['From the computer']),
           ).toJson(),
         });
         await tester.pump();
         expect(sharing.receivedFor(hash)?.result.translations, [
-          'Dari komputer',
+          'From the computer',
         ]);
         expect(
           client.sent.where(
@@ -445,7 +445,7 @@ void main() {
           sourceHash: hash,
           language: 'id',
           updatedMs: 1,
-          result: const LyricsTranslationResult(['Dari HP']),
+          result: const LyricsTranslationResult(['From the phone']),
         ),
       );
       await tester.pump();

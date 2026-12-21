@@ -111,7 +111,7 @@ class SettingsSearchCatalog {
              icon: Icons.palette_outlined,
              title: l10n.appearanceStyle,
              subtitle: 'Material, Mornye',
-             keywords: const ['style', 'look', 'design', 'tampilan', 'gaya'],
+             keywords: const ['style', 'look', 'design'],
            ),
            SettingsSearchEntry(
              icon: Icons.rounded_corner,
@@ -141,7 +141,7 @@ class SettingsSearchCatalog {
                icon: Icons.apps_outlined,
                title: l10n.appIconTitle,
                subtitle: l10n.appIconMatchColor,
-               keywords: const ['launcher', 'logo', 'home screen', 'ikon'],
+               keywords: const ['launcher', 'logo', 'home screen'],
              ),
            SettingsSearchEntry(
              icon: Icons.contrast,
@@ -161,19 +161,13 @@ class SettingsSearchCatalog {
              icon: Icons.font_download_outlined,
              title: l10n.appearanceUseSystemFont,
              subtitle: l10n.appearanceUseSystemFontSubtitle,
-             keywords: const [
-               'font',
-               'typeface',
-               'typography',
-               'system font',
-               'huruf',
-             ],
+             keywords: const ['font', 'typeface', 'typography', 'system font'],
            ),
            SettingsSearchEntry(
              icon: Icons.text_fields,
              title: l10n.appearanceCustomFont,
              subtitle: l10n.appearanceCustomFontSubtitle,
-             keywords: const ['font', 'typeface', 'ttf', 'otf', 'huruf'],
+             keywords: const ['font', 'typeface', 'ttf', 'otf'],
            ),
            SettingsSearchEntry(
              icon: Icons.animation,
@@ -191,7 +185,6 @@ class SettingsSearchCatalog {
                'transition',
                'faster',
                'slower',
-               'animasi',
              ],
            ),
            SettingsSearchEntry(
@@ -204,7 +197,7 @@ class SettingsSearchCatalog {
              icon: Icons.format_size,
              title: l10n.appearanceInterfaceSize,
              subtitle: l10n.appearanceInterfaceSizeDescription,
-             keywords: const ['scale', 'zoom', 'ui size', 'density', 'skala'],
+             keywords: const ['scale', 'zoom', 'ui size', 'density'],
            ),
            if (!isDesktopPlatform)
              SettingsSearchEntry(
@@ -224,13 +217,7 @@ class SettingsSearchCatalog {
                icon: Icons.widgets_outlined,
                title: l10n.appearancePlayerWidget,
                subtitle: l10n.appearancePlayerWidgetSubtitle,
-               keywords: const [
-                 'widget',
-                 'launcher',
-                 'home screen',
-                 'opacity',
-                 'layar utama',
-               ],
+               keywords: const ['widget', 'launcher', 'home screen', 'opacity'],
              ),
            SettingsSearchEntry(
              icon: Icons.play_circle_outline,
@@ -242,7 +229,7 @@ class SettingsSearchCatalog {
              icon: Icons.auto_awesome_outlined,
              title: l10n.homeRecommendedForYou,
              subtitle: l10n.appearanceRecommendationsSubtitle,
-             keywords: const ['home', 'suggestions', 'discover', 'rekomendasi'],
+             keywords: const ['home', 'suggestions', 'discover'],
            ),
            SettingsSearchEntry(
              icon: Icons.tune,
@@ -250,14 +237,12 @@ class SettingsSearchCatalog {
              subtitle: l10n.homeEditSubtitle,
              keywords: const [
                'home',
-               'beranda',
                'layout',
                'reorder',
                'order',
                'hide',
                'sections',
                'customize',
-               'urutan',
              ],
            ),
            SettingsSearchEntry(
@@ -287,8 +272,6 @@ class SettingsSearchCatalog {
                  'buttons',
                  'more',
                  'customize',
-                 'pilih',
-                 'tombol',
                ],
              ),
          ],
@@ -388,8 +371,6 @@ class SettingsSearchCatalog {
                'image',
                'portrait',
                'avatar',
-               'gambar',
-               'foto',
              ],
            ),
            SettingsSearchEntry(
@@ -635,7 +616,6 @@ class SettingsSearchCatalog {
                  'immersive',
                  'animated cover',
                  'status bar',
-                 'layar penuh',
                ],
              ),
            SettingsSearchEntry(
@@ -716,13 +696,7 @@ class SettingsSearchCatalog {
                icon: Icons.photo_size_select_large_outlined,
                title: l10n.playerCoverSize,
                subtitle: l10n.playerCoverSizeDescription,
-               keywords: const [
-                 'artwork',
-                 'cover',
-                 'size',
-                 'smaller',
-                 'sampul',
-               ],
+               keywords: const ['artwork', 'cover', 'size', 'smaller'],
              ),
              SettingsSearchEntry(
                icon: Icons.fit_screen_outlined,
@@ -749,7 +723,6 @@ class SettingsSearchCatalog {
                  'fluid',
                  'blur',
                  'cover colours',
-                 'latar',
                ],
              ),
            if (!isDesktopPlatform) ...[
@@ -788,13 +761,7 @@ class SettingsSearchCatalog {
              icon: Icons.vibration,
              title: l10n.musicHaptics,
              subtitle: l10n.musicHapticsDescription,
-             keywords: const [
-               'haptic',
-               'vibrate',
-               'vibration',
-               'beat',
-               'getar',
-             ],
+             keywords: const ['haptic', 'vibrate', 'vibration', 'beat'],
            ),
            SettingsSearchEntry(
              icon: Icons.volume_off_outlined,
@@ -831,7 +798,6 @@ class SettingsSearchCatalog {
                'car',
                'bluetooth',
                'headphone',
-               'acak',
              ],
            ),
            if (defaultTargetPlatform == TargetPlatform.android)
@@ -847,7 +813,6 @@ class SettingsSearchCatalog {
                  'background',
                  'kill',
                  'exit',
-                 'tutup',
                ],
              ),
            SettingsSearchEntry(
@@ -897,7 +862,7 @@ class SettingsSearchCatalog {
                  icon: Icons.fast_forward_outlined,
                  title: l10n.skipSilence,
                  subtitle: l10n.skipSilenceDescription,
-                 keywords: const ['silence', 'quiet', 'gap', 'skip', 'hening'],
+                 keywords: const ['silence', 'quiet', 'gap', 'skip'],
                ),
              SettingsSearchEntry(
                icon: Icons.usb,
@@ -928,7 +893,6 @@ class SettingsSearchCatalog {
                  'head tracking',
                  'dolby atmos',
                  '3d',
-                 'spasial',
                ],
              ),
            if (isDesktopPlatform &&
@@ -1123,7 +1087,7 @@ class SettingsSearchCatalog {
              icon: Icons.light_mode_outlined,
              title: l10n.lyricsKeepScreenOn,
              subtitle: l10n.lyricsKeepScreenOnSubtitle,
-             keywords: const ['screen timeout', 'awake', 'sleep', 'layar'],
+             keywords: const ['screen timeout', 'awake', 'sleep'],
            ),
            if (!isDesktopPlatform)
              SettingsSearchEntry(
@@ -1643,13 +1607,7 @@ class SettingsSearchCatalog {
            icon: Icons.image_search_outlined,
            title: l10n.cacheRepairArtwork,
            subtitle: l10n.cacheRepairArtworkDesc,
-           keywords: const [
-             'artwork',
-             'album cover',
-             'csv',
-             'playlist',
-             'sampul',
-           ],
+           keywords: const ['artwork', 'album cover', 'csv', 'playlist'],
          ),
          SettingsSearchEntry(
            icon: Icons.cleaning_services_outlined,

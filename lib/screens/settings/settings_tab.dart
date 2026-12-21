@@ -307,7 +307,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           ? l10n.settingsPlaybackSubtitle
           : l10n.settingsPlaybackExternalSubtitle,
       hint: builtInPlayer ? l10n.settingsPlaybackHint : null,
-      keywords: const ['player', 'audio', 'playback', 'pemutaran'],
+      keywords: const ['player', 'audio', 'playback'],
       searchEntries: searchCatalog.playback,
       pageBuilder: () => const PlaybackSettingsPage(),
     );
@@ -369,9 +369,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
               'device',
               'pair',
               'link',
-              'komputer',
-              'ponsel',
-              'perangkat',
             ],
             pageBuilder: () => const LinkSettingsPage(),
             beta: true,
@@ -391,7 +388,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
               'remote',
               'handoff',
               'subsonic',
-              'ponsel',
             ],
             pageBuilder: () => const LinkDesktopSettingsPage(),
           )
@@ -473,7 +469,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             iconColor: Colors.blueGrey,
             title: l10n.settingsKeyboardShortcuts,
             subtitle: l10n.settingsKeyboardShortcutsSubtitle,
-            keywords: const ['hotkey', 'keys', 'keybinding', 'pintasan'],
+            keywords: const ['hotkey', 'keys', 'keybinding'],
             pageBuilder: () => const KeyboardShortcutsPage(),
           )
         : null;
