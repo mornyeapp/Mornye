@@ -293,6 +293,27 @@ in the built-in player. It can also point out duplicates.
 </details>
 
 <details>
+<summary><b>Can I copy music to a Rockbox player or an SD card?</b></summary>
+<br>
+
+On desktop, mount the player or card. On Android, connect it over USB OTG
+or insert the card. Select local songs in Library or open an album or
+playlist, choose **Transfer to device**, then pick a writable folder on the
+player. You can pick its existing `Music` folder directly.
+
+Mornye groups songs by artist and album under `Music`. The **Rockbox**
+preset shortens names and saves a `cover.jpg` when artwork is available.
+Keep the original files or convert the copies to MP3, AAC or FLAC.
+
+For a complete album or playlist, enable **Save M3U8 playlist** to keep the
+playing order. The playlist uses relative paths. Transferring again skips
+identical files at the destination, keeps both copies when contents differ
+and updates the playlist Mornye created for that collection. Songs removed
+from the playlist stay on the player.
+
+</details>
+
+<details>
 <summary><b>Can I play music from my NAS or home server?</b></summary>
 <br>
 

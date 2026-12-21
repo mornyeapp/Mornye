@@ -75,6 +75,7 @@ import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_keep_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
@@ -260,6 +261,11 @@ class _LibraryTracksFolderScreenState
     } catch (error) {
       if (mounted) setState(() => _playlistLoadError = error);
     }
+  }
+
+  Future<void> _transferSelected(List<PlayableMedia> media, int count) async {
+    exitSelectionMode();
+    await showDeviceTransfer(context, media, missing: count - media.length);
   }
 
   /// Exports the collection as an .m3u8. Tracks without a resolvable local
@@ -941,6 +947,12 @@ class _LibraryTracksFolderScreenState
               label: '${l10n.settingsDownload} ($count)',
               onSelected: () => _downloadSelected(entries),
             ),
+          if (deviceTransferSupported && localCount > 0)
+            ContextMenuAction(
+              icon: Icons.usb_rounded,
+              label: l10n.deviceTransfer,
+              onSelected: () => _transferSelected(media, count),
+            ),
           ContextMenuAction(
             icon: Icons.playlist_add,
             label: '${l10n.collectionAddToPlaylist} ($count)',
@@ -1055,6 +1067,16 @@ class _LibraryTracksFolderScreenState
                   : null,
               colorScheme: colorScheme,
             ),
+            if (deviceTransferSupported && localCount > 0)
+              SelectionActionButton(
+                id: SelectionActionId.transferToDevice,
+                icon: Icons.usb_rounded,
+                label: context.l10n.deviceTransfer,
+                onPressed: canPlay
+                    ? () => _transferSelected(files, selectedCount)
+                    : null,
+                colorScheme: colorScheme,
+              ),
             // Removing entries keeps the files, so it stays a plain action.
             // Desktop keeps file deletion a toolbar button beside it, as in
             // the Library selection bar.
@@ -1507,6 +1529,15 @@ class _LibraryTracksFolderScreenState
       [
         if (entries.isNotEmpty) ...[
           networkOfflineTracksAction(context, ref, tracks),
+          ?collectionDeviceTransferAction(
+            context,
+            ref,
+            [for (final entry in _savedEntries) entry.track],
+            (
+              title: title,
+              id: '${widget.mode.name}:${widget.playlistId ?? playlist?.id ?? ''}',
+            ),
+          ),
           ContextMenuAction(
             icon: Icons.ios_share,
             label: context.l10n.collectionExportM3u,

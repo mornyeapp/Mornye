@@ -1275,6 +1275,23 @@ class PlatformBridge {
   static Future<bool> safExists(String uri) =>
       _invokeAs('safExists', {'uri': uri});
 
+  static Future<int?> safFreeBytes(String treeUri) =>
+      _channel.invokeMethod<int>('safFreeBytes', {'tree_uri': treeUri});
+
+  static Future<String?> safTransferFile({
+    required String treeUri,
+    required String relativeDir,
+    required String name,
+    required String source,
+    String? playlistHeader,
+  }) => _channel.invokeMethod<String>('safTransferFile', {
+    'tree_uri': treeUri,
+    'relative_dir': relativeDir,
+    'file_name': name,
+    'src_path': source,
+    'playlist_header': ?playlistHeader,
+  });
+
   /// Lists playable documents for a temporary queue, without indexing a source.
   static Future<List<dynamic>> listSafAudioFiles(String treeUri) async =>
       await _channel.invokeMethod<List<dynamic>>('listSafAudioFiles', {

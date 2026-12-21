@@ -12,6 +12,7 @@ import 'package:mornye/widgets/animation_utils.dart'
     show AlbumTrackListSkeleton;
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
@@ -74,6 +75,22 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
       appBar: AppSliverHeader.page(
         title: file.name,
         actions: [
+          if (deviceTransferSupported && tracks.isNotEmpty)
+            AppIconButton(
+              icon: const Icon(Icons.usb_rounded),
+              tooltip: context.l10n.deviceTransfer,
+              onPressed: () => showDeviceTransfer(
+                context,
+                tracks,
+                missing:
+                    (contents.value?.missing ?? 0) +
+                    (contents.value?.ambiguous ?? 0),
+                playlist: (
+                  title: file.name,
+                  id: 'folder:${file.source.id}:${file.relativePath}',
+                ),
+              ),
+            ),
           AppIconButton(
             icon: const Icon(Icons.play_arrow_rounded),
             tooltip: context.l10n.tooltipPlay,

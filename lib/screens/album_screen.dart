@@ -30,6 +30,7 @@ import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/collection_header_actions.dart';
 import 'package:mornye/widgets/album_description.dart';
@@ -771,6 +772,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               if (isDesktopPlatform)
                 HeaderToolbarActions(
                   actions: (toolbar, ref) => [
+                    ?_transferAlbum(tracks, artistName),
                     ?linkDownloadOnDesktopAction(
                       toolbar,
                       ref,
@@ -978,6 +980,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     List<String> ids,
   ) {
     final selectedCount = selectedIds.length;
+    final transfer = selectedTracksTransferButton(
+      barContext,
+      ref,
+      _selectedTracks(tracks),
+      exitSelectionMode,
+    );
     final addToPlaylist = SelectionActionButton(
       id: SelectionActionId.addToPlaylist,
       icon: Icons.playlist_add,
@@ -1006,10 +1014,16 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       // A Mornye computer lays the capsules in one row, as the Library's.
       children: barContext.isMornye && isDesktopPlatform
           ? [
-              SelectionActionGrid(children: [addToPlaylist, download]),
+              SelectionActionGrid(
+                children: [addToPlaylist, ?transfer, download],
+              ),
             ]
           : [
               SizedBox(width: double.infinity, child: addToPlaylist),
+              if (transfer != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(width: double.infinity, child: transfer),
+              ],
               const SizedBox(height: 8),
               SizedBox(width: double.infinity, child: download),
             ],
@@ -1074,6 +1088,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         album: _albumName,
         artist: _albumArtists(tracks, artistName),
       );
+
+  ContextMenuAction? _transferAlbum(List<Track> tracks, String? artistName) =>
+      collectionDeviceTransferAction(context, ref, tracks, (
+        title: _playlistName(tracks, artistName) ?? _albumName,
+        id: 'catalog-album:${widget.extensionId}:${widget.albumId}',
+      ));
 
   void _shareAlbum(List<Track> tracks, String? artistName) => showSongShare(
     context,
@@ -1158,6 +1178,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           ],
         [
           ?onDesktop,
+          ?_transferAlbum(tracks, artistName),
           ContextMenuAction(
             icon: Icons.open_in_new_rounded,
             label: l10n.openInOtherServices,

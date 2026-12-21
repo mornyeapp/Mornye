@@ -29,6 +29,41 @@ class SafPublicationMimeTest {
     }
 
     @Test
+    fun deviceTransferKeepsOtherFilesAndRefreshesOnlyItsPlaylist() {
+        val parent = reset()
+        val source = File.createTempFile("transfer", ".tmp", context.cacheDir)
+        val tree = treeUri.toString()
+        val header = "#EXTM3U\n#MORNYE:example\n"
+        try {
+            val bytes = ByteArray(300000) { (it % 251).toByte() }
+            source.writeBytes(bytes)
+            val song = "Été.flac"
+            val directory = "Music/Band/Album"
+            assertEquals("copied", context.transferToTree(tree, directory, song, source, null))
+            assertEquals("same", context.transferToTree(tree, directory, song, source, null))
+            source.writeBytes(bytes.clone().apply { this[lastIndex] = 3 })
+            assertEquals("conflict", context.transferToTree(tree, directory, song, source, null))
+            val album = directory.split('/').fold(parent) { folder, name ->
+                requireNotNull(findSafChild(context, folder, name))
+            }
+            val saved = requireNotNull(findSafChild(context, album, song))
+            assertArrayEquals(bytes, context.contentResolver.openInputStream(saved.uri)?.use { it.readBytes() })
+            assertEquals("copied", context.transferToTree(tree, directory, "cover.jpg", source, null))
+            assertEquals("image/jpeg", findSafChild(context, album, "cover.jpg")?.type)
+
+            source.writeText(header + "./Band/Album/" + song)
+            val playlist = "Mix.m3u8"
+            assertEquals("copied", context.transferToTree(tree, "", playlist, source, header))
+            source.writeText(header + "Second.flac")
+            assertEquals("conflict", context.transferToTree(tree, "", playlist, source, header + "other"))
+            assertEquals("copied", context.transferToTree(tree, "", playlist, source, header))
+            assertEquals("same", context.transferToTree(tree, "", playlist, source, header))
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
     fun everyPublicationPathRetainsAudioMimeAndBytesAfterOpaqueRename() {
         val bytes = ByteArray(16384) { (it % 251).toByte() }
         val source = File(context.cacheDir, "publish-mime-${System.nanoTime()}.tmp").apply { writeBytes(bytes) }

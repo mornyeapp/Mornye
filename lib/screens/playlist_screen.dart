@@ -9,6 +9,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
@@ -108,6 +109,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     List<String> ids,
   ) {
     final selectedCount = selectedIds.length;
+    final transfer = selectedTracksTransferButton(
+      context,
+      ref,
+      _selectedTracks,
+      exitSelectionMode,
+    );
     final download = SelectionActionButton(
       id: SelectionActionId.download,
       icon: Icons.download_rounded,
@@ -121,9 +128,14 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       // A Mornye computer keeps the capsule at its own width.
       children: [
         if (context.isMornye && isDesktopPlatform)
-          SelectionActionGrid(children: [download])
-        else
+          SelectionActionGrid(children: [?transfer, download])
+        else ...[
+          if (transfer != null) ...[
+            SizedBox(width: double.infinity, child: transfer),
+            const SizedBox(height: 8),
+          ],
           SizedBox(width: double.infinity, child: download),
+        ],
       ],
     );
   }
@@ -415,6 +427,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         if (isDesktopPlatform)
           HeaderToolbarActions(
             actions: (context, ref) => [
+              ?_transferPlaylist(),
               ?linkDownloadOnDesktopAction(
                 context,
                 ref,
@@ -464,6 +477,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       ),
     );
   }
+
+  ContextMenuAction?
+  _transferPlaylist() => collectionDeviceTransferAction(context, ref, _tracks, (
+    title: _playlistName,
+    id: 'catalog-playlist:${widget.metadataProviderId}:${widget.playlistId ?? _playlistName}',
+  ));
 
   void _sharePlaylist(BuildContext button) =>
       sharePlaylist(button, name: _playlistName, tracks: _tracks);
@@ -548,7 +567,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
               onSelected: () => enqueue(playNext: false),
             ),
           ],
-        [?onDesktop],
+        [?onDesktop, ?_transferPlaylist()],
       ],
     );
   }

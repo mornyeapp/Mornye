@@ -154,6 +154,8 @@ open class MainActivity: DiscordRpcActivity() {
         "safCreateFromPath",
         "safWriteSidecarFromPath",
         "safCreateIfAbsentFromPath",
+        "safFreeBytes",
+        "safTransferFile",
         "safCreateUniqueFromPath",
         "safCreateCollisionAwareFromPath",
         "writeTempToSaf",
@@ -648,6 +650,8 @@ open class MainActivity: DiscordRpcActivity() {
                         "safCreateFromPath" -> handleSafCreateFromPath(call, result)
                         "safWriteSidecarFromPath" -> handleSafWriteSidecarFromPath(call, result)
                         "safCreateIfAbsentFromPath" -> handleSafCreateIfAbsentFromPath(call, result)
+                        "safFreeBytes" -> handleSafFreeBytes(call, result)
+                        "safTransferFile" -> handleSafTransferFile(call, result)
                         "safCreateUniqueFromPath" -> handleSafCreateUniqueFromPath(call, result)
                         "safCreateCollisionAwareFromPath" -> handleSafCreateCollisionAwareFromPath(call, result)
                         "openContentUri" -> handleOpenContentUri(call, result)

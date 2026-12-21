@@ -7,6 +7,7 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
@@ -125,6 +126,15 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
             unawaited(showHiResBatchCheckSheet(root, items));
           },
         ),
+      if (deviceTransferAction(context, items, onDone: onClose)
+          case final action?)
+        SelectionActionButton(
+          id: SelectionActionId.transferToDevice,
+          icon: action.icon,
+          label: action.label,
+          colorScheme: colors,
+          onPressed: action.onSelected,
+        ),
     ];
     return actions;
   }
@@ -143,7 +153,12 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
               if (isDesktopPlatform)
                 action
               else
-                SizedBox(width: (constraints.maxWidth - 8) / 2, child: action),
+                SizedBox(
+                  width: actions.length.isOdd && action == actions.last
+                      ? constraints.maxWidth
+                      : (constraints.maxWidth - 8) / 2,
+                  child: action,
+                ),
           ],
         ),
       ),

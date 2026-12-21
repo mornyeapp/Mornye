@@ -52,7 +52,7 @@ object SafDownloadHandler {
             ("total" to (System.nanoTime() - started) / 1_000_000)
     }
 
-    private fun <T> withSafNameLock(
+    internal fun <T> withSafNameLock(
         treeUriStr: String,
         relativeDir: String,
         fileName: String,

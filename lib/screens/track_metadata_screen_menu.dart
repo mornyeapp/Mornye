@@ -123,6 +123,13 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
             group: _MenuGroup.send,
             onTap: send,
           ),
+      if (deviceTransferAction(screenContext, uploadItems) case final transfer?)
+        _MetadataOption(
+          icon: transfer.icon,
+          label: transfer.label,
+          group: _MenuGroup.send,
+          onTap: transfer.onSelected!,
+        ),
       if (networkUploadOffered(
         ref.read(networkUploadConnectionsProvider).value,
         uploadItems,

@@ -12,6 +12,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
@@ -117,6 +118,12 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
     ],
     desktopLinkTransferActions(context, ref, items, onDone: onDone),
     [
+      ?deviceTransferAction(
+        context,
+        items,
+        album: playlistName,
+        onDone: onDone,
+      ),
       if (items.any((item) => networkOfflineOrigin(item) != null))
         ContextMenuAction(
           icon: Icons.download_for_offline_outlined,

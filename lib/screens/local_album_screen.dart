@@ -65,6 +65,7 @@ import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -663,6 +664,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
               return [
                 ?networkOfflineItemsAction(context, ref, items),
                 ?networkUploadAction(context, ref, items),
+                ?deviceTransferAction(
+                  context,
+                  items,
+                  album: albumPlaylistName(
+                    album: widget.albumName,
+                    artist: widget.artistName,
+                  ),
+                ),
                 ...linkTransferActions(context, ref, () => items),
               ];
             },
