@@ -77,6 +77,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         SelectionModeMixin<PlaylistScreen>,
         CollapsingHeaderScrollMixin<PlaylistScreen> {
   final _historySnapshot = TrackHistorySnapshot();
+  final _backdrop = CollectionBackdrop();
 
   late final _selection = CatalogTrackSelection(_trackSelectionId);
   ValueChanged<int>? _activateDesktopRow;
@@ -365,7 +366,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
     }
 
-    final Widget coverImage = _coverUrl != null
+    Widget buildCover() => _coverUrl != null
         ? CachedCoverImage(
             imageUrl: highResCoverUrl(_coverUrl) ?? _coverUrl!,
             fit: BoxFit.cover,
@@ -374,6 +375,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
             errorWidget: (_, _, _) => Container(color: colorScheme.surface),
           )
         : playlistPlaceholder();
+    final coverImage = _backdrop.resolve(context, (
+      _coverUrl,
+      bgCacheWidth,
+      colorScheme,
+      plain,
+    ), buildCover);
 
     return AlbumDetailHeader(
       title: _playlistName,

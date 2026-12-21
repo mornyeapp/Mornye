@@ -239,6 +239,7 @@ void main() {
     List<UserPlaylistCollection> playlists = const [],
     List<CollectionTrackEntry> loved = const [],
     bool withQueueItem = true,
+    List<DownloadItem> pendingDownloads = const [],
     String? librarySection,
     List<Override> overrides = const [],
     Size size = const Size(1280, 900),
@@ -254,7 +255,7 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final queue = DownloadQueueLookup.fromItems([
+    final queue = [
       if (withQueueItem)
         DownloadItem(
           id: 'completed',
@@ -269,7 +270,7 @@ void main() {
           status: DownloadStatus.completed,
           createdAt: DateTime(2026),
         ),
-    ]);
+    ];
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -291,7 +292,10 @@ void main() {
             () => _Collections(playlists, loved),
           ),
           downloadQueueProvider.overrideWith(_Queue.new),
-          downloadQueueLookupProvider.overrideWithValue(queue),
+          downloadQueueLookupProvider.overrideWith(
+            (ref) =>
+                DownloadQueueLookup.fromItems([...queue, ...pendingDownloads]),
+          ),
           ...overrides,
         ],
         child: ValueListenableBuilder<bool>(
@@ -385,6 +389,48 @@ void main() {
                     (widget.label! as Text).data == label)),
       )
       .hitTestable();
+
+  testWidgets('Mornye Songs keeps its rows as downloads join the queue', (
+    tester,
+  ) async {
+    final pending = <DownloadItem>[];
+    await pumpLibrary(
+      tester,
+      mornye: true,
+      size: const Size(412, 915),
+      dates: List.filled(90, DateTime(2026, 1, 12)),
+      pendingDownloads: pending,
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QueueTab)),
+    );
+    final completed = container
+        .read(downloadQueueLookupProvider)
+        .byItemId
+        .values
+        .single;
+    final rows = find.byType(TrackCard).evaluate().toSet();
+    expect(rows, isNotEmpty);
+    var rebuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (rows.contains(element)) rebuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    for (var i = 0; i < 3; i++) {
+      pending.add(
+        completed.copyWith(id: 'pending-$i', status: DownloadStatus.queued),
+      );
+      container.invalidate(downloadQueueLookupProvider);
+      await tester.pump();
+    }
+    expect(
+      container.read(downloadQueueLookupProvider).notCompletedItemIds,
+      hasLength(3),
+    );
+    expect(rebuilds, 0);
+  });
 
   for (final (view, mornye) in [
     ('grid', false),
@@ -2193,6 +2239,53 @@ void main() {
     );
     double page(WidgetTester tester) =>
         tester.widget<PageView>(pagerOf()).controller!.page!;
+
+    testWidgets('settling a swipe between grids keeps the Library in place', (
+      tester,
+    ) async {
+      await pumpLibrary(
+        tester,
+        size: const Size(390, 844),
+        settings: const AppSettings(
+          defaultLibraryView: 'all',
+          historyViewMode: 'grid',
+          listeningStatisticsEnabled: false,
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(QueueTab)),
+      );
+      final drag = await tester.startGesture(tester.getCenter(pagerOf()));
+      await drag.moveBy(const Offset(-30, 0));
+      await drag.moveBy(const Offset(-300, 0));
+      // Let Albums load before the finger lifts.
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(page(tester), inExclusiveRange(0.5, 1));
+      expect(container.read(settingsProvider).historyFilterMode, 'albums');
+      var builds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        if (element.widget is QueueTab) builds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      await drag.up();
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(page(tester), 1);
+      expect(builds, 0);
+      // Switching to a list must use the new resting page. Albums has no
+      // swipeable song rows, even in a list.
+      container.read(settingsProvider.notifier).setHistoryViewMode('list');
+      await tester.pump();
+      expect(
+        tester.widget<PageView>(pagerOf()).physics,
+        isA<ClampingScrollPhysics>(),
+      );
+    });
 
     /// The pages shown each frame for 640 ms after [pick].
     Future<List<double>> pagesAfter(

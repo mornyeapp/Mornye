@@ -211,6 +211,61 @@ void main() {
       ),
   ];
 
+  for (final mornye in [false, true]) {
+    testWidgets('distant artist shelves reserve their space before building '
+        'covers and keep their position (Mornye: $mornye)', (tester) async {
+      debugDesktopPlatformOverride = false;
+      await open(
+        tester,
+        mornye: mornye,
+        size: const Size(390, 740),
+        albums: [
+          for (final type in ['album', 'single', 'compilation'])
+            for (var i = 0; i < 12; i++) album(i, type),
+        ],
+        topTracks: songs(12),
+      );
+      final page = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      final end = page.maxScrollExtent;
+      final lastShelf = find.byKey(
+        const ValueKey('artist-compilations'),
+        skipOffstage: false,
+      );
+      final row = find.descendant(
+        of: lastShelf,
+        matching: find.byType(Scrollable, skipOffstage: false),
+        skipOffstage: false,
+      );
+      final covers = find.byWidgetPredicate(
+        (widget) => switch (widget.key) {
+          ValueKey<String>(:final value) => value.startsWith('compilation-'),
+          _ => false,
+        },
+        skipOffstage: false,
+      );
+      expect(covers, findsNothing);
+      expect(row, findsNothing);
+      page.jumpTo(end);
+      await tester.pump();
+      expect(row, findsOneWidget);
+      expect(covers, findsWidgets);
+      expect(page.maxScrollExtent, end);
+      final horizontal = tester.state<ScrollableState>(row).position;
+      horizontal.jumpTo(200);
+      await tester.pump();
+      page.jumpTo(0);
+      await tester.pump();
+      page.jumpTo(end);
+      await tester.pump();
+      expect(tester.state<ScrollableState>(row).position.pixels, 200);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
   Finder pagerButton(String tooltip) => find.byWidgetPredicate(
     (widget) => widget is IconButton && widget.tooltip == tooltip,
   );

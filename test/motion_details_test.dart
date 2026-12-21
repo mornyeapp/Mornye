@@ -25,6 +25,23 @@ import 'package:mornye/widgets/settings_group.dart'
 
 enum _Look { phone, reducedMotion, mornye, tablet, tv }
 
+class _RowKey {
+  static int hashes = 0;
+  static int comparisons = 0;
+
+  @override
+  int get hashCode {
+    hashes++;
+    return identityHashCode(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    comparisons++;
+    return identical(this, other);
+  }
+}
+
 /// Pumps [build] for [look], then flips its flag and returns the flag.
 Future<ValueNotifier<bool>> _pump(
   WidgetTester tester,
@@ -367,6 +384,134 @@ void main() {
     double room(WidgetTester tester) =>
         tester.getTopLeft(find.byKey(const ValueKey('row c'))).dy -
         tester.getBottomLeft(find.byKey(const ValueKey('row a'))).dy;
+
+    test('a selection rebuild reuses the playlist snapshot', () {
+      final rows = LeavingRows<_RowKey>();
+      final keys = List<_RowKey>.unmodifiable(
+        List.generate(1000, (_) => _RowKey()),
+      );
+      final membership = Set<_RowKey>.unmodifiable(keys);
+      List<_RowKey> update() =>
+          rows.slots(keys, animate: true, membership: membership);
+      _RowKey.hashes = 0;
+      update();
+      final result = update();
+      expect(_RowKey.hashes, 0);
+      expect(result, same(keys));
+    });
+
+    testWidgets('snapshot changes keep only rows still closing in place', (
+      tester,
+    ) async {
+      final rows = LeavingRows<String>();
+      List<String> update(List<String> keys, {bool animate = true}) => rows
+          .slots(keys, animate: animate, membership: Set.unmodifiable(keys));
+      const original = ['a', 'b', 'c'];
+      const reordered = ['c', 'b', 'a'];
+      const removed = ['c', 'a'];
+      const added = ['c', 'a', 'd'];
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Column(
+            children: [
+              for (final key in update(original))
+                LeavingRow.live(rows, key, const SizedBox(height: 48)),
+            ],
+          ),
+        ),
+      );
+      expect(update(reordered), same(reordered));
+      expect(update(removed), reordered);
+      expect(update(removed), reordered);
+      expect(rows.isLeaving('b'), isTrue);
+      expect(update(removed, animate: false), same(removed));
+      expect(rows.isLeaving('b'), isFalse);
+      expect(update(added), same(added));
+      expect(update(added), same(added));
+    });
+
+    test('a mutable list still discards removed rows', () {
+      final rows = LeavingRows<String>();
+      final keys = ['a', 'b'];
+      rows.slots(keys, animate: false);
+      LeavingRow.live(rows, 'b', const SizedBox());
+      expect(rows.leavingRow('b'), isNotNull);
+      keys.removeLast();
+      rows.slots(keys, animate: false);
+      expect(rows.leavingRow('b'), isNull);
+    });
+
+    testWidgets('scrolling a long playlist releases offscreen row content', (
+      tester,
+    ) async {
+      final rows = LeavingRows<int>();
+      final keys = rows.slots(List.generate(1000, (i) => i), animate: true);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ListView.builder(
+            controller: controller,
+            itemExtent: 60,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+            itemCount: keys.length,
+            itemBuilder: (_, i) =>
+                LeavingRow.live(rows, keys[i], Text('Track $i')),
+          ),
+        ),
+      );
+      int retained() =>
+          keys.where((key) => rows.leavingRow(key) != null).length;
+      final visible = retained();
+      expect(visible, inInclusiveRange(1, 11));
+      for (var i = 1; i <= 10; i++) {
+        controller.jumpTo(60.0 * 50 * i);
+        await tester.pump();
+      }
+      expect(find.text('Track 500'), findsOneWidget);
+      expect(retained(), visible);
+      expect(rows.leavingRow(0), isNull);
+      expect(rows.leavingRow(500), isNotNull);
+    });
+
+    test('a deep selection reuses each visible row position', () {
+      final rows = LeavingRows<_RowKey>();
+      final keys = List.generate(1000, (_) => _RowKey());
+      final slots = rows.slots(keys, animate: true);
+      for (var i = 990; i < keys.length; i++) {
+        LeavingRow.live(rows, keys[i], const SizedBox(), slot: i);
+      }
+      _RowKey.comparisons = 0;
+      for (var i = 990; i < keys.length; i++) {
+        expect(rows.slotOf(slots, ValueKey(keys[i])), i);
+      }
+      expect(_RowKey.comparisons, lessThan(50));
+      final reordered = rows.slots(keys.reversed.toList(), animate: true);
+      expect(rows.slotOf(reordered, ValueKey(keys.last)), 0);
+      expect(rows.slotOf(reordered, ValueKey(_RowKey())), isNull);
+    });
+
+    testWidgets('a restored row stops closing and can leave again', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, list);
+      flag.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(room(tester), inExclusiveRange(1, 63));
+      flag.value = false;
+      await tester.pump();
+      await _settle(tester);
+      expect(room(tester), 64);
+      flag.value = true;
+      await tester.pump();
+      await _settle(tester);
+      expect(room(tester), 0);
+      expect(find.byKey(const ValueKey('row b')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('a phone closes a removed row where it stood, so the row '
         'after it slides up, then drops it', (tester) async {

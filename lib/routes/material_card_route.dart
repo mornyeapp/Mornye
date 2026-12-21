@@ -6,6 +6,7 @@ import 'package:flutter/physics.dart'
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -63,11 +64,6 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
 
   bool _swiping = false;
   bool _entered = false;
-
-  /// True only on the first trip from the tile to the full page.
-  static bool openingOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_CardEntrance>()?.opening ??
-      false;
 
   /// Where a back swipe let the page go, until it rests.
   double? _releasedAt;
@@ -178,7 +174,7 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       context,
       kAlwaysCompleteAnimation,
       secondaryAnimation,
-      _CardEntrance(opening: !_entered, child: child),
+      CardEntrance(opening: !_entered, child: child),
     ),
   );
 
@@ -273,17 +269,6 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       _opacity(way),
     );
   }
-}
-
-/// Let lists resume prefetching once without listening to every frame.
-class _CardEntrance extends InheritedWidget {
-  const _CardEntrance({required this.opening, required super.child});
-
-  final bool opening;
-
-  @override
-  bool updateShouldNotify(_CardEntrance oldWidget) =>
-      opening != oldWidget.opening;
 }
 
 @immutable

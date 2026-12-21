@@ -39,7 +39,7 @@ import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/confirm_and_delete_tracks.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
-import 'package:mornye/routes/material_card_route.dart';
+import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
@@ -112,8 +112,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   bool _entranceFinished = false;
   List<UnifiedLibraryItem>? _albumItemsCache;
   List<Track>? _albumTracksCache;
-  Object? _backdropKey;
-  late Widget _backdrop;
+  final _backdrop = CollectionBackdrop();
 
   /// Songs deleted from this page; the songs it was given still hold them.
   final Set<String> _deletedIds = {};
@@ -148,7 +147,12 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_entranceFinished) return;
-    final Object? route = context.isMornye && !isDesktopPlatform
+    // On a card the shelves defer their own cold reads. Only a regular
+    // Mornye push needs a separate listener to wait for its entrance.
+    final Object? route =
+        context.isMornye &&
+            !isDesktopPlatform &&
+            context.getInheritedWidgetOfExactType<CardEntrance>() == null
         ? ModalRoute.of(context)
         : null;
     final animation = route is SteadyStartRoute<dynamic>
@@ -396,8 +400,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
     slideSelectIds = [for (final track in tracks) track.id];
     pruneSelection(slideSelectIds.toSet());
-    // Recommendations and related albums can do database and network work.
-    // Keep it out of the entrance, including when the songs arrive quickly.
     final showRelated =
         !_loadingTracks && !showsSelectionBar && _entranceFinished;
 
@@ -464,8 +466,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                     _albumTracks,
                     albumLayout: true,
                   ),
-                if (showRelated &&
-                    !MaterialCardPageRoute.openingOf(context)) ...[
+                if (showRelated) ...[
                   CollectionSuggestionsSliver(
                     albumLayout: true,
                     collectionKey:
@@ -571,13 +572,11 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             ),
           );
 
-    // SettledBlur drops its snapshot on a new child, even when only the
-    // track list changed. Keep the still image separate from motion artwork.
-    final backdropKey = (coverPath, bgCacheWidth, colorScheme);
-    if (context.isMornye || _backdropKey != backdropKey) {
-      _backdropKey = backdropKey;
-      _backdrop = buildBackground();
-    }
+    final background = _backdrop.resolve(context, (
+      coverPath,
+      bgCacheWidth,
+      colorScheme,
+    ), buildBackground);
 
     // A Mornye album centers its cover; only an animated cover fills the top.
     final immersive = context.isMornye && motion != null;
@@ -590,8 +589,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       showTitleInAppBar: false,
       showTitleListenable: showTitleNotifier,
       background: motion == null
-          ? _backdrop
-          : MotionHeaderBanner(videoUrl: motion.source, fallback: _backdrop),
+          ? background
+          : MotionHeaderBanner(videoUrl: motion.source, fallback: background),
       paletteSource: coverPath,
       blurAndScrimBackground: coverPath != null,
       coverBuilder: (context, coverSize) => coverPath != null

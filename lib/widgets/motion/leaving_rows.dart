@@ -15,15 +15,29 @@ import 'package:mornye/widgets/settings_group.dart'
 class LeavingRows<K> {
   List<K> _slots = const [];
   Object? _identity;
-  final _built = <K, Widget>{};
+  final _built = <K, LeavingRow<K>>{};
   final _mounted = <K>{};
   final _leaving = <K>{};
 
   /// The keys to lay out: [keys], with the rows that just left kept where
   /// they stood. Without [animate] it is [keys] as it is.
-  List<K> slots(List<K> keys, {required bool animate, Object? identity}) {
+  /// Pass [membership] only when both the list and its set are immutable
+  /// snapshots, replaced together whenever the rows or their order change.
+  List<K> slots(
+    List<K> keys, {
+    required bool animate,
+    Object? identity,
+    Set<K>? membership,
+  }) {
     final previous = _slots;
-    final now = keys.toSet();
+    final sameList = identity == _identity;
+    _identity = identity;
+    // Selection and layout rebuilds keep the same live rows. While a
+    // removal is in progress, the slots also hold the departing rows.
+    if (membership != null && identical(previous, keys) && _leaving.isEmpty) {
+      return keys;
+    }
+    final now = membership ?? keys.toSet();
     final departed = [
       for (final key in previous)
         if (!now.contains(key) &&
@@ -31,8 +45,6 @@ class LeavingRows<K> {
             _built.containsKey(key))
           key,
     ];
-    final sameList = identity == _identity;
-    _identity = identity;
     if (!animate ||
         !sameList ||
         departed.isEmpty ||
@@ -85,14 +97,28 @@ class LeavingRows<K> {
   /// Where the row keyed [key] stands in [slots], for a sliver list's
   /// `findChildIndexCallback`: rows are found by key, so those after a row
   /// that leaves keep their state.
-  static int? slotOf<K>(List<K> slots, Key key) {
+  int? slotOf(List<K> slots, Key key) {
     if (key is! ValueKey<K>) return null;
+    // Slivers ask again for every mounted row even on a selection change.
+    // Check the slot it just occupied before searching a reordered list.
+    final last = _built[key.value]?.slot;
+    if (last != null && last < slots.length && slots[last] == key.value) {
+      return last;
+    }
     final index = slots.indexOf(key.value);
     return index < 0 ? null : index;
   }
 
   /// The row [key] was last built as, shown while it closes up.
-  Widget? leavingRow(K key) => _built[key];
+  Widget? leavingRow(K key) => _built[key]?.child;
+
+  void _unmount(LeavingRow<K> row) {
+    // A replacement may already have mounted under the same song key.
+    final current = _built[row.rowKey];
+    if (current != null && !identical(current, row)) return;
+    _mounted.remove(row.rowKey);
+    if (!_leaving.contains(row.rowKey)) _built.remove(row.rowKey);
+  }
 
   /// Drops [key] once its row has closed; call inside `setState`.
   void gone(K key) {
@@ -117,24 +143,31 @@ class LeavingRow<K> extends StatefulWidget {
     required this.rows,
     required this.rowKey,
     required this.child,
+    this.slot,
     this.leaving = false,
     this.onGone,
   });
 
   final LeavingRows<K> rows;
   final K rowKey;
+  final int? slot;
   final bool leaving;
   final VoidCallback? onGone;
   final Widget child;
 
   /// Builds [rowKey]'s live row through [rows], keeping it to show if it
   /// leaves.
-  static Widget live<K>(LeavingRows<K> rows, K rowKey, Widget child) {
-    rows._built[rowKey] = child;
-    return LeavingRow<K>(
+  static Widget live<K>(
+    LeavingRows<K> rows,
+    K rowKey,
+    Widget child, {
+    int? slot,
+  }) {
+    return rows._built[rowKey] = LeavingRow<K>(
       key: ValueKey(rowKey),
       rows: rows,
       rowKey: rowKey,
+      slot: slot,
       child: child,
     );
   }
@@ -180,18 +213,22 @@ class _LeavingRowState<K> extends State<LeavingRow<K>>
   @override
   void didUpdateWidget(LeavingRow<K> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.rowKey != widget.rowKey) {
-      oldWidget.rows._mounted.remove(oldWidget.rowKey);
+    final replaced =
+        oldWidget.rowKey != widget.rowKey || oldWidget.rows != widget.rows;
+    if (replaced) oldWidget.rows._unmount(oldWidget);
+    if (replaced || (oldWidget.leaving && !widget.leaving)) {
+      _controller?.stop();
+      _room = _fade = null;
       if (!widget.leaving) widget.rows._mounted.add(widget.rowKey);
     }
-    if (widget.leaving && !oldWidget.leaving) {
+    if (widget.leaving && (!oldWidget.leaving || replaced)) {
       widget.rows._mounted.remove(widget.rowKey);
       _leave();
     }
   }
 
   void _leave() {
-    if (_controller != null) return;
+    if (_room != null) return;
     final room = materialRefreshedLayout(context)
         ? rowRoomMotion(context)
         : _still;
@@ -204,27 +241,28 @@ class _LeavingRowState<K> extends State<LeavingRow<K>>
     final length = room.duration;
     double part(Duration duration) =>
         duration.inMicroseconds / length.inMicroseconds;
-    final controller = _controller =
-        AnimationController(vsync: this, duration: length)
-          ..addStatusListener((status) {
-            if (status == AnimationStatus.completed) _gone();
-          });
+    final controller = _controller ??= AnimationController(vsync: this)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) _gone();
+      });
     _room = controller.drive(
       _Closing(Interval(0, part(room.duration), curve: room.curve)),
     );
     _fade = controller.drive(
       _Closing(Interval(0, part(fade.duration), curve: fade.curve)),
     );
-    controller.forward();
+    controller
+      ..duration = length
+      ..forward(from: 0);
   }
 
   void _gone() {
-    if (mounted) widget.onGone?.call();
+    if (mounted && widget.leaving) widget.onGone?.call();
   }
 
   @override
   void dispose() {
-    if (!widget.leaving) widget.rows._mounted.remove(widget.rowKey);
+    if (!widget.leaving) widget.rows._unmount(widget);
     _controller?.dispose();
     super.dispose();
   }

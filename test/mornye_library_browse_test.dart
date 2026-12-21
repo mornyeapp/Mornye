@@ -17,6 +17,7 @@ import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -429,6 +430,19 @@ void main() {
               .first,
         )
         .position;
+    // Only the toolbar title changes when we cross a period boundary.
+    final tiles = find
+        .byType(DesktopAlbumTile, skipOffstage: false)
+        .evaluate()
+        .toSet();
+    expect(tiles, isNotEmpty);
+    var tileRebuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (tiles.contains(element)) tileRebuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
     position.jumpTo(heading.dy - 50);
     await tester.pumpAndSettle();
     expect(find.text('This Month'), findsNothing);
@@ -437,6 +451,7 @@ void main() {
     position.jumpTo(heading.dy - 54);
     await tester.pumpAndSettle();
     expect(find.text('This Month'), findsOneWidget);
+    expect(tileRebuilds, 0);
     expect(tester.takeException(), isNull);
   });
 

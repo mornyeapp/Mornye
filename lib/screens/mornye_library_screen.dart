@@ -187,7 +187,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   /// Recently Added's period headings after the first, whose name the
   /// toolbar shows; [_topPeriod] is the one scrolled under the toolbar.
   final _periodKeys = <GlobalKey>[];
-  int _topPeriod = 0;
+  final _topPeriod = ValueNotifier(0);
   bool _topPeriodQueued = false;
 
   /// The overview on phones and tablets, whose rows can be edited. Desktop
@@ -272,7 +272,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         break;
       }
     }
-    if (top != _topPeriod) setState(() => _topPeriod = top);
+    _topPeriod.value = top;
   }
 
   @override
@@ -280,6 +280,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     _debounce?.cancel();
     _edit.dispose();
     _editHeader.dispose();
+    _topPeriod.dispose();
     _scroll.dispose();
     _search.dispose();
     _artistListFocus.dispose();
@@ -1155,13 +1156,10 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         ? ref.invalidate(libraryGenresProvider)
         : ref.invalidate(libraryBrowseProvider(_request));
     final periods = _recent ? _addedPeriods(_rows) : const <_AddedPeriod>[];
-    // Recently Added's toolbar names the period under it, as the reference's.
     final title =
         widget.artist ??
         (_recent
-            ? periods.isEmpty
-                  ? context.l10n.libraryRecentlyAdded
-                  : periods[_topPeriod.clamp(0, periods.length - 1)].name
+            ? context.l10n.libraryRecentlyAdded
             : _overview
             ? context.l10n.navLibrary
             : _artists
@@ -1254,6 +1252,11 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     }
     final toolbarSearch = widget.toolbarSearch;
     if (toolbarSearch != null) actions.add(toolbarSearch);
+    Widget pageHeader(String title) => AppSliverHeader.page(
+      title: title,
+      actions: actions,
+      desktopBand: !_artists && !_genres && !widget.embedded,
+    );
     final searchField = Padding(
       padding: EdgeInsets.fromLTRB(
         mornyePageMargin() + listInset,
@@ -1311,12 +1314,18 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 actions: actions,
                 alignToContent: true,
               )
+            else if (_recent && widget.artist == null)
+              // Only the toolbar changes when a heading passes under it.
+              ValueListenableBuilder<int>(
+                valueListenable: _topPeriod,
+                builder: (_, top, _) => pageHeader(
+                  periods.isEmpty
+                      ? title
+                      : periods[top.clamp(0, periods.length - 1)].name,
+                ),
+              )
             else
-              AppSliverHeader.page(
-                title: title,
-                actions: actions,
-                desktopBand: !_artists && !_genres && !widget.embedded,
-              ),
+              pageHeader(title),
             AppRefreshIndicator.sliver(enabled: !searchingLibrary && !_editing),
             if (_showSearch)
               SliverToBoxAdapter(

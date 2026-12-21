@@ -111,6 +111,7 @@ class _LibraryTracksFolderScreenState
         CollapsingHeaderScrollMixin<LibraryTracksFolderScreen> {
   UserPlaylistCollection? playlist;
   final _folderData = LibraryTracksFolderData();
+  final _backdrop = CollectionBackdrop();
 
   /// Songs just removed, kept on screen while their rows close up.
   final _leavingRows = LeavingRows<String>();
@@ -408,7 +409,6 @@ class _LibraryTracksFolderScreenState
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    ref.watch(localLibraryProvider.select((s) => s.loadedIndexVersion));
     List<CollectionTrackEntry> entries;
 
     switch (widget.mode) {
@@ -505,9 +505,10 @@ class _LibraryTracksFolderScreenState
     final rowHistory = !isDesktopPlatform && !_editingOrder
         ? _folderData.historyForRows
         : null;
-    final rowKeys = [for (final entry in entries) entry.key];
+    final ids = _folderData.ids;
     final rowSlots = _leavingRows.slots(
-      rowKeys,
+      ids,
+      membership: _folderData.keys,
       animate:
           rowHistory != null &&
           materialRefreshedLayout(context) &&
@@ -515,7 +516,7 @@ class _LibraryTracksFolderScreenState
       identity: (widget.mode, widget.playlistId, sort),
     );
     // Only while a row closes up do slots and songs differ.
-    final rowIndex = identical(rowSlots, rowKeys)
+    final rowIndex = identical(rowSlots, ids)
         ? null
         : {for (var i = 0; i < entries.length; i++) entries[i].key: i};
     final needsSongFiles =
@@ -524,7 +525,6 @@ class _LibraryTracksFolderScreenState
     final artworkSources = needsSongFiles && folderTracks.isNotEmpty
         ? ref.watch(collectionArtworkSourcesProvider(folderTracks)).value
         : null;
-    final ids = _folderData.ids;
     slideSelectIds = ids;
     // The desktop table builds every row at once, so one lookup answers the
     // covers the rows cannot load from their own stored path.
@@ -696,13 +696,14 @@ class _LibraryTracksFolderScreenState
                         ),
                       ),
                     ),
+                    slot: slot,
                   );
                 },
                 childCount: rowSlots.length,
                 // By song, so the rows after one that closes keep their
                 // state instead of being built again a place up.
                 findChildIndexCallback: materialRefreshedLayout(context)
-                    ? (key) => LeavingRows.slotOf(rowSlots, key)
+                    ? (key) => _leavingRows.slotOf(rowSlots, key)
                     : null,
               ),
             ),
@@ -713,7 +714,7 @@ class _LibraryTracksFolderScreenState
                 !_editingOrder)
           CollectionEndSliver(
             key: ValueKey(playlist.id),
-            builder: (_) => [
+            builder: (context) => [
               CollectionSuggestionsSliver(
                 collectionKey: 'playlist:${playlist.id}',
                 // The newest additions say most about where the playlist goes.
@@ -1232,7 +1233,7 @@ class _LibraryTracksFolderScreenState
       child: Icon(coverGlyph, size: 48, color: colorScheme.onSurfaceVariant),
     );
 
-    final Widget background = hasCustomCover
+    Widget buildBackground() => hasCustomCover
         ? LocalOrNetworkCoverImage(
             url: customCoverPath,
             localCacheWidth: cacheWidth,
@@ -1254,6 +1255,20 @@ class _LibraryTracksFolderScreenState
                 : coverFallback,
           )
         : coverFallback;
+    // The embedded fallback can depend on the first songs and on which
+    // files are available locally. A custom image survives the songs loading.
+    final libraryVersion = ref.watch(
+      localLibraryProvider.select((s) => s.loadedIndexVersion),
+    );
+    final source = hasCustomCover
+        ? (customCoverPath, playlist?.updatedAt)
+        : (playlist?.id, coverUrl, entries, libraryVersion);
+    final background = _backdrop.resolve(context, (
+      source,
+      coverGlyph,
+      cacheWidth,
+      colorScheme,
+    ), buildBackground);
     final sortable = !_editingOrder && !isSelectionMode && entries.length > 1;
     final toolbarActions = <Widget>[
       if (_editingOrder)

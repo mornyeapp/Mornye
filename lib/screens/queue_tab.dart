@@ -290,20 +290,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   /// drag under way is never cut short by the page it is heading for.
   int _restingPage = 0;
 
-  /// Whether the page at [index] lists song rows, which take the queue
-  /// swipe. A grid of songs, the collection pages and folder rows have none.
-  bool _pageHasSongRows(int index, String viewMode) =>
-      switch (_modeForPage(index)) {
-        'all' || 'singles' => viewMode != 'grid',
-        // Folders open on their own page; only songs beside them swipe.
-        'folders' => ref.watch(
-          libraryDirectoryIndexProvider.select(
-            (index) => index.value?.root.tracks.isNotEmpty ?? false,
-          ),
-        ),
-        _ => false,
-      };
-
   bool _isPageControllerInitialized = false;
   bool _pagerReplacedBySearch = false;
   bool _wasTabVisible = false;
@@ -1048,7 +1034,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             materialRefreshedLayout(context) &&
             !MediaQuery.disableAnimationsOf(context),
       );
-      final live = ids.toSet();
       return CustomScrollView(
         slivers: [
           AppSliverHeader.page(
@@ -1065,7 +1050,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             sliver: SliverList.builder(
               itemCount: slots.length,
               findChildIndexCallback: materialRefreshedLayout(context)
-                  ? (key) => LeavingRows.slotOf(slots, key)
+                  ? (key) => _leavingDownloads.slotOf(slots, key)
                   : null,
               itemBuilder: (context, index) {
                 final id = slots[index];
@@ -1080,8 +1065,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                   ),
                 );
                 // A finished or removed download closes up where it stood.
-                return live.contains(id)
-                    ? LeavingRow.live(_leavingDownloads, id, row)
+                return !_leavingDownloads.isLeaving(id)
+                    ? LeavingRow.live(_leavingDownloads, id, row, slot: index)
                     : LeavingRow.gone(
                         _leavingDownloads,
                         id,
@@ -1132,9 +1117,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     final hasQueueItems = ref.watch(
       downloadQueueLookupProvider.select((lookup) => lookup.itemIds.isNotEmpty),
     );
-    // Watch here in build() rather than inside PageView.builder's itemBuilder,
-    // which would leak a Riverpod .select() subscription per page build.
-    final notCompletedItemIds = hasQueueItems
+    // The pager shows pending downloads inline. Section pages keep them on
+    // Downloads, so adding a download can leave Songs and Playlists alone.
+    // Watch once here to avoid a subscription per PageView item build.
+    final notCompletedItemIds = hasQueueItems && widget.librarySection == null
         ? ref.watch(
             downloadQueueLookupProvider.select(
               (lookup) => lookup.notCompletedItemIds,
@@ -1396,6 +1382,31 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       historyFilterMode,
     ).filteredUnifiedItems;
 
+    // Song rows take the queue swipe. A grid of songs and the collection
+    // pages have none. Folders (null) needs its own subscription while
+    // resting there, since songs can appear beside the folders.
+    final swipeToQueue =
+        !searchingLibrary &&
+        widget.librarySection == null &&
+        queueSwipeEnabled(ref);
+    bool? rowSwipe(int index) {
+      if (!swipeToQueue) return false;
+      return switch (_modeForPage(index)) {
+        'all' || 'singles' => historyViewMode != 'grid',
+        'folders' => null,
+        _ => false,
+      };
+    }
+
+    final restingSwipe = rowSwipe(_restingPage);
+    final bool rowsTakeSwipe =
+        restingSwipe ??
+        ref.watch<bool>(
+          libraryDirectoryIndexProvider.select(
+            (index) => index.value?.root.tracks.isNotEmpty ?? false,
+          ),
+        );
+
     // The back and search lenses share one backdrop read. The group needs
     // a box around the header slivers. Keep scrolling content out of it, as
     // it can pass behind either button.
@@ -1612,7 +1623,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                         }
                         final page = metrics.page?.round();
                         if (page != null && page != _restingPage) {
-                          setState(() => _restingPage = page);
+                          // Keep the new index for later view changes. Only
+                          // rebuild now if the swipe handling changes.
+                          if (rowSwipe(page) == restingSwipe) {
+                            _restingPage = page;
+                          } else {
+                            setState(() => _restingPage = page);
+                          }
                         }
                         return false;
                       },
@@ -1623,12 +1640,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           // On a page of song rows that swipe to queue, the
                           // tabs alone change pages, so the two sideways
                           // swipes never compete.
-                          physics:
-                              queueSwipeEnabled(ref) &&
-                                  _pageHasSongRows(
-                                    _restingPage,
-                                    historyViewMode,
-                                  )
+                          physics: rowsTakeSwipe
                               ? const NeverScrollableScrollPhysics()
                               : const ClampingScrollPhysics(),
                           onPageChanged: _onFilterPageChanged,

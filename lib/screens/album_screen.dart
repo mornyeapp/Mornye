@@ -121,6 +121,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         SelectionModeMixin<AlbumScreen>,
         CollapsingHeaderScrollMixin<AlbumScreen> {
   final _historySnapshot = TrackHistorySnapshot();
+  final _backdrop = CollectionBackdrop();
   List<Track>? _tracks;
   String? _fetchedName;
   bool _isLoading = false;
@@ -660,9 +661,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                   : missingCover(48)),
         );
 
-    final headerImage = fullHeaderUrl == null
-        ? missingCover(80)
-        : artwork(fullHeaderUrl, bgCacheWidth);
+    final headerImage = _backdrop.resolve(
+      context,
+      (fullHeaderUrl, bgCacheWidth, colorScheme, widget.coverPreview),
+      () => fullHeaderUrl == null
+          ? missingCover(80)
+          : artwork(fullHeaderUrl, bgCacheWidth),
+    );
 
     final Widget background = hasMotion
         ? MotionHeaderBanner(videoUrl: motionUrl, fallback: headerImage)

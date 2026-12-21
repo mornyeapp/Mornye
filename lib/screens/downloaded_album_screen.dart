@@ -35,7 +35,6 @@ import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/confirm_and_delete_tracks.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
-import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
@@ -98,8 +97,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   List<DownloadHistoryItem>? _embeddedCoverSourceCache;
   String? _embeddedCoverPathCache;
   bool _embeddedCoverPathResolved = false;
-  Object? _backdropKey;
-  late Widget _backdrop;
+  final _backdrop = CollectionBackdrop();
 
   /// Whether the header shows the centered cover of a Mornye phone.
   bool _centeredCover = false;
@@ -363,8 +361,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                     albumTracks,
                     albumLayout: true,
                   ),
-                if (!showsSelectionBar &&
-                    !MaterialCardPageRoute.openingOf(context)) ...[
+                if (!showsSelectionBar) ...[
                   CollectionSuggestionsSliver(
                     albumLayout: true,
                     collectionKey:
@@ -474,17 +471,12 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
             ),
           );
 
-    // Keep SettledBlur's child while the displayed cover is unchanged.
-    final backdropKey = (
+    final background = _backdrop.resolve(context, (
       embeddedCoverPath,
       embeddedCoverPath == null ? widget.coverUrl : null,
       bgCacheWidth,
       colorScheme,
-    );
-    if (context.isMornye || _backdropKey != backdropKey) {
-      _backdropKey = backdropKey;
-      _backdrop = buildBackground();
-    }
+    ), buildBackground);
 
     // A Mornye album centers its cover; only an animated cover fills the top.
     final immersive = context.isMornye && motion != null;
@@ -497,8 +489,8 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       showTitleInAppBar: false,
       showTitleListenable: showTitleNotifier,
       background: motion == null
-          ? _backdrop
-          : MotionHeaderBanner(videoUrl: motion.source, fallback: _backdrop),
+          ? background
+          : MotionHeaderBanner(videoUrl: motion.source, fallback: background),
       paletteSource: embeddedCoverPath ?? widget.coverUrl,
       blurAndScrimBackground:
           embeddedCoverPath != null || widget.coverUrl != null,

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
-import 'package:mornye/routes/material_card_route.dart';
+import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -10,6 +10,27 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 
 typedef CollectionSelectionBarBuilder = Widget Function(double bottomPadding);
+
+/// Keep the still cover across unrelated Material page rebuilds. A new child
+/// tells SettledBlur to discard its blurred image. Mornye shows artwork
+/// directly and motion banners stay outside the cached picture.
+class CollectionBackdrop {
+  Object? _source;
+  late Widget _image;
+
+  /// Include the artwork, decode size and placeholder inputs in [source].
+  Widget resolve(
+    BuildContext context,
+    Object source,
+    ValueGetter<Widget> build,
+  ) {
+    if (context.isMornye || _source != source) {
+      _image = build();
+      _source = source;
+    }
+    return _image;
+  }
+}
 
 /// Shared shell for every track-collection screen: album, playlist, local
 /// album, downloaded album and library folders.
@@ -111,7 +132,7 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
           final scrollView = CustomScrollView(
             controller: widget.scrollController,
             // Loading songs mid-transition should only build the visible rows.
-            scrollCacheExtent: MaterialCardPageRoute.openingOf(context)
+            scrollCacheExtent: CardEntrance.openingOf(context)
                 ? const ScrollCacheExtent.pixels(0)
                 : null,
             slivers: [

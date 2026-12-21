@@ -965,48 +965,52 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                 ),
                             ],
                             if (releases.isNotEmpty)
-                              SliverToBoxAdapter(
+                              _ArtistShelfSliver(
                                 key: const ValueKey('artist-releases'),
-                                child: _buildAlbumSection(
+                                builder: (context, ready) => _buildAlbumSection(
                                   context,
                                   context.l10n.artistReleases,
                                   releases,
                                   colorScheme,
+                                  showTiles: ready,
                                   listing: () =>
                                       _releases ?? const <ArtistAlbum>[],
                                 ),
                               ),
                             if (albumsOnly.isNotEmpty)
-                              SliverToBoxAdapter(
+                              _ArtistShelfSliver(
                                 key: const ValueKey('artist-albums'),
-                                child: _buildAlbumSection(
+                                builder: (context, ready) => _buildAlbumSection(
                                   context,
                                   context.l10n.artistAlbums,
                                   albumsOnly,
                                   colorScheme,
+                                  showTiles: ready,
                                   listing: _bucket(() => _albumsOnlyBucket),
                                 ),
                               ),
                             if (singles.isNotEmpty)
-                              SliverToBoxAdapter(
+                              _ArtistShelfSliver(
                                 key: const ValueKey('artist-singles'),
-                                child: _buildAlbumSection(
+                                builder: (context, ready) => _buildAlbumSection(
                                   context,
                                   context.l10n.artistSingles,
                                   singles,
                                   colorScheme,
+                                  showTiles: ready,
                                   listing: _bucket(() => _singlesBucket),
                                   showTypeBadge: true,
                                 ),
                               ),
                             if (compilations.isNotEmpty)
-                              SliverToBoxAdapter(
+                              _ArtistShelfSliver(
                                 key: const ValueKey('artist-compilations'),
-                                child: _buildAlbumSection(
+                                builder: (context, ready) => _buildAlbumSection(
                                   context,
                                   context.l10n.artistCompilations,
                                   compilations,
                                   colorScheme,
+                                  showTiles: ready,
                                   listing: _bucket(() => _compilationsBucket),
                                 ),
                               ),

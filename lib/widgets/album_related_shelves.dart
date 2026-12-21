@@ -10,6 +10,7 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/track_provider.dart' show ArtistAlbum;
+import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart'
@@ -100,8 +101,12 @@ class CatalogAlbumRelatedShelves extends ConsumerWidget {
       albumId: albumId,
       albumName: albumName,
     );
+    final source = catalogArtistAlbumsProvider(request);
+    if (CardEntrance.openingOf(context) && !ref.read(source.exists)) {
+      return const _NoShelves();
+    }
     final albums = ref
-        .watch(catalogArtistAlbumsProvider(request))
+        .watch(source)
         .maybeWhen(data: (value) => value, orElse: () => const <ArtistAlbum>[]);
     if (albums.isEmpty) return const _NoShelves();
     final l10n = context.l10n;
@@ -195,10 +200,16 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final artist = artistName.trim();
-    final moreBy = artist.isEmpty
+    // Keep existing matches visible during a zoom, without starting another
+    // database query for a section that has nothing to show yet.
+    final opening = CardEntrance.openingOf(context);
+    final byArtist = artist.isEmpty
+        ? null
+        : libraryBrowseProvider(libraryArtistAlbumsRequest(artist));
+    final moreBy = byArtist == null || (opening && !ref.read(byArtist.exists))
         ? const <LibraryBrowseEntry>[]
         : ref
-              .watch(libraryBrowseProvider(libraryArtistAlbumsRequest(artist)))
+              .watch(byArtist)
               .maybeWhen(
                 data: (state) => otherLibraryAlbums(
                   state.entries,
@@ -207,23 +218,28 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
                 ),
                 orElse: () => const <LibraryBrowseEntry>[],
               );
-    final playlists = playlistsWithTracks(
-      ref.watch(libraryCollectionsProvider.select((state) => state.playlists)),
-      {for (final track in tracks) trackCollectionKey(track)},
-    );
+    final playlists = opening && !ref.read(libraryCollectionsProvider.exists)
+        ? const <UserPlaylistCollection>[]
+        : playlistsWithTracks(
+            ref.watch(
+              libraryCollectionsProvider.select((state) => state.playlists),
+            ),
+            {for (final track in tracks) trackCollectionKey(track)},
+          );
     final genre = mostCommonGenre(genres) ?? '';
-    final similar = genre.isEmpty
+    final byGenre = genre.isEmpty
+        ? null
+        : libraryGenreAlbumsProvider(
+            LibraryGenreAlbumsRequest(
+              genre: genre,
+              albumName: albumName,
+              artist: artist,
+            ),
+          );
+    final similar = byGenre == null || (opening && !ref.read(byGenre.exists))
         ? const <LibraryBrowseEntry>[]
         : ref
-              .watch(
-                libraryGenreAlbumsProvider(
-                  LibraryGenreAlbumsRequest(
-                    genre: genre,
-                    albumName: albumName,
-                    artist: artist,
-                  ),
-                ),
-              )
+              .watch(byGenre)
               .maybeWhen(
                 data: (value) => value,
                 orElse: () => const <LibraryBrowseEntry>[],

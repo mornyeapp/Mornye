@@ -47,6 +47,31 @@ class _ColumnSnapPhysics extends ScrollPhysics {
   }
 }
 
+/// Measure the heading even for a distant shelf. The horizontal list has a
+/// known height, so its covers can wait for the vertical cache without moving
+/// the scrollbar. Once built, keep the list and its horizontal position.
+class _ArtistShelfSliver extends StatefulWidget {
+  const _ArtistShelfSliver({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, bool showTiles) builder;
+
+  @override
+  State<_ArtistShelfSliver> createState() => _ArtistShelfSliverState();
+}
+
+class _ArtistShelfSliverState extends State<_ArtistShelfSliver> {
+  bool _reached = false;
+
+  @override
+  Widget build(BuildContext context) => SliverLayoutInfoBuilder<bool>(
+    select: (constraints) => _reached || constraints.remainingCacheExtent > 0,
+    builder: (context, reached) {
+      _reached = reached;
+      return SliverToBoxAdapter(child: widget.builder(context, reached));
+    },
+  );
+}
+
 extension _ArtistScreenSections on _ArtistScreenState {
   Widget _concertsButton() => ArtistConcertsButton(
     artistName: widget.artistName,
@@ -1308,6 +1333,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     String title,
     List<ArtistAlbum> albums,
     ColorScheme colorScheme, {
+    required bool showTiles,
     required List<ArtistAlbum> Function() listing,
     bool showTypeBadge = false,
   }) {
@@ -1336,6 +1362,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
             albums,
             colorScheme,
             label: title,
+            showTiles: showTiles,
             onShowAll: showAll,
             showTypeBadge: showTypeBadge,
             tileSize: tile,
@@ -1367,6 +1394,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
         albums,
         colorScheme,
         label: title,
+        showTiles: showTiles,
         onShowAll: showAll,
         showTypeBadge: showTypeBadge,
         tileSize: tile,
@@ -1386,6 +1414,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
       albums,
       colorScheme,
       label: title,
+      showTiles: showTiles,
       onShowAll: showAll,
       showTypeBadge: showTypeBadge,
       tileSize: artistAlbumTileSize(context),
@@ -1404,6 +1433,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     List<ArtistAlbum> albums,
     ColorScheme colorScheme, {
     required String label,
+    required bool showTiles,
     required VoidCallback onShowAll,
     required bool showTypeBadge,
     required double tileSize,
@@ -1470,41 +1500,44 @@ extension _ArtistScreenSections on _ArtistScreenState {
             );
           },
         ),
-        NotificationListener<ScrollNotification>(
-          onNotification: _onAlbumsScroll,
-          child: SizedBox(
-            height: sectionHeight,
-            child: DesktopListScope(
-              onSelectAll: () => selectAll(
-                (_albums ?? const <ArtistAlbum>[]).map((album) => album.id),
-              ),
-              onClearSelection: showsSelectionBar ? exitSelectionMode : null,
-              child: DesktopScrollArrows(
-                builder: (context, controller) => ListView.builder(
-                  controller: controller,
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(horizontal: listPadding),
-                  itemCount: albums.length,
-                  itemBuilder: (context, index) {
-                    final album = albums[index];
-                    return KeyedSubtree(
-                      key: ValueKey(album.id),
-                      child: _buildAlbumCard(
-                        context,
-                        album,
-                        colorScheme,
-                        sectionAlbums: albums,
-                        tileSize: tileSize,
-                        sectionHeight: sectionHeight,
-                        showTypeBadge: showTypeBadge,
-                      ),
-                    );
-                  },
+        if (!showTiles)
+          SizedBox(height: sectionHeight)
+        else
+          NotificationListener<ScrollNotification>(
+            onNotification: _onAlbumsScroll,
+            child: SizedBox(
+              height: sectionHeight,
+              child: DesktopListScope(
+                onSelectAll: () => selectAll(
+                  (_albums ?? const <ArtistAlbum>[]).map((album) => album.id),
+                ),
+                onClearSelection: showsSelectionBar ? exitSelectionMode : null,
+                child: DesktopScrollArrows(
+                  builder: (context, controller) => ListView.builder(
+                    controller: controller,
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.symmetric(horizontal: listPadding),
+                    itemCount: albums.length,
+                    itemBuilder: (context, index) {
+                      final album = albums[index];
+                      return KeyedSubtree(
+                        key: ValueKey(album.id),
+                        child: _buildAlbumCard(
+                          context,
+                          album,
+                          colorScheme,
+                          sectionAlbums: albums,
+                          tileSize: tileSize,
+                          sectionHeight: sectionHeight,
+                          showTypeBadge: showTypeBadge,
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
