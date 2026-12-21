@@ -77,10 +77,15 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerEnd,
-              // Tools a mode puts away close their room, not jump.
+              // Tools a mode puts away close their room, not jump; a
+              // computer keeps the room, so the rows stay under the pointer.
               child: toolsShown == null
                   ? tools
-                  : FoldAway(shown: toolsShown, child: tools),
+                  : FoldAway(
+                      shown: toolsShown,
+                      keepRoom: isDesktopPlatform,
+                      child: tools,
+                    ),
             ),
           ),
         ],
@@ -703,7 +708,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             listeningStatisticsEnabled)
           SliverToBoxAdapter(
             child: FoldAway(
-              shown: toolsUp,
+              // A computer keeps it, so the rows stay under the pointer.
+              shown: toolsUp || isDesktopPlatform,
               child: ListeningRewindBanner(
                 margin: EdgeInsets.fromLTRB(edge, 8, edge, 4),
               ),

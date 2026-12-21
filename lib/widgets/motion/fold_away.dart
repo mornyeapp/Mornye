@@ -15,10 +15,19 @@ import 'package:mornye/widgets/settings_group.dart'
 /// it is and the caller leaves it out itself. Nothing ticks at rest; the
 /// tree keeps its shape, so [child] keeps its state.
 class FoldAway extends StatefulWidget {
-  const FoldAway({super.key, required this.shown, required this.child});
+  const FoldAway({
+    super.key,
+    required this.shown,
+    required this.child,
+    this.keepRoom = false,
+  });
 
   final bool shown;
   final Widget child;
+
+  /// Keeps the room while put away and only fades, so nothing below moves,
+  /// as on a computer, where a click starts the mode under the pointer.
+  final bool keepRoom;
 
   @override
   State<FoldAway> createState() => _FoldAwayState();
@@ -79,12 +88,15 @@ class _FoldAwayState extends State<FoldAway>
         child: ExcludeSemantics(
           excluding: !widget.shown,
           child: _Room(
-            open: _room.value.clamp(0.0, 1.0),
+            open: widget.keepRoom ? 1 : _room.value.clamp(0.0, 1.0),
             child: Opacity(opacity: _fade.value, child: child),
           ),
         ),
       ),
-      child: _shown,
+      child: widget.keepRoom
+          // What stays in place unseen is not a Tab stop either.
+          ? ExcludeFocus(excluding: !widget.shown, child: _shown)
+          : _shown,
     );
   }
 }
