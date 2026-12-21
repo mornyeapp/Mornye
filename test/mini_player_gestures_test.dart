@@ -867,7 +867,24 @@ void main() {
             find.byKey(const ValueKey('mini-player-drag-cover')),
             motion ? findsNothing : findsOneWidget,
           );
-          await drag.moveBy(const Offset(0, 140));
+          final preview = find.byKey(
+            ValueKey(
+              motion ? 'mini-player-drag-preview' : 'mini-player-drag-cover',
+            ),
+          );
+          final cover = find.descendant(
+            of: preview,
+            matching: find.byType(PlayerArtwork),
+          );
+          final artwork = tester.widget<PlayerArtwork>(cover);
+          final top = tester.getTopLeft(preview).dy;
+          for (var frame = 0; frame < 5; frame++) {
+            await drag.moveBy(const Offset(0, 10));
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(tester.widget<PlayerArtwork>(cover), same(artwork));
+          }
+          expect(tester.getTopLeft(preview).dy, greaterThan(top));
+          await drag.moveBy(const Offset(0, 90));
           await drag.up();
           await tester.pumpAndSettle();
           await tester.tap(find.text('Song'));

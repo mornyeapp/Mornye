@@ -1332,7 +1332,10 @@ void main() {
           .read(settingsProvider.notifier)
           .setPlayerCoverStyle('fullscreen');
       await settlePlayer(tester);
+      bool preloadsGlow() =>
+          tester.widget<MornyeCoverGlow>(find.byType(MornyeCoverGlow)).preload;
       if (mornye) {
+        expect(preloadsGlow(), isTrue);
         expect(
           tester
               .widget<MornyePlayerLayout>(find.byType(MornyePlayerLayout))
@@ -1361,7 +1364,9 @@ void main() {
       final outputState = mornye ? null : tester.state(output);
       tester.view.physicalSize = const Size(844, 390);
       await settlePlayer(tester);
-      if (!mornye) {
+      if (mornye) {
+        expect(preloadsGlow(), isFalse);
+      } else {
         expect(tester.state(output), same(outputState));
         expect(find.byType(MaterialPlayerBackdrop), findsOneWidget);
         expect(
@@ -1409,6 +1414,7 @@ void main() {
       await settlePlayer(tester);
       expect(find.byType(MaterialPlayerBackdrop), findsNothing);
       if (mornye) {
+        expect(preloadsGlow(), isFalse);
         expect(
           tester
               .widget<MornyePlayerLayout>(find.byType(MornyePlayerLayout))
@@ -4635,9 +4641,12 @@ void main() {
       ...tester.renderObjectList(find.byType(MornyePlaybackButton)),
     };
     var unchangedPaints = 0;
+    final seekTrack = tester.renderObject(find.byType(PlaybackSeekSlider));
+    var trackPaints = 0;
     var lyricBuilds = 0;
     debugOnProfilePaint = (object) {
       if (unchanged.contains(object)) unchangedPaints++;
+      if (object == seekTrack) trackPaints++;
     };
     debugOnRebuildDirtyWidget = (element, _) {
       if (element.widget is SyncedLyricsView) lyricBuilds++;
@@ -4645,14 +4654,17 @@ void main() {
     try {
       await positionAt(10500);
       expect(unchangedPaints, 0);
-      // A new second lays out the digits once, then rolls them in place.
+      expect(trackPaints, greaterThan(0));
+      // The digits roll between reports without repainting the seek track.
       await positionAt(11000);
       await tester.pump(const Duration(milliseconds: 16));
       unchangedPaints = 0;
+      trackPaints = 0;
       for (var frame = 0; frame < 10; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(unchangedPaints, 0);
+      expect(trackPaints, 0);
 
       // Synced lyrics ignore the covered height that animates while the
       // controls fade out, so only the hiding rebuild reaches the list.
@@ -4957,6 +4969,51 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Mornye grows and restores the same motion artwork', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: MornyeTheme.build(Brightness.dark),
+      size: const Size(393, 852),
+      motionArtwork: const MotionArtwork('file:///cover.mp4', aspectRatio: 1),
+    );
+    mediaItems.add(item('first'));
+    await settlePlayer(tester);
+    ProviderScope.containerOf(
+      tester.element(find.byType(NowPlayingScreen)),
+    ).read(settingsProvider.notifier).setFullScreenMotionArtwork(true);
+    await settlePlayer(tester);
+    final artwork = find.descendant(
+      of: find.byType(MornyePlayerBackground),
+      matching: find.byType(MornyePlayerArtwork),
+    );
+    double height() => tester.getSize(artwork).height;
+    expect(height(), 393);
+    expect(
+      tester.widget<MornyeCoverGlow>(find.byType(MornyeCoverGlow)).preload,
+      isFalse,
+    );
+    for (final growing in [true, false]) {
+      await tester.tapAt(const Offset(190, 160));
+      await tester.pump();
+      final covers = <Widget>{};
+      final glows = <Widget>{};
+      var previous = height();
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(height(), growing ? greaterThan(previous) : lessThan(previous));
+        covers.add(tester.widget(artwork));
+        glows.add(tester.widget(find.byType(MornyeCoverGlow)));
+        previous = height();
+      }
+      expect(covers, hasLength(1));
+      expect(glows, hasLength(1));
+      await settlePlayer(tester);
+      expect(height(), growing ? 852 : 393);
+    }
+  });
 
   testWidgets(
     'Mornye motion cover stays attached throughout opening and closing',
@@ -5521,11 +5578,21 @@ void main() {
           );
           final titles = <Widget>{};
           final previews = <Widget>{};
+          final actions = <Widget>{};
+          final more = find.descendant(
+            of: header,
+            matching: findAppIcon(CupertinoIcons.ellipsis),
+          );
+          final moreButton = find.ancestor(
+            of: more,
+            matching: find.byType(IconButton),
+          );
           var previous = expandedBounds;
           for (var frame = 0; frame < 3; frame++) {
             await tester.pump(const Duration(milliseconds: 80));
             titles.add(tester.widget(title));
             previews.add(tester.widget(preview));
+            actions.add(tester.widget(moreButton));
             final bounds = tester.getRect(header);
             expect(bounds.top, lessThan(previous.top));
             expect(bounds.left, greaterThan(previous.left));
@@ -5537,6 +5604,7 @@ void main() {
           }
           expect(titles, hasLength(1));
           expect(previews, hasLength(1));
+          expect(actions, hasLength(1));
           await settlePlayer(tester);
           final cover = tester.getRect(
             find.byKey(const ValueKey('compact-player-artwork')),
@@ -5546,15 +5614,7 @@ void main() {
           expect(compactBounds.center.dy, cover.center.dy);
           final track = seekTrackBounds(tester);
           expect(cover.left, closeTo(track.left, 0.01));
-          final more = find.descendant(
-            of: header,
-            matching: findAppIcon(CupertinoIcons.ellipsis),
-          );
           expect(tester.getRect(more).right, closeTo(track.right, 0.01));
-          final moreButton = find.ancestor(
-            of: more,
-            matching: find.byType(IconButton),
-          );
           expect(tester.getSize(moreButton), const Size(48, 48));
           await tester.tap(toggle);
           await tester.pump();

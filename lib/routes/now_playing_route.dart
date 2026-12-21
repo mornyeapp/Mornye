@@ -124,6 +124,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// The Mornye cover that rises out of the mini player's onto the page's
   /// own as the player grows, once the page's resting cover is known.
   final WidgetBuilder? openingCover;
+  // The flight changes the clip and bounds, not the image. Let the cover
+  // follow its own dependencies just like the handover header.
+  late final _risingCover = Builder(builder: openingCover!);
 
   /// The Material phone's floating card: the surface starts and ends in its
   /// corner and fill, and the flying cover lands in its cover's corner.
@@ -1339,7 +1342,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
             child: ClipRRect(
               key: const ValueKey('player-rising-cover'),
               borderRadius: corner,
-              child: openingCover!(context),
+              child: _risingCover,
             ),
           ),
         );

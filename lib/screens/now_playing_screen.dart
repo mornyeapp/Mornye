@@ -1319,6 +1319,38 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final hasGlow = stillFullBleed
         ? mediaItem.artUri != null
         : motionArtwork != null && ref.watch(mornyeLiquidGlassProvider);
+    // Immersion changes the cover's bounds and the video fade. Keep the
+    // artwork, still glow and optional moving background through that resize.
+    final fullArtwork = showsFullArtwork
+        ? PlayerTransitionArtwork(
+            artworkKey: _motionArtworkKey,
+            child: Hero(tag: kNowPlayingArtworkHeroTag, child: artwork()),
+          )
+        : null;
+    final coverGlow = MornyeCoverGlow(
+      artUri: mediaItem.artUri?.toString(),
+      visible: showsFullArtwork && stillFullBleed,
+      preload: stillFullBleed && !_landscape,
+      squareArtwork: squareArtwork,
+      artworkAspectRatio: artworkRatio,
+      fadeStart: fadeStart,
+    );
+    // Watch here so play and pause only update the backdrop.
+    final movingBackdrop = Consumer(
+      builder: (context, ref, _) =>
+          widget.embedded ||
+              !ref.watch(
+                settingsProvider.select((s) => s.playerMovingBackground),
+              )
+          ? const SizedBox.shrink()
+          : MornyeMovingBackdrop(
+              artUri: mediaItem.artUri?.toString(),
+              visible: !showsFullArtwork,
+              moving:
+                  ref.watch(playbackPlayingProvider) &&
+                  !ref.watch(lowEndDeviceProvider),
+            ),
+    );
     return HeroMode(
       // A route Hero renders outside the panel's gradient and slide, briefly
       // exposing a detached rectangle. Keep Mornye artwork inside its panel.
@@ -1374,43 +1406,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                             artworkAspectRatio: artworkRatio,
                             fadeStart: backgroundFadeStart,
                             immersion: immersion,
-                            artwork: showsFullArtwork
-                                ? PlayerTransitionArtwork(
-                                    artworkKey: _motionArtworkKey,
-                                    child: Hero(
-                                      tag: kNowPlayingArtworkHeroTag,
-                                      child: artwork(),
-                                    ),
-                                  )
-                                : null,
+                            artwork: fullArtwork,
                           ),
                           // Inside the sample: the labels sit on its colour.
-                          MornyeCoverGlow(
-                            artUri: mediaItem.artUri?.toString(),
-                            visible: showsFullArtwork && stillFullBleed,
-                            squareArtwork: squareArtwork,
-                            artworkAspectRatio: artworkRatio,
-                            fadeStart: fadeStart,
-                          ),
-                          // Opt-in. Watched here, so that play and pause do
-                          // not rebuild the player.
-                          Consumer(
-                            builder: (context, ref, _) =>
-                                widget.embedded ||
-                                    !ref.watch(
-                                      settingsProvider.select(
-                                        (s) => s.playerMovingBackground,
-                                      ),
-                                    )
-                                ? const SizedBox.shrink()
-                                : MornyeMovingBackdrop(
-                                    artUri: mediaItem.artUri?.toString(),
-                                    visible: !showsFullArtwork,
-                                    moving:
-                                        ref.watch(playbackPlayingProvider) &&
-                                        !ref.watch(lowEndDeviceProvider),
-                                  ),
-                          ),
+                          coverGlow,
+                          movingBackdrop,
                         ],
                       ),
                     ),

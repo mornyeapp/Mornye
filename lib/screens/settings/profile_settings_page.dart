@@ -474,13 +474,18 @@ class _NowPlayingProgress extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final length = duration ?? Duration.zero;
-    final position = TickerMode.valuesOf(context).enabled
-        ? ref.watch(playbackPositionProvider)
-        : ref.read(playbackPositionProvider);
-    final shown = length > Duration.zero && position > length
-        ? length
-        : position;
-    final elapsed = formatClock(shown.inSeconds);
+    // Only the bar follows subsecond ticks. The labels and their spoken
+    // description change together when the clock advances.
+    final visible = TickerMode.valuesOf(context).enabled;
+    int seconds(Duration position) =>
+        length > Duration.zero && position > length
+        ? length.inSeconds
+        : position.inSeconds;
+    final elapsed = formatClock(
+      visible
+          ? ref.watch(playbackPositionProvider.select(seconds))
+          : seconds(ref.read(playbackPositionProvider)),
+    );
     final total = length > Duration.zero ? formatClock(length.inSeconds) : '';
     final style = theme.textTheme.labelMedium?.copyWith(
       color: colors.onSurfaceVariant,
@@ -499,16 +504,21 @@ class _NowPlayingProgress extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (length > Duration.zero)
-                  AppProgressIndicator.linear(
-                    value: (shown.inMilliseconds / length.inMilliseconds).clamp(
-                      0.0,
-                      1.0,
-                    ),
-                    minHeight: 4,
-                    wavy: false,
-                    color: colors.primary,
-                    trackColor: colors.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(2),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final position = visible
+                          ? ref.watch(playbackPositionProvider)
+                          : ref.read(playbackPositionProvider);
+                      return AppProgressIndicator.linear(
+                        value: (position.inMilliseconds / length.inMilliseconds)
+                            .clamp(0.0, 1.0),
+                        minHeight: 4,
+                        wavy: false,
+                        color: colors.primary,
+                        trackColor: colors.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(2),
+                      );
+                    },
                   ),
                 const SizedBox(height: 6),
                 Row(

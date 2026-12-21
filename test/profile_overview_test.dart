@@ -30,6 +30,7 @@ import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -188,6 +189,7 @@ Future<void> _pump(
   WidgetTester tester, {
   bool recording = true,
   Size size = const Size(420, 6400),
+  Duration Function()? position,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -213,8 +215,10 @@ Future<void> _pump(
             ),
           ),
         ),
-        playbackPositionProvider.overrideWithValue(
-          const Duration(minutes: 1, seconds: 23, milliseconds: 600),
+        playbackPositionProvider.overrideWith(
+          (ref) =>
+              position?.call() ??
+              const Duration(minutes: 1, seconds: 23, milliseconds: 600),
         ),
         playbackPlayingProvider.overrideWithValue(false),
         libraryCountsProvider.overrideWith(
@@ -545,6 +549,60 @@ void main() {
     await tester.tap(find.text('Edit profile'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileEditPage), findsOneWidget);
+  });
+
+  testWidgets('profile progress moves between spoken seconds without '
+      'rebuilding the clock', (tester) async {
+    var position = const Duration(seconds: 83);
+    await _pump(tester, position: () => position);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ProfileSettingsPage)),
+    );
+    Future<void> advance(Duration next) async {
+      position = next;
+      container.invalidate(playbackPositionProvider);
+      await tester.pump();
+    }
+
+    Finder label(String elapsed) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics && widget.properties.label == '$elapsed of 3:45',
+    );
+    final bar = find.descendant(
+      of: label('1:23'),
+      matching: find.byType(AppProgressIndicator),
+    );
+    final clock = tester.widget<Text>(find.text('1:23'));
+    final semantics = tester.widget<Semantics>(label('1:23'));
+    for (final ms in [200, 400, 600, 800]) {
+      await advance(Duration(seconds: 83, milliseconds: ms));
+      expect(
+        tester.widget<AppProgressIndicator>(bar).value,
+        position.inMilliseconds / 225000,
+      );
+      expect(tester.widget<Text>(find.text('1:23')), same(clock));
+      expect(tester.widget<Semantics>(label('1:23')), same(semantics));
+    }
+    await advance(const Duration(seconds: 84));
+    expect(label('1:24'), findsOneWidget);
+    expect(find.text('1:24'), findsOneWidget);
+
+    // The covered profile sleeps until it can show the current time again.
+    await tester.tap(find.text('Edit profile'));
+    await tester.pumpAndSettle();
+    final hidden = find.byWidgetPredicate(
+      (widget) => widget is AppProgressIndicator && widget.value == 84 / 225,
+      skipOffstage: false,
+    );
+    final previous = tester.widget<AppProgressIndicator>(hidden);
+    await advance(const Duration(seconds: 90));
+    expect(tester.widget<AppProgressIndicator>(hidden), same(previous));
+    Navigator.of(tester.element(find.byType(ProfileEditPage))).pop();
+    await tester.pumpAndSettle();
+    expect(label('1:30'), findsOneWidget);
+
+    await advance(const Duration(minutes: 5));
+    expect(label('3:45'), findsOneWidget);
   });
 
   testWidgets('with Record listening off only the collection is shown', (

@@ -1741,12 +1741,16 @@ void main() {
     );
     const miniArt = Rect.fromLTWH(24, 688, 40, 40);
     const resting = Rect.fromLTWH(60, 120, 280, 280);
+    var coverBuilds = 0;
     _TestPlayerRoute open() {
       final route = _TestPlayerRoute(
         miniPlayerGeometry: () =>
             (surface: const Rect.fromLTWH(16, 680, 368, 56), artwork: miniArt),
         morph: const AppMotionSpec(Duration(milliseconds: 350), Curves.easeOut),
-        openingCover: (_) => const ColoredBox(color: Colors.red),
+        openingCover: (_) {
+          coverBuilds++;
+          return const ColoredBox(color: Colors.red);
+        },
       );
       route.readArtwork = () => (
         bounds: resting,
@@ -1776,6 +1780,11 @@ void main() {
     // The bar's and the page's own covers give way to it.
     expect(NowPlayingRoute.coverLanding.value, isTrue);
     expect(route.pageArtworkOpacity, 0);
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.getRect(find.byKey(rising)).width, greaterThan(rect.width));
+    expect(coverBuilds, 1);
     await tester.pumpAndSettle();
     expect(find.byKey(rising), findsNothing);
     expect(NowPlayingRoute.coverLanding.value, isFalse);

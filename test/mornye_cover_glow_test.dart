@@ -83,6 +83,7 @@ void main() {
     WidgetTester tester, {
     required String? artUri,
     bool visible = true,
+    bool preload = false,
     bool reducedMotion = false,
     double fadeStart = 0.72,
   }) async {
@@ -98,6 +99,7 @@ void main() {
               child: MornyeCoverGlow(
                 artUri: artUri,
                 visible: visible,
+                preload: preload,
                 fadeStart: fadeStart,
               ),
             ),
@@ -306,14 +308,40 @@ void main() {
     expect(layers(tester).single.opacity!.value, 1);
   });
 
+  testWidgets('unused still glow leaves the cover decode idle until shown', (
+    tester,
+  ) async {
+    final red = await _cover(tester, directory, const Color(0xffd02020));
+    final key = await coverImageProvider(
+      red,
+      cacheWidth: PlayerArtwork.miniCacheWidth,
+    )!.obtainKey(ImageConfiguration.empty);
+    bool listening() =>
+        PaintingBinding.instance.imageCache.statusForKey(key).live;
+    expect(listening(), isFalse);
+    await pumpGlow(tester, artUri: red, visible: false);
+    expect(listening(), isFalse);
+    await pumpGlow(tester, artUri: red);
+    await tester.pumpAndSettle();
+    expect(listening(), isTrue);
+    final [r, _, b, _] = await painted(tester, 200, 799);
+    expect(r, greaterThan(b * 2));
+  });
+
   testWidgets('behind lyrics it leaves and draws nothing new', (tester) async {
     final red = await _cover(tester, directory, const Color(0xffd02020));
-    await pumpGlow(tester, artUri: red, visible: false);
+    await pumpGlow(tester, artUri: red, visible: false, preload: true);
     await tester.pump();
 
     expect(opacity(tester), 0);
     expect(layers(tester), isEmpty);
 
+    // The decode and its colours are ready before the panel leaves.
+    final key = await coverImageProvider(
+      red,
+      cacheWidth: PlayerArtwork.miniCacheWidth,
+    )!.obtainKey(ImageConfiguration.empty);
+    expect(PaintingBinding.instance.imageCache.statusForKey(key).live, isTrue);
     await pumpGlow(tester, artUri: red);
     await tester.pump();
 

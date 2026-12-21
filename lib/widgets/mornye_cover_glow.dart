@@ -34,6 +34,7 @@ class MornyeCoverGlow extends StatefulWidget {
     super.key,
     required this.artUri,
     required this.visible,
+    this.preload = false,
     this.squareArtwork = true,
     this.artworkAspectRatio,
     this.fadeStart = 0.58,
@@ -45,6 +46,12 @@ class MornyeCoverGlow extends StatefulWidget {
   /// False behind lyrics and the queue, and while the artwork is a video.
   /// The glow then keeps what it last drew until it is back.
   final bool visible;
+
+  /// Read the cover behind lyrics or Up Next so its glow is ready as the
+  /// panel closes. Card and video covers never need this readback.
+  final bool preload;
+
+  bool get _needsCover => visible || preload;
 
   final bool squareArtwork;
   final double? artworkAspectRatio;
@@ -146,7 +153,12 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
   @override
   void didUpdateWidget(MornyeCoverGlow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.artUri != widget.artUri) _resolve();
+    // Keep an existing glow through its fade. A skipped cover is requested
+    // if the player switches to still full-screen art on the same song.
+    if (oldWidget.artUri != widget.artUri ||
+        (!oldWidget._needsCover && widget._needsCover && _stream == null)) {
+      _resolve();
+    }
   }
 
   @override
@@ -177,7 +189,7 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
   /// next cover decodes. A cover that is still being fetched is asked for
   /// once more when it is [stored].
   void _resolve({bool stored = false}) {
-    final source = widget.artUri;
+    final source = widget._needsCover ? widget.artUri : null;
     final provider = coverImageProvider(
       source,
       cacheWidth: PlayerArtwork.miniCacheWidth,

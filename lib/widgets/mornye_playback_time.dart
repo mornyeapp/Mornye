@@ -196,26 +196,30 @@ class _MornyePlaybackTimeState extends State<MornyePlaybackTime> {
       return Text(label, style: style);
     }
 
-    return Semantics(
-      label: label,
-      excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        textDirection: TextDirection.ltr,
-        children: [
-          if (widget.remaining) Text('-', style: style),
-          for (var index = 0; index < clock.length; index++)
-            ClipRect(
-              key: ValueKey(clock.length - index),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  for (final digit in _slots[clock.length - index]!)
-                    _digit(digit, clock[index], style),
-                ],
+    // A rolling digit moves between position reports. Keep those paints
+    // inside this label, away from the seek track and the format plate.
+    return RepaintBoundary(
+      child: Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          textDirection: TextDirection.ltr,
+          children: [
+            if (widget.remaining) Text('-', style: style),
+            for (var index = 0; index < clock.length; index++)
+              ClipRect(
+                key: ValueKey(clock.length - index),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    for (final digit in _slots[clock.length - index]!)
+                      _digit(digit, clock[index], style),
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

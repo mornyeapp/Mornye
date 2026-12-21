@@ -794,10 +794,6 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       }
     }
     final colorScheme = Theme.of(context).colorScheme;
-    final remote = ref.read(activeRemotePlaybackProvider);
-    final subtitle = remote != null
-        ? context.l10n.linkPlayingOn(remote.name)
-        : playerSubtitle(context, ref, mediaItem, listen: false);
     final artSource = mediaItem.artUri?.toString();
     final mornyeGradient = mornye
         ? mornyePlayerGradient(
@@ -807,18 +803,51 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             fullBleed: false,
           )
         : null;
+    final grows = miniBounds != null && !miniBounds.isEmpty;
+    // The drag and the release spring only move the preview. Keep its
+    // image and labels mounted, following their own theme and size changes.
+    late final artwork = Builder(
+      builder: (context) => PlayerArtwork(
+        artUri: artSource,
+        colorScheme: colorScheme,
+        cacheWidth: PlayerArtwork.transitionCacheWidth(context),
+        iconSize: 48,
+        crossfade: null,
+      ),
+    );
+    final Widget content;
+    if (!mornye && grows) {
+      content = _handoverHeader(colorScheme, preview: true);
+    } else if (grows && restingCover != null) {
+      content = artwork;
+    } else {
+      final remote = ref.read(activeRemotePlaybackProvider);
+      final subtitle = remote != null
+          ? context.l10n.linkPlayingOn(remote.name)
+          : playerSubtitle(context, ref, mediaItem, listen: false);
+      content = RepaintBoundary(
+        child: DecoratedBox(
+          decoration: BoxDecoration(gradient: mornyeGradient),
+          child: _DragPage(
+            artwork: artwork,
+            title: mediaItem.title,
+            subtitle: subtitle,
+          ),
+        ),
+      );
+    }
     final entry = OverlayEntry(
       builder: (overlayContext) => _DragPreview(
-        followsCover: floating && miniBounds != null && !miniBounds.isEmpty,
+        followsCover: floating && grows,
         // A stand-in for the bar and the player: neither is read out twice.
         child: ExcludeSemantics(
           child: AnimatedBuilder(
             animation: controller,
-            child: mornye ? null : _handoverHeader(colorScheme, preview: true),
-            builder: (context, header) {
+            child: content,
+            builder: (context, child) {
               final progress = controller.value.clamp(0.0, 1.0);
               final size = MediaQuery.sizeOf(context);
-              if (!mornye && miniBounds != null && !miniBounds.isEmpty) {
+              if (!mornye && grows) {
                 final bounds = Rect.lerp(
                   miniBounds,
                   Offset.zero & size,
@@ -864,7 +893,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                                     height: miniBounds.height,
                                     child: Opacity(
                                       opacity: headerOpacity,
-                                      child: header,
+                                      child: child,
                                     ),
                                   ),
                                 )
@@ -876,7 +905,6 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 );
               }
               // Mornye grows out of its capsule as the player then does.
-              final grows = miniBounds != null && !miniBounds.isEmpty;
               if (grows && restingCover != null) {
                 // The cover takes the path the player's own then takes on,
                 // so letting go hands it over in place.
@@ -919,15 +947,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                         child: ClipRRect(
                           key: const ValueKey('mini-player-drag-cover'),
                           borderRadius: BorderRadius.circular(6 + 6 * progress),
-                          child: PlayerArtwork(
-                            artUri: artSource,
-                            colorScheme: colorScheme,
-                            cacheWidth: PlayerArtwork.transitionCacheWidth(
-                              context,
-                            ),
-                            iconSize: 48,
-                            crossfade: null,
-                          ),
+                          child: child,
                         ),
                       ),
                     ),
@@ -957,100 +977,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                         context: context,
                         size: size,
                         width: bounds.width,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(gradient: mornyeGradient),
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: SafeArea(
-                              bottom: false,
-                              child: Column(
-                                children: [
-                                  const SizedBox(height: 10),
-                                  Container(
-                                    width: 36,
-                                    height: 5,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.36,
-                                      ),
-                                      borderRadius: BorderRadius.circular(3),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 24),
-                                  Flexible(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 32,
-                                      ),
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 320,
-                                          maxHeight: 320,
-                                        ),
-                                        child: AspectRatio(
-                                          aspectRatio: 1,
-                                          child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                            child: PlayerArtwork(
-                                              artUri: artSource,
-                                              colorScheme: colorScheme,
-                                              // The decode the player shows next.
-                                              cacheWidth:
-                                                  PlayerArtwork.transitionCacheWidth(
-                                                    context,
-                                                  ),
-                                              iconSize: 48,
-                                              crossfade: null,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 24),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 32,
-                                    ),
-                                    child: Text(
-                                      mediaItem.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                            color: Colors.white,
-                                          ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 32,
-                                    ),
-                                    child: Text(
-                                      subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.72,
-                                            ),
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
+                        child: child!,
                       ),
                     ),
                   ),
@@ -1922,6 +1849,88 @@ class _FloatingPresenceState extends State<_FloatingPresence>
       );
     },
   );
+}
+
+/// Full-size preview when the rising cover has no known destination.
+class _DragPage extends StatelessWidget {
+  const _DragPage({
+    required this.artwork,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final Widget artwork;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    const inset = EdgeInsets.symmetric(horizontal: 32);
+    return Material(
+      type: MaterialType.transparency,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 36,
+              height: 5,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.36),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Flexible(
+              child: Padding(
+                padding: inset,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 320,
+                    maxHeight: 320,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: artwork,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Padding(
+              padding: inset,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Padding(
+              padding: inset,
+              child: Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodyMedium?.copyWith(
+                  color: Colors.white.withValues(alpha: 0.72),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Follow a new song while the card is held, without rebuilding the
