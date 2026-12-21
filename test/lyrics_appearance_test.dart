@@ -60,6 +60,49 @@ void main() {
     expect(loadBootstrapThemeSettings(prefs).lyricsTextScale, 1);
   });
 
+  testWidgets('a phone lines the lyrics sliders up with the rows\' edge', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final (size, edge) in [
+      (const Size(400, 2000), 20.0),
+      (const Size(900, 2000), 16.0),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: Column(
+                children: [
+                  LyricsSizeSetting(),
+                  LyricsBlurSetting(),
+                  LyricsOffsetSetting(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)));
+      for (final title in [
+        l10n.lyricsTextSize,
+        l10n.lyricsBlur,
+        l10n.lyricsOffset,
+      ]) {
+        expect(
+          tester.getTopLeft(find.text(title)).dx,
+          edge,
+          reason: '$size $title',
+        );
+      }
+    }
+  });
+
   test('lyric blur strength validates stored bounds', () {
     expect(normalizeLyricsBlur(null), 1);
     expect(normalizeLyricsBlur(double.nan), 1);

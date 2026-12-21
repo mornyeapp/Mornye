@@ -8,7 +8,6 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/saf_display_path.dart';
@@ -56,10 +55,7 @@ class AudiobookFoldersScreen extends ConsumerWidget {
                 ),
               )
             else if (loaded)
-              SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: wideListInset(context),
-                ),
+              WideListSliverPadding(
                 sliver: SliverList.list(
                   children: [
                     SettingsGroup(

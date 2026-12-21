@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math show exp;
 import 'dart:math' show Random;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:mornye/widgets/open_audio_button.dart';
@@ -15,6 +16,7 @@ import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/shared_axis_page_switch.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/swipe_delete_dismissible.dart';
 import 'package:mornye/widgets/download_state_switcher.dart';
@@ -24,6 +26,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/pinned_section_sliver_list.dart';
@@ -33,6 +36,8 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderFilledButton;
 import 'package:mornye/widgets/app_search_field.dart';
@@ -40,6 +45,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
@@ -50,7 +56,8 @@ import 'package:mornye/widgets/library_playlist_drag_source.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/create_playlist_sheet.dart';
 import 'package:mornye/widgets/tool_button_group.dart';
-import 'package:flutter/rendering.dart' show RenderSliver;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, RenderSliver;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -122,6 +129,12 @@ import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/motion/fold_away.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/leaving_rows.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
+import 'package:mornye/widgets/motion/selection_shift.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/smoothed_progress.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -134,6 +147,7 @@ import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
+import 'package:mornye/widgets/desktop/desktop_grid_keys.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart'
     show desktopInfoLabelGap, desktopInfoLabelWidth, desktopInfoNoteStyle;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
@@ -145,6 +159,8 @@ import 'package:mornye/widgets/settings_form_choice.dart'
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/desktop/row_action_reveal.dart';
+import 'package:mornye/widgets/desktop/selection_bar_room.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 
 part 'queue_tab_helpers.dart';
@@ -162,7 +178,7 @@ part 'queue_tab_filter_sheet.dart';
 
 const _historyItemForCompletionBridge = CompletionBridgeTracker.historyItemFor;
 
-class QueueTab extends ConsumerStatefulWidget {
+class QueueTab extends ConsumerStatefulWidget implements WideContentPage {
   final String? librarySection;
 
   /// Whether the shell shows this tab; it does when this is null. A
@@ -178,6 +194,9 @@ class QueueTab extends ConsumerStatefulWidget {
 
 class _QueueTabState extends ConsumerState<QueueTab> {
   static const int _libraryPageSize = 300;
+
+  /// Downloads just finished or removed, kept while their rows close up.
+  final _leavingDownloads = LeavingRows<String>();
   final LibraryFileAvailabilityCache _fileExistsCache =
       LibraryFileAvailabilityCache();
   late final CompletionBridgePlayableProbeCache _completionBridgePlayableProbe;
@@ -197,6 +216,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   bool _hasMoreSelectableTracks = false;
   Object? _pendingSelectAll;
   bool _isDraggingLibraryTrack = false;
+  // The hold that started the selection still drags: Material's banner and
+  // tools wait for the finger to lift before they fold.
+  bool _foldWaitsForDrag = false;
   // Watched in build: the pager builds its pages after build returns.
   bool _desktopSongsTable = true;
   final Set<String> _selectedIds = {};
@@ -408,6 +430,17 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
   void _handleLibraryGridPinchEnd() {
     _libraryGridPinchStartExtent = null;
+  }
+
+  /// Ctrl or Cmd with the mouse wheel resizes the grid within the pinch's
+  /// range: wheel up for larger covers.
+  void _handleLibraryGridWheel(double dy) {
+    final nextExtent = (_libraryGridExtent.value * math.exp(-dy / 600)).clamp(
+      _libraryGridMinExtent,
+      _libraryGridMaxExtent,
+    );
+    if (nextExtent == _libraryGridExtent.value) return;
+    _libraryGridExtent.value = nextExtent;
   }
 
   @override
@@ -831,11 +864,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       context,
       const AppMotionSpec(Duration(milliseconds: 300), Curves.easeOutCubic),
     );
-    _filterPageController?.animateToPage(
-      index,
-      duration: motion.duration,
-      curve: motion.curve,
-    );
+    if (_filterPageController case final controller?) {
+      SharedAxisPageSwitch.animateToPage(controller, index, motion: motion);
+    }
   }
 
   void _setAlbumsShowSingles(bool singles) {
@@ -1010,6 +1041,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       final colors = Theme.of(context).colorScheme;
       // Mornye on a computer keeps the queue's tools in the page toolbar.
       final desktopList = context.isMornye && isDesktopPlatform;
+      final slots = _leavingDownloads.slots(
+        ids,
+        animate:
+            materialRefreshedLayout(context) &&
+            !MediaQuery.disableAnimationsOf(context),
+      );
+      final live = ids.toSet();
       return CustomScrollView(
         slivers: [
           AppSliverHeader.page(
@@ -1024,31 +1062,67 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
             sliver: SliverList.builder(
-              itemCount: ids.length,
-              itemBuilder: (context, index) => TrackCardSegment.at(
-                key: ValueKey(ids[index]),
-                index: index,
-                count: ids.length,
-                child: _QueueItemSliverRow(
-                  itemId: ids[index],
-                  colorScheme: colors,
-                  itemBuilder: _buildQueueItem,
-                ),
-              ),
+              itemCount: slots.length,
+              findChildIndexCallback: materialRefreshedLayout(context)
+                  ? (key) => LeavingRows.slotOf(slots, key)
+                  : null,
+              itemBuilder: (context, index) {
+                final id = slots[index];
+                final row = TrackCardSegment.at(
+                  key: ValueKey(id),
+                  index: index,
+                  count: slots.length,
+                  child: _QueueItemSliverRow(
+                    itemId: id,
+                    colorScheme: colors,
+                    itemBuilder: _buildQueueItem,
+                  ),
+                );
+                // A finished or removed download closes up where it stood.
+                return live.contains(id)
+                    ? LeavingRow.live(_leavingDownloads, id, row)
+                    : LeavingRow.gone(
+                        _leavingDownloads,
+                        id,
+                        onGone: () =>
+                            setState(() => _leavingDownloads.gone(id)),
+                      );
+              },
             ),
           ),
-          if (ids.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: Text(
-                  context.l10n.libraryNoActiveDownloads,
-                  style: desktopList
-                      ? TextStyle(fontSize: 13, color: colors.onSurfaceVariant)
-                      : null,
+          // The empty state fades in as the last download closes up, as a
+          // loaded page fades in; rows coming back show at once.
+          ...fadeLoadedState(
+            context,
+            loading: ids.isNotEmpty,
+            key: const ValueKey('downloads-empty'),
+            [
+              if (ids.isEmpty && materialPhoneLayout(context))
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.download_done_rounded,
+                    title: context.l10n.libraryNoActiveDownloads,
+                    message: context.l10n.libraryNoActiveDownloadsMessage,
+                  ),
+                )
+              else if (ids.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text(
+                      context.l10n.libraryNoActiveDownloads,
+                      style: desktopList
+                          ? TextStyle(
+                              fontSize: 13,
+                              color: colors.onSurfaceVariant,
+                            )
+                          : null,
+                    ),
+                  ),
                 ),
-              ),
-            ),
+            ],
+          ),
           const NavBarSliverSpacer(),
         ],
       );
@@ -1302,7 +1376,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         isDesktopPlatform &&
         widget.librarySection != null &&
         !songsTable;
+    // A Material computer's Library sets that short field in its toolbar in
+    // place of the phone's bar under the title.
+    final rootToolbarSearch =
+        !context.isMornye && isDesktopPlatform && widget.librarySection == null;
     final listInset = wideListInset(context);
+    final pagePills = materialRefreshedLayout(context);
     if (!searchingLibrary) {
       _scheduleBlankLibraryRepair(
         hasQueueItems: hasQueueItems,
@@ -1367,7 +1446,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     title: context.l10n.navLibrary,
                     alignToContent: true,
                     actions: [
-                      if (showSearchField) _buildSearchAction(),
+                      if (showSearchField && rootToolbarSearch)
+                        _toolbarSearchField(
+                          const ValueKey('library-root-toolbar-search'),
+                          context.l10n.navLibrary,
+                        )
+                      else if (showSearchField)
+                        _buildSearchAction(),
                       const OpenAudioButton(),
                     ],
                   )
@@ -1412,7 +1497,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                   ),
 
                 const SliverToBoxAdapter(child: MinimizedBatchList()),
-                if (showSearchField && !songsTable && !toolbarSearch)
+                if (showSearchField &&
+                    !songsTable &&
+                    !toolbarSearch &&
+                    !rootToolbarSearch)
                   SliverToBoxAdapter(
                     key: _searchFieldKey,
                     child: Padding(
@@ -1441,14 +1529,20 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                 // must stay reachable before any songs are downloaded or scanned.
                 if (!searchingLibrary && widget.librarySection == null)
                   SliverToBoxAdapter(
+                    // Material's pills scroll out to the pane's edges.
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16 + listInset,
-                        12,
-                        16 + listInset,
-                        4,
-                      ),
+                      padding: pagePills
+                          ? const EdgeInsets.only(top: 8)
+                          : EdgeInsets.fromLTRB(
+                              16 + listInset,
+                              12,
+                              16 + listInset,
+                              4,
+                            ),
                       child: _LibraryPageTabs(
+                        pills: pagePills,
+                        pager: _filterPageController,
+                        pillInset: 16 + listInset,
                         selectedIndex: _pageIndexFor(historyFilterMode),
                         onSelected: _animateToFilterPage,
                         tabs: [
@@ -1519,51 +1613,57 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                         }
                         return false;
                       },
-                      child: PageView.builder(
+                      child: SharedAxisPageSwitch(
                         controller: _filterPageController!,
-                        // On a page of song rows that swipe to queue, the
-                        // tabs alone change pages, so the two sideways
-                        // swipes never compete.
-                        physics:
-                            queueSwipeEnabled(ref) &&
-                                _pageHasSongRows(_restingPage, historyViewMode)
-                            ? const NeverScrollableScrollPhysics()
-                            : const ClampingScrollPhysics(),
-                        onPageChanged: _onFilterPageChanged,
-                        itemCount: _filterModes.length,
-                        itemBuilder: (context, index) {
-                          if (_filterModes[index] == 'artists') {
-                            return _buildArtistsPage(context, colorScheme);
-                          }
-                          if (_filterModes[index] == 'genres') {
-                            return _buildGenresPage(context, colorScheme);
-                          }
-                          if (_filterModes[index] == 'folders') {
-                            return const LibraryDirectoryView(
-                              showHeader: false,
+                        child: PageView.builder(
+                          controller: _filterPageController!,
+                          // On a page of song rows that swipe to queue, the
+                          // tabs alone change pages, so the two sideways
+                          // swipes never compete.
+                          physics:
+                              queueSwipeEnabled(ref) &&
+                                  _pageHasSongRows(
+                                    _restingPage,
+                                    historyViewMode,
+                                  )
+                              ? const NeverScrollableScrollPhysics()
+                              : const ClampingScrollPhysics(),
+                          onPageChanged: _onFilterPageChanged,
+                          itemCount: _filterModes.length,
+                          itemBuilder: (context, index) {
+                            if (_filterModes[index] == 'artists') {
+                              return _buildArtistsPage(context, colorScheme);
+                            }
+                            if (_filterModes[index] == 'genres') {
+                              return _buildGenresPage(context, colorScheme);
+                            }
+                            if (_filterModes[index] == 'folders') {
+                              return const LibraryDirectoryView(
+                                showHeader: false,
+                              );
+                            }
+                            final filterMode = _modeForPage(index);
+                            final filterData = getFilterData(filterMode);
+                            return _buildFilterContent(
+                              context: context,
+                              colorScheme: colorScheme,
+                              filterMode: filterMode,
+                              historyViewMode: historyViewMode,
+                              hasQueueItems: hasQueueItems,
+                              notCompletedItemIds: notCompletedItemIds,
+                              listeningStatisticsEnabled:
+                                  listeningStatisticsEnabled,
+                              filterData: filterData,
+                              folderPlaylists: folderPlaylists,
+                              collectionState: collectionState,
+                              hasMoreLibrary: filterMode == historyFilterMode
+                                  ? hasMoreLibrary
+                                  : false,
+                              isPageLoading: isLibraryPageLoading,
+                              inMemoryHistoryItems: inMemoryHistoryItems,
                             );
-                          }
-                          final filterMode = _modeForPage(index);
-                          final filterData = getFilterData(filterMode);
-                          return _buildFilterContent(
-                            context: context,
-                            colorScheme: colorScheme,
-                            filterMode: filterMode,
-                            historyViewMode: historyViewMode,
-                            hasQueueItems: hasQueueItems,
-                            notCompletedItemIds: notCompletedItemIds,
-                            listeningStatisticsEnabled:
-                                listeningStatisticsEnabled,
-                            filterData: filterData,
-                            folderPlaylists: folderPlaylists,
-                            collectionState: collectionState,
-                            hasMoreLibrary: filterMode == historyFilterMode
-                                ? hasMoreLibrary
-                                : false,
-                            isPageLoading: isLibraryPageLoading,
-                            inMemoryHistoryItems: inMemoryHistoryItems,
-                          );
-                        },
+                          },
+                        ),
                       ),
                     ),
             ),
@@ -1785,7 +1885,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
+                            child: RollingCountText(
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1812,11 +1912,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                             onPressed: () => ref
                                 .read(downloadQueueProvider.notifier)
                                 .togglePause(),
-                            icon: Icon(
-                              isPaused
-                                  ? Icons.play_arrow_rounded
-                                  : Icons.pause_rounded,
-                              size: 20,
+                            icon: GlyphSwap(
+                              value: isPaused,
+                              child: Icon(
+                                isPaused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                                size: 20,
+                              ),
                             ),
                             tooltip: isPaused
                                 ? context.l10n.actionResume

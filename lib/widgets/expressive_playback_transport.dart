@@ -7,6 +7,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 /// Material 3 Expressive previous / play-pause / next row.
 ///
@@ -32,6 +33,7 @@ class ExpressivePlaybackTransport extends StatefulWidget {
     this.dense = false,
     this.fill = false,
     this.mini = false,
+    this.sideFill,
     this.previousIcon,
     this.nextIcon,
   });
@@ -69,6 +71,10 @@ class ExpressivePlaybackTransport extends StatefulWidget {
   /// The mini player's pair: play-pause and next at its cover's 44dp height,
   /// without previous, at a fixed size.
   final bool mini;
+
+  /// Previous and next in this fill, with icons in the text colour, instead
+  /// of the secondary container, as the Material phone player's veil.
+  final Color? sideFill;
 
   @override
   State<ExpressivePlaybackTransport> createState() =>
@@ -136,6 +142,10 @@ class _ExpressivePlaybackTransportState
           }
         }
         final scheme = widget.colorScheme;
+        final sideBackground = widget.sideFill ?? scheme.secondaryContainer;
+        final sideForeground = widget.sideFill == null
+            ? scheme.onSecondaryContainer
+            : scheme.onSurface;
         final playIcon = widget.loading
             ? AppLoadingIndicator(
                 size: dense ? 20 : 32,
@@ -148,14 +158,21 @@ class _ExpressivePlaybackTransportState
             icon: widget.previousIcon ?? const AppIcon(Icons.skip_previous),
             iconSize: sideIconSize,
             round: false,
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
+            background: sideBackground,
+            foreground: sideForeground,
             onPressed: widget.onPrevious,
           ),
           _button(
             tooltip: widget.playTooltip,
-            icon: playIcon ?? const AppIcon(Icons.play_arrow),
-            selectedIcon: playIcon ?? const AppIcon(Icons.pause),
+            // One glyph slot, so the swap can show the old glyph leaving.
+            icon:
+                playIcon ??
+                GlyphSwap(
+                  value: widget.playing,
+                  child: AppIcon(
+                    widget.playing ? Icons.pause : Icons.play_arrow,
+                  ),
+                ),
             selected: widget.playing,
             iconSize: mini || dense ? 24 : (compact ? 32 : 40),
             round: true,
@@ -168,8 +185,8 @@ class _ExpressivePlaybackTransportState
             icon: widget.nextIcon ?? const AppIcon(Icons.skip_next),
             iconSize: sideIconSize,
             round: false,
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
+            background: sideBackground,
+            foreground: sideForeground,
             onPressed: widget.onNext,
           ),
         ];
@@ -228,7 +245,6 @@ class _ExpressivePlaybackTransportState
   Widget _button({
     required String tooltip,
     required Widget icon,
-    Widget? selectedIcon,
     bool? selected,
     required double iconSize,
     required bool round,
@@ -249,7 +265,6 @@ class _ExpressivePlaybackTransportState
         child: MaterialExpressiveScope(
           child: M3EIconButton(
             icon: sized(icon),
-            selectedIcon: selectedIcon == null ? null : sized(selectedIcon),
             isSelected: selected,
             semanticLabel: tooltip,
             onPressed: onPressed,

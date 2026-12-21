@@ -29,6 +29,7 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -185,8 +186,9 @@ void main() {
       ),
     );
     await tester.pump();
-    AppChoiceChip chip(String label) =>
-        tester.widget(find.widgetWithText(AppChoiceChip, label));
+    // A phone filters with the Library's own pills.
+    LibraryPill chip(String label) =>
+        tester.widget(find.widgetWithText(LibraryPill, label));
     final all = chip('All');
     for (final kind in LibrarySearchKind.values) {
       pending[kind]!.complete([_hit(kind, 0)]);
@@ -200,7 +202,7 @@ void main() {
     expect(chip('All'), same(all));
 
     // Choosing a filter makes them again.
-    await tester.tap(find.widgetWithText(AppChoiceChip, 'Songs'));
+    await tester.tap(find.widgetWithText(LibraryPill, 'Songs'));
     await tester.pump();
     expect(chip('Songs').selected, isTrue);
     expect(chip('All').selected, isFalse);
@@ -427,6 +429,10 @@ void main() {
         'search opens metadata on a tap or its info button and plays on the '
         'other ($mornye/$local/tapPlays: $tapPlays)',
         (tester) async {
+          // A tablet, whose Material results are boxed as a phone's.
+          tester.view.physicalSize = const Size(800, 600);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
           SharedPreferences.setMockInitialValues({});
           FlutterSecureStorage.setMockInitialValues({});
           const channel = MethodChannel('com.zarz.mornye/backend');
@@ -752,6 +758,10 @@ void main() {
   testWidgets('Material joins the results of each kind into a run', (
     tester,
   ) async {
+    // A tablet, whose results are boxed runs as a phone's.
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -798,7 +808,7 @@ void main() {
     );
     await tester.scrollUntilVisible(last, 200, scrollable: scrollable);
     expect(tester.widget<TrackCardSegment>(last.first).first, isFalse);
-    // Albums, artists and playlists are runs of the same filled rows.
+    // Albums, artists and playlists are runs of the same boxed rows.
     for (final kind in ['albums', 'artists', 'playlists']) {
       final first = find.text('Found $kind 0');
       await tester.scrollUntilVisible(first, 200, scrollable: scrollable);
@@ -935,15 +945,27 @@ void main() {
         await tester.longPress(find.text('Song a'));
         await tester.pumpAndSettle();
         expect(find.text('1 selected'), findsOneWidget);
-        expect(find.text('Re-enrich (1)'), findsOneWidget);
-        expect(find.text('Convert 1 track'), findsOneWidget);
-        expect(find.text('Delete 1 track'), findsOneWidget);
+        if (mornye) {
+          expect(find.text('Re-enrich (1)'), findsOneWidget);
+          expect(find.text('Convert 1 track'), findsOneWidget);
+          expect(find.text('Delete 1 track'), findsOneWidget);
+        } else {
+          // The refreshed bar lists the file actions under More.
+          await tester.tap(findByTooltip('More'));
+          await tester.pumpAndSettle();
+          for (final label in ['Re-enrich', 'Convert Format', 'Delete']) {
+            expect(find.text(label), findsOneWidget);
+          }
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
         // Selecting hides row actions and keeps taps on the selection.
         expect(findByTooltip('Show details'), findsNothing);
         await tester.tap(find.text('Song b'));
         await tester.pumpAndSettle();
         expect(find.text('2 selected'), findsOneWidget);
-        expect(find.text('All tracks selected'), findsOneWidget);
+        // The refreshed bar is two rows, with no line under its title.
+        if (mornye) expect(find.text('All tracks selected'), findsOneWidget);
         await tester.tap(find.text('Song albums 0'));
         await tester.pumpAndSettle();
         expect(find.byType(LibrarySearchResults), findsOneWidget);

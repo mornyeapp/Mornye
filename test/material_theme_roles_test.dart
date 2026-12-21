@@ -132,7 +132,7 @@ void main() {
         _contrast(group, Colors.black),
         greaterThanOrEqualTo(_contrast(const Color(0xFF141414), Colors.black)),
       );
-      // Menus sit on the low tier, and shadows do not show on black.
+      // Package menus sit on the low tier, and shadows do not show on black.
       expect(
         _contrast(scheme.surfaceContainerLow, Colors.black),
         greaterThan(1.1),
@@ -156,7 +156,7 @@ void main() {
           greaterThan(ladder[i - 1].computeLuminance()),
         );
       }
-      expect(theme.popupMenuTheme.color, scheme.surfaceContainerLow);
+      expect(theme.popupMenuTheme.color, scheme.surfaceContainerHigh);
       expect(theme.navigationBarTheme.backgroundColor, scheme.surfaceContainer);
     });
 
@@ -199,17 +199,17 @@ void main() {
   });
 
   group('menus', () {
-    test('theme menus share the M3 Expressive standard menu skin', () {
+    test('theme menus take the M3 Expressive menu shape on the high tier', () {
       const expressive = M3EMenuTheme.defaults;
       for (final theme in [AppTheme.light(), AppTheme.dark()]) {
         final scheme = theme.colorScheme;
         final container = BorderRadius.circular(expressive.containerRadius);
 
-        expect(theme.popupMenuTheme.color, scheme.surfaceContainerLow);
+        expect(theme.popupMenuTheme.color, scheme.surfaceContainerHigh);
         expect(_radiusOf(theme.popupMenuTheme.shape), container);
 
         final style = theme.menuTheme.style!;
-        expect(style.backgroundColor!.resolve({}), scheme.surfaceContainerLow);
+        expect(style.backgroundColor!.resolve({}), scheme.surfaceContainerHigh);
         expect(style.elevation!.resolve({}), theme.popupMenuTheme.elevation);
         expect(_radiusOf(style.shape!.resolve({})), container);
         expect(
@@ -222,88 +222,108 @@ void main() {
       }
     });
 
-    testWidgets('desktop context menu wears the skin and selected fill', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _host(
-          Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showContextMenu(
-                context,
-                position: const Offset(100, 100),
-                groups: [
-                  [
-                    ContextMenuAction(
-                      icon: Icons.favorite_border,
-                      label: 'Favorite',
-                      checked: true,
-                      onSelected: () {},
-                    ),
-                    ContextMenuAction(
-                      icon: Icons.queue_music,
-                      label: 'Add to queue',
-                      onSelected: () {},
-                    ),
+    for (final phone in [true, false]) {
+      testWidgets('the instant context menu wears the skin and selected fill '
+          '(${phone ? 'phone' : 'tablet'})', (tester) async {
+        addTearDown(tester.view.reset);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = phone
+            ? const Size(400, 800)
+            : const Size(1280, 800);
+        await tester.pumpWidget(
+          _host(
+            Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showContextMenu(
+                  context,
+                  position: const Offset(100, 100),
+                  groups: [
+                    [
+                      ContextMenuAction(
+                        icon: Icons.favorite_border,
+                        label: 'Favorite',
+                        checked: true,
+                        onSelected: () {},
+                      ),
+                      ContextMenuAction(
+                        icon: Icons.queue_music,
+                        label: 'Add to queue',
+                        onSelected: () {},
+                      ),
+                    ],
+                    [
+                      ContextMenuAction(
+                        icon: Icons.delete_outline,
+                        label: 'Delete',
+                        destructive: true,
+                        onSelected: () {},
+                      ),
+                    ],
                   ],
-                  [
-                    ContextMenuAction(
-                      icon: Icons.delete_outline,
-                      label: 'Delete',
-                      destructive: true,
-                      onSelected: () {},
-                    ),
-                  ],
-                ],
+                ),
+                child: const Text('Open'),
               ),
-              child: const Text('Open'),
             ),
+            // Reduced motion keeps the MenuAnchor menu; otherwise right-click
+            // opens the M3E popup, whose rows and panel are not Material fills.
+            reduceMotion: true,
           ),
-          // Reduced motion keeps the MenuAnchor menu; otherwise right-click
-          // opens the M3E popup, whose rows and panel are not Material fills.
-          reduceMotion: true,
-        ),
-      );
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
 
-      final scheme = AppTheme.light().colorScheme;
-      List<Material> materialsAbove(String label) => tester
-          .widgetList<Material>(
-            find.ancestor(
-              of: find.text(label),
-              matching: find.byType(Material),
-            ),
-          )
-          .toList();
+        final scheme = AppTheme.light().colorScheme;
+        List<Material> materialsAbove(String label) => tester
+            .widgetList<Material>(
+              find.ancestor(
+                of: find.text(label),
+                matching: find.byType(Material),
+              ),
+            )
+            .toList();
 
-      final checked = materialsAbove('Favorite');
-      expect(checked.first.color, scheme.tertiaryContainer);
-      expect(
-        DefaultTextStyle.of(tester.element(find.text('Favorite'))).style.color,
-        scheme.onTertiaryContainer,
-      );
-      expect(findAppIcon(Icons.check), findsOneWidget);
+        // A tablet or a computer takes the tonal selected container and an
+        // edge around the panel; a phone keeps the package's selected fill.
+        final selected = phone
+            ? scheme.tertiaryContainer
+            : scheme.secondaryContainer;
+        final onSelected = phone
+            ? scheme.onTertiaryContainer
+            : scheme.onSecondaryContainer;
+        final checked = materialsAbove('Favorite');
+        expect(checked.first.color, selected);
+        expect(
+          DefaultTextStyle.of(
+            tester.element(find.text('Favorite')),
+          ).style.color,
+          onSelected,
+        );
+        expect(findAppIcon(Icons.check), findsOneWidget);
 
-      final plain = materialsAbove('Add to queue');
-      expect(plain.first.color, isNot(scheme.tertiaryContainer));
-      expect(_radiusOf(plain.first.shape), BorderRadius.circular(12));
-      expect(_radiusOf(checked.first.shape), BorderRadius.circular(12));
-      final panel = plain.firstWhere(
-        (material) => material.color == scheme.surfaceContainerLow,
-      );
-      expect(_radiusOf(panel.shape), BorderRadius.circular(16));
+        final plain = materialsAbove('Add to queue');
+        expect(plain.first.color, isNot(selected));
+        expect(_radiusOf(plain.first.shape), BorderRadius.circular(12));
+        expect(_radiusOf(checked.first.shape), BorderRadius.circular(12));
+        final panel = plain.firstWhere(
+          (material) => material.color == scheme.surfaceContainerHigh,
+        );
+        expect(_radiusOf(panel.shape), BorderRadius.circular(16));
+        expect(
+          (panel.shape! as RoundedRectangleBorder).side,
+          phone ? BorderSide.none : BorderSide(color: scheme.outlineVariant),
+        );
 
-      expect(
-        tester.widget<Text>(find.text('Delete')).style?.color,
-        scheme.error,
-      );
-      expect(
-        tester.getTopLeft(find.text('Delete')).dy,
-        greaterThan(tester.getTopLeft(find.text('Add to queue')).dy),
-      );
-      expect(find.byType(Divider), findsOneWidget);
-    });
+        expect(
+          tester.widget<Text>(find.text('Delete')).style?.color,
+          scheme.error,
+        );
+        expect(
+          tester.getTopLeft(find.text('Delete')).dy,
+          greaterThan(tester.getTopLeft(find.text('Add to queue')).dy),
+        );
+        expect(find.byType(Divider), findsOneWidget);
+      });
+    }
 
     testWidgets('a menu keeps its groups on one surface, with a divider', (
       tester,
@@ -337,6 +357,50 @@ void main() {
       final divider = tester.getCenter(find.byType(M3EMenuDividerWidget)).dy;
       expect(divider, greaterThan(tester.getCenter(find.text('Export')).dy));
       expect(divider, lessThan(tester.getCenter(find.text('Edit order')).dy));
+    });
+  });
+
+  group('chips', () {
+    test('are quiet pills that take the selected container when chosen', () {
+      const selected = {WidgetState.selected};
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        final scheme = theme.colorScheme;
+        final chips = theme.chipTheme;
+        expect(chips.shape, isA<StadiumBorder>());
+        expect(chips.side, BorderSide.none);
+        expect(chips.showCheckmark, isFalse);
+        expect(chips.color!.resolve({}), scheme.surfaceContainerLow);
+        expect(chips.color!.resolve(selected), scheme.secondaryContainer);
+        final label = chips.labelStyle!.color!;
+        expect(
+          WidgetStateProperty.resolveAs<Color>(label, {}),
+          scheme.onSurfaceVariant,
+        );
+        expect(
+          WidgetStateProperty.resolveAs<Color>(label, selected),
+          scheme.onSecondaryContainer,
+        );
+        expect(chips.labelStyle!.fontFamily, AppTheme.bundledFontFamily);
+      }
+    });
+
+    testWidgets('a chip is about 36dp tall inside a 48dp target', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          ChoiceChip(
+            label: const Text('Albums'),
+            selected: true,
+            onSelected: (_) {},
+          ),
+          theme: AppTheme.dark().copyWith(
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+      );
+      final height = tester.getSize(find.byType(ChoiceChip)).height;
+      expect(height, inInclusiveRange(34, 38));
     });
   });
 
@@ -379,15 +443,77 @@ void main() {
         );
         expect(cardFill(tester, SettingsInfoTone.error), scheme.errorContainer);
 
+        // The chip's own fill sits inside the surface its press gives on.
         final chip = tester.widget<Material>(
           find
               .descendant(
                 of: find.byType(SettingsChoiceChip),
                 matching: find.byType(Material),
               )
-              .first,
+              .last,
         );
         expect(chip.color, scheme.surfaceContainerHigh);
+      }
+    });
+
+    testWidgets('a phone note takes the fill of the groups around it', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        final group = await _groupColor(tester, theme);
+        await tester.pumpWidget(_host(fills(), theme: theme));
+        await tester.pumpAndSettle();
+        expect(cardFill(tester, SettingsInfoTone.neutral), group);
+        // A warning or an error keeps its own container.
+        expect(
+          cardFill(tester, SettingsInfoTone.warning),
+          theme.colorScheme.tertiaryContainer,
+        );
+      }
+    });
+
+    testWidgets('a chosen settings chip takes the primary container on a '
+        'phone and on a tablet', (tester) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      for (final size in [const Size(400, 800), const Size(900, 1200)]) {
+        tester.view.physicalSize = size;
+        final theme = AppTheme.dark();
+        final scheme = theme.colorScheme;
+        await tester.pumpWidget(
+          _host(
+            SettingsChoiceChip(
+              label: 'Auto',
+              icon: Icons.auto_awesome,
+              isSelected: true,
+              onTap: () {},
+            ),
+            theme: theme,
+          ),
+        );
+        await tester.pumpAndSettle();
+        // The press helper's ink surface is see-through; the fill is the
+        // chip's own Material.
+        final chip = tester
+            .widgetList<Material>(
+              find.descendant(
+                of: find.byType(SettingsChoiceChip),
+                matching: find.byType(Material),
+              ),
+            )
+            .singleWhere(
+              (material) => material.type != MaterialType.transparency,
+            );
+        final label = tester.widget<Text>(find.text('Auto')).style;
+        expect(chip.color, scheme.primaryContainer, reason: '$size');
+        expect(label?.color, scheme.onPrimaryContainer, reason: '$size');
+        expect(
+          _contrast(chip.color!, label!.color!),
+          greaterThanOrEqualTo(4.5),
+        );
       }
     });
 

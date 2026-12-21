@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,8 @@ import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/audiobooks/audiobook_folders_screen.dart';
+import 'package:mornye/screens/audiobooks/audiobook_network_folder_screen.dart';
+import 'package:mornye/screens/audiobooks/audiobook_screen.dart';
 import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
@@ -215,9 +218,10 @@ Future<_Harness> _pump(
   void Function(_Store store)? progress,
   Widget home = const AudiobooksScreen(),
   AudiobookPickedFolder? picked,
+  Size size = const Size(390, 844),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final books = _Books(state);
@@ -525,6 +529,45 @@ void main() {
     expect(find.text('Reading 12 of 40'), findsNothing);
   });
 
+  _forBothStyles('a book in the grid answers a press on a phone', (
+    tester,
+    mornye,
+  ) async {
+    await _pump(
+      tester,
+      mornye: mornye,
+      state: AudiobooksState(
+        isLoaded: true,
+        folders: [_folder],
+        books: [_book('Novel')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final title = find.text('Novel').last;
+    final width = tester.getRect(title).width;
+    final gesture = await tester.startGesture(tester.getCenter(title));
+    await tester.pump(kPressTimeout);
+    // Frame by frame, as a screen draws: in a scroll view the press
+    // deepens after its first frames, which one long pump skips.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final pressed = tester.getRect(title).width / width;
+    final inked = find.ancestor(of: title, matching: find.byType(InkWell));
+    if (mornye) {
+      // Mornye keeps its plain tile.
+      expect(pressed, 1);
+      expect(inked, findsNothing);
+    } else {
+      expect(pressed, lessThan(1));
+      expect(inked, findsOneWidget);
+    }
+    await gesture.up();
+    await _step(tester);
+    // The tap still opens the book.
+    expect(find.byType(AudiobookScreen), findsOneWidget);
+  });
+
   _forBothStyles('More rescans and opens the folders page', (
     tester,
     mornye,
@@ -683,11 +726,103 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Audiobooks'), findsNothing);
     expect(find.text('1 book'), findsOneWidget);
+    // A phone sets the count under the headings' 24 and ends More on the
+    // page margin.
+    expect(tester.getTopLeft(find.text('1 book')).dx, 24);
+    expect(tester.getTopRight(findByTooltip('Show menu')).dx, 390 - 16);
 
     await tester.tap(findByTooltip('Show menu'));
     await tester.pumpAndSettle();
     expect(find.text('Add a folder'), findsOneWidget);
     expect(find.text('Sort'), findsOneWidget);
+  });
+
+  for (final (label, home, row) in [
+    ('folders', const AudiobookFoldersScreen(), 'Add another folder'),
+    ('servers', const AudiobookNetworkFolderScreen(), 'Home server'),
+  ]) {
+    testWidgets('a 1440 dp Material computer starts the $label group where '
+        'the Settings pages start theirs', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _pump(
+        tester,
+        mornye: false,
+        home: home,
+        size: const Size(1440, 900),
+        state: AudiobooksState(isLoaded: true, folders: [_folder]),
+      );
+      await tester.pumpAndSettle();
+      // The page pads its content by the 80 dp wide inset; the group adds
+      // only its own 16, not the inset again.
+      final surface = tester.getRect(
+        find
+            .ancestor(of: find.text(row), matching: find.byType(Material))
+            .first,
+      );
+      expect((surface.left, surface.right), (96, 1344));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a tablet takes the phone look and sets Continue in two '
+      'columns', (tester) async {
+    final books = [
+      for (final title in ['First', 'Second', 'Third']) _book(title, parts: 1),
+    ];
+    await _pump(
+      tester,
+      mornye: false,
+      home: const Scaffold(body: AudiobooksView(showHeader: false)),
+      size: const Size(1000, 1200),
+      state: AudiobooksState(isLoaded: true, folders: [_folder], books: books),
+      progress: (store) {
+        for (final (index, book) in books.indexed) {
+          store.put(
+            book,
+            0,
+            position: const Duration(minutes: 10),
+            at: DateTime(2026, 11, 3 - index),
+          );
+        }
+      },
+    );
+    await tester.pumpAndSettle();
+    // The count and More stand as on a phone.
+    expect(tester.getTopLeft(find.text('3 books')).dx, 24);
+    // The page's More comes before the rows' own.
+    expect(tester.getTopRight(findByTooltip('Show menu').first).dx, 1000 - 16);
+    // Down the first column, then the second.
+    Rect row(String title) => tester.getRect(
+      find
+          .ancestor(of: find.text(title).first, matching: find.byType(Material))
+          .first,
+    );
+    final first = row('First');
+    final second = row('Second');
+    final third = row('Third');
+    expect(second.left, first.left);
+    expect(second.top, greaterThan(first.top));
+    expect(third.top, first.top);
+    expect(third.left, greaterThan(first.center.dx));
+    // The neutral placeholder of the other media covers.
+    final colors = Theme.of(tester.element(find.text('3 books'))).colorScheme;
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ColoredBox &&
+            widget.color == colors.surfaceContainerHighest,
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ColoredBox && widget.color == colors.secondaryContainer,
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   test('the outline lists files, or the chapters inside a file', () {

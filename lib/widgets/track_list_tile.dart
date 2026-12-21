@@ -8,6 +8,8 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/local_playback.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
@@ -106,11 +108,14 @@ class TrackListTile extends ConsumerWidget {
       ),
       if (hasLocalPlaybackCandidate) const InLibraryBadge(),
     ];
-    final omitArtist = albumRowOmitsArtist(
-      context,
-      track.artistName,
-      albumArtist,
-    );
+    // A Material phone, too, names only artists other than the album's own.
+    final omitArtist =
+        albumRowOmitsArtist(context, track.artistName, albumArtist) ||
+        (!context.isMornye &&
+            !isDesktopPlatform &&
+            albumArtist != null &&
+            track.artistName.trim().toLowerCase() ==
+                albumArtist!.trim().toLowerCase());
 
     return TrackCard(
       style: collectionTrackCardStyle(context),

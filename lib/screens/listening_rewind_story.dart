@@ -307,7 +307,45 @@ class _RewindStoryState extends State<_RewindStory>
                   ],
                 ),
               ),
-              if (lastSlide)
+              if (lastSlide && materialPhoneLayout(context))
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(28, 0, 28, 20),
+                      child: _Reveal(
+                        order: 4,
+                        // The slide's own ink as the fill, as the theme's
+                        // primary can match the slide behind it.
+                        child: ExpressiveButton(
+                          onPressed: _sharing ? null : _chooseShare,
+                          icon: const Icon(Icons.share),
+                          style: ButtonStyle(
+                            backgroundColor: WidgetStatePropertyAll(
+                              palette.foreground,
+                            ),
+                            foregroundColor: WidgetStatePropertyAll(
+                              palette.background,
+                            ),
+                            iconColor: WidgetStatePropertyAll(
+                              palette.background,
+                            ),
+                            minimumSize: const WidgetStatePropertyAll(
+                              Size.fromHeight(56),
+                            ),
+                            textStyle: WidgetStatePropertyAll(
+                              Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          child: Text(l10n.listeningRewindShare),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (lastSlide)
                 Positioned(
                   left: 0,
                   right: 0,

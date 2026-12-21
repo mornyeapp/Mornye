@@ -1,6 +1,12 @@
 part of 'appearance_settings_page.dart';
 
 class _ThemePreviewCard extends StatelessWidget {
+  const _ThemePreviewCard({this.inGroup = false});
+
+  /// On a phone the card is the first row of the Color group: the group's
+  /// surface is its fill, and it is as tall as the page's other drawings.
+  final bool inGroup;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -69,13 +75,17 @@ class _ThemePreviewCard extends StatelessWidget {
       );
     }
 
-    return RepaintBoundary(
+    final card = RepaintBoundary(
       child: LayoutBuilder(
         builder: (context, constraints) {
           final cardWidth = constraints.maxWidth;
-          final previewHeight = (cardWidth * 0.56).clamp(170.0, 220.0);
+          final previewHeight = inGroup
+              ? 144.0
+              : (cardWidth * 0.56).clamp(170.0, 220.0);
           final innerWidth = (cardWidth - 48).clamp(220.0, 320.0);
-          final innerHeight = (previewHeight * 0.70).clamp(120.0, 160.0);
+          final innerHeight = inGroup
+              ? 116.0
+              : (previewHeight * 0.70).clamp(120.0, 160.0);
           final innerPadding = (innerHeight * 0.11).clamp(12.0, 18.0);
           final artworkSize = (innerHeight - (innerPadding * 2)).clamp(
             80.0,
@@ -85,11 +95,13 @@ class _ThemePreviewCard extends StatelessWidget {
           return Container(
             height: previewHeight,
             width: double.infinity,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(28),
-            ),
-            clipBehavior: Clip.antiAlias,
+            decoration: inGroup
+                ? null
+                : BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+            clipBehavior: inGroup ? Clip.none : Clip.antiAlias,
             child: Stack(
               children: [
                 Positioned(
@@ -175,26 +187,33 @@ class _ThemePreviewCard extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 24),
-                              Row(
-                                children: [
-                                  AppIcon(
-                                    Icons.skip_previous,
-                                    size: 24,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  AppIcon(
-                                    Icons.play_circle_fill,
-                                    size: 32,
-                                    color: colorScheme.primary,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  AppIcon(
-                                    Icons.skip_next,
-                                    size: 24,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ],
+                              // A narrow card, as at a large Interface size,
+                              // shrinks the controls rather than cut them.
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AppIcon(
+                                      Icons.skip_previous,
+                                      size: 24,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    AppIcon(
+                                      Icons.play_circle_fill,
+                                      size: 32,
+                                      color: colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    AppIcon(
+                                      Icons.skip_next,
+                                      size: 24,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -231,6 +250,90 @@ class _ThemePreviewCard extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+    // In a group it is a drawing beside rows that carry the words.
+    return inGroup ? ExcludeSemantics(child: card) : card;
+  }
+}
+
+/// The theme card as the drawing a wide page sets beside the color rows.
+class _ThemeDrawing extends StatelessWidget with SettingsDrawing {
+  const _ThemeDrawing({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// A row led by the drawing of what it does, both on one surface.
+class _WithPreview extends StatelessWidget {
+  const _WithPreview({required this.preview, required this.child});
+
+  final Widget preview;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [preview, child],
+  );
+}
+
+/// Home's sections in the order and with the switches the person chose, as
+/// Home on a Material phone has them.
+class _HomeSectionsPreview extends ConsumerWidget with SettingsMockup {
+  const _HomeSectionsPreview();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final player = ref.watch(playerUiEnabledProvider);
+    return HomePreview(
+      order: [
+        for (final section in settings.homeLayout.sections)
+          if (section.availableIn(
+            mornye: false,
+            player: player,
+            radio: settings.showRadioTab,
+            ios: defaultTargetPlatform == TargetPlatform.iOS,
+          ))
+            section,
+      ],
+      shows: settings.homeShows,
+    );
+  }
+}
+
+/// Animation speed on a phone: a cover that makes one trip at the chosen
+/// speed over the shared slider row.
+class _PhoneAnimationSpeed extends ConsumerWidget {
+  const _PhoneAnimationSpeed();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final speed = ref.watch(
+      settingsProvider.select((settings) => settings.animationSpeed),
+    );
+    return _WithPreview(
+      preview: SettingsPreviewRow(
+        height: 24,
+        child: AnimationSpeedPreview(speed: speed),
+      ),
+      child: SettingsPercentSlider(
+        sliderKey: const ValueKey('animation-speed-slider'),
+        title: l10n.appearanceAnimationSpeed,
+        description: l10n.appearanceAnimationSpeedShort,
+        lowLabel: l10n.appearanceAnimationSpeedSlower,
+        highLabel: l10n.appearanceAnimationSpeedFaster,
+        min: minAnimationSpeed,
+        max: maxAnimationSpeed,
+        divisions: 6,
+        saved: speed,
+        onCommitted: ref.read(settingsProvider.notifier).setAnimationSpeed,
       ),
     );
   }
@@ -636,9 +739,15 @@ class _ColorPalettePicker extends StatelessWidget {
               button: true,
               selected: isSelected,
               label: context.l10n.appearanceSelectAccentColor(colorHex),
-              child: GestureDetector(
-                onTap: () => onColorSelected(color),
-                child: _ColorPaletteItem(color: color, isSelected: isSelected),
+              // A swatch gives under the finger, as the icon tiles do.
+              child: PhonePressGive(
+                child: GestureDetector(
+                  onTap: () => onColorSelected(color),
+                  child: _ColorPaletteItem(
+                    color: color,
+                    isSelected: isSelected,
+                  ),
+                ),
               ),
             ),
           );
@@ -766,7 +875,10 @@ class _ThemeModeSelector extends StatelessWidget {
 /// Scales the whole app. The size applies when the slider is released, so
 /// the slider does not move under the pointer while it is dragged.
 class _InterfaceSizeSlider extends ConsumerWidget {
-  const _InterfaceSizeSlider();
+  const _InterfaceSizeSlider({this.short = false});
+
+  /// One short line under the slider, as phones have it.
+  final bool short;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -774,7 +886,9 @@ class _InterfaceSizeSlider extends ConsumerWidget {
     return SettingsPercentSlider(
       sliderKey: const ValueKey('interface-size-slider'),
       title: l10n.appearanceInterfaceSize,
-      description: l10n.appearanceInterfaceSizeDescription,
+      description: short
+          ? l10n.appearanceInterfaceSizeShort
+          : l10n.appearanceInterfaceSizeDescription,
       lowLabel: l10n.appearanceInterfaceSizeSmaller,
       highLabel: l10n.appearanceInterfaceSizeLarger,
       min: minInterfaceScale,

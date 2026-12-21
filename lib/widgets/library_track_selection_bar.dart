@@ -5,6 +5,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Shared Library toolbar for playlist/queue actions and audio file operations.
 /// FLAC upgrade applies only to eligible local selections.
@@ -57,14 +59,73 @@ class LibraryTrackSelectionBar extends StatelessWidget {
         : (hasSelection
               ? context.l10n.selectionDeleteTracksCount(selectedCount)
               : context.l10n.selectionSelectToDelete);
+    // The refreshed bar, at every Material size, gets the phone's entries.
+    final phone = materialRefreshedLayout(context);
     Widget replayGain({required bool remove}) => SelectionActionButton(
+      id: remove
+          ? SelectionActionId.removeReplayGain
+          : SelectionActionId.replayGain,
       icon: remove ? Icons.remove_circle_outline : Icons.graphic_eq,
-      label: remove
+      label: phone
+          ? (remove
+                ? context.l10n.trackRemoveReplayGain
+                : context.l10n.trackReplayGain)
+          : remove
           ? context.l10n.selectionRemoveReplayGainCount(selectedCount)
           : context.l10n.selectionReplayGainCount(selectedCount),
       onPressed: hasSelection ? () => onReplayGain(remove: remove) : null,
       colorScheme: colorScheme,
+      group: SelectionActionGroup.replayGain,
     );
+    if (phone) {
+      // The phone bar keeps the queue actions in view and lists the rest in
+      // its More sheet, whose title carries the count.
+      return SelectionBottomBar(
+        selectedCount: selectedCount,
+        allSelected: allSelected,
+        onClose: onClose,
+        onToggleSelectAll: onToggleSelectAll,
+        bottomPadding: bottomPadding,
+        children: [
+          ?playbackActions,
+          if (onQueueFlac != null && flacEligibleCount > 0)
+            SelectionActionButton(
+              id: SelectionActionId.flacUpgrade,
+              icon: Icons.download_for_offline_outlined,
+              label: '${context.l10n.queueFlacAction} ($flacEligibleCount)',
+              onPressed: onQueueFlac,
+              colorScheme: colorScheme,
+              group: SelectionActionGroup.file,
+            ),
+          SelectionActionButton(
+            id: SelectionActionId.reEnrich,
+            icon: Icons.auto_fix_high_outlined,
+            label: context.l10n.trackReEnrich,
+            onPressed: hasSelection ? onReEnrich : null,
+            colorScheme: colorScheme,
+            group: SelectionActionGroup.file,
+          ),
+          SelectionActionButton(
+            id: SelectionActionId.convert,
+            icon: Icons.swap_horiz,
+            label: context.l10n.trackConvertFormat,
+            onPressed: hasSelection ? onConvert : null,
+            colorScheme: colorScheme,
+            group: SelectionActionGroup.file,
+          ),
+          replayGain(remove: false),
+          replayGain(remove: true),
+          SelectionActionButton(
+            id: SelectionActionId.delete,
+            icon: Icons.delete_outline,
+            label: context.l10n.dialogDelete,
+            onPressed: hasSelection ? onDelete : null,
+            colorScheme: colorScheme,
+            destructive: true,
+          ),
+        ],
+      );
+    }
     return SelectionBottomBar(
       selectedCount: selectedCount,
       allSelected: allSelected,
@@ -94,18 +155,21 @@ class LibraryTrackSelectionBar extends StatelessWidget {
           children: [
             if (onQueueFlac != null && flacEligibleCount > 0)
               SelectionActionButton(
+                id: SelectionActionId.flacUpgrade,
                 icon: Icons.download_for_offline_outlined,
                 label: '${context.l10n.queueFlacAction} ($flacEligibleCount)',
                 onPressed: onQueueFlac,
                 colorScheme: colorScheme,
               ),
             SelectionActionButton(
+              id: SelectionActionId.reEnrich,
               icon: Icons.auto_fix_high_outlined,
               label: '${context.l10n.trackReEnrich} ($selectedCount)',
               onPressed: hasSelection ? onReEnrich : null,
               colorScheme: colorScheme,
             ),
             SelectionActionButton(
+              id: SelectionActionId.convert,
               icon: Icons.swap_horiz,
               label: context.l10n.selectionConvertCount(selectedCount),
               onPressed: hasSelection ? onConvert : null,
@@ -121,6 +185,7 @@ class LibraryTrackSelectionBar extends StatelessWidget {
                 spacing: 8,
                 children: [
                   SelectionActionButton(
+                    id: SelectionActionId.delete,
                     icon: Icons.delete_outline,
                     label: deleteLabel,
                     onPressed: hasSelection ? onDelete : null,

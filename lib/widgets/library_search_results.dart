@@ -18,10 +18,12 @@ import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_track_tile.dart' show AlbumTrackPlayButton;
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -35,6 +37,7 @@ import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
@@ -522,13 +525,24 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       );
     }
+    // A phone's boxes match the Library's: one line under the title, the
+    // tonal play circle, and the page arrow on rows that open a page.
+    final plain = materialPhoneLayout(context);
     Widget card({MediaPlaybackUi? playback, QueueSwipeActions? swipe}) =>
         TrackCard(
           key: playback == null ? key : null,
           style: collectionTrackCardStyle(context),
+          dense: plain,
+          leadingRadius: plain && hit.kind != LibrarySearchKind.artists
+              ? BorderRadius.circular(materialRowCoverRadius)
+              : null,
           leading: ClipRRect(
             borderRadius: BorderRadius.circular(
-              hit.kind == LibrarySearchKind.artists ? 28 : 8,
+              hit.kind == LibrarySearchKind.artists
+                  ? 28
+                  : plain
+                  ? materialRowCoverRadius
+                  : 8,
             ),
             child: SizedBox.square(
               dimension: 52,
@@ -542,7 +556,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           title: hit.title,
           subtitle: Text(
             subtitle,
-            maxLines: 2,
+            maxLines: plain ? 1 : 2,
             overflow: TextOverflow.ellipsis,
           ),
           isCurrent: playback?.isCurrent ?? false,
@@ -550,19 +564,26 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           leadingArtwork: song,
           trailing: song
               ? SongRowButton(
-                  playButton: AppIconButton(
-                    tooltip: playback?.isPlaying ?? false
-                        ? context.l10n.actionPause
-                        : context.l10n.tooltipPlay,
-                    icon: Icon(
-                      playback?.isPlaying ?? false
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                    ),
-                    onPressed: play(playback),
-                  ),
+                  playButton: plain
+                      ? AlbumTrackPlayButton(
+                          isPlaying: playback?.isPlaying ?? false,
+                          onPlay: play(playback),
+                        )
+                      : AppIconButton(
+                          tooltip: playback?.isPlaying ?? false
+                              ? context.l10n.actionPause
+                              : context.l10n.tooltipPlay,
+                          icon: Icon(
+                            playback?.isPlaying ?? false
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                          onPressed: play(playback),
+                        ),
                   onOpenDetails: () => _open(hit),
                 )
+              : plain
+              ? const RowChevron()
               : const Icon(Icons.chevron_right),
           // Long-press selects songs for the Library batch actions; while
           // selecting, song taps toggle and other results stay inert.
@@ -593,6 +614,36 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
         ),
         swipe: resolvedLibraryItemQueueSwipe(ref, () => _resolve(hit)),
+      ),
+    );
+  }
+
+  /// A kind's heading on a Material phone: plain text on the page margin.
+  /// The pills above open each kind alone.
+  Widget _phoneHeading(LibrarySearchKind kind, Widget? viewToggle) {
+    final tokens = context.tokens;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        tokens.gapLg,
+        tokens.gapLg,
+        tokens.gapLg,
+        tokens.gapXs,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                _label(kind),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+          ),
+          ?viewToggle,
+        ],
       ),
     );
   }
@@ -1075,6 +1126,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               SliverToBoxAdapter(
                 child: context.isMornye && isDesktopPlatform
                     ? _desktopHeading(kind, viewToggle)
+                    : materialPhoneLayout(context)
+                    ? _phoneHeading(kind, viewToggle)
                     : ListTile(
                         contentPadding: context.isMornye
                             ? null
@@ -1342,24 +1395,43 @@ class _LibrarySearchChips extends StatelessWidget {
   final ValueChanged<LibrarySearchKind?> onSelect;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-    child: Row(
-      spacing: 8,
-      children: [
-        for (final kind in [null, ...LibrarySearchKind.values])
-          AppChoiceChip(
-            label: Text(
-              kind == null
-                  ? context.l10n.historyFilterAll
-                  : _kindLabel(context, kind),
+  Widget build(BuildContext context) {
+    String label(LibrarySearchKind? kind) => kind == null
+        ? context.l10n.historyFilterAll
+        : _kindLabel(context, kind);
+    if (materialPhoneLayout(context)) {
+      // The Library's own pills, each carrying 4dp of the gap on each side.
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        child: Row(
+          children: [
+            for (final kind in [null, ...LibrarySearchKind.values])
+              LibraryPill(
+                label: label(kind),
+                selection: this.kind == kind ? 1 : 0,
+                selected: this.kind == kind,
+                onTap: () => onSelect(kind),
+              ),
+          ],
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final kind in [null, ...LibrarySearchKind.values])
+            AppChoiceChip(
+              label: Text(label(kind)),
+              selected: this.kind == kind,
+              singleChoice: true,
+              onSelected: (_) => onSelect(kind),
             ),
-            selected: this.kind == kind,
-            singleChoice: true,
-            onSelected: (_) => onSelect(kind),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

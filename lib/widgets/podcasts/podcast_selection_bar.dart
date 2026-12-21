@@ -62,6 +62,7 @@ class PodcastSelectionBar extends ConsumerWidget {
             // As the row's own control: no downloads before a follow.
             if (!followed)
               SelectionActionButton(
+                id: SelectionActionId.download,
                 icon: Icons.download_outlined,
                 label: l10n.podcastDownloadNeedsFollow,
                 onPressed: null,
@@ -69,6 +70,7 @@ class PodcastSelectionBar extends ConsumerWidget {
               )
             else ...[
               SelectionActionButton(
+                id: SelectionActionId.download,
                 icon: Icons.download_outlined,
                 label: l10n.podcastSelectionDownloadCount(toDownload.length),
                 onPressed: toDownload.isEmpty
@@ -78,6 +80,7 @@ class PodcastSelectionBar extends ConsumerWidget {
               ),
               if (downloaded.isNotEmpty)
                 SelectionActionButton(
+                  id: SelectionActionId.removeDownload,
                   icon: Icons.delete_outline,
                   label: l10n.podcastSelectionRemoveDownloadCount(
                     downloaded.length,

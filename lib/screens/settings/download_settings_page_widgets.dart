@@ -132,6 +132,33 @@ class _QualityOption extends StatelessWidget {
   }
 }
 
+/// Material sets the hand-built rows on the standard row's padding and
+/// type, so they line up with the rows around them.
+EdgeInsetsGeometry _choiceRowPadding(
+  BuildContext context,
+  EdgeInsetsGeometry elsewhere,
+) => materialRefreshedLayout(context)
+    ? EdgeInsets.symmetric(
+        horizontal: context.tokens.rowPaddingH,
+        vertical: context.tokens.rowPaddingV,
+      )
+    : settingsRowPadding(context, elsewhere);
+
+TextStyle? _choiceRowTitle(BuildContext context) {
+  final textTheme = Theme.of(context).textTheme;
+  return materialRefreshedLayout(context)
+      ? textTheme.bodyLarge
+      : textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500);
+}
+
+TextStyle? _choiceRowNote(BuildContext context, Color color) {
+  final textTheme = Theme.of(context).textTheme;
+  return (materialRefreshedLayout(context)
+          ? textTheme.bodySmall
+          : textTheme.bodyMedium)
+      ?.copyWith(color: color);
+}
+
 class _ServiceSelector extends ConsumerWidget {
   final String currentService;
   final ValueChanged<String> onChanged;
@@ -180,17 +207,19 @@ class _ServiceSelector extends ConsumerWidget {
       );
     }
 
+    // In Material the note sits where a row's icon and title do.
+    final phone = materialRefreshedLayout(context);
     return Padding(
-      padding: settingsRowPadding(context, const EdgeInsets.all(12)),
+      padding: _choiceRowPadding(context, const EdgeInsets.all(12)),
       child: extensionProviders.isEmpty
           ? Row(
               children: [
                 AppIcon(
                   Icons.info_outline,
-                  size: 18,
+                  size: phone ? 24 : 18,
                   color: colorScheme.onSurfaceVariant,
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: phone ? context.tokens.rowIconGap : 12),
                 Expanded(
                   child: Text(
                     context.l10n.extensionsNoDownloadProvider,
@@ -320,21 +349,20 @@ class _MetadataSourceSelector extends ConsumerWidget {
     }
 
     final content = Padding(
-      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
+      padding: _choiceRowPadding(context, const EdgeInsets.all(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             context.l10n.optionsPrimaryProvider,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
+            style: _choiceRowTitle(context),
           ),
           const SizedBox(height: 4),
           Text(
             subtitle,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: hasNonDefaultProvider
+            style: _choiceRowNote(
+              context,
+              hasNonDefaultProvider
                   ? colorScheme.primary
                   : colorScheme.onSurfaceVariant,
             ),
@@ -408,7 +436,7 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
     }
 
     final content = Padding(
-      padding: settingsRowPadding(
+      padding: _choiceRowPadding(
         context,
         const EdgeInsets.fromLTRB(16, 16, 16, 20),
       ),
@@ -417,15 +445,14 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
         children: [
           Text(
             context.l10n.optionsDefaultSearchTab,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
+            style: _choiceRowTitle(context),
           ),
           const SizedBox(height: 4),
           Text(
             context.l10n.optionsDefaultSearchTabSubtitle,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            style: _choiceRowNote(
+              context,
+              Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 12),

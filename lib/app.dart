@@ -9,6 +9,8 @@ import 'package:mornye/screens/tutorial_screen.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
+import 'package:mornye/providers/app_icon_provider.dart';
+import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/services/app_status_bar.dart';
@@ -32,7 +34,9 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/android_keyboard_lifecycle.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/computer_scrollbar.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
+import 'package:mornye/widgets/desktop/keyboard_focus_ring.dart';
 import 'package:mornye/widgets/desktop/library_drop_target.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_pair_request_dialog.dart';
@@ -113,9 +117,15 @@ class _VerticalScrollbarBehavior extends MaterialScrollBehavior {
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) => axisDirectionToAxis(details.direction) == Axis.horizontal
-      ? child
-      : super.buildScrollbar(context, child, details);
+  ) {
+    if (axisDirectionToAxis(details.direction) == Axis.horizontal) {
+      return child;
+    }
+    if (isDesktopPlatform && !context.isMornye) {
+      return ComputerScrollbar(controller: details.controller, child: child);
+    }
+    return super.buildScrollbar(context, child, details);
+  }
 }
 
 /// Mobile and macOS use the fluid bounce. Windows and Linux keep Material's
@@ -235,7 +245,7 @@ Widget buildAppContent(
   // wrapper: remounting it would mount a second macOS menu bar before the
   // first is gone.
   if (isDesktopPlatform) {
-    appContent = DesktopShortcuts(child: appContent);
+    appContent = KeyboardFocusRing(child: DesktopShortcuts(child: appContent));
   }
   if (isAndroidTv) {
     appContent = ColoredBox(
@@ -294,6 +304,8 @@ class MornyeApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Keeps the equalizer loaded for the app's lifetime without rebuilding.
     ref.listen(equalizerProvider, (_, _) {});
+    // The launcher icon follows the app's color when asked to.
+    if (AppIconService.platformOffers) ref.listen(appIconProvider, (_, _) {});
     // The status bar follows its setting from the first frame on.
     AppStatusBar.setAlwaysHidden(ref.read(settingsProvider).hideStatusBar);
     ref.listen(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,10 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialRefreshedLayout;
+import 'package:mornye/widgets/bar_back_button.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
 import 'package:mornye/widgets/desktop/detail_header.dart';
@@ -61,6 +66,9 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
   final String? coverUrl;
   final Widget? albumPreview;
 
+  /// What could not open, in plain words, shown on a phone before any detail.
+  final String? failedMessage;
+
   const _LoadingOrErrorScaffold({
     required this.title,
     required this.isLoading,
@@ -70,6 +78,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
     this.collectionHeader = false,
     this.coverUrl,
     this.albumPreview,
+    this.failedMessage,
   });
 
   @override
@@ -121,11 +130,14 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
           // The Material cover sits above a bottom-aligned column. Reserve
           // the artist line and the same minimum height as the album meta
           // so replacing the two shorter bars does not lift the cover.
+          // Material sets the artist line in bodyLarge, Mornye in bodyMedium.
+          final textTheme = Theme.of(context).textTheme;
+          final line = context.isMornye ? null : textTheme.bodyLarge;
           final fontSize = MediaQuery.textScalerOf(
             context,
-          ).scale(context.tokens.headerSubtitleSize);
+          ).scale(line?.fontSize ?? context.tokens.headerSubtitleSize);
           final lineHeight =
-              Theme.of(context).textTheme.bodyMedium?.height ?? 1.4;
+              line?.height ?? textTheme.bodyMedium?.height ?? 1.4;
           subtitle = SizedBox(
             height: (fontSize * lineHeight).roundToDouble(),
             child: Center(child: subtitle),
@@ -255,17 +267,53 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
         ),
       );
     }
+    final card = ErrorCard(
+      error: error ?? '',
+      colorScheme: Theme.of(context).colorScheme,
+      onRetry: onRetry,
+    );
+    // A phone keeps the large title of the page it failed to open, with the
+    // notice under it.
+    if (materialPhoneLayout(context)) {
+      final raw = error ?? '';
+      // A rate limit keeps the card's own words; any other failure leads with
+      // what could not open, not the extension's message.
+      final limited = RegExp(
+        r'429|rate limit|too many requests',
+        caseSensitive: false,
+      ).hasMatch(raw);
+      final Widget notice = raw == context.l10n.errorNoTracksFound
+          ? EmptyState(
+              icon: Icons.music_off_outlined,
+              title: raw,
+              action: ExpressiveButton(
+                tonal: true,
+                icon: const Icon(Icons.refresh),
+                onPressed: onRetry,
+                child: Text(context.l10n.dialogRetry),
+              ),
+            )
+          : ErrorCard(
+              error: limited || failedMessage == null ? raw : failedMessage!,
+              colorScheme: Theme.of(context).colorScheme,
+              onRetry: onRetry,
+            );
+      return Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            AppSliverHeader.page(title: title),
+            SliverPadding(
+              padding: const EdgeInsets.all(16),
+              sliver: SliverToBoxAdapter(child: notice),
+            ),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: ErrorCard(
-            error: error ?? '',
-            colorScheme: Theme.of(context).colorScheme,
-            onRetry: onRetry,
-          ),
-        ),
+        child: Padding(padding: const EdgeInsets.all(16), child: card),
       ),
     );
   }
@@ -401,6 +449,9 @@ class _ArtistLoadingScaffold extends StatelessWidget {
         url != null &&
         url.isNotEmpty &&
         Uri.tryParse(url)?.hasAuthority == true;
+    final refreshed = materialRefreshedLayout(context);
+    Widget frosted(Widget space) =>
+        refreshed ? FrostedBarSpace(child: space) : space;
 
     final Widget image = hasImage
         ? CachedCoverImage(
@@ -422,70 +473,85 @@ class _ArtistLoadingScaffold extends StatelessWidget {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 420,
+            expandedHeight: refreshed
+                ? materialArtistHeaderHeight(context, 420)
+                : 420,
             pinned: true,
-            backgroundColor: colorScheme.surface,
+            // As the artist page it stands in for.
+            backgroundColor: refreshed
+                ? Colors.transparent
+                : colorScheme.surface,
             surfaceTintColor: Colors.transparent,
-            flexibleSpace: FlexibleSpaceBar(
-              collapseMode: CollapseMode.none,
-              background: Stack(
-                fit: StackFit.expand,
-                children: [
-                  image,
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Colors.black.withValues(alpha: 0.3),
-                          Colors.black.withValues(alpha: 0.7),
-                          isDark
-                              ? colorScheme.surface
-                              : Colors.black.withValues(alpha: 0.85),
-                        ],
-                        stops: const [0.0, 0.5, 0.75, 1.0],
+            scrolledUnderElevation: refreshed ? 0 : null,
+            flexibleSpace: frosted(
+              FlexibleSpaceBar(
+                collapseMode: CollapseMode.none,
+                background: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    image,
+                    Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.3),
+                            Colors.black.withValues(alpha: 0.7),
+                            isDark
+                                ? colorScheme.surface
+                                : Colors.black.withValues(alpha: 0.85),
+                          ],
+                          stops: const [0.0, 0.5, 0.75, 1.0],
+                        ),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    left: 16 + edgeInset,
-                    right: 16 + edgeInset,
-                    bottom: 16,
-                    child: Text(
-                      artistName,
-                      style: Theme.of(context).textTheme.headlineLarge
-                          ?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                            shadows: [
-                              Shadow(
-                                offset: const Offset(0, 1),
-                                blurRadius: 4,
-                                color: Colors.black.withValues(alpha: 0.5),
-                              ),
-                            ],
-                          ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    Positioned(
+                      left: 16 + edgeInset,
+                      right: 16 + edgeInset,
+                      bottom: 16,
+                      child: Text(
+                        artistName,
+                        style: Theme.of(context).textTheme.headlineLarge
+                            ?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                              shadows: [
+                                Shadow(
+                                  offset: const Offset(0, 1),
+                                  blurRadius: 4,
+                                  color: Colors.black.withValues(alpha: 0.5),
+                                ),
+                              ],
+                            ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            leadingWidth: kToolbarHeight + edgeInset,
-            leading: Padding(
-              padding: EdgeInsetsDirectional.only(start: edgeInset),
-              // Centered so the tight leading slot cannot stretch it.
-              child: Center(
-                child: HeaderCircleButton(
-                  icon: Icons.arrow_back,
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  onPressed: () => Navigator.pop(context),
+                  ],
                 ),
               ),
             ),
+            leadingWidth: BarBackButton.slotWidth(context),
+            leading: refreshed
+                ? BarBackButton(
+                    onPressed: () => Navigator.pop(context),
+                    leavesPage: true,
+                  )
+                : Padding(
+                    padding: EdgeInsetsDirectional.only(start: edgeInset),
+                    // Centered so the tight leading slot cannot stretch it.
+                    child: Center(
+                      child: HeaderCircleButton(
+                        icon: Icons.arrow_back,
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).backButtonTooltip,
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ),
+                  ),
           ),
           const SliverToBoxAdapter(
             child: ArtistScreenSkeleton(showCoverHeader: false),
@@ -697,37 +763,47 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
               child: const Center(child: Icon(Icons.album, size: 48)),
             ),
           );
+    // The Material style dissolves the album over its loading page, as
+    // playlists and artists do; Mornye and a television keep the switch.
+    Widget reveal(Widget page) => materialRefreshedLayout(context)
+        ? SkeletonCrossfade(child: page)
+        : page;
     if (_isLoading || _error != null) {
-      return _LoadingOrErrorScaffold(
-        title:
-            normalizeOptionalString(widget.albumName) ??
-            (_isLoading ? '' : context.l10n.trackAlbum),
-        collectionHeader: true,
-        coverUrl: cover,
-        albumPreview: preview,
-        isLoading: _isLoading,
-        error: _error,
-        loadingBody: AlbumTrackListSkeleton(
-          itemCount: 10,
-          showCoverHeader: preview == null,
+      return reveal(
+        _LoadingOrErrorScaffold(
+          title:
+              normalizeOptionalString(widget.albumName) ??
+              (_isLoading ? '' : context.l10n.trackAlbum),
+          collectionHeader: true,
+          coverUrl: cover,
+          albumPreview: preview,
+          isLoading: _isLoading,
+          error: _error,
+          failedMessage: context.l10n.extensionAlbumOpenFailed,
+          loadingBody: AlbumTrackListSkeleton(
+            itemCount: 10,
+            showCoverHeader: preview == null,
+          ),
+          onRetry: _fetchTracks,
         ),
-        onRetry: _fetchTracks,
       );
     }
 
-    return AlbumScreen(
-      albumId: widget.albumId,
-      albumName: _albumName ?? widget.albumName,
-      description: _description,
-      coverUrl: _albumCover ?? widget.coverUrl,
-      coverPreview: preview,
-      headerVideoUrl: _headerVideoUrl,
-      headerImageUrl: _headerImageUrl,
-      audioTraits: _audioTraits,
-      tracks: _tracks,
-      extensionId: widget.extensionId,
-      artistId: _artistId,
-      artistName: _artistName,
+    return reveal(
+      AlbumScreen(
+        albumId: widget.albumId,
+        albumName: _albumName ?? widget.albumName,
+        description: _description,
+        coverUrl: _albumCover ?? widget.coverUrl,
+        coverPreview: preview,
+        headerVideoUrl: _headerVideoUrl,
+        headerImageUrl: _headerImageUrl,
+        audioTraits: _audioTraits,
+        tracks: _tracks,
+        extensionId: widget.extensionId,
+        artistId: _artistId,
+        artistName: _artistName,
+      ),
     );
   }
 }
@@ -844,6 +920,7 @@ class _ExtensionPlaylistScreenState
           coverUrl: widget.coverUrl,
           isLoading: _isLoading,
           error: _error,
+          failedMessage: context.l10n.extensionPlaylistOpenFailed,
           loadingBody: const TrackListSkeleton(
             itemCount: 8,
             showCoverHeader: true,
@@ -1018,6 +1095,7 @@ class _ExtensionArtistScreenState extends ConsumerState<ExtensionArtistScreen>
           title: widget.artistName,
           isLoading: false,
           error: _error,
+          failedMessage: context.l10n.extensionArtistOpenFailed,
           loadingBody: const SizedBox.shrink(),
           onRetry: _fetchArtist,
         ),

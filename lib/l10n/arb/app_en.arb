@@ -1321,9 +1321,9 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "History View",
+  "appearanceHistoryView": "Library view",
   "@appearanceHistoryView": {
-    "description": "Layout style for history"
+    "description": "Setting title: list or grid layout of the Library tab"
   },
   "appearanceHistoryViewList": "List",
   "@appearanceHistoryViewList": {
@@ -2130,6 +2130,10 @@
   "@dialogClear": {
     "description": "Dialog button - clear items"
   },
+  "choiceRecommended": "Recommended",
+  "@choiceRecommended": {
+    "description": "Spoken and shown as a tooltip on the star that marks a chip or option as the recommended choice"
+  },
   "dialogDone": "Done",
   "@dialogDone": {
     "description": "Dialog button - action completed"
@@ -2446,6 +2450,15 @@
       }
     }
   },
+  "snackbarPlaybackFailed": "Couldn't play this song. {error}",
+  "@snackbarPlaybackFailed": {
+    "description": "Snackbar on a phone when the playing song failed; the reason follows",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "snackbarViewQueue": "View Queue",
   "@snackbarViewQueue": {
     "description": "Snackbar action - view download queue"
@@ -2510,9 +2523,85 @@
   "@errorRateLimitedMessage": {
     "description": "Error message - rate limit explanation"
   },
+  "errorStateTitle": "Something went wrong",
+  "@errorStateTitle": {
+    "description": "Title of a failure whose own message is too technical to show first"
+  },
+  "errorStateDetails": "Details",
+  "@errorStateDetails": {
+    "description": "Button that shows or hides the technical message of a failure"
+  },
+  "errorStateCopyDetails": "Copy details",
+  "@errorStateCopyDetails": {
+    "description": "Tooltip of the button that copies the technical message of a failure"
+  },
+  "albumLoadFailedTitle": "Couldn't load this album",
+  "@albumLoadFailedTitle": {
+    "description": "Title of an album page whose songs failed to load"
+  },
+  "artistLoadFailedTitle": "Couldn't load this artist",
+  "@artistLoadFailedTitle": {
+    "description": "Title of an artist page whose releases failed to load"
+  },
+  "artistMoreAlbumsFailed": "Couldn't load more albums",
+  "@artistMoreAlbumsFailed": {
+    "description": "Row under an artist's albums when the next page failed to load"
+  },
+  "libraryAlbumsLoadFailed": "Couldn't read your albums",
+  "@libraryAlbumsLoadFailed": {
+    "description": "Title when the Library albums could not be read"
+  },
+  "libraryEmptySongsTitle": "No songs yet",
+  "@libraryEmptySongsTitle": {
+    "description": "Title of the empty Library songs page on a phone"
+  },
+  "libraryEmptyAlbumsTitle": "No albums yet",
+  "@libraryEmptyAlbumsTitle": {
+    "description": "Title of the empty Library albums page on a phone"
+  },
+  "libraryEmptySongsMessage": "Download songs or add a music folder to fill your Library.",
+  "@libraryEmptySongsMessage": {
+    "description": "Message of the empty Library songs and albums pages on a phone"
+  },
+  "libraryArtistsEmptyTitle": "No artists yet",
+  "@libraryArtistsEmptyTitle": {
+    "description": "Title of the empty Library artists page on a phone"
+  },
+  "libraryGenresEmptyTitle": "No genres yet",
+  "@libraryGenresEmptyTitle": {
+    "description": "Title of the empty Library genres page on a phone"
+  },
+  "libraryNoActiveDownloadsMessage": "Songs you download show up here until they finish.",
+  "@libraryNoActiveDownloadsMessage": {
+    "description": "Message of the empty downloads page on a phone"
+  },
+  "listeningStatsEmptyTitle": "Nothing played yet",
+  "@listeningStatsEmptyTitle": {
+    "description": "Title of the listening statistics with nothing recorded"
+  },
+  "listeningStatsRecordingOffTitle": "Recording is off",
+  "@listeningStatsRecordingOffTitle": {
+    "description": "Title of the listening statistics while recording is turned off"
+  },
+  "cacheLoadFailedTitle": "Couldn't read the cache sizes",
+  "@cacheLoadFailedTitle": {
+    "description": "Title when the cache page could not measure its folders"
+  },
   "errorNoTracksFound": "No tracks found",
   "@errorNoTracksFound": {
     "description": "Error - search returned no results"
+  },
+  "extensionAlbumOpenFailed": "Couldn't open this album. Check your connection and try again.",
+  "@extensionAlbumOpenFailed": {
+    "description": "Notice on a phone when an extension album page failed to load"
+  },
+  "extensionPlaylistOpenFailed": "Couldn't open this playlist. Check your connection and try again.",
+  "@extensionPlaylistOpenFailed": {
+    "description": "Notice on a phone when an extension playlist page failed to load"
+  },
+  "extensionArtistOpenFailed": "Couldn't open this artist. Check your connection and try again.",
+  "@extensionArtistOpenFailed": {
+    "description": "Notice on a phone when an extension artist page failed to load"
   },
   "searchEmptyResultSubtitle": "Try another keyword",
   "@searchEmptyResultSubtitle": {
@@ -2664,6 +2753,54 @@
         "type": "int"
       }
     }
+  },
+  "selectionButtonsTitle": "Buttons when selecting",
+  "@selectionButtonsTitle": {
+    "description": "Settings row and page title: which actions the selection bar keeps in view while songs are selected"
+  },
+  "selectionButtonsSubtitle": "Which actions stay in view when you pick songs",
+  "@selectionButtonsSubtitle": {
+    "description": "Settings row subtitle for the selection bar's buttons"
+  },
+  "selectionButtonsCustomize": "Customize buttons",
+  "@selectionButtonsCustomize": {
+    "description": "Last entry of the selection bar's More panel: opens the page that chooses the bar's buttons"
+  },
+  "selectionButtonsHint": "Drag an action into the bar to keep it in view. Where it isn't offered, the next one takes its place.",
+  "@selectionButtonsHint": {
+    "description": "Hint under the drawing of the selection bar on the page that chooses its buttons"
+  },
+  "selectionButtonsHintHere": "This order is used wherever you select. Above is the bar you came from, with only the actions it offers.",
+  "@selectionButtonsHintHere": {
+    "description": "Hint under the drawing when the page is opened from a selection bar's More panel; the drawing then shows that bar"
+  },
+  "selectionButtonsNotHere": "Not here",
+  "@selectionButtonsNotHere": {
+    "description": "Short note on a row whose action the selection bar the page was opened from does not offer"
+  },
+  "selectionButtonsInBar": "In the bar",
+  "@selectionButtonsInBar": {
+    "description": "Heading of the actions the selection bar shows"
+  },
+  "selectionButtonsInMore": "In More",
+  "@selectionButtonsInMore": {
+    "description": "Heading of the actions the selection bar keeps in its More panel"
+  },
+  "selectionButtonsReset": "Reset buttons",
+  "@selectionButtonsReset": {
+    "description": "Action and dialog title: the selection bar's buttons go back to the ones it came with"
+  },
+  "selectionButtonsResetMessage": "The bar goes back to the buttons it came with.",
+  "@selectionButtonsResetMessage": {
+    "description": "Dialog message when resetting the selection bar's buttons"
+  },
+  "selectionButtonLinkSend": "Send to paired device",
+  "@selectionButtonLinkSend": {
+    "description": "Name of the Mornye Link send action on the page that chooses the selection bar's buttons"
+  },
+  "selectionButtonRemoveFromList": "Remove from list",
+  "@selectionButtonRemoveFromList": {
+    "description": "Name of the action that takes songs out of a playlist, Loved or the Wishlist, on the page that chooses the selection bar's buttons"
   },
   "selectionAllSelected": "All tracks selected",
   "@selectionAllSelected": {
@@ -2879,6 +3016,10 @@
   "updateDownloadInstall": "Download & Install",
   "@updateDownloadInstall": {
     "description": "Update button - download and install"
+  },
+  "updateInstall": "Install",
+  "@updateInstall": {
+    "description": "Update button - open the system installer again for an update that has already been downloaded"
   },
   "updateDontRemind": "Don't remind",
   "@updateDontRemind": {
@@ -3943,6 +4084,54 @@
   "@downloadAskBeforeDownload": {
     "description": "Setting - show quality picker"
   },
+  "downloadPartConverting": "Converting",
+  "@downloadPartConverting": {
+    "description": "Title of the phone settings page for automatic conversion and the fake Hi-Res check"
+  },
+  "downloadPartConvertingHint": "Change the format and check Hi-Res files",
+  "@downloadPartConvertingHint": {
+    "description": "One plain line under Converting on the phone Download page"
+  },
+  "downloadPartNetworkFailures": "Network and failed downloads",
+  "@downloadPartNetworkFailures": {
+    "description": "Title of the phone settings page for the download network, downloads at once, Auto Fallback and failed downloads"
+  },
+  "downloadPartNetworkFailuresHint": "WiFi only, how many at once, trying other services",
+  "@downloadPartNetworkFailuresHint": {
+    "description": "One plain line under Network and failed downloads on the phone Download page"
+  },
+  "downloadPartNetwork": "Network",
+  "@downloadPartNetwork": {
+    "description": "Label of the group with the download network and downloads at once"
+  },
+  "downloadPartFallback": "If a download fails",
+  "@downloadPartFallback": {
+    "description": "Label of the group with Auto Fallback, Fallback Extensions and exporting failed downloads"
+  },
+  "settingsTroubleshooting": "Troubleshooting",
+  "@settingsTroubleshooting": {
+    "description": "Section label over a settings page's rarely needed fixes: the download network part's compatibility, local network access and link region rows, and App settings' verification browser and detailed logging"
+  },
+  "downloadNativeWorkerHint": "Turn on if downloads stop when you leave the app",
+  "@downloadNativeWorkerHint": {
+    "description": "One line under Native download worker in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadNetworkCompatibilityModeHint": "Turn on if downloads fail on a network that blocks or filters services",
+  "@downloadNetworkCompatibilityModeHint": {
+    "description": "One line under Network Compatibility Mode in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadAllowLocalNetworkHint": "Turn on to use a proxy or DNS server on your own network",
+  "@downloadAllowLocalNetworkHint": {
+    "description": "One line under Allow Local Network Access in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadAutoConvertHint": "The original is replaced only after conversion succeeds",
+  "@downloadAutoConvertHint": {
+    "description": "One line under Auto-convert after download on a phone, where a drawing shows the conversion"
+  },
+  "downloadRedownloadFakeHiResHint": "Replace upsampled Hi-Res files; the original stays if a check fails",
+  "@downloadRedownloadFakeHiResHint": {
+    "description": "One line under Re-download fake Hi-Res on a phone, where a drawing shows the check"
+  },
   "downloadDirectory": "Download Directory",
   "@downloadDirectory": {
     "description": "Setting - download folder"
@@ -4037,6 +4226,90 @@
   "appearanceInterfaceSize": "Interface size",
   "@appearanceInterfaceSize": {
     "description": "Title of the slider that scales the whole app"
+  },
+  "appearanceInterfaceSizeShort": "Smaller sizes also make buttons smaller to tap",
+  "@appearanceInterfaceSizeShort": {
+    "description": "One line under the Interface size slider on a phone, where a drawing shows the size"
+  },
+  "appearanceAnimationSpeedShort": "Lyrics always keep time with the song",
+  "@appearanceAnimationSpeedShort": {
+    "description": "One line under the Animation speed slider on a phone, where a drawing shows the speed"
+  },
+  "appearanceForceBlurShort": "Frosted bars on every device. May cost performance",
+  "@appearanceForceBlurShort": {
+    "description": "One line under Always use blur effects on a phone"
+  },
+  "optionsAutoUpdateExtensionsShort": "In the background, while nothing is downloading",
+  "@optionsAutoUpdateExtensionsShort": {
+    "description": "One line under Update extensions automatically on a phone"
+  },
+  "appSettingsUpdates": "Updates",
+  "@appSettingsUpdates": {
+    "description": "Section label over the app and extension update options on a phone"
+  },
+  "appearancePartLayout": "Layout and Home",
+  "@appearancePartLayout": {
+    "description": "Title of the Appearance part with Interface size, the status bar, the Library view and Home's sections"
+  },
+  "appearancePartLayoutHint": "Interface size {size}, the Library view and Home",
+  "@appearancePartLayoutHint": {
+    "description": "Line under the Layout and Home row of Appearance; size is the current Interface size",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "100%"
+      }
+    }
+  },
+  "appearancePartTextMotion": "Text and motion",
+  "@appearancePartTextMotion": {
+    "description": "Title of the Appearance part with the app's font, animations and blur"
+  },
+  "appearancePartTextMotionHint": "Font, animation speed {speed} and blur",
+  "@appearancePartTextMotionHint": {
+    "description": "Line under the Text and motion row of Appearance; speed is the current animation speed",
+    "placeholders": {
+      "speed": {
+        "type": "String",
+        "example": "100%"
+      }
+    }
+  },
+  "appearanceGroupFont": "Font",
+  "@appearanceGroupFont": {
+    "description": "Section label over the app font options"
+  },
+  "appearanceGroupMotion": "Motion",
+  "@appearanceGroupMotion": {
+    "description": "Section label over the animation options"
+  },
+  "appearanceGroupEffects": "Effects",
+  "@appearanceGroupEffects": {
+    "description": "Section label over the blur option"
+  },
+  "appSettingsDownloadHistory": "Download history",
+  "@appSettingsDownloadHistory": {
+    "description": "Section label over saving, clearing and cleaning up the download history in App settings"
+  },
+  "linkPartSharing": "Sharing and sync",
+  "@linkPartSharing": {
+    "description": "Row on the Devices page opening what this phone shows, shares and keeps in sync, and that page's title"
+  },
+  "linkPartSharingHint": "Songs to show, songs to share and what stays in sync",
+  "@linkPartSharingHint": {
+    "description": "Subtitle of the Sharing and sync row on the Devices page"
+  },
+  "linkPartTheirSongs": "Songs from other devices",
+  "@linkPartTheirSongs": {
+    "description": "Section label over showing songs from paired devices on this phone"
+  },
+  "linkPartYourSongs": "Your songs on other devices",
+  "@linkPartYourSongs": {
+    "description": "Section label over sharing this phone's songs with paired devices"
+  },
+  "linkPartKeepInSync": "Keep in sync",
+  "@linkPartKeepInSync": {
+    "description": "Section label over following playback and syncing the library, sound, profile and settings"
   },
   "appearanceInterfaceSizeDescription": "Makes everything in the app smaller or larger. Smaller sizes also make buttons smaller to tap.",
   "@appearanceInterfaceSizeDescription": {
@@ -5032,7 +5305,7 @@
   "@tutorialWelcomeTitle": {
     "description": "Tutorial welcome page title"
   },
-  "tutorialWelcomeDesc": "Learn how to find music with extensions, choose the quality you want, and manage downloads in Mornye.",
+  "tutorialWelcomeDesc": "Learn how to find music with extensions, choose the quality you want, and keep it in your Library.",
   "@tutorialWelcomeDesc": {
     "description": "Tutorial welcome page description"
   },
@@ -5040,7 +5313,7 @@
   "@tutorialWelcomeTip1": {
     "description": "Tutorial welcome tip 1"
   },
-  "tutorialWelcomeTip2": "Choose from the audio qualities offered by your download provider",
+  "tutorialWelcomeTip2": "Choose from the audio qualities offered by your music provider",
   "@tutorialWelcomeTip2": {
     "description": "Tutorial welcome tip 2"
   },
@@ -5056,11 +5329,11 @@
   "@tutorialSearchDesc": {
     "description": "Tutorial search page description"
   },
-  "tutorialDownloadTitle": "Downloading Music",
+  "tutorialDownloadTitle": "Saving Music",
   "@tutorialDownloadTitle": {
     "description": "Tutorial download page title"
   },
-  "tutorialDownloadDesc": "Pick an available quality, start the download, and follow its progress in the queue.",
+  "tutorialDownloadDesc": "Pick a quality and save the song to listen offline. The queue shows its progress.",
   "@tutorialDownloadDesc": {
     "description": "Tutorial download page description"
   },
@@ -5068,11 +5341,11 @@
   "@tutorialLibraryTitle": {
     "description": "Tutorial library page title"
   },
-  "tutorialLibraryDesc": "Downloaded and locally scanned music is organized in your Library.",
+  "tutorialLibraryDesc": "Saved songs and music on your device are organized in your Library.",
   "@tutorialLibraryDesc": {
     "description": "Tutorial library page description"
   },
-  "tutorialLibraryTip1": "Manage active, pending, and completed downloads from the Library queue",
+  "tutorialLibraryTip1": "See which songs are saving, waiting, or already saved in the Library queue",
   "@tutorialLibraryTip1": {
     "description": "Tutorial library tip 1"
   },
@@ -5088,7 +5361,7 @@
   "@tutorialExtensionsTitle": {
     "description": "Tutorial extensions page title"
   },
-  "tutorialExtensionsDesc": "Extensions add search, download, metadata, lyrics, and other integrations.",
+  "tutorialExtensionsDesc": "Extensions add search, music sources, metadata, lyrics, and other integrations.",
   "@tutorialExtensionsDesc": {
     "description": "Tutorial extensions page description"
   },
@@ -5096,7 +5369,7 @@
   "@tutorialExtensionsTip1": {
     "description": "Tutorial extensions tip 1"
   },
-  "tutorialExtensionsTip2": "Choose providers for search, downloads, metadata, and fallbacks",
+  "tutorialExtensionsTip2": "Choose providers for search, audio, metadata, and fallbacks",
   "@tutorialExtensionsTip2": {
     "description": "Tutorial extensions tip 2"
   },
@@ -5108,11 +5381,11 @@
   "@tutorialSettingsTitle": {
     "description": "Tutorial settings page title"
   },
-  "tutorialSettingsDesc": "Fine-tune downloads, playback, Library behavior, appearance, and storage.",
+  "tutorialSettingsDesc": "Fine-tune audio quality, playback, Library behavior, appearance, and storage.",
   "@tutorialSettingsDesc": {
     "description": "Tutorial settings page description"
   },
-  "tutorialSettingsTip1": "Change download location and folder organization",
+  "tutorialSettingsTip1": "Change the storage location and folder organization",
   "@tutorialSettingsTip1": {
     "description": "Tutorial settings tip 1"
   },
@@ -5190,6 +5463,18 @@
   "cacheRepairArtworkDesc": "Fill missing covers in downloads and playlists using your music files or the original CSV. Existing covers and audio files stay unchanged.",
   "cacheRepairArtworkCsv": "Choose CSV",
   "cacheRepairArtworkLocal": "Use downloads",
+  "cacheRepairArtworkLocalHint": "Takes the cover saved in each downloaded song file",
+  "@cacheRepairArtworkLocalHint": {
+    "description": "Repair missing artwork prompt: says what the Use downloads choice takes covers from"
+  },
+  "cacheRepairArtworkCsvHint": "Takes covers from the Album Image URL column of a CSV you imported",
+  "@cacheRepairArtworkCsvHint": {
+    "description": "Repair missing artwork prompt: says what the Choose CSV choice takes covers from"
+  },
+  "cacheRepairArtworkKeeps": "Covers you already have and your audio files stay as they are.",
+  "@cacheRepairArtworkKeeps": {
+    "description": "Repair missing artwork prompt: the closing line under the two choices"
+  },
   "cacheRepairArtworkNoImages": "No image URLs found. Choose a CSV with an Album Image URL column.",
   "cacheRepairArtworkResult": "Artwork restored in {downloads} downloads and {entries} playlist entries.",
   "@cacheRepairArtworkResult": {
@@ -7234,6 +7519,34 @@
   "@libraryDefaultView": {
     "description": "Setting title - which library view opens when switching to the Library tab"
   },
+  "librarySectionDisplayGestures": "Display and gestures",
+  "@librarySectionDisplayGestures": {
+    "description": "Local Library settings on a phone - title of the part with the view, labels, album rows, artist pictures, song tap and swipe"
+  },
+  "librarySectionDisplayGesturesHint": "Opening view, song labels, album rows, artist pictures, tap and swipe",
+  "@librarySectionDisplayGesturesHint": {
+    "description": "Local Library settings on a phone - one line under the Display and gestures part's title"
+  },
+  "librarySectionDisplay": "Display",
+  "@librarySectionDisplay": {
+    "description": "Local Library settings on a phone - label over the view, labels, album rows and artist pictures in the Display and gestures part"
+  },
+  "librarySectionGestures": "Tapping and swiping",
+  "@librarySectionGestures": {
+    "description": "Local Library settings on a phone - label over what a tap and a swipe on a song do, in the Display and gestures part"
+  },
+  "librarySectionTools": "Tools",
+  "@librarySectionTools": {
+    "description": "Local Library settings on a phone - title of the part with duplicates, rescans and cleanup"
+  },
+  "librarySectionToolsHint": "Duplicates, full scan, tags, artwork and cleanup",
+  "@librarySectionToolsHint": {
+    "description": "Local Library settings on a phone - one line under the Tools part's title"
+  },
+  "libraryArtistPicturesShort": "Looked up by name through your extensions, so another artist with the same name can show up",
+  "@libraryArtistPicturesShort": {
+    "description": "Local Library settings on a phone - the one-line description of Find artist pictures, keeping its warning"
+  },
   "libraryDefaultViewLastUsed": "Last used",
   "@libraryDefaultViewLastUsed": {
     "description": "Default view option - keep the last used library view"
@@ -8782,6 +9095,10 @@
   "@podcastDirectoryErrorBadAnswer": {
     "description": "Why a show search or the popular chart failed: an unreadable answer"
   },
+  "podcastDirectoryErrorTitle": "Couldn't load shows",
+  "@podcastDirectoryErrorTitle": {
+    "description": "Title of the notice when a show search or chart failed; the reason follows under it"
+  },
   "searchTracks": "Tracks",
   "@searchTracks": {
     "description": "Search filter label - tracks"
@@ -8815,15 +9132,15 @@
   "@tutorialSearchHint": {
     "description": "Placeholder shown in the tutorial search demo"
   },
-  "tutorialDownloadCompletedSemantics": "Download completed",
+  "tutorialDownloadCompletedSemantics": "Song saved",
   "@tutorialDownloadCompletedSemantics": {
     "description": "Accessibility label for completed download state in tutorial demo"
   },
-  "tutorialDownloadInProgressSemantics": "Download in progress",
+  "tutorialDownloadInProgressSemantics": "Saving song",
   "@tutorialDownloadInProgressSemantics": {
     "description": "Accessibility label for active download state in tutorial demo"
   },
-  "tutorialStartDownloadSemantics": "Start download",
+  "tutorialStartDownloadSemantics": "Save song",
   "@tutorialStartDownloadSemantics": {
     "description": "Accessibility label for idle download button in tutorial demo"
   },
@@ -8835,7 +9152,7 @@
   "@optionsEmbedMetadataSubtitleOn": {
     "description": "Subtitle when metadata embedding is enabled"
   },
-  "optionsEmbedMetadataSubtitleOff": "Disabled (advanced): skip all metadata embedding",
+  "optionsEmbedMetadataSubtitleOff": "Disabled: skip all metadata embedding",
   "@optionsEmbedMetadataSubtitleOff": {
     "description": "Subtitle when metadata embedding is disabled"
   },
@@ -9146,6 +9463,30 @@
   "settingsFiles": "Files & Folders",
   "@settingsFiles": {
     "description": "Settings menu item - file and folder settings"
+  },
+  "filesNamesTitle": "File Names",
+  "@filesNamesTitle": {
+    "description": "Files & Folders on a phone: header of the group with the filename formats"
+  },
+  "filesPreviewSingle": "Single Name",
+  "@filesPreviewSingle": {
+    "description": "Sample single title in the file name and folder drawings of Files & Folders"
+  },
+  "filesPreviewGuest": "Guest Artist",
+  "@filesPreviewGuest": {
+    "description": "Sample featured artist in the artist folder name drawing of Files & Folders"
+  },
+  "filesReorganizeHint": "Move and rename files so they follow your current rules",
+  "@filesReorganizeHint": {
+    "description": "Files & Folders on a phone: one-line description of Apply Rules to Existing Files"
+  },
+  "backupRestoreHint": "Replaces the settings and library on this device",
+  "@backupRestoreHint": {
+    "description": "Backup & Restore on a phone: one-line description of the row that picks a backup file to restore"
+  },
+  "linkShowComputerSongsHint": "Turning it off keeps the connection and saved songs",
+  "@linkShowComputerSongsHint": {
+    "description": "Devices on a phone: one-line description of Show songs from paired devices"
   },
   "settingsFilesSubtitle": "Download location, filename, folder structure",
   "@settingsFilesSubtitle": {
@@ -11802,6 +12143,14 @@
       }
     }
   },
+  "trackOptionCopy": "Copy",
+  "@trackOptionCopy": {
+    "description": "Track menu row that opens the copy choices (title, artist, album, link)"
+  },
+  "trackOptionCopyAlbum": "Copy album",
+  "@trackOptionCopyAlbum": {
+    "description": "Track menu action that copies the album name"
+  },
   "trackOptionCopyTrackName": "Copy track name",
   "@trackOptionCopyTrackName": {
     "description": "Track menu action that copies the track title"
@@ -11869,7 +12218,167 @@
   "@gaplessPlayback": {
     "description": "Playback settings switch that starts the next song the moment one ends"
   },
-  "gaplessPlaybackDescription": "Start the next song the moment one ends, without silence between them. AutoMix replaces it while on.",
+  "playbackSound": "Sound",
+  "@playbackSound": {
+    "description": "Title of the phone settings page for volume, loudness and audio output"
+  },
+  "playbackSoundHint": "Loudness, hearing protection and audio output",
+  "@playbackSoundHint": {
+    "description": "One plain line under Sound on the phone Playback page"
+  },
+  "playbackAudioOutputHint": "Spatial audio, playback engine and USB DACs",
+  "@playbackAudioOutputHint": {
+    "description": "One plain line under Audio output on the Playback page"
+  },
+  "playbackLoudness": "Loudness",
+  "@playbackLoudness": {
+    "description": "Heading of the volume normalization group on the Volume settings page"
+  },
+  "playbackVolumeBar": "Volume bar",
+  "@playbackVolumeBar": {
+    "description": "Heading of the group for how the player's volume bar behaves: loud volume warning and finer steps"
+  },
+  "playbackEngine": "Playback engine",
+  "@playbackEngine": {
+    "description": "Heading of the group with the new playback engine and skip silence"
+  },
+  "playbackUsbDacs": "USB DACs and hi-res players",
+  "@playbackUsbDacs": {
+    "description": "Heading of the group with bit-perfect output and its USB DAC options, named for who needs it"
+  },
+  "playbackOwnArtwork": "Your own artwork",
+  "@playbackOwnArtwork": {
+    "description": "Heading of the group that shows covers from a folder of the user's own image files"
+  },
+  "gaplessPlaybackHint": "No silence between songs",
+  "@gaplessPlaybackHint": {
+    "description": "One-line subtitle of the Gapless playback switch on a phone"
+  },
+  "autoMixHint": "Blend one song into the next, on the beat",
+  "@autoMixHint": {
+    "description": "One-line subtitle of the AutoMix switch on a phone"
+  },
+  "playbackNormalizationHint": "Play every song at a similar loudness",
+  "@playbackNormalizationHint": {
+    "description": "One-line subtitle of the Volume normalization switch on a phone"
+  },
+  "playbackNormalizationBoostHint": "Raise quiet songs too. Their peaks may clip.",
+  "@playbackNormalizationBoostHint": {
+    "description": "One-line subtitle of the normalization boost switch on a phone; keeps the clipping warning"
+  },
+  "precisePlayerVolumeShortHint": "Player volume in 1% steps. Phone buttons still set the system volume.",
+  "@precisePlayerVolumeShortHint": {
+    "description": "One-line subtitle of the Precise player volume switch on a phone"
+  },
+  "confirmLoudVolumeHint": "Ask before the volume bar passes your level. Buttons are not affected.",
+  "@confirmLoudVolumeHint": {
+    "description": "Subtitle of the Confirm loud volume switch on a phone"
+  },
+  "spatialAudioHint": "Sound around you, on headphones and speakers that support it",
+  "@spatialAudioHint": {
+    "description": "One-line subtitle of the Spatial audio switch on a phone"
+  },
+  "newPlaybackEngineHint": "The app's own engine. Turn it off if songs sound wrong.",
+  "@newPlaybackEngineHint": {
+    "description": "Subtitle of the New playback engine switch on a phone"
+  },
+  "skipSilenceHint": "Jump over silent parts. Songs play at 16-bit while on.",
+  "@skipSilenceHint": {
+    "description": "Subtitle of the Skip silence switch on a phone"
+  },
+  "usbBitPerfectHint": "Untouched sound where the output allows it. AutoMix and normalization turn off.",
+  "@usbBitPerfectHint": {
+    "description": "Subtitle of the Hi-res and bit-perfect audio switch on a phone"
+  },
+  "usbDirectHint": "The app drives the DAC itself. Phone volume may not control it.",
+  "@usbDirectHint": {
+    "description": "Subtitle of the Direct USB driver switch on a phone; keeps the DAC volume warning"
+  },
+  "usbDsdOverPcmHint": "Only for DACs that support DoP. Others may play noise.",
+  "@usbDsdOverPcmHint": {
+    "description": "Subtitle of the DSD over PCM switch on a phone; keeps the noise warning"
+  },
+  "usbMaxSampleRateHint": "Lower it if the DAC stays silent on hi-res songs",
+  "@usbMaxSampleRateHint": {
+    "description": "Line under the chosen rate of the Highest sample rate row on a phone"
+  },
+  "usbDitherPlainHint": "Spreads the added noise evenly across all pitches",
+  "@usbDitherPlainHint": {
+    "description": "Description of plain TPDF dither on a phone"
+  },
+  "usbDitherHighPassHint": "Moves the added noise up high, where it is harder to hear",
+  "@usbDitherHighPassHint": {
+    "description": "Description of high-pass TPDF dither on a phone"
+  },
+  "usbFixedVolumeHint": "For DACs whose volume the app cannot set. Keep off for headsets without a volume control.",
+  "@usbFixedVolumeHint": {
+    "description": "Subtitle of the fixed-volume USB output switch on a phone; keeps the headset warning"
+  },
+  "dapExclusiveHint": "Each song at its own rate, on players that support it",
+  "@dapExclusiveHint": {
+    "description": "One-line subtitle of the DAP hi-res (AAudio exclusive) switch on a phone"
+  },
+  "autoplayPersonalizationHint": "Learn from what you play and skip, only on this device",
+  "@autoplayPersonalizationHint": {
+    "description": "One-line subtitle of the Personalized autoplay switch on a phone"
+  },
+  "songAnalysisHint": "Learn how songs sound, on this device, for smoother picks",
+  "@songAnalysisHint": {
+    "description": "One-line subtitle of the Song analysis switch on a phone"
+  },
+  "songAnalysisOnlyWhileChargingHint": "Analyze the Library only while charging",
+  "@songAnalysisOnlyWhileChargingHint": {
+    "description": "One-line subtitle of the Analyze only while charging switch on a phone"
+  },
+  "queueNoDuplicatesHint": "A song added again moves instead of playing twice",
+  "@queueNoDuplicatesHint": {
+    "description": "One-line subtitle of the No duplicates in queue switch on a phone"
+  },
+  "queueLockHint": "Songs cannot be dragged or swiped out of the queue",
+  "@queueLockHint": {
+    "description": "One-line subtitle of the Lock queue switch on a phone"
+  },
+  "playbackHeadphonesAfterDisconnectHint": "Resume if they connect again within 30 minutes. Songs you paused stay paused.",
+  "@playbackHeadphonesAfterDisconnectHint": {
+    "description": "Description of the Reconnect choice for headphones on a phone"
+  },
+  "playbackHeadphonesAlwaysHint": "Play when headphones or a car connect, pause when they go",
+  "@playbackHeadphonesAlwaysHint": {
+    "description": "Description of the Always choice for headphones on a phone"
+  },
+  "playbackPauseOnMuteHint": "Pause at zero volume and play again when it is raised, unless you paused",
+  "@playbackPauseOnMuteHint": {
+    "description": "One-line subtitle of the Pause when muted switch on a phone"
+  },
+  "playbackShuffleWhenEmptyHint": "With nothing queued, a car or headphones play your Library shuffled",
+  "@playbackShuffleWhenEmptyHint": {
+    "description": "One-line subtitle of the Shuffle Library when nothing is queued switch on a phone"
+  },
+  "playbackStopWhenClearedHint": "Swiping the app away stops the music and its notification",
+  "@playbackStopWhenClearedHint": {
+    "description": "One-line subtitle of the Stop when cleared from recent apps switch on a phone"
+  },
+  "playerCoverStyleFullScreenHint": "Artwork fills the top and fades into a blur",
+  "@playerCoverStyleFullScreenHint": {
+    "description": "One-line subtitle of the Full screen cover choice on a phone"
+  },
+  "landscapeLyricsArtworkHint": "On its side, the player shows the cover instead of song details",
+  "@landscapeLyricsArtworkHint": {
+    "description": "One-line subtitle of the Album art beside lyrics switch on a phone"
+  },
+  "autoHideLyricsControlsHint": "Hide the controls after 5 seconds on lyrics",
+  "@autoHideLyricsControlsHint": {
+    "description": "One-line subtitle of the Automatic fullscreen lyrics switch on a phone"
+  },
+  "compactPlayerHint": "Keep a slim bar when the controls hide",
+  "@compactPlayerHint": {
+    "description": "One-line subtitle of the Compact player switch on a phone"
+  },
+  "motionArtworkHint": "Play animated covers in the player",
+  "@motionArtworkHint": {
+    "description": "One-line subtitle of the Animated artwork switch on a phone"
+  },
+  "gaplessPlaybackDescription":"Start the next song the moment one ends, without silence between them. AutoMix replaces it while on.",
   "@gaplessPlaybackDescription": {
     "description": "Subtitle of the Gapless playback switch"
   },
@@ -12874,6 +13383,10 @@
   "@radioYourStations": {
     "description": "Heading of the stations the listener saved"
   },
+  "radioYourStationsEmptyTitle": "No saved stations yet",
+  "@radioYourStationsEmptyTitle": {
+    "description": "Title of the note shown on a phone while the listener has saved no station"
+  },
   "radioYourStationsEmptyMessage": "Tap the heart on a station to keep it here, or add one by its link.",
   "@radioYourStationsEmptyMessage": {
     "description": "Message shown while the listener has saved no station, naming how to save one"
@@ -13628,6 +14141,10 @@
   "libraryLoading": "Loading Library…",
   "libraryLoadFailed": "Library could not be loaded. Retry to load the saved folders and track index.",
   "discordPresenceDescription": "Share the title, artist, album and progress of music played in the built-in player on your Discord profile. Local audio and artwork files are never uploaded. Clears when playback pauses or stops.",
+  "discordPresenceBrief": "Shows your music on Discord. Files are never uploaded.",
+  "@discordPresenceBrief": {
+    "description": "Two-line description of Discord Rich Presence on a phone's Playback page; keeps the point that no files are uploaded"
+  },
   "discordPresenceDisabled": "Disabled",
   "discordPresenceLink": "Link Discord account",
   "discordPresenceConnecting": "Connecting to Discord…",
@@ -14229,6 +14746,132 @@
   "audioInfoCopy": "Copy report",
   "audioInfoCopied": "Audio info copied",
   "lyricsTextSize": "Lyrics text size",
+  "lyricsSettingsView": "Lyrics view",
+  "@lyricsSettingsView": {
+    "description": "Lyrics settings on a phone: title of the page about how the full lyrics look (text size, romanization, timing)"
+  },
+  "lyricsSettingsViewHint": "Text size, romanization and timing",
+  "@lyricsSettingsViewHint": {
+    "description": "Lyrics settings on a phone: one line under Lyrics view saying what is inside"
+  },
+  "lyricsSettingsLine": "Player and lock screen",
+  "@lyricsSettingsLine": {
+    "description": "Lyrics settings on a phone: title of the page about the line being sung shown under the song title, on the lock screen, in the notification and in the widget"
+  },
+  "lyricsSettingsLineHint": "The line being sung, outside the full lyrics",
+  "@lyricsSettingsLineHint": {
+    "description": "Lyrics settings on a phone: one line under Player and lock screen saying what is inside"
+  },
+  "lyricsSettingsDownloads": "Downloads",
+  "@lyricsSettingsDownloads": {
+    "description": "Lyrics settings on a phone: title of the page about lyrics saved with downloaded songs and the lyrics providers"
+  },
+  "lyricsSettingsDownloadsHint": "Lyrics saved with songs, and where they come from",
+  "@lyricsSettingsDownloadsHint": {
+    "description": "Lyrics settings on a phone: one line under Downloads saying what is inside"
+  },
+  "lyricsSectionFromProviders": "Lyrics from each provider",
+  "@lyricsSectionFromProviders": {
+    "description": "Lyrics settings, Downloads part: section label above the options that each lyrics provider offers (translation, romanization, word sync, language)"
+  },
+  "lyricsEmbedNeedsMetadata": "Turn on {setting} in {page} settings first",
+  "@lyricsEmbedNeedsMetadata": {
+    "description": "Under the greyed Embed Lyrics switch on a phone: it works only while another switch on another Settings page is on",
+    "placeholders": {
+      "setting": {
+        "type": "String",
+        "example": "Embed Metadata"
+      },
+      "page": {
+        "type": "String",
+        "example": "Metadata"
+      }
+    }
+  },
+  "lyricsSampleLine": "We sing along",
+  "@lyricsSampleLine": {
+    "description": "Sample lyric line drawn in a Lyrics settings preview as the line being sung, in large text. A few short, ordinary words (about 14 letters, so it fits one line); not from a real song"
+  },
+  "lyricsSampleLineAfter": "Under quiet skies",
+  "@lyricsSampleLineAfter": {
+    "description": "Sample lyric line drawn in a Lyrics settings preview, below the line being sung. A few short, ordinary words (about 16 letters); not from a real song"
+  },
+  "lyricsSampleKana": "ほしが ひかる よる",
+  "@lyricsSampleKana": {
+    "description": "Sample Japanese lyric line in kana for the romanization preview in Lyrics settings. Keep as is"
+  },
+  "lyricsSampleKanji": "星が光る夜",
+  "@lyricsSampleKanji": {
+    "description": "The same sample Japanese lyric line with kanji, for the AI translation preview. Keep as is"
+  },
+  "lyricsSampleRomanized": "hoshi ga hikaru yoru",
+  "@lyricsSampleRomanized": {
+    "description": "Romanization of the sample Japanese lyric line. Keep as is"
+  },
+  "lyricsSampleTranslation": "A night when the stars shine",
+  "@lyricsSampleTranslation": {
+    "description": "Translation of the sample Japanese lyric line (hoshi ga hikaru yoru) into this language"
+  },
+  "lyricsSampleFileName": "Song",
+  "@lyricsSampleFileName": {
+    "description": "Sample file name, without extension, of a downloaded song in the Lyrics settings preview, shown as Song.flac and Song.lrc"
+  },
+  "lyricsKeepScreenOnShort": "Also while the song is paused",
+  "@lyricsKeepScreenOnShort": {
+    "description": "Short phone description under Keep screen on while viewing lyrics: the screen stays on even while playback is paused"
+  },
+  "lyricsRomanizeShort": "Korean, Chinese, kana, Cyrillic, Hindi and Punjabi",
+  "@lyricsRomanizeShort": {
+    "description": "Short phone description under Romanize lyrics: the scripts this device can show the pronunciation of"
+  },
+  "lyricsRomanizedMainLineShort": "The original moves under it",
+  "@lyricsRomanizedMainLineShort": {
+    "description": "Short phone description under Romanization as main line: the original lyric text moves below the romanized text"
+  },
+  "lyricsPlayerPreviewShort": "Under the title; tap it for the full lyrics",
+  "@lyricsPlayerPreviewShort": {
+    "description": "Short phone description under Lyric line in player: the line being sung shows under the song title, and tapping it opens the lyrics"
+  },
+  "lyricsPlayerPreviewTranslationShort": "In place of the original, when a song has one",
+  "@lyricsPlayerPreviewTranslationShort": {
+    "description": "Short phone description under Translation in lyric line: the translation replaces the original line when the song has a translation"
+  },
+  "lyricsLockScreenShort": "Replaces the song title, also in cars and on watches",
+  "@lyricsLockScreenShort": {
+    "description": "Short Android phone description under Lyrics on lock screen: the line being sung takes the song title's place, and cars and watches show it too"
+  },
+  "lyricsLockScreenShortIos": "Replaces the song title while Mornye is in the background",
+  "@lyricsLockScreenShortIos": {
+    "description": "Short iPhone description under Lyrics on lock screen: the line being sung takes the song title's place while the app runs in the background"
+  },
+  "lyricsPreferBestTimingEnabledShort": "Best timing from any provider; may ask more of them",
+  "@lyricsPreferBestTimingEnabledShort": {
+    "description": "Short phone description under Best timing first while on: word-synced or synced lyrics are preferred from any provider, which can mean asking more providers per song"
+  },
+  "lyricsPreferBestTimingDisabledShort": "The first provider with lyrics is used",
+  "@lyricsPreferBestTimingDisabledShort": {
+    "description": "Short phone description under Best timing first while off: providers are tried in order and the first with lyrics wins"
+  },
+  "lyricsAiAutoTranslateShort": "Synced lyrics as you open them; uses your quota",
+  "@lyricsAiAutoTranslateShort": {
+    "description": "Short phone description under Translate Automatically: synced lyrics without a translation are translated when opened, using the AI provider's quota"
+  },
+  "lyricsAiRomanizeShort": "Also kanji, Thai, Arabic and more",
+  "@lyricsAiRomanizeShort": {
+    "description": "Short phone description under Add Romanization: the AI also romanizes scripts this device cannot, such as Japanese kanji, Thai or Arabic"
+  },
+  "lyricsAiTranslateDownloadsShort": "Saved with each download; uses your API key",
+  "@lyricsAiTranslateDownloadsShort": {
+    "description": "Short phone description under Translate Downloads: each downloaded song's lyrics are translated and saved with it, and every download uses the API key"
+  },
+  "lyricsAiAutoSaveShort": "Keeps each translation with its song",
+  "@lyricsAiAutoSaveShort": {
+    "description": "Short phone description under Save Automatically: each translation is saved with its song once shown"
+  },
+  "lyricsAiTranslationNoticeShort": "Lyrics you translate go to your provider with your own key; its terms and prices apply.",
+  "@lyricsAiTranslationNoticeShort": {
+    "description": "Short phone privacy notice on the AI translation page: translated lyrics are sent to the chosen provider with the user's key, under that provider's terms and pricing"
+  },
   "lyricsTextPreview": "Follow every line of your favorite song",
   "lyricsBlur": "Lyrics blur",
   "@lyricsBlur": {
@@ -15231,7 +15874,7 @@
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the paired computer or phone when that device starts playing"
   },
-  "linkFollowDesktopSubtitle": "When the other device starts playing, this phone shows and controls it",
+  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the paired device's playback"
   },
@@ -15247,7 +15890,7 @@
   "@linkSyncLibraryTitle": {
     "description": "Title of an information row (no switch) on the phone's Link settings: playlists and favorites always sync with the paired device"
   },
-  "linkSyncLibrarySubtitle": "Playlists, Loved songs, the wishlist, favorite artists and listening history always stay the same on this phone and the other device",
+  "linkSyncLibrarySubtitle": "Always on for playlists, Loved songs, the wishlist, favorite artists and listening history",
   "@linkSyncLibrarySubtitle": {
     "description": "Subtitle of the information row about what Link always syncs"
   },
@@ -15255,7 +15898,7 @@
   "@linkSyncSoundTitle": {
     "description": "Mornye Link phone switch: the user's saved sound settings travel between this phone and the paired computer or phone"
   },
-  "linkSyncSoundSubtitle": "Equalizer presets, volume normalization level and mix transitions stay the same on this phone and the other device",
+  "linkSyncSoundSubtitle": "Equalizer presets, normalization level and mix transitions",
   "@linkSyncSoundSubtitle": {
     "description": "Subtitle of the Sync sound settings switch; names what is synced"
   },
@@ -15263,7 +15906,7 @@
   "@linkSyncProfileTitle": {
     "description": "Mornye Link phone switch: the user's profile name and picture travel between this phone and the paired computer or phone"
   },
-  "linkSyncProfileSubtitle": "Your name and picture stay the same on this phone and the other device",
+  "linkSyncProfileSubtitle": "Your name and picture",
   "@linkSyncProfileSubtitle": {
     "description": "Subtitle of the Sync profile switch; names what is synced"
   },
@@ -15271,7 +15914,7 @@
   "@linkSyncSettingsTitle": {
     "description": "Mornye Link phone switch: some app settings travel between this phone and the paired computer or phone"
   },
-  "linkSyncSettingsSubtitle": "App language, lyrics translation, skip buttons and autoplay stay the same on this phone and the other device. Settings about this device's screen, storage and sound output stay here",
+  "linkSyncSettingsSubtitle": "Language, lyrics translation, skip buttons and autoplay, but not screen, storage or sound output",
   "@linkSyncSettingsSubtitle": {
     "description": "Subtitle of the Sync settings switch; names what is synced and what is not"
   },
@@ -17253,5 +17896,177 @@
   "networkStreamQualityDescription": "Below Original, the server converts lossless songs, and lossy songs above the limit, while they play. Songs already within the limit play as they are.",
   "@networkStreamQualityDescription": {
     "description": "Explains the streaming quality choices of a Subsonic connection"
+  },
+  "settingsGroupLookAndSound": "Look and sound",
+  "@settingsGroupLookAndSound": {
+    "description": "Heading over Appearance, Playback, Lyrics and Podcasts on the phone Settings list"
+  },
+  "settingsGroupYourMusic": "Your music",
+  "@settingsGroupYourMusic": {
+    "description": "Heading over Local Library, Network storage and Devices on the phone Settings list"
+  },
+  "settingsGroupDownloads": "Downloads",
+  "@settingsGroupDownloads": {
+    "description": "Heading over Download, Files, Metadata and Extensions on the phone Settings list"
+  },
+  "settingsGroupAppAndData": "App and data",
+  "@settingsGroupAppAndData": {
+    "description": "Heading over App, Storage and Backup on the phone Settings list"
+  },
+  "settingsGroupHelp": "Help and about",
+  "@settingsGroupHelp": {
+    "description": "Heading over Logs, Support Development and About on the phone Settings list"
+  },
+  "settingsAppearanceHint": "Theme, colors and page layout",
+  "@settingsAppearanceHint": {
+    "description": "One plain line under Appearance on the phone Settings list"
+  },
+  "settingsPlaybackHint": "How music sounds and what plays next",
+  "@settingsPlaybackHint": {
+    "description": "One plain line under Playback on the phone Settings list"
+  },
+  "settingsLyricsHint": "How lyrics look and where they come from",
+  "@settingsLyricsHint": {
+    "description": "One plain line under Lyrics on the phone Settings list"
+  },
+  "settingsLocalLibraryHint": "Music folders on this device and scanning",
+  "@settingsLocalLibraryHint": {
+    "description": "One plain line under Local Library on the phone Settings list"
+  },
+  "networkStorageHint": "Play music from a home server or NAS",
+  "@networkStorageHint": {
+    "description": "One plain line under Network storage on the phone Settings list"
+  },
+  "settingsDownloadHint": "Where songs come from and their quality",
+  "@settingsDownloadHint": {
+    "description": "One plain line under Download on the phone Settings list"
+  },
+  "settingsExtensionsHint": "Add and order the sources the app uses",
+  "@settingsExtensionsHint": {
+    "description": "One plain line under Extensions on the phone Settings list"
+  },
+  "settingsFilesHint": "Where downloads go and how files are named",
+  "@settingsFilesHint": {
+    "description": "One plain line under Files and Folders on the phone Settings list"
+  },
+  "settingsMetadataHint": "Tags and cover art saved in your files",
+  "@settingsMetadataHint": {
+    "description": "One plain line under Metadata on the phone Settings list"
+  },
+  "settingsAppHint": "Startup tab, updates and download history",
+  "@settingsAppHint": {
+    "description": "One plain line under App on the phone Settings list"
+  },
+  "settingsCacheHint": "See and free up the space the app uses",
+  "@settingsCacheHint": {
+    "description": "One plain line under Storage and Cache on the phone Settings list"
+  },
+  "settingsLogsHint": "Details that help when you report a problem",
+  "@settingsLogsHint": {
+    "description": "One plain line under Logs on the phone Settings list"
+  },
+  "equalizerHint": "Boost or soften bass, treble and more",
+  "@equalizerHint": {
+    "description": "One plain line under Equalizer on the phone Playback page"
+  },
+  "playbackVolumeHint": "Even out loudness and protect your hearing",
+  "@playbackVolumeHint": {
+    "description": "One plain line under Sound on the phone Playback page when the phone has no audio output options"
+  },
+  "playbackSongChanges": "Between songs",
+  "@playbackSongChanges": {
+    "description": "Heading over gapless playback and AutoMix on the phone Up next page"
+  },
+  "playbackUpNextHint": "Gapless, AutoMix, Autoplay and the queue",
+  "@playbackUpNextHint": {
+    "description": "One plain line under Up next on the phone Playback page"
+  },
+  "playbackPlayerScreen": "Player screen",
+  "@playbackPlayerScreen": {
+    "description": "Title of the phone settings page for the cover, lyrics view and animated artwork of the player"
+  },
+  "playbackPlayerScreenHint": "Cover art, lyrics view and animated covers",
+  "@playbackPlayerScreenHint": {
+    "description": "One plain line under Player screen on the phone Playback page"
+  },
+  "playbackPlayerScreenComputerHint": "Animated covers and your own artwork",
+  "@playbackPlayerScreenComputerHint": {
+    "description": "One plain line under Player screen on the computer Playback page, which has no cover or lyrics view options"
+  },
+  "playbackControls": "Controls and headphones",
+  "@playbackControls": {
+    "description": "Title of the phone settings page for headphone behaviour, skip buttons and haptics"
+  },
+  "playbackControlsHint": "Headphones, skip buttons and vibration",
+  "@playbackControlsHint": {
+    "description": "One plain line under Controls and headphones on the phone Playback page"
+  },
+  "playbackControlsComputer": "Controls",
+  "@playbackControlsComputer": {
+    "description": "Title of the computer settings page for skip buttons and what plays when nothing is queued; a computer has no headphone or vibration settings"
+  },
+  "playbackControlsComputerHint": "Skip buttons and what plays with nothing queued",
+  "@playbackControlsComputerHint": {
+    "description": "One plain line under Controls on the computer Playback page"
+  },
+  "playbackAccounts": "Connected accounts",
+  "@playbackAccounts": {
+    "description": "Heading over Discord, Last.fm, Libre.fm and ListenBrainz on the phone Playback page"
+  },
+  "playbackVibration": "Vibration",
+  "@playbackVibration": {
+    "description": "Heading over the music haptics options on the phone Controls and headphones page"
+  },
+  "listeningStatsHint": "See what and how much you listen to",
+  "@listeningStatsHint": {
+    "description": "One plain line under Listening statistics on the phone Playback page"
+  },
+  "appIconTitle": "App icon",
+  "@appIconTitle": {
+    "description": "Heading of the Appearance group that picks the app's icon on the home screen"
+  },
+  "appIconMatchColor": "Match the app color",
+  "@appIconMatchColor": {
+    "description": "Toggle: the home screen icon takes the color chosen for the app"
+  },
+  "appIconMatchColorSubtitle": "Uses the icon closest to the app's color",
+  "@appIconMatchColorSubtitle": {
+    "description": "Subtitle of the Match the app color toggle: the icon whose color is nearest the app's color is used and changes with it"
+  },
+  "appIconLeaveNote": "The icon changes once you leave the app. Some home screens then need it added again.",
+  "@appIconLeaveNote": {
+    "description": "Note under the Android app icon choices: Android swaps the icon after the person leaves the app, and some launchers drop the old icon from the home screen"
+  },
+  "appIconTeal": "Teal (default)",
+  "@appIconTeal": {
+    "description": "Name of the default app icon, the brand's teal; tooltip and screen reader label"
+  },
+  "appIconGreen": "Green",
+  "@appIconGreen": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconPurple": "Purple",
+  "@appIconPurple": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconBlue": "Blue",
+  "@appIconBlue": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconRed": "Red",
+  "@appIconRed": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconOrange": "Orange",
+  "@appIconOrange": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconPink": "Pink",
+  "@appIconPink": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconBlack": "Black",
+  "@appIconBlack": {
+    "description": "Name of the near-black app icon; tooltip and screen reader label"
   }
 }

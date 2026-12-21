@@ -122,11 +122,22 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-Future<void> _open(WidgetTester tester, Widget home) async {
-  tester.view.physicalSize = const Size(400, 900);
+Future<void> _open(
+  WidgetTester tester,
+  Widget home, {
+  Size size = const Size(400, 900),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(home);
+  await _settle(tester);
+}
+
+/// Scrolls [label] into view: a phone's pins sit after the shortcuts in a
+/// sideways row.
+Future<void> _reveal(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text(label));
   await _settle(tester);
 }
 
@@ -284,6 +295,67 @@ void main() {
     });
   });
 
+  testWidgets('a portrait Material tablet sets its pins among the shortcut '
+      'pills', (tester) async {
+    _savePins([_folderPin('First Album'), HomePin.loved]);
+    await _open(tester, _home(mornye: false), size: const Size(800, 1280));
+    expect(tester.takeException(), isNull);
+    final row = find.byKey(const ValueKey('home-shortcut-pills'));
+    expect(find.text('Pinned'), findsNothing);
+    for (final label in ['Equalizer', 'First Album', 'Loved']) {
+      expect(
+        find.descendant(of: row, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('a landscape Material tablet sets its pins under Pinned', (
+    tester,
+  ) async {
+    _savePins([_folderPin('First Album'), HomePin.loved]);
+    await _open(tester, _home(mornye: false), size: const Size(1280, 800));
+    expect(tester.takeException(), isNull);
+    final row = find.byKey(const ValueKey('home-shortcut-pills'));
+    expect(
+      find.descendant(of: row, matching: find.text('First Album')),
+      findsNothing,
+    );
+    expect(find.text('Pinned'), findsOneWidget);
+    expect(
+      tester.getRect(find.text('First Album')).top,
+      greaterThan(tester.getRect(find.text('Pinned')).bottom),
+    );
+  });
+
+  testWidgets('a Material computer sets its pins as pills under Pinned', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    _savePins([_folderPin('First Album'), HomePin.loved]);
+    await _open(tester, _home(mornye: false), size: const Size(1280, 800));
+    expect(tester.takeException(), isNull);
+    // The shortcuts' pills wrap above; the pins keep their own section.
+    final row = find.byKey(const ValueKey('home-shortcut-pills'));
+    expect(
+      find.descendant(of: row, matching: find.text('First Album')),
+      findsNothing,
+    );
+    expect(find.text('Pinned'), findsOneWidget);
+    final pin = find
+        .ancestor(of: find.text('Loved'), matching: find.byType(Material))
+        .first;
+    final scheme = Theme.of(tester.element(pin)).colorScheme;
+    expect(tester.widget<Material>(pin).color, scheme.surfaceContainerLow);
+    expect(tester.widget<Material>(pin).shape, isA<StadiumBorder>());
+    final album = tester.getRect(find.text('First Album'));
+    final loved = tester.getRect(find.text('Loved'));
+    expect(loved.center.dy, moreOrLessEquals(album.center.dy));
+    expect(loved.left, greaterThan(album.right));
+    expect(album.top, greaterThan(tester.getRect(find.text('Pinned')).bottom));
+  });
+
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
 
@@ -299,10 +371,20 @@ void main() {
         expect(find.text('Folder'), findsOneWidget);
         expect(find.text('Shortcuts'), findsNothing);
       } else {
-        // Pins join the shortcuts, which keep their own tiles.
-        expect(find.text('Shortcuts'), findsOneWidget);
+        // Pins join the shortcuts' one row of pills, after them.
+        final row = find.byKey(const ValueKey('home-shortcut-pills'));
         expect(find.text('Pinned'), findsNothing);
-        expect(find.text('Equalizer'), findsOneWidget);
+        expect(find.text('Shortcuts'), findsNothing);
+        for (final label in ['Equalizer', 'First Album', 'Loved']) {
+          expect(
+            find.descendant(of: row, matching: find.text(label)),
+            findsOneWidget,
+          );
+        }
+        final equalizer = tester.getRect(find.text('Equalizer'));
+        final pin = tester.getRect(find.text('First Album'));
+        expect(pin.center.dy, moreOrLessEquals(equalizer.center.dy));
+        expect(pin.left, greaterThan(equalizer.right));
       }
     });
 
@@ -310,6 +392,7 @@ void main() {
       _savePins([_folderPin('Second Album')]);
       await _open(tester, _home(mornye: mornye));
 
+      await _reveal(tester, 'Second Album');
       await tester.tap(find.text('Second Album'));
       await _settle(tester);
       expect(tester.takeException(), isNull);
@@ -326,6 +409,7 @@ void main() {
       _savePins([_folderPin('First Album')]);
       await _open(tester, _home(mornye: mornye, targetsExist: false));
 
+      await _reveal(tester, 'First Album');
       await tester.tap(find.text('First Album'));
       await _settle(tester);
       expect(tester.takeException(), isNull);
@@ -345,6 +429,7 @@ void main() {
       _savePins([_folderPin('First Album'), _folderPin('Second Album')]);
       await _open(tester, _home(mornye: mornye));
 
+      await _reveal(tester, 'Second Album');
       await tester.longPress(find.text('Second Album'));
       await _settle(tester);
       expect(find.text('Move to front'), findsOneWidget);
@@ -355,6 +440,7 @@ void main() {
         'First Album',
       ]);
 
+      await _reveal(tester, 'First Album');
       await tester.longPress(find.text('First Album'));
       await _settle(tester);
       await tester.tap(find.text('Unpin'));

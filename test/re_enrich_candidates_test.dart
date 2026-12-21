@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,9 +11,12 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart' show AppSheetOption;
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/metadata_editor_fields.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
 
@@ -177,6 +182,88 @@ void main() {
     expect((await picked)?['id'], '4');
   });
 
+  testWidgets('a Material phone lists results as sheet options and unfolds '
+      'the others in place', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<Map<String, dynamic>?>? picked;
+    await tester.pumpWidget(
+      _host(
+        (context) => picked = showReEnrichCandidateSheet(
+          context,
+          candidates: [
+            _candidate('1', 'exact'),
+            _candidate('2', 'other'),
+            _candidate('3', 'other'),
+          ],
+          title: 'Re-enrich',
+          providerName: (id) => id,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    // Each result and the fold are options whose box gives under a press.
+    expect(
+      find.ancestor(
+        of: find.text('Song 1'),
+        matching: find.byType(AppSheetOption),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Show 2 more results'),
+        matching: find.byType(AppSheetOption),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Show 2 more results'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final swap = find.byType(StepSwap);
+    expect(StepSwap.debugMotionOf(tester.renderObject(swap)), isNotNull);
+    expect(find.byType(AnimatedSize), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(StepSwap.debugMotionOf(tester.renderObject(swap)), isNull);
+    expect(find.text('Show 2 more results'), findsNothing);
+    await tester.ensureVisible(find.text('Song 3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Song 3'));
+    await tester.pumpAndSettle();
+    expect((await picked)?['id'], '3');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material phone keeps the sheet colour behind the results', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _host(
+        (context) => showReEnrichCandidateSheet(
+          context,
+          candidates: [_candidate('1', 'exact')],
+          title: 'Re-enrich',
+          providerName: (id) => id,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    // The groups' own colour as the sheet colour would hide them.
+    expect(
+      tester.widget<BottomSheet>(sheet).backgroundColor,
+      Theme.of(tester.element(sheet)).colorScheme.surfaceContainerLow,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final computer in [true, false]) {
     testWidgets(
       computer
@@ -326,6 +413,66 @@ void main() {
     final applied = await result;
     expect(applied?.single.chosen?['id'], 'x');
     expect(applied?.single.changes.single.newValue, 'Genre x');
+  });
+
+  testWidgets('the match row is a sheet option that eases a spinner in '
+      'while the pick loads', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final unmatched = BatchReEnrichPreview(
+      item: _song('1'),
+      updateFields: const ['genre'],
+      enrichedMetadata: const {},
+      changes: const [],
+      match: ReEnrichMatch.none,
+      candidates: [_candidate('x', 'weak')],
+    );
+    final lookup = Completer<BatchReEnrichPreview?>();
+    await tester.pumpWidget(
+      _host(
+        (context) => showReEnrichReviewSheet(
+          context,
+          previews: [unmatched],
+          providerName: (id) => 'Provider A',
+          onChoose: (preview, candidate) => lookup.future,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final row = find.ancestor(
+      of: find.text('Choose a result'),
+      matching: find.byType(AppSheetOption),
+    );
+    expect(row, findsOneWidget);
+
+    await tester.tap(find.text('Choose a result'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Song x'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 30));
+    // The arrow fades out as the spinner fades in, not in one frame.
+    final end = find.descendant(
+      of: row,
+      matching: find.byType(AnimatedSwitcher),
+    );
+    expect(end, findsOneWidget);
+    expect(
+      find.descendant(of: end, matching: find.byType(FadeTransition)),
+      findsNWidgets(2),
+    );
+    expect(
+      find.descendant(of: row, matching: find.byType(AppLoadingIndicator)),
+      findsOneWidget,
+    );
+    lookup.complete(null);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: row, matching: find.byType(AppLoadingIndicator)),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a picked result that cannot be looked up says so', (

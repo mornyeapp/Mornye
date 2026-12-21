@@ -37,6 +37,13 @@ class _Queue extends DownloadQueueNotifier {
   DownloadQueueState build() =>
       const DownloadQueueState().copyWith(items: items, isPaused: true);
 
+  void become(DownloadStatus status, {double progress = 0}) =>
+      state = state.copyWith(
+        items: [
+          state.items.single.copyWith(status: status, progress: progress),
+        ],
+      );
+
   void advance(double progress, {double? speed}) {
     state = state.copyWith(
       items: [
@@ -136,8 +143,86 @@ List<String> _mockClipboard(WidgetTester tester) {
   return copied;
 }
 
+/// The opacity [finder] is painted at through its nearest fade, 1 without.
+double _paintedOpacity(WidgetTester tester, Finder finder) {
+  final fade = find.ancestor(
+    of: finder,
+    matching: find.byWidgetPredicate(
+      (widget) => widget is Opacity || widget is FadeTransition,
+    ),
+  );
+  if (fade.evaluate().isEmpty) return 1;
+  return switch (tester.widget(fade.first)) {
+    Opacity(:final opacity) => opacity,
+    FadeTransition(:final opacity) => opacity.value,
+    _ => 1,
+  };
+}
+
+final _scrim = find.byWidgetPredicate(
+  (widget) =>
+      widget is ColoredBox &&
+      widget.color == Colors.black.withValues(alpha: 0.45),
+);
+
 void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
+
+  for (final (look, mornye, grid) in [
+    ('a Material row', false, false),
+    ('a Material grid cell', false, true),
+    ('a Mornye row', true, false),
+  ]) {
+    testWidgets('$look ${mornye ? 'swaps' : 'fades'} its cover scrim and '
+        'ring as a download starts and fails', (tester) async {
+      debugDesktopPlatformOverride = false;
+      await _pumpQueue(
+        tester,
+        _download(grid ? DownloadStatus.downloading : DownloadStatus.queued),
+        mornye: mornye,
+        grid: grid,
+        settle: false,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      final queue =
+          ProviderScope.containerOf(
+                tester.element(find.byType(QueueTab)),
+                listen: false,
+              ).read(downloadQueueProvider.notifier)
+              as _Queue;
+      final ring = find.byType(AppProgressIndicator).first;
+      if (!grid) {
+        expect(_scrim, findsNothing);
+        queue.become(DownloadStatus.downloading, progress: 0.3);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+        if (mornye) {
+          expect(_paintedOpacity(tester, _scrim), 1);
+        } else {
+          expect(_paintedOpacity(tester, _scrim), inExclusiveRange(0, 1));
+          expect(_paintedOpacity(tester, ring), inExclusiveRange(0, 1));
+        }
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(_paintedOpacity(tester, _scrim), 1);
+      }
+
+      queue.become(DownloadStatus.failed);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      if (mornye) {
+        expect(_scrim, findsNothing);
+      } else {
+        // On their way out with the row's control, not cut.
+        expect(_paintedOpacity(tester, _scrim), inExclusiveRange(0, 1));
+        expect(_paintedOpacity(tester, ring), inExclusiveRange(0, 1));
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(_scrim, findsNothing);
+      // The failed download stays, so only the overlay left.
+      expect(find.text('Song'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a downloading grid cell keeps the percentage below the ring', (
     tester,

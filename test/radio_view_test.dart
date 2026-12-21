@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,18 +15,23 @@ import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/radio/radio_station_cards.dart';
+import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -178,9 +186,11 @@ Future<void> _pump(
   List<Uri>? probed,
   _Files? files,
   MediaItem? current,
+  Stream<MediaItem?>? playing,
   bool showHeader = true,
   double width = 390,
   bool inTab = false,
+  bool motion = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = Size(width, 1400);
@@ -204,7 +214,7 @@ Future<void> _pump(
         }),
         radioStationFilesProvider.overrideWithValue(files ?? _Files('')),
         currentMediaItemProvider.overrideWithBuild(
-          (ref, notifier) => Stream.value(current),
+          (ref, notifier) => playing ?? Stream.value(current),
         ),
         playbackPlayingProvider.overrideWith((ref) => true),
         playbackLoadingProvider.overrideWith((ref) => false),
@@ -215,7 +225,7 @@ Future<void> _pump(
         supportedLocales: AppLocalizations.supportedLocales,
         // Still skeletons and indicators, so the tree settles.
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          data: MediaQuery.of(context).copyWith(disableAnimations: !motion),
           child: child!,
         ),
         home: inTab
@@ -263,8 +273,13 @@ void main() {
         await _pump(tester, mornye: mornye, radio: _Radio());
         expect(find.text('Live radio'), findsWidgets);
         expect(find.text('Your stations'), findsOneWidget);
-        // One line of help, not a page of it: the stations come next.
+        // One line of help, not a page of it: the stations come next. A
+        // Material phone boxes it in one row with a short title.
         expect(find.textContaining('Tap the heart'), findsOneWidget);
+        expect(
+          find.text('No saved stations yet'),
+          mornye ? findsNothing : findsOneWidget,
+        );
         expect(find.byType(EmptyState), findsNothing);
         expect(find.text('Recently played'), findsNothing);
         expect(find.text('Popular near you'), findsOneWidget);
@@ -308,12 +323,48 @@ void main() {
         );
       });
 
+      testWidgets('a genre tile gives under a press in Material only', (
+        tester,
+      ) async {
+        await _pump(tester, mornye: mornye, radio: _Radio(), motion: true);
+        final genre = find.descendant(
+          of: find.byType(BrowseTileGrid),
+          matching: find.text('Classical'),
+        );
+        await tester.scrollUntilVisible(
+          genre,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        final gesture = await tester.startGesture(tester.getCenter(genre));
+        await tester.pump(kPressTimeout);
+        // Frame by frame, as a screen draws: in a scroll view the press
+        // deepens after its first frames, which one long pump skips.
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final shown = tester.getRect(genre).width;
+        final laid = tester.renderObject<RenderBox>(genre).size.width;
+        expect(shown, mornye ? laid : lessThan(laid));
+        await gesture.cancel();
+        await tester.pumpAndSettle();
+      });
+
       testWidgets('the country button ends the heading in Mornye and leads '
           'the chips in Material', (tester) async {
         await _pump(tester, mornye: mornye, radio: _Radio());
         final button = find.byType(ExpressiveButton);
+        // A Material phone leads them with the country as a quiet chip.
         expect(
           find.descendant(of: find.byType(ChoiceChipRow), matching: button),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ChoiceChipRow),
+            matching: find.widgetWithText(ActionChip, 'Germany'),
+          ),
           mornye ? findsNothing : findsOneWidget,
         );
         final heading = find.ancestor(
@@ -383,6 +434,32 @@ void main() {
           'Station A',
           'Station B',
         ]);
+      });
+
+      testWidgets('a narrow phone sets the saved stations in one column', (
+        tester,
+      ) async {
+        Rect tile(int index) =>
+            tester.getRect(find.byType(RadioPresetTile).at(index));
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(favorites: [_a, _b, _c]),
+          directory: _Directory(),
+        );
+        // The default phone keeps two.
+        expect(tile(1).top, tile(0).top);
+        // A 360 dp phone at the largest Interface size.
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(favorites: [_a, _b, _c]),
+          directory: _Directory(),
+          width: 277,
+        );
+        expect(tile(1).left, tile(0).left);
+        expect(tile(1).top, greaterThan(tile(0).bottom));
+        expect(tester.takeException(), isNull);
       });
 
       testWidgets('a tap plays the station with its list as the queue', (
@@ -475,17 +552,18 @@ void main() {
           radio: _Radio(),
           directory: directory,
         );
+        // A Material phone says it in the shared notice: what failed, then why.
         expect(find.text('Could not load stations'), findsOneWidget);
-        expect(
-          find.text('You are offline. Connect to the internet and try again.'),
-          findsOneWidget,
-        );
+        expect(find.byType(ErrorCard), mornye ? findsNothing : findsOneWidget);
+        const offline =
+            'You are offline. Connect to the internet and try again.';
+        expect(find.text(offline), findsOneWidget);
         expect(find.text('Station A'), findsNothing);
 
         directory.failure = null;
-        await tester.tap(find.text('Try again'));
+        await tester.tap(find.text(mornye ? 'Try again' : 'Retry'));
         await tester.pumpAndSettle();
-        expect(find.text('Could not load stations'), findsNothing);
+        expect(find.text(offline), findsNothing);
         expect(find.text('Station A'), findsOneWidget);
       });
 
@@ -739,6 +817,155 @@ void main() {
     });
   }
 
+  testWidgets('a Material phone boxes the station rows and sets the page '
+      'as Home', (tester) async {
+    await _pump(tester, mornye: false, radio: _Radio(), showHeader: false);
+    final row = find.byType(RadioStationTile).first;
+    final card = tester.widget<TrackCard>(
+      find.descendant(of: row, matching: find.byType(TrackCard)),
+    );
+    expect(card.style, TrackCardStyle.filled);
+    final art = tester.widget<RadioStationArtwork>(
+      find.descendant(of: row, matching: find.byType(RadioStationArtwork)),
+    );
+    expect(art.size, materialRowCoverSize);
+    expect(art.borderRadius, BorderRadius.circular(materialRowCoverRadius));
+    // Headings stand at the large title's 24; the heading opens the list.
+    expect(tester.getTopLeft(find.text('Popular near you')).dx, 24);
+    expect(find.text('Show all'), findsNothing);
+    expect(find.bySemanticsLabel('Show all Popular near you'), findsOneWidget);
+    // Add and More stay the tonal header buttons after the field.
+    expect(find.byType(HeaderToolbarGroup), findsOneWidget);
+    expect(findByTooltip('Add a station'), findsOneWidget);
+    // Shelf cards take Home's 148 at radius 16.
+    expect(tester.getSize(find.byType(RadioStationCard).first).width, 148);
+    // The country chip opens the picker.
+    await tester.tap(find.widgetWithText(ActionChip, 'Germany'));
+    await tester.pumpAndSettle();
+    expect(find.text('Japan'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  group('Material phone press', () {
+    /// The drawn width of [text] over its laid out width.
+    double scale(WidgetTester tester, Finder text) =>
+        tester.getRect(text).width /
+        tester.renderObject<RenderBox>(text).size.width;
+
+    Color? fill(WidgetTester tester) => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: find.byType(RadioPresetTile),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color;
+
+    testWidgets('a saved station gives under a press and eases into its '
+        'on-air fill', (tester) async {
+      final playing = StreamController<MediaItem?>();
+      addTearDown(playing.close);
+      final radio = _Radio(favorites: [_a]);
+      await _pump(
+        tester,
+        mornye: false,
+        radio: radio,
+        directory: _Directory(),
+        playing: playing.stream,
+        motion: true,
+      );
+      final name = find.descendant(
+        of: find.byType(RadioPresetTile),
+        matching: find.text('Station A'),
+      );
+      final colors = Theme.of(tester.element(name)).colorScheme;
+      final idle = fill(tester);
+      expect(idle, isNot(colors.secondaryContainer));
+
+      final gesture = await tester.startGesture(tester.getCenter(name));
+      await tester.pump(kPressTimeout);
+      // Frame by frame, as a screen draws: in a scroll view the press
+      // deepens after its first frames, which one long pump skips.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(scale(tester, name), lessThan(1));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(scale(tester, name), 1);
+      expect(radio.played, hasLength(1));
+
+      playing.add(
+        MediaItem(
+          id: _a.id,
+          title: _a.name,
+          extras: {'kind': 'radio', 'collectionId': _a.id},
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      // Part of the way there, not swapped.
+      expect(fill(tester), isNot(idle));
+      expect(fill(tester), isNot(colors.secondaryContainer));
+      await tester.pump(const Duration(seconds: 1));
+      expect(fill(tester), colors.secondaryContainer);
+    });
+
+    testWidgets('a station\'s heart pops in when it is saved', (tester) async {
+      await _pump(tester, mornye: false, radio: _Radio(), motion: true);
+      final row = find.byType(RadioStationTile).first;
+      AppIconButton heart() => tester.widget<AppIconButton>(
+        find.descendant(of: row, matching: find.byType(AppIconButton)),
+      );
+      expect(heart().selectedSwap, GlyphSwapKind.love);
+      expect(heart().isSelected, isFalse);
+      await tester.tap(
+        find.descendant(of: row, matching: find.byType(AppIconButton)),
+      );
+      await tester.pumpAndSettle();
+      expect(heart().isSelected, isTrue);
+      final swap = tester.widget<GlyphSwap>(
+        find.descendant(of: row, matching: find.byType(GlyphSwap)),
+      );
+      expect(swap.kind, GlyphSwapKind.love);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a heading that opens its list gives under a press', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var opened = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MediaSectionHeading(
+              title: 'Popular',
+              onShowAll: () => opened++,
+            ),
+          ),
+        ),
+      );
+      final title = find.text('Popular');
+      final gesture = await tester.startGesture(tester.getCenter(title));
+      await tester.pump(kPressTimeout);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(scale(tester, title), lessThan(1));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(scale(tester, title), 1);
+      expect(opened, 1);
+    });
+  });
+
   group('Mornye computer', () {
     setUp(() => debugDesktopPlatformOverride = true);
     tearDown(() => debugDesktopPlatformOverride = null);
@@ -866,6 +1093,111 @@ void main() {
         find.descendant(of: browse, matching: find.text('By genre')),
         findsOneWidget,
       );
+    });
+  });
+
+  group('Material wide', () {
+    /// The popular row of [name], under the list's heading.
+    Finder popular(String name) => find
+        .ancestor(of: find.text(name), matching: find.byType(RadioStationTile))
+        .last;
+
+    testWidgets('a tablet takes the phone look, the popular stations in two '
+        'columns', (tester) async {
+      await _pump(
+        tester,
+        mornye: false,
+        radio: _Radio(),
+        showHeader: false,
+        width: 1000,
+      );
+      final card = tester.widget<TrackCard>(
+        find.descendant(
+          of: popular('Station A'),
+          matching: find.byType(TrackCard),
+        ),
+      );
+      expect(card.style, TrackCardStyle.filled);
+      final art = tester.widget<RadioStationArtwork>(
+        find.descendant(
+          of: popular('Station A'),
+          matching: find.byType(RadioStationArtwork),
+        ),
+      );
+      expect(art.size, materialRowCoverSize);
+      // Filled down the first column, then the second.
+      final a = tester.getRect(popular('Station A'));
+      final b = tester.getRect(popular('Station B'));
+      final c = tester.getRect(popular('Station C'));
+      expect(b.top, greaterThan(a.top));
+      expect(b.left, a.left);
+      expect(c.top, a.top);
+      expect(c.left, greaterThan(a.center.dx));
+      // The runs stand the page margin apart.
+      final boxes = [
+        for (final name in ['Station A', 'Station C'])
+          tester.getRect(
+            find
+                .descendant(of: popular(name), matching: find.byType(Material))
+                .first,
+          ),
+      ];
+      expect(boxes[1].left - boxes[0].right, closeTo(16, 0.5));
+      // Phone headings, chip and shelf.
+      expect(find.text('Show all'), findsNothing);
+      expect(find.widgetWithText(ActionChip, 'Germany'), findsOneWidget);
+      expect(tester.getSize(find.byType(RadioStationCard).first).width, 148);
+      // The search row keeps a width taken in at a glance.
+      final field = tester.getRect(find.byType(AppSearchField));
+      expect(field.width, lessThan(600));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a pane under 840 keeps one column', (tester) async {
+      await _pump(
+        tester,
+        mornye: false,
+        radio: _Radio(),
+        showHeader: false,
+        width: 760,
+      );
+      final a = tester.getRect(popular('Station A'));
+      final c = tester.getRect(popular('Station C'));
+      expect(c.left, a.left);
+      expect(c.top, greaterThan(a.bottom));
+    });
+
+    testWidgets('a computer shows Play over a station\'s cover under the '
+        'pointer', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final radio = _Radio();
+      await _pump(
+        tester,
+        mornye: false,
+        radio: radio,
+        showHeader: false,
+        width: 1200,
+      );
+      expect(tester.getSize(find.byType(RadioStationCard).first).width, 168);
+      final cover = find.descendant(
+        of: popular('Station B'),
+        matching: find.byType(RadioStationArtwork),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(cover));
+      await tester.pumpAndSettle();
+      final play = find.descendant(
+        of: popular('Station B'),
+        matching: findByTooltip('Play'),
+      );
+      expect(play, findsOneWidget);
+      await tester.tap(play);
+      await tester.pumpAndSettle();
+      expect(radio.played.single.$1.id, _b.id);
+      expect(tester.takeException(), isNull);
     });
   });
 }

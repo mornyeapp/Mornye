@@ -1,0 +1,147 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/screens/track_metadata_screen.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/tooltip_finder.dart';
+
+Future<void> _pump(WidgetTester tester, Size size) async {
+  // The view's size, which MediaQuery reports, decides the phone layout.
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        theme: AppTheme.dark(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: TrackMetadataScreen(
+          item: DownloadHistoryItem(
+            id: 'phone-song',
+            trackName: 'Song',
+            artistName: 'Artist',
+            albumName: 'Album',
+            filePath: 'content://library/document/song.flac',
+            service: 'example-provider',
+            downloadedAt: DateTime(2026, 8, 5),
+            format: 'flac',
+            bitDepth: 24,
+            sampleRate: 96000,
+            label: 'Example Label',
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// The group that holds [finder].
+Finder _groupOf(Finder finder) =>
+    find.ancestor(of: finder, matching: find.byType(SettingsGroup));
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('com.zarz.mornye/backend');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return switch (call.method) {
+        'safStat' => jsonEncode({'exists': true, 'size': 4096}),
+        'readAudioMetadata' ||
+        'readFileMetadata' ||
+        'getSafFileModTimes' => '{}',
+        'extractCoverToFile' => jsonEncode({'error': 'No cover'}),
+        _ => null,
+      };
+    });
+  });
+  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  testWidgets('a phone shows each section as a label over a connected group', (
+    tester,
+  ) async {
+    await _pump(tester, const Size(393, 2600));
+
+    for (final title in ['Metadata', 'Release', 'File Info', 'Lyrics']) {
+      expect(
+        find.widgetWithText(SettingsSectionHeader, title),
+        findsOneWidget,
+        reason: title,
+      );
+    }
+    // A fact, the file's details and the lyrics action are rows of groups.
+    expect(_groupOf(find.text('Example Label')), findsOneWidget);
+    expect(_groupOf(find.text('FLAC')), findsOneWidget);
+    expect(_groupOf(find.text('Location')), findsOneWidget);
+    // The file had no lyrics, so the row offers them online and says why.
+    final fetch = tester.widget<SettingsItem>(
+      find.widgetWithText(SettingsItem, 'Fetch from Online'),
+    );
+    expect(fetch.subtitle, 'No lyrics found in this file');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a phone groups the More menu and opens copies from one row', (
+    tester,
+  ) async {
+    await _pump(tester, const Size(393, 852));
+    await tester.tap(findByTooltip('Show menu').first);
+    await tester.pumpAndSettle();
+
+    // The rows sit in several groups, and those that act at once carry no
+    // arrow; the copy items wait behind one Copy row.
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(SettingsGroup),
+      ),
+      findsAtLeastNWidgets(3),
+    );
+    final playNext = tester.widget<SettingsItem>(
+      find.widgetWithText(SettingsItem, 'Play next'),
+    );
+    expect(playNext.showChevron, isFalse);
+    expect(find.text('Copy file path'), findsNothing);
+
+    final copy = find.byKey(const ValueKey('metadata-menu-copy'));
+    await tester.ensureVisible(copy);
+    await tester.pumpAndSettle();
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(find.text('Copy track name'), findsOneWidget);
+    expect(find.text('Copy file path'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a tablet keeps the menu as one group and the section cards', (
+    tester,
+  ) async {
+    await _pump(tester, const Size(800, 1280));
+    expect(find.byType(SettingsSectionHeader), findsNothing);
+
+    await tester.tap(findByTooltip('Show menu').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(SettingsGroup),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Copy file path'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

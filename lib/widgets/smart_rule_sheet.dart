@@ -14,6 +14,7 @@ import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 /// Day counts offered beside the field of a rule that counts days back.
 const smartRuleDayChoices = [7, 30, 90, 365];
@@ -176,6 +177,43 @@ class _SmartRuleFormState extends State<_SmartRuleForm> {
     final heading = Theme.of(
       context,
     ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600);
+    // A phone: quiet labels over boxed chips, which need the box's fill to
+    // show on the sheet, with the sheet groups' side margin.
+    final phone = materialPhoneLayout(context);
+    Widget label(String text) => phone
+        ? Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(text, style: heading),
+          );
+    Widget chips(List<Widget> children) {
+      // Each set is a single choice, so its selection travels.
+      final wrap = AppChoiceChipGroup(
+        child: Wrap(spacing: 8, runSpacing: 8, children: children),
+      );
+      if (!phone) return wrap;
+      return SettingsGroup(
+        connected: true,
+        margin: EdgeInsets.zero,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            child: wrap,
+          ),
+        ],
+      );
+    }
+
     final numeric = _operator.input != SmartRuleInput.text;
     Widget field(TextEditingController controller, String label) =>
         KeyedSubtree(
@@ -191,43 +229,41 @@ class _SmartRuleFormState extends State<_SmartRuleForm> {
         );
     return SingleChildScrollView(
       controller: widget.controller,
-      // The same start edge as the sheet's title.
-      padding: EdgeInsets.fromLTRB(edge, 8, edge, 16),
+      // The same start edge as the sheet's title; a phone's boxes take the
+      // groups' margin instead.
+      padding: phone
+          ? EdgeInsets.fromLTRB(
+              context.tokens.gapLg,
+              8,
+              context.tokens.gapLg,
+              16,
+            )
+          : EdgeInsets.fromLTRB(edge, 8, edge, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.smartPlaylistRuleField, style: heading),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in widget.fields)
-                AppChoiceChip(
-                  label: Text(smartRuleFieldLabel(l10n, option.id) ?? ''),
-                  selected: option.id == _field.id,
-                  singleChoice: true,
-                  onSelected: (_) => _setField(option),
-                ),
-            ],
-          ),
+          label(l10n.smartPlaylistRuleField),
+          chips([
+            for (final option in widget.fields)
+              AppChoiceChip(
+                label: Text(smartRuleFieldLabel(l10n, option.id) ?? ''),
+                selected: option.id == _field.id,
+                singleChoice: true,
+                onSelected: (_) => _setField(option),
+              ),
+          ]),
           const SizedBox(height: 16),
-          Text(l10n.smartPlaylistRuleCondition, style: heading),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in _field.operators)
-                AppChoiceChip(
-                  label: Text(smartRuleOperatorLabel(l10n, option) ?? ''),
-                  selected: option.id == _operator.id,
-                  singleChoice: true,
-                  onSelected: (_) => _setOperator(option),
-                ),
-            ],
-          ),
+          label(l10n.smartPlaylistRuleCondition),
+          chips([
+            for (final option in _field.operators)
+              AppChoiceChip(
+                label: Text(smartRuleOperatorLabel(l10n, option) ?? ''),
+                selected: option.id == _operator.id,
+                singleChoice: true,
+                onSelected: (_) => _setOperator(option),
+              ),
+          ]),
           if (_operator.values == 1) ...[
             const SizedBox(height: 16),
             field(_first, _valueLabel(l10n)),
@@ -254,19 +290,15 @@ class _SmartRuleFormState extends State<_SmartRuleForm> {
             ),
           if (_quickValues(l10n) case final quick when quick.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (value, label) in quick)
-                  AppChoiceChip(
-                    label: Text(label),
-                    selected: _first.text.trim() == value,
-                    singleChoice: true,
-                    onSelected: (_) => _first.text = value,
-                  ),
-              ],
-            ),
+            chips([
+              for (final (value, label) in quick)
+                AppChoiceChip(
+                  label: Text(label),
+                  selected: _first.text.trim() == value,
+                  singleChoice: true,
+                  onSelected: (_) => _first.text = value,
+                ),
+            ]),
           ],
           const SizedBox(height: 24),
           SizedBox(

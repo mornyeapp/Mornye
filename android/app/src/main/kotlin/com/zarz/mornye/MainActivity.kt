@@ -40,7 +40,8 @@ import java.io.File
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicReference
 
-class MainActivity: DiscordRpcActivity() {
+// Android runs it as MornyeActivity; ".MainActivity" is now a launcher alias.
+open class MainActivity: DiscordRpcActivity() {
     // Mirrors audio_service's AudioServiceFragmentActivity: the shared engine
     // is owned by AudioServicePlugin's FlutterEngineCache. Without the
     // cached-engine-id + shouldDestroyEngineWithHost overrides, the activity
@@ -94,6 +95,7 @@ class MainActivity: DiscordRpcActivity() {
     internal var concertCalendarChannel: MethodChannel? = null
     internal var surfaceChannel: MethodChannel? = null
     internal var systemBarsChannel: MethodChannel? = null
+    internal var appIconChannel: MethodChannel? = null
     internal var surfaceRenderer: FlutterRenderer? = null
     internal var surfaceListener: FlutterUiDisplayListener? = null
     internal val coreBackend: CoreBackend by lazy { createCoreBackend(applicationContext) }
@@ -421,6 +423,7 @@ class MainActivity: DiscordRpcActivity() {
         AudioServicePlugin.getFlutterEngine(this)
         super.onCreate(savedInstanceState)
         requestHighestRefreshRate()
+        repairAppIcon()
         handleVerificationNotificationIntent(intent)
         handleExtensionOAuthIntent(intent)
         PlayerWidgetBridge.handleIntent(intent)
@@ -473,6 +476,7 @@ class MainActivity: DiscordRpcActivity() {
     override fun onStop() {
         keyboardDismissalPending = !isTelevisionDevice()
         super.onStop()
+        applyAppIconAfterLeaving()
     }
 
     override fun onPostResume() {
@@ -530,6 +534,8 @@ class MainActivity: DiscordRpcActivity() {
         audioOutputChannel = null
         systemBarsChannel?.setMethodCallHandler(null)
         systemBarsChannel = null
+        appIconChannel?.setMethodCallHandler(null)
+        appIconChannel = null
         unregisterSurfaceChannel()
         libraryStorageReceiver?.let {
             try {
@@ -567,6 +573,7 @@ class MainActivity: DiscordRpcActivity() {
         registerConcertCalendarChannel(messenger)
         registerAudioOutputChannel(messenger)
         registerSystemBarsChannel(messenger)
+        registerAppIconChannel(messenger)
         registerSurfaceChannel(flutterEngine)
 
         attachProgressStreams(messenger)

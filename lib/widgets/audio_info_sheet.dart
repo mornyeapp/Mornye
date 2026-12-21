@@ -5,10 +5,12 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/equalizer_settings.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/audio_route_info.dart';
 import 'package:mornye/services/link/link_source_names.dart';
 import 'package:mornye/services/music_playback_deck.dart';
@@ -29,15 +31,20 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/hires_check_card.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Technical details of the playing track, from the file through the
 /// processing chain to the output device. [linkSources] names the Mornye
 /// Link devices behind network sources (`linkSourceNamesProvider`).
+/// [showsSource] adds the playing song's [PlaybackSourceLabel] line under
+/// the quality, for a player that leaves it off its face.
 Future<void> showAudioInfoSheet(
   BuildContext context, {
   required PlayerMetadataController metadata,
   Map<String, String> linkSources = const {},
+  bool showsSource = false,
 }) {
   unawaited(metadata.ensureFileMetadata());
   return showAppModalBottomSheet<void>(
@@ -47,11 +54,30 @@ Future<void> showAudioInfoSheet(
     builder: (context) => AppScrollableSheet(
       builder: (context, controller) => ListenableBuilder(
         listenable: metadata,
-        builder: (context, child) => AppBottomSheet(
-          title: context.l10n.audioInfoTitle,
-          subtitle: metadata.qualityLabel,
-          child: child!,
-        ),
+        builder: (context, child) => showsSource
+            ? Consumer(
+                builder: (context, ref, _) {
+                  // Not while a computer plays in this phone's place.
+                  final item = ref.watch(activeRemotePlaybackProvider) == null
+                      ? ref.watch(currentMediaItemProvider).value
+                      : null;
+                  final lines = [
+                    ?metadata.qualityLabel,
+                    if (item != null)
+                      ?PlaybackSourceLabel.describe(context, ref, item),
+                  ];
+                  return AppBottomSheet(
+                    title: context.l10n.audioInfoTitle,
+                    subtitle: lines.isEmpty ? null : lines.join('\n'),
+                    child: child!,
+                  );
+                },
+              )
+            : AppBottomSheet(
+                title: context.l10n.audioInfoTitle,
+                subtitle: metadata.qualityLabel,
+                child: child!,
+              ),
         child: _AudioInfoSheet(
           metadata: metadata,
           controller: controller,
@@ -333,8 +359,12 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
                 Center(
                   child: ExpressiveButton(
                     tonal: true,
-                    icon: AppIcon(
-                      _copiedTimer == null ? Icons.copy_rounded : Icons.check,
+                    // The check pops in as the copy lands.
+                    icon: GlyphSwap(
+                      value: _copiedTimer == null,
+                      child: AppIcon(
+                        _copiedTimer == null ? Icons.copy_rounded : Icons.check,
+                      ),
                     ),
                     onPressed: () => _copy(context, sections),
                     child: Text(copyLabel),
@@ -393,11 +423,12 @@ class _SectionHeader extends StatelessWidget {
         child: DesktopSheetHeading(title),
       );
     }
+    // On the row text: the group's inset plus its rows' 16.
     return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: _groupInset(context) - context.tokens.gapLg,
+        horizontal: _groupInset(context) + context.tokens.gapLg,
       ),
-      child: SettingsSectionHeader(title: title),
+      child: SettingsSectionHeader(title: title, horizontalInset: false),
     );
   }
 }

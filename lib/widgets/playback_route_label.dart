@@ -6,6 +6,9 @@ import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/playback_automation.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// The Bluetooth or AirPlay device music plays on, null on this phone's own
 /// speaker, on a wire and where the platform lists no devices.
@@ -28,6 +31,7 @@ class PlaybackRouteLabel extends ConsumerWidget {
     this.glyphSize = 16,
     this.idle,
     this.output,
+    this.height,
   });
 
   final Color color;
@@ -36,6 +40,10 @@ class PlaybackRouteLabel extends ConsumerWidget {
   final TextStyle? style;
   final double glyphSize;
   final Widget? idle;
+
+  /// The row's height while it names a device, for a row that takes no
+  /// room otherwise.
+  final double? height;
 
   /// The Cast session; [CastOutput.instance] when null.
   final CastOutput? output;
@@ -51,28 +59,47 @@ class PlaybackRouteLabel extends ConsumerWidget {
         final receiver = output.connected ? output.deviceName?.trim() : null;
         final casting = receiver != null && receiver.isNotEmpty;
         final name = casting ? receiver : wireless;
-        if (name == null) return idle ?? const SizedBox.shrink();
-        return Row(
-          key: const ValueKey('playback-route'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // The audio output button's own glyphs, which sits above.
-            if (casting)
-              AppIcon(Icons.cast_connected, size: glyphSize, color: color)
-            else
-              systemOutputGlyph(context, size: glyphSize, color: color),
-            SizedBox(width: glyphSize * 0.375),
-            Flexible(
-              child: Text(
-                context.l10n.linkPlayingOn(name),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style?.copyWith(color: color) ?? TextStyle(color: color),
-              ),
-            ),
-          ],
+        final label = _label(context, name, casting);
+        // Material fades a device in and out in place; elsewhere it swaps.
+        if (!materialRefreshedLayout(context)) return label;
+        return StepSwap(
+          value: name,
+          step: 0,
+          alignment: Alignment.center,
+          child: label,
         );
       },
     );
+  }
+
+  Widget _label(BuildContext context, String? name, bool casting) {
+    if (name == null) return idle ?? const SizedBox.shrink();
+    final row = Row(
+      key: const ValueKey('playback-route'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // The audio output button's own glyphs, which sits above.
+        if (casting)
+          AppIcon(Icons.cast_connected, size: glyphSize, color: color)
+        else
+          systemOutputGlyph(context, size: glyphSize, color: color),
+        SizedBox(width: glyphSize * 0.375),
+        Flexible(
+          child: Text(
+            context.l10n.linkPlayingOn(name),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(color: color) ?? TextStyle(color: color),
+          ),
+        ),
+      ],
+    );
+    return switch (height) {
+      final height? => SizedBox(
+        height: height,
+        child: Center(widthFactor: 1, child: row),
+      ),
+      null => row,
+    };
   }
 }

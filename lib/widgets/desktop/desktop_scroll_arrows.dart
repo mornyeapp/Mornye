@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -146,18 +147,22 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
   }
 
   /// How far Mornye's glass inspector reaches over this shelf, so the forward
-  /// paddle stays beside it instead of beneath it.
-  double _glassCover(BuildContext context) {
+  /// paddle stays beside it instead of beneath it. It measures the shelf
+  /// itself, laid out already when the paddles are first built.
+  double _glassCover() {
     if (desktopInspectorPanel.value == null) return 0;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return 0;
     final windowWidth = MediaQuery.sizeOf(context).width;
     if (!desktopInspectorOverlays(windowWidth)) return 0;
+    // The shelf's edges in the layout's units, as the window width above.
+    double edgeX(double x) =>
+        AdaptiveUiScale.fromWindow(context, box.localToGlobal(Offset(x, 0))).dx;
     if (Directionality.of(context) == TextDirection.rtl) {
-      final shelfStart = box.localToGlobal(Offset.zero).dx;
+      final shelfStart = edgeX(0);
       return math.max(0, mornyeGlassInspectorWidth - shelfStart);
     }
-    final shelfEnd = box.localToGlobal(Offset(box.size.width, 0)).dx;
+    final shelfEnd = edgeX(box.size.width);
     return math.max(0, shelfEnd - (windowWidth - mornyeGlassInspectorWidth));
   }
 
@@ -169,7 +174,7 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
       // A tall glass paddle stays close to the edge of the shelf.
       return PositionedDirectional(
         start: forward ? null : 6,
-        end: forward ? 6 + _glassCover(context) : null,
+        end: forward ? 6 + _glassCover() : null,
         top: 0,
         bottom: 0,
         child: Center(
@@ -226,7 +231,7 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
             color: colorScheme.secondaryContainer,
             shape: const CircleBorder(),
             elevation: 2,
-            shadowColor: Colors.black38,
+            shadowColor: colorScheme.shadow.withValues(alpha: 0x61 / 0xFF),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => _page(forward ? 1 : -1),

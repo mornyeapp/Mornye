@@ -9,7 +9,11 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show DesktopNoWindowDrag, desktopWindowActive;
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// The standard search field used by top-level app surfaces.
 ///
@@ -36,12 +40,30 @@ class AppSearchField extends StatelessWidget {
   /// The height of a [compact] Mornye desktop toolbar field.
   static const compactHeight = 36.0;
 
+  /// How far a [compact] Material field's search icon sits from its edge.
+  static const compactIconInset = 12.0;
+
   /// The height of a [compact] field in the desktop Settings form, where
   /// the other controls are 22 pt.
   static const formHeight = 22.0;
 
   /// The height of a Mornye toolbar's glass buttons.
   static const toolbarHeight = 44.0;
+
+  /// The style a Material 3 field gives its `hintText`, for a placeholder
+  /// widget drawn in its place.
+  @visibleForTesting
+  static TextStyle placeholderStyle(
+    BuildContext context,
+    TextStyle? style,
+    TextStyle? hintStyle,
+  ) {
+    final theme = Theme.of(context);
+    return theme.textTheme.bodyLarge!
+        .merge(style)
+        .merge(TextStyle(color: theme.colorScheme.onSurfaceVariant))
+        .merge(hintStyle ?? theme.inputDecorationTheme.hintStyle);
+  }
 
   final TextEditingController controller;
   final String hintText;
@@ -89,6 +111,22 @@ class AppSearchField extends StatelessWidget {
     final radius = BorderRadius.circular(
       mornye ? glassRadius : context.tokens.radiusSheet,
     );
+    final style = compact
+        ? Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(fontSize: mornye ? 13 : 14)
+        : null;
+    // A Mornye toolbar sets its placeholder in semibold, as the reference's
+    // toolbar fields.
+    final hintStyle = compact
+        ? Theme.of(context).textTheme.bodyMedium?.copyWith(
+            fontSize: mornye ? 13 : 14,
+            fontWeight: toolbar ? FontWeight.w600 : null,
+            color: hintColor,
+          )
+        : null;
+    // Material fades a new placeholder in where the old one was.
+    final swapHint = materialRefreshedLayout(context);
 
     final field = ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
@@ -97,22 +135,24 @@ class AppSearchField extends StatelessWidget {
         focusNode: focusNode,
         autofocus: autofocus,
         textInputAction: TextInputAction.search,
-        style: compact
-            ? Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(fontSize: mornye ? 13 : 14)
-            : null,
+        style: style,
         decoration: InputDecoration(
-          hintText: hintText,
-          // A Mornye toolbar sets its placeholder in semibold, as the
-          // reference's toolbar fields.
-          hintStyle: compact
-              ? Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontSize: mornye ? 13 : 14,
-                  fontWeight: toolbar ? FontWeight.w600 : null,
-                  color: hintColor,
+          hintText: swapHint ? null : hintText,
+          hint: swapHint
+              ? StepSwap(
+                  value: hintText,
+                  step: 0,
+                  alignment: AlignmentDirectional.centerStart,
+                  // One line, as a field gives its hint text.
+                  child: Text(
+                    hintText,
+                    style: placeholderStyle(context, style, hintStyle),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 )
               : null,
+          hintStyle: hintStyle,
           isDense: fixed,
           // The default 48pt icon slot would make the field taller.
           prefixIconConstraints: compact
@@ -139,6 +179,14 @@ class AppSearchField extends StatelessWidget {
                         color: form ? null : glassColor,
                       ),
                     )
+                  : compact
+                  // Clear of the pill's round end, as the text after it is.
+                  ? const Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: compactIconInset,
+                      ),
+                      child: AppIcon(Icons.search, size: 20),
+                    )
                   : AppIcon(mornye ? CupertinoIcons.search : Icons.search)),
           suffixIcon:
               suffixIcon ??
@@ -155,11 +203,16 @@ class AppSearchField extends StatelessWidget {
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             )
                           : null,
-                      icon: AppIcon(
-                        mornye
-                            ? CupertinoIcons.clear_circled_solid
-                            : Icons.clear,
-                      ),
+                      icon: swapHint
+                          ? _ClearGlyph(
+                              controller: controller,
+                              child: const AppIcon(Icons.clear),
+                            )
+                          : AppIcon(
+                              mornye
+                                  ? CupertinoIcons.clear_circled_solid
+                                  : Icons.clear,
+                            ),
                       onPressed: () {
                         controller.clear();
                         onClear();
@@ -213,6 +266,48 @@ class AppSearchField extends StatelessWidget {
         child: child!,
       ),
       child: fixed ? SizedBox(height: height, child: field) : field,
+    );
+  }
+}
+
+/// The clear button's glyph, which pops in through [GlyphSwap] as the
+/// first letter is typed: it starts empty and swaps to [child] a frame on.
+/// Text the field was given, not typed, shows it at once.
+class _ClearGlyph extends StatefulWidget {
+  const _ClearGlyph({required this.controller, required this.child});
+
+  final TextEditingController controller;
+  final Widget child;
+
+  @override
+  State<_ClearGlyph> createState() => _ClearGlyphState();
+}
+
+class _ClearGlyphState extends State<_ClearGlyph> {
+  late bool _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    // Typed when this field holds the focus as the button appears.
+    final typing = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>()
+        ?.controller;
+    _shown = !identical(typing, widget.controller);
+    if (_shown) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _shown = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    return GlyphSwap(
+      value: _shown,
+      child: _shown
+          ? widget.child
+          : SizedBox.square(dimension: IconTheme.of(context).size ?? 24),
     );
   }
 }

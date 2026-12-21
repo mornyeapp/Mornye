@@ -19,6 +19,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/smart_rule_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/tooltip_finder.dart';
@@ -411,6 +412,48 @@ void main() {
     await done(tester);
     expect(find.text('Last played in the last 90 days'), findsOneWidget);
     expect(find.text('10 songs match'), findsOneWidget);
+  });
+
+  testWidgets('a Material phone boxes the rule choices under quiet labels', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SmartRule? rule;
+    await tester.pumpWidget(
+      app(
+        null,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async =>
+                  rule = await showSmartRuleSheet(context, fields: _fields),
+              child: const Text('Rule'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Rule'));
+    await tester.pumpAndSettle();
+    // The neutral chips need a group's fill to show on the sheet.
+    for (final chip in ['Genre', 'contains', 'Jazz']) {
+      expect(
+        find.ancestor(
+          of: find.widgetWithText(AppChoiceChip, chip),
+          matching: find.byType(SettingsGroup),
+        ),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.widgetWithText(AppChoiceChip, 'Jazz'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(rule?.field, SmartRuleFields.genre);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('days come from a quick choice or the field', (tester) async {

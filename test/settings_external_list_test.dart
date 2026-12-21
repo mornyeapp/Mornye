@@ -16,6 +16,7 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_desktop_fakes.dart';
@@ -275,6 +276,60 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final (label, mornye, size, subtitles) in [
+    ('Material phone', false, const Size(400, 2400), false),
+    // A tablet used to keep the subtitles; it now lists titles as a phone.
+    ('Material tablet', false, const Size(900, 2400), false),
+    ('Material tablet in portrait', false, const Size(800, 2400), false),
+    ('Mornye phone', true, const Size(400, 2400), false),
+  ]) {
+    testWidgets('$label: category rows ${subtitles ? 'keep' : 'drop'} '
+        'their subtitles', (tester) async {
+      await _pump(
+        tester,
+        settings: const AppSettings(),
+        mornye: mornye,
+        size: size,
+      );
+      final l10n = _l10n(tester);
+      // Beside the categories, the open Appearance page repeats the name.
+      expect(find.text(l10n.settingsAppearance), findsWidgets);
+      expect(
+        find.text(l10n.settingsAppearanceSubtitle),
+        subtitles ? findsOneWidget : findsNothing,
+      );
+      // Search still finds a category by what its subtitle names.
+      await tester.enterText(find.byType(TextField), 'colors');
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsAppearance), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Material phone: the profile is one quiet card', (tester) async {
+    await _pump(tester, settings: const AppSettings(), asPage: true);
+    final l10n = _l10n(tester);
+    // The card takes the fill of the category groups below it.
+    final card = find.ancestor(
+      of: find.text(l10n.profileSetUp),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Material &&
+            widget.color ==
+                settingsGroupColor(tester.element(find.byType(SettingsTab))),
+      ),
+    );
+    expect(card, findsOneWidget);
+    expect(find.text(l10n.profileEdit), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text(l10n.profileSetUp),
+        matching: find.byType(ListTile),
+      ),
+      findsNothing,
+    );
+  });
 }
 
 Future<void> _settle(WidgetTester tester) async {

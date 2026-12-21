@@ -53,6 +53,9 @@ class PrioritySettingsScaffold extends StatelessWidget {
     final desktop = MornyeSettingsTheme.desktopList(context);
     final edge =
         MornyeSettingsTheme.desktopColumnEdge + context.tokens.rowPaddingH;
+    // Refreshed Material shows the round back button of the other settings
+    // pages, and the note starts under the page title.
+    final refreshed = materialRefreshedLayout(context);
 
     return MornyeSettingsTheme(
       child: PopScope(
@@ -71,7 +74,7 @@ class PrioritySettingsScaffold extends StatelessWidget {
               AppSliverHeader.page(
                 title: title,
                 onBack: () => _handleBack(context),
-                leading: form || desktop
+                leading: form || desktop || refreshed
                     ? null
                     : AppIconButton(
                         tooltip: MaterialLocalizations.of(
@@ -118,6 +121,13 @@ class PrioritySettingsScaffold extends StatelessWidget {
                     : Padding(
                         padding: desktop
                             ? EdgeInsets.fromLTRB(edge, 8, edge, 8)
+                            : refreshed
+                            ? descriptionPadding
+                                  .resolve(Directionality.of(context))
+                                  .copyWith(
+                                    left: context.tokens.gapXl + wideInset,
+                                    right: context.tokens.gapXl + wideInset,
+                                  )
                             : descriptionPadding.add(
                                 EdgeInsets.symmetric(horizontal: wideInset),
                               ),
@@ -140,16 +150,22 @@ class PrioritySettingsScaffold extends StatelessWidget {
               else if (infoText case final infoText?)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      16 + wideInset,
-                      16,
-                      16 + wideInset,
-                      16,
-                    ),
+                    padding: refreshed
+                        ? const EdgeInsets.symmetric(vertical: 16)
+                        : EdgeInsets.fromLTRB(
+                            16 + wideInset,
+                            16,
+                            16 + wideInset,
+                            16,
+                          ),
+                    // Refreshed, the card adds a wide window's edges itself,
+                    // so it lines up with the rows above.
                     child: SettingsInfoCard(
                       icon: Icons.info_outline,
                       message: infoText,
-                      margin: EdgeInsets.zero,
+                      margin: refreshed
+                          ? const EdgeInsets.symmetric(horizontal: 16)
+                          : EdgeInsets.zero,
                     ),
                   ),
                 ),

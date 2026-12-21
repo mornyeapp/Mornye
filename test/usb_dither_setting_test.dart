@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _title = 'Dither type';
 const _spatial = EventChannel('com.zarz.mornye/spatial_audio');
+final _l10n = lookupAppLocalizations(const Locale('en'));
 
 Future<ProviderContainer> _pumpPage(
   WidgetTester tester, {
@@ -43,7 +44,12 @@ Future<ProviderContainer> _pumpPage(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const PlaybackSettingsPage(),
+        // Material's part with the output rows, at every size.
+        home: PlaybackSettingsPage(
+          section: mornye
+              ? null
+              : playbackSectionFor(_l10n, _l10n.sectionAudioOutput),
+        ),
       ),
     ),
   );
@@ -72,7 +78,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(_title), findsOneWidget);
       expect(container.read(settingsProvider).usbDitherHighPass, isFalse);
-      expect(find.textContaining('Plain TPDF spreads'), findsOneWidget);
+      // Mornye's long description, Material's short hint.
+      expect(
+        find.textContaining(
+          mornye ? 'Plain TPDF spreads' : 'Spreads the added noise',
+        ),
+        findsOneWidget,
+      );
 
       // The button group may build a label twice: take the first.
       Finder option(String label) => find
@@ -86,7 +98,12 @@ void main() {
       await tester.tap(option('TPDF HP'));
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).usbDitherHighPass, isTrue);
-      expect(find.textContaining('High-pass TPDF moves'), findsOneWidget);
+      expect(
+        find.textContaining(
+          mornye ? 'High-pass TPDF moves' : 'Moves the added noise up high',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(option('TPDF'));
       await tester.pumpAndSettle();

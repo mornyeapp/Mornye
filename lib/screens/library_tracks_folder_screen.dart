@@ -27,6 +27,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/services/file_export.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/album_track_tile.dart' show AlbumTrackPlayButton;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -63,6 +64,7 @@ import 'package:mornye/controllers/library_tracks_folder_data.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
+import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/collection_track_sort_button.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -108,6 +110,9 @@ class _LibraryTracksFolderScreenState
         CollapsingHeaderScrollMixin<LibraryTracksFolderScreen> {
   UserPlaylistCollection? playlist;
   final _folderData = LibraryTracksFolderData();
+
+  /// Songs just removed, kept on screen while their rows close up.
+  final _leavingRows = LeavingRows<String>();
 
   List<CollectionTrackEntry>? _orderDraft;
   List<String> _orderBefore = const [];
@@ -494,6 +499,19 @@ class _LibraryTracksFolderScreenState
     final rowHistory = !isDesktopPlatform && !_editingOrder
         ? _folderData.historyForRows
         : null;
+    final rowKeys = [for (final entry in entries) entry.key];
+    final rowSlots = _leavingRows.slots(
+      rowKeys,
+      animate:
+          rowHistory != null &&
+          materialRefreshedLayout(context) &&
+          !MediaQuery.disableAnimationsOf(context),
+      identity: (widget.mode, widget.playlistId, sort),
+    );
+    // Only while a row closes up do slots and songs differ.
+    final rowIndex = identical(rowSlots, rowKeys)
+        ? null
+        : {for (var i = 0; i < entries.length; i++) entries[i].key: i};
     final needsSongFiles =
         TrackArtworkFolder.instance.enabled ||
         (isDesktopPlatform && _folderData.needsDesktopCoverLookup);
@@ -630,35 +648,57 @@ class _LibraryTracksFolderScreenState
               horizontal: wideListInset(context),
             ).copyWith(top: collectionRunTopGap(context)),
             sliver: SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                final entry = entries[index];
-                final isSelected = selectedIds.contains(entry.key);
-                return TrackCardSegment.at(
-                  key: ValueKey(entry.key),
-                  index: index,
-                  count: entries.length,
-                  child: slideSelectRow(
-                    entry.key,
-                    StaggeredListItem(
-                      index: index,
-                      child: _CollectionTrackTile(
-                        entry: entry,
-                        artworkSource: artworkSources?[index],
-                        mode: widget.mode,
-                        folderTracks: folderTracks,
-                        trackIndex: index,
-                        history: rowHistory(index),
-                        isSelectionMode: isSelectionMode,
-                        isSelected: isSelected,
-                        onTap: isSelectionMode
-                            ? () => toggleSelection(entry.key)
-                            : null,
-                        onLongPress: () => holdToSelect(entry.key),
+              delegate: SliverChildBuilderDelegate(
+                (context, slot) {
+                  final key = rowSlots[slot];
+                  // A song just removed closes up where it stood.
+                  final index = rowIndex == null ? slot : rowIndex[key];
+                  if (index == null) {
+                    return LeavingRow.gone(
+                      _leavingRows,
+                      key,
+                      onGone: () => setState(() => _leavingRows.gone(key)),
+                    );
+                  }
+                  final entry = entries[index];
+                  final isSelected = selectedIds.contains(entry.key);
+                  return LeavingRow.live(
+                    _leavingRows,
+                    key,
+                    TrackCardSegment.at(
+                      key: ValueKey(entry.key),
+                      index: slot,
+                      count: rowSlots.length,
+                      child: slideSelectRow(
+                        entry.key,
+                        StaggeredListItem(
+                          index: index,
+                          child: _CollectionTrackTile(
+                            entry: entry,
+                            artworkSource: artworkSources?[index],
+                            mode: widget.mode,
+                            folderTracks: folderTracks,
+                            trackIndex: index,
+                            history: rowHistory(index),
+                            isSelectionMode: isSelectionMode,
+                            isSelected: isSelected,
+                            onTap: isSelectionMode
+                                ? () => toggleSelection(entry.key)
+                                : null,
+                            onLongPress: () => holdToSelect(entry.key),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                );
-              }, childCount: entries.length),
+                  );
+                },
+                childCount: rowSlots.length,
+                // By song, so the rows after one that closes keep their
+                // state instead of being built again a place up.
+                findChildIndexCallback: materialRefreshedLayout(context)
+                    ? (key) => LeavingRows.slotOf(rowSlots, key)
+                    : null,
+              ),
             ),
           ),
         if (playlist case final playlist?
@@ -965,6 +1005,7 @@ class _LibraryTracksFolderScreenState
           children: [
             if (flacEligible.isNotEmpty)
               SelectionActionButton(
+                id: SelectionActionId.flacUpgrade,
                 icon: Icons.download_for_offline_outlined,
                 label:
                     '${context.l10n.queueFlacAction} (${flacEligible.length})',
@@ -974,6 +1015,7 @@ class _LibraryTracksFolderScreenState
                 colorScheme: colorScheme,
               ),
             SelectionActionButton(
+              id: SelectionActionId.play,
               icon: Icons.play_arrow,
               label: context.l10n.tooltipPlay,
               onPressed: canPlay ? () => _playSelectedFiles(files) : null,
@@ -982,6 +1024,9 @@ class _LibraryTracksFolderScreenState
             if (showPlayer)
               for (final next in [true, false])
                 SelectionActionButton(
+                  id: next
+                      ? SelectionActionId.playNext
+                      : SelectionActionId.addToQueue,
                   icon: next ? Icons.playlist_play : Icons.queue_music,
                   label: next
                       ? context.l10n.trackPlayNext
@@ -993,6 +1038,7 @@ class _LibraryTracksFolderScreenState
                 ),
             if (isWishlist)
               SelectionActionButton(
+                id: SelectionActionId.download,
                 icon: Icons.download,
                 label: '${context.l10n.settingsDownload} ($selectedCount)',
                 onPressed: selectedCount > 0
@@ -1001,6 +1047,7 @@ class _LibraryTracksFolderScreenState
                 colorScheme: colorScheme,
               ),
             SelectionActionButton(
+              id: SelectionActionId.addToPlaylist,
               icon: Icons.playlist_add,
               label: '${context.l10n.collectionAddToPlaylist} ($selectedCount)',
               onPressed: selectedCount > 0
@@ -1012,6 +1059,7 @@ class _LibraryTracksFolderScreenState
             // Desktop keeps file deletion a toolbar button beside it, as in
             // the Library selection bar.
             SelectionActionButton(
+              id: SelectionActionId.removeFromList,
               onPressed: selectedCount > 0
                   ? () => _removeSelected(entries)
                   : null,
@@ -1023,6 +1071,7 @@ class _LibraryTracksFolderScreenState
             ),
             if (isDesktopPlatform && localCount > 0)
               SelectionActionButton(
+                id: SelectionActionId.delete,
                 icon: Icons.delete_outline,
                 label: deleteLabel,
                 colorScheme: colorScheme,
@@ -1709,22 +1758,27 @@ class _CollectionTrackTile extends ConsumerWidget {
           ? Builder(
               builder: (context) {
                 final colorScheme = Theme.of(context).colorScheme;
-                final playButton = AppIconButton(
-                  tooltip: isPlaying
-                      ? context.l10n.actionPause
-                      : context.l10n.tooltipPlay,
-                  onPressed: play,
-                  icon: Icon(
-                    isPlaying ? Icons.pause : Icons.play_arrow,
-                    color: colorScheme.primary,
-                  ),
-                  style: IconButton.styleFrom(
-                    minimumSize: Size.square(context.tokens.minTouchTarget),
-                    backgroundColor: colorScheme.primaryContainer.withValues(
-                      alpha: 0.3,
-                    ),
-                  ),
-                );
+                // A Material phone or tablet row ends in the album rows'
+                // play button.
+                final playButton = !context.isMornye && !isDesktopPlatform
+                    ? AlbumTrackPlayButton(isPlaying: isPlaying, onPlay: play)
+                    : AppIconButton(
+                        tooltip: isPlaying
+                            ? context.l10n.actionPause
+                            : context.l10n.tooltipPlay,
+                        onPressed: play,
+                        icon: Icon(
+                          isPlaying ? Icons.pause : Icons.play_arrow,
+                          color: colorScheme.primary,
+                        ),
+                        style: IconButton.styleFrom(
+                          minimumSize: Size.square(
+                            context.tokens.minTouchTarget,
+                          ),
+                          backgroundColor: colorScheme.primaryContainer
+                              .withValues(alpha: 0.3),
+                        ),
+                      );
                 // A wishlist tap downloads, so its button stays Play.
                 return mode == LibraryTracksFolderMode.wishlist
                     ? playButton

@@ -144,7 +144,12 @@ void main() {
       expect(find.text('Shown'), findsNothing);
       expect(find.text('${l10n.releaseTypeSingle} · 2025'), findsOne);
       expect(find.text('2019'), findsOne);
-      expect(find.text(l10n.searchShowAll), mornye ? findsNothing : findsOne);
+      // A phone links the shelf with a chevron after its heading.
+      expect(find.text(l10n.searchShowAll), findsNothing);
+      expect(
+        find.bySemanticsLabel(l10n.albumMoreByArtist('Example Artist')),
+        findsOne,
+      );
       expect(tester.takeException(), isNull);
     });
   }

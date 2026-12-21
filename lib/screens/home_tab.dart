@@ -21,6 +21,8 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/tool_button_group.dart';
@@ -30,6 +32,8 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_album_pick.dart';
 import 'package:mornye/widgets/mornye_mix_banner.dart';
 import 'package:mornye/widgets/mornye_radio_pick.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
@@ -72,6 +76,7 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopCheckRow, DesktopGlyphButton, DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
+import 'package:mornye/widgets/desktop/row_action_reveal.dart';
 import 'package:mornye/widgets/explore_featured_section.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
@@ -130,6 +135,7 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/string_utils.dart' show formatClock;
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show openDesktopNowPlaying;
 import 'package:mornye/widgets/desktop/desktop_window.dart'
@@ -166,6 +172,8 @@ import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
+import 'package:mornye/widgets/track_card.dart'
+    show materialRowCoverRadius, materialRowCoverSize;
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/downloadable_cover.dart';
@@ -1172,6 +1180,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
                       8,
                     ),
                     child: ErrorCard(
+                      inline: true,
                       error: context.l10n.searchFeedLoadFailed,
                       colorScheme: colorScheme,
                       onRetry: () =>
@@ -1384,6 +1393,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
       title: widget.mode == HomeTabMode.search
           ? context.l10n.mornyeSearch
           : greeting ?? context.l10n.homeTitle,
+      // A phone's Home starts with the app's mark, which turns into the
+      // tab's name in the bar once the greeting has scrolled away.
+      markTitle: greeting == null ? null : context.l10n.homeTitle,
       // Mornye on Home and on Search, so the profile keeps its place from tab
       // to tab; Material on Home while Settings has no tab. The desktop
       // sidebar's account row already opens the profile.
@@ -1396,6 +1408,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
                         showRadio: ref.watch(
                           settingsProvider.select((s) => s.showsRadioTab),
                         ),
+                        phone: shellPhoneLayout(MediaQuery.sizeOf(context)),
                       )))
           ? const HomeProfileButton()
           : null,
@@ -1408,7 +1421,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
     required double screenHeight,
     required bool showEmptyHomeState,
   }) {
-    return SliverToBoxAdapter(
+    Widget section(double? room) => SliverToBoxAdapter(
       child: _resizeSection(
         // A provider installed offscreen replaces the empty panel without
         // carrying its height into the first frame after it.
@@ -1421,7 +1434,20 @@ class _HomeTabState extends ConsumerState<HomeTab>
             : _buildEmptyHomeState(
                 colorScheme: colorScheme,
                 screenHeight: screenHeight,
+                room: room,
               ),
+      ),
+    );
+    if (!showEmptyHomeState || context.isMornye || isDesktopPlatform) {
+      return section(null);
+    }
+    // Material centres the panel in the room left under the field and
+    // above the floating chrome, at any Interface size.
+    return SliverLayoutBuilder(
+      builder: (context, constraints) => section(
+        constraints.viewportMainAxisExtent -
+            constraints.precedingScrollExtent -
+            context.navBarBottomInset,
       ),
     );
   }
@@ -1528,15 +1554,24 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   Widget _buildHomeSectionsSliver(AppMotionSpec sectionMotion) {
     final lazyShelves = _showsHome && context.isMornye && !isDesktopPlatform;
+    Widget home({bool expanded = false}) => _HomeSections(
+      // Mornye's sections add 8 to reach its page margin.
+      inset:
+          (context.isMornye ? mornyePageMargin() - 8 : 16) +
+          homeContentInset(context),
+      sliverMotion: lazyShelves ? sectionMotion : null,
+      expanded: expanded,
+    );
+    // A Material tablet's top follows its pane's width.
     final sections = !_showsHome
         ? const SizedBox.shrink()
-        : _HomeSections(
-            // Mornye's sections add 8 to reach its page margin.
-            inset:
-                (context.isMornye ? mornyePageMargin() - 8 : 16) +
-                homeContentInset(context),
-            sliverMotion: lazyShelves ? sectionMotion : null,
-          );
+        : _homeMaterialWide(context) && !isDesktopPlatform
+        ? LayoutBuilder(
+            builder: (context, constraints) => home(
+              expanded: constraints.maxWidth >= expandedLayoutBreakpoint,
+            ),
+          )
+        : home();
     if (lazyShelves) return sections;
     return SliverToBoxAdapter(child: _resizeSection(sectionMotion, sections));
   }
@@ -1693,16 +1728,25 @@ class _HomeTabState extends ConsumerState<HomeTab>
   Widget _buildEmptyHomeState({
     required ColorScheme colorScheme,
     required double screenHeight,
+    double? room,
   }) {
-    final emptyHeight = (screenHeight - 220).clamp(280.0, 520.0).toDouble();
-    return SizedBox(
-      height: emptyHeight,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: _buildNoSearchProviderMessage(colorScheme),
-        ),
+    final message = Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: _buildNoSearchProviderMessage(colorScheme),
       ),
+    );
+    if (room == null) {
+      return SizedBox(
+        height: (screenHeight - 220).clamp(280.0, 520.0).toDouble(),
+        child: message,
+      );
+    }
+    // Fills [room]; a short room drops the badge first, and text taller
+    // than the room keeps its height so the page scrolls to it.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: math.max(0, room)),
+      child: IntrinsicHeight(child: message),
     );
   }
 
@@ -1716,6 +1760,20 @@ class _HomeTabState extends ConsumerState<HomeTab>
         actionIcon: Icons.extension_outlined,
         actionLabel: context.l10n.searchGetExtensions,
         onAction: () => pushPage<void>(context, (_) => const ExtensionsPage()),
+      );
+    }
+    if (materialPhoneLayout(context)) {
+      return EmptyState(
+        icon: Icons.extension_outlined,
+        title: context.l10n.homeEmptyTitle,
+        message: context.l10n.homeEmptySubtitle,
+        action: ExpressiveButton(
+          tonal: true,
+          onPressed: () =>
+              pushPage<void>(context, (_) => const ExtensionsPage()),
+          icon: const Icon(Icons.extension_outlined),
+          child: Text(context.l10n.searchGetExtensions),
+        ),
       );
     }
     return Column(

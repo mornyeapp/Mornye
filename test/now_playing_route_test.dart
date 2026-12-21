@@ -25,8 +25,12 @@ bool _morphing(WidgetTester tester) =>
     Clip.none;
 
 class _TestPlayerRoute extends NowPlayingRoute {
-  _TestPlayerRoute({super.miniPlayerGeometry, super.morph, super.openingCover})
-    : super(child: const SizedBox());
+  _TestPlayerRoute({
+    super.miniPlayerGeometry,
+    super.morph,
+    super.openingCover,
+    super.miniPlayerCard,
+  }) : super(child: const SizedBox());
 
   @override
   Widget buildPage(
@@ -685,8 +689,10 @@ void main() {
       /// A page with the mini player's cover Hero, and a player whose page
       /// holds the full cover Hero, both set up as the Material player's.
       Future<(GlobalKey<NavigatorState>, NowPlayingRoute)> pumpCovers(
-        WidgetTester tester,
-      ) async {
+        WidgetTester tester, {
+        MiniPlayerCard? card,
+        Rect? playerRect,
+      }) async {
         tester.view.physicalSize = const Size(400, 800);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
@@ -714,11 +720,12 @@ void main() {
         final player = NowPlayingRoute(
           miniPlayerGeometry: () => (surface: mini, artwork: miniArt),
           morph: morph,
+          miniPlayerCard: card,
           child: Builder(
             builder: (context) => Stack(
               children: [
                 Positioned.fromRect(
-                  rect: playerArt,
+                  rect: playerRect ?? playerArt,
                   child: Hero(
                     tag: kNowPlayingArtworkHeroTag,
                     createRectTween: NowPlayingRoute.coverFlightOf(context),
@@ -922,6 +929,259 @@ void main() {
         expect(frameCount, greaterThan(3));
         await tester.pumpAndSettle();
         expect(tester.getRect(find.byKey(miniCover)), miniArt);
+        expect(tester.takeException(), isNull);
+      });
+
+      const card = (radius: 20.0, fill: Colors.grey, coverRadius: 10.0);
+      const flight = ValueKey('player-cover-flight');
+      double flightRadius(WidgetTester tester) =>
+          (tester.widget<ClipRRect>(find.byKey(flight)).borderRadius
+                  as BorderRadius)
+              .topLeft
+              .x;
+
+      testWidgets('a square cover keeps the card slot\'s corner both ways', (
+        tester,
+      ) async {
+        final (navigator, player) = await pumpCovers(tester, card: card);
+        navigator.currentState!.push(player);
+        await tester.pump();
+        await tester.pump();
+        expect(tester.getRect(find.byKey(flight)), miniArt);
+        expect(flightRadius(tester), 10);
+        // Drawn at the player's size and scaled, so its own corner shrinks.
+        expect(tester.getSize(find.byKey(playerCover)).width, playerArt.width);
+        expect(
+          tester.getRect(find.byKey(playerCover)).width,
+          closeTo(miniArt.width, 0.5),
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(flight),
+            matching: find.byType(FittedBox),
+          ),
+          findsOneWidget,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(flight), findsNothing);
+
+        navigator.currentState!.pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.byKey(flight), findsOneWidget);
+        Rect? last;
+        while (find.byKey(flight).evaluate().isNotEmpty) {
+          expect(flightRadius(tester), 10);
+          last = tester.getRect(find.byKey(flight));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(last!.width, closeTo(miniArt.width, 1));
+        expect(last.top, closeTo(miniArt.top, 1));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a cover across the page rounds into the slot on landing', (
+        tester,
+      ) async {
+        final (navigator, player) = await pumpCovers(
+          tester,
+          card: card,
+          playerRect: const Rect.fromLTWH(0, 0, 400, 480),
+        );
+        navigator.currentState!.push(player);
+        await tester.pumpAndSettle();
+        navigator.currentState!.pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.byKey(flight), findsOneWidget);
+        var previous = -1.0;
+        var last = 0.0;
+        while (find.byKey(flight).evaluate().isNotEmpty) {
+          last = flightRadius(tester);
+          // Square across the page, round only as it nears the slot.
+          expect(last, greaterThanOrEqualTo(previous - 0.01));
+          previous = last;
+          expect(
+            find.descendant(
+              of: find.byKey(flight),
+              matching: find.byType(FittedBox),
+            ),
+            findsNothing,
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(last, closeTo(10, 0.5));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    });
+
+    group('from a floating card', () {
+      const card = Rect.fromLTWH(12, 664, 376, 64);
+      const cardArt = Rect.fromLTWH(22, 674, 44, 44);
+      const fill = Color(0xff34404c);
+      const fillKey = ValueKey('player-card-fill');
+
+      _TestPlayerRoute cardRoute() => _TestPlayerRoute(
+        miniPlayerGeometry: () => (surface: card, artwork: cardArt),
+        morph: morph,
+        miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
+      );
+
+      double radius(WidgetTester tester) =>
+          (tester.widget<ClipRRect>(find.byKey(surface)).borderRadius
+                  as BorderRadius)
+              .topLeft
+              .x;
+
+      /// The card's fill over the page, 0 when it shows none.
+      double veil(WidgetTester tester) {
+        final box = tester.widget<DecoratedBox>(find.byKey(fillKey));
+        final color = (box.decoration as BoxDecoration).color;
+        if (color == null) return 0;
+        expect(color.withValues(alpha: 1), fill);
+        return color.a;
+      }
+
+      testWidgets('starts and ends in the card\'s corner and fill', (
+        tester,
+      ) async {
+        final navigator = await pumpApp(tester);
+        navigator.currentState!.push(cardRoute());
+        await tester.pump();
+        await tester.pump();
+        expect(tester.getRect(find.byKey(surface)), card);
+        expect(radius(tester), 20);
+        expect(veil(tester), 1);
+        var lastRadius = 20.0;
+        var lastVeil = 1.0;
+        while (_morphing(tester)) {
+          final r = radius(tester);
+          final v = veil(tester);
+          // Both only ever leave the card, and never by a step.
+          expect(r, lessThanOrEqualTo(lastRadius + 0.001));
+          expect(lastRadius - r, lessThan(3));
+          expect(v, lessThanOrEqualTo(lastVeil + 0.001));
+          expect(lastVeil - v, lessThan(0.25));
+          lastRadius = r;
+          lastVeil = v;
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(lastRadius, lessThan(1));
+        expect(veil(tester), 0);
+        expect(
+          tester.getRect(find.byKey(_sheet)),
+          const Rect.fromLTWH(0, 0, 400, 800),
+        );
+
+        navigator.currentState!.pop();
+        await tester.pump();
+        lastRadius = 0;
+        lastVeil = 0;
+        Rect? lastRect;
+        while (find.byKey(surface).evaluate().isNotEmpty) {
+          final r = radius(tester);
+          final v = veil(tester);
+          expect(r, greaterThanOrEqualTo(lastRadius - 0.001));
+          expect(r - lastRadius, lessThan(5));
+          expect(v, greaterThanOrEqualTo(lastVeil - 0.001));
+          lastRadius = r;
+          lastVeil = v;
+          lastRect = tester.getRect(find.byKey(surface));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(lastRadius, closeTo(20, 0.5));
+        expect(lastVeil, closeTo(1, 0.02));
+        expect(lastRect!.top, closeTo(card.top, 2));
+        expect(lastRect.width, closeTo(card.width, 2));
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a phone held upright shrinks into the card under the '
+          'finger instead of sliding', (tester) async {
+        final navigator = await pumpApp(tester);
+        final player = cardRoute();
+        navigator.currentState!.push(player);
+        await tester.pumpAndSettle();
+        player.startDrag();
+        player.updateDrag(
+          DragUpdateDetails(
+            globalPosition: const Offset(0, 166),
+            delta: Offset(0, 166),
+            primaryDelta: 166,
+          ),
+          800,
+        );
+        await tester.pump();
+        // The surface's top edge stays under the finger, from the screen's
+        // top to the card's.
+        expect(player.morphFrame?.open, closeTo(1 - 166 / card.top, 0.001));
+        expect(tester.getTopLeft(find.byKey(surface)).dy, closeTo(166, 0.01));
+        expect(tester.getTopLeft(find.byKey(_sheet)).dy, 0);
+        player.endDrag(DragEndDetails(primaryVelocity: 0), 800);
+        await tester.pumpAndSettle();
+        expect(player.isCurrent, isTrue);
+        expect(player.morphFrame, isNull);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a page dragged down rounds as it leaves and lands in the '
+          'card', (tester) async {
+        final navigator = await pumpApp(tester);
+        // Held sideways, the player slides rather than shrinking by parts.
+        tester.view.physicalSize = const Size(800, 400);
+        await tester.pump();
+        final player = cardRoute();
+        navigator.currentState!.push(player);
+        await tester.pumpAndSettle();
+        const corners = ValueKey('player-slide-corners');
+        double slideRadius() =>
+            (tester.widget<ClipRRect>(find.byKey(corners)).borderRadius
+                    as BorderRadius)
+                .topLeft
+                .x;
+        expect(slideRadius(), 0);
+        player.startDrag();
+        void drag(double dy) => player.updateDrag(
+          DragUpdateDetails(
+            globalPosition: Offset(0, dy),
+            delta: Offset(0, dy),
+            primaryDelta: dy,
+          ),
+          400,
+        );
+        drag(8);
+        await tester.pump();
+        // The corner follows the finger.
+        expect(tester.getTopLeft(find.byKey(_sheet)).dy, closeTo(8, 0.01));
+        expect(slideRadius(), closeTo(8, 0.01));
+        drag(300);
+        await tester.pump();
+        expect(slideRadius(), 20);
+        player.endDrag(DragEndDetails(primaryVelocity: 0), 400);
+        await tester.pump();
+        // The shrink keeps the corner the finger left and lands in the card.
+        while (find.byKey(surface).evaluate().isNotEmpty) {
+          if (_morphing(tester)) expect(radius(tester), closeTo(20, 0.01));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('reduced motion opens the card at once', (tester) async {
+        final navigator = await pumpApp(tester);
+        navigator.currentState!.push(
+          _TestPlayerRoute(
+            miniPlayerGeometry: () => (surface: card, artwork: cardArt),
+            morph: const AppMotionSpec(Duration.zero, Curves.linear),
+            miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(_morphing(tester), isFalse);
+        expect(veil(tester), 0);
         expect(tester.takeException(), isNull);
       });
     });

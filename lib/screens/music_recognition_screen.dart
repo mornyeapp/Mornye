@@ -28,6 +28,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -507,37 +508,35 @@ class _MicrophoneButton extends StatelessWidget {
 }
 
 class _Headline extends StatelessWidget {
-  const _Headline({required this.title, this.message});
+  const _Headline({
+    required this.title,
+    this.message,
+    this.stage,
+    this.messageShown = true,
+  });
 
   final String title;
   final String? message;
+
+  /// A new stage steps the words up into place.
+  final Object? stage;
+
+  /// False keeps the message's room empty, so nothing under it moves.
+  final bool messageShown;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = context.tokens;
     final quiet = _quiet(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          // A computer titles the state as a 15 pt section heading.
-          style: quiet
-              ? theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface,
-                )
-              : theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-        ),
-        if (message != null) ...[
-          SizedBox(height: quiet ? 4 : tokens.gapSm),
-          Text(
-            message!,
+    Widget swap(Widget child) => stage == null
+        ? child
+        : StepSwap(value: stage, alignment: Alignment.center, child: child);
+    final message = this.message;
+    final messageText = message == null
+        ? null
+        : Text(
+            message,
             textAlign: TextAlign.center,
             style: quiet
                 ? _desktopBody(
@@ -545,6 +544,38 @@ class _Headline extends StatelessWidget {
                   )?.copyWith(color: theme.colorScheme.onSurfaceVariant)
                 : theme.textTheme.bodyLarge?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
+                  ),
+          );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        swap(
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            // A computer titles the state as a 15 pt section heading.
+            style: quiet
+                ? theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  )
+                : theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+          ),
+        ),
+        if (messageText != null) ...[
+          SizedBox(height: quiet ? 4 : tokens.gapSm),
+          swap(
+            messageShown
+                ? messageText
+                : Visibility(
+                    visible: false,
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    child: messageText,
                   ),
           ),
         ],
@@ -597,6 +628,8 @@ class _ListeningStage extends StatelessWidget {
     final tokens = context.tokens;
     final quiet = _quiet(context);
     final searching = state.phase == RecognitionPhase.processing;
+    // A phone steps from listening to searching; the Cancel button stays.
+    final phone = materialPhoneLayout(context);
     return Column(
       children: [
         SizedBox(height: tokens.gapXl),
@@ -612,7 +645,11 @@ class _ListeningStage extends StatelessWidget {
             title: searching
                 ? context.l10n.recognizeSearching
                 : context.l10n.recognizeListening,
-            message: searching ? null : context.l10n.recognizeListeningMessage,
+            message: searching && !phone
+                ? null
+                : context.l10n.recognizeListeningMessage,
+            messageShown: !searching,
+            stage: phone ? searching : null,
           ),
         ),
         SizedBox(height: quiet ? 20 : tokens.gapXl),

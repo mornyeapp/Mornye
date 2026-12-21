@@ -34,42 +34,99 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
           item.track.artistName,
         ),
         cover: cover,
-        overlays: [
-          if (isDownloading || isFinalizing || isQueued)
-            ClipRRect(
-              borderRadius: radius,
-              child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
-            ),
-          if (isDownloading || isFinalizing || isQueued)
-            Center(
-              child: _DownloadCoverProgress(
-                size: 34,
-                grid: true,
-                determinate: isDownloading && progress > 0,
-              ),
-            ),
-          if (isFailed)
-            PositionedDirectional(
-              end: 4,
-              top: 4,
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: colorScheme.errorContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: AppIcon(
-                  Icons.error_outline,
-                  color: colorScheme.error,
-                  size: 14,
-                ),
-              ),
-            ),
-        ],
+        overlays: materialRefreshedLayout(context)
+            ? _downloadGridOverlays(item, radius, colorScheme)
+            : [
+                if (isDownloading || isFinalizing || isQueued)
+                  ClipRRect(
+                    borderRadius: radius,
+                    child: ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.45),
+                    ),
+                  ),
+                if (isDownloading || isFinalizing || isQueued)
+                  Center(
+                    child: _DownloadCoverProgress(
+                      size: 34,
+                      grid: true,
+                      determinate: isDownloading && progress > 0,
+                    ),
+                  ),
+                if (isFailed)
+                  PositionedDirectional(
+                    end: 4,
+                    top: 4,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: AppIcon(
+                        Icons.error_outline,
+                        color: colorScheme.error,
+                        size: 14,
+                      ),
+                    ),
+                  ),
+              ],
         title: item.track.name,
         subtitle: Text(item.track.artistName),
       ),
     );
+  }
+
+  /// A Material grid cell's scrim, ring and failure badge, which come and
+  /// go through the download switcher as a row's control does.
+  List<Widget> _downloadGridOverlays(
+    DownloadItem item,
+    BorderRadius radius,
+    ColorScheme colorScheme,
+  ) {
+    final running =
+        item.status == DownloadStatus.downloading ||
+        item.status == DownloadStatus.finalizing ||
+        item.status == DownloadStatus.queued;
+    final failed = item.status == DownloadStatus.failed;
+    return [
+      _DownloadCoverScrim(shown: running, radius: radius),
+      Center(
+        child: DownloadStateSwitcher(
+          state: running ? item.status : 'idle',
+          child: running
+              ? _DownloadCoverProgress(
+                  size: 34,
+                  grid: true,
+                  determinate:
+                      item.status == DownloadStatus.downloading &&
+                      item.progress.clamp(0.0, 1.0) > 0,
+                )
+              : const SizedBox.square(dimension: 34),
+        ),
+      ),
+      PositionedDirectional(
+        end: 4,
+        top: 4,
+        child: DownloadStateSwitcher(
+          state: failed,
+          child: failed
+              ? Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: colorScheme.errorContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: AppIcon(
+                    Icons.error_outline,
+                    color: colorScheme.error,
+                    size: 14,
+                  ),
+                )
+              // The badge's own size, so its corner does not move.
+              : const SizedBox.square(dimension: 22),
+        ),
+      ),
+    ];
   }
 
   /// A completed download pinned above the Library until its row lands.
@@ -377,7 +434,36 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required VoidCallback onTap,
     VoidCallback? onLongPress,
     ValueChanged<Offset>? onContextMenu,
+    Color? glyphColor,
   }) {
+    if (_touchLibrary(context)) {
+      // A phone's box matches its song rows, with the page arrow.
+      return TrackCard(
+        dense: true,
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(materialRowCoverRadius),
+          child: SizedBox.square(
+            dimension: materialRowCoverSize,
+            child:
+                coverWidget ??
+                _quietCollectionTile(
+                  context,
+                  icon ?? Icons.folder,
+                  glyphColor ?? colorScheme.onSurfaceVariant,
+                  materialRowCoverSize,
+                ),
+          ),
+        ),
+        title: title,
+        subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: const RowChevron(),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        onContextMenu:
+            onContextMenu ??
+            (position) => _showOpenMenu(context, position, onTap),
+      );
+    }
     final cover =
         coverWidget ??
         Container(
@@ -540,9 +626,17 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required VoidCallback onTap,
     VoidCallback? onLongPress,
     ValueChanged<Offset>? onContextMenu,
+    Color? glyphColor,
   }) {
     final cover =
         coverWidget ??
+        (_touchLibrary(context)
+            ? _quietCollectionTile(
+                context,
+                icon ?? Icons.folder,
+                glyphColor ?? colorScheme.onSurfaceVariant,
+              )
+            : null) ??
         Container(
           decoration: BoxDecoration(
             color: context.isMornye
@@ -575,6 +669,30 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
   }
 
+  /// A phone's neutral tile keeps a built-in collection's identity in its
+  /// glyph alone, in a scheme role.
+  Color _specialGlyphColor(ColorScheme colors, _CollectionEntryType type) =>
+      switch (type) {
+        _CollectionEntryType.loved => colors.primary,
+        _CollectionEntryType.wishlist => colors.tertiary,
+        _ => colors.error,
+      };
+
+  /// A Material phone's tile for a collection without artwork: the quiet
+  /// fill, with only the glyph in [glyphColor].
+  Widget _quietCollectionTile(
+    BuildContext context,
+    IconData icon,
+    Color glyphColor, [
+    double? size,
+  ]) => Container(
+    width: size,
+    height: size,
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    alignment: Alignment.center,
+    child: AppIcon(icon, color: glyphColor, size: size == null ? 40 : size / 2),
+  );
+
   Widget _buildCollectionGridCell({
     required BuildContext context,
     required ColorScheme colorScheme,
@@ -587,6 +705,16 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     // A computer captions the tile as the album grid: two 13 pt lines.
     final desktop = context.isMornye && isDesktopPlatform;
     final dark = colorScheme.brightness == Brightness.dark;
+    if (_touchLibrary(context)) {
+      return _phoneCollectionCell(
+        context,
+        cover: cover,
+        title: title,
+        countLabel: countLabel,
+        onTap: onTap,
+        onLongPress: onLongPress,
+      );
+    }
     return Semantics(
       button: true,
       // Reads the count as the card shows it: tracks or artists.
@@ -646,6 +774,83 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
           ],
         ),
       ),
+    );
+  }
+
+  /// A playlist tile on a Material phone, captioned as the album cells: a
+  /// square cover, the name and its count.
+  Widget _phoneCollectionCell(
+    BuildContext context, {
+    required Widget cover,
+    required String title,
+    required String countLabel,
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+  }) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: context.l10n.a11yOpenTitleDetails(title, countLabel),
+      excludeSemantics: true,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      // It gives under a press, as Home's shelf tiles do, and its page grows
+      // out of it.
+      child: MornyeZoomSource(
+        radius: materialTileCoverRadius,
+        child: ExpressivePressable.builder(
+          builder: (context, pressed) => ShelfTileInk(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onHighlightChanged: pressed,
+            borderRadius: BorderRadius.circular(materialTileCoverRadius),
+            child: _phoneCollectionCaption(
+              theme,
+              cover: cover,
+              title: title,
+              countLabel: countLabel,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _phoneCollectionCaption(
+    ThemeData theme, {
+    required Widget cover,
+    required String title,
+    required String countLabel,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AspectRatio(
+          aspectRatio: 1,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(materialTileCoverRadius),
+            child: cover,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
+        Text(
+          countLabel,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 
@@ -771,6 +976,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         colorScheme: colorScheme,
         icon: icon,
         iconBgColor: color,
+        glyphColor: _specialGlyphColor(colorScheme, entry.type),
         title: title,
         countLabel: entry.type == _CollectionEntryType.favoriteArtists
             ? context.l10n.collectionArtistCount(count)
@@ -813,22 +1019,30 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                       color: isSelected
                           ? colorScheme.primary.withValues(alpha: 0.3)
                           : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(
+                        _touchLibrary(context) ? materialTileCoverRadius : 8,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          if (_isPlaylistSelectionMode)
+          if (_isPlaylistSelectionMode || materialRefreshedLayout(context))
             PositionedDirectional(
               top: 4,
               end: 4,
               child: IgnorePointer(
-                child: AnimatedSelectionCheckbox(
-                  selected: isSelected,
-                  colorScheme: colorScheme,
+                child: SelectionCheckSwap(
+                  shown: _isPlaylistSelectionMode,
                   size: 20,
-                  unselectedColor: colorScheme.surface.withValues(alpha: 0.85),
+                  check: AnimatedSelectionCheckbox(
+                    selected: isSelected,
+                    colorScheme: colorScheme,
+                    size: 20,
+                    unselectedColor: colorScheme.surface.withValues(
+                      alpha: 0.85,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -858,6 +1072,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         colorScheme: colorScheme,
         icon: icon,
         iconBgColor: color,
+        glyphColor: _specialGlyphColor(colorScheme, entry.type),
         title: title,
         subtitle: '${context.l10n.collectionFoldersTitle} • $countText',
         onTap: onTap,
@@ -870,52 +1085,57 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       colorScheme,
       playlist,
       filteredUnifiedItems,
-      (context, onTap, onLongPress) => Row(
-        children: [
-          if (_isPlaylistSelectionMode)
-            Semantics(
-              button: true,
-              checked: isSelected,
-              label: playlist.name,
-              child: GestureDetector(
-                onTap: () => _togglePlaylistSelection(playlist.id),
-                behavior: HitTestBehavior.opaque,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints.tightFor(
-                    width: context.tokens.minTouchTarget,
-                    height: context.tokens.minTouchTarget,
-                  ),
-                  child: Center(
-                    child: AnimatedSelectionCheckbox(
-                      selected: isSelected,
-                      colorScheme: colorScheme,
-                      size: 24,
+      // The row makes room for its check as the song rows do.
+      (context, onTap, onLongPress) => SelectionShift(
+        selecting: _isPlaylistSelectionMode,
+        width: context.tokens.minTouchTarget,
+        child: Row(
+          children: [
+            if (_isPlaylistSelectionMode)
+              Semantics(
+                button: true,
+                checked: isSelected,
+                label: playlist.name,
+                child: GestureDetector(
+                  onTap: () => _togglePlaylistSelection(playlist.id),
+                  behavior: HitTestBehavior.opaque,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints.tightFor(
+                      width: context.tokens.minTouchTarget,
+                      height: context.tokens.minTouchTarget,
+                    ),
+                    child: Center(
+                      child: AnimatedSelectionCheckbox(
+                        selected: isSelected,
+                        colorScheme: colorScheme,
+                        size: 24,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          Expanded(
-            child: _buildCollectionListItem(
-              context: context,
-              colorScheme: colorScheme,
-              coverWidget: _buildPlaylistCover(
-                context,
-                playlist,
-                colorScheme,
-                56,
+            Expanded(
+              child: _buildCollectionListItem(
+                context: context,
+                colorScheme: colorScheme,
+                coverWidget: _buildPlaylistCover(
+                  context,
+                  playlist,
+                  colorScheme,
+                  _touchLibrary(context) ? materialRowCoverSize : 56,
+                ),
+                title: playlist.name,
+                subtitle: context.l10n.collectionPlaylistTracks(
+                  playlist.trackCount,
+                ),
+                onTap: onTap,
+                onLongPress: onLongPress,
+                onContextMenu: (position) =>
+                    _showPlaylistMenu(context, playlist, position),
               ),
-              title: playlist.name,
-              subtitle: context.l10n.collectionPlaylistTracks(
-                playlist.trackCount,
-              ),
-              onTap: onTap,
-              onLongPress: onLongPress,
-              onContextMenu: (position) =>
-                  _showPlaylistMenu(context, playlist, position),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -8,6 +8,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 
@@ -126,6 +127,39 @@ class AppAnnouncementDialog extends StatelessWidget {
           child: Text(announcement.ctaLabel!),
         ),
     ];
+    final message = ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 260, maxWidth: 480),
+      child: SingleChildScrollView(
+        child: Text(
+          announcement.message,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.45),
+        ),
+      ),
+    );
+
+    // A Material phone shows the notice as a prompt sheet: the badge, the
+    // message in the sheet's scroll, and Close with the link at the foot.
+    if (materialPhoneLayout(context)) {
+      return PopScope(
+        canPop: false,
+        child: PromptSheet(
+          icon: isUrgent ? Icons.priority_high_rounded : Icons.campaign_rounded,
+          error: isUrgent,
+          title: announcement.title,
+          message: announcement.message,
+          showHandle: false,
+          actions: [
+            if (showCloseButton)
+              AppDialogAction(
+                filled: !announcement.hasCta,
+                onPressed: () => _close(context),
+                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+              ),
+            ...actions,
+          ],
+        ),
+      );
+    }
 
     return PopScope(
       canPop: false,
@@ -153,17 +187,7 @@ class AppAnnouncementDialog extends StatelessWidget {
               ),
           ],
         ),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 260, maxWidth: 480),
-          child: SingleChildScrollView(
-            child: Text(
-              announcement.message,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(height: 1.45),
-            ),
-          ),
-        ),
+        content: message,
         actions: actions,
       ),
     );
@@ -175,6 +199,16 @@ Future<void> showAppAnnouncementDialog(
   required RemoteAnnouncement announcement,
   required VoidCallback onDismiss,
 }) {
+  if (materialPhoneLayout(context)) {
+    return showPromptSheet<void>(
+      context: context,
+      dismissible: false,
+      builder: (context) => AppAnnouncementDialog(
+        announcement: announcement,
+        onDismiss: onDismiss,
+      ),
+    );
+  }
   return showAppDialog<void>(
     context: context,
     barrierDismissible: false,

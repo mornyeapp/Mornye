@@ -3,6 +3,12 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/connected_icon_buttons.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+
+export 'package:mornye/widgets/motion/glyph_swap.dart' show GlyphSwapKind;
 
 enum _AppIconButtonVariant { standard, filled, tonal }
 
@@ -24,6 +30,7 @@ class AppIconButton extends StatelessWidget {
     this.padding,
     this.constraints,
     this.visualDensity,
+    this.selectedSwap = GlyphSwapKind.pop,
   }) : _variant = _AppIconButtonVariant.standard;
 
   const AppIconButton.filled({
@@ -39,6 +46,7 @@ class AppIconButton extends StatelessWidget {
     this.padding,
     this.constraints,
     this.visualDensity,
+    this.selectedSwap = GlyphSwapKind.pop,
   }) : _variant = _AppIconButtonVariant.filled;
 
   const AppIconButton.filledTonal({
@@ -54,6 +62,7 @@ class AppIconButton extends StatelessWidget {
     this.padding,
     this.constraints,
     this.visualDensity,
+    this.selectedSwap = GlyphSwapKind.pop,
   }) : _variant = _AppIconButtonVariant.tonal;
 
   final Widget icon;
@@ -67,6 +76,11 @@ class AppIconButton extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final BoxConstraints? constraints;
   final VisualDensity? visualDensity;
+
+  /// How [selectedIcon] comes in when the button becomes selected on a
+  /// Material phone: [GlyphSwapKind.love] for a heart, which then settles
+  /// back out. Either way the glyphs swap with a spring, not in one frame.
+  final GlyphSwapKind selectedSwap;
   final _AppIconButtonVariant _variant;
 
   bool get _keepsMaterialLayout {
@@ -87,10 +101,35 @@ class AppIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = symbolIconWidget(this.icon);
-    final selectedIcon = this.selectedIcon == null
+    // A plain button in a toned row takes the row's container.
+    final tone =
+        _variant == _AppIconButtonVariant.standard &&
+            this.style == null &&
+            color == null
+        ? AppIconButtonTone.maybeOf(context)
+        : null;
+    final style = this.style ?? tone;
+    final variant = tone == null ? _variant : _AppIconButtonVariant.tonal;
+    var icon = symbolIconWidget(this.icon);
+    var selectedIcon = this.selectedIcon == null
         ? null
         : symbolIconWidget(this.selectedIcon!);
+    final selected = isSelected;
+    if (selectedIcon != null &&
+        selected != null &&
+        materialRefreshedLayout(context)) {
+      // One glyph in both slots, so a change of selection swaps it on a
+      // spring in place of in one frame.
+      icon = selectedIcon = GlyphSwap(
+        value: selected,
+        kind: selected
+            ? selectedSwap
+            : selectedSwap == GlyphSwapKind.love
+            ? GlyphSwapKind.settle
+            : GlyphSwapKind.pop,
+        child: selected ? selectedIcon : icon,
+      );
+    }
     final segment = ConnectedIconSegment.maybeOf(context);
     if (segment != null) {
       return ConnectedSegmentButton(
@@ -105,7 +144,7 @@ class AppIconButton extends StatelessWidget {
       );
     }
     if (!materialExpressiveEnabled(context) || _keepsMaterialLayout) {
-      return switch (_variant) {
+      final plain = switch (variant) {
         _AppIconButtonVariant.standard => IconButton(
           icon: icon,
           selectedIcon: selectedIcon,
@@ -146,6 +185,9 @@ class AppIconButton extends StatelessWidget {
           visualDensity: visualDensity,
         ),
       };
+      // A dense button keeps its layout but still gives under the finger,
+      // as the bar's destinations do.
+      return PhonePressGive(enabled: onPressed != null, child: plain);
     }
     final enabledColor = color;
     final foreground =
@@ -172,7 +214,7 @@ class AppIconButton extends StatelessWidget {
           semanticLabel: tooltip,
           onPressed: onPressed,
           isSelected: isSelected,
-          variant: switch (_variant) {
+          variant: switch (variant) {
             _AppIconButtonVariant.standard => M3EIconButtonVariant.standard,
             _AppIconButtonVariant.filled => M3EIconButtonVariant.filled,
             _AppIconButtonVariant.tonal => M3EIconButtonVariant.tonal,
@@ -191,4 +233,23 @@ class AppIconButton extends StatelessWidget {
         ? button
         : Tooltip(message: message, excludeFromSemantics: true, child: button);
   }
+}
+
+/// Gives the plain [AppIconButton]s under it [style] and a tonal container,
+/// as a bar does so its actions match its back button.
+class AppIconButtonTone extends InheritedWidget {
+  const AppIconButtonTone({
+    super.key,
+    required this.style,
+    required super.child,
+  });
+
+  final ButtonStyle style;
+
+  static ButtonStyle? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppIconButtonTone>()?.style;
+
+  @override
+  bool updateShouldNotify(AppIconButtonTone oldWidget) =>
+      style != oldWidget.style;
 }

@@ -12,6 +12,7 @@ import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
+import 'package:mornye/models/selection_action_id.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/constants/app_info.dart';
@@ -1253,6 +1254,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setHomeLayout(HomeLayout layout) =>
       _commit(state.copyWith(homeLayout: layout));
+
+  /// The selection bar's buttons in the person's order; empty brings back
+  /// the ones it ships with.
+  void setSelectionBarOrder(List<SelectionActionId> order) => _commit(
+    state.copyWith(selectionBarOrder: [for (final id in order) id.name]),
+  );
 
   /// Shows or hides a Home section, through the switch it had before the
   /// layout when it has one.

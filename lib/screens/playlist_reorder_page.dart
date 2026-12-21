@@ -12,6 +12,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -56,13 +57,24 @@ class _PlaylistReorderPageState extends ConsumerState<PlaylistReorderPage> {
           padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
           sliver: SliverReorderableList(
             proxyDecorator: ScaledDragProxy.plain,
+            onReorderStart: reorderPickUpTick(context),
             itemCount: _entries.length,
             itemBuilder: (context, index) {
               final entry = _entries[index];
+              final row = _ReorderTrackRow(entry: entry, index: index);
               return ReorderableDelayedDragStartListener(
                 key: ValueKey(entry.key),
                 index: index,
-                child: _ReorderTrackRow(entry: entry, index: index),
+                // The rows take the playlist page's own style at each size:
+                // a connected list where that page draws one.
+                child:
+                    collectionTrackCardStyle(context) == TrackCardStyle.filled
+                    ? TrackCardSegment.at(
+                        index: index,
+                        count: _entries.length,
+                        child: row,
+                      )
+                    : row,
               );
             },
             onReorderItem: (oldIndex, newIndex) {
@@ -115,7 +127,7 @@ class _ReorderTrackRow extends StatelessWidget {
     final size = context.tokens.coverCompact;
     final coverUrl = track.coverUrl;
     return TrackCard(
-      style: TrackCardStyle.flat,
+      style: collectionTrackCardStyle(context),
       leadingArtwork: true,
       leading: ClipRRect(
         borderRadius: context.tokens.borderRadiusThumb,

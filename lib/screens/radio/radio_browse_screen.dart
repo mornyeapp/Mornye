@@ -16,6 +16,7 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show networkDesktopInset;
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -140,31 +141,33 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
               hasScrollBody: false,
               child: EmptyState(icon: widget.icon, title: l10n.radioNoResults),
             )
-          : SliverPadding(
+          : desktop
+          ? SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: inset),
               sliver: SliverList.builder(
                 itemCount: shown.length,
-                itemBuilder: (context, index) => desktop
-                    ? DesktopPlainRow(
-                        key: ValueKey(shown[index].key),
-                        icon: widget.icon,
-                        title: shown[index].label,
-                        subtitle: l10n.radioStationCount(shown[index].count),
-                        trailing: AppIcon.adaptive(
-                          Icons.chevron_right,
-                          size: 13,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                        rule: index != shown.length - 1,
-                        onTap: () => widget.onOpen(shown[index]),
-                      )
-                    : TrackCardSegment.at(
-                        key: ValueKey(shown[index].key),
-                        index: index,
-                        count: shown.length,
-                        child: _row(context, shown[index]),
-                      ),
+                itemBuilder: (context, index) => DesktopPlainRow(
+                  key: ValueKey(shown[index].key),
+                  icon: widget.icon,
+                  title: shown[index].label,
+                  subtitle: l10n.radioStationCount(shown[index].count),
+                  trailing: AppIcon.adaptive(
+                    Icons.chevron_right,
+                    size: 13,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  rule: index != shown.length - 1,
+                  onTap: () => widget.onOpen(shown[index]),
+                ),
               ),
+            )
+          // Two to a row on a wide pane.
+          : MediaRowColumns(
+              inset: inset,
+              count: shown.length,
+              across: true,
+              itemKey: (index) => ValueKey(shown[index].key),
+              itemBuilder: (context, index) => _row(context, shown[index]),
             );
     } else if (entries.hasError) {
       body = SliverFillRemaining(
@@ -186,8 +189,14 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
         ),
       );
     } else {
-      body = radioStationSkeletonSliver(context, count: 10);
+      body = radioStationSkeletonSliver(context, count: 10, across: true);
     }
+    // A wide pane keeps the filter a field you take in at a glance.
+    final filterWidth = desktop
+        ? 320.0
+        : materialWideLayout(context)
+        ? 480.0
+        : double.infinity;
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -203,9 +212,7 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: desktop ? 320 : double.infinity,
-                    ),
+                    constraints: BoxConstraints(maxWidth: filterWidth),
                     child: AppSearchField(
                       controller: _filter,
                       hintText: widget.filterHint,
@@ -220,7 +227,12 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
               ),
             ),
           ),
-          body,
+          ...fadeLoadedState(
+            context,
+            [body],
+            loading: !entries.hasValue && !entries.hasError,
+            key: const ValueKey('radio-browse-state'),
+          ),
           const NavBarSliverSpacer(),
         ],
       ),
@@ -228,26 +240,28 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
   }
 
   Widget _row(BuildContext context, _BrowseEntry entry) {
-    final tokens = context.tokens;
     final colors = Theme.of(context).colorScheme;
+    // Material boxes the rows with the media pages' 52dp tiles.
+    final size = mediaRowCoverSize(context);
     return TrackCard(
-      style: collectionTrackCardStyle(context),
+      style: mediaRowStyle(context),
       leading: ClipRRect(
-        borderRadius: tokens.borderRadiusThumb,
+        borderRadius: mediaRowCoverRadius(context),
         child: SizedBox.square(
-          dimension: tokens.coverList,
+          dimension: size,
           child: ColoredBox(
             color: colors.surfaceContainerHighest,
             child: Center(
               child: AppIcon.adaptive(
                 widget.icon,
-                size: tokens.coverList * 0.45,
+                size: size * 0.45,
                 color: colors.onSurfaceVariant,
               ),
             ),
           ),
         ),
       ),
+      leadingWidth: materialRefreshedLayout(context) ? size : null,
       title: entry.label,
       subtitle: Text(
         context.l10n.radioStationCount(entry.count),

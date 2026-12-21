@@ -530,6 +530,11 @@ class AppSettings {
   /// The order of the Mornye Library overview's rows and the ones unchecked.
   @JsonKey(fromJson: libraryLayoutFromJson)
   final LibraryLayout libraryLayout;
+
+  /// The Material selection bar's buttons in the person's order, by
+  /// `SelectionActionId` name; the first ones that apply sit in the bar.
+  /// Empty keeps the buttons the bar ships with.
+  final List<String> selectionBarOrder;
   final bool separateSingles;
   final String singleFilenameFormat;
   final String albumFolderStructure;
@@ -872,6 +877,7 @@ class AppSettings {
     this.homeRecommendations = true,
     this.homeLayout = const HomeLayout(),
     this.libraryLayout = const LibraryLayout(),
+    this.selectionBarOrder = const [],
     this.separateSingles = false,
     this.singleFilenameFormat = '{title} - {artist}',
     this.albumFolderStructure = 'artist_album',
@@ -1127,6 +1133,7 @@ class AppSettings {
     bool? homeRecommendations,
     HomeLayout? homeLayout,
     LibraryLayout? libraryLayout,
+    List<String>? selectionBarOrder,
     bool? separateSingles,
     String? singleFilenameFormat,
     String? albumFolderStructure,
@@ -1377,6 +1384,7 @@ class AppSettings {
       homeRecommendations: homeRecommendations ?? this.homeRecommendations,
       homeLayout: homeLayout ?? this.homeLayout,
       libraryLayout: libraryLayout ?? this.libraryLayout,
+      selectionBarOrder: selectionBarOrder ?? this.selectionBarOrder,
       separateSingles: separateSingles ?? this.separateSingles,
       singleFilenameFormat: singleFilenameFormat ?? this.singleFilenameFormat,
       albumFolderStructure: albumFolderStructure ?? this.albumFolderStructure,

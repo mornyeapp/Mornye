@@ -50,6 +50,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
@@ -385,6 +386,9 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   Widget _buildPage(BuildContext context) {
     final sectioned = widget.albumSections;
     final ids = slideSelectIds;
+    final mixSongs = _genreSongs;
+    final loadingSongs =
+        mixSongs != null && !mixSongs.hasValue && !mixSongs.hasError;
     if (isSelectionMode || selectedIds.isNotEmpty) {
       pruneSelection(_validIds ??= ids.toSet());
     }
@@ -409,63 +413,74 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
             SliverToBoxAdapter(child: _buildArtistHeader(context)),
           if (widget.toolbar case final toolbar?)
             SliverToBoxAdapter(child: toolbar),
-          if (_genreSongs case final songs? when !songs.hasValue)
-            songs.hasError
-                ? SliverToBoxAdapter(
-                    child: Center(
-                      child: ExpressiveButton(
-                        text: true,
-                        icon: const Icon(Icons.refresh),
-                        onPressed: () => ref.invalidate(_songsProvider!),
-                        child: Text(context.l10n.dialogRetry),
+          ...fadeLoadedState(
+            context,
+            loading: loadingSongs,
+            key: const ValueKey('library-mix-state'),
+            [
+              if (_genreSongs case final songs? when !songs.hasValue)
+                songs.hasError
+                    ? SliverToBoxAdapter(
+                        child: Center(
+                          child: ExpressiveButton(
+                            text: true,
+                            icon: const Icon(Icons.refresh),
+                            onPressed: () => ref.invalidate(_songsProvider!),
+                            child: Text(context.l10n.dialogRetry),
+                          ),
+                        ),
+                      )
+                    : SliverToBoxAdapter(
+                        child: TrackListSkeleton(
+                          itemCount: min(widget.genre?.trackCount ?? 8, 8),
+                        ),
+                      )
+              else if (_items.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.music_note_outlined,
+                    title: context.l10n.libraryMixEmpty,
+                  ),
+                )
+              else if (widget.allArtists)
+                // A whole Library is long: each part builds as it comes near.
+                for (final (index, group) in _groups.indexed) ...[
+                  DesktopLazySliver(
+                    key: ValueKey('all-artists:${group.name}'),
+                    estimate: desktopAllArtistsHeaderExtent(first: index == 0),
+                    builder: (context) => SliverToBoxAdapter(
+                      child: _buildGroupHeader(
+                        context,
+                        group,
+                        first: index == 0,
                       ),
                     ),
-                  )
-                : SliverToBoxAdapter(
-                    child: TrackListSkeleton(
-                      itemCount: min(widget.genre?.trackCount ?? 8, 8),
+                  ),
+                  for (final section in group.sections)
+                    DesktopLazySliver(
+                      key: ValueKey(
+                        'all-artists:${group.name}:'
+                        '${section.album.source}:${section.album.key}',
+                      ),
+                      estimate: desktopArtistAlbumEstimate(section),
+                      builder: (context) => _buildAlbumSection(
+                        context,
+                        section,
+                        ids,
+                        albumArtist: group.name,
+                      ),
                     ),
-                  )
-          else if (_items.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: EmptyState(
-                icon: Icons.music_note_outlined,
-                title: context.l10n.libraryMixEmpty,
-              ),
-            )
-          else if (widget.allArtists)
-            // A whole Library is long: each part builds as it comes near.
-            for (final (index, group) in _groups.indexed) ...[
-              DesktopLazySliver(
-                key: ValueKey('all-artists:${group.name}'),
-                estimate: desktopAllArtistsHeaderExtent(first: index == 0),
-                builder: (context) => SliverToBoxAdapter(
-                  child: _buildGroupHeader(context, group, first: index == 0),
-                ),
-              ),
-              for (final section in group.sections)
-                DesktopLazySliver(
-                  key: ValueKey(
-                    'all-artists:${group.name}:'
-                    '${section.album.source}:${section.album.key}',
-                  ),
-                  estimate: desktopArtistAlbumEstimate(section),
-                  builder: (context) => _buildAlbumSection(
-                    context,
-                    section,
-                    ids,
-                    albumArtist: group.name,
-                  ),
-                ),
-            ]
-          else if (sectioned)
-            for (final section in _sections)
-              _buildAlbumSection(context, section, ids)
-          else if (isDesktopPlatform)
-            _buildDesktopTable(context, ids)
-          else
-            _buildTrackList(context),
+                ]
+              else if (sectioned)
+                for (final section in _sections)
+                  _buildAlbumSection(context, section, ids)
+              else if (isDesktopPlatform)
+                _buildDesktopTable(context, ids)
+              else
+                _buildTrackList(context),
+            ],
+          ),
         ],
         selectionBarBuilder: showsSelectionBar
             ? _selectionBarBuilder(context, ids)
@@ -614,6 +629,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 libraryMixSubtitle(l10n, mix),
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    : !context.isMornye
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         color: context.isMornye
                             ? colorScheme.primary

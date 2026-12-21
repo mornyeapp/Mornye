@@ -130,6 +130,71 @@ void main() {
     });
   }
 
+  for (final (device, size) in [
+    ('phone', const Size(412, 915)),
+    ('tablet', const Size(1280, 800)),
+  ]) {
+    testWidgets('a Material $device checks the chosen lyrics before closing', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      String? chosen;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [extensionProvider.overrideWith(_NoExtensions.new)],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async {
+                    chosen = await showLyricsProviderPicker(
+                      context,
+                      title: 'Song',
+                      artist: 'Artist',
+                      loadProviders: () async => ['lrclib', 'netease'],
+                      fetch: (provider) async => provider == 'lrclib'
+                          ? {
+                              'lyrics': '[00:01.00]From LRCLIB',
+                              'sync_type': 'LINE_SYNCED',
+                            }
+                          : const {},
+                    );
+                  },
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      Finder mark(String provider) => find.descendant(
+        of: find.byKey(ValueKey('lyrics-provider-$provider')),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is SettingsChoiceMark && widget.selected,
+        ),
+      );
+      expect(mark('lrclib'), findsNothing);
+
+      await tester.tap(find.text('From LRCLIB'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(chosen, isNull);
+      expect(mark('lrclib'), findsOneWidget);
+      // Taps while the check shows do not choose again.
+      await tester.tap(find.text('From LRCLIB'));
+      await tester.pumpAndSettle();
+      expect(chosen, '[00:01.00]From LRCLIB');
+      expect(find.text('LRCLIB'), findsNothing);
+    });
+  }
+
   for (final computer in [true, false]) {
     testWidgets(
       computer

@@ -47,7 +47,7 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 
-class PlaylistScreen extends ConsumerStatefulWidget {
+class PlaylistScreen extends ConsumerStatefulWidget implements WideContentPage {
   final String playlistName;
   final String? coverUrl;
   final String? headerVideoUrl;
@@ -109,6 +109,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
   ) {
     final selectedCount = selectedIds.length;
     final download = SelectionActionButton(
+      id: SelectionActionId.download,
       icon: Icons.download_rounded,
       label: '${context.l10n.dialogDownload} ($selectedCount)',
       onPressed: selectedCount == 0 ? null : _downloadSelected,
@@ -571,6 +572,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: ErrorCard(
+            title: _error == context.l10n.errorNoTracksFound
+                ? null
+                : context.l10n.collectionPlaylistLoadError,
             error: _error!,
             colorScheme: colorScheme,
             onRetry: _fetchTracksIfNeeded,
@@ -579,6 +583,14 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
     }
 
+    if (_tracks.isEmpty && materialRefreshedLayout(context)) {
+      return SliverToBoxAdapter(
+        child: EmptyState(
+          icon: Icons.queue_music,
+          title: context.l10n.errorNoTracksFound,
+        ),
+      );
+    }
     if (_tracks.isEmpty) {
       return SliverToBoxAdapter(
         child: Padding(

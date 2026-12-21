@@ -163,4 +163,23 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Material phones keep the sheet colour behind the rows', (
+    tester,
+  ) async {
+    final sheet = find.byType(BottomSheet).last;
+    Color? sheetColor() => tester.widget<BottomSheet>(sheet).backgroundColor;
+    Color themeColor() =>
+        Theme.of(tester.element(sheet)).colorScheme.surfaceContainerLow;
+    await open(tester, mornye: false);
+    // The theme's sheet colour sits a step below the rows, so the group
+    // shows; the rows' own colour would hide it.
+    expect(sheetColor(), themeColor());
+
+    await tester.tap(find.text('Share link'));
+    await tester.pumpAndSettle();
+    expect(find.text('Example Provider'), findsOneWidget);
+    expect(sheetColor(), themeColor());
+    expect(tester.takeException(), isNull);
+  });
 }

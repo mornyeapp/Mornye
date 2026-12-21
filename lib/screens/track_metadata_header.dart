@@ -192,6 +192,8 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       onPressed: _popWithMetadataResult,
     );
     return AlbumDetailHeader(
+      // Every opener readies the cover and its colours before the push.
+      awaitArtwork: false,
       desktopCompactArtworkSize: info ? _desktopInfoCoverSize : null,
       moreMenu: info
           ? () => _desktopMenuGroups(context, ref, colorScheme)

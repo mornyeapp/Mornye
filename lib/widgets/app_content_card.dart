@@ -3,6 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 
 /// One inline surface, matching the metadata groups and dialog controls.
 class AppContentCard extends StatelessWidget {
@@ -60,19 +61,44 @@ class AppContentCard extends StatelessWidget {
             ? (shape as RoundedRectangleBorder).side
             : null;
         if (!expressiveSurface && (elevation ?? 0) == 0) {
+          Widget surface(ValueChanged<bool>? onPress) => _LazyFilledCardSurface(
+            color:
+                color ?? Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: radius,
+            borderSide: borderSide,
+            child: _rowContent(context, radius, onPress),
+          );
+          // On a phone a row's box gives under a press, as a settings row
+          // does; the text around it is handed on as it was.
+          final ambient = DefaultTextStyle.of(context);
           return Padding(
             padding:
                 margin ??
                 CardTheme.of(context).margin ??
                 const EdgeInsets.all(4),
-            child: _LazyFilledCardSurface(
-              color:
-                  color ??
-                  Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: radius,
-              borderSide: borderSide,
-              child: _rowContent(context, radius),
-            ),
+            child: onTap == null && onLongPress == null
+                ? surface(null)
+                : PhonePressable(
+                    pressedGive: ExpressivePressable.defaultPressedGive,
+                    // The finger presses the row at once, even in a scroll
+                    // view, unless it is on one of the row's own buttons.
+                    builder: (context, onPress) => onPress == null
+                        ? surface(null)
+                        : PressTracker(
+                            yieldToInnerControls: true,
+                            onHighlightChanged: onPress,
+                            child: DefaultTextStyle(
+                              style: ambient.style,
+                              textAlign: ambient.textAlign,
+                              softWrap: ambient.softWrap,
+                              overflow: ambient.overflow,
+                              maxLines: ambient.maxLines,
+                              textWidthBasis: ambient.textWidthBasis,
+                              textHeightBehavior: ambient.textHeightBehavior,
+                              child: surface(onPress),
+                            ),
+                          ),
+                  ),
           );
         }
         return Padding(
@@ -127,7 +153,11 @@ class AppContentCard extends StatelessWidget {
   }
 
   // The row's ink and controls stay put while the surface fades beneath them.
-  Widget _rowContent(BuildContext context, BorderRadius radius) {
+  Widget _rowContent(
+    BuildContext context,
+    BorderRadius radius, [
+    ValueChanged<bool>? onPress,
+  ]) {
     final interactive = onTap != null || onLongPress != null;
     final state = Theme.of(context).colorScheme.onSurface;
     return Material(
@@ -141,6 +171,7 @@ class AppContentCard extends StatelessWidget {
               child: InkWell(
                 onTap: onTap,
                 onLongPress: onLongPress,
+                onHighlightChanged: onPress,
                 borderRadius: radius,
                 splashFactory: InkSparkle.splashFactory,
                 splashColor: M3EStateLayer.splashColor(state),

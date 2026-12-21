@@ -28,9 +28,12 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/link/link_permission_texts.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 export 'package:mornye/services/link/features/link_phone_client.dart'
     show linkDesktopName, linkPhoneClientProvider;
@@ -192,22 +195,28 @@ Future<void> linkContinueOnPhone(
 }
 
 /// Sends a `POST downloads` [body] and reports how many tracks the desktop
-/// queued.
+/// queued. [onReply] runs once the desktop answers, before the report.
 Future<void> linkDownloadOnDesktop(
   BuildContext context,
   WidgetRef ref,
-  Map<String, dynamic> body,
-) async {
+  Map<String, dynamic> body, {
+  VoidCallback? onReply,
+}) async {
   final client = ref.read(linkPhoneClientProvider);
-  if (client == null) return;
+  if (client == null) {
+    onReply?.call();
+    return;
+  }
   try {
     final queued = await linkQueueDesktopDownloads(client, body);
+    onReply?.call();
     if (!context.mounted) return;
     _notify(
       context,
       context.l10n.linkDownloadQueuedOnDesktop(queued, linkDesktopName(client)),
     );
   } on Object catch (error) {
+    onReply?.call();
     if (context.mounted) _failed(context, client, error);
   }
 }
@@ -232,16 +241,22 @@ Future<void> linkDownloadTracksOnDesktop(
   );
 }
 
-/// "Open on (desktop)" for a shared link.
+/// "Open on (desktop)" for a shared link. [onReply] runs once the desktop
+/// answers, before the report.
 Future<void> linkOpenUrlOnDesktop(
   BuildContext context,
   WidgetRef ref,
-  String url,
-) async {
+  String url, {
+  VoidCallback? onReply,
+}) async {
   final client = ref.read(linkPhoneClientProvider);
-  if (client == null) return;
+  if (client == null) {
+    onReply?.call();
+    return;
+  }
   try {
     await linkOpenOnDesktop(client, url);
+    onReply?.call();
     if (context.mounted) {
       _notify(
         context,
@@ -249,6 +264,7 @@ Future<void> linkOpenUrlOnDesktop(
       );
     }
   } on Object catch (error) {
+    onReply?.call();
     if (context.mounted) _failed(context, client, error);
   }
 }
@@ -275,34 +291,101 @@ Future<void> showLinkSharedUrlSheet(
     useRootNavigator: true,
     title: context.l10n.linkSendToDesktop(name),
     subtitle: url,
-    builder: (sheetContext) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppSheetOptions(
-          children: [
-            if (client.server.supports(LinkHostFeatures.open))
-              AppSheetOption(
-                leading: const AppIcon.adaptive(Icons.open_in_new),
-                title: Text(sheetContext.l10n.linkOpenOnDesktop(name)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  linkOpenUrlOnDesktop(root, ref, url);
-                },
-              ),
-            if (client.server.supports(LinkHostFeatures.downloads))
-              AppSheetOption(
-                leading: const AppIcon.adaptive(Icons.download),
-                title: Text(sheetContext.l10n.linkDownloadOnDesktop(name)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  linkDownloadOnDesktop(root, ref, linkDownloadUrlBody(url));
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-      ],
+    builder: (sheetContext) => _LinkSharedUrlOptions(
+      server: client.server,
+      name: name,
+      onOpen: (onReply) =>
+          linkOpenUrlOnDesktop(root, ref, url, onReply: onReply),
+      onDownload: (onReply) => linkDownloadOnDesktop(
+        root,
+        ref,
+        linkDownloadUrlBody(url),
+        onReply: onReply,
+      ),
     ),
+  );
+}
+
+/// The shared link's choices. In the refreshed Material look the chosen
+/// row spins until the desktop answers, then the sheet closes.
+class _LinkSharedUrlOptions extends StatefulWidget {
+  const _LinkSharedUrlOptions({
+    required this.server,
+    required this.name,
+    required this.onOpen,
+    required this.onDownload,
+  });
+
+  final LinkServerRecord server;
+  final String name;
+  final Future<void> Function(VoidCallback onReply) onOpen;
+  final Future<void> Function(VoidCallback onReply) onDownload;
+
+  @override
+  State<_LinkSharedUrlOptions> createState() => _LinkSharedUrlOptionsState();
+}
+
+class _LinkSharedUrlOptionsState extends State<_LinkSharedUrlOptions> {
+  /// The chosen option's title while the desktop has not answered.
+  String? _busy;
+
+  void _choose(String title, Future<void> Function(VoidCallback onReply) work) {
+    if (!materialRefreshedLayout(context)) {
+      Navigator.pop(context);
+      unawaited(work(() {}));
+      return;
+    }
+    setState(() => _busy = title);
+    unawaited(
+      work(() {
+        // The sheet may have been swiped away while the desktop answered.
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+          Navigator.pop(context);
+        }
+      }),
+    );
+  }
+
+  AppSheetOption _option(
+    IconData icon,
+    String title,
+    Future<void> Function(VoidCallback onReply) work,
+  ) => AppSheetOption(
+    // The icon turns into the spinner, so a long title keeps its lines.
+    leading: materialRefreshedLayout(context)
+        ? DownloadStateSwitcher(
+            state: _busy == title,
+            child: _busy == title
+                ? const AppLoadingIndicator(size: 24)
+                : AppIcon.adaptive(icon),
+          )
+        : AppIcon.adaptive(icon),
+    title: Text(title),
+    onTap: _busy == null ? () => _choose(title, work) : null,
+  );
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      AppSheetOptions(
+        children: [
+          if (widget.server.supports(LinkHostFeatures.open))
+            _option(
+              Icons.open_in_new,
+              context.l10n.linkOpenOnDesktop(widget.name),
+              widget.onOpen,
+            ),
+          if (widget.server.supports(LinkHostFeatures.downloads))
+            _option(
+              Icons.download,
+              context.l10n.linkDownloadOnDesktop(widget.name),
+              widget.onDownload,
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+    ],
   );
 }
 
@@ -571,6 +654,7 @@ List<Widget> linkTransferSelectionActions(
   return [
     if (phoneSongs.isNotEmpty)
       SelectionActionButton(
+        id: SelectionActionId.linkSend,
         icon: linkSendToHostIcon(client),
         label: context.l10n.linkSendToDesktop(linkDesktopName(client)),
         colorScheme: colors,
@@ -582,6 +666,7 @@ List<Widget> linkTransferSelectionActions(
       ),
     if (desktopSongs.isNotEmpty)
       SelectionActionButton(
+        id: SelectionActionId.linkSave,
         icon: Icons.phone_android,
         label: context.l10n.linkSaveToPhone,
         colorScheme: colors,

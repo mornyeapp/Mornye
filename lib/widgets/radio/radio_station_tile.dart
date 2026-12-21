@@ -17,6 +17,8 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton;
+import 'package:mornye/widgets/desktop/hover_play_button.dart'
+    show DesktopCoverHover;
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -192,10 +194,36 @@ class RadioStationTile extends ConsumerWidget {
               ),
       );
     }
+    void play() => playOrToggleRadioStation(
+      context,
+      ref,
+      station,
+      among: among,
+      current: playback.isCurrent,
+    );
+    final artwork = RadioStationArtwork(
+      station: station,
+      size: mediaRowCoverSize(context),
+      borderRadius: mediaRowCoverRadius(context),
+    );
     return TrackCard(
-      style: collectionTrackCardStyle(context),
-      leading: RadioStationArtwork(station: station),
+      style: mediaRowStyle(context),
+      // A Material computer's pointer finds Play over the cover, as on the
+      // song rows.
+      leading: materialWideLayout(context) && isDesktopPlatform && !editing
+          ? Stack(
+              children: [
+                artwork,
+                DesktopCoverHover(
+                  borderRadius: mediaRowCoverRadius(context),
+                  playTooltip: l10n.tooltipPlay,
+                  onPlay: playback.isCurrent ? null : play,
+                ),
+              ],
+            )
+          : artwork,
       leadingArtwork: true,
+      leadingRadius: mediaRowCoverRadius(context),
       title: station.name,
       subtitle: details.isEmpty
           ? null
@@ -209,20 +237,13 @@ class RadioStationTile extends ConsumerWidget {
                 ? l10n.radioRemoveFavorite
                 : l10n.radioAddFavorite,
             isSelected: favorite,
-            icon: AppIcon.adaptive(
-              favorite ? Icons.favorite : Icons.favorite_border,
-            ),
+            icon: AppIcon.adaptive(Icons.favorite_border),
+            selectedIcon: AppIcon.adaptive(Icons.favorite),
+            // The heart pops in past its size and settles back when emptied.
+            selectedSwap: GlyphSwapKind.love,
             onPressed: () => toggleRadioFavorite(context, ref, station),
           ),
-      onTap: editing
-          ? null
-          : () => playOrToggleRadioStation(
-              context,
-              ref,
-              station,
-              among: among,
-              current: playback.isCurrent,
-            ),
+      onTap: editing ? null : play,
       onLongPress: editing
           ? null
           : () => showRadioStationMenu(

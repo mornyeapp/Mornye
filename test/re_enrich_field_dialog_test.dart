@@ -15,7 +15,9 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/metadata_text_field.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/re_enrich_field_dialog.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 const _coverPath = '/picked/cover.png';
 
@@ -165,6 +167,123 @@ void main() {
       await _tap(tester, find.text(mornye ? 'Pick Cover' : 'Cover Art'));
       expect(notice, findsNothing);
       expect(find.text('front.png'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a Material phone picks a mode as a choice row and eases its '
+      'part in, with the values on the sheet itself', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    ReEnrichFieldSelection? result;
+    await tester.pumpWidget(
+      _app(
+        mornye: false,
+        Builder(
+          builder: (context) => CupertinoButton(
+            onPressed: () async {
+              result = await showReEnrichFieldDialog(
+                context,
+                selectedCount: 2,
+                covers: MetadataCoverResources(),
+              );
+            },
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await _tap(tester, find.text('Open'));
+    final modes = tester
+        .widgetList<SettingsItem>(find.byType(SettingsItem))
+        .toList();
+    expect(modes, hasLength(4));
+    expect(modes.map((mode) => mode.selected), [false, true, false, false]);
+
+    await tester.ensureVisible(find.text('Set common values'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set common values'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    // The part comes in on the swap while the sheet takes its height.
+    expect(find.byType(AnimatedSize), findsWidgets);
+    final swap = find.byType(StepSwap);
+    expect(StepSwap.debugMotionOf(tester.renderObject(swap)), isNotNull);
+    await tester.pumpAndSettle();
+    expect(StepSwap.debugMotionOf(tester.renderObject(swap)), isNull);
+    expect(
+      tester.widget<SettingsItem>(find.byType(SettingsItem).last).selected,
+      isTrue,
+    );
+
+    // The fields are the song editor's, on the sheet and not in a box; the
+    // cover is a sheet option in its own.
+    final genre = find.widgetWithText(MetadataTextField, 'Genre');
+    expect(genre, findsOneWidget);
+    expect(
+      find.ancestor(of: genre, matching: find.byType(SettingsGroup)),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Pick Cover'),
+        matching: find.byType(AppSheetOption),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Values to apply'), findsOneWidget);
+
+    final review = find.widgetWithText(AppActionButton, 'Review changes');
+    expect(tester.widget<AppActionButton>(review).onPressed, isNull);
+    await tester.enterText(
+      find.descendant(of: genre, matching: find.byType(EditableText)),
+      'Jazz',
+    );
+    await tester.pump();
+    expect(tester.widget<AppActionButton>(review).onPressed, isNotNull);
+    await _tap(tester, review);
+    expect(result?.mode, ReEnrichBatchMode.manualValues);
+    expect(result?.manualValues, {'genre': 'Jazz'});
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final desktop in [false, true]) {
+    testWidgets('Review stays under the values as they scroll '
+        '(computer: $desktop)', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final screen = desktop ? const Size(1100, 700) : const Size(390, 760);
+      await tester.binding.setSurfaceSize(screen);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _app(
+          mornye: false,
+          Builder(
+            builder: (context) => CupertinoButton(
+              onPressed: () =>
+                  showReEnrichFieldDialog(context, selectedCount: 2),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await _tap(tester, find.text('Open'));
+      await tester.ensureVisible(find.text('Set common values'));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Set common values'));
+
+      final review = find.widgetWithText(AppActionButton, 'Review changes');
+      final pinned = tester.getRect(review);
+      expect(pinned.bottom, lessThanOrEqualTo(screen.height));
+      expect(review.hitTestable(), findsOneWidget);
+      // The values scroll beneath it; Review does not move.
+      await tester.drag(find.text('Values to apply'), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(review), pinned);
+      expect(
+        find.ancestor(of: review, matching: find.byType(SingleChildScrollView)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
     });
   }
 

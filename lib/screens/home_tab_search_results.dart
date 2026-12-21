@@ -89,6 +89,14 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       return ErrorCard(error: error, colorScheme: colorScheme, onRetry: retry);
     }
 
+    if (isUrlNotRecognized && materialPhoneLayout(context)) {
+      return ErrorCard(
+        icon: Icons.link_off,
+        title: l10n.errorUrlNotRecognized,
+        error: l10n.errorUrlNotRecognizedMessage,
+        colorScheme: colorScheme,
+      );
+    }
     if (isUrlNotRecognized) {
       return AppContentCard(
         elevation: 0,
@@ -171,6 +179,13 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
         message: context.l10n.searchEmptyResultSubtitle,
       );
     }
+    if (materialPhoneLayout(context)) {
+      return EmptyState(
+        icon: Icons.manage_search,
+        title: emptyTitle,
+        message: context.l10n.searchEmptyResultSubtitle,
+      );
+    }
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 340),
       child: Column(
@@ -208,6 +223,18 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     );
   }
 
+  IconData _sortOptionIcon(HomeSearchSortOption option) => switch (option) {
+    HomeSearchSortOption.defaultOrder => Icons.sort,
+    HomeSearchSortOption.titleAsc ||
+    HomeSearchSortOption.titleDesc => Icons.sort_by_alpha,
+    HomeSearchSortOption.artistAsc ||
+    HomeSearchSortOption.artistDesc => Icons.person_outline,
+    HomeSearchSortOption.durationAsc ||
+    HomeSearchSortOption.durationDesc => Icons.timer_outlined,
+    HomeSearchSortOption.dateAsc ||
+    HomeSearchSortOption.dateDesc => Icons.event_outlined,
+  };
+
   String _sortOptionLabel(HomeSearchSortOption option) {
     switch (option) {
       case HomeSearchSortOption.defaultOrder:
@@ -232,6 +259,28 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   }
 
   void _showSortOptions(ColorScheme colorScheme) {
+    if (materialRefreshedLayout(context)) {
+      // The shared choice sheet checks the pick before it closes.
+      showAppChoiceSheet<HomeSearchSortOption>(
+        context: context,
+        title: context.l10n.searchSortTitle,
+        selected: _searchSortOption,
+        choices: [
+          for (final option in HomeSearchSortOption.values)
+            AppChoice(
+              option,
+              _sortOptionIcon(option),
+              _sortOptionLabel(option),
+            ),
+        ],
+        onSelected: (option) {
+          if (mounted && _searchSortOption != option) {
+            setState(() => _searchSortOption = option);
+          }
+        },
+      );
+      return;
+    }
     showAppBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -312,9 +361,19 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     bool toolsBesideFilters = false,
   }) {
     final hasActualData = tracks.isNotEmpty;
+    // Material fades new results in over the skeleton's place, as the cover
+    // layout and collection pages do; a search that refines keeps them.
+    final reveal = _plainSearchRows(context);
+    Widget revealed({required bool loading, required Widget sliver}) =>
+        LoadedSliverFadeIn(
+          key: const ValueKey('phone-search-results'),
+          loading: loading,
+          sliver: sliver,
+        );
 
     if (!hasActualData && isLoading) {
-      return [const SliverToBoxAdapter(child: HomeSearchSkeleton())];
+      const skeleton = SliverToBoxAdapter(child: HomeSearchSkeleton());
+      return [reveal ? revealed(loading: true, sliver: skeleton) : skeleton];
     }
     if (!hasResults) {
       return [const SliverToBoxAdapter(child: SizedBox.shrink())];
@@ -400,6 +459,22 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
 
     // Phone results sort from the first section.
     bool sortButtonShown = toolsBesideFilters;
+    // A wide pane sets the collections beside the songs, or one kind of
+    // result across its whole width: songs with columns, the rest as tiles.
+    final wide = toolsBesideFilters && _plainSearchRows(context);
+    final collectionKinds = [
+      artistItems,
+      albumItems,
+      playlistItems,
+    ].where((items) => items.isNotEmpty).length;
+    final kinds = collectionKinds + (sortedTracks.isNotEmpty ? 1 : 0);
+    final split = wide && kinds > 1;
+    final alone = wide && kinds == 1;
+    final sections = <List<Widget>>[];
+    // Each column's first heading sits close under the filters.
+    bool leadsColumn() =>
+        sections.isEmpty ||
+        (split && sortedTracks.isEmpty && sections.length == 1);
 
     for (final (items, kind, title, open) in [
       (
@@ -422,12 +497,15 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       ),
     ]) {
       if (items.isEmpty) continue;
-      slivers.addAll(
+      sections.add(
         _buildVirtualizedResultSection(
           title: title,
           itemCount: items.length,
           colorScheme: colorScheme,
           showSortButton: !sortButtonShown,
+          first: leadsColumn(),
+          inColumn: split,
+          tiles: alone,
           itemBuilder: (index, showDivider) => _CollectionItemWidget(
             key: ValueKey('$kind-${items[index].id}'),
             item: items[index],
@@ -441,12 +519,15 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     }
 
     if (sortedTracks.isNotEmpty) {
-      slivers.addAll(
+      sections.add(
         _buildSearchSongRows(
           tracks: sortedTracks,
           indexes: sortedTrackIndexes,
           colorScheme: colorScheme,
           showSortButton: !sortButtonShown,
+          first: sections.isEmpty || split,
+          inColumn: split,
+          columns: alone,
           searchExtensionId: searchExtensionId,
           showLocalLibraryIndicator: showLocalLibraryIndicator,
           thumbnailSizesByExtensionId: thumbnailSizesByExtensionId,
@@ -454,8 +535,36 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       );
     }
 
+    if (split) {
+      // The songs beside the collections, or the first kind beside the
+      // rest; each section keeps its own order.
+      final songs = sortedTracks.isNotEmpty;
+      final start = songs
+          ? sections.sublist(0, sections.length - 1)
+          : [sections.first];
+      final end = songs ? [sections.last] : sections.sublist(1);
+      slivers.add(
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: homeContentInset(context)),
+          sliver: SliverCrossAxisGroup(
+            slivers: [
+              SliverMainAxisGroup(slivers: [for (final s in start) ...s]),
+              SliverMainAxisGroup(slivers: [for (final s in end) ...s]),
+            ],
+          ),
+        ),
+      );
+    } else {
+      for (final section in sections) {
+        slivers.addAll(section);
+      }
+    }
+
     slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 16)));
-    return slivers;
+    if (!reveal) return slivers;
+    return [
+      revealed(loading: false, sliver: SliverMainAxisGroup(slivers: slivers)),
+    ];
   }
 
   /// The error, the progress bar of a refresh, and the empty result, above
@@ -507,6 +616,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     required bool showLocalLibraryIndicator,
     required Map<String, (double, double)> thumbnailSizesByExtensionId,
     int? itemCount,
+    bool first = false,
+    bool inColumn = false,
+    bool columns = false,
   }) {
     final history = _historySnapshot.historyFor(tracks);
     return _buildVirtualizedResultSection(
@@ -514,10 +626,13 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       itemCount: itemCount ?? tracks.length,
       colorScheme: colorScheme,
       showSortButton: showSortButton,
+      first: first,
+      inColumn: inColumn,
       itemBuilder: (index, showDivider) => _TrackItemWithStatus(
         key: ValueKey(tracks[index].id),
         track: tracks[index],
         showDivider: showDivider,
+        columns: columns,
         onDownload: ({bool forceQualityPicker = false}) => _downloadTrack(
           indexes[index],
           forceQualityPicker: forceQualityPicker,
@@ -537,23 +652,82 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     required ColorScheme colorScheme,
     required Widget Function(int index, bool showDivider) itemBuilder,
     bool showSortButton = false,
+    bool first = false,
+    bool inColumn = false,
+    bool tiles = false,
   }) {
     // Material result groups are grouped rows, on the settings group tier.
     final sectionColor = colorScheme.surfaceContainer;
     final mornye = context.isMornye;
+    final plain = _plainSearchRows(context);
+    // A column's sides are inset once, around both columns.
+    final inset = inColumn ? 0.0 : homeContentInset(context);
+    final header = _buildResultSectionHeader(
+      title: title,
+      colorScheme: colorScheme,
+      showSortButton: showSortButton,
+      first: first,
+      inset: inset,
+    );
+
+    if (plain && tiles) {
+      final scaler = MediaQuery.textScalerOf(context);
+      // A boxed row's padding around its cover, or its two lines of text.
+      final extent = math.max(68.0, scaler.scale(40) + 16);
+      return [
+        header,
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(16 + inset, 4, 16 + inset, 0),
+          sliver: SliverGrid(
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 400,
+              mainAxisExtent: extent,
+              crossAxisSpacing: context.tokens.gapSm,
+              mainAxisSpacing: context.tokens.gapSm,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => StaggeredListItem(
+                index: index,
+                child: Material(
+                  color: settingsGroupColor(context),
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: connectedRowRadius(
+                      context,
+                      first: true,
+                      last: true,
+                    ),
+                  ),
+                  child: itemBuilder(index, false),
+                ),
+              ),
+              childCount: itemCount,
+            ),
+          ),
+        ),
+      ];
+    }
 
     return [
-      _buildResultSectionHeader(
-        title: title,
-        colorScheme: colorScheme,
-        showSortButton: showSortButton,
-      ),
+      header,
       SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: homeContentInset(context)),
+        padding: EdgeInsets.symmetric(horizontal: inset),
         sliver: SliverList(
           delegate: SliverChildBuilderDelegate((context, index) {
             final isFirst = index == 0;
             final isLast = index == itemCount - 1;
+            // Material phones box each row in the section's connected run.
+            if (plain) {
+              return StaggeredListItem(
+                index: index,
+                child: ConnectedGroupRow(
+                  index: index,
+                  count: itemCount,
+                  pressable: true,
+                  child: itemBuilder(index, false),
+                ),
+              );
+            }
             if (mornye) {
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -687,6 +861,8 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     required ColorScheme colorScheme,
     required bool showSortButton,
     VoidCallback? onShowAll,
+    bool first = false,
+    double? inset,
   }) {
     final mornye = context.isMornye;
     if (searchMornyeDesktop(context)) {
@@ -755,6 +931,51 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
                 ),
               ),
             ),
+          ),
+        ),
+      );
+    }
+    // Material: the section heading style, with Sort as quiet text on a
+    // phone's first section, or the cover layout's Show all. The run below
+    // starts 4 of the 12 dp down.
+    if (_plainSearchRows(context)) {
+      final sorted = _searchSortOption != HomeSearchSortOption.defaultOrder;
+      final side = inset ?? homeContentInset(context);
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            16 + side,
+            showSortButton || first ? 8 : _plainSectionGap,
+            4 + side,
+            _plainHeadingGap - 4,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(title, style: _plainHeadingStyle(context)),
+                ),
+              ),
+              if (showSortButton)
+                ExpressiveButton(
+                  text: true,
+                  onPressed: () => _showSortOptions(colorScheme),
+                  icon: const Icon(Icons.sort, size: 18),
+                  style: TextButton.styleFrom(
+                    foregroundColor: sorted
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Text(
+                    sorted
+                        ? _sortOptionLabel(_searchSortOption)
+                        : context.l10n.libraryFilterSort,
+                  ),
+                ),
+              if (onShowAll != null) _buildShowAllButton(title, onShowAll),
+            ],
           ),
         ),
       );
@@ -948,6 +1169,8 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     ColorScheme colorScheme, {
     Widget? tools,
   }) {
+    // Material phones set the filters as label-only pills.
+    final plain = _plainSearchRows(context);
     Widget filterChip(String id, String label, {IconData? icon}) {
       void select() => _selectSearchFilter(id);
 
@@ -963,7 +1186,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
               selected: selectedFilter == id,
               onSelected: (_) => select(),
               singleChoice: true,
-              icon: icon == null ? null : Icon(icon, size: 18),
+              icon: icon == null || plain ? null : Icon(icon, size: 18),
             );
     }
 

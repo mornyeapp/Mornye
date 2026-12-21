@@ -19,6 +19,7 @@ import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
 import 'package:mornye/utils/synced_lyrics_scroll.dart';
 import 'package:mornye/utils/text_direction.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/lyric_line_scroller.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 
@@ -473,78 +474,83 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
           value: text,
           excludeSemantics: true,
           onTap: onTap,
-          child: InkWell(
-            onTap: onTap == null
-                ? null
-                : () {
-                    HapticFeedback.selectionClick();
-                    onTap();
-                  },
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              // No leading inset: the line starts under the title's edge.
-              padding: const EdgeInsetsDirectional.fromSTEB(0, 3, 4, 3),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: AnimatedSwitcher(
-                      duration: enter.duration,
-                      reverseDuration: exit.duration,
-                      switchInCurve: enter.curve,
-                      switchOutCurve: exit.leaving,
-                      // Only the incoming line sets the width. Otherwise a
-                      // longer fading line holds the chevron at its old end.
-                      layoutBuilder: (current, previous) => AnimatedSize(
-                        alignment: AlignmentDirectional.centerStart,
+          child: PhonePressable(
+            builder: (context, onPress) => InkWell(
+              onTap: onTap == null
+                  ? null
+                  : () {
+                      HapticFeedback.selectionClick();
+                      onTap();
+                    },
+              onHighlightChanged: onPress,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                // No leading inset: the line starts under the title's edge.
+                padding: const EdgeInsetsDirectional.fromSTEB(0, 3, 4, 3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: AnimatedSwitcher(
                         duration: enter.duration,
-                        curve: enter.curve,
-                        child: Stack(
+                        reverseDuration: exit.duration,
+                        switchInCurve: enter.curve,
+                        switchOutCurve: exit.leaving,
+                        // Only the incoming line sets the width. Otherwise a
+                        // longer fading line holds the chevron at its old end.
+                        layoutBuilder: (current, previous) => AnimatedSize(
                           alignment: AlignmentDirectional.centerStart,
-                          children: [
-                            for (final outgoing in previous)
-                              Positioned.fill(
-                                child: Align(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: outgoing,
+                          duration: enter.duration,
+                          curve: enter.curve,
+                          child: Stack(
+                            alignment: AlignmentDirectional.centerStart,
+                            children: [
+                              for (final outgoing in previous)
+                                Positioned.fill(
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: outgoing,
+                                  ),
                                 ),
+                              ?current,
+                            ],
+                          ),
+                        ),
+                        // The arriving line rises into place as it fades in.
+                        // The one it replaces fades where it is: sliding it
+                        // back down read as the row bouncing.
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: child.key == shownKey
+                                ? Tween<Offset>(
+                                    begin: const Offset(0, 0.25),
+                                    end: Offset.zero,
+                                  ).animate(animation)
+                                : const AlwaysStoppedAnimation(Offset.zero),
+                            child: child,
+                          ),
+                        ),
+                        child: child,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    AnimatedOpacity(
+                      opacity: blank ? 0 : 1,
+                      duration: blank ? exit.duration : enter.duration,
+                      curve: blank ? exit.curve : enter.curve,
+                      child: Icon(
+                        mornye ? CupertinoIcons.forward : Icons.chevron_right,
+                        size: mornye ? 14 : 16,
+                        color: mornye
+                            ? colorScheme.onSurface.withValues(alpha: 0.55)
+                            : colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.7,
                               ),
-                            ?current,
-                          ],
-                        ),
                       ),
-                      // The arriving line rises into place as it fades in.
-                      // The one it replaces fades where it is: sliding it
-                      // back down read as the row bouncing.
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: child.key == shownKey
-                              ? Tween<Offset>(
-                                  begin: const Offset(0, 0.25),
-                                  end: Offset.zero,
-                                ).animate(animation)
-                              : const AlwaysStoppedAnimation(Offset.zero),
-                          child: child,
-                        ),
-                      ),
-                      child: child,
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  AnimatedOpacity(
-                    opacity: blank ? 0 : 1,
-                    duration: blank ? exit.duration : enter.duration,
-                    curve: blank ? exit.curve : enter.curve,
-                    child: Icon(
-                      mornye ? CupertinoIcons.forward : Icons.chevron_right,
-                      size: mornye ? 14 : 16,
-                      color: mornye
-                          ? colorScheme.onSurface.withValues(alpha: 0.55)
-                          : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -605,23 +605,44 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?_buildNotice(context, colorScheme),
-          ExpressiveButton(
-            onPressed: _deleteActionInProgress
-                ? null
-                : () => _keepBestAll(groups),
-            style: FilledButton.styleFrom(
-              backgroundColor: colorScheme.error,
-              foregroundColor: colorScheme.onError,
+          // A phone keeps the deleting action quiet: red outline and label.
+          if (materialPhoneLayout(context))
+            ExpressiveButton(
+              outlined: true,
+              onPressed: _deleteActionInProgress
+                  ? null
+                  : () => _keepBestAll(groups),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colorScheme.error,
+                side: BorderSide(color: colorScheme.error),
+              ),
+              icon: _deleteActionInProgress
+                  ? AppLoadingIndicator(
+                      size: 18,
+                      strokeWidth: 2,
+                      color: colorScheme.error,
+                    )
+                  : const Icon(Icons.delete_sweep_outlined),
+              child: Text(context.l10n.duplicatesKeepBestAll),
+            )
+          else
+            ExpressiveButton(
+              onPressed: _deleteActionInProgress
+                  ? null
+                  : () => _keepBestAll(groups),
+              style: FilledButton.styleFrom(
+                backgroundColor: colorScheme.error,
+                foregroundColor: colorScheme.onError,
+              ),
+              icon: _deleteActionInProgress
+                  ? AppLoadingIndicator(
+                      size: 18,
+                      strokeWidth: 2,
+                      color: colorScheme.onError,
+                    )
+                  : const Icon(Icons.delete_sweep_outlined),
+              child: Text(context.l10n.duplicatesKeepBestAll),
             ),
-            icon: _deleteActionInProgress
-                ? AppLoadingIndicator(
-                    size: 18,
-                    strokeWidth: 2,
-                    color: colorScheme.onError,
-                  )
-                : const Icon(Icons.delete_sweep_outlined),
-            child: Text(context.l10n.duplicatesKeepBestAll),
-          ),
         ],
       ),
     );

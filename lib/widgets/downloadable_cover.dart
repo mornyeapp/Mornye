@@ -29,6 +29,52 @@ class DownloadableCover extends ConsumerStatefulWidget {
   ConsumerState<DownloadableCover> createState() => _DownloadableCoverState();
 }
 
+/// Saves the remote cover at [coverUrl] as [baseName], with the messages a
+/// long press on a cover shows; a computer's menus offer the same.
+Future<void> saveCoverArt(
+  BuildContext context,
+  WidgetRef ref, {
+  required String? coverUrl,
+  required String baseName,
+}) async {
+  final url = normalizeRemoteHttpUrl(coverUrl) ?? '';
+  if (url.isEmpty) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.l10n.trackCoverNoSource)));
+    return;
+  }
+
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(context.l10n.updateDownloading)));
+
+  try {
+    final saved = await CoverDownloadService.saveRemoteCover(
+      coverUrl: url,
+      baseName: baseName,
+      settings: ref.read(settingsProvider),
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(context.l10n.trackCoverSaved(saved.fileName))),
+      );
+  } catch (error) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            context.l10n.trackSaveFailed(context.friendlyError(error)),
+          ),
+        ),
+      );
+  }
+}
+
 class _DownloadableCoverState extends ConsumerState<DownloadableCover> {
   bool _saving = false;
 
@@ -36,42 +82,14 @@ class _DownloadableCoverState extends ConsumerState<DownloadableCover> {
 
   Future<void> _saveCover() async {
     if (_saving) return;
-    final coverUrl = _coverUrl;
-    if (coverUrl.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.trackCoverNoSource)));
-      return;
-    }
-
-    setState(() => _saving = true);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(context.l10n.updateDownloading)));
-
+    if (_coverUrl.isNotEmpty) setState(() => _saving = true);
     try {
-      final saved = await CoverDownloadService.saveRemoteCover(
-        coverUrl: coverUrl,
+      await saveCoverArt(
+        context,
+        ref,
+        coverUrl: widget.coverUrl,
         baseName: widget.baseName,
-        settings: ref.read(settingsProvider),
       );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(context.l10n.trackCoverSaved(saved.fileName))),
-        );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.trackSaveFailed(context.friendlyError(error)),
-            ),
-          ),
-        );
     } finally {
       if (mounted) setState(() => _saving = false);
     }

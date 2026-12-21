@@ -298,8 +298,28 @@ void main() {
         await tester.tap(find.text('A sentence', findRichText: true).first);
         await tester.pump();
         expect(player.calls, contains('seek:90'));
-        await tester.tap(find.byKey(const ValueKey('transcript-options')));
+        final options = find.byKey(const ValueKey('transcript-options'));
+        double fill() => tester
+            .widget<IconButton>(
+              find.descendant(of: options, matching: find.byType(IconButton)),
+            )
+            .style!
+            .backgroundColor!
+            .resolve({})!
+            .a;
+        expect(fill(), moreOrLessEquals(0.16, epsilon: 0.01));
+        await tester.tap(options);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+        // Material eases the fill as the menu opens; Mornye swaps it.
+        expect(
+          fill(),
+          mornye
+              ? moreOrLessEquals(0.85, epsilon: 0.01)
+              : allOf(greaterThan(0.17), lessThan(0.84)),
+        );
         await tester.pumpAndSettle();
+        expect(fill(), moreOrLessEquals(0.85, epsilon: 0.01));
         await tester.tap(find.text('Chapters').last);
         await tester.pumpAndSettle();
         expect(find.text('Opening'), findsOneWidget);
@@ -486,8 +506,25 @@ void main() {
       expect(find.text(l10n.playerChapterNumber(3)), findsOneWidget);
       expect(find.text('2:00'), findsOneWidget);
       await tester.tap(find.text(l10n.playerChapterNumber(3)));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
       expect(player.calls, ['chapter:2']);
+      if (!mornye) {
+        // The check moves to the chapter tapped before the sheet closes.
+        expect(find.text(l10n.playerChapters), findsOneWidget);
+        expect(
+          tester
+              .widget<SettingsChoiceMark>(
+                find.descendant(
+                  of: find.byKey(const ValueKey('player-chapter-2')),
+                  matching: find.byType(SettingsChoiceMark),
+                ),
+              )
+              .selected,
+          isTrue,
+        );
+      }
+      await tester.pumpAndSettle();
       expect(find.text(l10n.playerChapters), findsNothing);
     });
 
@@ -833,6 +870,56 @@ void main() {
             expected.last == 'End of chapter' ? 'sleepChapter' : 'sleepItem',
           ]);
         }
+      });
+    }
+
+    for (final wide in [false, true]) {
+      testWidgets('$style: a picked sleep length '
+          '${mornye ? 'closes the sheet at once' : 'shows its check first'}'
+          '${wide ? ' on a tablet' : ''}', (tester) async {
+        final player = _Player();
+        await _pump(
+          tester,
+          mornye: mornye,
+          item: _song,
+          player: player,
+          child: _opener(
+            (context) => showPlayerSleepTimerSheet(
+              context,
+              player,
+              Theme.of(context).colorScheme,
+            ),
+          ),
+        );
+        if (wide) {
+          tester.view.physicalSize = const Size(1280, 800);
+          await tester.pump();
+        }
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        final l10n = _l10n(tester);
+        final length = l10n.nowPlayingSleepTimerMinutes(30);
+        await tester.tap(find.text(length));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        if (mornye) {
+          expect(player.calls, ['sleep:30']);
+        } else {
+          // The check lands on the row before the sheet closes.
+          expect(player.calls, isEmpty);
+          expect(
+            find.descendant(
+              of: find.widgetWithText(SettingsItem, length),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is SettingsChoiceMark && widget.selected,
+              ),
+            ),
+            findsOneWidget,
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(player.calls, ['sleep:30']);
+        expect(find.text(length), findsNothing);
       });
     }
 

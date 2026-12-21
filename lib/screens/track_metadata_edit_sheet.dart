@@ -17,6 +17,7 @@ import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/services/metadata_autofill_service.dart';
 import 'package:mornye/services/metadata_persistence_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/utils/artist_utils.dart';
@@ -34,7 +35,10 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopCheckRow;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
+import 'package:mornye/widgets/settings_group.dart'
+    show SettingsGroup, materialPhoneLayout;
 import 'package:mornye/widgets/lyrics_provider_picker.dart';
 import 'package:mornye/widgets/metadata_editor_fields.dart';
 import 'package:mornye/widgets/metadata_text_field.dart';
@@ -118,10 +122,12 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      showDragHandle: !context.isMornye,
+      // A phone takes the shared handle and title spacing of app sheets.
+      showDragHandle: !context.isMornye && !materialPhoneLayout(context),
       builder: (sheetContext) {
         final cs = Theme.of(sheetContext).colorScheme;
         final items = options(sheetContext);
+        final phone = materialPhoneLayout(sheetContext);
 
         return SafeArea(
           top: false,
@@ -134,9 +140,9 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // The glass carries the handle that Material's sheet draws.
-                if (sheetContext.isMornye) const AppSheetHandle(),
+                if (sheetContext.isMornye || phone) const AppSheetHandle(),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                  padding: EdgeInsets.fromLTRB(24, phone ? 16 : 0, 24, 16),
                   child: Text(
                     title(sheetContext),
                     style: Theme.of(sheetContext).textTheme.titleLarge
@@ -392,6 +398,9 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
     // while there are unsaved edits it asks instead.
     final guardSwipe = _hasChanges && !_saving;
     final info = desktopInfoLayout(context);
+    // A phone keeps Save at the bottom, in reach of the thumb.
+    final phone = materialPhoneLayout(context);
+    final onSave = _fetching || _fetchingMusicBrainz ? null : _save;
     Widget swipeGuard(Widget child) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onVerticalDragStart: guardSwipe ? (_) {} : null,
@@ -422,7 +431,14 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
               ),
               swipeGuard(
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  padding: phone
+                      ? EdgeInsets.fromLTRB(
+                          context.tokens.gapXl,
+                          context.tokens.gapXs,
+                          context.tokens.gapXl,
+                          context.tokens.gapSm,
+                        )
+                      : const EdgeInsets.fromLTRB(20, 4, 20, 12),
                   child: Row(
                     children: [
                       Expanded(
@@ -434,7 +450,9 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                                     ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                       ),
-                      if (_saving)
+                      if (phone)
+                        ...[]
+                      else if (_saving)
                         const Padding(
                           padding: EdgeInsets.symmetric(horizontal: 12),
                           child: SizedBox(
@@ -450,15 +468,11 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                         DesktopPushButton(
                           accent: true,
                           label: context.l10n.dialogSave,
-                          onPressed: _fetching || _fetchingMusicBrainz
-                              ? null
-                              : _save,
+                          onPressed: onSave,
                         )
                       else
                         AppActionButton(
-                          onPressed: _fetching || _fetchingMusicBrainz
-                              ? null
-                              : _save,
+                          onPressed: onSave,
                           icon: const Icon(Icons.check, size: 18),
                           label: Text(context.l10n.dialogSave),
                           style: FilledButton.styleFrom(
@@ -481,7 +495,15 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
               Expanded(
                 child: ListView(
                   controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+                  // A phone's fields keep the side margin of sheet groups.
+                  padding: phone
+                      ? EdgeInsets.fromLTRB(
+                          context.tokens.gapLg,
+                          0,
+                          context.tokens.gapLg,
+                          context.tokens.gapSm,
+                        )
+                      : const EdgeInsets.fromLTRB(20, 6, 20, 24),
                   children: [
                     if (widget.saveTags == null) ...[
                       _buildCoverEditor(cs),
@@ -602,6 +624,22 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                               ),
                             ),
                           )
+                        else if (phone)
+                          // A tonal step under the field, below the one Save.
+                          SizedBox(
+                            width: double.infinity,
+                            child: ExpressiveButton(
+                              key: const ValueKey('find-lyrics-online'),
+                              tonal: true,
+                              onPressed: _fetching || _saving
+                                  ? null
+                                  : _findLyricsOnline,
+                              icon: const Icon(Icons.manage_search),
+                              child: Text(
+                                context.l10n.editMetadataLyricsSearch,
+                              ),
+                            ),
+                          )
                         else
                           SizedBox(
                             width: double.infinity,
@@ -692,6 +730,31 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                   ],
                 ),
               ),
+              if (phone)
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      context.tokens.gapLg,
+                      context.tokens.gapSm,
+                      context.tokens.gapLg,
+                      context.tokens.gapLg,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ExpressiveButton(
+                        onPressed: _saving ? null : onSave,
+                        icon: _saving
+                            ? const AppLoadingIndicator(
+                                size: 18,
+                                strokeWidth: 2,
+                              )
+                            : const Icon(Icons.check),
+                        child: Text(context.l10n.dialogSave),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

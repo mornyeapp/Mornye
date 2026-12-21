@@ -41,7 +41,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.controls,
+            ),
           ),
         ),
       );
@@ -156,7 +158,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.controls,
+            ),
           ),
         ),
       );
@@ -202,7 +206,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.upNext,
+            ),
           ),
         ),
       );
@@ -273,7 +279,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.playerScreen,
+            ),
           ),
         ),
       );

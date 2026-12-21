@@ -15,18 +15,71 @@ const _homeMornyeDesktopShelfGap = 20.0;
 /// listening and Shortcuts side by side.
 const _homeDesktopColumnsMinWidth = 720.0;
 
+/// Space between the rows of the desktop shortcut list, as in every
+/// connected list.
+const _homeShortcutListGap = 2.0;
+
 /// Whether Home lays out for a pointer and a wide pane rather than a phone:
 /// the Material desktop app. The Mornye style keeps its own Home.
 bool _homeDesktop(BuildContext context) =>
     isDesktopPlatform && !context.isMornye;
 
-double _homeShelfCoverSizeOf(BuildContext context) =>
-    _homeDesktop(context) ? _homeDesktopShelfCoverSize : _homeShelfCoverSize;
+/// The Material Home on a phone: one row of pill shortcuts, compact Quick
+/// play tiles and one shelf card. Tablets, TV, desktop and Mornye keep
+/// theirs.
+bool _homeMaterialPhone(BuildContext context) =>
+    !context.isMornye &&
+    !isDesktopPlatform &&
+    MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+    MediaQuery.sizeOf(context).shortestSide < 600;
 
-double _homeMixCoverSizeOf(BuildContext context) =>
-    _homeDesktop(context) ? _homeDesktopMixCoverSize : _homeMixCoverSize;
+/// The refreshed Material Home on a tablet or computer: the phone's
+/// headings, pills and quiet cards, laid out for the width.
+bool _homeMaterialWide(BuildContext context) =>
+    materialWideLayout(context) &&
+    MediaQuery.navigationModeOf(context) != NavigationMode.directional;
 
-double _homeShelfRadiusOf(BuildContext context) => context.isMornye ? 10 : 20;
+/// The refreshed Material Home at any size. TV and Mornye keep theirs.
+bool _homeRefreshed(BuildContext context) =>
+    _homeMaterialPhone(context) || _homeMaterialWide(context);
+
+/// Material phone measures: shelf covers, the quiet card and Quick play
+/// tiles.
+const _homePhoneShelfCoverSize = 148.0;
+const _homePhoneCardRadius = 24.0;
+const _homePhoneTileRadius = 14.0;
+
+/// Space between Material phone sections, and from a heading to its content.
+const _homePhoneSectionGap = 32.0;
+const _homePhoneHeadingGap = 12.0;
+
+double _homeShelfCoverSizeOf(BuildContext context) => _homeDesktop(context)
+    ? _homeDesktopShelfCoverSize
+    : _homeRefreshed(context)
+    ? _homePhoneShelfCoverSize
+    : _homeShelfCoverSize;
+
+double _homeMixCoverSizeOf(BuildContext context) => _homeDesktop(context)
+    ? _homeDesktopMixCoverSize
+    : _homeRefreshed(context)
+    ? _homePhoneShelfCoverSize
+    : _homeMixCoverSize;
+
+double _homeShelfRadiusOf(BuildContext context) => context.isMornye
+    ? 10
+    : _homeRefreshed(context)
+    ? context.tokens.radiusControl
+    : 20;
+
+/// How far a Material phone heading's 48dp press area reaches past its line
+/// of text, above and below.
+double _homePhoneHeadingSlack(BuildContext context) {
+  final style = Theme.of(context).textTheme.titleLarge;
+  final line = MediaQuery.textScalerOf(
+    context,
+  ).scale((style?.fontSize ?? 20) * (style?.height ?? 1.3));
+  return math.max(0, (context.tokens.minTouchTarget - line) / 2);
+}
 
 bool _homeCompactText(BuildContext context) =>
     context.isMornye && isDesktopPlatform;
@@ -418,13 +471,20 @@ final _homeShelfMemoProvider = Provider<_HomeShelfMemo>(
 /// Everything under the Home header. Sections without content leave no gap
 /// behind.
 class _HomeSections extends ConsumerWidget {
-  const _HomeSections({required this.inset, this.sliverMotion});
+  const _HomeSections({
+    required this.inset,
+    this.sliverMotion,
+    this.expanded = false,
+  });
 
   /// Horizontal page margin, wider on tablets.
   final double inset;
 
   /// On Mornye phones and tablets each section resizes inside the lazy list.
   final AppMotionSpec? sliverMotion;
+
+  /// A Material tablet's pane is at least [expandedLayoutBreakpoint] wide.
+  final bool expanded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -459,14 +519,27 @@ class _HomeSections extends ConsumerWidget {
       homeOfflineProvider.select((s) => s.value ?? false),
     );
 
+    // A Material phone's mini player already shows whatever is loaded, so
+    // the card only offers a saved session.
+    final materialPhone = _homeMaterialPhone(context);
+    final refreshed = _homeRefreshed(context);
+    final playerLoaded =
+        materialPhone &&
+        showPlayer &&
+        ref.watch(currentMediaItemProvider.select((s) => s.value != null));
     final showContinue =
-        (hasMediaItem || hasResume) &&
+        (materialPhone
+            ? hasResume && !playerLoaded
+            : hasMediaItem || hasResume) &&
         ref.watch(settingsProvider.select((s) => s.homeContinueListening));
 
-    // On Material phones and tablets the pins sit among the Shortcuts, so
-    // the section stays while either is left.
+    // From 840dp a tablet takes the computer's top, its pins shown apart.
+    final wideTop =
+        _homeDesktop(context) || expanded && _homeMaterialWide(context);
+    // On Material phones and narrower tablets the pins sit among the
+    // Shortcuts, so the section stays while either is left.
     final hasShortcuts =
-        !mornye && _HomeShortcuts.hasContent(ref, pins: !_homeDesktop(context));
+        !mornye && _HomeShortcuts.hasContent(ref, pins: !wideTop);
     // The desktop top holds Continue listening and Shortcuts, so it stands
     // where the person put the first of the two.
     final order = layout.sections;
@@ -592,9 +665,7 @@ class _HomeSections extends ConsumerWidget {
             releases: pickedReleases,
           ),
         // The desktop top holds both; without Shortcuts the card stands alone.
-        if (_homeDesktop(context) &&
-            hasShortcuts &&
-            layout.shows(HomeSection.shortcuts))
+        if (wideTop && hasShortcuts && layout.shows(HomeSection.shortcuts))
           desktopTop: _HomeDesktopTop(inset: inset, showContinue: showContinue)
         else ...{
           if (recentlyPlayed.isNotEmpty)
@@ -617,13 +688,25 @@ class _HomeSections extends ConsumerWidget {
               inset: inset,
               child: const _HomeContinueListeningCard(),
             ),
-          // Mornye exposes these tools in the player and Settings.
+          // Mornye exposes these tools in the player and Settings. The
+          // refreshed Material Home sets them as one row of pills that names
+          // itself.
           if (hasShortcuts)
-            HomeSection.shortcuts: _HomeSection(
-              title: l10n.homeShortcuts,
-              inset: inset,
-              child: const _HomeShortcuts(),
-            ),
+            HomeSection.shortcuts: refreshed
+                ? Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    label: l10n.homeShortcuts,
+                    child: _HomeShortcuts(
+                      layout: _HomeShortcutsLayout.pills,
+                      inset: inset,
+                    ),
+                  )
+                : _HomeSection(
+                    title: l10n.homeShortcuts,
+                    inset: inset,
+                    child: const _HomeShortcuts(),
+                  ),
         },
         if (spoken.isNotEmpty)
           HomeSection.spokenContinue: _HomeSection(
@@ -645,9 +728,10 @@ class _HomeSections extends ConsumerWidget {
               inset: mornye ? inset + 8 : inset,
             ),
           ),
-        // On Material phones and tablets the pins sit among the Shortcuts.
+        // On Material phones and narrower tablets the pins sit among the
+        // Shortcuts.
         if (reads(HomeSection.pins) &&
-            (mornye || _homeDesktop(context)) &&
+            (mornye || wideTop) &&
             _HomePinsSection.hasContent(ref))
           HomeSection.pins: _HomePinsSection(inset: inset),
         if (reads(HomeSection.link) && _HomeLinkSection.hasContent(ref))
@@ -820,12 +904,17 @@ class _HomeSections extends ConsumerWidget {
     }
 
     final notice = mornye && sections.isEmpty ? nothingYet ?? allHidden : null;
+    // The refreshed way to Edit Home waits for the Library's shelves;
+    // otherwise it shows under the first one and is pushed away as the rest
+    // arrive.
+    final footerReady =
+        !refreshed || shownLoads.difference(_homeNetworkLoads).every(answered);
     final footer = [
       ?nothingYet,
       if (allHidden != null)
         allHidden
-      else if (!bare) ...[
-        const SizedBox(height: 28),
+      else if (!bare && footerReady) ...[
+        SizedBox(height: refreshed ? context.tokens.gapXl : 28),
         const _HomeEditButton(),
       ],
     ];
@@ -867,24 +956,67 @@ class _HomeSections extends ConsumerWidget {
       );
     }
 
-    // Mornye desktop spaces its sections as the reference app does.
+    // Mornye desktop keeps its tighter spacing. The refreshed Material Home
+    // keeps 32 to each heading's text, past its press area.
     final desktopMornye = mornye && isDesktopPlatform;
+    final slack = refreshed ? _homePhoneHeadingSlack(context) : 0.0;
+    double gapBefore(HomeSection section) => desktopMornye
+        ? 23
+        : !refreshed
+        ? 28
+        : _homePhoneHeadless.contains(section)
+        ? _homePhoneSectionGap
+        : _homePhoneSectionGap - slack;
+    // A phone folds Continue listening away, with its gap, as a song loads
+    // and back as the player is cleared: the sections under it move with it.
+    const resume = HomeSection.continueListening;
+    final folds = materialPhone && layout.shows(resume);
+    final shown = folds ? ({...sections}..remove(resume)) : sections;
+    // How many shown sections stand above it.
+    final at = order
+        .takeWhile((id) => id != resume)
+        .where(shown.containsKey)
+        .length;
+    Widget fold() => _HomeFold(
+      key: const ValueKey(resume),
+      padding: EdgeInsets.only(
+        top: at > 0 ? gapBefore(resume) : 0,
+        bottom: at == 0 && shown.isNotEmpty ? gapBefore(shown.keys.first) : 0,
+      ),
+      child: sections[resume],
+    );
     return notice ??
         Padding(
-          padding: EdgeInsets.only(top: desktopMornye ? 2 : 8, bottom: 24),
+          padding: EdgeInsets.only(
+            top: desktopMornye
+                ? 2
+                : refreshed
+                ? math.max(0, 8 - slack)
+                : 8,
+            bottom: 24,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (index, section) in sections.values.indexed) ...[
-                if (index > 0) SizedBox(height: desktopMornye ? 23 : 28),
+              for (final (index, MapEntry(key: id, value: section))
+                  in shown.entries.indexed) ...[
+                if (folds && index == at) fold(),
+                if (index > 0) SizedBox(height: gapBefore(id)),
                 section,
               ],
+              if (folds && at == shown.length) fold(),
               ...footer,
             ],
           ),
         );
   }
 }
+
+/// Shelves read from the network, which may take long to answer.
+final _homeNetworkLoads = <ProviderListenable<AsyncValue<Object?>>>{
+  homeNewReleasesProvider,
+  homeRecommendationsProvider,
+};
 
 /// Sections that show without any music: with only these, Home still says
 /// there is nothing yet.
@@ -897,6 +1029,96 @@ const _homeStandingSections = {
   HomeSection.newEpisodes,
   HomeSection.stations,
 };
+
+/// Material phone sections that start without a heading.
+const _homePhoneHeadless = {HomeSection.shortcuts, HomeSection.link};
+
+/// A phone's Continue listening with its gap ([padding]), folding away when
+/// [child] goes null and back when it returns, on Home's resize spring. It
+/// fades out in the first half of the fold and in over the last half.
+class _HomeFold extends StatefulWidget {
+  const _HomeFold({super.key, required this.padding, required this.child});
+
+  final EdgeInsets padding;
+  final Widget? child;
+
+  @override
+  State<_HomeFold> createState() => _HomeFoldState();
+}
+
+class _HomeFoldState extends State<_HomeFold>
+    with SingleTickerProviderStateMixin {
+  /// Time through the current move, from [_from] open to [_to], so a move
+  /// turned back goes on from where it stands.
+  late final _time = AnimationController(vsync: this, value: 1);
+  Curve _curve = Curves.linear;
+  late double _to = widget.child == null ? 0 : 1;
+  late double _from = _to;
+
+  /// The section shown, kept while it folds away.
+  late Widget? _held = widget.child;
+
+  @override
+  void didUpdateWidget(_HomeFold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final open = widget.child != null;
+    if (open) _held = widget.child;
+    if (open == (_to == 1)) return;
+    _from = _open(_time.value);
+    _to = open ? 1 : 0;
+    final motion = AppMotion.surface(context);
+    if (motion.duration == Duration.zero) {
+      _from = _to;
+      _time.value = 1;
+      if (!open) _held = null;
+      return;
+    }
+    _curve = motion.curve;
+    _time.value = 0;
+    _time.animateTo(1, duration: motion.duration).then((_) {
+      if (mounted && widget.child == null) setState(() => _held = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _time.dispose();
+    super.dispose();
+  }
+
+  double _open(double time) =>
+      ui.lerpDouble(_from, _to, _curve.transform(time))!.clamp(0.0, 1.0);
+
+  @override
+  Widget build(BuildContext context) {
+    final held = _held;
+    if (held == null) return const SizedBox.shrink();
+    final open = widget.child != null;
+    return IgnorePointer(
+      ignoring: !open,
+      child: ExcludeSemantics(
+        excluding: !open,
+        child: AnimatedBuilder(
+          animation: _time,
+          child: Padding(padding: widget.padding, child: held),
+          builder: (context, child) {
+            final open = _open(_time.value);
+            return ClipRect(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                heightFactor: open,
+                child: Opacity(
+                  opacity: (open * 2 - 1).clamp(0.0, 1.0),
+                  child: child,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
 
 /// The way from the end of Home to the page that arranges it.
 class _HomeEditButton extends StatelessWidget {
@@ -915,6 +1137,14 @@ class _HomeEditButton extends StatelessWidget {
           )
         : ExpressiveButton(
             text: true,
+            // The refreshed Home ends quietly, in the supporting text's tone.
+            style: _homeRefreshed(context)
+                ? TextButton.styleFrom(
+                    foregroundColor: Theme.of(
+                      context,
+                    ).colorScheme.onSurfaceVariant,
+                  )
+                : null,
             onPressed: () =>
                 pushPage<void>(context, (_) => const HomeLayoutPage()),
             icon: const Icon(Icons.tune),
@@ -923,9 +1153,11 @@ class _HomeEditButton extends StatelessWidget {
   );
 }
 
-/// Continue listening and Shortcuts on the Material desktop Home: side by
-/// side at one height once the pane is wide enough, the shortcuts as a list
-/// beside the player and as one row without it.
+/// Continue listening and Shortcuts on a Material computer's Home, and a
+/// tablet's from 840dp: side by side at one height once the pane is wide
+/// enough, the player in a tonal card beside the shortcuts as one connected
+/// list. A narrower pane sets the quiet card over the pills, and without
+/// the player the pills stand alone.
 class _HomeDesktopTop extends StatelessWidget {
   const _HomeDesktopTop({required this.inset, required this.showContinue});
 
@@ -935,13 +1167,17 @@ class _HomeDesktopTop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    if (!showContinue) {
-      return _HomeSection(
-        title: l10n.homeShortcuts,
+    final pills = Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: l10n.homeShortcuts,
+      child: _HomeShortcuts(
+        layout: _HomeShortcutsLayout.pills,
         inset: inset,
-        child: const _HomeShortcuts(layout: _HomeShortcutsLayout.row),
-      );
-    }
+        pins: false,
+      ),
+    );
+    if (!showContinue) return pills;
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth - 2 * inset < _homeDesktopColumnsMinWidth) {
@@ -953,18 +1189,17 @@ class _HomeDesktopTop extends StatelessWidget {
                 inset: inset,
                 child: const _HomeContinueListeningCard(),
               ),
-              const SizedBox(height: 28),
-              _HomeSection(
-                title: l10n.homeShortcuts,
-                inset: inset,
-                child: const _HomeShortcuts(layout: _HomeShortcutsLayout.row),
-              ),
+              const SizedBox(height: _homePhoneSectionGap),
+              pills,
             ],
           );
         }
         // Four shortcut rows of at least 56dp each set the shared height.
         final textScale = MediaQuery.textScalerOf(context).scale(1);
-        final height = math.max(240.0, 4 * 56 * textScale + 3 * 4);
+        final height = math.max(
+          240.0,
+          4 * 56 * textScale + 3 * _homeShortcutListGap,
+        );
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: inset),
           child: Row(
@@ -1024,6 +1259,7 @@ class _HomeSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_homeRefreshed(context)) return _phone(context);
     final colorScheme = Theme.of(context).colorScheme;
     final heading = Text(
       title,
@@ -1082,6 +1318,89 @@ class _HomeSection extends StatelessWidget {
       ],
     );
   }
+
+  /// A refreshed Material heading: the section title in the heading style
+  /// on the page title's edge, 48dp tall. One that opens a page ends with a
+  /// chevron and is pressed as a whole, its ink a pill around both that
+  /// gives under a press.
+  Widget _phone(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final tokens = context.tokens;
+    final slack = _homePhoneHeadingSlack(context);
+    // The ink reaches a gap past the text on both sides.
+    final pad = tokens.gapSm;
+    final text = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(
+        context,
+      ).textTheme.titleLarge?.copyWith(color: colorScheme.onSurface),
+    );
+    final onShowAll = this.onShowAll;
+    final Widget heading;
+    if (onShowAll == null) {
+      heading = Padding(
+        padding: EdgeInsetsDirectional.only(start: pad),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: text,
+          ),
+        ),
+      );
+    } else {
+      heading = Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ExpressivePressable.builder(
+          builder: (context, pressed) => InkWell(
+            onTap: onShowAll,
+            onHighlightChanged: pressed,
+            customBorder: const StadiumBorder(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(start: pad, end: pad / 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: text),
+                    AppIcon(
+                      Icons.chevron_right,
+                      size: 24,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            inset,
+            0,
+            inset,
+            math.max(0, _homePhoneHeadingGap - slack),
+          ),
+          child: Semantics(header: true, child: heading),
+        ),
+        if (shelf)
+          child
+        else
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: child,
+          ),
+      ],
+    );
+  }
 }
 
 /// The active track or the last dismissed session, with its saved progress.
@@ -1101,7 +1420,22 @@ class _HomeContinueListeningCard extends ConsumerStatefulWidget {
 class _HomeContinueListeningCardState
     extends ConsumerState<_HomeContinueListeningCard> {
   static const _coverSize = 96.0;
+  static const _phoneCoverSize = 64.0;
+
+  /// The smallest a phone card's cover gets on a narrow page.
+  static const _phoneCoverMinSize = 48.0;
+
+  /// The room a phone card's title keeps at the default text size.
+  static const _phoneTextMinWidth = 112.0;
   bool _resuming = false;
+
+  /// The phone card's cover, which Play hands down to the mini player.
+  final _phoneCoverKey = GlobalKey();
+  MiniPlayerHandoff? _handoff;
+
+  /// The phone card as last shown, and as it stays while Home folds it away.
+  Widget Function({required bool carried})? _phoneShown;
+  Widget? _phoneLeaving;
 
   void _openPlayer() {
     if (isDesktopPlatform) {
@@ -1114,11 +1448,15 @@ class _HomeContinueListeningCardState
     }
   }
 
-  Future<void> _resume({bool openPlayer = false}) async {
+  Future<void> _resume({
+    bool openPlayer = false,
+    MiniPlayerHandoff? handoff,
+  }) async {
     if (_resuming) return;
     setState(() => _resuming = true);
+    var resumed = false;
     try {
-      final resumed = await ref
+      resumed = await ref
           .read(musicPlayerControllerProvider)
           .resumeSavedSession();
       if (!mounted) return;
@@ -1147,6 +1485,7 @@ class _HomeContinueListeningCardState
         );
       }
     } finally {
+      handoff?.settle(started: resumed);
       if (mounted) setState(() => _resuming = false);
     }
   }
@@ -1154,6 +1493,15 @@ class _HomeContinueListeningCardState
   @override
   Widget build(BuildContext context) {
     final playing = ref.watch(currentMediaItemProvider).value;
+    // A phone card offers only a saved session. Once anything loads, Home
+    // folds it away showing what it showed, less a cover carried down.
+    final phone = _homeMaterialPhone(context) && !widget.hero;
+    if (phone && playing != null) {
+      return _phoneLeaving ??=
+          _phoneShown?.call(carried: _handoff?.underway ?? false) ??
+          const SizedBox.shrink();
+    }
+    _phoneLeaving = null;
     final current = mediaKindOf(playing).isSong ? playing : null;
     final resume = ref.watch(playbackResumeProvider).value;
     final mediaItem = current ?? resume?.media.toMediaItem();
@@ -1169,14 +1517,22 @@ class _HomeContinueListeningCardState
     final album = mediaItem.album ?? '';
     final hero = widget.hero;
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    // Mornye uses a neutral surface for the resume card.
+    // Mornye uses a neutral surface for the resume card; the computer's
+    // hero takes the secondary tone.
     final neutral = context.isMornye;
+    final container = neutral
+        ? colorScheme.surfaceContainerHigh
+        : hero
+        ? colorScheme.secondaryContainer
+        : colorScheme.primaryContainer;
     final onContainer = neutral
         ? colorScheme.onSurface
+        : hero
+        ? colorScheme.onSecondaryContainer
         : colorScheme.onPrimaryContainer;
     final dimmed = neutral
         ? colorScheme.onSurfaceVariant
-        : colorScheme.onPrimaryContainer.withValues(alpha: 0.8);
+        : onContainer.withValues(alpha: 0.8);
     final playColor = colorScheme.primary;
     final onPlayColor = colorScheme.onPrimary;
 
@@ -1209,6 +1565,7 @@ class _HomeContinueListeningCardState
     final progress = _HomeContinueListeningProgress(
       duration: mediaItem.duration ?? Duration.zero,
       savedPosition: current == null ? resume?.position : null,
+      onContainer: hero ? onContainer : null,
     );
     final playButton = Tooltip(
       message: isPlaying ? context.l10n.actionPause : context.l10n.tooltipPlay,
@@ -1235,10 +1592,14 @@ class _HomeContinueListeningCardState
               child: Center(
                 child: isLoading
                     ? AppLoadingIndicator(size: 24, color: onPlayColor)
-                    : Icon(
-                        isPlaying ? Icons.pause : Icons.play_arrow,
-                        size: 28,
-                        color: onPlayColor,
+                    // Play and pause swap as the mini player's do.
+                    : GlyphSwap(
+                        value: isPlaying,
+                        child: Icon(
+                          isPlaying ? Icons.pause : Icons.play_arrow,
+                          size: 28,
+                          color: onPlayColor,
+                        ),
                       ),
               ),
             ),
@@ -1339,6 +1700,41 @@ class _HomeContinueListeningCardState
       );
     }
 
+    // A tablet's or narrow computer's quiet card keeps a loaded song, so
+    // only a phone's is held to fold away.
+    if (_homeRefreshed(context) && !hero) {
+      Widget card({required bool carried}) => _phoneCard(
+        context,
+        title: mediaItem.title,
+        artist: artist,
+        artwork: artwork,
+        carried: carried,
+        progress: progress,
+        isPlaying: isPlaying,
+        isLoading: isLoading,
+        onPlay: isLoading
+            ? null
+            : current == null
+            // The cover follows the song down into the mini player.
+            ? () => _resume(
+                handoff: _handoff = MiniPlayerHandoff.begin(
+                  context,
+                  source: _phoneCoverKey,
+                  radius: _homePhoneTileRadius,
+                  cover: artwork(_phoneCoverSize),
+                ),
+              )
+            : () => controller.togglePlayPause(isPlaying),
+        onOpen: isLoading
+            ? null
+            : current == null
+            ? () => _resume(openPlayer: true)
+            : _openPlayer,
+      );
+      if (phone) _phoneShown = card;
+      return card(carried: false);
+    }
+
     final Widget content;
     if (hero) {
       content = Padding(
@@ -1349,7 +1745,7 @@ class _HomeContinueListeningCardState
             AspectRatio(
               aspectRatio: 1,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(_homePhoneTileRadius),
                 child: LayoutBuilder(
                   builder: (context, constraints) =>
                       artwork(constraints.maxHeight),
@@ -1422,10 +1818,10 @@ class _HomeContinueListeningCardState
     }
 
     return Material(
-      color: neutral
-          ? colorScheme.surfaceContainerHigh
-          : colorScheme.primaryContainer,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      color: container,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(hero ? _homePhoneCardRadius : 28),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: isLoading
@@ -1437,6 +1833,141 @@ class _HomeContinueListeningCardState
       ),
     );
   }
+
+  /// One quiet card on a Material phone: the cover, title and artist over a
+  /// thin progress line, and the screen's one filled Play.
+  Widget _phoneCard(
+    BuildContext context, {
+    required String title,
+    required String artist,
+    required Widget Function(double extent) artwork,
+    required Widget progress,
+    required bool isPlaying,
+    required bool isLoading,
+    required VoidCallback? onPlay,
+    required VoidCallback? onOpen,
+    bool carried = false,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final tokens = context.tokens;
+    final playSize = tokens.minTouchTarget;
+    // A narrow card shrinks the cover before the title loses its room.
+    double coverSizeFor(double width) =>
+        (width -
+                2 * tokens.gapLg -
+                playSize -
+                MediaQuery.textScalerOf(context).scale(_phoneTextMinWidth))
+            .clamp(_phoneCoverMinSize, _phoneCoverSize)
+            .toDouble();
+    final play = PhonePressGive(
+      enabled: onPlay != null,
+      child: Tooltip(
+        message: isPlaying
+            ? context.l10n.actionPause
+            : context.l10n.tooltipPlay,
+        child: Semantics(
+          button: true,
+          child: Material(
+            color: colorScheme.primary,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPlay,
+              child: SizedBox.square(
+                dimension: playSize,
+                child: Center(
+                  child: isLoading
+                      ? AppLoadingIndicator(
+                          size: 20,
+                          color: colorScheme.onPrimary,
+                        )
+                      : GlyphSwap(
+                          value: isPlaying,
+                          child: Icon(
+                            isPlaying ? Icons.pause : Icons.play_arrow,
+                            size: 24,
+                            color: colorScheme.onPrimary,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The card gives under the finger as Home's shelves do; its Play gives
+    // on its own.
+    return PhonePressable(
+      builder: (context, onPress) => Material(
+        color: colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_homePhoneCardRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          onHighlightChanged: onPress,
+          child: Padding(
+            padding: EdgeInsets.all(tokens.gapMd),
+            child: LayoutBuilder(
+              builder: (context, row) {
+                final coverSize = coverSizeFor(row.maxWidth);
+                return Row(
+                  children: [
+                    // A cover carried down leaves its place empty.
+                    if (carried)
+                      SizedBox.square(dimension: coverSize)
+                    else
+                      ClipRRect(
+                        key: _phoneCoverKey,
+                        borderRadius: BorderRadius.circular(
+                          _homePhoneTileRadius,
+                        ),
+                        child: SizedBox.square(
+                          dimension: coverSize,
+                          child: artwork(coverSize),
+                        ),
+                      ),
+                    SizedBox(width: tokens.gapLg),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleMedium?.copyWith(
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                          if (artist.isNotEmpty)
+                            Text(
+                              artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          SizedBox(height: tokens.gapSm),
+                          progress,
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: tokens.gapLg),
+                    play,
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Follows position ticks on its own so the card above does not rebuild on
@@ -1445,10 +1976,15 @@ class _HomeContinueListeningProgress extends ConsumerWidget {
   const _HomeContinueListeningProgress({
     required this.duration,
     this.savedPosition,
+    this.onContainer,
   });
 
   final Duration duration;
   final Duration? savedPosition;
+
+  /// The text color of the tonal card the bar sits on, which tints its
+  /// track; null for the quiet card's thin line.
+  final Color? onContainer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1473,6 +2009,23 @@ class _HomeContinueListeningProgress extends ConsumerWidget {
         ),
       );
     }
+    final onContainer = this.onContainer;
+    if (_homeRefreshed(context) && onContainer == null) {
+      // A thin line on the quiet card.
+      return RepaintBoundary(
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: AppProgressIndicator.linear(
+            value: progress,
+            minHeight: 3,
+            wavy: false,
+            borderRadius: BorderRadius.circular(1.5),
+            color: colorScheme.primary,
+            trackColor: colorScheme.onSurface.withValues(alpha: 0.12),
+          ),
+        ),
+      );
+    }
     // Repaints on every position tick without repainting the sections.
     return RepaintBoundary(
       child: Directionality(
@@ -1487,7 +2040,7 @@ class _HomeContinueListeningProgress extends ConsumerWidget {
             trackColor:
                 (neutral
                         ? colorScheme.onSurface
-                        : colorScheme.onPrimaryContainer)
+                        : onContainer ?? colorScheme.onPrimaryContainer)
                     .withValues(alpha: 0.16),
           ),
         ),
@@ -1621,13 +2174,24 @@ class _HomeShelfTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!_homeRefreshed(context)) return _tile(context);
+    // A refreshed tile gives under a press, its cover button with it.
+    return ExpressivePressable.builder(
+      builder: (context, onHighlightChanged) =>
+          _tile(context, onHighlightChanged: onHighlightChanged),
+    );
+  }
+
+  Widget _tile(BuildContext context, {ValueChanged<bool>? onHighlightChanged}) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final size = this.size ?? _homeShelfCoverSizeOf(context);
     final radius = _homeShelfRadiusOf(context);
     // Mornye captions a cover in small regular type on every device; only
-    // its desktop also sets the shelf's heading smaller.
+    // its desktop also sets the shelf's heading smaller. The refreshed
+    // Material Home names it in the card label style.
     final compactText = context.isMornye;
+    final refreshed = _homeRefreshed(context);
     final marked = explicit && _homeCompactText(context);
     final tile = MornyeZoomSource(
       radius: radius,
@@ -1640,6 +2204,7 @@ class _HomeShelfTile extends StatelessWidget {
         child: ShelfTileInk(
           onTap: onTap,
           onLongPress: onLongPress,
+          onHighlightChanged: onHighlightChanged,
           borderRadius: BorderRadius.circular(radius),
           child: SizedBox(
             width: size,
@@ -1656,11 +2221,16 @@ class _HomeShelfTile extends StatelessWidget {
                   explicit: marked,
                   style: coverCaptionStyle(
                     context,
-                    textTheme.labelLarge?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontSize: compactText ? 13 : null,
-                      fontWeight: compactText ? FontWeight.w400 : null,
-                    ),
+                    refreshed
+                        ? textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          )
+                        : textTheme.labelLarge?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontSize: compactText ? 13 : null,
+                            fontWeight: compactText ? FontWeight.w400 : null,
+                          ),
                   ),
                 ),
                 Text(
@@ -2026,6 +2596,29 @@ class _HomeLibraryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    if (_homeRefreshed(context)) {
+      // The shelf's own card: a quiet square with a plain glyph, then the
+      // name and count under it.
+      final label = context.l10n.navLibrary;
+      final count = context.l10n.tracksCount(trackCount);
+      return _HomeShelfTile(
+        size: size,
+        title: label,
+        subtitle: count,
+        semanticLabel: '$label, $count',
+        cover: ColoredBox(
+          color: colorScheme.surfaceContainerLow,
+          child: Center(
+            child: AppIcon(
+              Icons.library_music_outlined,
+              size: 40,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        onTap: () => ShellNavigationService.requestTab(ShellTab.library),
+      );
+    }
     return Align(
       alignment: Alignment.topCenter,
       child: SizedBox.square(
@@ -2830,24 +3423,36 @@ class _HomeTopPicksSection extends ConsumerWidget {
 }
 
 enum _HomeShortcutsLayout {
-  /// Two columns of tall tiles, on phones and tablets.
+  /// Two columns of tall tiles, on TV.
   grid,
 
-  /// One connected list that fills the height it is given, beside the
-  /// desktop Continue listening card.
+  /// One connected list of quiet rows that fills the height it is given,
+  /// beside the desktop Continue listening card.
   list,
 
-  /// One row of short tiles across the desktop pane.
-  row,
+  /// One sideways row of pills, pins after them, on a phone or tablet; on
+  /// a computer the pills wrap and pins keep their own section.
+  pills,
 }
 
 /// Quick ways into tools and collections that otherwise sit a few screens
 /// deep. The user picks them, down to none: a long press or right-click on
 /// a tile opens its menu.
 class _HomeShortcuts extends ConsumerWidget {
-  const _HomeShortcuts({this.layout = _HomeShortcutsLayout.grid});
+  const _HomeShortcuts({
+    this.layout = _HomeShortcutsLayout.grid,
+    this.inset,
+    this.pins = true,
+  });
 
   final _HomeShortcutsLayout layout;
+
+  /// The page margin the pills start at; the row scrolls to the screen's
+  /// edges.
+  final double? inset;
+
+  /// Whether the pills carry the pins; a wide top shows them apart.
+  final bool pins;
 
   /// Whether a shortcut is left, or with [pins] a pin that sits among them.
   static bool hasContent(WidgetRef ref, {required bool pins}) {
@@ -2869,17 +3474,25 @@ class _HomeShortcuts extends ConsumerWidget {
       player: player,
     );
 
+    if (layout == _HomeShortcutsLayout.pills) {
+      return _pills(context, ref, shortcuts, player);
+    }
+
     // The first shortcut is the one emphasized action; the others share a
     // neutral tile so color marks importance rather than varying per tile.
-    // Mornye keeps all shortcut tiles neutral.
-    final emphasized = context.isMornye ? -1 : 0;
+    // Mornye keeps all shortcut tiles neutral, and the computer's list sets
+    // them alike on the quiet surface.
+    final quiet = layout == _HomeShortcutsLayout.list;
+    final emphasized = context.isMornye || quiet ? -1 : 0;
     final tiles = [
       for (final (index, shortcut) in shortcuts.indexed)
         if (_entry(context, ref, shortcut) case final entry)
           _HomeShortcutTile(
             label: entry.label,
             icon: entry.icon,
-            container: index == emphasized
+            container: quiet
+                ? colorScheme.surfaceContainerLow
+                : index == emphasized
                 ? colorScheme.primaryContainer
                 : colorScheme.surfaceContainerHigh,
             onContainer: index == emphasized
@@ -2916,7 +3529,7 @@ class _HomeShortcuts extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var slot = 0; slot < HomeShortcut.slotCount; slot++) ...[
-              if (slot > 0) const SizedBox(height: 4),
+              if (slot > 0) const SizedBox(height: _homeShortcutListGap),
               Expanded(
                 child: slot < tiles.length
                     ? tiles[slot]
@@ -2925,20 +3538,8 @@ class _HomeShortcuts extends ConsumerWidget {
             ],
           ],
         );
-      case _HomeShortcutsLayout.row:
-        // A label that wraps keeps its neighbors the same height.
-        return IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, tile) in tiles.indexed) ...[
-                if (index > 0) const SizedBox(width: 8),
-                Expanded(child: tile),
-              ],
-            ],
-          ),
-        );
       case _HomeShortcutsLayout.grid:
+      case _HomeShortcutsLayout.pills:
         break;
     }
 
@@ -2963,6 +3564,57 @@ class _HomeShortcuts extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+
+  /// The shortcuts, then the pins, as one row of quiet pills that scrolls
+  /// sideways from the page margin to the screen's edges. A computer wraps
+  /// them, as a pointer has no sideways swipe, and shows its pins apart.
+  Widget _pills(
+    BuildContext context,
+    WidgetRef ref,
+    List<HomeShortcut> shortcuts,
+    bool player,
+  ) {
+    final desktop = _homeDesktop(context);
+    final pills = [
+      for (final (index, shortcut) in shortcuts.indexed)
+        if (_entry(context, ref, shortcut) case final entry)
+          _HomeShortcutPill(
+            label: entry.label,
+            icon: entry.icon,
+            onTap: entry.onTap,
+            onMenu: (position) =>
+                _showMenu(context, ref, shortcuts, index, position, player),
+          ),
+      if (pins && !desktop)
+        for (final pin in ref.watch(homePinsProvider))
+          _HomePinShortcutTile(
+            pin: pin,
+            layout: _HomeShortcutsLayout.pills,
+            more: () => [?_addAction(context, ref, shortcuts, player)],
+          ),
+    ];
+    final gap = context.tokens.gapSm;
+    if (desktop) {
+      return Padding(
+        key: const ValueKey('home-shortcut-pills'),
+        padding: EdgeInsets.symmetric(horizontal: inset ?? 0),
+        child: Wrap(spacing: gap, runSpacing: gap, children: pills),
+      );
+    }
+    return SingleChildScrollView(
+      key: const ValueKey('home-shortcut-pills'),
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.symmetric(horizontal: inset ?? 0),
+      child: Row(
+        children: [
+          for (final (index, pill) in pills.indexed) ...[
+            if (index > 0) SizedBox(width: gap),
+            pill,
+          ],
+        ],
+      ),
     );
   }
 
@@ -3179,6 +3831,7 @@ class _HomeShortcutTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final badgeWidget =
         leading ?? _HomeIconBadge(icon: icon, color: badge, onColor: onBadge);
     final text = Text(
@@ -3192,7 +3845,8 @@ class _HomeShortcutTile extends StatelessWidget {
     final BorderRadius radius;
     final Widget content;
     switch (layout) {
-      case _HomeShortcutsLayout.grid:
+      // Pills are drawn by [_HomeShortcutPill].
+      case _HomeShortcutsLayout.grid || _HomeShortcutsLayout.pills:
         radius = BorderRadius.circular(24);
         content = Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
@@ -3202,40 +3856,25 @@ class _HomeShortcutTile extends StatelessWidget {
           ),
         );
       case _HomeShortcutsLayout.list:
-        // One connected group: large outer corners, small inner ones.
-        const outer = Radius.circular(24);
-        const inner = Radius.circular(6);
-        final first = position.index == 0;
-        final last = position.index == position.count - 1;
-        radius = BorderRadius.vertical(
-          top: first ? outer : inner,
-          bottom: last ? outer : inner,
+        // One connected run of quiet rows, each glyph in the accent.
+        radius = connectedRowRadius(
+          context,
+          first: position.index == 0,
+          last: position.index == position.count - 1,
         );
         content = Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 16, 8),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
           child: Row(
             children: [
-              badgeWidget,
+              leading ?? Icon(icon, size: 24, color: colorScheme.primary),
               const SizedBox(width: 16),
               Expanded(child: text),
               const SizedBox(width: 8),
               AppIcon.adaptive(
                 Icons.chevron_right,
                 size: 20,
-                color: onContainer.withValues(alpha: 0.7),
+                color: colorScheme.onSurfaceVariant,
               ),
-            ],
-          ),
-        );
-      case _HomeShortcutsLayout.row:
-        radius = BorderRadius.circular(24);
-        content = Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              badgeWidget,
-              const SizedBox(width: 12),
-              Expanded(child: text),
             ],
           ),
         );
@@ -3253,6 +3892,92 @@ class _HomeShortcutTile extends StatelessWidget {
             if (origin != null) onMenu(origin);
           },
           child: content,
+        ),
+      ),
+    );
+  }
+}
+
+/// A shortcut or pin as a quiet stadium on a Material phone: a plain 20dp
+/// glyph, or a pin's small cover, and its name. A long press or right-click
+/// opens its menu.
+class _HomeShortcutPill extends StatelessWidget {
+  const _HomeShortcutPill({
+    required this.label,
+    required this.onTap,
+    required this.onMenu,
+    this.icon,
+    this.leading,
+  });
+
+  final String label;
+  final IconData? icon;
+
+  /// Stands in for the glyph: a pin's cover.
+  final Widget? leading;
+  final VoidCallback onTap;
+
+  /// Opens the menu at a global position, as [_HomeShortcutTile.onMenu].
+  final ValueChanged<Offset> onMenu;
+
+  /// A pin's cover inside the pill.
+  static const thumbnailSize = 32.0;
+
+  /// The widest a pill grows before its name ends in an ellipsis.
+  static const _maxWidth = 240.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final tokens = context.tokens;
+    final leading = this.leading;
+    return DesktopContextMenuRegion(
+      onContextMenu: onMenu,
+      child: Semantics(
+        button: true,
+        child: ExpressivePressable(
+          color: colorScheme.surfaceContainerLow,
+          shape: const StadiumBorder(),
+          onTap: onTap,
+          onLongPress: () {
+            final origin = contextMenuOriginOf(context);
+            if (origin != null) onMenu(origin);
+          },
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: tokens.minTouchTarget,
+              maxWidth: _maxWidth,
+            ),
+            child: Padding(
+              // A cover sits as far from the ends as from the top and
+              // bottom; a glyph gets the pill's usual side padding.
+              padding: EdgeInsetsDirectional.fromSTEB(
+                leading == null ? tokens.gapLg : tokens.gapSm,
+                0,
+                tokens.gapLg + tokens.gapXs,
+                0,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // The glyph takes the accent, as an assist chip's.
+                  leading ?? Icon(icon, size: 20, color: colorScheme.primary),
+                  SizedBox(width: leading == null ? tokens.gapSm : 10),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: colorScheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

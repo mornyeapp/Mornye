@@ -162,6 +162,11 @@ void main() {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       expect(find.byKey(LinkDevicePermissionsPage.removeKey), findsOneWidget);
+      // Remove is red in its icon as in its label.
+      final remove = tester.widget<SettingsItem>(
+        find.byKey(LinkDevicePermissionsPage.removeKey),
+      );
+      expect(remove.iconColor, remove.titleColor);
     });
 
     testWidgets('$style: what needs a switch that is off shows off', (

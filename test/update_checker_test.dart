@@ -457,7 +457,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('written notes show whole, without the folded commit list', (
+  testWidgets('a phone sheet lists the written notes whole as items', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -472,6 +472,70 @@ void main() {
       ProviderScope(
         overrides: [lowEndDeviceProvider.overrideWithValue(false)],
         child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showUpdateDialog(
+                  context,
+                  updateInfo: UpdateInfo(
+                    version: '5.5.0',
+                    changelog:
+                        "## What's New\n\n### New\n\n$notes\n"
+                        '- A *Style* pane, `URL` columns and 2 * 3 * 4\n\n---\n\n'
+                        '<details>\n<summary>All changes</summary>\n\n'
+                        '### New Features\n\n- **scope**: A commit subject\n\n'
+                        '</details>\n\n---\n\n### Downloads\n',
+                    downloadUrl: 'https://example.test/releases/v5.5.0',
+                    installKind: UpdateInstallKind.releasePage,
+                  ),
+                  onDisableUpdates: () {},
+                ),
+                child: const Text('Check now'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Check now'));
+    await tester.pumpAndSettle();
+    // One section, every item, each a line of its own.
+    expect(find.text('New'), findsOneWidget);
+    expect(
+      find.text('Item 0: ${'a change described in plain words ' * 2}'.trim()),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Item 59: '), findsOneWidget);
+    // Emphasis and code marks are dropped, a lone asterisk stays.
+    expect(
+      find.text('A Style pane, URL columns and 2 * 3 * 4'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('commit subject'), findsNothing);
+    expect(find.textContaining('•'), findsNWidgets(61));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('written notes show whole, without the folded commit list', (
+    tester,
+  ) async {
+    // A Mornye tablet keeps the dialog with the notes as one text; a
+    // Material one lists them as the phone sheet does.
+    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final notes = [
+      for (var index = 0; index < 60; index++)
+        '- **Item $index**: ${'a change described in plain words ' * 2}',
+    ].join('\n');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [lowEndDeviceProvider.overrideWithValue(false)],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(

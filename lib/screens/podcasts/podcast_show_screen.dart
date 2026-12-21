@@ -28,7 +28,9 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
 import 'package:mornye/widgets/podcasts/podcast_selection_bar.dart';
@@ -136,6 +138,16 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
 
   @override
   Widget build(BuildContext context) {
+    final page = _showPage(context);
+    // Material dissolves the loaded page over its placeholder, as an album
+    // page does.
+    return materialRefreshedLayout(context) &&
+            !MediaQuery.disableAnimationsOf(context)
+        ? SkeletonCrossfade(child: page)
+        : page;
+  }
+
+  Widget _showPage(BuildContext context) {
     final (isLoaded, followed) = ref.watch(
       podcastsProvider.select((state) => (state.isLoaded, _followed(state))),
     );
@@ -221,6 +233,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   /// While the followed shows or the feed load: the page header and rows
   /// shaped like the episodes to come.
   Widget _placeholderPage(BuildContext context) => Scaffold(
+    key: const ValueKey('show-placeholder'),
     body: CustomScrollView(
       physics: const NeverScrollableScrollPhysics(),
       slivers: [
@@ -237,6 +250,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     Object? error,
     VoidCallback onRetry,
   ) => Scaffold(
+    key: const ValueKey('show-error'),
     body: CustomScrollView(
       slivers: [
         AppSliverHeader.page(title: ''),
@@ -310,7 +324,12 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
                 underSheetEdge: !context.isMornye && !isDesktopPlatform,
               ),
             ),
-          ..._episodes(context, show, followed, listed),
+          ...fadeLoadedState(
+            context,
+            _episodes(context, show, followed, listed),
+            loading: !listed.hasValue && !listed.hasError,
+            key: const ValueKey('podcast-episodes-state'),
+          ),
           if (isDesktopPlatform)
             const SliverToBoxAdapter(
               child: SizedBox(height: desktopDetailBottomInset),
@@ -561,6 +580,9 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
                 overflow: TextOverflow.ellipsis,
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    // The album page's quiet line under the title.
+                    : materialRefreshedLayout(context)
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         color: HeaderPalette.of(header).primary,
                         fontSize: context.tokens.headerSubtitleSize,
@@ -904,7 +926,7 @@ class PodcastShowActions extends StatelessWidget {
     );
     final follow = ExpressiveButton(
       onPressed: onFollow,
-      icon: AppIcon(followIcon, size: 20),
+      icon: GlyphSwap(value: followIcon, child: AppIcon(followIcon, size: 20)),
       style: FilledButton.styleFrom(
         backgroundColor: scheme.secondaryContainer,
         foregroundColor: scheme.onSecondaryContainer,
@@ -920,10 +942,53 @@ class PodcastShowActions extends StatelessWidget {
         children: [play, follow],
       );
     }
-    return ExpressiveButtonGroup(
-      flexible: const {0, 1},
-      spacing: tokens.gapMd,
-      children: [play, follow],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final half = (constraints.maxWidth - tokens.gapMd) / 2;
+        if (_fits(context, playLabel, half) &&
+            _fits(context, followLabel, half)) {
+          return ExpressiveButtonGroup(
+            flexible: const {0, 1},
+            spacing: tokens.gapMd,
+            children: [play, follow],
+          );
+        }
+        // Too narrow for both labels whole: Follow takes a round button
+        // beside Play, as the album page's round actions do.
+        return ExpressiveButtonGroup(
+          flexible: const {0},
+          spacing: tokens.gapMd,
+          slotWidth: tokens.minTouchTarget,
+          children: [
+            play,
+            HeaderCircleButton(
+              icon: followIcon,
+              tooltip: followLabel,
+              selected: followed,
+              onPressed: onFollow,
+            ),
+          ],
+        );
+      },
     );
+  }
+
+  /// Whether [label] shows whole on an icon button [width] wide: the icon,
+  /// its gap and the button's padding take 76.
+  static bool _fits(BuildContext context, String label, double width) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final fits = painter.width + 76 <= width;
+    painter.dispose();
+    return fits;
   }
 }

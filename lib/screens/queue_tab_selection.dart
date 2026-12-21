@@ -54,13 +54,21 @@ extension _QueueTabSelectionActions on _QueueTabState {
   }
 
   void _startLibraryTrackDrag() {
-    _setState(() => _isDraggingLibraryTrack = true);
+    _setState(() {
+      _isDraggingLibraryTrack = true;
+      // Called before the hold selects, so not selecting yet means this
+      // drag starts the selection.
+      _foldWaitsForDrag = !_isSelectionMode && materialRefreshedLayout(context);
+    });
     _hideSelectionOverlay();
   }
 
   void _endLibraryTrackDrag() {
     if (!mounted) return;
-    _setState(() => _isDraggingLibraryTrack = false);
+    _setState(() {
+      _isDraggingLibraryTrack = false;
+      _foldWaitsForDrag = false;
+    });
   }
 
   void _enterSelectionMode(String itemId) {
@@ -79,6 +87,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
     _setState(() {
       _pendingSelectAll = null;
       _isSelectionMode = false;
+      _foldWaitsForDrag = false;
       _selectedIds.clear();
       _selectionAnchorId = null;
     });
@@ -504,67 +513,95 @@ extension _QueueTabSelectionActions on _QueueTabState {
       bottomPadding: bottomPadding,
       allSelectedLabel: context.l10n.selectionAllPlaylistsSelected,
       tapToSelectLabel: context.l10n.selectionTapPlaylistsToSelect,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: ExpressiveButton(
-            onPressed: selectedCount > 0
-                ? () => _downloadAllSelectedPlaylists(context)
-                : null,
-            icon: const Icon(Icons.download_rounded),
-            style: FilledButton.styleFrom(
-              backgroundColor: selectedCount > 0
-                  ? colorScheme.primary
-                  : colorScheme.surfaceContainerHighest,
-              foregroundColor: selectedCount > 0
-                  ? colorScheme.onPrimary
-                  : colorScheme.onSurfaceVariant,
-              padding: EdgeInsets.symmetric(
-                vertical: isDesktopPlatform ? 8 : 16,
+      // The refreshed bar lays out plain actions; its title carries the
+      // count.
+      children: materialRefreshedLayout(context)
+          ? [
+              SelectionActionButton(
+                id: SelectionActionId.download,
+                icon: Icons.download_rounded,
+                label: context.l10n.dialogDownload,
+                onPressed: selectedCount > 0
+                    ? () => _downloadAllSelectedPlaylists(context)
+                    : null,
+                colorScheme: colorScheme,
               ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+              SelectionActionButton(
+                id: SelectionActionId.delete,
+                icon: Icons.delete_outline,
+                label: context.l10n.dialogDelete,
+                onPressed: selectedCount > 0
+                    ? () => _deleteSelectedPlaylists(context)
+                    : null,
+                colorScheme: colorScheme,
+                destructive: true,
               ),
-            ),
-            child: Text(
-              selectedCount > 0
-                  ? context.l10n.bulkDownloadPlaylistsButton(selectedCount)
-                  : context.l10n.bulkDownloadSelectPlaylists,
-            ),
-          ),
-        ),
+            ]
+          : [
+              SizedBox(
+                width: double.infinity,
+                child: ExpressiveButton(
+                  onPressed: selectedCount > 0
+                      ? () => _downloadAllSelectedPlaylists(context)
+                      : null,
+                  icon: const Icon(Icons.download_rounded),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: selectedCount > 0
+                        ? colorScheme.primary
+                        : colorScheme.surfaceContainerHighest,
+                    foregroundColor: selectedCount > 0
+                        ? colorScheme.onPrimary
+                        : colorScheme.onSurfaceVariant,
+                    padding: EdgeInsets.symmetric(
+                      vertical: isDesktopPlatform ? 8 : 16,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: Text(
+                    selectedCount > 0
+                        ? context.l10n.bulkDownloadPlaylistsButton(
+                            selectedCount,
+                          )
+                        : context.l10n.bulkDownloadSelectPlaylists,
+                  ),
+                ),
+              ),
 
-        const SizedBox(height: 8),
+              const SizedBox(height: 8),
 
-        SizedBox(
-          width: double.infinity,
-          child: ExpressiveButton(
-            onPressed: selectedCount > 0
-                ? () => _deleteSelectedPlaylists(context)
-                : null,
-            icon: const Icon(Icons.delete_outline),
-            style: FilledButton.styleFrom(
-              backgroundColor: selectedCount > 0
-                  ? colorScheme.error
-                  : colorScheme.surfaceContainerHighest,
-              foregroundColor: selectedCount > 0
-                  ? colorScheme.onError
-                  : colorScheme.onSurfaceVariant,
-              padding: EdgeInsets.symmetric(
-                vertical: isDesktopPlatform ? 8 : 16,
+              SizedBox(
+                width: double.infinity,
+                child: ExpressiveButton(
+                  onPressed: selectedCount > 0
+                      ? () => _deleteSelectedPlaylists(context)
+                      : null,
+                  icon: const Icon(Icons.delete_outline),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: selectedCount > 0
+                        ? colorScheme.error
+                        : colorScheme.surfaceContainerHighest,
+                    foregroundColor: selectedCount > 0
+                        ? colorScheme.onError
+                        : colorScheme.onSurfaceVariant,
+                    padding: EdgeInsets.symmetric(
+                      vertical: isDesktopPlatform ? 8 : 16,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: Text(
+                    selectedCount > 0
+                        ? context.l10n.selectionDeletePlaylistsCount(
+                            selectedCount,
+                          )
+                        : context.l10n.selectionSelectPlaylistsToDelete,
+                  ),
+                ),
               ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-            child: Text(
-              selectedCount > 0
-                  ? context.l10n.selectionDeletePlaylistsCount(selectedCount)
-                  : context.l10n.selectionSelectPlaylistsToDelete,
-            ),
-          ),
-        ),
-      ],
+            ],
     );
   }
 

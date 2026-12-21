@@ -11,6 +11,10 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show MediaSectionHeading;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// A listening length in words: "3 h 12 min", or "42 min" under an hour.
 String audiobookLength(BuildContext context, Duration length) {
@@ -51,13 +55,19 @@ class AudiobookCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // The refreshed look draws the neutral placeholder of the other covers.
+    final neutral = materialRefreshedLayout(context);
     Widget glyph(BuildContext context) => ColoredBox(
-      color: colorScheme.secondaryContainer,
+      color: neutral
+          ? colorScheme.surfaceContainerHighest
+          : colorScheme.secondaryContainer,
       child: Center(
         child: AppIcon.adaptive(
           audiobookIcon(mornye: context.isMornye),
           size: math.min(size * 0.42, 72),
-          color: colorScheme.onSecondaryContainer,
+          color: neutral
+              ? colorScheme.onSurfaceVariant
+              : colorScheme.onSecondaryContainer,
         ),
       ),
     );
@@ -94,7 +104,8 @@ class AudiobookProgressLine extends StatelessWidget {
       wavy: false,
       minHeight: 4,
       borderRadius: BorderRadius.circular(2),
-      trackColor: context.isMornye
+      // The refreshed look takes the episode line's neutral track.
+      trackColor: context.isMornye || materialRefreshedLayout(context)
           ? colorScheme.onSurface.withValues(alpha: 0.12)
           : colorScheme.secondaryContainer,
       semanticsLabel: context.l10n.audiobookListened((value * 100).round()),
@@ -152,6 +163,10 @@ class AudiobookSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     if (context.isMornye && isDesktopPlatform) return _desktop(context);
+    // The refreshed look sets it as the Radio tab's other headings.
+    if (materialRefreshedLayout(context)) {
+      return MediaSectionHeading(title: title, trailing: trailing);
+    }
     final start = (context.isMornye ? 20.0 : tokens.gapLg + 4) + inset;
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -219,6 +234,14 @@ class AudiobookSectionTitle extends StatelessWidget {
   return (columns: columns, extent: extent, spacing: spacing);
 }
 
+/// The corners of a cover in the book grid: 16 in the refreshed Material
+/// look, as the other shelf and grid covers there.
+double audiobookGridRadius(BuildContext context) => context.isMornye
+    ? 8
+    : materialRefreshedLayout(context)
+    ? 16
+    : context.tokens.radiusCover;
+
 /// The height of a grid cell's text under its cover: title, author and the
 /// progress line or finished mark.
 double audiobookGridTextHeight(BuildContext context) {
@@ -246,7 +269,7 @@ class AudiobookGridSkeleton extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final grid = audiobookGridGeometry(context, constraints.maxWidth);
-            final radius = context.isMornye ? 8.0 : context.tokens.radiusCover;
+            final radius = audiobookGridRadius(context);
             return ShimmerLoading(
               child: Column(
                 children: [

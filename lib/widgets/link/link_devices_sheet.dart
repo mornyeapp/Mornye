@@ -13,6 +13,7 @@ import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
+import 'package:mornye/services/remote_playback.dart' show RemotePlayback;
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -22,9 +23,11 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Opens the Devices sheet: where the music plays, this phone or the paired
@@ -165,6 +168,34 @@ class LinkDevicesSheet extends ConsumerWidget {
         );
     final phoneChosen = !onDesktop && !together.active;
     final desktopChosen = onDesktop && !together.active;
+    // A refreshed Material sheet marks the device with the shared choice
+    // check, which eases across as the choice moves.
+    final refreshed = materialRefreshedLayout(context);
+    SettingsItem deviceRow({
+      required Key key,
+      required IconData icon,
+      required String title,
+      String? subtitle,
+      required bool chosen,
+      required VoidCallback? onTap,
+    }) => refreshed
+        ? SettingsItem.choice(
+            key: key,
+            icon: icon,
+            title: title,
+            subtitle: subtitle,
+            selected: chosen,
+            onTap: onTap,
+          )
+        : SettingsItem(
+            key: key,
+            icon: icon,
+            title: title,
+            subtitle: subtitle,
+            trailing: chosen ? check : const SizedBox.shrink(),
+            selected: chosen,
+            onTap: onTap,
+          );
 
     // A column, not a list view, so the sheet fits its few rows instead of
     // opening tall and mostly empty.
@@ -205,19 +236,18 @@ class LinkDevicesSheet extends ConsumerWidget {
                     ),
                   ),
               ] else ...[
-                SettingsItem(
+                deviceRow(
                   key: const ValueKey('link-device-phone'),
                   icon: Icons.phone_android,
                   title: l10n.linkThisPhone,
-                  trailing: phoneChosen ? check : const SizedBox.shrink(),
-                  selected: phoneChosen,
+                  chosen: phoneChosen,
                   onTap: together.active
                       ? endTogether(onPhone: true)
                       : onDesktop
                       ? () => choose(playHere)
                       : null,
                 ),
-                SettingsItem(
+                deviceRow(
                   key: const ValueKey('link-device-desktop'),
                   icon: client.server.isPhone
                       ? Icons.phone_android
@@ -231,8 +261,7 @@ class LinkDevicesSheet extends ConsumerWidget {
                     LinkConnectionState.disconnected =>
                       l10n.linkConnectionDisconnected,
                   },
-                  trailing: desktopChosen ? check : const SizedBox.shrink(),
-                  selected: desktopChosen,
+                  chosen: desktopChosen,
                   onTap: !connected || desktopChosen
                       ? null
                       : together.active
@@ -348,6 +377,26 @@ SettingsItem _connectDeviceItem(
   final kind = device.self || device.name.isEmpty
       ? null
       : _connectDeviceKind(l10n, device.kind);
+  final onTap = !device.canPlay || state.transferring || selected
+      ? null
+      : onChoose;
+  if (materialRefreshedLayout(context)) {
+    // The shared choice check, and the busy row's spinner while playback
+    // moves to this device.
+    return SettingsItem.choice(
+      key: ValueKey('link-connect-device-${device.id}'),
+      icon: _connectDeviceIcon(device.kind),
+      title: _connectDeviceName(l10n, device),
+      subtitle: moving
+          ? l10n.linkDeviceMoveWaiting
+          : device.canPlay
+          ? kind
+          : _connectDeviceWhy(l10n, device, hostName),
+      selected: selected,
+      busy: moving,
+      onTap: onTap,
+    );
+  }
   return SettingsItem(
     key: ValueKey('link-connect-device-${device.id}'),
     icon: _connectDeviceIcon(device.kind),
@@ -363,7 +412,7 @@ SettingsItem _connectDeviceItem(
         ? check
         : const SizedBox.shrink(),
     selected: selected,
-    onTap: !device.canPlay || state.transferring || selected ? null : onChoose,
+    onTap: onTap,
   );
 }
 
@@ -464,15 +513,28 @@ class LinkPlayingOnLabel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(activeRemotePlaybackProvider) == null) {
-      return idle ?? const SizedBox.shrink();
-    }
+    final remote = ref.watch(activeRemotePlaybackProvider);
+    final label = remote != null
+        ? _button(context, remote)
+        : idle ?? const SizedBox.shrink();
+    // Material fades the label in and out in place; elsewhere it swaps.
+    if (!materialRefreshedLayout(context)) return label;
+    return StepSwap(
+      value: remote != null,
+      step: 0,
+      alignment: Alignment.center,
+      child: label,
+    );
+  }
+
+  Widget _button(BuildContext context, RemotePlayback remote) {
     final color = this.color ?? Theme.of(context).colorScheme.primary;
     final textTheme = Theme.of(context).textTheme;
     final mornye = context.isMornye;
     // Music names the playback route in small footnote type under the
     // player's actions.
     final label = LinkPlayingOnText(
+      held: remote,
       color: color,
       style: mornye
           ? textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600)
@@ -488,17 +550,21 @@ class LinkPlayingOnLabel extends ConsumerWidget {
         child: label,
       );
     }
-    return InkWell(
-      key: const ValueKey('link-playing-on'),
-      customBorder: const StadiumBorder(),
-      onTap: () => showLinkDevicesSheet(context),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: height ?? context.tokens.minTouchTarget,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Center(widthFactor: 1, child: label),
+    // It gives under a press, as the player's buttons around it do.
+    return PhonePressable(
+      builder: (context, onPress) => InkWell(
+        key: const ValueKey('link-playing-on'),
+        customBorder: const StadiumBorder(),
+        onTap: () => showLinkDevicesSheet(context),
+        onHighlightChanged: onPress,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: height ?? context.tokens.minTouchTarget,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Center(widthFactor: 1, child: label),
+          ),
         ),
       ),
     );
@@ -514,6 +580,7 @@ class LinkPlayingOnText extends ConsumerWidget {
     required this.color,
     this.style,
     this.glyphSize = 16,
+    this.held,
   });
 
   final Color color;
@@ -522,9 +589,13 @@ class LinkPlayingOnText extends ConsumerWidget {
   final TextStyle? style;
   final double glyphSize;
 
+  /// The desktop named when this text was built, still named while the
+  /// text fades out after the phone takes playback back.
+  final RemotePlayback? held;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final remote = ref.watch(activeRemotePlaybackProvider);
+    final remote = ref.watch(activeRemotePlaybackProvider) ?? held;
     if (remote == null) return const SizedBox.shrink();
     final transfer = ref.watch(activeRemoteTransferProvider).value;
     // A host that lists several devices names the one that plays.

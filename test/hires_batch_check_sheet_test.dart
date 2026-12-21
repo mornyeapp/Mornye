@@ -14,7 +14,9 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/hires_report_content.dart';
 import 'package:mornye/widgets/hires_report_view.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart' show ConnectedGroupRow;
 
 UnifiedLibraryItem _song(String name, {String extension = 'flac'}) =>
     UnifiedLibraryItem(
@@ -103,6 +105,8 @@ void main() {
     expect(find.text('Reading the whole file'), findsOneWidget);
     expect(find.text('Waiting'), findsNWidgets(2));
     expect(pending.keys, ['/music/First.flac']);
+    // A phone boxes the songs as one connected run.
+    expect(find.byType(ConnectedGroupRow), findsNWidgets(3));
 
     pending['/music/First.flac']!.complete(_result());
     await tester.pump();
@@ -145,6 +149,14 @@ void main() {
     await tester.tap(find.text('Second'));
     await tester.pump();
     expect(find.textContaining('frame pattern of MP3:'), findsOneWidget);
+    // The report opens inside its song's box.
+    expect(
+      find.ancestor(
+        of: find.textContaining('frame pattern of MP3:'),
+        matching: find.byType(ConnectedGroupRow),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('two or more songs share a chart, a color per song', (
@@ -293,6 +305,58 @@ void main() {
     expect(text, endsWith('No analysis can certify the original master.'));
   });
 
+  testWidgets('a Material computer boxes the songs and unfolds a report', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: HiResBatchCheck(
+            songs: [_song('First'), _song('Second')],
+            check: (_) async => _result(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byType(ConnectedGroupRow), findsNWidgets(2));
+
+    final box = find.ancestor(
+      of: find.text('Second'),
+      matching: find.byType(AnimatedSize),
+    );
+    final chevron = find.descendant(
+      of: find.ancestor(
+        of: find.text('Second'),
+        matching: find.byType(ConnectedGroupRow),
+      ),
+      matching: find.byType(AnimatedRotation),
+    );
+    final closed = tester.getSize(box).height;
+    await tester.tap(find.text('Second'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.widget<AnimatedRotation>(chevron).turns, 0.5);
+    final opening = tester.getSize(box).height;
+    await tester.pumpAndSettle();
+    final open = tester.getSize(box).height;
+    // The report unfolds rather than appearing whole.
+    expect(opening, greaterThan(closed));
+    expect(opening, lessThan(open));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final desktop in [true, false]) {
     testWidgets(
       desktop
@@ -323,6 +387,9 @@ void main() {
 
         expect(find.byType(DesktopPlainRow), findsNWidgets(desktop ? 2 : 0));
         expect(find.byType(AppSheetOption), findsNWidgets(desktop ? 0 : 2));
+        // Mornye's rows take their glyph bare, so it can become a symbol.
+        expect(find.byType(GlyphSwap), findsNothing);
+        expect(find.byType(ConnectedGroupRow), findsNothing);
         expect(
           find.ancestor(
             of: find.text('Share report'),

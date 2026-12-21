@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 
 /// Keeps a reorderable list's dragged row under the finger while the
 /// interface is scaled. Flutter places that row by screen positions, which
@@ -11,9 +12,13 @@ class ScaledDragProxy extends SingleChildRenderObjectWidget {
   /// The animation a list hands its `proxyDecorator`.
   final Animation<double> animation;
 
-  /// The `proxyDecorator` of a list that draws the dragged row as it is.
+  /// The `proxyDecorator` of a list that draws the dragged row as it is,
+  /// lifted ([ReorderLift]) in the refreshed Material look.
   static Widget plain(Widget child, int index, Animation<double> animation) =>
-      ScaledDragProxy(animation: animation, child: child);
+      ScaledDragProxy(
+        animation: animation,
+        child: ReorderLift(animation: animation, child: child),
+      );
 
   /// Starts following touches: a drag needs where its finger went down.
   static void trackPointers() => _DragPointer.track();

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
@@ -160,6 +161,51 @@ void main() {
     expect(calls, isNot(contains('startDrag')));
     expect(pressed, 0);
   });
+
+  for (final size in [0.8, 1.3]) {
+    testWidgets('a button at the row\'s far end keeps its drag at Interface '
+        'size $size', (tester) async {
+      var pressed = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          builder: (context, child) =>
+              AdaptiveUiScaler(userScale: size, child: child!),
+          home: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  top: 2,
+                  right: 8,
+                  child: IconButton(
+                    tooltip: 'Filters',
+                    icon: const Icon(Icons.filter_list),
+                    onPressed: () => pressed++,
+                  ),
+                ),
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 52,
+                  child: DesktopWindowDragArea(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.dragFrom(
+        tester.getCenter(find.byTooltip('Filters')),
+        const Offset(0, 120),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      expect(calls, isNot(contains('startDrag')));
+      expect(pressed, 0);
+    });
+  }
 
   testWidgets('macOS stops its own title bar drags over a toolbar button', (
     tester,

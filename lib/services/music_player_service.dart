@@ -17,6 +17,7 @@ import 'package:audio_session/audio_session.dart'
 import 'package:mornye/services/listening_statistics.dart' show ListeningTrack;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/app_state_database.dart';
+import 'package:mornye/services/app_icon_service.dart' show AppIconService;
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_library_browser.dart';
@@ -4010,6 +4011,8 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// for Home's Resume, as after a dismissed notification.
   @override
   Future<void> onTaskRemoved() async {
+    // A new launcher icon removes the old entry's task, not the person.
+    if (AppIconService.taskRemovalFromIconChange()) return;
     if (_settings.stopWhenClearedFromRecents) await stop();
   }
 

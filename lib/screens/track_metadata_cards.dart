@@ -73,13 +73,15 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
       child: Padding(
         key: currentKey,
         // The info layout's sides come from the page, lined up with the
-        // header; its sections start with their own hairline.
-        padding: desktopInfoLayout(context)
+        // header; its sections start with their own hairline. A Material
+        // phone's labels and groups carry their own page margin.
+        padding: desktopInfoLayout(context) || materialPhoneLayout(context)
             ? EdgeInsets.zero
             : EdgeInsets.all(context.tokens.gapLg),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final info = desktopInfoLayout(context);
+            final phone = materialPhoneLayout(context);
             final gap = SizedBox(height: info ? 22 : context.tokens.gapLg);
             final facts = _metadataFacts(context);
             final details = [
@@ -153,6 +155,40 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                 ],
               ],
             );
+            if (phone) {
+              // Each section starts with its own label; the analysis cards
+              // below the lyrics keep the page margin.
+              final margin = context.tokens.gapLg;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_fileAccessMessage(context) case final message?)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(margin, margin, margin, 0),
+                      child: ErrorCard(
+                        inline: true,
+                        icon: Icons.insert_drive_file_outlined,
+                        error: message,
+                        colorScheme: colorScheme,
+                      ),
+                    ),
+                  ...details,
+                  media.first,
+                  // The cards keep a 4dp margin of their own.
+                  for (final (index, card) in media.skip(1).indexed)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        margin - 4,
+                        index == 0 ? context.tokens.gapXl - 4 : margin - 8,
+                        margin - 4,
+                        0,
+                      ),
+                      child: card,
+                    ),
+                  SizedBox(height: context.tokens.gapXl + 8),
+                ],
+              );
+            }
             final twoColumns =
                 constraints.maxWidth >= _trackMetadataTwoColumnMinWidth;
             return Column(
@@ -313,6 +349,18 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
   );
 
+  /// A Material phone section: a quiet label over one connected group, each
+  /// of [rows] a complete row of its own.
+  Widget _phoneSection({required String title, required List<Widget> rows}) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SettingsSectionHeader(title: title),
+          SettingsGroup(connected: true, children: rows),
+        ],
+      );
+
   /// One titled section of facts, with [footer] widgets under its rows.
   Widget _buildFactsSection(
     BuildContext context,
@@ -350,6 +398,32 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                 ),
               ),
             ),
+        ],
+      );
+    }
+    if (materialPhoneLayout(context)) {
+      return _phoneSection(
+        title: title,
+        rows: [
+          for (final item in items)
+            _buildFactRow(
+              context,
+              colorScheme,
+              item,
+              all: all,
+              showDivider: false,
+            ),
+          // A plate or button under the rows is a row of its own.
+          for (final widget in footer)
+            widget is SettingsItem
+                ? widget
+                : Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    child: widget,
+                  ),
         ],
       );
     }
@@ -436,39 +510,76 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
         onLongPress: onLongPress,
       );
     }
-    return InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      borderRadius: tokens.borderRadiusThumb,
-      // Every row keeps the minimum touch target for its long press.
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: tokens.gapSm),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            spacing: tokens.gapMd,
-            children: [
-              Expanded(
-                flex: 2,
-                child: Text(
-                  item.label,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+    // A phone row is a box of its own group, so it keeps a row's inset.
+    final phone = materialPhoneLayout(context);
+    // A computer's right click offers the copies a long press offers.
+    final rightClick = isDesktopPlatform
+        ? (Offset position) => _showMetadataCopyMenu(
+            context,
+            position,
+            metadata: item,
+            allMetadata: all,
+          )
+        : null;
+    // Its box gives under the finger, as the rows of Settings do.
+    final row = ConnectedRowPress(
+      enabled: true,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: phone ? null : tokens.borderRadiusThumb,
+        // Every row keeps the minimum touch target for its long press.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+          child: Padding(
+            padding: phone
+                ? EdgeInsets.symmetric(
+                    horizontal: tokens.rowPaddingH,
+                    vertical: tokens.rowPaddingVCompact,
+                  )
+                : EdgeInsets.symmetric(vertical: tokens.gapSm),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              spacing: tokens.gapMd,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    item.label,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                flex: 3,
-                child: Text(item.value, style: textTheme.bodyLarge),
-              ),
-              ?copy,
-            ],
+                Expanded(
+                  flex: 3,
+                  // On a phone the copy mark sits in the value's column, so
+                  // every value of the group starts at the same place.
+                  child: phone && copy != null
+                      ? Row(
+                          spacing: tokens.gapSm,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.value,
+                                style: textTheme.bodyLarge,
+                              ),
+                            ),
+                            copy,
+                          ],
+                        )
+                      : Text(item.value, style: textTheme.bodyLarge),
+                ),
+                if (!phone) ?copy,
+              ],
+            ),
           ),
         ),
       ),
     );
+    if (rightClick == null) return row;
+    return DesktopContextMenuRegion(onContextMenu: rightClick, child: row);
   }
 
   /// Opens the song in the service its catalog ID belongs to.
@@ -493,6 +604,14 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
         label: label,
         tonal: true,
         onPressed: () => _openServiceUrl(context),
+      );
+    }
+    if (materialPhoneLayout(context)) {
+      return SettingsItem(
+        icon: Icons.open_in_new,
+        title: label,
+        showChevron: false,
+        onTap: () => _openServiceUrl(context),
       );
     }
     return ExpressiveButton(
@@ -734,7 +853,9 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     Widget pill(String label, {bool emphasized = false}) =>
         _fileInfoPill(context, colorScheme, label, emphasized: emphasized);
 
-    if (desktopInfoLayout(context)) {
+    final info = desktopInfoLayout(context);
+    final phone = materialPhoneLayout(context);
+    if (info || phone) {
       final l10n = context.l10n;
       Widget fact(String label, String value) => _buildFactRow(
         context,
@@ -760,23 +881,32 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                   '',
             )
           : null;
+      final rows = [
+        fact(l10n.audioInfoFormat, fileExtension),
+        if (fileSize != null)
+          fact(l10n.audioInfoFileSize, formatBytes(fileSize)),
+        if (detail != null) fact(detail.$1, detail.$2),
+        if (!bitrateFormat && hasBitrate)
+          fact(l10n.audioInfoBitrate, '${_audioBitrate}kbps'),
+        for (final item in facts.file)
+          _buildFactRow(
+            context,
+            colorScheme,
+            item,
+            all: facts.all,
+            showDivider: false,
+          ),
+      ];
+      if (phone) {
+        return _phoneSection(
+          title: l10n.trackFileInfo,
+          rows: [...rows, _buildPhonePathRow(context, colorScheme)],
+        );
+      }
       return DesktopInfoSection(
         title: l10n.trackFileInfo,
         children: [
-          fact(l10n.audioInfoFormat, fileExtension),
-          if (fileSize != null)
-            fact(l10n.audioInfoFileSize, formatBytes(fileSize)),
-          if (detail != null) fact(detail.$1, detail.$2),
-          if (!bitrateFormat && hasBitrate)
-            fact(l10n.audioInfoBitrate, '${_audioBitrate}kbps'),
-          for (final item in facts.file)
-            _buildFactRow(
-              context,
-              colorScheme,
-              item,
-              all: facts.all,
-              showDivider: false,
-            ),
+          ...rows,
           DesktopInfoRow(
             label: l10n.audioInfoLocation,
             value: displayFilePath,
@@ -875,6 +1005,58 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// The file's place as the last row of a phone's file group: its label
+  /// over the full path, which a tap copies.
+  Widget _buildPhonePathRow(BuildContext context, ColorScheme colorScheme) {
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    return ConnectedRowPress(
+      enabled: true,
+      child: InkWell(
+        onTap: () => _copyToClipboard(context, cleanFilePath),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.rowPaddingH,
+            vertical: tokens.rowPaddingVCompact,
+          ),
+          child: Row(
+            spacing: tokens.gapMd,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      context.l10n.audioInfoLocation,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      _formatPathForDisplay(rawFilePath),
+                      style: textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              AppIcon.adaptive(
+                Icons.copy,
+                size: 16,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
     );

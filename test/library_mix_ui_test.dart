@@ -383,12 +383,13 @@ void main() {
 
   testWidgets('Home leaves the section out without mixes', (tester) async {
     await _pumpHome(tester, mornye: false, mixes: const []);
-    expect(find.text('Shortcuts'), findsOneWidget);
+    // The refreshed Home shows its shortcuts as pills, without a heading.
+    expect(find.text('Equalizer'), findsOneWidget);
     expect(find.text('Mixes for you'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mixes arriving later open below Shortcuts', (tester) async {
+  testWidgets('mixes arriving later open below the shortcuts', (tester) async {
     late ProviderContainer container;
     await _pumpHome(
       tester,
@@ -397,7 +398,7 @@ void main() {
       onContainer: (value) => container = value,
     );
     expect(find.text('Mixes for you'), findsNothing);
-    final shortcutsBottom = tester.getBottomLeft(find.text('Shortcuts')).dy;
+    final shortcutsBottom = tester.getBottomLeft(find.text('Equalizer')).dy;
 
     container.read(_arrivingMixes.notifier).arrive([_mix]);
     await tester.pump();

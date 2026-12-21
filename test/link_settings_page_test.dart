@@ -508,9 +508,32 @@ void main() {
           expect(harness.sessions.single.server.serverId, 'b');
           expect(harness.sessions.single.server.typedAddress, isFalse);
 
-          // What this phone does with the computer shows once paired.
-          expect(find.text(_l10n.linkPhoneSection), findsOneWidget);
-          expect(find.text(_l10n.linkShareSongsTitle), findsOneWidget);
+          // What this phone does with the computer shows once paired; in
+          // Material it sits on the Sharing and sync part.
+          if (mornye) {
+            expect(find.text(_l10n.linkPhoneSection), findsOneWidget);
+          } else {
+            // The row can sit below the fold, where the list has not built it.
+            final part = find.text(_l10n.linkPartSharing);
+            await tester.scrollUntilVisible(
+              part,
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.pump();
+            await tester.tap(part);
+            for (var i = 0; i < 15; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+            expect(find.text(_l10n.linkPartTheirSongs), findsOneWidget);
+          }
+          final share = find.text(_l10n.linkShareSongsTitle);
+          await tester.scrollUntilVisible(
+            share,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(share, findsOneWidget);
           final computerSongs = find.text(_l10n.linkShowComputerSongsTitle);
           await tester.ensureVisible(computerSongs);
           await tester.pump();
@@ -523,10 +546,14 @@ void main() {
           );
           expect(harness.bridge.librarySources.values, everyElement(isFalse));
           expect(harness.sessions.single.disposed, isFalse);
-          // The greyed switch below says why.
+          // Mornye greys the switch below and says why; Material hides it.
           expect(
             find.text(_l10n.linkHideDisconnectedNeedsSongs),
-            findsOneWidget,
+            mornye ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.text(_l10n.linkHideDisconnectedTitle),
+            mornye ? findsOneWidget : findsNothing,
           );
           await tester.tap(computerSongs);
           await _settle(tester);
@@ -536,7 +563,11 @@ void main() {
 
           // Lossless unless the listener asks for smaller copies.
           final compress = find.text(_l10n.linkCompressUploadsTitle);
-          await tester.ensureVisible(compress);
+          await tester.scrollUntilVisible(
+            compress,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.pump();
           expect(
             prefs.getBool(LinkPhoneOptionsNotifier.compressUploadsKey),
@@ -550,7 +581,11 @@ void main() {
           );
 
           final follow = find.text(_l10n.linkFollowDesktopTitle);
-          await tester.ensureVisible(follow);
+          await tester.scrollUntilVisible(
+            follow,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.pump();
           await tester.tap(follow);
           await _settle(tester);
@@ -888,11 +923,20 @@ void main() {
       testWidgets(
         '${mornye ? 'Mornye' : 'Material'}: a tap beside Add by address keeps it',
         (tester) async {
+          // A phone, so the Material row layout applies.
+          tester.view.physicalSize = const Size(412, 915);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
           await pumpPage(tester, mornye: mornye);
           final add = find.text(_l10n.linkAddManually);
           await tester.scrollUntilVisible(add, 300);
           await tester.ensureVisible(add);
           await tester.pump();
+          // A Material phone ends the nearby group with it as a row.
+          expect(
+            find.byKey(const ValueKey('link-add-manually')),
+            mornye ? findsNothing : findsOneWidget,
+          );
           await tester.tap(add);
           await _settle(tester);
           await tester.enterText(

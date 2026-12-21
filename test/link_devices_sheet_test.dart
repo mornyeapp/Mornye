@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/rendering.dart' show RenderAnimatedOpacity;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +30,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/link_fakes.dart';
+import 'support/painted_rect.dart';
 import 'support/tooltip_finder.dart';
 
 class _LocalItem extends LocalMediaItemNotifier {
@@ -638,6 +640,7 @@ void main() {
           );
           await open(tester);
 
+          // Material holds the busy row's spinner in place of the check.
           Finder spinnerIn(String id) => find.descendant(
             of: find.byKey(ValueKey('link-connect-device-$id')),
             matching: find.byWidgetPredicate(
@@ -1360,6 +1363,75 @@ void main() {
         );
       });
 
+      testWidgets('starting it spins as a busy device row does', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: desktop(),
+            item: phoneItem,
+            phonePlaying: true,
+            together: _Together(
+              initial: const LinkTogetherState(
+                phase: LinkTogetherPhase.starting,
+              ),
+            ),
+          ),
+        );
+        await open(tester);
+        Finder spinner(Type type) => find.descendant(
+          of: find.byKey(const ValueKey('link-play-together')),
+          matching: find.byType(type),
+        );
+        final mornye = style == 'mornye';
+        expect(spinner(AppLoadingIndicator), findsNWidgets(mornye ? 0 : 1));
+        expect(spinner(AppProgressIndicator), findsNWidgets(mornye ? 1 : 0));
+      });
+
+      testWidgets('the check leaving this phone eases out in Material', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: desktop(),
+            item: phoneItem,
+            phonePlaying: true,
+            together: _Together(),
+          ),
+        );
+        await open(tester);
+        final phoneCheck = find.descendant(
+          of: find.byKey(const ValueKey('link-device-phone')),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is AppIcon && widget.icon == Icons.check,
+          ),
+        );
+        expect(phoneCheck, findsOneWidget);
+        await tester.tap(find.text('Play together'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(row(tester, 'link-device-phone').selected, isFalse);
+        // Material fades the shared check out; Mornye drops it at once.
+        if (style == 'mornye') {
+          expect(phoneCheck, findsNothing);
+          return;
+        }
+        double opacity() => tester
+            .renderObject<RenderAnimatedOpacity>(
+              find.ancestor(
+                of: phoneCheck,
+                matching: find.byType(AnimatedOpacity),
+              ),
+            )
+            .opacity
+            .value;
+        expect(opacity(), allOf(greaterThan(0), lessThan(1)));
+        await tester.pump(const Duration(seconds: 1));
+        expect(opacity(), 0);
+      });
+
       for (final (label, choice) in [
         ('This phone', 'stop on phone'),
         ('Studio PC', 'stop on desktop'),
@@ -1474,6 +1546,32 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets('the timing fades as it closes', (tester) async {
+        final together = _Together(initial: _active);
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: desktop(),
+            item: phoneItem,
+            together: together,
+          ),
+        );
+        await open(tester);
+        await together.stop(onPhone: true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+
+        // Still painted a frame in, part faded, not cut off at once.
+        final slider = find.byType(AppSlider);
+        expect(paintedRect(tester, slider).height, greaterThan(0));
+        final fade = tester.widget<FadeTransition>(
+          find
+              .ancestor(of: slider, matching: find.byType(FadeTransition))
+              .first,
+        );
+        expect(fade.opacity.value, inExclusiveRange(0, 1));
+      });
+
       testWidgets('the player says where the music plays', (tester) async {
         await tester.pumpWidget(
           host(
@@ -1506,6 +1604,38 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
         expect(find.byType(LinkDevicesSheet), findsOneWidget);
+      });
+
+      final fades = style != 'mornye';
+      testWidgets('the player ${fades ? 'fades' : 'swaps'} the label as the '
+          'desktop takes over and gives back', (tester) async {
+        Widget at({required bool remote}) => host(
+          theme: theme,
+          client: desktop(),
+          onDesktop: remote,
+          remote: remote ? _Remote() : null,
+          child: const LinkPlayingOnLabel(idle: Text('On this phone')),
+        );
+        await tester.pumpWidget(at(remote: false));
+        await tester.pumpWidget(at(remote: true));
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(find.text('Playing on Studio PC'), findsOneWidget);
+        expect(
+          find.text('On this phone'),
+          fades ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('On this phone'), findsNothing);
+
+        await tester.pumpWidget(at(remote: false));
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(find.text('On this phone'), findsOneWidget);
+        expect(
+          find.text('Playing on Studio PC'),
+          fades ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Playing on Studio PC'), findsNothing);
       });
 
       testWidgets('the player shows a song on its way to the desktop', (

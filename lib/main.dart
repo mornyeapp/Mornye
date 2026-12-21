@@ -27,6 +27,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
+import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/share_intent_service.dart';
@@ -52,6 +53,7 @@ import 'package:mornye/services/link/together/link_together_controller.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/player_widget_service.dart';
+import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -233,6 +235,12 @@ void main() {
         bootstrapSettings = loadBootstrapSettings(prefs);
         safValidation = _startSafTreeValidation(bootstrapSettings);
       }
+      // Overlaps the rest of startup; Home greets by name from its first
+      // frame. A slow read leaves it to the provider.
+      final profile = UserProfileStore()
+          .read()
+          .then<UserProfile?>((profile) => profile, onError: (_) => null)
+          .timeout(const Duration(milliseconds: 100), onTimeout: () => null);
       musicPlayerRuntime.configure(bootstrapSettings);
       installMediaKindPlayback();
       if (Platform.isAndroid) {
@@ -256,6 +264,7 @@ void main() {
           bootstrapTheme.useDynamicColor) {
         await dynamicColors.settle(const Duration(milliseconds: 100));
       }
+      UserProfileNotifier.preloaded = await profile;
 
       runApp(
         ProviderScope(

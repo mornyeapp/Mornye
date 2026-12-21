@@ -9,10 +9,13 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_checkbox.dart';
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_text_field.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -33,6 +36,12 @@ Widget _host(Widget child, {ThemeData? theme, bool reduceMotion = false}) =>
         ),
       ),
     );
+
+void _usePhoneView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(400, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
 
 AppMenuButton<String> _menu({ValueChanged<String>? onSelected}) =>
     AppMenuButton(
@@ -555,4 +564,210 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('an expressive chip selects with the selected container', (
+    tester,
+  ) async {
+    _usePhoneView(tester);
+    await tester.pumpWidget(
+      _host(
+        Row(
+          children: [
+            AppChoiceChip(
+              key: const ValueKey('on'),
+              label: const Text('On'),
+              selected: true,
+              onSelected: (_) {},
+            ),
+            AppChoiceChip(
+              key: const ValueKey('off'),
+              label: const Text('Off'),
+              selected: false,
+              onSelected: (_) {},
+            ),
+          ],
+        ),
+        theme: AppTheme.dark(),
+      ),
+    );
+    final scheme = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
+    Color? fill(String key) => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: find.byKey(ValueKey(key)),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color;
+    Color? ink(String text) =>
+        tester.renderObject<RenderParagraph>(find.text(text)).text.style?.color;
+    expect(find.byType(M3EChip), findsNWidgets(2));
+    expect(fill('on'), scheme.secondaryContainer);
+    expect(ink('On'), scheme.onSecondaryContainer);
+    expect(fill('off'), scheme.surfaceContainerLow);
+    expect(ink('Off'), scheme.onSurfaceVariant);
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets('a quiet chip straight on a phone sheet takes the group step, '
+        'in a group or on a page it keeps its fill (reduced=$reduced)', (
+      tester,
+    ) async {
+      _usePhoneView(tester);
+      Widget chip(String key) => AppChoiceChip(
+        key: ValueKey(key),
+        label: Text(key),
+        selected: false,
+        onSelected: (_) {},
+      );
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                chip('page'),
+                TextButton(
+                  onPressed: () => showAppBottomSheet<void>(
+                    context: context,
+                    builder: (_) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        chip('sheet'),
+                        SettingsGroup(connected: true, children: [chip('box')]),
+                      ],
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ],
+            ),
+          ),
+          theme: AppTheme.dark(),
+          reduceMotion: reduced,
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final scheme = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme;
+      Color? fill(String key) {
+        if (reduced) {
+          final chip = tester.widget<FilterChip>(
+            find.descendant(
+              of: find.byKey(ValueKey(key)),
+              matching: find.byType(FilterChip),
+            ),
+          );
+          return (chip.color ??
+                  ChipTheme.of(tester.element(find.byKey(ValueKey(key)))).color)
+              ?.resolve({});
+        }
+        return tester
+            .widget<Material>(
+              find
+                  .descendant(
+                    of: find.byKey(ValueKey(key)),
+                    matching: find.byType(Material),
+                  )
+                  .first,
+            )
+            .color;
+      }
+
+      expect(fill('page'), scheme.surfaceContainerLow);
+      expect(fill('sheet'), scheme.surfaceContainerHigh);
+      expect(fill('box'), scheme.surfaceContainerLow);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the expressive menu sits on the raised neutral tier', (
+    tester,
+  ) async {
+    _usePhoneView(tester);
+    await tester.pumpWidget(_host(_menu(), theme: AppTheme.dark()));
+    await tester.tap(findByTooltip('Options'));
+    await tester.pumpAndSettle();
+    final popup = tester.widget<M3EMenuPopup<Object>>(
+      find.byWidgetPredicate((widget) => widget is M3EMenuPopup<Object>),
+    );
+    final scheme = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
+    expect(popup.themeOverride?.backgroundColor, scheme.surfaceContainerHigh);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a wide screen takes the wide menu and the phone pill chip', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        Column(
+          children: [
+            _menu(),
+            AppChoiceChip(
+              label: const Text('Off'),
+              selected: false,
+              onSelected: (_) {},
+            ),
+          ],
+        ),
+        theme: AppTheme.dark(),
+      ),
+    );
+    // An unselected chip takes the quiet fill, not the outline.
+    expect(tester.widget<M3EChip>(find.byType(M3EChip)).elevated, isTrue);
+    await tester.tap(findByTooltip('Options'));
+    await tester.pumpAndSettle();
+    final popup = tester.widget<M3EMenuPopup<Object>>(
+      find.byWidgetPredicate((widget) => widget is M3EMenuPopup<Object>),
+    );
+    // One family with the right-click menu: it opens at once and grows out
+    // of its anchor through the wide transition.
+    expect(popup.themeOverride?.openInstantly, isTrue);
+    expect(find.byType(WideMenuTransition), findsOneWidget);
+  });
+
+  testWidgets('a wide menu fades out before it goes, and a pick lands', (
+    tester,
+  ) async {
+    final picked = <String>[];
+    for (final popup in [false, true]) {
+      await tester.pumpWidget(
+        _host(
+          popup
+              ? Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () async {
+                      final value = await showAppMenuPopup<String>(
+                        context: context,
+                        items: const [
+                          AppMenuItem(value: 'choose', label: 'Choose item'),
+                        ],
+                      );
+                      if (value != null) picked.add(value);
+                    },
+                    child: const Text('Options'),
+                  ),
+                )
+              : _menu(onSelected: picked.add),
+          theme: AppTheme.dark(),
+        ),
+      );
+      await tester.tap(popup ? find.text('Options') : findByTooltip('Options'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WideMenuTransition), findsOneWidget);
+      await tester.tap(find.text('Choose item'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // Still there, fading and letting clicks through.
+      expect(find.byType(WideMenuTransition), findsOneWidget, reason: '$popup');
+      await tester.pumpAndSettle();
+      expect(find.byType(WideMenuTransition), findsNothing, reason: '$popup');
+      expect(picked, ['choose'], reason: '$popup');
+      picked.clear();
+    }
+  });
 }

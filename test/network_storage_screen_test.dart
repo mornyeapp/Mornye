@@ -31,6 +31,7 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -277,6 +278,257 @@ void main() {
     expect(find.byType(NetworkDesktopRow), findsNothing);
     expect(find.byType(NetworkDesktopHeader), findsNothing);
     expect(find.byType(SettingsGroup), findsWidgets);
+  });
+
+  testWidgets('a Material phone lists the folder actions as rows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localLibraryProvider.overrideWith(
+            () => _Library(LocalLibraryState(isScanning: true)),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(useMaterial3: true),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NetworkStorageScreen(
+            service: _CoverFolder(),
+            path: 'Album',
+            connection: const NetworkConnection(
+              id: 'nas',
+              name: 'NAS',
+              protocol: NetworkProtocol.webdav,
+              address: 'https://nas.test/music/',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Both actions are rows of one group, their notes kept as subtitles.
+    expect(find.byType(AppActionButton), findsNothing);
+    final add = tester.widget<SettingsItem>(
+      find.widgetWithText(SettingsItem, 'Add folder to Library'),
+    );
+    expect(add.subtitle, contains('Scan this folder'));
+    final download = find.widgetWithText(
+      SettingsItem,
+      'Download to this folder',
+    );
+    expect(
+      tester.widget<SettingsItem>(download).subtitle,
+      contains('Keep the app open'),
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Add folder to Library'),
+        matching: find.ancestor(
+          of: download,
+          matching: find.byType(SettingsGroup),
+        ),
+      ),
+      findsOneWidget,
+    );
+    // The folder's songs are a connected run of boxed rows.
+    expect(find.byType(ConnectedGroupRow), findsWidgets);
+
+    await tester.tap(find.text('Add folder to Library'));
+    await tester.pump();
+    expect(
+      find.textContaining('Try again when the scan finishes'),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material phone says why a folder failed, then retries', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final service = _NetworkFixture()
+      ..error = const HttpException('server returned 401');
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: ThemeData(useMaterial3: true),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NetworkStorageScreen(
+            service: service,
+            connection: const NetworkConnection(
+              id: 'nas',
+              name: 'NAS',
+              protocol: NetworkProtocol.webdav,
+              address: 'https://nas.test/music/',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // What failed, why, and one way out, where the rows would be.
+    expect(find.byType(EmptyState), findsOneWidget);
+    expect(find.text('This folder could not be opened'), findsOneWidget);
+    expect(
+      find.textContaining('The server rejected the sign-in'),
+      findsOneWidget,
+    );
+    service.error = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('This folder could not be opened'), findsNothing);
+    expect(find.text('Album'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (label, size, computer) in [
+    ('tablet', const Size(1000, 900), false),
+    ('computer', const Size(1200, 900), true),
+  ]) {
+    testWidgets('a wide Material $label splits the connections in two and '
+        'keeps the folder actions as rows at a reading width', (tester) async {
+      debugDesktopPlatformOverride = computer ? true : null;
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      final service = _NetworkFixture();
+      for (final name in ['One', 'Two', 'Three', 'Four']) {
+        await service.save(
+          NetworkConnection(
+            id: name.toLowerCase(),
+            name: name,
+            protocol: NetworkProtocol.webdav,
+            address: 'https://${name.toLowerCase()}.test/music/',
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: ThemeData(useMaterial3: true),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The intro keeps the first column; the connections read down two.
+      final half = size.width / 2;
+      final add = find.widgetWithText(AppActionButton, 'Add connection');
+      expect(tester.getRect(add).right, lessThan(half));
+      final one = tester.getTopLeft(find.text('One'));
+      final two = tester.getTopLeft(find.text('Two'));
+      final three = tester.getTopLeft(find.text('Three'));
+      expect(two.dx, one.dx);
+      expect(two.dy, greaterThan(one.dy));
+      expect(three.dy, one.dy);
+      expect(three.dx, greaterThan(half));
+
+      await tester.tap(find.text('One'));
+      await tester.pumpAndSettle();
+      // The folder takes the phone's rows; their notes stay at a reading
+      // width while the folder's rows run across the pane.
+      expect(find.byType(AppActionButton), findsNothing);
+      final actions = find.ancestor(
+        of: find.text('Add folder to Library'),
+        matching: find.byType(SettingsGroup),
+      );
+      expect(tester.getRect(actions).right, lessThan(half + 16));
+      final folder = find.ancestor(
+        of: find.text('Album'),
+        matching: find.byType(ConnectedGroupRow),
+      );
+      expect(tester.getSize(folder).width, greaterThan(half + 16));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  group('a 1440 dp Material computer pads the page by the wide inset once', () {
+    Future<void> pump(WidgetTester tester) async {
+      debugDesktopPlatformOverride = true;
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      final service = _NetworkFixture();
+      for (final (id, name) in [('nas', 'NAS'), ('home', 'Home')]) {
+        await service.save(
+          NetworkConnection(
+            id: id,
+            name: name,
+            protocol: NetworkProtocol.webdav,
+            address: 'https://$id.test/music/',
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            linkSourceNamesProvider.overrideWithValue(const {'nas': 'NAS'}),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(useMaterial3: true),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Rect surface(WidgetTester tester, Finder of) => tester.getRect(
+      find.ancestor(of: of, matching: find.byType(Material)).first,
+    );
+    double label(WidgetTester tester, String title) =>
+        tester.getTopLeft(find.text(title)).dx;
+
+    // 80 dp of wide inset on each side, then the cards' own 16.
+    testWidgets('the connections start with the intro card', (tester) async {
+      await pump(tester);
+      final intro = surface(
+        tester,
+        find.widgetWithText(AppActionButton, 'Add connection'),
+      );
+      final row = surface(tester, find.text('Home'));
+      expect((intro.left, row.left, row.right), (96, 96, 1344));
+      expect(label(tester, 'Saved connections'), row.left + 16);
+    });
+
+    testWidgets('the form groups span the protocol chips', (tester) async {
+      await pump(tester);
+      await tester.tap(find.widgetWithText(AppActionButton, 'Add connection'));
+      await tester.pumpAndSettle();
+      final chips = tester.getRect(find.byType(SettingsChoiceGrid).first);
+      final server = surface(tester, find.byKey(const ValueKey('Name')));
+      expect((chips.left, chips.right), (96, 1344));
+      expect((server.left, server.right), (chips.left, chips.right));
+      expect(label(tester, 'Server'), chips.left + 16);
+    });
+
+    testWidgets('the quality headings start at the chips', (tester) async {
+      await pump(tester);
+      await tester.tap(findByTooltip('Streaming quality'));
+      await tester.pumpAndSettle();
+      final chips = tester.getRect(find.byType(SettingsChoiceGrid).first);
+      expect((chips.left, chips.right), (96, 1344));
+      expect(label(tester, 'On Wi-Fi'), chips.left + 16);
+    });
   });
 
   testWidgets('a Mornye Link computer has its streaming quality edited', (
@@ -628,12 +880,22 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final added = find.widgetWithText(
-          AppActionButton,
-          'Folder added to Library',
-        );
-        expect(added, findsOneWidget);
-        expect(tester.widget<AppActionButton>(added).onPressed, isNull);
+        // A button on Mornye, a row of the actions' group on Material.
+        if (mornye) {
+          final added = find.widgetWithText(
+            AppActionButton,
+            'Folder added to Library',
+          );
+          expect(added, findsOneWidget);
+          expect(tester.widget<AppActionButton>(added).onPressed, isNull);
+        } else {
+          final added = find.widgetWithText(
+            SettingsItem,
+            'Folder added to Library',
+          );
+          expect(added, findsOneWidget);
+          expect(tester.widget<SettingsItem>(added).onTap, isNull);
+        }
         expect(find.text('Add folder to Library'), findsNothing);
         expect(tester.takeException(), isNull);
       },

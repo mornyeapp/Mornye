@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 
@@ -15,6 +16,59 @@ ValueChanged<double> changes(List<bool> reports) => (strength) {
 };
 
 void main() {
+  for (final size in [0.8, 1.3]) {
+    testWidgets('a label is read where it sits at Interface size $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final target = GlobalKey();
+      final reports = <double>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) =>
+              AdaptiveUiScaler(userScale: size, child: child!),
+          home: Stack(
+            fit: StackFit.expand,
+            children: [
+              MornyeArtworkContrast(
+                enabled: true,
+                targets: {'header': target},
+                onDim: reports.add,
+                // A light band on a black cover, right behind the label.
+                child: const Stack(
+                  children: [
+                    Positioned.fill(child: ColoredBox(color: Colors.black)),
+                    Positioned(
+                      top: 300,
+                      left: 0,
+                      width: 300,
+                      height: 60,
+                      child: ColoredBox(color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 310,
+                left: 40,
+                width: 220,
+                height: 40,
+                child: SizedBox(key: target),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 334));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      expect(reports.last, 1);
+    });
+  }
+
   for (final interruption in ['none', 'disabled', 'background', 'hidden']) {
     testWidgets(
       'static invalidation survives overlapping readback ($interruption)',

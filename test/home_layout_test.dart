@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,6 +33,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitCutMark;
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -249,8 +252,9 @@ void main() {
     testWidgets('sections keep the shipped order until moved', (tester) async {
       await _open(tester, _home);
       expect(tester.takeException(), isNull);
+      // A phone's shortcuts are a row of pills without a heading.
       expect(
-        _top(tester, 'Shortcuts'),
+        _top(tester, 'Shuffle library'),
         lessThan(_top(tester, 'Recently added')),
       );
       expect(
@@ -274,7 +278,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(
         _top(tester, 'Recently added'),
-        lessThan(_top(tester, 'Shortcuts')),
+        lessThan(_top(tester, 'Shuffle library')),
       );
     });
 
@@ -292,7 +296,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('Recently added'), findsNothing);
-      expect(find.text('Shortcuts'), findsNothing);
+      expect(find.text('Shuffle library'), findsNothing);
       expect(find.text('Nothing here yet'), findsNothing);
       expect(find.text('Edit Home'), findsOneWidget);
     });
@@ -312,6 +316,32 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('Recently added'), findsNothing);
+      expect(find.text('Edit Home'), findsOneWidget);
+    });
+
+    testWidgets('a phone shows Edit Home once the Library shelves are in, '
+        'not waiting for the network', (tester) async {
+      final added = Completer<HomeRecentlyAdded>();
+      await _open(
+        tester,
+        ProviderScope(
+          overrides: [
+            homeQuickSongsProvider.overrideWith((ref) async => [_song]),
+            homeRecentlyAddedProvider.overrideWith((ref) => added.future),
+            homeRecommendationsProvider.overrideWith(
+              (ref) => Completer<List<Track>>().future,
+            ),
+          ],
+          child: _home,
+        ),
+      );
+      // Quick play is in, so Edit Home would stand right under it.
+      expect(find.text('Quick play'), findsOneWidget);
+      expect(find.text('Edit Home'), findsNothing);
+      added.complete((items: [_song], trackCount: 1));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Recently added'), findsOneWidget);
       expect(find.text('Edit Home'), findsOneWidget);
     });
 
@@ -464,6 +494,11 @@ void main() {
         ),
       );
       await tester.scrollUntilVisible(find.text('Reset Home'), 200);
+      // A red action is red in its icon as in its label.
+      final row = tester.widget<SettingsItem>(
+        find.byKey(const ValueKey('home-reset')),
+      );
+      expect(row.iconColor, row.titleColor);
       await tester.tap(find.text('Reset Home'));
       await _settle(tester);
       await tester.tap(find.text('Reset'));

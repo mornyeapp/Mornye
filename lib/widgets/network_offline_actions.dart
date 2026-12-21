@@ -12,6 +12,8 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
+import 'package:mornye/services/link/features/link_save_offline.dart'
+    show LinkOfflineProgress;
 import 'package:mornye/providers/deleted_library_files.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/utils/file_access.dart' show deleteFile, fileExists;
@@ -24,6 +26,8 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/services/link/link_library_jobs.dart';
 
 export 'package:mornye/services/network_offline_saver.dart'
@@ -220,12 +224,57 @@ Future<void> saveNetworkOffline(
     }());
   }
   if (!root.mounted) return;
+  if (materialRefreshedLayout(root)) {
+    await showPromptSheet<void>(
+      context: root,
+      builder: (_) => const _OfflineProgress(),
+    );
+    return;
+  }
   await showAppBottomSheet<void>(
     context: root,
     useRootNavigator: true,
     title: root.l10n.offlineSaving,
     builder: (_) => const _OfflineProgress(),
   );
+}
+
+/// The refreshed Material progress sheet of a save or an upload: the
+/// badge, the title, the bar with the count and the song, then Cancel.
+class NetworkProgressPrompt extends StatelessWidget {
+  const NetworkProgressPrompt({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.progress,
+    required this.onCancel,
+  });
+
+  final String title;
+  final IconData icon;
+  final LinkOfflineProgress? progress;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = this.progress;
+    return PromptSheet(
+      title: title,
+      icon: icon,
+      footer: PromptProgress(
+        value: progress?.fraction,
+        label: '${progress?.done ?? 0} / ${progress?.total ?? 0}',
+        detail: progress?.title,
+        semanticsLabel: title,
+      ),
+      actions: [
+        AppDialogAction(
+          onPressed: onCancel,
+          child: Text(context.l10n.dialogCancel),
+        ),
+      ],
+    );
+  }
 }
 
 class _OfflineProgress extends ConsumerStatefulWidget {
@@ -249,6 +298,15 @@ class _OfflineProgressState extends ConsumerState<_OfflineProgress> {
         }
       });
     }
+    void cancel() => ref.read(networkOfflineProvider.notifier).cancel();
+    if (materialRefreshedLayout(context)) {
+      return NetworkProgressPrompt(
+        title: context.l10n.offlineSaving,
+        icon: Icons.download_for_offline_outlined,
+        progress: progress,
+        onCancel: cancel,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -264,10 +322,7 @@ class _OfflineProgressState extends ConsumerState<_OfflineProgress> {
           const SizedBox(height: 8),
           Text('${progress?.done ?? 0} / ${progress?.total ?? 0}'),
           const SizedBox(height: 16),
-          AppSheetOption(
-            title: Text(context.l10n.dialogCancel),
-            onTap: () => ref.read(networkOfflineProvider.notifier).cancel(),
-          ),
+          AppSheetOption(title: Text(context.l10n.dialogCancel), onTap: cancel),
         ],
       ),
     );

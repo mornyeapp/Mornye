@@ -163,9 +163,9 @@ Future<void> _rowsFollowPlayback(
   expect(row('Second'), findsOneWidget);
   Finder rowText(String value) =>
       find.descendant(of: row('Second'), matching: find.text(value));
-  // A Mornye phone row leaves out the album's own artist.
-  final credit = mornye ? 'FLAC' : 'Artist • FLAC';
-  expect(rowText('Artist'), mornye ? findsNothing : findsOneWidget);
+  // A phone row leaves out the album's own artist.
+  const credit = 'FLAC';
+  expect(rowText('Artist'), findsNothing);
   expect(rowText('3:00'), findsOneWidget);
   final settings = ProviderScope.containerOf(
     tester.element(row('Second')),

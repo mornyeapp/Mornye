@@ -60,18 +60,45 @@ String _paintFingerprint(WidgetTester tester) {
 /// under the status bar and the desktop search bar cleared the title bar.
 /// The Mornye phone and tablet values were re-recorded for the reference
 /// phone's 20pt margin, 44pt search field and higher tab title.
+/// The Material phone, landscape and tablet values were re-recorded for the
+/// refreshed look's neutral surfaces, bold type, pills and plain result rows.
+/// The Mornye and desktop values, stale since their last recording, were
+/// re-recorded with it; that refresh did not change what they paint.
+/// The Material phone and landscape values were re-recorded when the result
+/// rows became boxed connected runs again; the others did not change.
+/// The Material phone, landscape and tablet values were re-recorded when the
+/// refreshed look took the scheme's tinted surfaces and selected container
+/// back; only colours changed, the others did not change.
+/// The Material phone and landscape values were re-recorded when the pinned
+/// bar became see-through and took the page's title; the others did not.
+/// The Material phone and landscape values were re-recorded when result row
+/// boxes gained the press's ink surface, an unclipped, unpainted shape.
+/// The Material desktop value was re-recorded when a Material computer took
+/// the refreshed theme; the Mornye values did not change.
+/// The Material tablet and desktop values were re-recorded when an artist
+/// without a picture took the tonal placeholder there; the others did not.
+/// The Material phone, tablet and desktop values were re-recorded when every
+/// refreshed bar became see-through, header lines only; Mornye did not change.
+/// The Material tablet and desktop values were re-recorded when their
+/// filter chips took the phone's pill; the phone and Mornye did not change.
+/// The Material desktop value was re-recorded when a computer's root header
+/// grew 12 dp to rest its title whole; the rows below only moved down.
+/// The Material tablet and desktop values were re-recorded when Search took
+/// the phone's boxed runs and headings there; the phone and Mornye did not.
+/// The Mornye desktop value was re-recorded when a song without a cover took
+/// the cover's 4dp clip around its placeholder, for the artwork repair.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': '204a86619c8ca221608ac2b91683b7c6058df265',
-  'phone Mornye': '369a1e52dab54be7c111c77ca4a8492835e977df',
-  'landscape phone Material': '48da310e2d21f007e96f312b2f8086afc93a7a37',
-  'landscape phone Mornye': '4de032059aa7e963f099582911381f895a73f210',
-  'portrait tablet Material': '748e753957c7b4d253afdd6e2ba6e97310b05640',
-  'portrait tablet Mornye': '527db0c4d98ad9d1f0ab3aa0b72916f44ee5714e',
-  'narrow desktop window Material': 'c8382dbf1a9de137e68eb17799561f71ddcb3045',
-  'narrow desktop window Mornye': 'e851920fd474f7aedab6ef95098845b178f96dd6',
+  'phone Material': '074bb8095d28bf02724cc6a27a32e0c49fe128e8',
+  'phone Mornye': '059dfc1b88202475ca1baf0d98c02c194bad7ba8',
+  'landscape phone Material': '7ff223fd184f5571a297ff6ca8d93291c92f2342',
+  'landscape phone Mornye': 'ff442c40551f21d319aab76a5bb314ad2f6627dd',
+  'portrait tablet Material': '6129db984ed02168ec9344e4017bec47a8d0e52f',
+  'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',
+  'narrow desktop window Material': '1982f97b75b0602d5a59cd4e05f9bf40453432f2',
+  'narrow desktop window Mornye': 'b0438fd3669f6db9f9cffd9a264c5c58285e5789',
 };
 
 void main() {

@@ -136,6 +136,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // Material keeps some rows on part pages of their own.
+  Future<void> openPart(WidgetTester tester, String title) async {
+    final part = find.text(title);
+    await tester.scrollUntilVisible(
+      part,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(part);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openTextAndMotion(WidgetTester tester) =>
+      openPart(tester, 'Text and motion');
+
   for (final mornye in [false, true]) {
     testWidgets(
       'Android Appearance opens the player widget editor (mornye: $mornye)',
@@ -167,6 +183,12 @@ void main() {
           (entry) => entry.title == l10n.appearancePlayerWidget,
         );
         expect(entry.matches(SettingsSearchQuery('widget')), isTrue);
+        // Material keeps the row with the Home rows, on Layout and Home.
+        expect(
+          appearanceSectionFor(l10n, entry.targetLabel),
+          AppearanceSettingsSection.layout,
+        );
+        if (!mornye) await openPart(tester, 'Layout and Home');
         final target = find.text(entry.targetLabel);
         await tester.scrollUntilVisible(
           target,
@@ -805,15 +827,23 @@ void main() {
           );
         }
       }
+      if (style == AppThemeStyle.material) {
+        // App Language comes first; type and motion wait in their part.
+        expect(await left('App Language'), styleRow);
+        expect(find.text('Use system font'), findsNothing);
+        await openTextAndMotion(tester);
+      }
       final neighbour = await left('Use system font');
       expect(styleRow, neighbour);
       expect(await left('Custom font'), neighbour);
-      expect(await left('App Language'), neighbour);
       if (style == AppThemeStyle.mornye) {
-        // History View is a row title over the same control as the theme.
-        expect(await left('History View'), neighbour);
+        expect(await left('App Language'), neighbour);
+      }
+      if (style == AppThemeStyle.mornye) {
+        // Library view is a row title over the same control as the theme.
+        expect(await left('Library view'), neighbour);
         final block = find.ancestor(
-          of: find.text('History View'),
+          of: find.text('Library view'),
           matching: find.byType(SettingsSearchTarget),
         );
         expect(
@@ -847,6 +877,7 @@ void main() {
           tester.element(page),
         ).textTheme.bodyLarge!.fontFamily;
         final setting = find.text('Use system font');
+        if (style == AppThemeStyle.material) await openTextAndMotion(tester);
         await tester.scrollUntilVisible(
           setting,
           200,
@@ -875,6 +906,7 @@ void main() {
           Theme.of(tester.element(page)).textTheme.bodyLarge!.fontFamily,
           systemFamily,
         );
+        if (style == AppThemeStyle.material) await openTextAndMotion(tester);
         await tester.scrollUntilVisible(
           setting,
           200,

@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kDoubleTapTimeout;
-import 'package:flutter/services.dart' show SystemChannels;
+    show PointerDeviceKind, kDoubleTapTimeout, kSecondaryMouseButton;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,8 +29,10 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/downloadable_cover.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -176,13 +178,20 @@ void main() {
 
     showPlayer.value = false;
     await tester.pump();
-    final resting = tester.getTopLeft(find.text('Shortcuts')).dy;
-    // Midway through the space closing, the sections must not sink.
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(tester.getTopLeft(find.text('Shortcuts')).dy, resting);
+    final shown = tester.getTopLeft(find.text('Network storage')).dy;
+    // As the card folds away the sections under it rise, never sinking.
+    var previous = shown;
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final top = tester.getTopLeft(find.text('Network storage')).dy;
+      expect(top, lessThanOrEqualTo(previous + 0.5));
+      previous = top;
+    }
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Continue listening'), findsNothing);
-    expect(tester.getTopLeft(find.text('Shortcuts')).dy, resting);
+    final resting = tester.getTopLeft(find.text('Network storage')).dy;
+    expect(resting, lessThan(shown - 50));
+    expect(previous, moreOrLessEquals(resting, epsilon: 0.5));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
@@ -259,6 +268,90 @@ void main() {
     });
   }
 
+  for (final desktop in [true, false]) {
+    testWidgets('a Material ${desktop ? 'computer' : 'tablet'} feed tile '
+        'offers what its click and cover long press do on a right click', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final explore = _StartupExplore();
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        explore,
+        mornye: false,
+        mode: HomeTabMode.search,
+      );
+      explore.update(
+        const ExploreState(
+          sections: [
+            ExploreSection(
+              uri: 'example:featured',
+              title: 'Featured albums',
+              items: [
+                ExploreItem(
+                  id: 'album-1',
+                  uri: 'example:album:1',
+                  type: 'album',
+                  name: 'Feed album',
+                  artists: 'Feed artist',
+                  coverUrl: 'https://example.com/album.jpg',
+                ),
+                ExploreItem(
+                  id: 'track-1',
+                  uri: 'example:track:1',
+                  type: 'track',
+                  name: 'Feed song',
+                  artists: 'Feed artist',
+                  coverUrl: 'https://example.com/track.jpg',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      Future<void> rightClick(String text) async {
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text(text)),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await gesture.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await rightClick('Feed album');
+      if (!desktop) {
+        expect(find.text('Open'), findsNothing);
+        expect(find.text('Save Cover Art'), findsNothing);
+        return;
+      }
+      expect(find.text('Open'), findsOneWidget);
+      expect(find.text('Save Cover Art'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // A song's menu is the one its click opens, with the cover's save.
+      await rightClick('Feed song');
+      expect(find.text('Go to Album'), findsOneWidget);
+      await tester.tap(find.text('Save Cover Art'));
+      // The chosen row blinks before it acts.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump();
+      expect(find.text('Downloading...'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final mornye in [false, true]) {
     testWidgets('Home shows its own sections whatever the feed does '
         '(Mornye=$mornye)', (tester) async {
@@ -267,7 +360,8 @@ void main() {
       await _pumpStartupHome(tester, extensions, explore, mornye: mornye);
       expect(find.byType(ShimmerLoading), findsNothing);
       expect(find.byType(TextField), findsNothing);
-      expect(find.text('Shortcuts'), mornye ? findsNothing : findsOneWidget);
+      // Material's shortcut pills, which name themselves only to a reader.
+      expect(find.text('Equalizer'), mornye ? findsNothing : findsOneWidget);
 
       extensions.update(
         const ExtensionState(extensions: [_feedExtension], isInitialized: true),
@@ -291,7 +385,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Featured albums'), findsNothing);
       expect(find.byType(TextField), findsNothing);
-      expect(find.text('Shortcuts'), mornye ? findsNothing : findsOneWidget);
+      expect(find.text('Equalizer'), mornye ? findsNothing : findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
@@ -382,6 +476,94 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('recent searches on a phone (Mornye=$mornye)', (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        _StartupExplore(),
+        mornye: mornye,
+        mode: HomeTabMode.search,
+        feedDisabled: true,
+      );
+      expect(tester.takeException(), isNull);
+      final theme = Theme.of(tester.element(find.text('Recent')));
+      final scheme = theme.colorScheme;
+      final heading = tester.widget<Text>(find.text('Recent')).style!;
+      final clear = tester.widget<Text>(find.text('Clear All')).style!;
+      final cover = tester.getRect(find.byType(DownloadableCover));
+      final row = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('Recently visited artist'),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
+      if (mornye) {
+        // Mornye keeps its rows as they were.
+        expect(heading.fontSize, theme.textTheme.titleSmall!.fontSize);
+        expect(clear.color, scheme.primary);
+        expect(cover.width, isNot(52));
+        expect(row.left, 16);
+      } else {
+        // Boxed rows in one connected run, as the Search results.
+        expect(heading.fontSize, theme.textTheme.titleLarge!.fontSize);
+        expect(heading.color, scheme.onSurface);
+        expect(clear.color, scheme.onSurfaceVariant);
+        expect(cover.size, const Size(52, 52));
+        expect(cover.left, 28);
+        expect(row.left, 16);
+        expect(row.right, 414);
+        // One trailing control, a plain icon at the box's end.
+        final controls = find.descendant(
+          of: find
+              .ancestor(
+                of: find.text('Recently visited artist'),
+                matching: find.byType(InkWell),
+              )
+              .first,
+          matching: find.byType(AppIconButton),
+        );
+        expect(controls, findsOneWidget);
+        expect(tester.getRect(controls).right, moreOrLessEquals(410));
+        expect(tester.widget<AppIconButton>(controls).tooltip, 'Dismiss');
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
+  // A 393 and a 360 dp phone at the largest Interface size, with the mini
+  // player and the bar over the bottom 150 dp.
+  for (final size in [const Size(302, 655), const Size(277, 600)]) {
+    testWidgets('Material Search keeps its empty state above the floating '
+        'chrome at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(bottom: 150);
+      addTearDown(tester.view.reset);
+      final extensions = _StartupExtensions();
+      await _pumpStartupHome(
+        tester,
+        extensions,
+        _StartupExplore(),
+        mornye: false,
+        mode: HomeTabMode.search,
+      );
+      extensions.update(const ExtensionState(isInitialized: true));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final action = find.text('Get extensions');
+      expect(find.text('No search providers yet'), findsOneWidget);
+      expect(tester.getRect(action).bottom, lessThan(size.height - 150));
+      expect(action.hitTestable(), findsOneWidget);
+    });
   }
 
   testWidgets('Search can show restored feed content before extensions '
@@ -683,8 +865,9 @@ void main() {
       addTearDown(tester.view.reset);
       await checkOpeningCover(
         tester,
-        // At 390dp the square is 133dp and the editorial card is 342dp.
-        cacheWidth: fromSong ? 96 : (featured ? 684 : 266),
+        // At 390dp a Material phone's square is 148dp and the editorial
+        // card is 342dp.
+        cacheWidth: fromSong ? 96 : (featured ? 684 : 296),
         pendingTitle: fromSong,
         open: (cover) async {
           final extensions = _StartupExtensions();
@@ -1296,7 +1479,7 @@ void main() {
                     uri: 'example:songs',
                     title: 'Quick songs',
                     isQuickPicks: true,
-                    items: [for (var i = 0; i < 3; i++) item('track', i)],
+                    items: [for (var i = 0; i < 10; i++) item('track', i)],
                   ),
                 ],
               ),
@@ -1319,6 +1502,13 @@ void main() {
       final shelf = tester.getTopLeft(find.text('New albums'));
       expect(shelf.dx, greaterThan(16));
       expect(tester.getTopLeft(find.text('Quick songs')).dx, shelf.dx);
+      if (!mornye) {
+        // Material sets two pages of five side by side.
+        final first = tester.getTopLeft(find.text('Feed track 0'));
+        final sixth = tester.getTopLeft(find.text('Feed track 5'));
+        expect(sixth.dy, first.dy);
+        expect(sixth.dx, greaterThan(first.dx + 400));
+      }
       expect(tester.takeException(), isNull);
     });
   }

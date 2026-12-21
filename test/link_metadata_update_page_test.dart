@@ -14,12 +14,15 @@ import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/metadata_persistence_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/animation_utils.dart' show ShimmerLoading;
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/link/link_metadata_update_page.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 
 import 'support/page_back.dart';
+import 'support/painted_rect.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 
@@ -103,8 +106,9 @@ Future<void> _pump(
   WidgetTester tester,
   _Host host, {
   required bool mornye,
+  Size size = const Size(800, 1600),
 }) async {
-  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -314,40 +318,140 @@ void main() {
     });
   }
 
-  testWidgets('shows progress while comparing', (tester) async {
-    final songs = StreamController<LocalLibraryItem>();
-    // Not awaited: the page has cancelled its listener by then.
-    addTearDown(() => unawaited(songs.close()));
-    final updater = LinkMetadataUpdater(
-      name: 'Studio',
-      collector: LinkMetadataCollector(
-        server: _server,
-        copies: () async => [_copy('1', 'Old')],
-        computerSongs: () => songs.stream,
-        exists: (_) async => true,
-      ),
-      applier: LinkMetadataApplier(
-        artistTagMode: () => 'joined',
-        record: (_) async {},
-      ),
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [linkMetadataUpdaterProvider.overrideWithValue(updater)],
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const LinkMetadataUpdatePage(),
+  for (final mornye in [false, true]) {
+    final style = mornye ? 'Mornye' : 'Material';
+
+    testWidgets('$style: shows progress while comparing', (tester) async {
+      final songs = StreamController<LocalLibraryItem>();
+      // Not awaited: the page has cancelled its listener by then.
+      addTearDown(() => unawaited(songs.close()));
+      final updater = LinkMetadataUpdater(
+        name: 'Studio',
+        collector: LinkMetadataCollector(
+          server: _server,
+          copies: () async => [_copy('1', 'Old')],
+          computerSongs: () => songs.stream,
+          exists: (_) async => true,
         ),
-      ),
+        applier: LinkMetadataApplier(
+          artistTagMode: () => 'joined',
+          record: (_) async {},
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [linkMetadataUpdaterProvider.overrideWithValue(updater)],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const LinkMetadataUpdatePage(),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.text(_l10n.linkMetadataUpdateComparing('Studio')),
+        findsOneWidget,
+      );
+      // Material holds the list's shape; Mornye keeps its spinner.
+      expect(find.byType(ShimmerLoading), mornye ? findsNothing : findsWidgets);
+      expect(
+        find.byType(AppLoadingIndicator),
+        mornye ? findsOneWidget : findsNothing,
+      );
+      songs.add(_song('1', 'New'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(_songRow('1'), findsOneWidget);
+      if (!mornye) {
+        // The rows fade in over the skeleton, which then leaves.
+        expect(find.byType(ShimmerLoading), findsWidgets);
+      }
+      await _settle(tester);
+      expect(_songRow('1'), findsOneWidget);
+      expect(find.byType(ShimmerLoading), findsNothing);
+      expect(
+        find.text(_l10n.linkMetadataUpdateDescription('Studio')),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('Material: the list keeps its place as the update leaves', (
+    tester,
+  ) async {
+    final host = _Host(
+      copies: [for (var i = 0; i < 30; i++) _copy('$i', 'Old $i')],
+      songs: [for (var i = 0; i < 30; i++) _song('$i', 'New $i')],
     );
-    await tester.pump();
-    expect(
-      find.text(_l10n.linkMetadataUpdateComparing('Studio')),
-      findsOneWidget,
-    );
-    songs.add(_song('1', 'New'));
+    await _pump(tester, host, mornye: false);
+    ScrollPosition position() => tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
     await _settle(tester);
-    expect(_songRow('1'), findsOneWidget);
+    final scrolled = position().pixels;
+    expect(scrolled, greaterThan(0));
+
+    await tester.tap(_select);
+    await _settle(tester);
+    expect(_apply, findsNothing);
+    expect(position().pixels, scrolled);
   });
+
+  testWidgets('Material: the update rises in and sinks out', (tester) async {
+    final host = _Host(
+      copies: [_copy('1', 'Old one'), _copy('2', 'Old two')],
+      songs: [_song('1', 'New one'), _song('2', 'New two')],
+    );
+    await _pump(tester, host, mornye: false);
+    final rest = paintedRect(tester, _apply);
+    expect(rest.height, greaterThan(0));
+
+    // Nothing chosen: the button is still there a frame in, fading.
+    await tester.tap(_select);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(paintedRect(tester, _apply).height, greaterThan(0));
+    await _settle(tester);
+    expect(_apply, findsNothing);
+
+    // Everything chosen again: it rises from the bottom edge.
+    await tester.tap(_select);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(paintedRect(tester, _apply).height, lessThan(rest.height));
+    await _settle(tester);
+    expect(paintedRect(tester, _apply), rest);
+  });
+
+  for (final (form, size) in [
+    ('phone', const Size(400, 800)),
+    ('wide', const Size(800, 1600)),
+  ]) {
+    testWidgets('Material: the update on a $form', (tester) async {
+      final host = _Host(
+        copies: [_copy('1', 'Old')],
+        songs: [_song('1', 'New')],
+      );
+      await _pump(tester, host, mornye: false, size: size);
+      final button = tester.getRect(_apply);
+      if (form == 'phone') {
+        // A phone spans it under the thumb.
+        expect(button.width, greaterThan(size.width * 0.8));
+      } else {
+        // A tablet or a computer keeps it at the end, its own width.
+        expect(button.width, lessThan(size.width / 2));
+        expect(button.center.dx, greaterThan(size.width / 2));
+      }
+    });
+  }
 }

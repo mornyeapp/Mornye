@@ -14,6 +14,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/control_cursor.dart';
 
 /// A play button that appears over artwork while the pointer is on it, on
 /// desktop, over the [DesktopCoverHover] feedback. Place it in the
@@ -36,8 +37,9 @@ class DesktopHoverPlayButton extends StatelessWidget {
       DesktopCoverHover(playTooltip: tooltip, onPlay: onPlay);
 }
 
-/// Hover feedback for a clickable cover on desktop: the click cursor, an 8%
-/// state layer on Material (10% while pressed) or a dimming scrim on Mornye,
+/// Hover feedback for a clickable cover on desktop: the arrow on Material
+/// and the hand on Mornye, an 8% state layer on Material (10% while pressed)
+/// or a dimming scrim on Mornye,
 /// and a Play button in the bottom-leading corner when [onPlay] is set.
 /// Place it in the cover's [Stack], after the artwork; it fills the stack and
 /// lets clicks through to the tile. [borderRadius] matches the cover's
@@ -155,7 +157,7 @@ class _DesktopCoverHoverState extends State<DesktopCoverHover> {
     return Positioned.fill(
       child: MouseRegion(
         opaque: false,
-        cursor: SystemMouseCursors.click,
+        cursor: controlCursor(context),
         hitTestBehavior: HitTestBehavior.translucent,
         onEnter: (_) => setState(() {
           _hovered = true;
@@ -244,8 +246,11 @@ class _DesktopCoverHoverState extends State<DesktopCoverHover> {
                         decoration: BoxDecoration(
                           color: background,
                           shape: BoxShape.circle,
-                          boxShadow: const [
-                            BoxShadow(blurRadius: 6, color: Color(0x33000000)),
+                          boxShadow: [
+                            BoxShadow(
+                              blurRadius: 6,
+                              color: colorScheme.shadow.withValues(alpha: 0.2),
+                            ),
                           ],
                         ),
                         child: Icon(

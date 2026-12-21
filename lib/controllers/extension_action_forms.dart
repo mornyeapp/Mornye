@@ -6,6 +6,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/control_cursor.dart';
+import 'package:mornye/widgets/sheet_choice_settle.dart';
 
 /// Account input goes straight to the action, never into extension settings.
 Future<Map<String, dynamic>?> runExtensionActionWithForms(
@@ -135,6 +137,54 @@ class _AccountForm {
   }
 }
 
+/// A select field's options. The check moves to the one picked before the
+/// sheet closes with it; taps meanwhile wait.
+class _OptionChoices extends StatefulWidget {
+  const _OptionChoices({required this.options, required this.selected});
+
+  final List<String> options;
+  final String? selected;
+
+  @override
+  State<_OptionChoices> createState() => _OptionChoicesState();
+}
+
+class _OptionChoicesState extends State<_OptionChoices>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
+  late String? _shown = widget.selected;
+  bool _picked = false;
+
+  void _pick(String option) {
+    // Where the sheet closes at once, this still holds a second tap.
+    if (_picked) return;
+    _picked = true;
+    settleThen(
+      () => Navigator.pop(context, option),
+      show: () => _shown = option,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppSheetOptions(
+          children: [
+            for (final option in widget.options)
+              AppSheetOption.choice(
+                title: Text(option),
+                selected: option == _shown,
+                onTap: () => _pick(option),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
+    ),
+  );
+}
+
 class _AccountFormDialog extends StatefulWidget {
   const _AccountFormDialog({required this.form});
   final _AccountForm form;
@@ -212,23 +262,9 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
       context: context,
       title: field['label'] as String? ?? key,
       maxHeightFactor: 0.7,
-      builder: (sheetContext) => SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppSheetOptions(
-              children: [
-                for (final option in (field['options'] as List).cast<String>())
-                  AppSheetOption.choice(
-                    title: Text(option),
-                    selected: option == _choices[key],
-                    onTap: () => Navigator.pop(sheetContext, option),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
+      builder: (_) => _OptionChoices(
+        options: (field['options'] as List).cast<String>(),
+        selected: _choices[key],
       ),
     );
     if (mounted && value != null) setState(() => _choices[key] = value);
@@ -412,7 +448,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
         label: label,
         button: true,
         child: MouseRegion(
-          cursor: SystemMouseCursors.click,
+          cursor: controlCursor(context),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _chooseOption(field),

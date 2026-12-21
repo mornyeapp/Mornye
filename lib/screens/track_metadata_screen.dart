@@ -938,6 +938,9 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   }
 }
 
+/// The kinds of More items, in the order a Material phone's menu groups them.
+enum _MenuGroup { play, send, go, copy, tags, files, share, remove }
+
 class _MetadataOption {
   final IconData icon;
   final String label;
@@ -945,10 +948,14 @@ class _MetadataOption {
   final bool destructive;
   final bool dividerAbove;
 
+  /// The connected group of a Material phone's menu that holds this item.
+  final _MenuGroup group;
+
   const _MetadataOption({
     required this.icon,
     required this.label,
     required this.onTap,
+    required this.group,
     this.destructive = false,
     this.dividerAbove = false,
   });

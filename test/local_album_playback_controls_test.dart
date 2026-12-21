@@ -21,7 +21,10 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
+import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -147,6 +150,17 @@ void main() {
       );
     }
   }
+
+  // A Material tablet boxes the rows and keeps the tonal circle, as a phone.
+  testWidgets(
+    'local album controls on a Material tablet',
+    (tester) => _pauseAndResume(
+      tester,
+      mornye: false,
+      tapPlays: false,
+      size: const Size(1280, 800),
+    ),
+  );
 }
 
 /// With [tapPlays] the row tap does what the row's Play button does
@@ -157,9 +171,10 @@ Future<void> _pauseAndResume(
   WidgetTester tester, {
   required bool mornye,
   required bool tapPlays,
+  Size size = const Size(430, 1200),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(430, 1200);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final media = StreamController<MediaItem?>();
@@ -227,14 +242,14 @@ Future<void> _pauseAndResume(
   );
   Finder rowText(int number, String value) =>
       find.descendant(of: row(number), matching: find.text(value));
-  // A Mornye phone row leaves out the album's own artist.
-  expect(rowText(1, 'Artist'), mornye ? findsNothing : findsOneWidget);
+  // A phone row leaves out the album's own artist.
+  expect(rowText(1, 'Artist'), findsNothing);
   expect(rowText(1, '3:46'), findsOneWidget);
   final settings = container.read(settingsProvider.notifier);
   settings.setAlbumTrackTime(AlbumTrackTime.padded);
   settings.setShowAlbumTrackFormat(true);
   await tester.pump();
-  expect(rowText(1, mornye ? 'FLAC' : 'Artist • FLAC'), findsOneWidget);
+  expect(rowText(1, 'FLAC'), findsOneWidget);
   expect(rowText(1, '03:46'), findsOneWidget);
   expect(rowText(2, '00:00'), findsNothing);
   Future<void> tapRow(int number, String menuLabel) async {
@@ -269,8 +284,8 @@ Future<void> _pauseAndResume(
     ),
     mornye ? findsNWidgets(2) : findsNothing,
   );
-  // Material joins the album's rows as the Library does; Mornye rows stay
-  // flat.
+  // A Material phone joins the album's rows in boxes as the Library does;
+  // Mornye rows stay flat.
   TrackCard card(int number) => tester.widget(
     find.descendant(of: row(number), matching: find.byType(TrackCard)),
   );
@@ -285,6 +300,31 @@ Future<void> _pauseAndResume(
   }
   expect((segment(1).first, segment(1).last), (true, false));
   expect((segment(2).first, segment(2).last), (false, true));
+  if (!mornye) {
+    Finder box(int number) =>
+        find.descendant(of: row(number), matching: find.byType(AppContentCard));
+    final fill = settingsGroupColor(tester.element(row(1)));
+    expect(fill, isNot(Theme.of(tester.element(row(1))).colorScheme.surface));
+    for (final number in [1, 2]) {
+      expect(tester.widget<AppContentCard>(box(number)).color, fill);
+    }
+    Rect painted(int number) =>
+        (tester.widget<AppContentCard>(box(number)).margin! as EdgeInsets)
+            .deflateRect(tester.getRect(box(number)));
+    expect(painted(2).top - painted(1).bottom, 2);
+    expect(painted(1).left, 16);
+  }
+  if (!mornye && !tapPlays) {
+    // The row's play control is the tonal circle.
+    final play = find.descendant(
+      of: row(1),
+      matching: find.byType(AppIconButton),
+    );
+    expect(
+      tester.widget<AppIconButton>(play).style?.backgroundColor?.resolve({}),
+      Theme.of(tester.element(play)).colorScheme.secondaryContainer,
+    );
+  }
   expect(
     findByTooltip('Show details'),
     tapPlays && !mornye ? findsNWidgets(2) : findsNothing,

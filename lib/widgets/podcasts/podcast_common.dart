@@ -13,6 +13,8 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Whether [text] reads as a feed link rather than a search term.
 bool looksLikeFeedLink(String text) {
@@ -184,7 +186,7 @@ class PodcastSectionTitle extends StatelessWidget {
 
   // One heading for the three pages of the Radio tab.
   @override
-  Widget build(BuildContext context) => RadioSectionHeading(
+  Widget build(BuildContext context) => MediaSectionHeading(
     title: title,
     inset: inset,
     onShowAll: onShowAll,
@@ -196,6 +198,13 @@ class PodcastSectionTitle extends StatelessWidget {
 double podcastPageInset(BuildContext context) => context.isMornye
     ? 20 + radioDesktopShift(context)
     : context.tokens.gapLg + 4;
+
+/// Where the Podcasts page's shelves and grids start: the page margin in
+/// the refreshed Material look, whose headings stand at the title's 24.
+double podcastShelfInset(BuildContext context) =>
+    materialRefreshedLayout(context)
+    ? radioShelfInset(context)
+    : podcastPageInset(context);
 
 /// Plays episodes from a list on screen, the visible list as the queue.
 class PodcastEpisodePlayer {

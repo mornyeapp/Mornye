@@ -42,9 +42,10 @@ Future<ProviderContainer> _pump(
   int downloadsSize = 0,
   List<String>? asked,
   List<({String folder, String label})?>? folders,
+  Size size = const Size(400, 900),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(400, 900);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
@@ -165,6 +166,26 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+      'a tablet says where Settings goes for the Radio tab ($style)',
+      (tester) async {
+        debugDesktopPlatformOverride = false;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        await _pump(
+          tester,
+          const PodcastsSettingsPage(),
+          mornye: mornye,
+          size: const Size(900, 1200),
+        );
+        // Only a Material tablet gives the tab Settings' place in the bar.
+        expect(
+          find.textContaining('profile button'),
+          mornye ? findsNothing : findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('the Radio tab is off until switched on ($style)', (
       tester,
     ) async {
@@ -177,11 +198,8 @@ void main() {
       );
       AppSettings settings() => container.read(settingsProvider);
       expect(settings().showsRadioTab, isFalse);
-      // Only a Material phone gives the tab Settings' place in the bar.
-      expect(
-        find.textContaining('profile button'),
-        mornye ? findsNothing : findsOneWidget,
-      );
+      // A phone never lists Settings in the bar, so the tab moves nothing.
+      expect(find.textContaining('profile button'), findsNothing);
 
       await _tap(tester, 'Radio tab');
       expect(settings().showsRadioTab, isTrue);
@@ -282,7 +300,7 @@ void main() {
         '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
       final container = await _pump(
         tester,
-        const PlaybackSettingsPage(),
+        const PlaybackSettingsPage(section: PlaybackSettingsSection.controls),
         mornye: mornye,
       );
       AppSettings settings() => container.read(settingsProvider);

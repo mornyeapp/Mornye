@@ -33,27 +33,31 @@ class PlaybackSourceLabel extends ConsumerWidget {
   final TextStyle? style;
   final EdgeInsetsGeometry padding;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  /// The line for [item], or null for a song without a network source.
+  static String? describe(BuildContext context, WidgetRef ref, MediaItem item) {
     final source = item.extras?['source']?.toString() ?? '';
     final origin = item.extras?['originSource']?.toString();
     final network = source.startsWith('network://') ? source : origin;
-    if (network == null) return const SizedBox.shrink();
+    if (network == null) return null;
     final resolved = item.extras?['resolvedSource']?.toString() ?? source;
     final local = !const {
       'network',
       'http',
       'https',
     }.contains(Uri.tryParse(resolved)?.scheme);
-    var label = context.l10n.offlinePlayingLocal;
-    if (!local) {
-      final host = Uri.tryParse(network)?.host ?? '';
-      final name =
-          ref.watch(linkSourceNamesProvider)[host] ??
-          ref.watch(_sourceNameProvider(host)).value ??
-          host;
-      label = context.l10n.offlineStreaming(name);
-    }
+    if (local) return context.l10n.offlinePlayingLocal;
+    final host = Uri.tryParse(network)?.host ?? '';
+    final name =
+        ref.watch(linkSourceNamesProvider)[host] ??
+        ref.watch(_sourceNameProvider(host)).value ??
+        host;
+    return context.l10n.offlineStreaming(name);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final label = describe(context, ref, item);
+    if (label == null) return const SizedBox.shrink();
     return Padding(
       padding: padding,
       child: Text(

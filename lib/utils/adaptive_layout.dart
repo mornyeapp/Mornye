@@ -51,6 +51,21 @@ bool playerLandscape(Size size) =>
 /// title over the controls: a flip phone's cover screen, a split screen half.
 bool playerShort(Size size) => !playerLandscape(size) && isShortWindow(size);
 
+/// Height the upright Material player's full column needs between the
+/// system bars: header, two title lines, transport and footer over a strip
+/// of cover. Below it the compact player takes the window.
+const double materialPlayerFullMinHeight = 460;
+
+/// [playerShort] for the Material player, which also counts the height the
+/// system bars leave it, as a small phone at a large Interface size has.
+bool materialPlayerShort(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  if (playerShort(size)) return true;
+  return !playerLandscape(size) &&
+      size.height - MediaQuery.viewPaddingOf(context).vertical <
+          materialPlayerFullMinHeight;
+}
+
 /// The largest side of the full player's cover card. A tablet has room for a
 /// larger cover than a phone, where 360 already fills the width. Divided by
 /// the Interface size, so the cover stays as large on screen at any setting.
@@ -113,6 +128,19 @@ class AdaptiveUiScale extends InheritedWidget {
           .dependOnInheritedWidgetOfExactType<AdaptiveUiScale>()
           ?.userScale ??
       1;
+
+  /// [position] on the window (a pointer's, or `localToGlobal` without an
+  /// ancestor) in the units `MediaQuery` sizes use; reads no dependency.
+  static Offset fromWindow(BuildContext context, Offset position) {
+    final scale =
+        context.getInheritedWidgetOfExactType<AdaptiveUiScale>()?.scale ?? 1;
+    return scale == 1 ? position : position / scale;
+  }
+
+  /// [box]'s rect on the window, as a share sheet's anchor wants it:
+  /// `localToGlobal` gives its corner there but not its size.
+  static Rect windowRectOf(BuildContext context, RenderBox box) =>
+      box.localToGlobal(Offset.zero) & box.size * of(context);
 
   @override
   bool updateShouldNotify(AdaptiveUiScale oldWidget) =>
@@ -212,7 +240,8 @@ double wideInsetForWidth(
 /// Mornye pages run across the whole content pane and center only past
 /// [desktopContentMaxWidth]. Material pages center past
 /// [desktopMaterialContentMaxWidth], so long lists keep a reading width
-/// instead of stretching across a wide window. In the Mornye desktop
+/// instead of stretching across a wide window; a computer's
+/// [WideContentPage] runs to [desktopContentMaxWidth]. In the Mornye desktop
 /// Settings form, content starts at the form column's edge.
 double wideListInset(BuildContext context, {double? contentMaxWidth}) {
   // Width only, so a height change does not rebuild the caller.
@@ -225,10 +254,27 @@ double wideListInset(BuildContext context, {double? contentMaxWidth}) {
     width,
     contentMaxWidth:
         contentMaxWidth ??
-        (context.isMornye
+        (context.isMornye || _onWideContentPage(context)
             ? desktopContentMaxWidth
             : desktopMaterialContentMaxWidth),
   );
+}
+
+/// A page whose content sits in columns, grids or tables. On a computer its
+/// Material content runs to [desktopContentMaxWidth] before centering, as
+/// Mornye's does; other Material pages keep a reading width.
+abstract interface class WideContentPage {}
+
+/// Whether [context] is in a [WideContentPage] on a computer.
+bool _onWideContentPage(BuildContext context) {
+  if (!isDesktopPlatform) return false;
+  if (context.widget is WideContentPage) return true;
+  var found = false;
+  context.visitAncestorElements((element) {
+    found = element.widget is WideContentPage;
+    return !found;
+  });
+  return found;
 }
 
 /// The Home tab's extra side inset. Material desktop runs Home across the
@@ -245,6 +291,10 @@ double homeContentInset(BuildContext context) => isDesktopPlatform
 double mornyePageMargin() => isDesktopPlatform ? 24 : 20;
 
 const double desktopContentMaxWidth = 1600;
+
+/// The widest a paragraph's box runs on a computer: about 80 characters of
+/// body text with the box's padding.
+const double desktopReadingMaxWidth = 680;
 
 /// The M3 large window class starts at 1200dp; the extra 80dp leaves room
 /// for the navigation rail, since the inset is measured on the window width.

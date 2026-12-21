@@ -5,7 +5,6 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/screens/podcasts/podcast_list_screens.dart'
     show PodcastEmptyNote;
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -18,8 +17,15 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show
+        mediaRowCoverRadius,
+        mediaRowCoverSize,
+        mediaRowStyle,
+        radioHeadingInset;
 import 'package:mornye/widgets/track_card.dart';
 
 /// One saved or saving episode download and the bytes its file takes.
@@ -97,6 +103,9 @@ class PodcastDownloadsScreen extends ConsumerWidget {
     // A computer lines the headings up with the Downloads page's rows.
     final inset = desktopList
         ? desktopMediaListInset(context, detail: false)
+        // The refreshed look keeps the total under the large title's 24.
+        : materialRefreshedLayout(context)
+        ? radioHeadingInset(context)
         : podcastPageInset(context);
     return Scaffold(
       body: CustomScrollView(
@@ -115,39 +124,46 @@ class PodcastDownloadsScreen extends ConsumerWidget {
                 ),
               ),
             ),
-          if (list == null)
-            const SliverToBoxAdapter(
-              child: TrackListSkeleton(itemCount: 6, underHeader: false),
-            )
-          else if (list.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: PodcastEmptyNote(
-                icon: Icons.download_outlined,
-                title: l10n.podcastDownloadsEmptyTitle,
-                message: l10n.podcastDownloadsEmptyMessage,
-              ),
-            )
-          else ...[
-            if (active.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: PodcastSectionTitle(
-                  title: l10n.podcastDownloading,
-                  inset: inset,
-                ),
-              ),
-              _run(active),
+          ...fadeLoadedState(
+            context,
+            loading: list == null,
+            key: const ValueKey('podcast-downloads-state'),
+            [
+              if (list == null)
+                const SliverToBoxAdapter(
+                  child: TrackListSkeleton(itemCount: 6, underHeader: false),
+                )
+              else if (list.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: PodcastEmptyNote(
+                    icon: Icons.download_outlined,
+                    title: l10n.podcastDownloadsEmptyTitle,
+                    message: l10n.podcastDownloadsEmptyMessage,
+                  ),
+                )
+              else ...[
+                if (active.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: PodcastSectionTitle(
+                      title: l10n.podcastDownloading,
+                      inset: inset,
+                    ),
+                  ),
+                  _run(active),
+                ],
+                if (saved.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: PodcastSectionTitle(
+                      title: l10n.podcastDownloaded,
+                      inset: inset,
+                    ),
+                  ),
+                  _run(saved),
+                ],
+              ],
             ],
-            if (saved.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: PodcastSectionTitle(
-                  title: l10n.podcastDownloaded,
-                  inset: inset,
-                ),
-              ),
-              _run(saved),
-            ],
-          ],
+          ),
           const NavBarSliverSpacer(),
         ],
       ),
@@ -211,11 +227,13 @@ class _DownloadRow extends ConsumerWidget {
       return _desktop(context, ref, state, detail);
     }
     return TrackCard(
-      style: collectionTrackCardStyle(context),
+      style: mediaRowStyle(context),
       leadingArtwork: true,
+      leadingRadius: mediaRowCoverRadius(context),
       leading: PodcastArtwork(
         url: view.episode.imageUrl ?? view.show.imageUrl,
-        size: context.tokens.coverList,
+        size: mediaRowCoverSize(context),
+        borderRadius: mediaRowCoverRadius(context),
       ),
       title: view.episode.title,
       subtitle: Text(

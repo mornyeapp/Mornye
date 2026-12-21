@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -12,6 +13,9 @@ import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
+import 'package:mornye/widgets/desktop/hover_play_button.dart'
+    show DesktopCoverHover;
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
@@ -19,10 +23,15 @@ import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/track_card.dart' show materialTileCoverRadius;
 
 const _presetGap = 8.0;
 const _presetArt = 44.0;
 const _presetMinWidth = 168.0;
+
+/// Narrower than this, a preset's name breaks inside a word, so a row too
+/// tight for two takes one.
+const _presetNarrowWidth = 150.0;
 
 double _presetHeight(BuildContext context) =>
     math.max(_presetArt, MediaQuery.textScalerOf(context).scale(40)) + 16;
@@ -36,9 +45,11 @@ Color _presetFill(BuildContext context) => context.isMornye
 
 SliverGridDelegate _presetDelegate(BuildContext context, double width) =>
     SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: ((width + _presetGap) / (_presetMinWidth + _presetGap))
-          .floor()
-          .clamp(2, 6),
+      crossAxisCount: width < 2 * _presetNarrowWidth + _presetGap
+          ? 1
+          : ((width + _presetGap) / (_presetMinWidth + _presetGap))
+                .floor()
+                .clamp(2, 6),
       mainAxisSpacing: _presetGap,
       crossAxisSpacing: _presetGap,
       mainAxisExtent: _presetHeight(context),
@@ -105,6 +116,38 @@ class RadioPresetTile extends ConsumerWidget {
         : colors.onSecondaryContainer;
     void menu(Offset position) =>
         showRadioStationMenu(context, ref, station, position: position);
+    void tap() => playOrToggleRadioStation(
+      context,
+      ref,
+      station,
+      among: among,
+      current: current,
+    );
+    void hold() => menu(contextMenuOriginOf(context) ?? Offset.zero);
+    Widget content(Color foreground) => Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 12, 8),
+      child: Row(
+        children: [
+          RadioStationArtwork(station: station, size: _presetArt),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              station.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (current) ...[
+            const SizedBox(width: 8),
+            NowPlayingIndicator(playing: playback.isPlaying, color: foreground),
+          ],
+        ],
+      ),
+    );
     return Semantics(
       button: true,
       selected: current,
@@ -112,48 +155,61 @@ class RadioPresetTile extends ConsumerWidget {
       excludeSemantics: true,
       child: _StationMenuRegion(
         menu: menu,
-        child: Material(
-          color: fill,
-          borderRadius: _presetRadius(context),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => playOrToggleRadioStation(
-              context,
-              ref,
-              station,
-              among: among,
-              current: current,
-            ),
-            onLongPress: () =>
-                menu(contextMenuOriginOf(context) ?? Offset.zero),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 12, 8),
-              child: Row(
-                children: [
-                  RadioStationArtwork(station: station, size: _presetArt),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      station.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: foreground,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  if (current) ...[
-                    const SizedBox(width: 8),
-                    NowPlayingIndicator(
-                      playing: playback.isPlaying,
-                      color: foreground,
-                    ),
-                  ],
-                ],
+        child: materialRefreshedLayout(context)
+            ? _PresetSurface(
+                current: current,
+                onTap: tap,
+                onLongPress: hold,
+                builder: content,
+              )
+            : Material(
+                color: fill,
+                borderRadius: _presetRadius(context),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: tap,
+                  onLongPress: hold,
+                  child: content(foreground),
+                ),
               ),
-            ),
-          ),
+      ),
+    );
+  }
+}
+
+/// A preset in the refreshed Material look: it gives under a press as the
+/// shelf tiles do, and eases into and out of its on-air fill.
+class _PresetSurface extends StatelessWidget {
+  const _PresetSurface({
+    required this.current,
+    required this.onTap,
+    required this.onLongPress,
+    required this.builder,
+  });
+
+  final bool current;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final Widget Function(Color foreground) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ease = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: current ? 1 : 0),
+      duration: ease.duration,
+      curve: ease.curve,
+      builder: (context, lit, _) => ExpressivePressable(
+        color: Color.lerp(_presetFill(context), colors.secondaryContainer, lit),
+        shape: RoundedRectangleBorder(borderRadius: _presetRadius(context)),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: builder(
+          Color.lerp(colors.onSurface, colors.onSecondaryContainer, lit)!,
         ),
       ),
     );
@@ -199,10 +255,15 @@ class _PresetSkeleton extends StatelessWidget {
 }
 
 /// The side of a station card in a shelf. A Mornye computer takes the
-/// reference app's 204pt station tiles, 20 apart.
+/// reference app's 204pt station tiles, 20 apart; Material Home's 148 on a
+/// phone or a tablet and 168 on a computer.
 double radioCardSize(BuildContext context) => isDesktopPlatform
     ? (context.isMornye ? 204 : 168)
-    : (context.isMornye ? 160 : 128);
+    : context.isMornye
+    ? 160
+    : materialRefreshedLayout(context)
+    ? 148
+    : 128;
 
 double _cardGap(BuildContext context) => !context.isMornye
     ? 12
@@ -211,7 +272,9 @@ double _cardGap(BuildContext context) => !context.isMornye
     : 16;
 
 BorderRadius _cardRadius(BuildContext context) => BorderRadius.circular(
-  !context.isMornye
+  materialRefreshedLayout(context)
+      ? materialTileCoverRadius
+      : !context.isMornye
       ? context.tokens.radiusCover
       : isDesktopPlatform
       ? 6
@@ -321,80 +384,109 @@ class RadioStationCard extends ConsumerWidget {
       excludeSemantics: true,
       child: _StationMenuRegion(
         menu: menu,
-        child: ShelfTileInk(
-          borderRadius: radius,
-          onTap: () => playOrToggleRadioStation(
-            context,
-            ref,
-            station,
-            among: among,
-            current: current,
-          ),
-          onLongPress: () => menu(contextMenuOriginOf(context) ?? Offset.zero),
-          child: SizedBox(
-            width: size,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
-                  children: [
-                    RadioStationArtwork(
-                      station: station,
-                      size: size,
-                      borderRadius: radius,
-                    ),
-                    if (current)
-                      PositionedDirectional(
-                        start: 8,
-                        bottom: 8,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.surface.withValues(alpha: 0.9),
-                            shape: BoxShape.circle,
+        child: PhonePressable(
+          builder: (_, pressed) => ShelfTileInk(
+            onHighlightChanged: pressed,
+            borderRadius: radius,
+            onTap: () => playOrToggleRadioStation(
+              context,
+              ref,
+              station,
+              among: among,
+              current: current,
+            ),
+            onLongPress: () =>
+                menu(contextMenuOriginOf(context) ?? Offset.zero),
+            child: SizedBox(
+              width: size,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    children: [
+                      RadioStationArtwork(
+                        station: station,
+                        size: size,
+                        borderRadius: radius,
+                      ),
+                      // A Material computer's pointer finds Play over the
+                      // cover, as on Home's shelves.
+                      if (materialWideLayout(context) && !current)
+                        DesktopCoverHover(
+                          borderRadius: radius,
+                          playTooltip: context.l10n.tooltipPlay,
+                          onPlay: () => playOrToggleRadioStation(
+                            context,
+                            ref,
+                            station,
+                            among: among,
+                            current: current,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: NowPlayingIndicator(
-                              playing: playback.isPlaying,
-                              color: colors.primary,
+                        ),
+                      if (current)
+                        PositionedDirectional(
+                          start: 8,
+                          bottom: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.surface.withValues(alpha: 0.9),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: NowPlayingIndicator(
+                                playing: playback.isPlaying,
+                                color: colors.primary,
+                              ),
                             ),
                           ),
                         ),
+                    ],
+                  ),
+                  SizedBox(height: coverCaptionGap(context)),
+                  Text(
+                    station.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: coverCaptionStyle(
+                      context,
+                      materialRefreshedLayout(context)
+                          // Home's phone caption.
+                          ? theme.textTheme.bodyMedium?.copyWith(
+                              color: current
+                                  ? colors.primary
+                                  : colors.onSurface,
+                              fontWeight: FontWeight.w600,
+                            )
+                          : theme.textTheme.labelLarge?.copyWith(
+                              color: current
+                                  ? colors.primary
+                                  : colors.onSurface,
+                              // Small regular type under a cover in Mornye, as
+                              // on Home.
+                              fontSize: context.isMornye ? 13 : null,
+                              fontWeight: current
+                                  ? FontWeight.w600
+                                  : context.isMornye
+                                  ? FontWeight.w400
+                                  : null,
+                            ),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: coverCaptionStyle(
+                      context,
+                      theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
-                  ],
-                ),
-                SizedBox(height: coverCaptionGap(context)),
-                Text(
-                  station.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: coverCaptionStyle(
-                    context,
-                    theme.textTheme.labelLarge?.copyWith(
-                      color: current ? colors.primary : colors.onSurface,
-                      // Small regular type under a cover in Mornye, as on Home.
-                      fontSize: context.isMornye ? 13 : null,
-                      fontWeight: current
-                          ? FontWeight.w600
-                          : context.isMornye
-                          ? FontWeight.w400
-                          : null,
                     ),
                   ),
-                ),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: coverCaptionStyle(
-                    context,
-                    theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

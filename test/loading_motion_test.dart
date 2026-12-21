@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
@@ -41,10 +42,17 @@ Widget _page({
   reduced: reduced,
 );
 
-double _sliverOpacity(WidgetTester tester) => tester
-    .widget<SliverFadeTransition>(find.byType(SliverFadeTransition))
-    .opacity
-    .value;
+/// The opacity of the content's fade; a skeleton kept beneath has its own.
+double _sliverOpacity(WidgetTester tester) {
+  final content = find.ancestor(
+    of: find.textContaining('loaded'),
+    matching: find.byType(SliverFadeTransition),
+  );
+  final fade = content.evaluate().isEmpty
+      ? find.byType(SliverFadeTransition)
+      : content;
+  return tester.widget<SliverFadeTransition>(fade).opacity.value;
+}
 
 void main() {
   tearDown(DecorativePhase.debugResetClock);
@@ -81,6 +89,115 @@ void main() {
       expect(_sliverOpacity(tester), 1);
     });
 
+    testWidgets('a TV drops the skeleton as the content fades in', (
+      tester,
+    ) async {
+      debugAndroidTvOverride = true;
+      addTearDown(() => debugAndroidTvOverride = null);
+      await tester.pumpWidget(_page(loading: true));
+      await tester.pumpWidget(_page(loading: false));
+      expect(find.text('skeleton'), findsNothing);
+      expect(_sliverOpacity(tester), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a Material page keeps the skeleton under the content '
+        'until it is solid', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var taps = 0;
+      Widget page(bool loading) => _app(
+        CustomScrollView(
+          slivers: [
+            LoadedSliverFadeIn(
+              loading: loading,
+              sliver: SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 300,
+                  child: loading
+                      ? const Text('skeleton')
+                      : TextButton(
+                          onPressed: () => taps++,
+                          child: const Text('loaded'),
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      double opacityOf(String text) => tester
+          .widget<SliverFadeTransition>(
+            find.ancestor(
+              of: find.text(text),
+              matching: find.byType(SliverFadeTransition),
+            ),
+          )
+          .opacity
+          .value;
+
+      await tester.pumpWidget(page(true));
+      await tester.pumpWidget(page(false));
+      // The frame that brings the rows still draws the skeleton almost
+      // whole beneath them, so the boxes they share do not blink out.
+      expect(find.text('skeleton'), findsOneWidget);
+      expect(opacityOf('loaded'), lessThan(0.2));
+      expect(opacityOf('skeleton'), greaterThan(0.95));
+      // Only the content takes taps.
+      await tester.tap(find.text('loaded'), warnIfMissed: false);
+      expect(taps, 1);
+
+      await tester.pump(const Duration(milliseconds: 50));
+      // It leaves as the content arrives, so nothing is left to drop.
+      expect(opacityOf('skeleton'), inExclusiveRange(0, 0.6));
+      await tester.pumpAndSettle();
+      expect(find.text('skeleton'), findsNothing);
+      expect(opacityOf('loaded'), 1);
+    });
+
+    testWidgets('Material dissolves a loaded screen over its loading one, '
+        'which stays whole', (tester) async {
+      addTearDown(() => debugAndroidTvOverride = null);
+      for (final (size, tv, phone) in [
+        (const Size(412, 915), false, true),
+        (const Size(1280, 800), false, true),
+        (const Size(1280, 800), true, false),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        debugAndroidTvOverride = tv;
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          _app(const SkeletonCrossfade(child: Text('loading'))),
+        );
+        await tester.pumpWidget(
+          _app(const SkeletonCrossfade(child: Center(child: Text('loaded')))),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+        double opacityOf(String text) => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(
+                    of: find.text(text),
+                    matching: find.byType(FadeTransition),
+                  )
+                  .first,
+            )
+            .opacity
+            .value;
+        expect(opacityOf('loaded'), inExclusiveRange(0, 1));
+        if (phone) {
+          expect(opacityOf('loading'), 1);
+        } else {
+          expect(opacityOf('loading'), lessThan(1));
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('loading'), findsNothing);
+      }
+      tester.view.reset();
+    });
+
     testWidgets('reduced motion and a disabled fade cut', (tester) async {
       await tester.pumpWidget(_page(loading: true, reduced: true));
       await tester.pumpWidget(_page(loading: false, reduced: true));
@@ -90,6 +207,135 @@ void main() {
       await tester.pumpWidget(_page(loading: false, enabled: false));
       expect(_sliverOpacity(tester), 1);
     });
+  });
+
+  group('fadeLoadedState', () {
+    Widget states({
+      required bool loading,
+      required bool empty,
+      bool delay = false,
+      bool reduced = false,
+    }) => _app(
+      reduced: reduced,
+      Builder(
+        builder: (context) => CustomScrollView(
+          slivers: fadeLoadedState(
+            context,
+            loading: loading,
+            key: const ValueKey('state'),
+            delayLoading: delay,
+            [
+              if (loading)
+                const SliverToBoxAdapter(child: Text('spinner'))
+              else if (empty)
+                const SliverToBoxAdapter(child: Text('empty'))
+              else
+                const SliverToBoxAdapter(child: Text('rows')),
+            ],
+          ),
+        ),
+      ),
+    );
+    double opacityOf(WidgetTester tester, String text) => tester
+        .widget<SliverFadeTransition>(
+          find
+              .ancestor(
+                of: find.text(text),
+                matching: find.byType(SliverFadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+
+    testWidgets('a Material page fades its loaded, failed or empty state in '
+        'as one', (tester) async {
+      await tester.pumpWidget(states(loading: true, empty: false));
+      await tester.pumpWidget(states(loading: false, empty: true));
+      expect(opacityOf(tester, 'empty'), inExclusiveRange(0, 1));
+      // The spinner stays beneath until the state is solid.
+      expect(find.text('spinner'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(opacityOf(tester, 'empty'), 1);
+      expect(find.text('spinner'), findsNothing);
+    });
+
+    testWidgets('a held back loading mark shows only after 150 ms', (
+      tester,
+    ) async {
+      await tester.pumpWidget(states(loading: true, empty: false, delay: true));
+      expect(opacityOf(tester, 'spinner'), 0);
+      await tester.pump(const Duration(milliseconds: 140));
+      expect(opacityOf(tester, 'spinner'), 0);
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(milliseconds: 16));
+      // It fades in rather than popping up.
+      expect(opacityOf(tester, 'spinner'), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(opacityOf(tester, 'spinner'), 1);
+      // Gone again under the state, as without the delay.
+      await tester.pumpWidget(states(loading: false, empty: true, delay: true));
+      expect(find.text('spinner'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('spinner'), findsNothing);
+    });
+
+    testWidgets('a load sooner than that never shows the mark', (tester) async {
+      await tester.pumpWidget(states(loading: true, empty: false, delay: true));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(states(loading: false, empty: true, delay: true));
+      // Nothing to fade from: the state fades in over the page alone.
+      expect(find.text('spinner'), findsNothing);
+      expect(opacityOf(tester, 'empty'), inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(opacityOf(tester, 'empty'), 1);
+    });
+
+    testWidgets('reduced motion holds the mark back too, then shows it at '
+        'once', (tester) async {
+      await tester.pumpWidget(
+        states(loading: true, empty: false, delay: true, reduced: true),
+      );
+      expect(opacityOf(tester, 'spinner'), 0);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(opacityOf(tester, 'spinner'), 1);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    for (final (look, mornye, tv) in [
+      ('Mornye', true, false),
+      ('a TV', false, true),
+    ]) {
+      testWidgets('$look keeps the slivers as they are', (tester) async {
+        debugAndroidTvOverride = tv;
+        addTearDown(() => debugAndroidTvOverride = null);
+        Widget app(bool loading) => MaterialApp(
+          theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => CustomScrollView(
+                slivers: fadeLoadedState(
+                  context,
+                  loading: loading,
+                  key: const ValueKey('state'),
+                  [
+                    SliverToBoxAdapter(
+                      child: Text(loading ? 'spinner' : 'rows'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpWidget(app(true));
+        await tester.pumpWidget(app(false));
+        expect(find.byType(LoadedSliverFadeIn), findsNothing);
+        expect(find.byType(SliverFadeTransition), findsNothing);
+        expect(find.text('rows'), findsOneWidget);
+      });
+    }
   });
 
   group('StaggeredListItem', () {

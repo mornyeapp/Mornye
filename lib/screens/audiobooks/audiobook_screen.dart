@@ -36,6 +36,9 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show mediaRowStyle, radioHeadingInset;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -161,10 +164,21 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
 
   @override
   Widget build(BuildContext context) {
+    final page = _bookPage(context);
+    // Material dissolves the loaded book over its placeholder, as an album
+    // page does.
+    return materialRefreshedLayout(context) &&
+            !MediaQuery.disableAnimationsOf(context)
+        ? SkeletonCrossfade(child: page)
+        : page;
+  }
+
+  Widget _bookPage(BuildContext context) {
     final book = ref.watch(audiobookProvider(widget.bookId));
     if (book == null) {
       final loaded = ref.watch(audiobooksProvider.select((s) => s.isLoaded));
       return Scaffold(
+        key: const ValueKey('audiobook-placeholder'),
         body: CustomScrollView(
           slivers: [
             const AppSliverHeader.page(title: ''),
@@ -260,35 +274,42 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
             start: listStart,
           ),
         ),
-        if (rows == null)
-          SliverToBoxAdapter(
-            child: desktop
-                ? AlbumTrackListSkeleton(
-                    itemCount: math.min(math.max(book.parts.length, 1), 8),
-                  )
-                : TrackListSkeleton(
-                    itemCount: math.min(math.max(book.parts.length, 1), 8),
-                    underHeader: false,
-                  ),
-          )
-        else
-          _ChapterList(
-            book: book,
-            rows: rows,
-            stored: stored ?? const {},
-            progress: progress,
-            missing: missing,
-            playingPart: playingPart,
-            playing: playing,
-            onPlay: (row) => unawaited(
-              _playAt(
-                row.partIndex,
-                row.isChapter ? row.start : null,
+        ...fadeLoadedState(
+          context,
+          loading: rows == null,
+          key: const ValueKey('audiobook-chapters-state'),
+          [
+            if (rows == null)
+              SliverToBoxAdapter(
+                child: desktop
+                    ? AlbumTrackListSkeleton(
+                        itemCount: math.min(math.max(book.parts.length, 1), 8),
+                      )
+                    : TrackListSkeleton(
+                        itemCount: math.min(math.max(book.parts.length, 1), 8),
+                        underHeader: false,
+                      ),
+              )
+            else
+              _ChapterList(
+                book: book,
+                rows: rows,
+                stored: stored ?? const {},
+                progress: progress,
+                missing: missing,
                 playingPart: playingPart,
                 playing: playing,
+                onPlay: (row) => unawaited(
+                  _playAt(
+                    row.partIndex,
+                    row.isChapter ? row.start : null,
+                    playingPart: playingPart,
+                    playing: playing,
+                  ),
+                ),
               ),
-            ),
-          ),
+          ],
+        ),
         SliverToBoxAdapter(
           child: AudiobookSectionTitle(
             title: context.l10n.audiobookBookmarks,
@@ -336,13 +357,19 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
     final cover = book.coverPath;
     final l10n = context.l10n;
     final cacheWidth = detailHeaderCoverCacheWidth(context);
+    // The refreshed look draws the neutral placeholder of the other covers.
+    final neutral = materialRefreshedLayout(context);
     Widget placeholder(double size) => ColoredBox(
-      color: colorScheme.secondaryContainer,
+      color: neutral
+          ? colorScheme.surfaceContainerHighest
+          : colorScheme.secondaryContainer,
       child: Center(
         child: AppIcon.adaptive(
           audiobookIcon(mornye: context.isMornye),
           size: size,
-          color: colorScheme.onSecondaryContainer,
+          color: neutral
+              ? colorScheme.onSurfaceVariant
+              : colorScheme.onSecondaryContainer,
         ),
       ),
     );
@@ -411,6 +438,9 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
                 book.author,
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    // The album page's quiet line under the title.
+                    : materialRefreshedLayout(context)
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         fontFamily: Theme.of(
                           header,
@@ -670,7 +700,7 @@ class _ChapterRow extends StatelessWidget {
     return Opacity(
       opacity: missing ? 0.5 : 1,
       child: TrackCard(
-        style: collectionTrackCardStyle(context),
+        style: mediaRowStyle(context),
         leadingWidth: 28,
         leading: SizedBox(
           width: 28,
@@ -872,16 +902,14 @@ class _BookmarkList extends ConsumerWidget {
       );
     }
     if (bookmarks.isEmpty) {
-      final inset = wideListInset(context);
-      final start = (context.isMornye ? 20.0 : context.tokens.gapLg + 4);
+      // Under the heading's text: the title's 24 in the refreshed look.
+      final edge = materialRefreshedLayout(context)
+          ? radioHeadingInset(context)
+          : (context.isMornye ? 20.0 : context.tokens.gapLg + 4) +
+                wideListInset(context);
       return SliverToBoxAdapter(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            start + inset,
-            0,
-            start + inset,
-            context.tokens.gapLg,
-          ),
+          padding: EdgeInsets.fromLTRB(edge, 0, edge, context.tokens.gapLg),
           child: Text(
             context.l10n.audiobookBookmarksEmpty,
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -948,7 +976,7 @@ class _BookmarkList extends ConsumerWidget {
             index: index,
             count: bookmarks.length,
             child: TrackCard(
-              style: collectionTrackCardStyle(context),
+              style: mediaRowStyle(context),
               leadingWidth: 28,
               leading: const SizedBox(
                 width: 28,

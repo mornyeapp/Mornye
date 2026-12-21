@@ -16,10 +16,12 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/swipe_glyph.dart';
 import 'package:mornye/widgets/swipe_progress_haptic.dart';
 
 /// What a sideways swipe on a song row queues.
@@ -253,7 +255,9 @@ class _QueueSwipeState extends State<QueueSwipe>
       QueueSwipe.edgeExclusion,
       math.max(media.systemGestureInsets.right, media.padding.right),
     );
-    return position.dx >= left && position.dx <= media.size.width - right;
+    // The pointer is in window pixels, the insets and width in layout units.
+    final x = AdaptiveUiScale.fromWindow(context, position).dx;
+    return x >= left && x <= media.size.width - right;
   }
 
   /// Whether a drag of [drag] logical pixels (positive is rightward) plays
@@ -518,8 +522,9 @@ class _QueueSwipeState extends State<QueueSwipe>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Transform.scale(
+                      SwipeGlyph(
                         scale: scale,
+                        armed: reached,
                         child: AppIcon(icon, color: onFill),
                       ),
                       const SizedBox(width: 8),

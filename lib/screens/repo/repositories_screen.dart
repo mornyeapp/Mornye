@@ -170,7 +170,11 @@ class RepositoriesScreen extends ConsumerWidget {
                                 context.isMornye
                                     ? CupertinoIcons.minus_circle
                                     : Icons.remove_circle_outline,
-                                color: colorScheme.error,
+                                // Quiet on a Material phone until pressed;
+                                // the confirmation carries the red.
+                                color: materialPhoneLayout(context)
+                                    ? colorScheme.onSurfaceVariant
+                                    : colorScheme.error,
                               ),
                               onPressed: () =>
                                   _confirmRemove(context, ref, url, name),

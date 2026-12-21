@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,13 +12,16 @@ import 'package:mornye/services/audio_compare_dsp.dart';
 import 'package:mornye/services/audio_compare_engine.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/audio_analysis_widget.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/mornye_chrome.dart'
     show MornyeGlassPanel, MornyeSegmentedControl;
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -165,10 +170,10 @@ void main() {
         find.text('Most of the difference is in the high frequencies.'),
         findsOneWidget,
       );
-      expect(find.text('1105 samples (25.1 ms)'), findsOneWidget);
-      expect(find.text('+0.44 dB'), findsOneWidget);
+      expect(find.text('1105\u00a0samples (25.1\u00a0ms)'), findsOneWidget);
+      expect(find.text('+0.44\u00a0dB'), findsOneWidget);
       expect(
-        find.text('FLAC · 44.1 kHz · 24-bit · Stereo · 1:00'),
+        find.text('FLAC · 44.1\u00a0kHz · 24-bit · Stereo · 1:00'),
         findsOneWidget,
       );
       expect(find.text('Left'), findsWidgets);
@@ -183,7 +188,8 @@ void main() {
         find.byKey(const ValueKey('audio-compare-readout')),
       );
       expect(readout.data, startsWith('0:30'));
-      expect(readout.data, endsWith('dB'));
+      // A narrow row may break after the time, never between level and unit.
+      expect(readout.data, endsWith('\u00a0dB'));
       await tester.tap(find.byKey(const ValueKey('audio-compare-seek')));
       expect(seeked, closeTo(30, 0.2));
 
@@ -318,6 +324,59 @@ void main() {
       expect(find.text('Retry'), findsNothing);
     });
 
+    testWidgets('$style: the result steps in for the progress', (tester) async {
+      final result = _result();
+      addTearDown(result.dispose);
+      var stage = AudioCompareStage.preparing as AudioCompareStage?;
+      late StateSetter update;
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return AudioCompareView(
+                stage: stage,
+                result: stage == null ? result : null,
+              );
+            },
+          ),
+          mornye: mornye,
+        ),
+      );
+      double bar() => tester
+          .widget<AppProgressIndicator>(find.byType(AppProgressIndicator))
+          .value!;
+      update(() => stage = AudioCompareStage.aligning);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // The Material bar fills on toward the next stage; Mornye's jumps.
+      if (mornye) {
+        expect(bar(), 0.4);
+      } else {
+        expect(bar(), inExclusiveRange(0.2, 0.4));
+      }
+      // The spinner turns for as long as the work runs.
+      await tester.pump(const Duration(seconds: 1));
+      expect(bar(), 0.4);
+
+      update(() => stage = null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final swap = find.byWidgetPredicate(
+        (widget) => widget is StepSwap && widget.value == 'result',
+      );
+      final motion = StepSwap.debugMotionOf(tester.renderObject(swap));
+      if (mornye) {
+        expect(motion, isNull);
+      } else {
+        expect(motion, hasLength(2));
+      }
+      await tester.pumpAndSettle();
+      expect(StepSwap.debugMotionOf(tester.renderObject(swap)), isNull);
+      expect(find.byType(AppProgressIndicator), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('$style: a picker failure uses the app message', (
       tester,
     ) async {
@@ -355,6 +414,98 @@ void main() {
       }
     });
   }
+
+  testWidgets('Material fades Play from Here in on the first pick', (
+    tester,
+  ) async {
+    final result = _result();
+    addTearDown(result.dispose);
+    await tester.pumpWidget(
+      _host(AudioCompareView(result: result, onSeek: (_) {}), mornye: false),
+    );
+    final swap = find.byWidgetPredicate(
+      (widget) => widget is StepSwap && widget.value is bool,
+    );
+    expect(tester.widget<StepSwap>(swap).value, isFalse);
+    expect(find.byKey(const ValueKey('audio-compare-seek')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('audio-compare-timeline')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(StepSwap.debugMotionOf(tester.renderObject(swap)), hasLength(2));
+    await tester.pumpAndSettle();
+    expect(StepSwap.debugMotionOf(tester.renderObject(swap)), isNull);
+    expect(find.byKey(const ValueKey('audio-compare-seek')), findsOneWidget);
+  });
+
+  group('with real glyph widths', () {
+    // The test font draws every letter a full em wide.
+    setUpAll(() async {
+      for (final (family, asset) in [
+        ('Google Sans Flex', 'assets/fonts/GoogleSansFlex.ttf'),
+        ('Inter', 'assets/fonts/InterVariable.ttf'),
+      ]) {
+        await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
+      }
+    });
+
+    // The offset once read '1105 samples (25.1' with 'ms)' on the next line.
+    for (final scale in [0.8, 1.0, 1.3]) {
+      testWidgets('Material on a 360 dp phone at $scale keeps each summary '
+          'number with its unit', (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final result = _result();
+        addTearDown(result.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              builder: (context, child) =>
+                  AdaptiveUiScaler(userScale: scale, child: child!),
+              home: Scaffold(
+                body: AudioCompareView(result: result, onSeek: (_) {}),
+              ),
+            ),
+          ),
+        );
+        final l10n = lookupAppLocalizations(const Locale('en'));
+        final pair = RegExp(r'\d[\u00a0 ](dB|kHz|ms|samples)');
+        final split = <String>[];
+        for (final label in [
+          l10n.audioCompareReference,
+          l10n.audioCompareOther,
+          l10n.audioCompareOffset,
+          l10n.audioCompareGain,
+          l10n.audioCompareOverall,
+        ]) {
+          final row = find
+              .ancestor(of: find.text(label), matching: find.byType(Column))
+              .first;
+          for (final paragraph in tester.renderObjectList<RenderParagraph>(
+            find.descendant(of: row, matching: find.byType(RichText)),
+          )) {
+            final text = paragraph.text.toPlainText();
+            for (final match in pair.allMatches(text)) {
+              final lines = paragraph
+                  .getBoxesForSelection(
+                    TextSelection(
+                      baseOffset: match.start,
+                      extentOffset: match.end,
+                    ),
+                  )
+                  .map((box) => box.top.round())
+                  .toSet();
+              if (lines.length > 1) split.add('$label: ${match[0]}');
+            }
+          }
+        }
+        expect(split, isEmpty);
+      });
+    }
+  });
 
   testWidgets('the residual spectrogram has no save button', (tester) async {
     final result = _result();
@@ -475,7 +626,9 @@ void main() {
       expect(heading.style?.fontWeight, FontWeight.w700);
       final label = tester.widget<Text>(find.text('Offset'));
       expect(label.style?.fontSize, 13);
-      final value = tester.widget<Text>(find.text('1105 samples (25.1 ms)'));
+      final value = tester.widget<Text>(
+        find.text('1105\u00a0samples (25.1\u00a0ms)'),
+      );
       expect(value.style?.fontSize, 13);
       expect(value.style?.color, _scheme(tester).onSurfaceVariant);
       expect(find.byType(DesktopHairline), findsWidgets);

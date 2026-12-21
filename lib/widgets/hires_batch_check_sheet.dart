@@ -8,6 +8,7 @@ import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/batch_work.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/services/network_audio_analysis_input.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -26,6 +27,10 @@ import 'package:mornye/widgets/hires_check_card.dart';
 import 'package:mornye/widgets/hires_report_content.dart';
 import 'package:mornye/widgets/hires_report_view.dart';
 import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show ConnectedGroupRow, materialRefreshedLayout;
 import 'package:share_plus/share_plus.dart';
 
 /// The songs among [items] the check can read: FLAC and WAV files.
@@ -250,6 +255,17 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
     final secondary = info
         ? desktopInfoNoteStyle(context)
         : TextStyle(color: cs.onSurfaceVariant, fontSize: 15, height: 1.35);
+    // The Material style boxes the songs as one connected run at every size,
+    // fills its bar on and unfolds a song's report.
+    final refreshed = materialRefreshedLayout(context);
+    final fill = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    final unfold = AppMotion.spatial(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
     return CustomScrollView(
       controller: widget.controller,
       shrinkWrap: _entries.length <= 8,
@@ -258,28 +274,40 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
           child: Padding(
             // In line with the sheet title and the rows below.
             padding: EdgeInsets.fromLTRB(tokens.gapXl, 0, tokens.gapXl, 8),
-            child: _done
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final line in _summary())
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(line, style: secondary),
+            child: StepSwap(
+              value: _done,
+              child: _done
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final line in _summary())
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(line, style: secondary),
+                          ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.hiResBatchProgress(_current + 1, total),
+                          style: secondary,
                         ),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.hiResBatchProgress(_current + 1, total),
-                        style: secondary,
-                      ),
-                      SizedBox(height: info ? 8 : 10),
-                      AppProgressIndicator.linear(value: _current / total),
-                    ],
-                  ),
+                        SizedBox(height: info ? 8 : 10),
+                        if (refreshed)
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(end: _current / total),
+                            duration: fill.duration,
+                            curve: fill.curve,
+                            builder: (context, value, _) =>
+                                AppProgressIndicator.linear(value: value),
+                          )
+                        else
+                          AppProgressIndicator.linear(value: _current / total),
+                      ],
+                    ),
+            ),
           ),
         ),
         if (_showsChart)
@@ -306,13 +334,29 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
           ),
         SliverList.builder(
           itemCount: _entries.length,
-          itemBuilder: (context, index) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: info
-                ? _desktopRow(context, index, _entries[index])
-                : _row(context, index, _entries[index]),
-          ),
+          itemBuilder: (context, index) {
+            final row = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: info
+                  ? _desktopRow(context, index, _entries[index])
+                  : _row(context, index, _entries[index]),
+            );
+            if (!refreshed) return row;
+            return ConnectedGroupRow(
+              index: index,
+              count: _entries.length,
+              // A zero-length AnimatedSize re-dirties itself during layout.
+              child: unfold.duration == Duration.zero
+                  ? row
+                  : AnimatedSize(
+                      duration: unfold.duration,
+                      curve: unfold.curve,
+                      alignment: Alignment.topCenter,
+                      child: row,
+                    ),
+            );
+          },
         ),
         if (_done && _entries.any((entry) => entry.result != null))
           SliverToBoxAdapter(
@@ -490,9 +534,26 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
+    final turn = AppMotion.spatialFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
     return [
       AppSheetOption(
-        leading: leading,
+        // Each outcome pops in as the song's check ends. Mornye's sheet row
+        // swaps a bare glyph for its symbol, so it gets the glyph alone.
+        leading: materialRefreshedLayout(context)
+            ? GlyphSwap(
+                value:
+                    content?.level ??
+                    (reading
+                        ? 'reading'
+                        : waiting
+                        ? 'waiting'
+                        : 'failed'),
+                child: leading,
+              )
+            : leading,
         // The dot is the chart's legend: the song's line has this color.
         title: color == null
             ? title
@@ -515,6 +576,14 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
         subtitle: Text(status, style: TextStyle(color: statusColor)),
         trailing: content == null
             ? null
+            : materialRefreshedLayout(context)
+            // The chevron turns over as the report unfolds.
+            ? AnimatedRotation(
+                turns: expanded ? 0.5 : 0,
+                duration: turn.duration,
+                curve: turn.curve,
+                child: AppIcon(Icons.expand_more, color: cs.onSurfaceVariant),
+              )
             : AppIcon(
                 expanded ? Icons.expand_less : Icons.expand_more,
                 color: cs.onSurfaceVariant,

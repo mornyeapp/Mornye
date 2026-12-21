@@ -24,7 +24,9 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EButton;
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/tool_button_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -257,10 +259,18 @@ void main() {
     return shuffleButton(tester, mornye: mornye);
   }
 
+  /// Material's Library pages are pills on every size, tablets included.
   Future<void> openTab(WidgetTester tester, String label) async {
-    await tester.tap(
-      find.descendant(of: find.byType(TabBar), matching: find.text(label)),
+    final pill = find.descendant(
+      of: find.byKey(const ValueKey('library-page-pills')),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is LibraryPill && widget.label == label,
+      ),
     );
+    expect(pill, findsOneWidget, reason: label);
+    await tester.ensureVisible(pill);
+    await tester.pump();
+    await tester.tap(pill);
     await settle(tester, 40);
   }
 
@@ -405,6 +415,53 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a phone keeps Apply at the foot of the filters and fills '
+      'their chips', (tester) async {
+    await pumpLibrary(tester);
+    tester.view.physicalSize = const Size(393, 851);
+    await settle(tester, 10);
+    final l10n = l10nOf(tester);
+    // On a phone Filters is an icon segment of the tool group.
+    await tester.tap(
+      find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is M3EButton &&
+                widget.tooltip == l10n.libraryFilterTitle,
+          )
+          .hitTestable(),
+    );
+    await settle(tester, 10);
+    final apply = find.text(l10n.libraryFilterApply);
+    expect(apply, findsOneWidget);
+    // Apply sits outside the scrolling choices, in reach without scrolling.
+    expect(
+      find.ancestor(of: apply, matching: find.byType(SingleChildScrollView)),
+      findsNothing,
+    );
+    // A quiet chip takes the step a group takes on the sheet, so it shows.
+    final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+    final scheme = Theme.of(tester.element(apply)).colorScheme;
+    final chip = find.ancestor(
+      of: find.text(l10n.libraryFilterDownloaded).last,
+      matching: find.byType(AppChoiceChip),
+    );
+    final fills = tester
+        .widgetList<Material>(
+          find.descendant(of: chip, matching: find.byType(Material)),
+        )
+        .map((material) => material.color)
+        .whereType<Color>()
+        .where((color) => color.a > 0);
+    expect(sheet.backgroundColor, scheme.surfaceContainerLow);
+    expect(fills, contains(scheme.surfaceContainerHigh));
+    await tester.tap(find.text(l10n.libraryFilterDownloaded).last);
+    await tester.tap(apply);
+    await settle(tester, 10);
+    expect(apply, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Material shows Shuffle on Songs only', (tester) async {
     await pumpLibrary(tester);

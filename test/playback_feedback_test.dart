@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/services/music_playback_deck.dart'
+    show UsbDsdUnavailable;
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -261,6 +263,69 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material phone names a failed song and a missing output', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final runtime = MusicPlayerRuntime();
+    addTearDown(runtime.dispose);
+    final states = StreamController<PlaybackState>();
+    addTearDown(states.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          musicPlayerRuntimeProvider.overrideWithValue(runtime),
+          playbackStateProvider.overrideWith((_) => states.stream),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (_, child) =>
+              AppScaffoldMessenger(child: PlaybackFeedback(child: child!)),
+          home: const Scaffold(body: SizedBox.expand()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> fail(String message) async {
+      states.add(
+        PlaybackState(
+          processingState: AudioProcessingState.error,
+          errorCode: 1,
+          errorMessage: message,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+    }
+
+    await fail('Audio output failed');
+    expect(
+      find.text("Couldn't play this song. Audio output failed"),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Cannot open file'), findsNothing);
+
+    // The deck's own words for a DSD song without a direct USB output.
+    await fail(UsbDsdUnavailable().toString());
+    expect(
+      find.text(
+        'This DSD format or connected DAC is not supported. Playback stopped.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('direct USB output'), findsNothing);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

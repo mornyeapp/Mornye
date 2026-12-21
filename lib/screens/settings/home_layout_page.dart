@@ -14,9 +14,12 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_appearance.dart';
 
 /// Where the person arranges Home: which sections show and in what order.
 /// Every change applies at once.
@@ -103,6 +106,7 @@ class HomeLayoutPage extends ConsumerWidget {
     final rows = List<_SectionRow?>.filled(sections.length, null);
     final list = SliverReorderableList(
       proxyDecorator: priorityDragProxy(context),
+      onReorderStart: reorderPickUpTick(context),
       itemCount: sections.length,
       onReorderItem: (from, to) => _reorder(ref, available, from, to),
       itemBuilder: (context, index) {
@@ -156,6 +160,14 @@ class HomeLayoutPage extends ConsumerWidget {
               },
             )
           else ...[
+            // A phone shows Home as the rows below arrange it.
+            if (materialPhoneLayout(context))
+              SliverToBoxAdapter(
+                child: SettingsGroup(
+                  connected: true,
+                  children: [_HomeLayoutPreview(sections: sections)],
+                ),
+              ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(32 + side, 8, 32 + side, 16),
@@ -179,6 +191,7 @@ class HomeLayoutPage extends ConsumerWidget {
                 SettingsItem(
                   key: const ValueKey('home-reset'),
                   icon: Icons.restart_alt,
+                  iconColor: theme.colorScheme.error,
                   title: l10n.homeReset,
                   titleColor: theme.colorScheme.error,
                   // An action, not a way to another page: no chevron.
@@ -192,6 +205,35 @@ class HomeLayoutPage extends ConsumerWidget {
           const SliverToBoxAdapter(child: SizedBox(height: 32)),
           const NavBarSliverSpacer(),
         ],
+      ),
+    );
+  }
+}
+
+/// Home in small, following the order and the switches of the rows below.
+/// It alone rebuilds when a switch changes.
+class _HomeLayoutPreview extends ConsumerWidget {
+  const _HomeLayoutPreview({required this.sections});
+
+  /// The sections listed, in order.
+  final List<HomeSection> sections;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(
+      settingsProvider.select(
+        (s) => sections.fold<int>(
+          0,
+          (mask, section) =>
+              s.homeShows(section) ? mask | 1 << section.index : mask,
+        ),
+      ),
+    );
+    return SettingsPreviewRow(
+      height: 128,
+      child: HomePreview(
+        order: sections,
+        shows: (section) => shown & 1 << section.index != 0,
       ),
     );
   }
@@ -284,9 +326,15 @@ class _SectionRow extends ConsumerWidget {
             child: Row(
               children: [
                 if (!context.isMornye) ...[
+                  // A phone keeps the glyphs plain; the switch shows the state.
                   AppIcon(
                     icon,
-                    color: shown
+                    color:
+                        shown &&
+                            (isDesktopPlatform ||
+                                MediaQuery.navigationModeOf(context) ==
+                                    NavigationMode.directional ||
+                                MediaQuery.sizeOf(context).shortestSide >= 600)
                         ? colorScheme.primary
                         : colorScheme.onSurfaceVariant,
                   ),
