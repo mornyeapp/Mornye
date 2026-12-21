@@ -590,6 +590,35 @@ void main() {
     });
   }
 
+  testWidgets('the last fractional artwork row fades into the background', (
+    tester,
+  ) async {
+    // A 720 x 1560 screen with an 84 pixel navigation bar. The cover
+    // ends at y = 826.56, so row 826 is inside the hard clip.
+    const dpr = 2.0;
+    tester.view.physicalSize = const Size(720, 1476);
+    tester.view.devicePixelRatio = dpr;
+    addTearDown(tester.view.reset);
+
+    Future<Uint8List> lastRow(bool visible) async {
+      await tester.pumpWidget(_app(_bandMask(_item(_cover), visible)));
+      await _waitForImages(tester);
+      await tester.pumpAndSettle();
+      final pixels = await _capture(tester, dpr);
+      return pixels.sublist(826 * 720 * 4, 827 * 720 * 4);
+    }
+
+    final cover = await lastRow(true);
+    final mask = tester.layers.whereType<ShaderMaskLayer>().single;
+    final clip = mask.firstChild! as ClipRectLayer;
+    // A hard clip can include the last pixel even when the renderer
+    // only partially applies a mask ending at the very same fraction.
+    expect(clip.clipRect!.bottom * dpr, closeTo(826.56, 1e-6));
+    expect(mask.maskRect!.bottom * dpr, greaterThanOrEqualTo(827));
+    final background = await lastRow(false);
+    expect(_difference(cover, background).max, lessThanOrEqualTo(2));
+  });
+
   testWidgets('masks only the band of the cover the fade changes', (
     tester,
   ) async {
@@ -609,7 +638,8 @@ void main() {
 
     expect((await mask(_wholeBoxMask)).maskRect, box);
     final layer = await mask(_bandMask);
-    final band = layer.maskRect!;
+    final clip = layer.firstChild! as ClipRectLayer;
+    final band = clip.clipRect!;
     expect(band.left, 0);
     expect(band.right, box.right);
     expect(band.bottom, box.bottom);
@@ -629,8 +659,13 @@ void main() {
     // The masked copy draws nothing above the band, so the offscreen
     // layer holds the band alone. The cover's track change fade gives it
     // a layer of its own, so a clip layer bounds it to the band.
-    final clip = layer.firstChild! as ClipRectLayer;
-    expect(clip.clipRect, band);
+    final maskRect = layer.maskRect!;
+    expect(maskRect.topLeft, band.topLeft);
+    expect(maskRect.right, band.right);
+    expect(
+      maskRect.bottom,
+      inInclusiveRange(band.bottom, band.bottom + 1 / dpr),
+    );
     expect(
       clip.depthFirstIterateChildren().whereType<PictureLayer>(),
       isNotEmpty,
@@ -645,7 +680,7 @@ void main() {
         fadeStart: 0.608,
       ),
     )).maskRect!;
-    expect(long.bottom, box.bottom);
+    expect(long.bottom, maskRect.bottom);
     expect(
       long.top * dpr,
       inInclusiveRange(

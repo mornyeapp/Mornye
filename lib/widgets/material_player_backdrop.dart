@@ -296,13 +296,22 @@ class _RenderFadeBand extends RenderProxyBox {
     }
     final top = _fadeTop(size.height, _fadeStart, _devicePixelRatio);
     final band = Rect.fromLTRB(0, top, size.width, size.height);
+    // A hard clip can keep the last row while an antialiased mask ending
+    // at the same fractional pixel leaves part of the video showing.
+    // Extend only the transparent end of the mask past the clip.
+    final mask = Rect.fromLTRB(
+      0,
+      top,
+      size.width,
+      size.height + 1 / _devicePixelRatio,
+    );
     // The layer draws the shader from the band's corner, so the gradient's
     // box starts above it, where the cover's box starts.
     layer = (layer ?? ShaderMaskLayer())
       ..shader = _fade(
         _fadeStart,
       ).createShader(Rect.fromLTWH(0, -top, size.width, size.height))
-      ..maskRect = band.shift(offset)
+      ..maskRect = mask.shift(offset)
       ..blendMode = BlendMode.dstIn;
     context.pushLayer(layer!, (context, offset) {
       _clip.layer = context.pushClipRect(
