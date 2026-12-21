@@ -11,12 +11,13 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
-## [5.5.6] - Unreleased
+## [5.6.0] - Unreleased
 
 ### Added
 
 - **A new look for the Material style**: The Material style has been redrawn for phones, tablets and computers so that pages are less crowded. Songs, settings and actions sit in grouped boxes, the navigation bar and the mini player float over the page, the top bars let the page show through, and the colors still follow your theme. The Mornye style and Android TV keep their look.
 - **Settings you can read at a glance**: In the Material style, long Settings pages are split into shorter parts with named groups, and many options show a small drawing or a live preview of what they change.
+- **Copy your music to a portable player**: *Transfer to device*, on a playlist, a Library folder or a selection of songs, copies your downloaded songs to a folder on a music player or an SD card, on Android and on a computer. Songs are sorted into folders by artist and album, files already there are skipped, and your originals stay where they are. You can choose the audio format, save the playlist as an M3U8 file, and pick *Rockbox* for shorter paths and a cover image in each album folder.
 - **App icon in your color**: On Android and iOS, *Settings > Appearance* has an *App icon* choice with the Mornye mark in several colors. *Match the app color* picks the icon closest to the app's color. The icon changes once you leave the app.
 - **Choose the buttons shown while selecting songs**: In the Material style, *Settings > Appearance > Buttons when selecting* lets you drag the actions you use most into the bar that appears when you select songs. The others stay under *More*.
 - **More for the mouse and keyboard in the Material style**: On a computer, the Library and the Store have a short search field in the toolbar, Ctrl or Cmd with the wheel sizes the Library's cover grid, songs in Up Next have a right-click menu, the arrow keys move the selection in the song table, and Tab moves between the page, the player bar and the sidebar.
@@ -34,6 +35,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **One look for prompts**: In the Material style, update, announcement, confirmation and progress prompts share one design, and the update prompt opens as a sheet from the bottom on phones.
 - **Menus made for a phone**: In the Material style on a phone, the "More" menu of an album, playlist, podcast, radio or audiobook page, the menu of the queue, and the menu you get by holding an item now open as a sheet from the bottom of the screen, like the song options. Before, they opened as a small box at the button, the way a computer's menu does. Tablets and computers keep the menu at the button.
 - **Every Interface size**: Material pages keep their layout at every *Interface size*, from the smallest to the largest.
+- **Smoother scrolling and page changes**: Lists, the Library, Home, Settings and the player do less work while you scroll or move between pages, so they keep up better on slower phones, and a page change no longer flashes an empty frame. On Android the app also keeps pace when the screen switches its refresh rate.
+- **Fewer dropouts on Direct USB**: On Android, Direct USB keeps a little more music ready for the DAC, so switching to another app is less likely to interrupt the sound.
+- **Widget settings from the app**: On Android, *Settings > Appearance* opens the player widget's settings, for launchers that offer no *Edit* on the widget itself.
+- **Settings search finds more**: Searching Settings now finds the conversion options, *Fine player volume*, and the lyrics text size, timing and translated line.
 - **Your music right after setup**: When you choose your own folder during the first setup, the music already in it is added to your Library and scanned straight away, so you no longer have to add the folder again in *Settings > Library*. The folder's card tells you before you go on. The folder the app offers by itself is left alone.
 - **The phone you choose keeps playing**: When you choose a linked phone under *Devices* on the computer, the songs, albums and playlists you play or queue on the computer now play on that phone, and the computer stays silent. Until the phone has taken the song the computer was playing, that song plays on and the player controls stay with the computer. Choose *This computer* to bring the song back. If the phone loses its connection or has not answered yet, it stays chosen, what you picked waits for it, and *Try again* or *Play here* decide where it plays; a long album or playlist goes on reaching the phone once it is back. When the computer only shows a phone because that phone started playing by itself, a song you pick on the computer still plays on the computer. The phone needs this version of Mornye.
 - **Edit a phone's queue from the computer**: While the computer shows the music playing on a linked phone, dragging songs in its queue, removing them and *Clear* now change the queue on the phone, and *Clear* takes every upcoming song at once, also those further down than the computer lists. The phone confirms each change, and the computer says so when the phone's queue changed meanwhile or the phone has not answered yet. With a phone that runs an older Mornye the queue shows without these controls.
@@ -45,6 +50,11 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **An update kept downloading after Cancel**: On a tablet or a computer, closing the update prompt during a download now stops the download. Before, it went on unseen, and on Android the installer opened anyway.
+- **Artists and album details in the Library**: Artists are grouped by album artist again, and *Artist grouping* in Settings lets you choose the track artist or every credited artist instead. An album shows the right number of songs and minutes, and one whose songs differ in quality says *Mixed quality* and lists them when tapped.
+- **Seeking in E-AC-3 and AC-4 files**: On Android, seeking works again in local songs in these two formats.
+- **Covers of songs on a NAS**: Large covers stored inside songs on a NAS, up to 16 MiB, now show in the Library, and covers that an earlier scan on Android saved at full size are made again in a size the Library can show.
+- **Covers of imported playlists**: A playlist imported from a CSV file keeps its covers, a playlist entry gets its cover once the song is downloaded, and a song with an empty thumbnail uses the cover inside its file. *Settings > Storage & Cache* can restore covers that are still missing, from your downloads or from a CSV file.
 - **Menu rows cut short**: A menu behind a "More" button widens to its longest row, so a long row such as "Save queue as playlist" is no longer cut off with dots.
 - **Long menus on a computer**: A menu or right-click menu too long for the window shows its scroll bar again, so it is clear there is more below.
 - **Selecting a server song by its cover**: Holding the cover of a song that is only on your server now starts a selection, as holding the rest of the row does. Before, it only showed the "server only" label.
