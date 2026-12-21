@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/network_offline_provider.dart';
@@ -9,6 +10,7 @@ import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
 
@@ -110,6 +112,15 @@ void main() {
     );
     expect(find.byType(PromptSheet), findsOneWidget);
     expect(find.text('3 / 12'), findsOneWidget);
+    // The task bar is the Material wave, not a straight line.
+    final bar = tester.widget<AppProgressIndicator>(
+      find.descendant(
+        of: find.byType(PromptProgress),
+        matching: find.byType(AppProgressIndicator),
+      ),
+    );
+    expect(bar.wavy, isTrue);
+    expect(find.byType(M3EProgressIndicator), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pump();
     expect(cancels, 1);

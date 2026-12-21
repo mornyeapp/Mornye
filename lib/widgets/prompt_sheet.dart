@@ -206,8 +206,9 @@ Future<T?> showPromptSheet<T>({
   ),
 );
 
-/// A flat bar, then what is done at the start and the percent at the end in
-/// plain numbers. A null [value] runs the bar without a percent.
+/// The task bar (the wave in Material, flat in Mornye), then what is done at
+/// the start and the percent at the end in plain numbers. A null [value]
+/// runs the bar without a percent.
 class PromptProgress extends StatelessWidget {
   const PromptProgress({
     super.key,
@@ -253,7 +254,6 @@ class PromptProgress extends StatelessWidget {
           trackColor: colorScheme.surfaceContainerHighest,
           semanticsLabel: semanticsLabel,
           semanticsValue: percent,
-          wavy: false,
         ),
         SizedBox(height: tokens.gapSm),
         Row(

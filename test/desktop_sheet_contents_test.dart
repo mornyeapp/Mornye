@@ -83,6 +83,7 @@ Future<void> _pump(
   List<Object> overrides = const [],
   AppSettings settings = const AppSettings(),
   Size size = const Size(1200, 800),
+  bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -112,7 +113,14 @@ Future<void> _pump(
     ),
   );
   await tester.tap(find.text('Open'));
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+    return;
+  }
+  // A running task's wave never settles: the sheet's entrance is waited out.
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
 
 /// No filled tonal box may sit behind the sheet's contents. The panel's own
@@ -313,6 +321,7 @@ void main() {
           }),
         ],
         size: const Size(393, 852),
+        settle: false,
       );
       expect(find.text('Looking up album 2 of 4'), findsOneWidget);
       final progress = tester.widget<PromptProgress>(
