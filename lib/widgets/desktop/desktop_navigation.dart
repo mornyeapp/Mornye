@@ -85,7 +85,8 @@ final desktopSidebarPlaylistsProvider = Provider<List<UserPlaylistCollection>>(
   (ref) => ref.watch(libraryCollectionsProvider.select((s) => s.playlists)),
 );
 
-/// The profile in the Mornye sidebar's account row, once it has loaded.
+/// The profile in the Mornye sidebar's account row and on the Material
+/// rail's Settings, once it has loaded.
 final desktopSidebarProfileProvider = Provider<UserProfile?>(
   (ref) => ref.watch(userProfileProvider).value,
 );
@@ -106,11 +107,47 @@ class DesktopDestination {
   final String label;
   final int Function(WidgetRef)? watchCount;
 
-  Widget _railIcon({required bool selected}) {
+  /// Settings holds the profile, so on the Material rail it wears the
+  /// profile's picture and name.
+  bool get _wearsProfile => tab == ShellTab.settings;
+
+  Widget _railIcon({
+    required bool selected,
+    double pictureSize = _RailProfilePicture.size,
+  }) {
+    if (_wearsProfile) return _RailProfilePicture(diameter: pictureSize);
     final child = AppIcon(selected ? selectedIcon : icon);
     final watch = watchCount;
     if (watch == null) return child;
     return NavigationBadge(watchCount: watch, animate: false, child: child);
+  }
+}
+
+/// The profile picture in a destination's 24dp icon slot. It reaches past
+/// the slot, which keeps its centre in line with the glyphs above it.
+class _RailProfilePicture extends ConsumerWidget {
+  const _RailProfilePicture({required this.diameter});
+
+  /// As large as the app's icon at the other end of the rail.
+  static const double size = 40;
+
+  final double diameter;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(desktopSidebarProfileProvider);
+    return SizedBox.square(
+      dimension: 24,
+      child: OverflowBox(
+        maxWidth: diameter,
+        maxHeight: diameter,
+        child: ProfileAvatar(
+          name: profile?.name ?? '',
+          photoPath: profile?.photoPath,
+          size: diameter,
+        ),
+      ),
+    );
   }
 }
 
@@ -980,7 +1017,7 @@ int _positionOf(List<DesktopDestination> destinations, ShellTab tab) =>
 /// Settings anchored at the bottom. The app's icon on top toggles it when
 /// [onToggleExtended] is set. Expanded, the user's playlists follow the
 /// destinations when [onOpenLibraryLink] opens them.
-class DesktopNavigationRail extends StatelessWidget {
+class DesktopNavigationRail extends ConsumerWidget {
   const DesktopNavigationRail({
     super.key,
     required this.destinations,
@@ -1048,9 +1085,18 @@ class DesktopNavigationRail extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final background = colorScheme.surfaceContainer;
+    final name = destinations.any((d) => d._wearsProfile)
+        ? ref.watch(
+                desktopSidebarProfileProvider.select((p) => p?.name.trim()),
+              ) ??
+              ''
+        : '';
+    // Without a name, Settings keeps its own.
+    String labelOf(DesktopDestination destination) =>
+        destination._wearsProfile && name.isNotEmpty ? name : destination.label;
     if (!materialExpressiveEnabled(context)) {
       // Reduced motion keeps Flutter's rail; Settings stays last. Its extend
       // controller follows the platform's reduced-motion flag, which cuts
@@ -1069,9 +1115,13 @@ class DesktopNavigationRail extends StatelessWidget {
         destinations: [
           for (final destination in destinations)
             NavigationRailDestination(
-              icon: destination._railIcon(selected: false),
-              selectedIcon: destination._railIcon(selected: true),
-              label: Text(destination.label),
+              // Its fill is 32dp high for every destination.
+              icon: destination._railIcon(selected: false, pictureSize: 28),
+              selectedIcon: destination._railIcon(
+                selected: true,
+                pictureSize: 28,
+              ),
+              label: Text(labelOf(destination)),
             ),
         ],
       );
@@ -1092,7 +1142,11 @@ class DesktopNavigationRail extends StatelessWidget {
       for (final (index, destination) in destinations.indexed)
         destination.tab: destination.tab == ShellTab.search
             ? desktopTooltip(context, destination.label, DesktopCommand.search)
-            : desktopDestinationTooltip(context, destination.label, index + 1),
+            : desktopDestinationTooltip(
+                context,
+                labelOf(destination),
+                index + 1,
+              ),
     };
     // Only reached with expressive motion on; reduced motion takes the
     // static rail above, so the fallback never animates.
@@ -1132,6 +1186,7 @@ class DesktopNavigationRail extends StatelessWidget {
             Widget item(DesktopDestination destination) => _RailDestination(
               key: ValueKey('desktop-rail:${destination.tab.name}'),
               destination: destination,
+              label: labelOf(destination),
               tooltip: tooltips[destination.tab]!,
               selected: destination.tab == selected && linkId == null,
               expansion: expansion,
@@ -1148,6 +1203,12 @@ class DesktopNavigationRail extends StatelessWidget {
                 selected: index < 0 || linkId != null ? null : index,
                 extent: _RailDestination._height,
                 gap: gap,
+                insets: [
+                  for (final destination in items)
+                    destination._wearsProfile
+                        ? _RailDestination._pictureInset
+                        : _RailDestination._glyphInset,
+                ],
                 fills: fills,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1307,7 +1368,7 @@ class _RailPlaylists extends ConsumerWidget {
             selected: openId == null ? null : indexOf(rowKey(openId!)),
             extent: _RailLinkRow.height,
             gap: 0,
-            fills: (top, height, fill) => [
+            fills: (top, height, _, fill) => [
               PositionedDirectional(
                 start: _RailDestination._inset,
                 end: _RailDestination._inset,
@@ -1346,11 +1407,12 @@ class _RenderRailRowsOverSelection extends RenderProxySliver {
 }
 
 /// Places a fill at [top], [height] high, across one group's rows; [fill]
-/// makes it at an opacity.
+/// makes it at an opacity. The collapsed fill keeps [inset] from both ends.
 typedef _RailFills =
     List<Widget> Function(
       double top,
       double height,
+      ({double top, double bottom}) inset,
       Widget Function(double opacity) fill,
     );
 
@@ -1369,6 +1431,7 @@ class _RailSelection extends StatefulWidget {
     required this.selected,
     required this.extent,
     required this.gap,
+    this.insets = const [],
     required this.fills,
     required this.child,
   });
@@ -1379,6 +1442,10 @@ class _RailSelection extends StatefulWidget {
   /// Each row's height, and the space between two rows.
   final double extent;
   final double gap;
+
+  /// How far each row's collapsed fill stays from its top and bottom; none
+  /// for rows without a collapsed state.
+  final List<double> insets;
   final _RailFills fills;
   final Widget child;
 
@@ -1436,6 +1503,14 @@ class _RailSelectionState extends State<_RailSelection>
       lerpDouble(_from.$1, _to.$1, _movesDown ? trail : lead)!,
       lerpDouble(_from.$2, _to.$2, _movesDown ? lead : trail)!,
     );
+  }
+
+  /// The inset at a row index, blended between two rows on the way.
+  double _insetAt(double index) {
+    final insets = widget.insets;
+    if (insets.isEmpty) return 0;
+    final at = index.clamp(0.0, insets.length - 1.0);
+    return lerpDouble(insets[at.floor()], insets[at.ceil()], at % 1)!;
   }
 
   void _settleAt((double, double) edges) {
@@ -1533,6 +1608,7 @@ class _RailSelectionState extends State<_RailSelection>
               ...widget.fills(
                 top * step,
                 (bottom - top) * step + widget.extent,
+                (top: _insetAt(top), bottom: _insetAt(bottom)),
                 fill,
               ),
             rows!,
@@ -1698,6 +1774,7 @@ class _RailDestination extends StatefulWidget {
   const _RailDestination({
     super.key,
     required this.destination,
+    required this.label,
     required this.tooltip,
     required this.selected,
     required this.expansion,
@@ -1705,6 +1782,9 @@ class _RailDestination extends StatefulWidget {
   });
 
   final DesktopDestination destination;
+
+  /// The destination's label, or the profile's name on Settings.
+  final String label;
 
   /// The collapsed icon's tooltip: the label and its shortcut.
   final String tooltip;
@@ -1717,6 +1797,11 @@ class _RailDestination extends StatefulWidget {
   static const double _inset = (desktopCollapsedRailWidth - 56) / 2;
 
   static const double _height = 56;
+
+  /// The collapsed indicator's distance from the row's top and bottom: 32dp
+  /// high around a glyph, 48dp around the profile picture.
+  static const double _glyphInset = 12;
+  static const double _pictureInset = 4;
 
   /// The expanded pill spans the rail like the Playlists rows below, so
   /// every fill and hover lines up at both edges.
@@ -1736,13 +1821,13 @@ class _RailDestination extends StatefulWidget {
     final t = expansion.clamp(0.0, 1.0);
     final collapsed = _collapsedOpacity(t);
     final expanded = _expandedOpacity(t);
-    return (top, height, fill) => [
+    return (top, height, inset, fill) => [
       if (collapsed > 0)
         PositionedDirectional(
           start: _inset,
-          top: top + 12,
+          top: top + inset.top,
           width: 56,
-          height: height - 24,
+          height: height - inset.top - inset.bottom,
           child: fill(collapsed),
         ),
       if (expanded > 0)
@@ -1794,6 +1879,7 @@ class _RailDestinationState extends State<_RailDestination> {
     super.didUpdateWidget(oldWidget);
     if (widget.selected != oldWidget.selected ||
         widget.destination != oldWidget.destination ||
+        widget.label != oldWidget.label ||
         widget.tooltip != oldWidget.tooltip) {
       _forgetLayers();
     }
@@ -1839,7 +1925,11 @@ class _RailDestinationState extends State<_RailDestination> {
       behavior: HitTestBehavior.opaque,
       onTap: _onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: EdgeInsets.symmetric(
+          vertical: widget.destination._wearsProfile
+              ? _RailDestination._pictureInset
+              : _RailDestination._glyphInset,
+        ),
         child: _surface(active: active),
       ),
     ),
@@ -1855,13 +1945,19 @@ class _RailDestinationState extends State<_RailDestination> {
       active: active,
       child: Row(
         children: [
-          // The icon is drawn once, above both states.
-          const SizedBox(width: 16 + 24 + 8),
+          // The icon is drawn once, above both states; the profile picture
+          // reaches 8dp past its slot.
+          SizedBox(
+            width: 16 + 24 + (widget.destination._wearsProfile ? 8 + 10 : 8),
+          ),
           Expanded(
             child: Text(
-              widget.destination.label,
+              widget.label,
               maxLines: 1,
-              overflow: TextOverflow.clip,
+              // A name can be longer than the row, a tab's label is not.
+              overflow: widget.destination._wearsProfile
+                  ? TextOverflow.fade
+                  : TextOverflow.clip,
               softWrap: false,
               style: style,
             ),
@@ -1902,7 +1998,10 @@ class _RailDestinationState extends State<_RailDestination> {
       container: true,
       button: true,
       selected: widget.selected,
-      label: widget.destination.label,
+      // A name alone would not tell a screen reader where it leads.
+      label: widget.label == widget.destination.label
+          ? widget.label
+          : '${widget.label}, ${widget.destination.label}',
       onTap: widget.onTap,
       // The icon gives with the row; the group's fill stays in place.
       child: PhonePressable(

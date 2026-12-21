@@ -54,6 +54,7 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -951,20 +952,23 @@ void main() {
       final selected = ValueNotifier(ShellTab.home);
       addTearDown(selected.dispose);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.centerLeft,
-              child: ValueListenableBuilder<ShellTab>(
-                valueListenable: selected,
-                builder: (context, tab, _) => DesktopNavigationRail(
-                  destinations: _destinations(),
-                  selected: tab,
-                  onSelected: (_) {},
-                  extended: extended,
+        ProviderScope(
+          overrides: [desktopSidebarProfileProvider.overrideWithValue(null)],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.centerLeft,
+                child: ValueListenableBuilder<ShellTab>(
+                  valueListenable: selected,
+                  builder: (context, tab, _) => DesktopNavigationRail(
+                    destinations: _destinations(),
+                    selected: tab,
+                    onSelected: (_) {},
+                    extended: extended,
+                  ),
                 ),
               ),
             ),
@@ -1040,7 +1044,8 @@ void main() {
         );
         final growing = tester.getRect(fillFinder(tester, ShellTab.settings));
         expect(growing.width, inExclusiveRange(full.width / 2, full.width));
-        expect(growing.height, full.height);
+        // Collapsed, it leaves room around the larger profile picture.
+        expect(growing.height, extended ? full.height : 48);
         expect(growing.center.dx, closeTo(full.center.dx, 0.5));
         expect(growing.center.dy, closeTo(settings.center.dy, 0.5));
         expect(fillOver(tester, ShellTab.settings).a, inExclusiveRange(0, 1));
@@ -1063,6 +1068,66 @@ void main() {
       expect(findByTooltip('search (Ctrl+F)'), findsOneWidget);
       expect(findByTooltip('settings (Ctrl+5)'), findsOneWidget);
     });
+
+    for (final (mode, collapsed, reducedMotion) in [
+      ('collapsed', true, false),
+      ('expanded', false, false),
+      ('reduced motion', true, true),
+    ]) {
+      testWidgets('Settings wears the profile picture and name ($mode)', (
+        tester,
+      ) async {
+        desktopSidebarCollapsed.value = collapsed;
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          reducedMotion: reducedMotion,
+        );
+        final rail = find.byType(DesktopNavigationRail);
+        final picture = find.descendant(
+          of: rail,
+          matching: find.byType(ProfileAvatar),
+        );
+        expect(tester.widget<ProfileAvatar>(picture).name, 'Ada Lovelace');
+        final circle = find.descendant(
+          of: picture,
+          matching: find.byType(ClipOval),
+        );
+        expect(tester.getSize(circle), Size.square(reducedMotion ? 28 : 40));
+        expect(find.text('settings'), findsNothing);
+        if (!collapsed) {
+          final label = tester.getRect(find.text('Ada Lovelace'));
+          expect(label.left, greaterThan(tester.getRect(circle).right + 8));
+        } else if (!reducedMotion) {
+          expect(findByTooltip('Ada Lovelace (Ctrl+5)'), findsOneWidget);
+        }
+        if (!reducedMotion) {
+          // A screen reader still hears where the name leads.
+          final semantics = tester.ensureSemantics();
+          await tester.pump();
+          expect(
+            tester
+                .getSemantics(
+                  find.byKey(const ValueKey('desktop-rail:settings')),
+                )
+                .label,
+            'Ada Lovelace, settings',
+          );
+          semantics.dispose();
+        }
+        // In line with the glyphs of the other destinations.
+        final glyph = find.descendant(of: rail, matching: find.byType(AppIcon));
+        expect(
+          tester.getCenter(circle).dx,
+          closeTo(tester.getCenter(glyph.first).dx, 0.5),
+        );
+
+        await tester.tapAt(tester.getCenter(circle));
+        expect(selections, [ShellTab.settings]);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('a pill deselected mid-grow fades at its width and stops', (
       tester,
@@ -1145,13 +1210,14 @@ void main() {
       );
       expectNoTouchNavigation();
       final home = tester.getTopLeft(find.text('home'));
-      final settings = tester.getTopLeft(find.text('settings'));
+      // Settings is named after the profile.
+      final settings = tester.getTopLeft(find.text('Ada Lovelace'));
       // Settings sits at the bottom of the rail, just above the player bar,
-      // aligned with the destinations above it.
+      // its name clear of the picture, which is larger than a glyph.
       expect(settings.dy, greaterThan(600));
-      expect(settings.dx, closeTo(home.dx, 1));
+      expect(settings.dx, closeTo(home.dx + 10, 1));
 
-      await tester.tap(find.text('settings'));
+      await tester.tap(find.text('Ada Lovelace'));
       await tester.tap(find.text('library'));
       expect(selections, [ShellTab.settings, ShellTab.library]);
     });
@@ -1800,7 +1866,7 @@ void main() {
         onOpenLibraryLink: opened.add,
       );
 
-      final settings = tester.getRect(find.text('settings'));
+      final settings = tester.getRect(find.text('Ada Lovelace'));
       final allPlaylists = tester.getRect(find.text('All Playlists'));
       final playlist = tester.getRect(find.text('Road trip'));
       final store = tester.getRect(find.text('repository'));
@@ -2108,7 +2174,7 @@ void main() {
       await pumpShell(tester, mornye: false, width: 1400);
 
       final library = tester.getRect(find.text('library'));
-      final settings = tester.getRect(find.text('settings'));
+      final settings = tester.getRect(find.text('Ada Lovelace'));
       // In the rail's margin beside a pill: nothing happens.
       final rail = tester.getRect(find.byType(DesktopNavigationRail));
       await tester.tapAt(Offset(rail.right - 12, library.center.dy));
