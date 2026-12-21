@@ -1071,6 +1071,14 @@ class DesktopNavigationRail extends StatelessWidget {
       for (final tab in pinned)
         ...destinations.where((destination) => destination.tab == tab),
     ];
+    // Shortcuts follow the original tab order and stay fixed as the rail
+    // expands, so format them once outside the spring.
+    final tooltips = {
+      for (final (index, destination) in destinations.indexed)
+        destination.tab: destination.tab == ShellTab.search
+            ? desktopTooltip(context, destination.label, DesktopCommand.search)
+            : desktopDestinationTooltip(context, destination.label, index + 1),
+    };
     // Only reached with expressive motion on; reduced motion takes the
     // static rail above, so the fallback never animates.
     final motion = AppMotion.spatial(
@@ -1109,18 +1117,7 @@ class DesktopNavigationRail extends StatelessWidget {
             Widget item(DesktopDestination destination) => _RailDestination(
               key: ValueKey('desktop-rail:${destination.tab.name}'),
               destination: destination,
-              // Names the shortcut, as the Mornye sidebar rows do.
-              tooltip: destination.tab == ShellTab.search
-                  ? desktopTooltip(
-                      context,
-                      destination.label,
-                      DesktopCommand.search,
-                    )
-                  : desktopDestinationTooltip(
-                      context,
-                      destination.label,
-                      _positionOf(destinations, destination.tab),
-                    ),
+              tooltip: tooltips[destination.tab]!,
               selected: destination.tab == selected && linkId == null,
               expansion: expansion,
               onTap: () => _select(destination.tab),

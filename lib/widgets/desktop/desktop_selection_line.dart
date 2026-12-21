@@ -4,6 +4,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/page_transitions.dart' show SteadyPageRoute;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -135,33 +136,45 @@ class DesktopSelectionLine extends ConsumerWidget {
       );
     }
 
+    // While the rail or inspector moves, only the available width changes.
+    // Measure once and reuse the row for each number of labels that fits.
+    final spacing = tokens.gapSm;
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    double pill(String label) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: labelStyle),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final text = painter.width.ceil() + 1.0;
+      painter.dispose();
+      return 2 * _padding + _iconSize + _iconGap + text;
+    }
+
+    final widths = [for (final slot in buttons) pill(slot.label)];
+    // Expressive icons reserve a 48 dp hit target. The static desktop
+    // button can instead shrink to its 40 dp face under reduced motion.
+    final iconWidth =
+        materialExpressiveEnabled(context) ||
+            theme.materialTapTargetSize == MaterialTapTargetSize.padded
+        ? kMinInteractiveDimension
+        : buttonHeight;
+    final fullWidth =
+        spacing * (buttons.length - 1) + widths.fold(0.0, (a, b) => a + b);
+    final rows = <int, Widget>{};
     final row = LayoutBuilder(
       builder: (context, constraints) {
-        final spacing = tokens.gapSm;
-        final scaler = MediaQuery.textScalerOf(context);
-        double pill(String label) {
-          final painter = TextPainter(
-            text: TextSpan(text: label, style: labelStyle),
-            textDirection: Directionality.of(context),
-            textScaler: scaler,
-            maxLines: 1,
-          )..layout();
-          final text = painter.width.ceil() + 1.0;
-          painter.dispose();
-          return 2 * _padding + _iconSize + _iconGap + text;
-        }
-
-        final widths = [for (final slot in buttons) pill(slot.label)];
         // Short of room, labels go from the end: More's first, then the
         // last action's, and so on; every button stays on the line.
-        var total =
-            spacing * (buttons.length - 1) + widths.fold(0.0, (a, b) => a + b);
+        var total = fullWidth;
         var labelled = buttons.length;
         while (labelled > 0 && total > constraints.maxWidth) {
           labelled--;
-          total += buttonHeight - widths[labelled];
+          total += iconWidth - widths[labelled];
         }
-        return Align(
+        return rows[labelled] ??= Align(
           alignment: AlignmentDirectional.centerEnd,
           child: Row(
             mainAxisSize: MainAxisSize.min,

@@ -487,6 +487,40 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('resizing the pane reuses the actions until labels change', (
+      tester,
+    ) async {
+      computer(tester);
+      final width = ValueNotifier(1600.0);
+      addTearDown(width.dispose);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<double>(
+            valueListenable: width,
+            child: _libraryBar(),
+            builder: (context, width, bar) => Align(
+              heightFactor: 1,
+              child: SizedBox(width: width, child: bar),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final label = tester.widget<Text>(_inBar('Play next'));
+      width.value = 1570;
+      await tester.pump();
+      expect(tester.widget<Text>(_inBar('Play next')), same(label));
+      expect(_inBar('More'), findsOneWidget);
+
+      width.value = 800;
+      await tester.pump();
+      expect(_inBar('More'), findsNothing);
+      expect(findByTooltip('More'), findsOneWidget);
+      width.value = 1600;
+      await tester.pump();
+      expect(_inBar('More'), findsOneWidget);
+    });
+
     testWidgets('a click on More opens a menu above it with the rest, then '
         'the way to choose the buttons', (tester) async {
       computer(tester);
