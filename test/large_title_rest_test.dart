@@ -1,14 +1,18 @@
-import 'package:flutter/rendering.dart' show RenderSliver;
+import 'package:flutter/rendering.dart' show RenderParagraph, RenderSliver;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/mornye_library_sections.dart'
+    show MornyeLibraryHeaderControls;
 import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
@@ -22,6 +26,7 @@ Future<void> _pump(
   required double scale,
   required bool pushed,
   ScrollController? controller,
+  ThemeData? theme,
 }) async {
   tester.view.physicalSize = size * 2;
   tester.view.devicePixelRatio = 2;
@@ -41,7 +46,7 @@ Future<void> _pump(
       overrides: [backdropBlurEnabledProvider.overrideWithValue(true)],
       child: MaterialApp(
         navigatorKey: navigator,
-        theme: AppTheme.dark(),
+        theme: theme ?? AppTheme.dark(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         builder: (context, child) =>
@@ -258,4 +263,91 @@ void main() {
       expect(progress(), 1);
     });
   }
+
+  group('with real glyph widths', () {
+    // The test font draws every letter a full em wide.
+    setUpAll(() async {
+      for (final (family, asset) in [
+        ('Google Sans Flex', 'assets/fonts/GoogleSansFlex.ttf'),
+        ('Inter', 'assets/fonts/InterVariable.ttf'),
+      ]) {
+        await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
+      }
+    });
+
+    // Its controls once cut a Mornye Library's title to 'Lib...' at 1.3.
+    for (final locale in ['en', 'id']) {
+      for (final scale in [0.8, 1.0, 1.3]) {
+        testWidgets('a 360 dp Mornye Library root at $scale in $locale shows '
+            'its whole title beside its controls', (tester) async {
+          debugDesktopPlatformOverride = false;
+          addTearDown(tester.view.reset);
+          final title = lookupAppLocalizations(Locale(locale)).navLibrary;
+          const controls = Key('controls');
+          await _pump(
+            tester,
+            AppSliverHeader.tabRoot(
+              title: title,
+              titleTrailing: const SizedBox(
+                key: controls,
+                width: MornyeLibraryHeaderControls.width,
+                height: 44,
+              ),
+              titleTrailingWidth: MornyeLibraryHeaderControls.width,
+              alignToContent: true,
+            ),
+            size: const Size(360, 800),
+            band: 24,
+            scale: scale,
+            pushed: false,
+            theme: MornyeTheme.build(Brightness.dark),
+          );
+          final text = find.text(title);
+          expect(
+            tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+            isFalse,
+          );
+          final line = tester.getRect(text);
+          final buttons = tester.getRect(find.byKey(controls));
+          expect(line.right, lessThanOrEqualTo(buttons.left));
+          expect(
+            line.center.dy,
+            moreOrLessEquals(buttons.center.dy, epsilon: 1),
+          );
+        });
+      }
+    }
+
+    // A paired computer's page once read 'What MacBook Pro ...' at 390 dp.
+    for (final (width, scale) in [
+      (360.0, 1.0),
+      (390.0, 1.0),
+      (412.0, 1.0),
+      (360.0, 1.3),
+    ]) {
+      testWidgets('a ${width.round()} dp Mornye phone at $scale names a '
+          'paired computer\'s page whole', (tester) async {
+        debugDesktopPlatformOverride = false;
+        addTearDown(tester.view.reset);
+        final title = lookupAppLocalizations(
+          const Locale('en'),
+        ).linkComputerPermissionsTitle('MacBook Pro');
+        await _pump(
+          tester,
+          AppSliverHeader.page(title: title),
+          size: Size(width, 800),
+          band: 24,
+          scale: scale,
+          pushed: true,
+          theme: MornyeTheme.build(Brightness.dark),
+        );
+        final text = find.text(title);
+        expect(
+          tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.getRect(text).right, lessThanOrEqualTo(width));
+      });
+    }
+  });
 }

@@ -1,5 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart'
-    show MethodCall, StandardMethodCodec, SystemChannels;
+    show
+        FontLoader,
+        MethodCall,
+        StandardMethodCodec,
+        SystemChannels,
+        rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +20,8 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,9 +35,11 @@ Future<void> _openSheet(
   WidgetTester tester, {
   Brightness brightness = Brightness.dark,
   double textScale = 1,
+  Size size = _size,
+  double scale = 1,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = _size;
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   tester.view.padding = const FakeViewPadding(top: _statusBar, bottom: 34);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -51,6 +63,8 @@ Future<void> _openSheet(
         locale: const Locale('en'),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) =>
+            AdaptiveUiScaler(userScale: scale, child: child!),
         home: Scaffold(
           body: Builder(
             builder: (context) => Center(
@@ -360,5 +374,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(_sheetHeader, findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  group('with real glyph widths', () {
+    // The test font draws every letter a full em wide.
+    setUpAll(() async {
+      for (final (family, asset) in [
+        ('Google Sans Flex', 'assets/fonts/GoogleSansFlex.ttf'),
+        ('Inter', 'assets/fonts/InterVariable.ttf'),
+      ]) {
+        await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
+      }
+    });
+
+    // A paired computer's page once read 'What MacBook Pro ...' at 1.3.
+    for (final (width, scale) in [
+      (360.0, 1.0),
+      (390.0, 1.0),
+      (412.0, 1.0),
+      (360.0, 1.3),
+    ]) {
+      testWidgets('a ${width.round()} dp sheet at $scale names a paired '
+          'computer\'s page whole', (tester) async {
+        await _openSheet(tester, size: Size(width, 844), scale: scale);
+        final title = lookupAppLocalizations(
+          const Locale('en'),
+        ).linkComputerPermissionsTitle('MacBook Pro');
+        unawaited(
+          Navigator.of(tester.element(find.text('Appearance'))).push(
+            MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                body: CustomScrollView(
+                  slivers: [AppSliverHeader.page(title: title)],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final text = find.descendant(
+          of: _sheetHeader,
+          matching: find.text(title),
+        );
+        expect(
+          tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+          isFalse,
+        );
+        // Within the row, beside Back.
+        final rect = tester.getRect(text);
+        final row = tester.getRect(
+          find.descendant(
+            of: _sheetHeader,
+            matching: find.byType(NavigationToolbar),
+          ),
+        );
+        final back = tester.getRect(findByTooltip('Back'));
+        expect(rect.left, greaterThanOrEqualTo(back.right));
+        expect(rect.right, lessThanOrEqualTo(row.right));
+        expect(rect.top, greaterThanOrEqualTo(row.top));
+        expect(rect.bottom, lessThanOrEqualTo(row.bottom));
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }
