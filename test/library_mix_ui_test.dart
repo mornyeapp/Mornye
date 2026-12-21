@@ -149,6 +149,13 @@ void main() {
     final tickers = ValueNotifier(true);
     addTearDown(tickers.dispose);
     await _pumpHome(tester, mornye: true, mixes: [_mix], tickers: tickers);
+    // A phone mounts a shelf as it enters view.
+    await tester.scrollUntilVisible(
+      find.text('Hip-Hop Mix'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump(const Duration(seconds: 1));
     final banner = find.byType(MornyeMixBanner);
     expect(banner, findsOneWidget);
     final made = tester.widget<MornyeMixBanner>(banner);

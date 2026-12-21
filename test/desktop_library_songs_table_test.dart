@@ -1277,13 +1277,11 @@ void main() {
                 filterMode: mode,
                 withPlaylistTracks: true,
               );
-              // The playlist's row, and the song count where the page
-              // shows one: Mornye's table on a computer has none.
+              // The playlist's row and the song count: Mornye's table on a
+              // computer lists songs alone and has neither.
               expect(
                 find.text('2 tracks'),
-                desktop && mornye && mode == 'singles'
-                    ? findsNothing
-                    : findsWidgets,
+                desktop && mornye ? findsNothing : findsWidgets,
               );
               expect(find.text('Alpha'), findsOneWidget);
               expect(find.text('Bravo'), findsOneWidget);
