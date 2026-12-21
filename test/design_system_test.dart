@@ -274,6 +274,49 @@ void main() {
       expect(controller.text, 'Album');
     });
 
+    testWidgets('a compact Material field keeps its search icon clear of '
+        'the round end', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      for (final direction in TextDirection.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: Directionality(
+              textDirection: direction,
+              child: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 220,
+                    child: AppSearchField(
+                      controller: controller,
+                      hintText: 'Find in Library',
+                      clearTooltip: 'Clear',
+                      onClear: () {},
+                      compact: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final field = tester.getRect(find.byType(AppSearchField));
+        final icon = tester.getRect(findAppIcon(Icons.search));
+        final hint = tester.getRect(find.text('Find in Library'));
+        expect(field.height, AppSearchField.compactHeight);
+        expect(icon.center.dy, field.center.dy);
+        if (direction == TextDirection.ltr) {
+          expect(icon.left - field.left, AppSearchField.compactIconInset);
+          expect(hint.left, greaterThan(icon.right));
+        } else {
+          expect(field.right - icon.right, AppSearchField.compactIconInset);
+          expect(hint.right, lessThan(icon.left));
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a field beside toolbar buttons is as tall as they are in '
         'Mornye only', (tester) async {
       final controller = TextEditingController();

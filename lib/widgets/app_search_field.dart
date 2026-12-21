@@ -40,6 +40,9 @@ class AppSearchField extends StatelessWidget {
   /// The height of a [compact] Mornye desktop toolbar field.
   static const compactHeight = 36.0;
 
+  /// How far a [compact] Material field's search icon sits from its edge.
+  static const compactIconInset = 12.0;
+
   /// The height of a [compact] field in the desktop Settings form, where
   /// the other controls are 22 pt.
   static const formHeight = 22.0;
@@ -175,6 +178,14 @@ class AppSearchField extends StatelessWidget {
                         size: form ? 12 : 15.5,
                         color: form ? null : glassColor,
                       ),
+                    )
+                  : compact
+                  // Clear of the pill's round end, as the text after it is.
+                  ? const Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: compactIconInset,
+                      ),
+                      child: AppIcon(Icons.search, size: 20),
                     )
                   : AppIcon(mornye ? CupertinoIcons.search : Icons.search)),
           suffixIcon:
