@@ -28,6 +28,8 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart' show showAppDialog;
+import 'package:mornye/widgets/app_bottom_sheet.dart' show showAppBottomSheet;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
@@ -38,6 +40,8 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart'
+    show DesktopListScope;
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
@@ -272,6 +276,7 @@ void main() {
     Widget? nowPlaying,
     bool reducedMotion = false,
     double? interfaceSize,
+    Widget body = const Center(child: Text('content')),
   }) async {
     tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1;
@@ -320,7 +325,7 @@ void main() {
               onOpenLibraryLink: onOpenLibraryLink,
               onOpenProfile: onOpenProfile,
               nowPlaying: nowPlaying ?? const DesktopNowPlaying(),
-              body: const Center(child: Text('content')),
+              body: body,
             ),
           ),
         ),
@@ -1906,6 +1911,162 @@ void main() {
       await tester.tapAt(Offset(rail.right - 28, settings.center.dy));
       expect(selections, [ShellTab.library, ShellTab.settings]);
     });
+  });
+
+  group('Tab across panes', () {
+    late List<FocusNode> rows;
+    setUp(() {
+      rows = [for (var i = 0; i < 3; i++) FocusNode(debugLabel: 'row $i')];
+    });
+    tearDown(() {
+      for (final row in rows) {
+        row.dispose();
+      }
+    });
+
+    /// A page whose rows sit in a computer's list, as the Library's do.
+    Widget list(List<FocusNode> nodes) => DesktopListScope(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (index, node) in nodes.indexed)
+            TextButton(
+              focusNode: node,
+              onPressed: () {},
+              child: Text('row $index'),
+            ),
+        ],
+      ),
+    );
+
+    /// Which part of the window has the keyboard.
+    String pane() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      if (context == null) return 'none';
+      if (context.findAncestorWidgetOfExactType<DesktopPlayerBar>() != null) {
+        return 'player bar';
+      }
+      if (context.findAncestorWidgetOfExactType<DesktopNavigationRail>() !=
+          null) {
+        return 'sidebar';
+      }
+      if (context.findAncestorWidgetOfExactType<DesktopListScope>() != null) {
+        return 'page';
+      }
+      return 'other';
+    }
+
+    Future<void> tab(WidgetTester tester, {bool shift = false}) async {
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+    }
+
+    /// The panes Tab passes through from the first row until it is back in
+    /// the page, each named once.
+    Future<List<String>> round(
+      WidgetTester tester, {
+      bool shift = false,
+    }) async {
+      rows.first.requestFocus();
+      await tester.pump();
+      final panes = [pane()];
+      for (var i = 0; i < 80; i++) {
+        await tab(tester, shift: shift);
+        final now = pane();
+        if (now != panes.last) panes.add(now);
+        if (panes.length > 1 && now == 'page') break;
+      }
+      return panes;
+    }
+
+    for (final mornye in [false, true]) {
+      testWidgets(
+        'Tab past the last row ${mornye ? 'loops in the list in '
+                  'Mornye' : 'goes on to the next pane in Material'}',
+        (tester) async {
+          await pumpShell(
+            tester,
+            mornye: mornye,
+            width: 1400,
+            body: list(rows),
+          );
+          rows.last.requestFocus();
+          await tester.pump();
+          await tab(tester);
+          if (mornye) {
+            expect(rows.first.hasPrimaryFocus, isTrue);
+          } else {
+            expect(pane(), 'player bar');
+          }
+
+          rows.first.requestFocus();
+          await tester.pump();
+          await tab(tester, shift: true);
+          if (mornye) {
+            expect(rows.last.hasPrimaryFocus, isTrue);
+          } else {
+            expect(pane(), 'sidebar');
+          }
+        },
+      );
+    }
+
+    testWidgets('Tab goes round the page, player bar and sidebar, Shift+Tab '
+        'the other way', (tester) async {
+      await pumpShell(tester, mornye: false, width: 1400, body: list(rows));
+      expect(await round(tester), ['page', 'player bar', 'sidebar', 'page']);
+      expect(await round(tester, shift: true), [
+        'page',
+        'sidebar',
+        'player bar',
+        'page',
+      ]);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final sheet in [false, true]) {
+      testWidgets('a ${sheet ? 'sheet' : 'dialog'} keeps Tab inside it', (
+        tester,
+      ) async {
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => sheet
+                  ? showAppBottomSheet<void>(
+                      context: context,
+                      builder: (_) => list(rows),
+                    )
+                  : showAppDialog<void>(
+                      context: context,
+                      builder: (_) => Dialog(child: list(rows)),
+                    ),
+              child: const Text('open'),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.text('row 0'), findsOneWidget);
+        final route = ModalRoute.of(tester.element(find.text('row 0')));
+        rows.first.requestFocus();
+        await tester.pump();
+        final reached = <FocusNode>{};
+        for (var i = 0; i < 12; i++) {
+          await tab(tester);
+          final focus = FocusManager.instance.primaryFocus!;
+          reached.add(focus);
+          expect(ModalRoute.of(focus.context!), same(route));
+        }
+        // Each row comes round again within the twelve presses.
+        expect(reached, containsAll(rows));
+        expect(find.text('open').hitTestable(), findsNothing);
+      });
+    }
   });
 
   group('Mornye shell', () {

@@ -1106,6 +1106,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final shift in [false, true]) {
+    testWidgets('a computer\'s ${shift ? 'Shift+Tab' : 'Tab'} passes over the '
+        'Material tabs not shown', (tester) async {
+      await pumpShell(tester, desktop: true, mornye: false);
+      // Home stays built, kept alive, behind the Library.
+      ShellNavigationService.requestTab(ShellTab.library);
+      await settle(tester);
+      final home = find.byType(HomeTab, skipOffstage: false);
+      expect(home, findsOneWidget);
+      final window = Offset.zero & tester.view.physicalSize;
+
+      for (var i = 0; i < 80; i++) {
+        if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        final focus = FocusManager.instance.primaryFocus!;
+        expect(
+          focus.context!.findAncestorWidgetOfExactType<HomeTab>(),
+          isNull,
+          reason: 'press ${i + 1} reached the hidden Home: $focus',
+        );
+        expect(window.contains(focus.rect.center), isTrue, reason: '$focus');
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a Material rail playlist link fades in like a destination', (
     tester,
   ) async {
