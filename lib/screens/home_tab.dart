@@ -1443,12 +1443,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
     }
     // Material centres the panel in the room left under the field and
     // above the floating chrome, at any Interface size.
-    return SliverLayoutBuilder(
-      builder: (context, constraints) => section(
-        constraints.viewportMainAxisExtent -
-            constraints.precedingScrollExtent -
-            context.navBarBottomInset,
-      ),
+    return SliverLayoutInfoBuilder<double>(
+      select: (constraints) =>
+          constraints.viewportMainAxisExtent -
+          constraints.precedingScrollExtent,
+      builder: (context, room) => section(room - context.navBarBottomInset),
     );
   }
 

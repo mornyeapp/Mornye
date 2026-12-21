@@ -831,7 +831,8 @@ class AppSliverHeader extends StatelessWidget {
     final trailing = titleTrailing;
     final trailingWidth = titleTrailingWidth ?? _titleTrailingExtent;
     // A shrunk long line keeps the same line height.
-    final lineHeight = _titleLineHeight(context, title, titleStyle);
+    final line = _titleExtent(context, title, titleStyle);
+    final lineHeight = line.height;
     // A tab root in a short portrait window, as a small phone or a large
     // Interface size makes, sets its large line right under the row.
     final size = MediaQuery.sizeOf(context);
@@ -847,6 +848,74 @@ class AppSliverHeader extends StatelessWidget {
     // Scrolled this far, the large line's middle is under the row.
     final latchAt =
         expandedHeight - kToolbarHeight - tokens.gapLg - lineHeight / 2;
+    // The line fits the width of its slot. Only its opacity depends on the
+    // changing height of the bar, including when the word takes over.
+    final bar = band + kToolbarHeight;
+    final heading = LayoutBuilder(
+      builder: (context, constraints) {
+        // A long line shrinks toward the bar's size before it ellipsizes.
+        final room = constraints.maxWidth;
+        final fontSize = line.width > room
+            ? math.max(
+                tokens.headerCollapsedTitleSize,
+                (_materialTitleSize * room / line.width).floorToDouble(),
+              )
+            : _materialTitleSize;
+        return Text(
+          title,
+          style: fontSize == _materialTitleSize
+              ? titleStyle
+              : titleStyle.copyWith(
+                  fontSize: fontSize,
+                  height: _materialTitleLineHeight / fontSize,
+                ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      },
+    );
+    Widget fadingHeading(BuildContext context) {
+      final settings = context
+          .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
+      final under = bar - (settings.currentExtent - tokens.gapLg - lineHeight);
+      return Opacity(
+        opacity: (1 - (under / lineHeight - 0.25) / 0.65).clamp(0.0, 1.0),
+        // Still the page's heading for a screen reader.
+        alwaysIncludeSemantics: true,
+        child: heading,
+      );
+    }
+
+    final flexibleSpace = FrostedBarSpace(
+      lead: tokens.gapLg + lineHeight,
+      child: Stack(
+        children: [
+          Positioned(
+            top: bar,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: ColoredBox(color: colorScheme.surface),
+          ),
+          PositionedDirectional(
+            start: contentMargin,
+            end: tokens.gapLg,
+            bottom: tokens.gapLg,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                header: true,
+                namesRoute: switch (theme.platform) {
+                  TargetPlatform.iOS || TargetPlatform.macOS => false,
+                  _ => true,
+                },
+                child: Builder(builder: fadingHeading),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return SliverLayoutInfoBuilder<bool>(
       select: (constraints) =>
           constraints.scrollOffset > 0 && constraints.scrollOffset >= latchAt,
@@ -903,78 +972,7 @@ class AppSliverHeader extends StatelessWidget {
                 ),
               ),
           ],
-          flexibleSpace: LayoutBuilder(
-            builder: (context, constraints) {
-              // A long line shrinks toward the bar's size before it
-              // ellipsizes.
-              final room = constraints.maxWidth - contentMargin - tokens.gapLg;
-              final width = room > 0
-                  ? _titleExtent(context, title, titleStyle).width
-                  : 0.0;
-              final fontSize = width > room
-                  ? math.max(
-                      tokens.headerCollapsedTitleSize,
-                      (_materialTitleSize * room / width).floorToDouble(),
-                    )
-                  : _materialTitleSize;
-              final style = fontSize == _materialTitleSize
-                  ? titleStyle
-                  : titleStyle.copyWith(
-                      fontSize: fontSize,
-                      height: _materialTitleLineHeight / fontSize,
-                    );
-              final bar = band + kToolbarHeight;
-              // The line fades as it passes under the row, so it never
-              // stands behind the row's word.
-              final under =
-                  bar - (constraints.maxHeight - tokens.gapLg - lineHeight);
-              final shown = (1 - (under / lineHeight - 0.25) / 0.65).clamp(
-                0.0,
-                1.0,
-              );
-              // The large line passes under the bar's frost too.
-              return FrostedBarSpace(
-                lead: tokens.gapLg + lineHeight,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      top: bar,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: ColoredBox(color: colorScheme.surface),
-                    ),
-                    PositionedDirectional(
-                      start: contentMargin,
-                      end: tokens.gapLg,
-                      bottom: tokens.gapLg,
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Semantics(
-                          header: true,
-                          namesRoute: switch (theme.platform) {
-                            TargetPlatform.iOS || TargetPlatform.macOS => false,
-                            _ => true,
-                          },
-                          child: Opacity(
-                            opacity: shown,
-                            // Still the page's heading for a screen reader.
-                            alwaysIncludeSemantics: true,
-                            child: Text(
-                              title,
-                              style: style,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
+          flexibleSpace: flexibleSpace,
         ),
       ),
     );

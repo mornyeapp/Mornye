@@ -13,12 +13,25 @@ const _list = ValueKey('list');
 
 late ui.Image _cover;
 
+class _CoverPainter extends CustomPainter {
+  _CoverPainter({required super.repaint});
+
+  int paints = 0;
+
+  @override
+  void paint(Canvas canvas, Size size) => paints++;
+
+  @override
+  bool shouldRepaint(_CoverPainter oldDelegate) => false;
+}
+
 /// A collection page on a 411 x 891 dp phone with a blurred cover header.
 /// [playing] stands in for the mini player, which draws a frame every 33 ms.
 Widget _collection(
   ScrollController controller, {
   ThemeData? theme,
   bool playing = false,
+  Widget? cover,
 }) => MaterialApp(
   theme: theme ?? AppTheme.light(),
   home: RepaintBoundary(
@@ -33,7 +46,7 @@ Widget _collection(
             showTitleInAppBar: false,
             background: RawImage(image: _cover, fit: BoxFit.cover),
             coverBuilder: (context, size) =>
-                RawImage(image: _cover, fit: BoxFit.cover),
+                cover ?? RawImage(image: _cover, fit: BoxFit.cover),
           ),
           const SliverToBoxAdapter(child: SizedBox(key: _list, height: 2000)),
         ],
@@ -100,6 +113,33 @@ void main() {
   });
 
   tearDownAll(() => _cover.dispose());
+
+  testWidgets('a collapsing Material header scales the live cover without '
+      'repainting it at each size', (tester) async {
+    _phone(tester);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final changed = ValueNotifier(false);
+    addTearDown(changed.dispose);
+    final painter = _CoverPainter(repaint: changed);
+    final cover = CustomPaint(painter: painter);
+    await tester.pumpWidget(_collection(controller, cover: cover));
+    await tester.pumpAndSettle();
+    final before = painter.paints;
+    expect(before, greaterThan(0));
+    final width = tester.getRect(find.byWidget(cover)).width;
+    for (var frame = 1; frame <= 20; frame++) {
+      controller.jumpTo(frame * 8);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.getRect(find.byWidget(cover)).width, lessThan(width));
+    expect(painter.paints, before);
+
+    // An artwork update while the header is still shrunk remains live.
+    changed.value = true;
+    await tester.pump();
+    expect(painter.paints, before + 1);
+  });
 
   testWidgets('the Material header blurs its cover once, not per scroll or '
       'playback frame', (tester) async {

@@ -38,12 +38,11 @@ extension _HomeTabRecentUI on _HomeTabState {
             padding:
                 const EdgeInsets.fromLTRB(8, 0, 8, 8) +
                 EdgeInsets.symmetric(horizontal: homeContentInset(context)),
-            sliver: SliverLayoutBuilder(
-              builder: (context, constraints) => _recentRuns(
-                view,
-                colorScheme,
-                _recentColumns(constraints.crossAxisExtent),
-              ),
+            sliver: SliverLayoutInfoBuilder<int>(
+              select: (constraints) =>
+                  _recentColumns(constraints.crossAxisExtent),
+              builder: (context, columns) =>
+                  _recentRuns(view, colorScheme, columns),
             ),
           )
         else if (view.uniqueItems.isNotEmpty)

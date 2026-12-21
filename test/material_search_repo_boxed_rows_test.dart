@@ -392,6 +392,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('scrolling keeps the recent search rows until columns change', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pumpRecents(tester, size: const Size(1000, 300));
+    final list = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    final first = find.text('Recent 0');
+    final second = find.text('Recent 1');
+    expect(tester.getTopLeft(first).dy, tester.getTopLeft(second).dy);
+    final initial = tester.getTopLeft(first);
+    var builds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (element.widget is ConnectedGroupRow) builds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    for (var frame = 1; frame <= 10; frame++) {
+      list.position.jumpTo(frame * 2);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.getTopLeft(first).dy, lessThan(initial.dy));
+    expect(builds, 0);
+    tester.view.physicalSize = const Size(800, 300);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(second).dy,
+      greaterThan(tester.getTopLeft(first).dy),
+    );
+  });
+
   for (final desktop in [true, false]) {
     testWidgets('recent searches run side by side, read across, on a wide '
         'computer pane, not a tablet (desktop: $desktop)', (tester) async {

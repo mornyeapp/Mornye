@@ -93,6 +93,47 @@ class _Stripes extends CustomPainter {
 }
 
 void main() {
+  for (final (name, header, step) in <(String, Widget, double)>[
+    (
+      'Home',
+      const AppSliverHeader.tabRoot(title: 'Good evening', markTitle: 'Home'),
+      4,
+    ),
+    ('collection', _album, 18),
+  ]) {
+    testWidgets('collapsing $name keeps the frost and its static content', (
+      tester,
+    ) async {
+      _phone(tester);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_app(header, controller: controller));
+      await tester.pumpAndSettle();
+      final rebuilds = <String, int>{};
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        final widget = element.widget;
+        if (widget is TopBarFrost ||
+            widget is FlexibleSpaceBar ||
+            widget is Text && widget.data == 'Good evening') {
+          rebuilds.update(
+            widget.runtimeType.toString(),
+            (n) => n + 1,
+            ifAbsent: () => 1,
+          );
+        }
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      for (var frame = 1; frame <= 20; frame++) {
+        controller.jumpTo(frame * step);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(rebuilds, isEmpty);
+      expect(_frost(tester).progress, 1);
+    });
+  }
+
   testWidgets('the frost thins out under the bar and ends in no line', (
     tester,
   ) async {

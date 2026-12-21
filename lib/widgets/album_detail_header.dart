@@ -569,7 +569,7 @@ class AlbumDetailHeader extends StatelessWidget {
     }
     // Scrim and gradient are drawn from the palette surface instead of black,
     // so a light theme gets a light header with dark text and a dark theme
-    // keeps the familiar dark treatment — both tinted by the artwork.
+    // keeps the familiar dark treatment, both tinted by the artwork.
     final scrimColor = headerScheme.surface;
     final onHeader = headerScheme.onSurface;
     final expressive = materialExpressiveEnabled(context);
@@ -606,7 +606,153 @@ class AlbumDetailHeader extends StatelessWidget {
     }
 
     // The list passes under a refreshed Material bar, which frosts it.
-    final seeThrough = material && materialRefreshedLayout(context);
+    final seeThrough = material && refreshed;
+    // The artwork and details fit the pane, independently of the current
+    // scroll offset. Only their fade and scale follow the collapsing bar.
+    final toolbarBottom = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final detailsHeight =
+        contentBottom +
+        20 +
+        58 +
+        (subtitle == null ? 0 : 28) +
+        (meta == null ? 0 : 34) +
+        (actions == null ? 0 : 64);
+    final coverSize = material
+        ? math.min(
+            materialCover,
+            math.max(
+              96.0,
+              headerHeight -
+                  kToolbarHeight -
+                  (beside ? _materialContentBottom : materialDetails),
+            ),
+          )
+        : math.min(
+            (width * 0.5).clamp(150.0, 210.0),
+            math.max(96.0, expandedHeight - toolbarBottom - detailsHeight),
+          );
+    final content = _AlbumHeaderBody(
+      beside: beside,
+      coverBuilder: coverBuilder,
+      coverSize: coverSize,
+      coverShadow: coverShadow,
+      plainArtworkHeader: plainArtworkHeader,
+      shadowColor: headerScheme.shadow,
+      title: title,
+      titlePlaceholder: titlePlaceholder,
+      titleColor: onHeader,
+      titleFontSize: _titleFontSize(),
+      materialTitleStyle: material
+          ? _materialTitleStyle(context, onHeader)
+          : null,
+      subtitle: subtitle,
+      meta: meta,
+      actions: actions,
+    );
+    // Retain the live artwork and text while the scale changes each frame.
+    final scaledContent = expressive
+        ? RepaintBoundary(child: content)
+        : content;
+
+    Widget collapsingContent(BuildContext context) {
+      final settings = context
+          .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
+      final collapseRatio =
+          (settings.currentExtent - kToolbarHeight) /
+          (headerHeight - kToolbarHeight);
+      if (!expressive) {
+        return AnimatedOpacity(
+          duration: titleFade.duration,
+          curve: titleFade.curve,
+          opacity: collapseRatio > 0.3 ? 1.0 : 0.0,
+          child: content,
+        );
+      }
+      final progress = Curves.easeOut.transform(
+        ((collapseRatio - 0.3) / 0.5).clamp(0.0, 1.0),
+      );
+      return IgnorePointer(
+        ignoring: progress == 0,
+        child: Opacity(
+          opacity: progress,
+          child: Transform.scale(
+            scale: 0.9 + 0.1 * progress,
+            alignment: Alignment.bottomCenter,
+            // Scale as a picture to avoid rasterizing glyphs at each size.
+            filterQuality: progress > 0 && progress < 1
+                ? FilterQuality.low
+                : null,
+            child: scaledContent,
+          ),
+        ),
+      );
+    }
+
+    // The bar's own fade takes the backdrop away as it docks, so the
+    // list shows under the bar.
+    final space = FlexibleSpaceBar(
+      collapseMode: CollapseMode.pin,
+      background: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (plainArtworkHeader)
+            ColoredBox(color: headerScheme.surface)
+          else if (blurAndScrimBackground)
+            SettledBlur(sigma: 32, child: background)
+          else if (coverBuilder != null)
+            // Not the placeholder, whose icon would show past the cover;
+            // a refreshed bar's circles need a tone below their own.
+            ColoredBox(
+              color: seeThrough
+                  ? headerScheme.surfaceContainer
+                  : headerScheme.surfaceContainerHighest,
+            )
+          else
+            background,
+          if (!plainArtworkHeader && blurAndScrimBackground)
+            ColoredBox(color: scrimColor.withValues(alpha: 0.4)),
+          if (!plainArtworkHeader)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: headerHeight * 0.65,
+              child: DecoratedBox(
+                key: const ValueKey('header-bottom-fade'),
+                // Material ends on the page colour, so the list under
+                // the header starts with no visible edge.
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: material ? const [0, 0.55, 1] : null,
+                    colors: [
+                      scrimColor.withValues(alpha: 0),
+                      if (material)
+                        Color.lerp(
+                          scrimColor,
+                          pageColor,
+                          0.5,
+                        )!.withValues(alpha: 0.7),
+                      material ? pageColor : scrimColor.withValues(alpha: 0.92),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            left: 20 + iosEdgeInset,
+            right: 20 + iosEdgeInset,
+            bottom: contentBottom,
+            child: Builder(builder: collapsingContent),
+          ),
+        ],
+      ),
+      stretchModes: const [StretchMode.zoomBackground],
+    );
+    final flexibleSpace = seeThrough
+        ? FrostedBarSpace(color: backgroundColor ?? pageColor, child: space)
+        : space;
     Widget appBar({bool docked = false}) => SliverAppBar(
       expandedHeight: headerHeight,
       pinned: true,
@@ -627,156 +773,7 @@ class AlbumDetailHeader extends StatelessWidget {
       // other bar, and gives way to the actions before reaching them.
       centerTitle: seeThrough ? false : null,
       titleSpacing: seeThrough ? 0 : null,
-      flexibleSpace: LayoutBuilder(
-        builder: (context, constraints) {
-          final collapseRatio =
-              (constraints.maxHeight - kToolbarHeight) /
-              (headerHeight - kToolbarHeight);
-          final showContent = collapseRatio > 0.3;
-          // Expressive headers shrink and fade the hero content with the
-          // scroll instead of hiding it at one threshold.
-          final contentProgress = Curves.easeOut.transform(
-            ((collapseRatio - 0.3) / 0.5).clamp(0.0, 1.0),
-          );
-          final toolbarBottom =
-              MediaQuery.paddingOf(context).top + kToolbarHeight;
-          final detailsHeight =
-              contentBottom +
-              20 +
-              58 +
-              (subtitle == null ? 0 : 28) +
-              (meta == null ? 0 : 34) +
-              (actions == null ? 0 : 64);
-          final coverSize = material
-              ? math.min(
-                  materialCover,
-                  math.max(
-                    96.0,
-                    headerHeight -
-                        kToolbarHeight -
-                        (beside ? _materialContentBottom : materialDetails),
-                  ),
-                )
-              : math.min(
-                  (constraints.maxWidth * 0.5).clamp(150.0, 210.0),
-                  math.max(
-                    96.0,
-                    expandedHeight - toolbarBottom - detailsHeight,
-                  ),
-                );
-          final content = _AlbumHeaderBody(
-            beside: beside,
-            coverBuilder: coverBuilder,
-            coverSize: coverSize,
-            coverShadow: coverShadow,
-            plainArtworkHeader: plainArtworkHeader,
-            shadowColor: headerScheme.shadow,
-            title: title,
-            titlePlaceholder: titlePlaceholder,
-            titleColor: onHeader,
-            titleFontSize: _titleFontSize(),
-            materialTitleStyle: material
-                ? _materialTitleStyle(context, onHeader)
-                : null,
-            subtitle: subtitle,
-            meta: meta,
-            actions: actions,
-          );
-
-          // The bar's own fade takes the backdrop away as it docks, so the
-          // list shows under the bar.
-          final space = FlexibleSpaceBar(
-            collapseMode: CollapseMode.pin,
-            background: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (plainArtworkHeader)
-                  ColoredBox(color: headerScheme.surface)
-                else if (blurAndScrimBackground)
-                  SettledBlur(sigma: 32, child: background)
-                else if (coverBuilder != null)
-                  // Not the placeholder, whose icon would show past the cover;
-                  // a refreshed bar's circles need a tone below their own.
-                  ColoredBox(
-                    color: seeThrough
-                        ? headerScheme.surfaceContainer
-                        : headerScheme.surfaceContainerHighest,
-                  )
-                else
-                  background,
-                if (!plainArtworkHeader && blurAndScrimBackground)
-                  ColoredBox(color: scrimColor.withValues(alpha: 0.4)),
-                if (!plainArtworkHeader)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: headerHeight * 0.65,
-                    child: DecoratedBox(
-                      key: const ValueKey('header-bottom-fade'),
-                      // Material ends on the page colour, so the list under
-                      // the header starts with no visible edge.
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: material ? const [0, 0.55, 1] : null,
-                          colors: [
-                            scrimColor.withValues(alpha: 0),
-                            if (material)
-                              Color.lerp(
-                                scrimColor,
-                                pageColor,
-                                0.5,
-                              )!.withValues(alpha: 0.7),
-                            material
-                                ? pageColor
-                                : scrimColor.withValues(alpha: 0.92),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  left: 20 + iosEdgeInset,
-                  right: 20 + iosEdgeInset,
-                  bottom: contentBottom,
-                  child: expressive
-                      ? IgnorePointer(
-                          ignoring: contentProgress == 0,
-                          child: Opacity(
-                            opacity: contentProgress,
-                            child: Transform.scale(
-                              scale: 0.9 + 0.1 * contentProgress,
-                              alignment: Alignment.bottomCenter,
-                              // Picture-scale during header collapse so text
-                              // glyphs are not re-rasterized on every frame.
-                              filterQuality:
-                                  contentProgress > 0 && contentProgress < 1
-                                  ? FilterQuality.low
-                                  : null,
-                              child: content,
-                            ),
-                          ),
-                        )
-                      : AnimatedOpacity(
-                          duration: titleFade.duration,
-                          curve: titleFade.curve,
-                          opacity: showContent ? 1.0 : 0.0,
-                          child: content,
-                        ),
-                ),
-              ],
-            ),
-            stretchModes: const [StretchMode.zoomBackground],
-          );
-          if (!seeThrough) return space;
-          return FrostedBarSpace(
-            color: backgroundColor ?? pageColor,
-            child: space,
-          );
-        },
-      ),
+      flexibleSpace: flexibleSpace,
       leadingWidth: kToolbarHeight + iosEdgeInset,
       // A refreshed bar's back button, its actions and a page's own control
       // are one family of tonal circles in the header's colours.
@@ -901,8 +898,8 @@ class _CoverEntranceHoldState extends State<_CoverEntranceHold> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Caches the header body widget across vertical scroll ticks so collapsing
-/// [LayoutBuilder] rebuilds do not reconstruct cover artwork and metadata.
+/// Reuses the artwork and metadata when a toolbar or palette update leaves
+/// the body unchanged.
 class _AlbumHeaderBody extends StatefulWidget {
   const _AlbumHeaderBody({
     this.beside = false,
