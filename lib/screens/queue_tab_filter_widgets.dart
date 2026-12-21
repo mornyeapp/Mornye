@@ -1701,6 +1701,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     return MornyeZoomSource(
       radius: materialTileCoverRadius,
       child: ExpressivePressable.builder(
+        // Once the page grows out of the tile, do not press it in again.
+        tapBounce:
+            !materialPhoneLayout(context) ||
+            theme.platform != TargetPlatform.android,
         builder: (context, pressed) => ShelfTileInk(
           onTap: onTap,
           onHighlightChanged: pressed,

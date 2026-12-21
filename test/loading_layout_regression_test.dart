@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show ShaderMaskLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +45,47 @@ List<(Rect, BoxDecoration)> _filledRows(WidgetTester tester, Type skeleton) {
 }
 
 void main() {
+  testWidgets('phone album placeholders share one sweep across aligned rows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(body: AlbumTrackListSkeleton(itemCount: 8)),
+      ),
+    );
+
+    final rows = _filledRows(tester, AlbumTrackListSkeleton);
+    final numbers = find.byWidgetPredicate(
+      (widget) =>
+          widget is SkeletonBox && widget.width == 16 && widget.height == 14,
+    );
+    expect(rows, hasLength(8));
+    expect(numbers, findsNWidgets(rows.length));
+    for (final (index, (rect, _)) in rows.indexed) {
+      expect(tester.getCenter(numbers.at(index)).dy, rect.center.dy);
+    }
+
+    final shader = tester.layers.whereType<ShaderMaskLayer>().single.shader;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      tester.layers.whereType<ShaderMaskLayer>().single.shader,
+      isNot(same(shader)),
+    );
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
+    expect(numbers, findsNWidgets(rows.length));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final skeleton in const <Widget>[
     TrackListSkeleton(itemCount: 3),
     AlbumTrackListSkeleton(itemCount: 3),

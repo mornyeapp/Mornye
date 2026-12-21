@@ -195,25 +195,29 @@ class _FadedArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    // A phone's cover grows out of the mini player's in place.
-    return PlayerMorphPart(
-      role: PlayerMorphRole.cover,
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: [
-          ClipRect(
-            clipper: _AboveFade(fadeStart, devicePixelRatio),
+    final cover = Stack(
+      fit: StackFit.passthrough,
+      children: [
+        ClipRect(
+          clipper: _AboveFade(fadeStart, devicePixelRatio),
+          child: child,
+        ),
+        ExcludeSemantics(
+          child: _FadeBand(
+            fadeStart: fadeStart,
+            devicePixelRatio: devicePixelRatio,
             child: child,
           ),
-          ExcludeSemantics(
-            child: _FadeBand(
-              fadeStart: fadeStart,
-              devicePixelRatio: devicePixelRatio,
-              child: child,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
+    );
+    // The phone player moves and clips the cover every frame. Keep its
+    // fade inside that transform so only changes to the artwork repaint it.
+    return PlayerMorphPart(
+      role: PlayerMorphRole.cover,
+      child: playerGrowsByParts(context)
+          ? RepaintBoundary(child: cover)
+          : cover,
     );
   }
 }

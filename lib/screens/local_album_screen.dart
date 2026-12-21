@@ -39,6 +39,7 @@ import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/confirm_and_delete_tracks.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
+import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
@@ -110,6 +111,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   bool _entranceFinished = false;
   List<UnifiedLibraryItem>? _albumItemsCache;
   List<Track>? _albumTracksCache;
+  Object? _backdropKey;
+  late Widget _backdrop;
 
   /// Songs deleted from this page; the songs it was given still hold them.
   final Set<String> _deletedIds = {};
@@ -179,12 +182,19 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     final generation = ++_loadGeneration;
     _loadingTracks = true;
     _loadError = null;
+    // The page stays mounted while a committed pop shrinks it. A back
+    // gesture that can still be cancelled leaves the route active.
+    bool acceptsResult() =>
+        mounted &&
+        generation == _loadGeneration &&
+        ModalRoute.isActiveOf(context) != false;
     try {
-      final tracks = await loader();
-      if (!mounted || generation != _loadGeneration) return;
+      // Even a synchronous throw must reach the route check after initState.
+      final tracks = await Future.sync(loader);
+      if (!acceptsResult()) return;
       _loadedTracks = tracks;
     } catch (error) {
-      if (!mounted || generation != _loadGeneration) return;
+      if (!acceptsResult()) return;
       _loadError = error;
     }
     _loadingTracks = false;
@@ -453,7 +463,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                     _albumTracks,
                     albumLayout: true,
                   ),
-                if (showRelated) ...[
+                if (showRelated &&
+                    !MaterialCardPageRoute.openingOf(context)) ...[
                   CollectionSuggestionsSliver(
                     albumLayout: true,
                     collectionKey:
@@ -544,7 +555,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     final bgCacheWidth = !context.isMornye
         ? metadataBackdropCacheExtent(context)
         : cacheWidth;
-    final Widget background = coverPath != null
+    Widget buildBackground() => coverPath != null
         ? LocalOrNetworkCoverImage(
             url: coverPath,
             localCacheWidth: bgCacheWidth,
@@ -559,6 +570,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             ),
           );
 
+    // SettledBlur drops its snapshot on a new child, even when only the
+    // track list changed. Keep the still image separate from motion artwork.
+    final backdropKey = (coverPath, bgCacheWidth, colorScheme);
+    if (context.isMornye || _backdropKey != backdropKey) {
+      _backdropKey = backdropKey;
+      _backdrop = buildBackground();
+    }
+
     // A Mornye album centers its cover; only an animated cover fills the top.
     final immersive = context.isMornye && motion != null;
     _centeredCover = context.isMornye && !immersive && !isDesktopPlatform;
@@ -570,8 +589,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       showTitleInAppBar: false,
       showTitleListenable: showTitleNotifier,
       background: motion == null
-          ? background
-          : MotionHeaderBanner(videoUrl: motion.source, fallback: background),
+          ? _backdrop
+          : MotionHeaderBanner(videoUrl: motion.source, fallback: _backdrop),
       paletteSource: coverPath,
       blurAndScrimBackground: coverPath != null,
       coverBuilder: (context, coverSize) => coverPath != null

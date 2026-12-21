@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -74,6 +75,22 @@ void main() {
   ) async {
     await _pump(tester, const Size(393, 2600));
 
+    // A route only needs to search the header for the flying cover.
+    final facts = find.byKey(const ValueKey('metadata_content_phone-song'));
+    final excluded = find.byWidgetPredicate(
+      (widget) => widget is HeroMode && !widget.enabled,
+    );
+    expect(find.ancestor(of: facts, matching: excluded), findsOneWidget);
+    expect(
+      find.descendant(of: facts, matching: find.byType(Hero)),
+      findsNothing,
+    );
+    final cover = find.byWidgetPredicate(
+      (widget) => widget is Hero && widget.tag == 'cover_phone-song',
+    );
+    expect(cover, findsOneWidget);
+    expect(find.ancestor(of: cover, matching: excluded), findsNothing);
+
     for (final title in ['Metadata', 'Release', 'File Info', 'Lyrics']) {
       expect(
         find.widgetWithText(SettingsSectionHeader, title),
@@ -90,6 +107,28 @@ void main() {
       find.widgetWithText(SettingsItem, 'Fetch from Online'),
     );
     expect(fetch.subtitle, 'No lyrics found in this file');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a delayed tag read replaces the cached phone facts', (
+    tester,
+  ) async {
+    final tags = Completer<String>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return switch (call.method) {
+        'safStat' => jsonEncode({'exists': true, 'size': 4096}),
+        'readAudioMetadata' || 'readFileMetadata' => tags.future,
+        'extractCoverToFile' => jsonEncode({'error': 'No cover'}),
+        _ => '{}',
+      };
+    });
+    await _pump(tester, const Size(393, 852));
+    expect(_groupOf(find.text('Example Label')), findsOneWidget);
+    tags.complete(jsonEncode({'label': 'Updated Label', 'title': 'New Song'}));
+    await tester.pumpAndSettle();
+    expect(_groupOf(find.text('Updated Label')), findsOneWidget);
+    expect(_groupOf(find.text('New Song')), findsOneWidget);
+    expect(find.text('Example Label'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

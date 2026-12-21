@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
@@ -167,6 +168,60 @@ void main() {
       }
     });
   }
+
+  testWidgets('downloaded metadata warms both display sizes of the upgraded '
+      'cover', (tester) async {
+    const stored = 'https://i.scdn.co/image/ab67616d00001e02abcdef';
+    const displayed = 'https://i.scdn.co/image/ab67616d0000b273abcdef';
+    const home = SizedBox();
+    await tester.pumpWidget(const MaterialApp(home: home));
+    final context = tester.element(find.byWidget(home));
+    final cache = PaintingBinding.instance.imageCache;
+    final image = (await tester.runAsync(() => createTestImage()))!;
+    addTearDown(() {
+      image.dispose();
+      cache.clear();
+      cache.clearLiveImages();
+    });
+    final provider = cachedCoverImageProvider(displayed);
+    Future<Object> seed(ResizeImage display) async {
+      final key = await display.obtainKey(ImageConfiguration.empty);
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(
+          SynchronousFuture(ImageInfo(image: image.clone())),
+        ),
+      );
+      return key;
+    }
+
+    final cover = await seed(
+      ResizeImage(provider, width: coverCacheWidthForViewport(context)),
+    );
+    final backdrop = await seed(
+      ResizeImage(provider, width: metadataBackdropCacheExtent(context)),
+    );
+    // The palette reads a separate sample of the same URL.
+    await seed(
+      ResizeImage(
+        provider,
+        width: 112,
+        height: 112,
+        policy: ResizeImagePolicy.fit,
+      ),
+    );
+    expect(cache.statusForKey(cover).live, isFalse);
+    expect(cache.statusForKey(backdrop).live, isFalse);
+    await tester.runAsync(
+      () => precacheDownloadedTrackDetailsCover(
+        context,
+        embeddedCoverPath: null,
+        coverUrl: stored,
+      ),
+    );
+    expect(cache.statusForKey(cover).live, isTrue);
+    expect(cache.statusForKey(backdrop).live, isTrue);
+  });
 
   testWidgets('the backdrop prewarm starts a file cover at the header size', (
     tester,

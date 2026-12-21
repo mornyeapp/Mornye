@@ -158,13 +158,11 @@ extension _QueueTabNavigation on _QueueTabState {
             onChanged: _onEmbeddedCoverChanged,
           );
     if (!mounted) return;
-    final artworkSource = embeddedCoverPath ?? historyItem.coverUrl;
-    if (embeddedCoverPath == null && !context.isMornye) {
-      precacheCoverImage(context, historyItem.coverUrl);
-    }
-    final backdropReady = context.isMornye
-        ? Future<void>.value()
-        : precacheMetadataBackdrop(context, artworkSource);
+    final backdropReady = precacheDownloadedTrackDetailsCover(
+      context,
+      embeddedCoverPath: embeddedCoverPath,
+      coverUrl: historyItem.coverUrl,
+    );
     _searchFocusNode.unfocus();
     final beforeModTime = await _readFileModTimeMillis(historyItem.filePath);
     await backdropReady;
@@ -203,13 +201,11 @@ extension _QueueTabNavigation on _QueueTabState {
             onChanged: _onEmbeddedCoverChanged,
           );
     if (!mounted) return;
-    final artworkSource = embeddedCoverPath ?? item.coverUrl;
-    if (embeddedCoverPath == null && !context.isMornye) {
-      precacheCoverImage(context, item.coverUrl);
-    }
-    final backdropReady = context.isMornye
-        ? Future<void>.value()
-        : precacheMetadataBackdrop(context, artworkSource);
+    final backdropReady = precacheDownloadedTrackDetailsCover(
+      context,
+      embeddedCoverPath: embeddedCoverPath,
+      coverUrl: item.coverUrl,
+    );
     _searchFocusNode.unfocus();
     final beforeModTime = await _readFileModTimeMillis(item.filePath);
     await backdropReady;

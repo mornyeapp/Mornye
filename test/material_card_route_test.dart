@@ -153,6 +153,17 @@ void main() {
     expect(start.top, moreOrLessEquals(card.top, epsilon: 0.5));
     expect(start.width, moreOrLessEquals(card.width, epsilon: 0.5));
     expect(_pageOpacity(tester), lessThan(0.2));
+    // Scaling the clipped card should not filter a full screen each tick.
+    final transforms = find.ancestor(
+      of: find.byKey(_page),
+      matching: find.byType(Transform),
+    );
+    expect(
+      tester
+          .widgetList<Transform>(transforms)
+          .where((transform) => transform.filterQuality != null),
+      isEmpty,
+    );
 
     // Then it grows every frame, solid within the first third.
     var width = start.width;
@@ -196,6 +207,99 @@ void main() {
     expect(lastOpacity, lessThan(0.5));
     expect(find.text('card 2'), findsOneWidget);
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('Back during the opening keeps the current size and opacity', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(find.text('card 2'));
+    await tester.pump();
+    await _frames(tester, 3);
+    final opening = _pageRect(tester);
+    final opacity = _pageOpacity(tester);
+    expect(opacity, inExclusiveRange(0, 1));
+
+    _navigator.currentState!.pop();
+    await tester.pump();
+    expect(_pageRect(tester), opening);
+    expect(_pageOpacity(tester), closeTo(opacity, 0.001));
+    await _frames(tester, 1);
+    expect(_pageOpacity(tester), lessThan(opacity));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Back lands on a low tile without an invisible tail at 120 Hz', (
+    tester,
+  ) async {
+    await _pump(tester);
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    const tick = Duration(microseconds: 8333);
+    final tile = tester.getRect(find.byType(MornyeZoomSource).at(6));
+    await tester.tap(find.text('card 6'));
+    await tester.pumpAndSettle(tick);
+    _navigator.currentState!.pop();
+    await tester.pump();
+    var invisibleFrames = 0;
+    var lastTop = 0.0;
+    while (find.byKey(_page).evaluate().isNotEmpty) {
+      if ((_pageOpacity(tester) * 255).round() > 0) {
+        lastTop = _pageRect(tester).top;
+      } else {
+        invisibleFrames++;
+      }
+      await tester.pump(tick);
+    }
+    expect(lastTop, closeTo(tile.top, 2));
+    expect(invisibleFrames, 0);
+    await tester.tap(find.text('card 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('album 1'), findsOneWidget);
+  });
+
+  testWidgets('Back during a cancelled swipe leaves from the returning page', (
+    tester,
+  ) async {
+    _observeBackSwipe();
+    await _pump(tester);
+    await tester.tap(find.text('card 0'));
+    await tester.pumpAndSettle();
+    await _gesture(tester, 'startBackGesture', 0);
+    await _gesture(tester, 'updateBackGestureProgress', 0.8);
+    await tester.pump();
+    final held = _pageRect(tester);
+    await _gesture(tester, 'cancelBackGesture');
+    await tester.pump();
+    await _frames(tester, 6);
+    final returning = _pageRect(tester);
+    expect(returning.width, greaterThan(held.width));
+
+    _navigator.currentState!.pop();
+    await tester.pump();
+    expect(_pageRect(tester), returning);
+    await _frames(tester, 1);
+    expect(_pageRect(tester).width, lessThan(returning.width));
+    await tester.pumpAndSettle();
+    expect(find.text('card 0'), findsOneWidget);
+  });
+
+  testWidgets('a late swipe cancellation cannot reopen a popped page', (
+    tester,
+  ) async {
+    _observeBackSwipe();
+    await _pump(tester);
+    await tester.tap(find.text('card 0'));
+    await tester.pumpAndSettle();
+    await _gesture(tester, 'startBackGesture', 0);
+    await _gesture(tester, 'updateBackGestureProgress', 0.6);
+    await tester.pump();
+    _navigator.currentState!.pop();
+    await tester.pump();
+    await _gesture(tester, 'cancelBackGesture');
+    await tester.pumpAndSettle();
+    expect(find.byKey(_page), findsNothing);
+    expect(_navigator.currentState!.userGestureInProgress, isFalse);
   });
 
   testWidgets('the back swipe draws it in as a card, then into its card', (

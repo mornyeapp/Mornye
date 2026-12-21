@@ -476,130 +476,148 @@ class _MaterialTrackSkeletonRun extends StatelessWidget {
   final bool underHeader;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    physics: const NeverScrollableScrollPhysics(),
-    padding: EdgeInsets.symmetric(
-      horizontal: wideListInset(context),
-    ).copyWith(top: underHeader ? collectionRunTopGap(context) : 0),
-    child: Column(
-      children: [
-        for (var index = 0; index < itemCount; index++)
-          _MaterialTrackSkeleton(
-            index: index,
-            count: itemCount,
-            leading: leading,
-          ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final plain = materialPhoneLayout(context);
+    final fill = settingsGroupColor(context);
+    // The horizontal sweep is identical on each fixed-height phone row.
+    // Keep the fills below one mask, bounded to a loading list's ten rows.
+    final share = plain && itemCount > 1 && itemCount <= 10;
+    Widget placeholders(int index) =>
+        _MaterialTrackSkeleton(index: index, leading: leading);
+    Widget row(int index) {
+      final first = index == 0;
+      final last = index == itemCount - 1;
+      return Container(
+        margin: EdgeInsets.fromLTRB(
+          tokens.gapLg,
+          first ? tokens.gapXs : 1,
+          tokens.gapLg,
+          last ? tokens.gapXs : 1,
+        ),
+        padding: EdgeInsets.all(tokens.gapMd),
+        height: plain ? tokens.minTouchTarget + 2 * tokens.gapMd : null,
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: connectedRowRadius(context, first: first, last: last),
+        ),
+        child: share
+            ? null
+            : ShimmerLoading(surface: fill, child: placeholders(index)),
+      );
+    }
+
+    final rows = Column(children: [for (var i = 0; i < itemCount; i++) row(i)]);
+    final horizontal = tokens.gapLg + tokens.gapMd;
+    final vertical = tokens.gapXs + tokens.gapMd;
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.symmetric(
+        horizontal: wideListInset(context),
+      ).copyWith(top: underHeader ? collectionRunTopGap(context) : 0),
+      child: !share
+          ? rows
+          : Stack(
+              children: [
+                rows,
+                Positioned.fill(
+                  left: horizontal,
+                  right: horizontal,
+                  top: vertical,
+                  bottom: vertical,
+                  child: ShimmerLoading(
+                    surface: fill,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (var i = 0; i < itemCount; i++)
+                          SizedBox(
+                            height: tokens.minTouchTarget,
+                            child: placeholders(i),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
 }
 
-/// One Material track row with leading art or number, two text lines and
-/// the preview and options buttons: a filled row of a connected list, as
-/// tall as the loaded [TrackCard] there. Only the placeholders shimmer.
+/// The placeholders inside one Material track row.
 class _MaterialTrackSkeleton extends StatelessWidget {
-  const _MaterialTrackSkeleton({
-    required this.index,
-    required this.count,
-    required this.leading,
-  });
+  const _MaterialTrackSkeleton({required this.index, required this.leading});
 
   final int index;
-  final int count;
   final Widget leading;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final plain = materialPhoneLayout(context);
-    final first = index == 0;
-    final last = index == count - 1;
-    final fill = settingsGroupColor(context);
-    return Container(
-      // The margin, fill, corners and padding of a [TrackCardSegment] row; a
-      // phone's is as tall as its loaded row, 72dp.
-      margin: EdgeInsets.fromLTRB(
-        tokens.gapLg,
-        first ? tokens.gapXs : 1,
-        tokens.gapLg,
-        last ? tokens.gapXs : 1,
+    // A tablet row is as tall as its loaded row's 48dp play target.
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: !plain && materialWideLayout(context) ? 48 : 0,
       ),
-      padding: EdgeInsets.all(tokens.gapMd),
-      height: plain ? tokens.minTouchTarget + 2 * tokens.gapMd : null,
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: connectedRowRadius(context, first: first, last: last),
-      ),
-      child: ShimmerLoading(
-        surface: fill,
-        // A tablet row is as tall as its loaded row's 48dp play target.
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: !plain && materialWideLayout(context) ? 48 : 0,
-          ),
-          child: Row(
-            children: [
-              leading,
-              SizedBox(width: tokens.gapMd),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FractionallySizedBox(
-                      alignment: AlignmentDirectional.centerStart,
-                      widthFactor: 0.45 + (index % 3) * 0.1,
-                      child: const SkeletonBox(
-                        width: double.infinity,
-                        height: 16,
-                        borderRadius: 4,
+      child: Row(
+        children: [
+          leading,
+          SizedBox(width: tokens.gapMd),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: 0.45 + (index % 3) * 0.1,
+                  child: const SkeletonBox(
+                    width: double.infinity,
+                    height: 16,
+                    borderRadius: 4,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (plain)
+                  SkeletonBox(
+                    width: 80 + (index % 2) * 40,
+                    height: 13,
+                    borderRadius: 4,
+                  )
+                else
+                  Row(
+                    children: [
+                      Flexible(
+                        child: SkeletonBox(
+                          width: 80 + (index % 2) * 24,
+                          height: 13,
+                          borderRadius: 4,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (plain)
-                      SkeletonBox(
-                        width: 80 + (index % 2) * 40,
-                        height: 13,
-                        borderRadius: 4,
-                      )
-                    else
-                      Row(
-                        children: [
-                          Flexible(
-                            child: SkeletonBox(
-                              width: 80 + (index % 2) * 24,
-                              height: 13,
-                              borderRadius: 4,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const SkeletonBox(
-                            width: 38,
-                            height: 13,
-                            borderRadius: 6,
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              SizedBox(width: tokens.gapSm),
-              // Preview and options icon buttons: 24dp glyphs in 48dp targets.
-              const SizedBox(
-                width: 48,
-                child: Center(
-                  child: SkeletonBox(width: 24, height: 24, borderRadius: 12),
-                ),
-              ),
-              const SizedBox(
-                width: 48,
-                child: Center(
-                  child: SkeletonBox(width: 6, height: 20, borderRadius: 3),
-                ),
-              ),
-            ],
+                      const SizedBox(width: 8),
+                      const SkeletonBox(width: 38, height: 13, borderRadius: 6),
+                    ],
+                  ),
+              ],
+            ),
           ),
-        ),
+          SizedBox(width: tokens.gapSm),
+          // Preview and options icon buttons: 24dp glyphs in 48dp targets.
+          const SizedBox(
+            width: 48,
+            child: Center(
+              child: SkeletonBox(width: 24, height: 24, borderRadius: 12),
+            ),
+          ),
+          const SizedBox(
+            width: 48,
+            child: Center(
+              child: SkeletonBox(width: 6, height: 20, borderRadius: 3),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -65,7 +65,6 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/artist_utils.dart';
-import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
@@ -296,6 +295,10 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   Widget? _backdrop;
   Object? _backdropKey;
 
+  /// File checks and lyrics can change independently of the song's facts.
+  Object? _phoneFactsKey;
+  Widget? _phoneFacts;
+
   /// Shared by the lyrics box and its scrollbar.
   final _lyricsScrollController = ScrollController();
 
@@ -355,7 +358,10 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   }
 
   void _entranceChanged(AnimationStatus status) {
-    if (!status.isAnimating) _endEntrance();
+    if (status.isAnimating) return;
+    // A status listener runs before layout. Let the cover land before the
+    // file result adds the analysis cards and starts the remaining reads.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _endEntrance());
   }
 
   void _endEntrance() {
@@ -861,6 +867,12 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // Only the header's cover flies. Skip the walk through all the facts,
+    // lyrics and analysis controls at the start of a push or pop.
+    final content = HeroMode(
+      enabled: false,
+      child: _buildAnimatedTrackContent(context, ref, colorScheme),
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -880,11 +892,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
                             wideListInset(context) +
                             TrackTableLayout.albumListInset,
                       ),
-                      child: _buildAnimatedTrackContent(
-                        context,
-                        ref,
-                        colorScheme,
-                      ),
+                      child: content,
                     )
                   : Center(
                       child: ConstrainedBox(
@@ -893,11 +901,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
                             MediaQuery.sizeOf(context).width,
                           ),
                         ),
-                        child: _buildAnimatedTrackContent(
-                          context,
-                          ref,
-                          colorScheme,
-                        ),
+                        child: content,
                       ),
                     ),
             ),

@@ -9,8 +9,9 @@ import '../utils/raster_snapshots.dart';
 /// A Gaussian blur of [child] that is drawn from a cached image once the
 /// child has stopped changing.
 ///
-/// A changed child blurs live, exactly like [ImageFiltered]. On the first
-/// later frame that composites it unchanged, the blurred child is rasterized
+/// A simple [Image] that is already decoded on its first paint can use the
+/// cached blur directly. A changed child blurs live, like [ImageFiltered].
+/// On the first unchanged frame after that, the blurred child is rasterized
 /// once at [resolution] of the physical pixels, and from then on that image
 /// is drawn: moving, scrolling, fading or scaling the blur, and frames
 /// elsewhere on screen, do not run the blur again.
@@ -101,6 +102,7 @@ class RenderSettledBlur extends RenderProxyBox with WidgetsBindingObserver {
   int? _checkedScenes;
   bool _checkScheduled = false;
   bool _keepImage = false;
+  bool _firstPaint = true;
 
   @visibleForTesting
   ui.Image? get debugImage => _image;
@@ -130,6 +132,8 @@ class RenderSettledBlur extends RenderProxyBox with WidgetsBindingObserver {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    final first = _firstPaint;
+    _firstPaint = false;
     if (_sigma <= 0 || child == null) {
       _live.layer = null;
       _disposeImage();
@@ -137,20 +141,34 @@ class RenderSettledBlur extends RenderProxyBox with WidgetsBindingObserver {
       return;
     }
     _bounds = offset & size;
-    if (_image case final image?) {
-      _live.layer = null;
-      context.canvas.drawImageRect(
-        image,
-        Offset.zero & size * _pixelRatio,
-        _bounds,
-        Paint()..filterQuality = FilterQuality.low,
-      );
-      return;
+    var image = _image;
+    if (image == null) {
+      final layer = _live.layer ??= _LiveBlurLayer();
+      layer.imageFilter = ui.ImageFilter.blur(sigmaX: _sigma, sigmaY: _sigma);
+      context.pushLayer(layer, super.paint, offset);
+      if (!first || !_canSnapshot || _bounds.isEmpty || !_readyImage) {
+        _scheduleCheck();
+        return;
+      }
+      // A prewarmed photo needs no full-size live blur in the first frames
+      // of a push. A new image frame still invalidates this boundary.
+      _image = image = layer.toImageSync(_bounds, pixelRatio: _pixelRatio);
+      layer.remove();
     }
-    final layer = _live.layer ??= _LiveBlurLayer();
-    layer.imageFilter = ui.ImageFilter.blur(sigmaX: _sigma, sigmaY: _sigma);
-    context.pushLayer(layer, super.paint, offset);
-    _scheduleCheck();
+    _live.layer = null;
+    context.canvas.drawImageRect(
+      image,
+      Offset.zero & size * _pixelRatio,
+      _bounds,
+      Paint()..filterQuality = FilterQuality.low,
+    );
+  }
+
+  bool get _readyImage {
+    if (_source is! Image || child!.needsCompositing) return false;
+    final box = child;
+    final photo = box is RenderSemanticsAnnotations ? box.child : box;
+    return photo is RenderImage && photo.image != null && photo.opacity == null;
   }
 
   void _scheduleCheck() {

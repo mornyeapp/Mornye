@@ -38,12 +38,11 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
   /// How dark the page below gets, as under a pushed Material page.
   static const double _scrim = 0.32;
 
-  /// How far along the opening page is solid.
+  /// The same fade in either direction so an interrupted opening continues
+  /// at the opacity already on screen.
   static const double _solidAt = 0.3;
 
-  /// How close to the card a closing page is gone, so the card itself is
-  /// what lands.
-  static const double _goneAt = 0.15;
+  static double _opacity(double t) => (t / _solidAt).clamp(0.0, 1.0);
 
   /// The outline's corners at their roundest, the leaving card's radius.
   static const double _roundest = 28;
@@ -55,10 +54,26 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
 
   static const Tolerance _settled = Tolerance(distance: 0.002, velocity: 0.02);
 
+  // End the pop as the page's alpha rounds to zero. Waiting for the spring's
+  // velocity to settle would leave an invisible scrim intercepting taps.
+  static const Tolerance _closed = Tolerance(
+    distance: _solidAt * 0.5 / 255,
+    velocity: double.infinity,
+  );
+
   bool _swiping = false;
+  bool _entered = false;
+
+  /// True only on the first trip from the tile to the full page.
+  static bool openingOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CardEntrance>()?.opening ??
+      false;
 
   /// Where a back swipe let the page go, until it rests.
   double? _releasedAt;
+
+  /// Back can interrupt a cancelled swipe before the page is whole again.
+  double? _poppedAt;
 
   @override
   Color? get barrierColor => null;
@@ -80,7 +95,10 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
   }
 
   void _rest(AnimationStatus status) {
-    if (!status.isAnimating && !_swiping) _releasedAt = null;
+    if (status.isCompleted) _entered = true;
+    if (status.isAnimating || _swiping) return;
+    _releasedAt = null;
+    _poppedAt = null;
   }
 
   @override
@@ -97,7 +115,7 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       end,
       0,
       snapToEnd: true,
-      tolerance: _settled,
+      tolerance: forward ? _settled : _closed,
     );
   }
 
@@ -117,8 +135,8 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
   @override
   void handleCancelBackGesture() {
     _release();
-    // Back on the spring, from where the finger left it.
-    controller!.animateWith(createSimulation(forward: true)!);
+    // Another Back may already have popped the page during the gesture.
+    if (isActive) controller!.animateWith(createSimulation(forward: true)!);
     navigator?.didStopUserGesture();
   }
 
@@ -131,6 +149,7 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
   @override
   bool didPop(T? result) {
     _release();
+    if (_releasedAt != null) _poppedAt = controller!.value;
     return super.didPop(result);
   }
 
@@ -159,7 +178,7 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       context,
       kAlwaysCompleteAnimation,
       secondaryAnimation,
-      child,
+      _CardEntrance(opening: !_entered, child: child),
     ),
   );
 
@@ -176,14 +195,12 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
     final card = _cardBounds() ?? _lastCard;
     _lastCard = card;
     if (card == null || space == null || !space.attached) return null;
-    return Rect.fromPoints(
-      space.globalToLocal(card.topLeft),
-      space.globalToLocal(card.bottomRight),
-    );
+    // Follow a moving tile, with just one trip up the overlay's ancestors.
+    return MatrixUtils.inverseTransformRect(space.getTransformTo(null), card);
   }
 
   /// The outline [t] of the way from [card] to the screen.
-  _Pose _growPose(double t, Rect card, Size size, {required bool closing}) {
+  _Pose _growPose(double t, Rect card, Size size) {
     final rect = Rect.lerp(card, Offset.zero & size, t)!;
     // Rounder as it grows, and square where it meets the screen's edges.
     var inset = math.min(
@@ -196,12 +213,7 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       lerpDouble(cardRadius, _roundest, t)!,
       math.max(inset, cardRadius * (1 - t)),
     );
-    final from = closing ? _goneAt : 0.0;
-    return _Pose(
-      rect,
-      math.max(radius, 0),
-      ((t - from) / (_solidAt - from)).clamp(0.0, 1.0),
-    );
+    return _Pose(rect, math.max(radius, 0), _opacity(t));
   }
 
   /// The usual Material leaving card at [t]: drawn in and rounded first,
@@ -237,39 +249,41 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
     final t = controller.value.clamp(0.0, 1.0);
     if (_swiping) return _cardPose(t, size, direction);
     final released = _releasedAt;
-    if (released != null && controller.status == AnimationStatus.forward) {
-      return _Pose.lerp(
-        _cardPose(released, size, direction),
-        full,
-        released >= 1 ? 1 : ((t - released) / (1 - released)).clamp(0.0, 1.0),
-      );
+    final popped = _poppedAt;
+    _Pose? swiped;
+    if (released != null) {
+      swiped = _cardPose(released, size, direction);
+      // A cancelled swipe returns towards the full page until Back takes over.
+      final at = popped ?? t;
+      if (at > released) {
+        swiped = _Pose.lerp(swiped, full, (at - released) / (1 - released));
+      }
+      if (popped == null) return swiped;
     }
     final card = _cardIn(space);
     // A card off the screen: the page leaves as the usual card instead.
     if (card == null || !card.overlaps(Offset.zero & size)) {
-      return _cardPose(
-        released == null ? t : math.min(t, released),
-        size,
-        direction,
-      );
+      return _cardPose(t, size, direction);
     }
-    if (released == null) {
-      return _growPose(
-        t,
-        card,
-        size,
-        closing: controller.status == AnimationStatus.reverse,
-      );
-    }
-    final swiped = _cardPose(released, size, direction);
-    final way = released <= 0 ? 0.0 : (t / released).clamp(0.0, 1.0);
-    final onCard = _growPose(0, card, size, closing: true);
+    if (swiped == null || popped == null) return _growPose(t, card, size);
+    final way = popped <= 0 ? 0.0 : (t / popped).clamp(0.0, 1.0);
     return _Pose(
-      Rect.lerp(onCard.rect, swiped.rect, way)!,
-      lerpDouble(onCard.radius, swiped.radius, way)!,
-      ((way - _goneAt) / (_solidAt - _goneAt)).clamp(0.0, 1.0),
+      Rect.lerp(card, swiped.rect, way)!,
+      lerpDouble(cardRadius, swiped.radius, way)!,
+      _opacity(way),
     );
   }
+}
+
+/// Let lists resume prefetching once without listening to every frame.
+class _CardEntrance extends InheritedWidget {
+  const _CardEntrance({required this.opening, required super.child});
+
+  final bool opening;
+
+  @override
+  bool updateShouldNotify(_CardEntrance oldWidget) =>
+      opening != oldWidget.opening;
 }
 
 @immutable
@@ -314,54 +328,47 @@ class _CardTransition extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final direction = Directionality.of(context);
-    final animation = route.animation!;
+    // ModalRoute already calls buildTransitions on each animation tick.
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        // Painted, not built, on every frame: the page itself stays as it is.
-        return AnimatedBuilder(
-          animation: animation,
-          builder: (context, page) {
-            final pose = route._pose(
-              size,
-              route.navigator?.overlay?.context.findRenderObject()
-                  as RenderBox?,
-              direction,
-            );
-            final scale = size.width > 0 ? pose.rect.width / size.width : 1.0;
-            final at = animation.value.clamp(0.0, 1.0);
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                if (at < 1)
-                  ColoredBox(
-                    color: Colors.black.withValues(
-                      alpha: MaterialCardPageRoute._scrim * at,
-                    ),
-                  ),
-                Transform(
-                  transform: Matrix4.diagonal3Values(scale, scale, 1)
-                    ..setTranslationRaw(pose.rect.left, pose.rect.top, 0),
-                  filterQuality: scale == 1
-                      ? null
-                      : PageScalePolicy.filterFor(context),
-                  child: ClipRRect(
-                    clipBehavior: scale == 1 && pose.radius == 0
-                        ? Clip.none
-                        : Clip.antiAlias,
-                    clipper: _OutlineClip(
-                      pose.rect.height / scale,
-                      pose.radius / scale,
-                    ),
-                    child: Opacity(opacity: pose.opacity, child: page),
-                  ),
+        final pose = route._pose(
+          size,
+          route.navigator?.overlay?.context.findRenderObject() as RenderBox?,
+          direction,
+        );
+        final scale = size.width > 0 ? pose.rect.width / size.width : 1.0;
+        final at = route.animation!.value.clamp(0.0, 1.0);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (at < 1)
+              ColoredBox(
+                color: Colors.black.withValues(
+                  alpha: MaterialCardPageRoute._scrim * at,
                 ),
-              ],
-            );
-          },
-          // The page stays live, but its outline and scale need not repaint
-          // what is inside it.
-          child: RepaintBoundary(child: child),
+              ),
+            // Scale the live card directly. A filtered transform redraws a
+            // full-size intermediate image even for a small clipped tile.
+            Transform(
+              transform: Matrix4.diagonal3Values(scale, scale, 1)
+                ..setTranslationRaw(pose.rect.left, pose.rect.top, 0),
+              child: ClipRRect(
+                clipBehavior: scale == 1 && pose.radius == 0
+                    ? Clip.none
+                    : Clip.antiAlias,
+                clipper: _OutlineClip(
+                  pose.rect.height / scale,
+                  pose.radius / scale,
+                ),
+                // Keep the live page separate from the moving outline.
+                child: Opacity(
+                  opacity: pose.opacity,
+                  child: RepaintBoundary(child: child),
+                ),
+              ),
+            ),
+          ],
         );
       },
     );

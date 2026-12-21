@@ -12,8 +12,10 @@ import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
+import 'package:mornye/utils/string_utils.dart';
 
 class CachedCoverImage extends StatelessWidget {
   static const int _defaultMinCacheExtent = 64;
@@ -741,6 +743,25 @@ int metadataBackdropCacheExtent(BuildContext context) {
   final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
   final logicalWidth = MediaQuery.sizeOf(context).width;
   return (logicalWidth * dpr * 0.35).round().clamp(192, 384).toInt();
+}
+
+/// The header and its prewarm must use the same display URL for both
+/// decoded sizes and the cover palette.
+String? metadataRemoteCoverUrl(String? url) =>
+    highResCoverUrl(normalizeRemoteHttpUrl(url));
+
+/// Warms the cover and backdrop of a downloaded song after the embedded
+/// artwork lookup, while the opener checks the file's modification time.
+Future<void> precacheDownloadedTrackDetailsCover(
+  BuildContext context, {
+  required String? embeddedCoverPath,
+  required String? coverUrl,
+}) {
+  if (context.isMornye) return Future<void>.value();
+  final source =
+      embeddedCoverPath ?? metadataRemoteCoverUrl(coverUrl) ?? coverUrl;
+  if (isHttpCoverUrl(source)) precacheCoverImage(context, source);
+  return precacheMetadataBackdrop(context, source);
 }
 
 /// Warms the exact resized image used by Track Metadata's blurred backdrop.

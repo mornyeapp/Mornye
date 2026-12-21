@@ -48,6 +48,7 @@ import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
+import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
@@ -230,16 +231,28 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// The floating card's press response, handed over as the card builds.
   ValueChanged<bool>? _pressCard;
 
-  Rect? _bounds(GlobalKey key) {
-    final box = key.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    final overlay = Navigator.of(
+  /// The shell fills the root overlay. Measure inside it while it recedes:
+  /// the player must land where the bar will be when the shell is whole.
+  /// Changes to the bar itself still move the destination.
+  RenderObject? get _geometryRoot {
+    if (widget.floating &&
+        NowPlayingRoute.growth.value > 0 &&
+        PlayerUnderlay.holds(context)) {
+      final shell = Scaffold.maybeOf(context)?.context.findRenderObject();
+      if (shell != null) return shell;
+    }
+    return Navigator.of(
       context,
       rootNavigator: true,
     ).overlay?.context.findRenderObject();
+  }
+
+  Rect? _bounds(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     // Where the bar is drawn this frame, also before its dip is laid out.
     return MatrixUtils.transformRect(
-      box.getTransformTo(overlay),
+      box.getTransformTo(_geometryRoot),
       Offset.zero & box.size,
     ).translate(0, NowPlayingRoute.landingDip.value - _drawnDip);
   }
@@ -446,13 +459,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       TextBaseline.alphabetic,
     );
     if (baseline == null) return null;
-    // In the root overlay's units, as [bounds] is: not the window's.
-    final overlay = Navigator.of(
-      context,
-      rootNavigator: true,
-    ).overlay?.context.findRenderObject();
+    // In the same space as [bounds], including while the shell recedes.
     return MatrixUtils.transformPoint(
-          paragraph.getTransformTo(overlay),
+          paragraph.getTransformTo(_geometryRoot),
           Offset(0, baseline),
         ).dy -
         bounds.top;

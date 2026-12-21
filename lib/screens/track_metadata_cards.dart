@@ -84,7 +84,7 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
             final phone = materialPhoneLayout(context);
             final gap = SizedBox(height: info ? 22 : context.tokens.gapLg);
             final facts = _metadataFacts(context);
-            final details = [
+            List<Widget> sections(BuildContext context) => [
               _buildFactsSection(
                 context,
                 colorScheme,
@@ -128,6 +128,32 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                   items: facts.audio,
                   all: facts.all,
                 ),
+            ];
+            if (phone) {
+              // Copy all includes the cover dimensions and the localized date.
+              // Keep the rows while only file access, size or lyrics change.
+              final key = (
+                _currentDownloadItem,
+                _currentLocalLibraryItem,
+                _editedMetadata,
+                _resolvedAudioFormat,
+                _embeddedCoverDimensions,
+                colorScheme,
+                context.l10n,
+                Localizations.localeOf(context),
+              );
+              if (_phoneFactsKey != key) {
+                _phoneFactsKey = key;
+                _phoneFacts = Builder(
+                  builder: (context) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: sections(context),
+                  ),
+                );
+              }
+            }
+            final details = [
+              if (phone) _phoneFacts! else ...sections(context),
               _buildFileInfoCard(context, colorScheme, facts),
             ];
             final media = [
@@ -900,7 +926,10 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
       if (phone) {
         return _phoneSection(
           title: l10n.trackFileInfo,
-          rows: [...rows, _buildPhonePathRow(context, colorScheme)],
+          rows: [
+            ...rows,
+            _buildPhonePathRow(context, colorScheme, displayFilePath),
+          ],
         );
       }
       return DesktopInfoSection(
@@ -1012,7 +1041,11 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
 
   /// The file's place as the last row of a phone's file group: its label
   /// over the full path, which a tap copies.
-  Widget _buildPhonePathRow(BuildContext context, ColorScheme colorScheme) {
+  Widget _buildPhonePathRow(
+    BuildContext context,
+    ColorScheme colorScheme,
+    String displayFilePath,
+  ) {
     final tokens = context.tokens;
     final textTheme = Theme.of(context).textTheme;
     return ConnectedRowPress(
@@ -1039,7 +1072,7 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                       ),
                     ),
                     Text(
-                      _formatPathForDisplay(rawFilePath),
+                      displayFilePath,
                       style: textTheme.bodySmall?.copyWith(
                         fontFamily: 'monospace',
                         color: colorScheme.onSurfaceVariant,

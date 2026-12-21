@@ -550,7 +550,7 @@ void main() {
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       final routes = _Routes();
-      await tester.pumpWidget(_app(routes, square: true));
+      await tester.pumpWidget(_app(routes, square: true, underlay: true));
       await _arrive(tester);
       final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
       final page = find.byType(NowPlayingScreen);
@@ -568,8 +568,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 48));
       final route = routes.last! as NowPlayingRoute;
       expect(route.morphFrame!.open, lessThan(1));
+      expect(route.morphFrame!.from.card.top, closeTo(mini.top, 0.5));
       if (interrupt == 'back') {
         route.navigator!.pop();
+        await tester.pump();
+        expect(route.morphFrame!.from.card.top, closeTo(mini.top, 0.5));
       } else {
         final down = await tester.startGesture(const Offset(180, 300));
         for (var step = 0; step < 8; step++) {
@@ -638,7 +641,7 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final routes = _Routes();
-    await tester.pumpWidget(_app(routes, square: false));
+    await tester.pumpWidget(_app(routes, square: false, underlay: true));
     await _arrive(tester);
     final screen = Offset.zero & tester.view.physicalSize / 3;
     final mini = tester.getRect(find.byType(MiniPlayer));
@@ -707,8 +710,22 @@ void main() {
 
     // Let go while still, it goes on from there to the mini player.
     await tester.pump(const Duration(milliseconds: 200));
+    final cover = _drawnCover(tester);
+    final title = _firstBaseline(tester, pageTitle);
     await gesture.up();
     await tester.pump();
+    // The page underneath has receded. Handing the drag to the spring
+    // must not move the cover or the title before the first tick.
+    expect(_pageScale(tester), lessThan(1));
+    expect(
+      _firstBaseline(tester, pageTitle),
+      offsetMoreOrLessEquals(title, epsilon: 0.5),
+    );
+    expect(
+      _drawnCover(tester).topLeft,
+      offsetMoreOrLessEquals(cover.topLeft, epsilon: 0.5),
+    );
+    expect(_drawnCover(tester).width, closeTo(cover.width, 0.5));
     var previous = last.open;
     final seen = <double>[];
     for (var frame = 0; frame < 60; frame++) {
@@ -798,7 +815,7 @@ void main() {
       final routes = _Routes();
       await tester.pumpWidget(
         // A square cover is drawn whole, so its box is the one it lands in.
-        _app(routes, square: true, interfaceScale: scale),
+        _app(routes, square: true, interfaceScale: scale, underlay: true),
       );
       await _arrive(tester);
       final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
@@ -930,6 +947,8 @@ void main() {
       }
       expect(route.morphFrame!.handedOver, isFalse);
       await down.up();
+      await tester.pump();
+      expect(route.morphFrame!.from.card.top * scale, closeTo(mini.top, 0.5));
       await tester.pumpAndSettle();
       expect(route.isActive, isFalse);
       expect(tester.takeException(), isNull);
@@ -1210,6 +1229,8 @@ void main() {
       // A player gone leaves the page whole, whatever it drew last.
       if (open == null || route!.navigator == null) return;
       frames++;
+      // Receding the page does not move the mini player's landing slot.
+      expect(route.morphFrame!.from.card.top, closeTo(mini.top, 0.5));
       expect(
         _pageScale(tester),
         closeTo(1 - 0.06 * open.clamp(0.0, 1.0), 1e-6),

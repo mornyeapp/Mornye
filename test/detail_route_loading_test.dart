@@ -7,11 +7,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/routes/material_card_route.dart';
+import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsGroup;
 import 'package:mornye/widgets/settled_blur.dart';
 
 LocalLibraryItem _track(int number) => LocalLibraryItem(
@@ -138,14 +143,142 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     expect(find.text('File not found'), findsNothing);
     final backdrop = tester.widget<SettledBlur>(find.byType(SettledBlur)).child;
+    final metadata = find.byType(SettingsGroup).first;
+    final facts = tester.widget<SettingsGroup>(metadata);
+    await tester.pump(const Duration(milliseconds: 251));
+    expect(
+      ModalRoute.of(tester.element(metadata))!.animation!.isCompleted,
+      isTrue,
+    );
+    // Paint the cover's landing before applying the file result.
+    expect(find.text('File not found'), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('File not found'), findsOneWidget);
+    expect(tester.widget<SettingsGroup>(metadata), same(facts));
     expect(
       tester.widget<SettledBlur>(find.byType(SettledBlur)).child,
       same(backdrop),
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a growing album builds visible songs before offscreen songs', (
+    tester,
+  ) async {
+    final navigator = await mount(
+      tester,
+      theme: ThemeData.dark(useMaterial3: true),
+    );
+    final result = Completer<List<LocalLibraryItem>>();
+    final album = MaterialCardPageRoute<void>(
+      cardBounds: () => const Rect.fromLTWH(12, 450, 160, 160),
+      builder: (_) => LocalAlbumScreen(
+        albumName: 'Album',
+        artistName: 'Artist',
+        loadTracks: () => result.future,
+      ),
+    );
+    unawaited(navigator.currentState!.push(album));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+    result.complete(List.generate(30, (i) => _track(i + 1)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(album.animation!.isCompleted, isFalse);
+    final songs = find.byType(AlbumTrackTile, skipOffstage: false);
+    final first = tester.element(songs.first);
+    final visible = songs.evaluate().length;
+    expect(find.text('Song 1'), findsOneWidget);
+    await tester.pumpAndSettle();
+    final cached = songs.evaluate().length;
+    expect(cached, greaterThan(visible));
+    expect(tester.element(songs.first), same(first));
+    navigator.currentState!.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(songs, findsNWidgets(cached));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final downloaded in [false, true]) {
+    testWidgets('Material album keeps its blur until the artwork changes '
+        '(downloaded=$downloaded)', (tester) async {
+      final navigator = await mount(
+        tester,
+        theme: ThemeData.dark(useMaterial3: true),
+      );
+      final result = Completer<List<LocalLibraryItem>>();
+      Future<List<LocalLibraryItem>> loadTracks() => result.future;
+      var cover = 'cover.jpg';
+      late StateSetter rebuild;
+      unawaited(
+        navigator.currentState!.push(
+          route(
+            ProviderScope(
+              overrides: [
+                downloadedAlbumTracksProvider.overrideWith(
+                  (_, _) async => [
+                    DownloadHistoryItem(
+                      id: 'track-1',
+                      trackName: 'Song 1',
+                      artistName: 'Artist',
+                      albumName: 'Album',
+                      filePath: '/missing/1.flac',
+                      service: 'example',
+                      downloadedAt: DateTime(2026),
+                    ),
+                  ],
+                ),
+              ],
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  rebuild = setState;
+                  return downloaded
+                      ? DownloadedAlbumScreen(
+                          albumName: 'Album',
+                          artistName: 'Artist',
+                          coverUrl: 'https://example.com/$cover',
+                        )
+                      : LocalAlbumScreen(
+                          albumName: 'Album',
+                          artistName: 'Artist',
+                          coverPath: '/missing/$cover',
+                          loadTracks: loadTracks,
+                        );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final blur = tester.renderObject<RenderSettledBlur>(
+        find.byType(SettledBlur),
+      );
+      final image = blur.debugImage;
+      expect(image, isNotNull);
+      if (downloaded) {
+        rebuild(() {});
+      } else {
+        result.complete([_track(1)]);
+      }
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('Song 1'), findsOneWidget);
+      expect(identical(blur.debugImage, image), isTrue);
+      rebuild(() => cover = 'replacement.jpg');
+      await tester.pump();
+      expect(blur.debugImage, isNull);
+      await tester.pumpAndSettle();
+      expect(blur.debugImage, isNotNull);
+      // Let palette reads for the unavailable remote covers time out.
+      if (downloaded) await tester.pump(const Duration(seconds: 5));
+    });
+  }
 
   testWidgets(
     'album shows header immediately and applies rows during entrance',

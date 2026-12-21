@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
+import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -109,6 +110,10 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
         body: () {
           final scrollView = CustomScrollView(
             controller: widget.scrollController,
+            // Loading songs mid-transition should only build the visible rows.
+            scrollCacheExtent: MaterialCardPageRoute.openingOf(context)
+                ? const ScrollCacheExtent.pixels(0)
+                : null,
             slivers: [
               if (widget.appBar case final AlbumDetailHeader header)
                 ...header.buildSlivers(context)

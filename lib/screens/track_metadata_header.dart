@@ -4,8 +4,8 @@ const double _desktopInfoCoverSize = 136;
 
 extension _TrackMetadataHeader on _TrackMetadataScreenState {
   List<Widget> _headerMetadataItems(BuildContext context) => [
-    if (_displayAudioQuality != null && _displayAudioQuality!.isNotEmpty)
-      HeaderMetaItem(_displayAudioQuality!),
+    if (_displayAudioQuality case final quality? when quality.isNotEmpty)
+      HeaderMetaItem(quality),
     if (duration != null) HeaderMetaItem(formatClock(duration!)),
     // The header's title is plain text, so the badge sits with the details.
     if (isExplicit)
@@ -147,6 +147,7 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       if (filePath == null) return placeholder(iconSize);
       return Image.file(
         File(filePath),
+        key: landing ? null : ValueKey<String>('metadata_backdrop_$_itemId'),
         fit: BoxFit.cover,
         cacheWidth: cacheWidth,
         cacheHeight: cacheHeight,
@@ -168,14 +169,19 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     );
     if (backdropKey != _backdropKey) {
       _backdropKey = backdropKey;
-      _backdrop = RepaintBoundary(
-        key: ValueKey<String>('metadata_backdrop_$_itemId'),
-        child: artworkImage(
-          cacheWidth: backdropCacheWidth,
-          cacheHeight: backdropCacheWidth,
-          iconSize: 80,
-        ),
+      final picture = artworkImage(
+        cacheWidth: backdropCacheWidth,
+        cacheHeight: backdropCacheWidth,
+        iconSize: 80,
       );
+      // SettledBlur is itself a repaint boundary and can reuse a ready photo
+      // on the first visible frame. Keep network fades on their own layer.
+      _backdrop = picture is Image
+          ? picture
+          : RepaintBoundary(
+              key: ValueKey<String>('metadata_backdrop_$_itemId'),
+              child: picture,
+            );
     }
 
     // Watched here: the header builds its actions outside this build.

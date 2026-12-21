@@ -1471,7 +1471,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     final source = cleanFilePath;
     final available =
         _fileExists && await ReEnrichUndo.instance.canUndo(source);
-    if (mounted && source == cleanFilePath) {
+    if (mounted &&
+        source == cleanFilePath &&
+        available != _reEnrichUndoAvailable) {
       _setState(() => _reEnrichUndoAvailable = available);
     }
   }
