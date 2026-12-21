@@ -138,18 +138,20 @@ class PlayerMorphFrame {
         : ride * (playerMorphHandOver / open);
   }();
 
-  RenderPlayerMorphPart? _partOf(PlayerMorphRole role) {
+  ({RenderPlayerMorphPart part, Rect place})? _partOf(PlayerMorphRole role) {
     for (final part in _parts) {
-      if (part.role == role && part._place(shift) != null) return part;
+      if (part.role != role) continue;
+      final place = part._place(shift);
+      if (place != null) return (part: part, place: place);
     }
     return null;
   }
 
-  late final Rect? _cover = _partOf(PlayerMorphRole.cover)?._place(shift);
+  late final Rect? _cover = _partOf(PlayerMorphRole.cover)?.place;
 
-  late final RenderPlayerMorphPart? _titlePart = _partOf(PlayerMorphRole.title);
+  late final _titlePart = _partOf(PlayerMorphRole.title);
 
-  late final Rect? _title = _titlePart?._place(shift);
+  Rect? get _title => _titlePart?.place;
 
   /// Where a growing cover's square bottom edge stays: clear of the title,
   /// which may sit on its faded foot, until it lands.
@@ -238,7 +240,7 @@ class PlayerMorphFrame {
   /// How far below its place the band is drawn: just under the title as it
   /// is drawn, else just under the mini player's row.
   late final double _bandDrop = () {
-    final part = _titlePart;
+    final part = _titlePart?.part;
     final place = _title;
     if (part != null && place != null) {
       final spot = _titleSpot(part, place);
@@ -453,8 +455,11 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   Matrix4? _toPage(double shift) {
     if (!attached || !hasSize) return null;
     final page = _page;
-    return Matrix4.translationValues(0, -shift, 0)
-      ..multiply(getTransformTo(page != null && page.attached ? page : null));
+    final transform = getTransformTo(
+      page != null && page.attached ? page : null,
+    );
+    if (shift == 0) return transform;
+    return Matrix4.translationValues(0, -shift, 0)..multiply(transform);
   }
 
   /// Where this part is drawn in the page, without its own motion.
@@ -467,7 +472,10 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   _Look? _lookIn(PlayerMorphFrame frame) {
     final toPage = _toPage(frame.shift);
     if (toPage == null) return null;
-    final place = MatrixUtils.transformRect(toPage, Offset.zero & size);
+    final origin = MatrixUtils.getAsTranslation(toPage);
+    final place = origin == null
+        ? MatrixUtils.transformRect(toPage, Offset.zero & size)
+        : origin & size;
     if (place.isEmpty) return null;
     // Worked out in page units from the place's top left corner.
     final look = switch (_role) {
@@ -479,6 +487,8 @@ class RenderPlayerMorphPart extends RenderProxyBox {
         opacity: ((frame.open - 0.5) / 0.4).clamp(0.0, 1.0),
       ),
     };
+    // With only a translation, page and part already share the same units.
+    if (origin != null) return look;
     // Then in this part's own units, as a cover drawn smaller while paused.
     final toPlace = Matrix4.translationValues(-place.left, -place.top, 0)
       ..multiply(toPage);
