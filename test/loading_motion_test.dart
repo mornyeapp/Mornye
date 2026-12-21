@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart' show ShaderMaskLayer;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -58,6 +59,24 @@ void main() {
   tearDown(DecorativePhase.debugResetClock);
 
   group('LoadedSliverFadeIn', () {
+    for (final (rate, lead) in [(60.0, 16000), (90.0, 11111), (120.0, 8333)]) {
+      testWidgets('the first loaded frame follows $rate Hz', (tester) async {
+        tester.view.display.refreshRate = rate;
+        addTearDown(tester.view.display.resetRefreshRate);
+        await tester.pumpWidget(_page(loading: true));
+        await tester.pumpWidget(_page(loading: false));
+        final motion = AppMotion.effects(
+          tester.element(find.byType(LoadedSliverFadeIn)),
+          const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+        );
+        final first = motion.curve.transform(
+          lead / motion.duration.inMicroseconds,
+        );
+        expect(_sliverOpacity(tester), closeTo(first, 1e-6));
+        await tester.pumpAndSettle();
+      });
+    }
+
     testWidgets('fades loaded content in once over the skeleton', (
       tester,
     ) async {
@@ -207,6 +226,22 @@ void main() {
       await tester.pumpWidget(_page(loading: false, enabled: false));
       expect(_sliverOpacity(tester), 1);
     });
+
+    testWidgets('turning motion or fading off settles a running dissolve', (
+      tester,
+    ) async {
+      for (final reduced in [true, false]) {
+        await tester.pumpWidget(_page(loading: true));
+        await tester.pumpWidget(_page(loading: false));
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(_sliverOpacity(tester), inExclusiveRange(0, 1));
+        await tester.pumpWidget(
+          _page(loading: false, reduced: reduced, enabled: reduced),
+        );
+        expect(_sliverOpacity(tester), 1);
+        expect(find.text('skeleton'), findsNothing);
+      }
+    });
   });
 
   group('fadeLoadedState', () {
@@ -340,13 +375,13 @@ void main() {
 
   group('StaggeredListItem', () {
     Iterable<double> itemOpacities(WidgetTester tester) => tester
-        .widgetList<Opacity>(
+        .widgetList<FadeTransition>(
           find.descendant(
             of: find.byType(StaggeredListItem),
-            matching: find.byType(Opacity),
+            matching: find.byType(FadeTransition),
           ),
         )
-        .map((opacity) => opacity.opacity);
+        .map((fade) => fade.opacity.value);
 
     testWidgets('the first row shows on the first frame', (tester) async {
       await tester.pumpWidget(
@@ -407,6 +442,24 @@ void main() {
         ),
       );
       expect(itemOpacities(tester), isEmpty);
+    });
+
+    testWidgets('reducing motion settles a moving row and stops its ticker', (
+      tester,
+    ) async {
+      Widget app(bool reduced) => MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: const StaggeredListItem(index: 0, child: Text('row')),
+        ),
+      );
+      await tester.pumpWidget(app(false));
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(itemOpacities(tester).single, inExclusiveRange(0, 1));
+      await tester.pumpWidget(app(true));
+      expect(itemOpacities(tester), isEmpty);
+      expect(tester.getTopLeft(find.text('row')).dy, 0);
+      expect(tester.binding.transientCallbackCount, 0);
     });
 
     testWidgets('Mornye skips list stagger and shows rows at once', (

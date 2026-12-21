@@ -67,7 +67,13 @@ void main() {
       ),
     );
     expect(find.text('Album').hitTestable(), findsOneWidget);
-    expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(StaggeredListItem),
+        matching: find.byType(FadeTransition),
+      ),
+      findsNothing,
+    );
     await tester.pump(const Duration(seconds: 1));
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
@@ -94,10 +100,16 @@ void main() {
     );
     // A row animates while it is not fully shown yet.
     bool animates(String title) => tester
-        .widgetList<Opacity>(
-          find.ancestor(of: find.text(title), matching: find.byType(Opacity)),
+        .widgetList<FadeTransition>(
+          find.descendant(
+            of: find.ancestor(
+              of: find.text(title),
+              matching: find.byType(StaggeredListItem),
+            ),
+            matching: find.byType(FadeTransition),
+          ),
         )
-        .any((opacity) => opacity.opacity < 1);
+        .any((fade) => fade.opacity.value < 1);
     expect(animates('Song 1'), isTrue);
     await tester.pumpAndSettle();
     expect(animates('Song 1'), isFalse);

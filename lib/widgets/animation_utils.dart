@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart'
+    show BoxHitTestResult, PipelineOwner, RenderProxyBox;
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
 import 'package:material_ui/material_ui.dart';
@@ -107,37 +109,147 @@ class StaggeredListItem extends StatelessWidget {
     );
     final distance = materialExpressiveEnabled(context) ? 16.0 : 12.0;
     final span = rise.duration > fade.duration ? rise.duration : fade.duration;
-    final total = (span + delay).inMicroseconds.toDouble();
-    // The skeleton leaves in the frame these rows arrive, so the reveal
-    // starts one frame in and the first row already shows.
-    final start = math.min(
-      loadedFadeFirstFrame.inMicroseconds.toDouble(),
-      total,
-    );
-    double progress(double elapsed, Duration length) =>
-        (elapsed / length.inMicroseconds).clamp(0.0, 1.0);
+    final total = span + delay;
+    final lead = loadedFadeFirstFrame(context);
+    if (span == Duration.zero || total <= lead) return child;
+    double progress(double time, AppMotionSpec spec) {
+      final elapsed = time * span.inMicroseconds;
+      final t = (elapsed / spec.duration.inMicroseconds).clamp(0.0, 1.0);
+      return spec.curve.transform(t);
+    }
 
-    return TweenAnimationBuilder<double>(
+    return _RowReveal(
       // A Material row kept while one before it closes up only moves a
       // place: it must not reveal itself again.
       key: refreshed ? null : ValueKey('stagger_$index'),
-      tween: Tween(begin: start, end: total),
-      duration: Duration(microseconds: (total - start).round()),
-      builder: (context, time, child) {
-        final elapsed = time - delay.inMicroseconds;
-        final moved = rise.curve.transform(progress(elapsed, rise.duration));
-        final opacity = fade.curve.transform(progress(elapsed, fade.duration));
-        return Opacity(
-          opacity: opacity.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, distance * (1 - moved)),
-            child: child,
-          ),
-        );
-      },
+      start: (lead - delay).inMicroseconds / span.inMicroseconds,
+      duration: total - lead,
+      offset: Animatable<double>.fromCallback(
+        (time) => distance * (1 - progress(time, rise)),
+      ),
+      opacity: Animatable<double>.fromCallback(
+        (time) => progress(time, fade).clamp(0.0, 1.0),
+      ),
       child: child,
     );
   }
+}
+
+/// One clock for both springs. A negative start is the row's wait before
+/// revealing. Only a new row takes that wait, so reordering a moving row
+/// cannot hide it or start a second animation.
+class _RowReveal extends StatefulWidget {
+  const _RowReveal({
+    super.key,
+    required this.start,
+    required this.duration,
+    required this.offset,
+    required this.opacity,
+    required this.child,
+  });
+
+  final double start;
+  final Duration duration;
+  final Animatable<double> offset;
+  final Animatable<double> opacity;
+  final Widget child;
+
+  @override
+  State<_RowReveal> createState() => _RowRevealState();
+}
+
+class _RowRevealState extends State<_RowReveal>
+    with SingleTickerProviderStateMixin {
+  late final _time = AnimationController.unbounded(
+    vsync: this,
+    value: widget.start,
+    animationBehavior: AnimationBehavior.normal,
+  )..animateTo(1, duration: widget.duration);
+
+  @override
+  void dispose() {
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _RowRise(
+    offset: _time.drive(widget.offset),
+    // Move the opacity layer so the contents only need to paint once.
+    child: FadeTransition(
+      opacity: _time.drive(widget.opacity),
+      child: widget.child,
+    ),
+  );
+}
+
+/// A slide in logical pixels, independent of the height of the row.
+class _RowRise extends SingleChildRenderObjectWidget {
+  const _RowRise({required this.offset, required super.child});
+
+  final Animation<double> offset;
+
+  @override
+  _RenderRowRise createRenderObject(BuildContext context) =>
+      _RenderRowRise(offset);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRowRise renderObject) {
+    renderObject.offset = offset;
+  }
+}
+
+class _RenderRowRise extends RenderProxyBox {
+  _RenderRowRise(this._offset);
+
+  Animation<double> _offset;
+  Offset _shift = Offset.zero;
+
+  set offset(Animation<double> value) {
+    if (attached) _offset.removeListener(_move);
+    _offset = value;
+    if (attached) _offset.addListener(_move);
+    _move();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _offset.addListener(_move);
+    _move();
+  }
+
+  @override
+  void detach() {
+    _offset.removeListener(_move);
+    super.detach();
+  }
+
+  void _move() {
+    final dy = _offset.value;
+    if (_shift.dy == dy) return;
+    _shift = Offset(0, dy);
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      super.paint(context, offset + _shift);
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    transform.translateByDouble(0, _shift.dy, 0, 1);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintOffset(
+        offset: _shift,
+        position: position,
+        hitTest: (result, local) =>
+            super.hitTestChildren(result, position: local),
+      );
 }
 
 /// Creates a platform-aware material route.

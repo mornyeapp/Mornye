@@ -6,9 +6,13 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
-/// How far into its fade loaded content starts, so the frame that drops the
-/// skeleton already shows the content: one frame at 60 Hz.
-const loadedFadeFirstFrame = Duration(milliseconds: 16);
+/// Show some content as soon as it arrives. Keep the original 16 ms lead
+/// on slower displays, but never skip more than one frame on a faster one.
+Duration loadedFadeFirstFrame(BuildContext context) {
+  const limit = Duration(milliseconds: 16);
+  final frame = SteadyStartTicks.frameFor(context);
+  return frame < limit ? frame : limit;
+}
 
 /// A page's loading, failed, empty or loaded [slivers], which a Material
 /// page fades in as one when [loading] ends, as the pages around it do;
@@ -96,9 +100,13 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_checked) return;
-    _checked = true;
-    if (widget.loading) _holdSkeleton();
+    if (!_checked) {
+      _checked = true;
+      if (widget.loading) _holdSkeleton();
+    } else if (_controller.isAnimating &&
+        MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    }
   }
 
   void _holdSkeleton() {
@@ -127,7 +135,8 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   @override
   void didUpdateWidget(LoadedSliverFadeIn oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.loading == widget.loading) return;
+    final disabled = oldWidget.enabled && !widget.enabled;
+    if (oldWidget.loading == widget.loading && !disabled) return;
     _skeleton = null;
     // A skeleton still held back was never seen: nothing to fade from.
     final unseen = _reveal != null;
@@ -149,11 +158,11 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
       _skeleton = oldWidget.sliver;
       _skeletonOpacity = _opacity.drive(_Leaving());
     }
-    // The skeleton is already gone in this frame, so start one frame into
-    // the fade instead of drawing an empty frame at opacity 0.
+    // Without an underlay, starting at zero would draw an empty frame.
     _controller.forward(
       from:
-          loadedFadeFirstFrame.inMicroseconds / motion.duration.inMicroseconds,
+          loadedFadeFirstFrame(context).inMicroseconds /
+          motion.duration.inMicroseconds,
     );
   }
 
