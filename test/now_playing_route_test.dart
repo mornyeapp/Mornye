@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -1130,6 +1131,68 @@ void main() {
         expect(player.isCurrent, isTrue);
         expect(player.morphFrame, isNull);
         expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a phone player tints the exposed edges and the whole page '
+          'if the player disappears during the drag', (tester) async {
+        final navigator = await pumpApp(tester);
+        final visible = ValueNotifier(true);
+        addTearDown(visible.dispose);
+        final player = NowPlayingRoute(
+          miniPlayerGeometry: () => (surface: card, artwork: cardArt),
+          morph: morph,
+          miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
+          child: ValueListenableBuilder(
+            valueListenable: visible,
+            builder: (context, show, _) => show
+                ? const ColoredBox(
+                    color: Colors.white,
+                    child: PlayerMorphPart(role: PlayerMorphRole.band),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        );
+        navigator.currentState!.push(player);
+        await tester.pumpAndSettle();
+        player.startDrag();
+        player.updateDrag(by(166), 800);
+        await tester.pump();
+
+        List<Rect> tinted() {
+          final stack = tester.widget<Stack>(
+            find
+                .ancestor(of: find.byKey(surface), matching: find.byType(Stack))
+                .first,
+          );
+          final rects = <Rect>[];
+          expect(
+            tester.renderObject(find.byWidget(stack.children.first)),
+            paints..everything((method, args) {
+              if (method == #drawRect) rects.add(args.first as Rect);
+              return true;
+            }),
+          );
+          return rects;
+        }
+
+        final strips = tinted();
+        final bounds = tester.getRect(find.byKey(surface));
+        expect(strips.any((r) => r.contains(bounds.center)), isFalse);
+        for (final point in [
+          bounds.topCenter,
+          bounds.bottomCenter,
+          bounds.centerLeft,
+          bounds.centerRight,
+          bounds.topLeft,
+          bounds.bottomRight,
+        ]) {
+          expect(strips.where((r) => r.contains(point)), hasLength(1));
+        }
+        visible.value = false;
+        await tester.pump();
+        expect(tinted(), [const Rect.fromLTWH(0, 0, 400, 800)]);
+        player.cancelDrag();
+        await tester.pumpAndSettle();
       });
 
       testWidgets('a drag catches a cancelled back swipe where it is', (

@@ -1139,7 +1139,14 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            ColoredBox(color: Colors.black.withValues(alpha: 0.32 * value)),
+            CustomPaint(
+              painter: _PlayerScrim(
+                this,
+                0.32 * value,
+                bounds,
+                _openRadius(value),
+              ),
+            ),
             _surface(
               context: context,
               bounds: bounds,
@@ -1369,6 +1376,10 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         IgnorePointer(
           child: scrimOpacity == null
               ? const SizedBox.shrink()
+              : frame != null && bounds != null
+              ? CustomPaint(
+                  painter: _PlayerScrim(this, scrimOpacity, bounds, radius),
+                )
               : ColoredBox(color: Colors.black.withValues(alpha: scrimOpacity)),
         ),
         _surface(
@@ -1615,6 +1626,54 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         ? Positioned.fill(child: surface)
         : Positioned.fromRect(rect: bounds, child: surface);
   }
+}
+
+/// A phone player moving in parts has a solid surface throughout the move.
+/// Tint only what it exposes, leaving room for its rounded, softened edge.
+class _PlayerScrim extends CustomPainter {
+  const _PlayerScrim(this.route, this.opacity, this.surface, this.radius);
+
+  final NowPlayingRoute route;
+  final double opacity;
+  final Rect surface;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (opacity <= 0) return;
+    final screen = Offset.zero & size;
+    final inside = surface.deflate(radius + 1).intersect(screen);
+    final tint = Paint()
+      ..color = Colors.black.withValues(alpha: opacity)
+      ..isAntiAlias = false;
+    // A remote player can disconnect mid-drag, leaving an empty page.
+    // Check after layout, when the visible parts have joined the route.
+    if (inside.isEmpty || playerMorphParts(route).isEmpty) {
+      canvas.drawRect(screen, tint);
+      return;
+    }
+    // Adjacent strips meet without blending a shared edge twice.
+    canvas.drawRect(Rect.fromLTRB(0, 0, size.width, inside.top), tint);
+    canvas.drawRect(
+      Rect.fromLTRB(0, inside.bottom, size.width, size.height),
+      tint,
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(0, inside.top, inside.left, inside.bottom),
+      tint,
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(inside.right, inside.top, size.width, inside.bottom),
+      tint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PlayerScrim oldDelegate) =>
+      route != oldDelegate.route ||
+      opacity != oldDelegate.opacity ||
+      surface != oldDelegate.surface ||
+      radius != oldDelegate.radius;
 }
 
 /// The player's cover flying to or from a floating card's cover slot. A
