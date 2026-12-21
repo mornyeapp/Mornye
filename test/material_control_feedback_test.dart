@@ -1068,7 +1068,8 @@ void main() {
 
     testWidgets('the Albums | Singles pills pass the chosen fill along, and '
         'the new pill takes it over unseen', (tester) async {
-      _view(tester, _phone);
+      // The views are pills from a tablet up; a phone has a button group.
+      _view(tester, _tablet);
       var selected = 0;
       await tester.pumpWidget(
         _host(
@@ -1140,7 +1141,7 @@ void main() {
     testWidgets('an untouched pill stays built while the fill travels', (
       tester,
     ) async {
-      _view(tester, _phone);
+      _view(tester, _tablet);
       final theme = AppTheme.dark();
       await tester.pumpWidget(_host(pages(0), theme: theme));
       await tester.pumpWidget(_host(pages(1), theme: theme));
@@ -1204,7 +1205,7 @@ void main() {
     testWidgets('reducing motion stops a travelling choice on its target', (
       tester,
     ) async {
-      _view(tester, _phone);
+      _view(tester, _tablet);
       final theme = AppTheme.dark();
       await tester.pumpWidget(_host(pages(0), theme: theme));
       await tester.pumpWidget(_host(pages(1), theme: theme));

@@ -229,8 +229,6 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
 
   Widget _buildPills(BuildContext context) {
     final animation = _controller.animation!;
-    // Wider screens have room for each page's count; a phone keeps none.
-    final counts = !materialPhoneLayout(context);
     Widget pill(int index, double selection) {
       final (label, count) = widget.tabs[index];
       final child = KeyedSubtree(
@@ -238,7 +236,7 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
         child: LibraryPill(
           key: ValueKey('library-page-pill-$index'),
           label: label,
-          count: counts ? count : null,
+          count: count,
           selection: selection,
           selected: _controller.index == index,
           onTap: () => widget.onSelected(index),

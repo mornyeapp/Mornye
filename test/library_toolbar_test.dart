@@ -1552,12 +1552,27 @@ void main() {
   });
 
   for (final reduceMotion in [false, true]) {
-    testWidgets('Material phone pages are tonal pills without counts that '
-        'follow the pager (reduce motion: $reduceMotion)', (tester) async {
+    testWidgets('Material phone pages are tonal pills with their counts '
+        'that follow the pager (reduce motion: $reduceMotion)', (tester) async {
       await pumpLibrary(
         tester,
         size: const Size(390, 844),
         reduceMotion: reduceMotion,
+        dates: List.filled(3, DateTime(2026, 1, 10)),
+        loved: [
+          CollectionTrackEntry(
+            key: 'example:1',
+            addedAt: DateTime(2026),
+            track: const Track(
+              id: 'example:1',
+              name: 'Loved song',
+              artistName: 'Example Artist',
+              albumName: 'Example Album',
+              duration: 180,
+              source: 'example',
+            ),
+          ),
+        ],
       );
       final l10n = l10nOf(tester);
       final pills = find.byKey(const ValueKey('library-page-pills'));
@@ -1565,13 +1580,18 @@ void main() {
           .widgetList<Text>(
             find.descendant(of: pills, matching: find.byType(Text)),
           )
-          .map((text) => text.data)
+          .map((text) => text.data ?? text.textSpan!.toPlainText())
           .toList();
-      expect(labels.first, l10n.searchSongs);
-      expect(labels, hasLength(6));
-      for (final text in labels) {
-        expect(text, isNot(matches(RegExp(r'\d'))));
-      }
+      // A page's count follows its name, as on a wider screen; this
+      // library has no album, and a zero is left out.
+      expect(labels, [
+        '${l10n.searchSongs}  3',
+        l10n.historyFilterAlbums,
+        l10n.searchArtists,
+        l10n.libraryGenres,
+        '${l10n.searchPlaylists}  1',
+        l10n.libraryFolders,
+      ]);
 
       final colors = Theme.of(tester.element(pills)).colorScheme;
       int? fill(int index) => _pagePillFill(tester, index);
@@ -2117,6 +2137,51 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Material phone switches Albums and Singles with a button '
+      'group across the row', (tester) async {
+    await pumpLibrary(
+      tester,
+      size: const Size(390, 844),
+      dates: List.filled(3, DateTime(2026, 1, 10)),
+    );
+    await tester.tap(find.byKey(const ValueKey('library-page-pill-1')));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final l10n = l10nOf(tester);
+    final toggle = find.byType(LibraryViewToggle);
+    expect(toggle, findsOneWidget);
+    expect(
+      find.descendant(of: toggle, matching: find.byType(LibraryPill)),
+      findsNothing,
+    );
+    final group = tester.getRect(
+      find.descendant(of: toggle, matching: find.byType(M3EButtonGroup)),
+    );
+    // From one edge of the boxes to the other, a 48 dp target.
+    expect(group.left, 16);
+    expect(group.right, 390 - 16);
+    expect(group.height, 48);
+
+    // A segment draws its label twice, for its two states.
+    await tester.tap(
+      find
+          .descendant(
+            of: toggle,
+            matching: find.text(l10n.historyFilterSingles),
+          )
+          .first,
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QueueTab)),
+    );
+    expect(container.read(settingsProvider).historyFilterMode, 'singles');
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a Mornye phone keeps its Library pages and rows', (
     tester,

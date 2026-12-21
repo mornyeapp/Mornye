@@ -502,8 +502,9 @@ extension _QueueTabSections on _QueueTabState {
   Widget _buildAlbumsModeToggle(BuildContext context) {
     final inset = 16 + wideListInset(context);
     return Padding(
-      // Material's pills carry 4dp of their gap at the start.
-      padding: materialRefreshedLayout(context)
+      // A wide page's pills carry 4dp of their gap at the start; a phone's
+      // connected group spans the row.
+      padding: materialWideLayout(context)
           ? EdgeInsetsDirectional.fromSTEB(inset - 4, 4, inset, 0)
           : EdgeInsetsDirectional.fromSTEB(inset, 8, inset, 0),
       child: Align(

@@ -19,11 +19,13 @@ import 'package:mornye/widgets/app_choice_chip.dart'
     show AppChoiceChipGroup, AppChoiceGroupMember, AppChoiceGroupRole;
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
-import 'package:mornye/widgets/track_card.dart' show materialRefreshedLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout, materialWideLayout;
 
 /// A switch between the views of a Library page, such as Albums | Singles:
-/// a connected button group on Material, a Mornye segmented control on Mornye,
-/// or a segmented button where Material expressive components are off.
+/// a connected button group across a Material phone, pills on a Material
+/// tablet or computer, a Mornye segmented control on Mornye, or a segmented
+/// button where Material expressive components are off.
 class LibraryViewToggle extends StatelessWidget {
   const LibraryViewToggle({
     super.key,
@@ -38,9 +40,9 @@ class LibraryViewToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (materialRefreshedLayout(context)) {
-      // Material's views are pills sized to their labels, as the Library's
-      // pages above them; the chosen fill travels between them.
+    if (materialWideLayout(context)) {
+      // A wide page's views are pills sized to their labels, as the
+      // Library's pages above them; the chosen fill travels between them.
       return AppChoiceChipGroup(
         child: Row(
           mainAxisSize: MainAxisSize.min,
