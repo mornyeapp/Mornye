@@ -9,8 +9,12 @@ import 'package:mornye/screens/settings/keyboard_shortcuts_page.dart';
 import 'package:mornye/services/linux_global_shortcuts.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/scroll_rebuilds.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -40,6 +44,35 @@ void main() {
       ),
       'SHIFT+LOGO+l',
     );
+  });
+
+  testWidgets('shortcut controls stay built on scroll and follow pane width', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1600, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [settingsProvider.overrideWith(_Settings.new)],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const KeyboardShortcutsPage(platform: TargetPlatform.windows),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final choice = find.byType(SettingsSegmentedChoice<bool>);
+    await expectStableWidgetsWhileScrolling(tester, [choice]);
+
+    final left = tester.getTopLeft(choice).dx;
+    tester.view.physicalSize = const Size(800, 600);
+    await tester.pump();
+    expect(tester.getTopLeft(choice).dx, lessThan(left));
   });
 
   testWidgets('record, clear, restore and reset a local binding', (

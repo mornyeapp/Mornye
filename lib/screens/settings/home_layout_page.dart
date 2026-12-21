@@ -20,6 +20,7 @@ import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_appearance.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// Where the person arranges Home: which sections show and in what order.
 /// Every change applies at once.
@@ -134,9 +135,10 @@ class HomeLayoutPage extends ConsumerWidget {
           AppSliverHeader.page(title: l10n.homeEdit),
           if (form)
             // The form sets the hint and the rows on its control column.
-            SliverLayoutBuilder(
-              builder: (context, constraints) {
-                final column = settingsFormColumn(constraints.crossAxisExtent);
+            SliverLayoutInfoBuilder<double>(
+              select: (constraints) => constraints.crossAxisExtent,
+              builder: (context, width) {
+                final column = settingsFormColumn(width);
                 return SliverPadding(
                   padding: EdgeInsetsDirectional.only(
                     start: column.controls,

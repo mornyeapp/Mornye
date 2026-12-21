@@ -6,6 +6,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// Room before a form priority row's title for its number.
 const double _formNumberSlot = 28;
@@ -55,9 +56,10 @@ class SliverPriorityPadding extends StatelessWidget {
         sliver: sliver,
       );
     }
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final column = settingsFormColumn(constraints.crossAxisExtent);
+    return SliverLayoutInfoBuilder<double>(
+      select: (constraints) => constraints.crossAxisExtent,
+      builder: (context, width) {
+        final column = settingsFormColumn(width);
         return SliverPadding(
           padding: EdgeInsetsDirectional.only(
             start: column.controls - _formNumberSlot,

@@ -13,6 +13,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 class KeyboardShortcutsPage extends ConsumerStatefulWidget {
   const KeyboardShortcutsPage({super.key, this.platform});
@@ -154,13 +155,11 @@ class _KeyboardShortcutsPageState extends ConsumerState<KeyboardShortcutsPage> {
               slivers: [
                 AppSliverHeader.page(title: l10n.settingsKeyboardShortcuts),
                 if (player)
-                  SliverLayoutBuilder(
-                    builder: (context, constraints) => SliverPadding(
+                  SliverLayoutInfoBuilder<double>(
+                    select: (constraints) => constraints.crossAxisExtent,
+                    builder: (context, width) => SliverPadding(
                       padding: EdgeInsets.symmetric(
-                        horizontal: settingsHorizontalInset(
-                          context,
-                          constraints.crossAxisExtent,
-                        ),
+                        horizontal: settingsHorizontalInset(context, width),
                         vertical: 8,
                       ),
                       sliver: SliverToBoxAdapter(
