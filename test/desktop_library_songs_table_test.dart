@@ -1248,6 +1248,67 @@ void main() {
     });
   }
 
+  // A click starts a selection under the pointer, so the rows must not move
+  // while the tools put themselves away, nor when they come back.
+  for (final viewMode in ['list', 'grid']) {
+    for (final end in ['Escape', 'the close button']) {
+      testWidgets('on a Material computer a Ctrl-click keeps the songs in '
+          'place, and so does $end ($viewMode)', (tester) async {
+        await pumpLibrary(tester, desktop: true, viewMode: viewMode);
+        Rect other() => tester.getRect(find.text('Alpha'));
+        final before = other();
+        Future<void> framesHold() async {
+          for (var i = 0; i < 30; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(other(), before);
+          }
+          await _settle(tester);
+          expect(other(), before);
+        }
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        final mouse = await tester.startGesture(
+          tester.getCenter(find.text('Bravo')),
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.up();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await framesHold();
+        final toolbar = find.byType(LibraryTrackSelectionBar);
+        expect(toolbar, findsOneWidget);
+        // Shuffle, Filters and the rest are put away, not reachable.
+        expect(find.byTooltip('Shuffle').hitTestable(), findsNothing);
+
+        if (end == 'Escape') {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        } else {
+          final close = find.descendant(
+            of: toolbar,
+            matching: findByTooltip('Close'),
+          );
+          await mouse.moveTo(tester.getCenter(close));
+          await mouse.down(tester.getCenter(close));
+          await mouse.up();
+        }
+        await framesHold();
+        expect(toolbar, findsNothing);
+      });
+    }
+  }
+
+  testWidgets('a wide tablet still folds the tools once a hold selects', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, desktop: false);
+    tester.view.physicalSize = const Size(1280, 900);
+    await _settle(tester);
+    final before = tester.getRect(find.text('Alpha'));
+    await tester.longPress(find.text('Bravo'));
+    await _settle(tester);
+    expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
+    expect(tester.getRect(find.text('Alpha')).top, lessThan(before.top));
+  });
+
   testWidgets('phones keep the sectioned song cards', (tester) async {
     await pumpLibrary(tester, desktop: false);
     expect(find.byType(SliverTrackTable), findsNothing);
