@@ -47,6 +47,7 @@ class _Store extends MediaProgressStore {
 
   final items = <String, MediaProgress>{};
   final _changes = ValueNotifier<int>(0);
+  int batchReads = 0;
 
   @override
   ValueListenable<int> get revision => _changes;
@@ -80,7 +81,10 @@ class _Store extends MediaProgressStore {
   @override
   Future<Map<String, Map<String, MediaProgress>>> forCollections(
     Iterable<String> collectionIds,
-  ) async => {for (final id in collectionIds) id: await forCollection(id)};
+  ) async {
+    batchReads++;
+    return {for (final id in collectionIds) id: await forCollection(id)};
+  }
 }
 
 /// The audiobooks notifier without a database or scanner: it serves a set
@@ -98,6 +102,8 @@ class _Books extends AudiobooksNotifier {
 
   void scan(AudiobookScanProgress progress) =>
       state = state.copyWith(scan: progress);
+
+  void publish(List<Audiobook> books) => state = state.copyWith(books: books);
 
   @override
   Future<AudiobookFolder> addFolder({
@@ -499,14 +505,13 @@ void main() {
     tester,
     mornye,
   ) async {
+    final book = _book('Novel');
+    late _Store store;
     final harness = await _pump(
       tester,
       mornye: mornye,
-      state: AudiobooksState(
-        isLoaded: true,
-        folders: [_folder],
-        books: [_book('Novel')],
-      ),
+      progress: (value) => store = value,
+      state: AudiobooksState(isLoaded: true, folders: [_folder], books: [book]),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Reading'), findsNothing);
@@ -524,9 +529,37 @@ void main() {
     expect(find.text('Reading 12 of 40'), findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
 
+    // Reporting each file updates the line without replacing the grid or
+    // querying Continue again until the scanner publishes actual books.
+    final tile = find.byKey(ValueKey('audiobook:${book.id}'));
+    final first = tester.widget(tile);
+    final reads = store.batchReads;
+    var replacements = 0;
+    for (var read = 13; read <= 20; read++) {
+      harness.books.scan(
+        AudiobookScanProgress(
+          folderId: book.folderId,
+          found: 40,
+          read: read,
+          total: 40,
+          running: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (!identical(tester.widget(tile), first)) replacements++;
+    }
+    expect(find.text('Reading 20 of 40'), findsOneWidget);
+    expect((replacements, store.batchReads - reads), (0, 0));
+
+    harness.books.publish([book.copyWith(title: 'Revised title')]);
+    await tester.pumpAndSettle();
+    expect(find.text('Revised title'), findsOneWidget);
+    expect(store.batchReads, reads + 1);
+
     harness.books.scan(AudiobookScanProgress.idle);
     await tester.pumpAndSettle();
-    expect(find.text('Reading 12 of 40'), findsNothing);
+    expect(find.text('Reading 20 of 40'), findsNothing);
+    expect(store.batchReads, reads + 1);
   });
 
   _forBothStyles('a book in the grid answers a press on a phone', (
@@ -595,6 +628,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Books'), findsOneWidget);
     expect(find.textContaining('1 book'), findsOneWidget);
+  });
+
+  _forBothStyles('only the scanning folder rebuilds as files are read', (
+    tester,
+    mornye,
+  ) async {
+    final other = AudiobookFolder.create(
+      kind: AudiobookFolderKind.localPath,
+      location: '/storage/more',
+      name: 'More books',
+    );
+    final harness = await _pump(
+      tester,
+      mornye: mornye,
+      home: const AudiobookFoldersScreen(),
+      state: AudiobooksState(
+        isLoaded: true,
+        folders: [_folder, other],
+        books: [_book('Novel')],
+        failures: {_folder.id: AudiobookScanFailure.failed},
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = find.widgetWithText(SettingsItem, _folder.name);
+    final before = tester.widget<SettingsItem>(first);
+    expect(before.subtitle, contains('1 book'));
+    harness.books.scan(
+      AudiobookScanProgress(
+        folderId: other.id,
+        running: true,
+        read: 3,
+        total: 8,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Reading 3 of 8'), findsOneWidget);
+    expect(tester.widget<SettingsItem>(first), same(before));
+    await tester.tap(find.text('Retry'), warnIfMissed: false);
+    expect(harness.books.rescans, isEmpty);
+
+    harness.books.publish([_book('Novel'), _book('Story')]);
+    harness.books.scan(AudiobookScanProgress.idle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsItem>(first).subtitle, contains('2 books'));
+    expect(find.textContaining('Reading 3 of 8'), findsNothing);
+    await tester.tap(find.text('Retry'));
+    expect(harness.books.rescans, [_folder.id]);
   });
 
   _forBothStyles('the folders page confirms a removal and keeps the files', (

@@ -38,6 +38,25 @@ enum AudiobookScanFailure {
   failed,
 }
 
+/// Shared across scan ticks until the scanner publishes a new list. Each
+/// file read changes the status line, but need not re-sort the grid or
+/// reload listening progress for every book.
+class _BookIndex {
+  _BookIndex(List<Audiobook> books) : books = List.unmodifiable(books);
+
+  final List<Audiobook> books;
+  late final byId = {for (final book in books) book.id: book};
+  late final counts = _folderCounts();
+
+  Map<String, int> _folderCounts() {
+    final counts = <String, int>{};
+    for (final book in books) {
+      counts[book.folderId] = (counts[book.folderId] ?? 0) + 1;
+    }
+    return counts;
+  }
+}
+
 /// The audiobook folders, the books found in them and the scan running.
 @immutable
 class AudiobooksState {
@@ -47,23 +66,32 @@ class AudiobooksState {
     this.isLoaded = false,
     this.scan = AudiobookScanProgress.idle,
     this.failures = const {},
-  }) : books = List.unmodifiable(books),
-       _byId = {for (final book in books) book.id: book};
+  }) : _index = _BookIndex(books);
+
+  const AudiobooksState._(
+    this._index, {
+    required this.folders,
+    required this.isLoaded,
+    required this.scan,
+    required this.failures,
+  });
 
   final List<AudiobookFolder> folders;
+  final _BookIndex _index;
 
   /// Every book, by title.
-  final List<Audiobook> books;
+  List<Audiobook> get books => _index.books;
   final bool isLoaded;
   final AudiobookScanProgress scan;
 
   /// The folders whose last scan failed, by folder id.
   final Map<String, AudiobookScanFailure> failures;
-  final Map<String, Audiobook> _byId;
 
   bool get isScanning => scan.running;
 
-  Audiobook? bookById(String id) => _byId[id];
+  Audiobook? bookById(String id) => _index.byId[id];
+
+  int bookCountIn(String folderId) => _index.counts[folderId] ?? 0;
 
   List<Audiobook> booksIn(String folderId) => [
     for (final book in books)
@@ -76,9 +104,9 @@ class AudiobooksState {
     bool? isLoaded,
     AudiobookScanProgress? scan,
     Map<String, AudiobookScanFailure>? failures,
-  }) => AudiobooksState(
+  }) => AudiobooksState._(
+    books == null ? _index : _BookIndex(books),
     folders: folders ?? this.folders,
-    books: books ?? this.books,
     isLoaded: isLoaded ?? this.isLoaded,
     scan: scan ?? this.scan,
     failures: failures ?? this.failures,
@@ -450,6 +478,7 @@ void _followProgress(
   void changed() {
     final change = store.lastChange;
     if (change != null) {
+      if (change.speedChanged) return;
       if (change.kind != null && change.kind != MediaKind.book) return;
       if (collectionId != null &&
           change.collectionId != null &&
@@ -464,14 +493,24 @@ void _followProgress(
   ref.onDispose(() => store.revision.removeListener(changed));
 }
 
+/// The progress of each file of [bookId], shared by the chapter list and
+/// the book's tile while both are mounted.
+final audiobookStoredProgressProvider = FutureProvider.autoDispose
+    .family<Map<String, MediaProgress>, String>((ref, bookId) {
+      final store = ref.watch(audiobookProgressStoreProvider);
+      _followProgress(ref, store, collectionId: bookId);
+      return store.forCollection(bookId);
+    });
+
 /// How far the listener is through book [bookId].
 final audiobookProgressProvider = FutureProvider.autoDispose
     .family<AudiobookProgress, String>((ref, bookId) async {
-      final store = ref.watch(audiobookProgressStoreProvider);
-      _followProgress(ref, store, collectionId: bookId);
       final book = ref.watch(audiobookProvider(bookId));
       if (book == null) return AudiobookProgress.none(bookId);
-      return AudiobookProgress.of(book, await store.forCollection(bookId));
+      final stored = await ref.watch(
+        audiobookStoredProgressProvider(bookId).future,
+      );
+      return AudiobookProgress.of(book, stored);
     });
 
 /// Books started and not finished, the one played last first.

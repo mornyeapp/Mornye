@@ -150,7 +150,7 @@ class PodcastDownloadsScreen extends ConsumerWidget {
                       inset: inset,
                     ),
                   ),
-                  _run(active),
+                  _run(ref, active),
                 ],
                 if (saved.isNotEmpty) ...[
                   SliverToBoxAdapter(
@@ -159,7 +159,7 @@ class PodcastDownloadsScreen extends ConsumerWidget {
                       inset: inset,
                     ),
                   ),
-                  _run(saved),
+                  _run(ref, saved),
                 ],
               ],
             ],
@@ -170,37 +170,38 @@ class PodcastDownloadsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _run(List<PodcastDownloadEntry> entries) => Builder(
-    builder: (context) => SliverPadding(
-      // The desktop row keeps its own gutter.
-      padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-      sliver: SliverList.builder(
-        itemCount: entries.length,
-        itemBuilder: (context, index) => TrackCardSegment.at(
-          key: ValueKey(entries[index].view.id),
-          index: index,
-          count: entries.length,
-          child: _DownloadRow(
-            entry: entries[index],
-            queue: [for (final entry in entries) entry.view],
+  Widget _run(WidgetRef ref, List<PodcastDownloadEntry> entries) {
+    // All saved rows play the same queue. Scrolling alone never needs it.
+    late final queue = [for (final entry in entries) entry.view];
+    void play(int index) => ignorePodcastFuture(
+      ref.read(podcastEpisodePlayerProvider).play(queue, index),
+    );
+    return Builder(
+      builder: (context) => SliverPadding(
+        // The desktop row keeps its own gutter.
+        padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+        sliver: SliverList.builder(
+          itemCount: entries.length,
+          itemBuilder: (context, index) => TrackCardSegment.at(
+            key: ValueKey(entries[index].view.id),
             index: index,
+            count: entries.length,
+            child: _DownloadRow(
+              entry: entries[index],
+              onPlay: entries[index].downloading ? null : () => play(index),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _DownloadRow extends ConsumerWidget {
-  const _DownloadRow({
-    required this.entry,
-    required this.queue,
-    required this.index,
-  });
+  const _DownloadRow({required this.entry, required this.onPlay});
 
   final PodcastDownloadEntry entry;
-  final List<PodcastEpisodeView> queue;
-  final int index;
+  final VoidCallback? onPlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -248,11 +249,7 @@ class _DownloadRow extends ConsumerWidget {
               onPressed: () => confirmRemovePodcastDownload(context, ref, view),
               icon: AppIcon.adaptive(Icons.delete_outline),
             ),
-      onTap: entry.downloading
-          ? null
-          : () => ignorePodcastFuture(
-              ref.read(podcastEpisodePlayerProvider).play(queue, index),
-            ),
+      onTap: onPlay,
     );
   }
 
@@ -341,11 +338,7 @@ class _DownloadRow extends ConsumerWidget {
         view,
         position: contextMenuOriginOf(context) ?? Offset.zero,
       ),
-      onTap: entry.downloading
-          ? null
-          : () => ignorePodcastFuture(
-              ref.read(podcastEpisodePlayerProvider).play(queue, index),
-            ),
+      onTap: onPlay,
     );
   }
 }

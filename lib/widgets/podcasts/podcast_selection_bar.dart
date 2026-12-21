@@ -39,11 +39,15 @@ class PodcastSelectionBar extends ConsumerWidget {
     final downloaded = <PodcastEpisodeView>[];
     if (followed) {
       for (final view in selected) {
-        final state = ref.watch(podcastDownloadStateProvider(view.id));
-        if (state.phase == PodcastDownloadPhase.done ||
-            (state.phase == PodcastDownloadPhase.none && view.isDownloaded)) {
+        final (phase, active) = ref.watch(
+          podcastDownloadStateProvider(
+            view.id,
+          ).select((state) => (state.phase, state.isActive)),
+        );
+        if (phase == PodcastDownloadPhase.done ||
+            (phase == PodcastDownloadPhase.none && view.isDownloaded)) {
           downloaded.add(view);
-        } else if (!state.isActive) {
+        } else if (!active) {
           toDownload.add(view);
         }
       }

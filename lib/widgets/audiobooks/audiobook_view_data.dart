@@ -7,7 +7,6 @@ import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/services/audiobooks/audiobook_chapters.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
-import 'package:mornye/services/media_progress.dart';
 
 /// The chapters inside file [partIndex] of [book]; empty when it has none.
 typedef AudiobookPartChapters =
@@ -113,17 +112,6 @@ final audiobookOutlineProvider = FutureProvider.autoDispose
           ).catchError((Object _) => const <MediaChapter>[]),
       ]);
       return audiobookOutline(book, chapters);
-    });
-
-/// The stored progress of each file of book [bookId], by queue item id,
-/// recomputed after every write to the store.
-final audiobookStoredProgressProvider = FutureProvider.autoDispose
-    .family<Map<String, MediaProgress>, String>((ref, bookId) {
-      final store = ref.watch(audiobookProgressStoreProvider);
-      void changed() => ref.invalidateSelf();
-      store.revision.addListener(changed);
-      ref.onDispose(() => store.revision.removeListener(changed));
-      return store.forCollection(bookId);
     });
 
 /// Whether the file at [source] is still there.

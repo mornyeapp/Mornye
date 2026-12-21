@@ -75,6 +75,20 @@ PodcastEpisodeView _view(
   );
 }
 
+/// The last saved episode stays off screen until the queue needs it.
+class _ObservedEntry extends PodcastDownloadEntry {
+  const _ObservedEntry({required super.view, required this.onRead})
+    : super(downloading: false);
+
+  final VoidCallback onRead;
+
+  @override
+  PodcastEpisodeView get view {
+    onRead();
+    return super.view;
+  }
+}
+
 class _Actions extends PodcastActions {
   _Actions(super.ref);
 
@@ -482,6 +496,35 @@ void main() {
         await tester.tap(find.text('Remove').last);
         await _settle(tester);
         expect(world.actions!.removed, [saved.id]);
+      });
+
+      testWidgets('download rows share one queue built at first play', (
+        tester,
+      ) async {
+        var reads = 0;
+        final saved = [for (var i = 1; i <= 100; i++) _view(i)];
+        final world = _World(
+          entries: [
+            PodcastDownloadEntry(view: _view(101), downloading: true),
+            for (final view in saved.take(99))
+              PodcastDownloadEntry(view: view, downloading: false),
+            _ObservedEntry(view: saved.last, onRead: () => reads++),
+          ],
+        );
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: const PodcastDownloadsScreen(),
+        );
+        expect(find.text('Episode 100'), findsNothing);
+        expect(reads, 0);
+        await tester.tap(find.text('Episode 2'));
+        await tester.tap(find.text('Episode 1'));
+        final ids = [for (final view in saved) view.id];
+        expect(world.player!.plays.map((play) => play.$1), [ids, ids]);
+        expect(world.player!.plays.map((play) => play.$2), [1, 0]);
+        expect(reads, 1);
       });
 
       testWidgets('an empty downloads page says how to fill it', (

@@ -245,6 +245,50 @@ void main() {
         expect(find.text('Downloading 2 episodes'), findsOneWidget);
       });
 
+      testWidgets('download bytes leave selection alone until completion', (
+        tester,
+      ) async {
+        final world = _followedWorld();
+        await _pump(tester, world, mornye: mornye, show: 1);
+        await _selectFromMenu(tester, 'Episode 3');
+        await tester.tap(_barText('Select All'));
+        await tester.pumpAndSettle();
+        final bar = find.byType(SelectionBottomBar);
+        final first = tester.widget(bar);
+        final container = ProviderScope.containerOf(
+          tester.element(bar),
+          listen: false,
+        );
+        final id = _id(1, 3);
+        Future<void> update(PodcastDownloadState state) async {
+          world.downloadStates[id] = state;
+          container.invalidate(podcastDownloadStateProvider(id));
+          await tester.pumpAndSettle();
+        }
+
+        var replacements = 0;
+        for (var received = 60; received <= 90; received += 10) {
+          await update(
+            PodcastDownloadState(
+              phase: PodcastDownloadPhase.running,
+              received: received,
+              total: 100,
+            ),
+          );
+          expect(
+            container.read(podcastDownloadStateProvider(id)).received,
+            received,
+          );
+          if (!identical(tester.widget(bar), first)) replacements++;
+        }
+        expect(replacements, 0);
+        expect(_barText('Remove download (1)'), findsOneWidget);
+        await update(
+          const PodcastDownloadState(phase: PodcastDownloadPhase.done),
+        );
+        expect(_barText('Remove download (2)'), findsOneWidget);
+      });
+
       testWidgets('the show menu starts selecting, and removal asks first', (
         tester,
       ) async {
