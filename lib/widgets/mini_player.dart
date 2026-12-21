@@ -574,6 +574,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             _floatingButtons(
               context,
               colorScheme: colorScheme,
+              artUri: mediaItem.artUri?.toString(),
               playing: isPlaying,
               loading: isLoading,
               skipBack: mediaKindOf(mediaItem).isSpoken
@@ -681,12 +682,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     ),
   );
 
-  /// Play-pause and next (skip back for talk): the player's boxed pair, or
-  /// plain glyphs under reduced motion. Null callbacks draw a still copy, as
-  /// the player's handover does.
+  /// Play-pause and next (skip back for talk): the player's boxed pair in
+  /// the colours of the cover at [artUri], or plain glyphs under reduced
+  /// motion. Null callbacks draw a still copy, as the player's handover does.
   Widget _floatingButtons(
     BuildContext context, {
     required ColorScheme colorScheme,
+    required String? artUri,
     required bool playing,
     required bool loading,
     required int? skipBack,
@@ -699,22 +701,29 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final live = onPlayPause != null;
     if (materialExpressiveEnabled(context)) {
       // Inset as far from the card's end as the cover is from its start.
+      // The pair alone follows the cover; the card keeps the app scheme.
       return Padding(
         padding: const EdgeInsetsDirectional.only(start: 4, end: 6),
-        child: ExpressivePlaybackTransport(
-          colorScheme: colorScheme,
-          playing: playing,
-          loading: loading,
-          mini: true,
-          playTooltip: playTooltip ?? '',
-          previousTooltip: '',
-          nextTooltip: nextTooltip ?? '',
-          onPlayPause: onPlayPause ?? () {},
-          onPrevious: null,
-          onNext: onNext ?? () {},
-          nextIcon: skipBack == null
-              ? null
-              : SkipSecondsIcon(seconds: skipBack, forward: false),
+        child: PlayerArtworkTheme(
+          artUri: artUri,
+          animates: live,
+          child: Builder(
+            builder: (context) => ExpressivePlaybackTransport(
+              colorScheme: Theme.of(context).colorScheme,
+              playing: playing,
+              loading: loading,
+              mini: true,
+              playTooltip: playTooltip ?? '',
+              previousTooltip: '',
+              nextTooltip: nextTooltip ?? '',
+              onPlayPause: onPlayPause ?? () {},
+              onPrevious: null,
+              onNext: onNext ?? () {},
+              nextIcon: skipBack == null
+                  ? null
+                  : SkipSecondsIcon(seconds: skipBack, forward: false),
+            ),
+          ),
         ),
       );
     }
@@ -1359,6 +1368,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       buttons: _floatingButtons(
                         context,
                         colorScheme: colorScheme,
+                        artUri: mediaItem.artUri?.toString(),
                         playing: isPlaying,
                         loading: isLoading,
                         skipBack: skipBack,
@@ -1377,8 +1387,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: _FloatingProgress(
-                          duration: mediaItem.duration ?? Duration.zero,
+                        // The line follows the cover as the buttons do.
+                        child: PlayerArtworkTheme(
+                          artUri: mediaItem.artUri?.toString(),
+                          child: _FloatingProgress(
+                            duration: mediaItem.duration ?? Duration.zero,
+                          ),
                         ),
                       ),
                   ],

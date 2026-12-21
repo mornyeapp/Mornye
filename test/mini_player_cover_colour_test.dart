@@ -17,6 +17,7 @@ import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
@@ -40,6 +41,7 @@ Widget _player(
   Stream<MediaItem?> items, {
   ValueListenable<bool>? shown,
   bool mornye = true,
+  bool floating = false,
   String coverStyle = 'default',
 }) => ProviderScope(
   overrides: [
@@ -59,7 +61,7 @@ Widget _player(
       bottomNavigationBar: ValueListenableBuilder(
         valueListenable: shown ?? const AlwaysStoppedAnimation(true),
         builder: (context, shown, _) => shown
-            ? const SizedBox(width: 360, child: MiniPlayer())
+            ? SizedBox(width: 360, child: MiniPlayer(floating: floating))
             : Consumer(
                 builder: (context, ref, _) {
                   ref.watch(currentMediaItemProvider);
@@ -175,6 +177,44 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('the floating card keeps the app scheme while its buttons and '
+      'progress line take the cover\'s', (tester) async {
+    PlayerArtworkTheme.debugPalette = _StaticPalette();
+    addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+    final cover = await _writeCover(tester, Colors.teal);
+    await tester.pumpWidget(
+      _player(
+        Stream.value(
+          MediaItem(id: 'track', title: 'Track', artUri: Uri.file(cover.path)),
+        ),
+        mornye: false,
+        floating: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final app = AppTheme.light().colorScheme;
+    final fromCover = ColorScheme.fromSeed(seedColor: Colors.teal);
+    final pair = tester.widget<ExpressivePlaybackTransport>(
+      find.byType(ExpressivePlaybackTransport),
+    );
+    expect(pair.mini, isTrue);
+    expect(pair.colorScheme.primary, fromCover.primary);
+    expect(pair.colorScheme.primary, isNot(app.primary));
+    final line = find.byKey(const ValueKey('mini-player-progress-line'));
+    expect(
+      Theme.of(tester.element(line)).colorScheme.primary,
+      fromCover.primary,
+    );
+    expect(
+      Theme.of(tester.element(find.text('Track'))).colorScheme.primary,
+      app.primary,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Mornye prepares the full player\'s cover before opening', (
     tester,
