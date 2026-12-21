@@ -1374,8 +1374,8 @@ class _MainShellState extends ConsumerState<MainShell>
                 // kept-alive pages otherwise keep running offscreen.
                 itemBuilder: (context, index) => _KeepAliveTabPage(
                   key: ValueKey(order[index]),
-                  child: _withSelection(
-                    (selected) => TickerMode(
+                  child: _withSelection((selected) {
+                    final page = TickerMode(
                       enabled: index == selected,
                       // Kept-alive hidden pages keep their last size, so
                       // resizes and rail motion rebuild only the page shown.
@@ -1383,8 +1383,15 @@ class _MainShellState extends ConsumerState<MainShell>
                         hidden: index != selected,
                         child: pages[index],
                       ),
-                    ),
-                  ),
+                    );
+                    // A computer's Tab passes over the tabs not shown.
+                    return isDesktopPlatform
+                        ? ExcludeFocus(
+                            excluding: index != selected,
+                            child: page,
+                          )
+                        : page;
+                  }),
                 ),
               ),
             ),

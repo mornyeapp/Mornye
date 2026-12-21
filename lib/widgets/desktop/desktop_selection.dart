@@ -460,6 +460,10 @@ class _DesktopListScopeState extends State<DesktopListScope> {
   @override
   Widget build(BuildContext context) {
     if (!isDesktopPlatform) return widget.child;
+    // A Material computer's Tab goes on past the list to the next pane.
+    _node.traversalEdgeBehavior = context.isMornye
+        ? TraversalEdgeBehavior.closedLoop
+        : TraversalEdgeBehavior.parentScope;
     return FocusScope(
       node: _node,
       onKeyEvent: _handleKey,
