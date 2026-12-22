@@ -652,12 +652,23 @@ class LinkLibraryJobsView extends ConsumerWidget {
             key: ValueKey(job.id),
             job: job,
             showDivider: i < jobs.length - 1,
-            onCancel: () => unawaited(
-              ref
-                  .read(linkLibraryJobsProvider.notifier)
-                  .cancel(job.id)
-                  .catchError((Object _) {}),
-            ),
+            onCancel: () async {
+              try {
+                await ref.read(linkLibraryJobsProvider.notifier).cancel(job.id);
+                return true;
+              } on Object catch (error) {
+                if (!context.mounted) return false;
+                final name = linkDesktopName(client!);
+                showAppSnackBar(
+                  context,
+                  content: Text(
+                    linkRefusedText(l10n, name, error) ??
+                        l10n.linkRequestFailed(name),
+                  ),
+                );
+                return false;
+              }
+            },
           ),
       ],
     );
@@ -751,7 +762,9 @@ class LinkLibraryJobRow extends StatefulWidget {
   final LinkLibraryJob job;
   final bool showDivider;
   final String? deviceName;
-  final VoidCallback? onCancel;
+
+  /// Stops the job; false when the stop did not reach the computer.
+  final Future<bool> Function()? onCancel;
 
   @override
   State<LinkLibraryJobRow> createState() => _LinkLibraryJobRowState();
@@ -764,7 +777,7 @@ class _LinkLibraryJobRowState extends State<LinkLibraryJobRow> {
   LinkLibraryJob get job => widget.job;
   bool get showDivider => widget.showDivider;
   String? get deviceName => widget.deviceName;
-  VoidCallback? get onCancel => widget.onCancel;
+  Future<bool> Function()? get onCancel => widget.onCancel;
 
   @override
   void didUpdateWidget(LinkLibraryJobRow oldWidget) {
@@ -772,10 +785,11 @@ class _LinkLibraryJobRowState extends State<LinkLibraryJobRow> {
     if (!job.active || job.id != oldWidget.job.id) _stopping = false;
   }
 
-  void _stop() {
+  Future<void> _stop() async {
     // Refreshed Material shows the stop taken at once, as a busy row.
     if (materialRefreshedLayout(context)) setState(() => _stopping = true);
-    onCancel?.call();
+    final taken = await onCancel?.call() ?? true;
+    if (!taken && mounted) setState(() => _stopping = false);
   }
 
   @override

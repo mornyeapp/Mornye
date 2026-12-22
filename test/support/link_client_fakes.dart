@@ -261,6 +261,9 @@ class FakeLinkPairing implements LinkPairingApi {
   LinkPairingError? error;
   LinkPairingError? requestError;
 
+  /// What `pair` throws that is no pairing error, as failing storage does.
+  Object? pairFailure;
+
   /// Holds `pairWithoutPin` after it reports pending, as a host waiting for
   /// approval does; a cancellation seen once it is released throws.
   Completer<void>? requestHold;
@@ -291,6 +294,7 @@ class FakeLinkPairing implements LinkPairingApi {
     pins.add(pin);
     devices.add(device);
     if (error case final error?) throw LinkPairingException(error);
+    if (pairFailure case final failure?) throw failure;
     return LinkPairingResult(
       apiKey: key,
       serverId: target.info.serverId,

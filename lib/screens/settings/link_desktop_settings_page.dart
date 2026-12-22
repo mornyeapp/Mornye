@@ -393,7 +393,7 @@ class _DeviceRow extends ConsumerWidget {
             ),
           )
         : l10n.linkDesktopDeviceNeverSeen;
-    final name = device.name.isEmpty ? device.deviceId : device.name;
+    final name = device.name.isEmpty ? l10n.linkDeviceUnnamed : device.name;
     void revoke() =>
         unawaited(linkHostRevoke(context, ref, device, phone: phone));
     return SettingsItem(

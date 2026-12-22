@@ -61,8 +61,10 @@ class DesktopLinkLibraryJobsView extends ConsumerWidget {
                 job: entry.job,
                 deviceName: host.deviceName(entry.deviceId),
                 showDivider: i < jobs.length - 1,
-                onCancel: () =>
-                    host.cancelLibraryJob(entry.deviceId, entry.job.id),
+                onCancel: () async {
+                  host.cancelLibraryJob(entry.deviceId, entry.job.id);
+                  return true;
+                },
               ),
         ],
       );
@@ -83,8 +85,10 @@ class DesktopLinkLibraryJobsView extends ConsumerWidget {
                   job: entry.job,
                   deviceName: host.deviceName(entry.deviceId),
                   showDivider: i < jobs.length - 1,
-                  onCancel: () =>
-                      host.cancelLibraryJob(entry.deviceId, entry.job.id),
+                  onCancel: () async {
+                    host.cancelLibraryJob(entry.deviceId, entry.job.id);
+                    return true;
+                  },
                 ),
             ],
           );

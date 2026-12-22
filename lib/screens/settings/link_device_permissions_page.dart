@@ -84,7 +84,7 @@ Future<bool> linkHostRevoke(
   bool phone = false,
 }) async {
   final l10n = context.l10n;
-  final name = device.name.isEmpty ? device.deviceId : device.name;
+  final name = device.name.isEmpty ? l10n.linkDeviceUnnamed : device.name;
   final confirmed = await showAppConfirmDialog(
     context,
     title: l10n.linkDesktopRevokeTitle(name),
@@ -143,7 +143,7 @@ class LinkDevicePermissionsPage extends ConsumerWidget {
     final name = device == null
         ? ''
         : device.name.isEmpty
-        ? device.deviceId
+        ? context.l10n.linkDeviceUnnamed
         : device.name;
     return Scaffold(
       body: CustomScrollView(

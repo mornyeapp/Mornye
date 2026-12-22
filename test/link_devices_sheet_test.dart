@@ -31,6 +31,7 @@ import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/link_fakes.dart';
 import 'support/painted_rect.dart';
+import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
 class _LocalItem extends LocalMediaItemNotifier {
@@ -268,7 +269,7 @@ void main() {
   Future<void> open(WidgetTester tester) async {
     await tester.tap(find.text('Open'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await pumpFrames(tester, 40);
   }
 
   SettingsItem row(WidgetTester tester, String key) =>
@@ -569,6 +570,47 @@ void main() {
           expect(tester.takeException(), isNull);
         },
       );
+
+      for (final (id, call) in [
+        ('window-1', 'stop on desktop'),
+        ('phone-1', 'stop on phone'),
+      ]) {
+        testWidgets('choosing $id in the list while together ends it there', (
+          tester,
+        ) async {
+          final together = _Together(initial: _active);
+          final client = FakeLinkClient(
+            server: linkTestServer.copyWith(
+              features: const [LinkHostFeatures.connectDevices],
+            ),
+            onGet: (op, _) => switch (op) {
+              LinkOps.state => _desktopState(),
+              LinkOps.downloads => _downloads(),
+              _ => null,
+            },
+          );
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: client,
+              item: phoneItem,
+              phonePlaying: true,
+              together: together,
+              devices: _listedDevices.copyWith(transferringTo: () => null),
+            ),
+          );
+          await open(tester);
+          final key = 'link-connect-device-$id';
+          expect(row(tester, key).selected, isFalse);
+          expect(row(tester, 'link-play-together').selected, isTrue);
+
+          await tester.tap(find.byKey(ValueKey(key)));
+          await tester.pumpAndSettle();
+          expect(together.calls, [call]);
+          expect(client.posts, isEmpty);
+          expect(find.byKey(ValueKey(key)), findsNothing);
+        });
+      }
 
       testWidgets(
         'connect.devices ends Play together before handing off to another device',
@@ -1239,6 +1281,36 @@ void main() {
           glyph(mornye ? CupertinoIcons.desktopcomputer : Icons.computer),
           findsOneWidget,
         );
+
+        // Another phone shares its music: it is drawn as a phone.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: FakeLinkClient(
+              server: linkTestServer.announced(
+                platform: 'android',
+                features: [],
+              ),
+            ),
+            onDesktop: true,
+            remote: _Remote(),
+            child: const Column(
+              children: [LinkDevicesButton(), LinkPlayingOnLabel()],
+            ),
+          ),
+        );
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is AppIcon &&
+                widget.icon ==
+                    (mornye
+                        ? CupertinoIcons.device_phone_portrait
+                        : Icons.phone_android),
+          ),
+          findsNWidgets(2),
+        );
       });
 
       testWidgets('the sheet is as tall as its rows', (tester) async {
@@ -1453,7 +1525,7 @@ void main() {
           await open(tester);
           await tester.tap(find.text(label));
           await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
+          await pumpFrames(tester);
 
           expect(together.calls, [choice]);
           expect(find.byType(LinkDevicesSheet), findsNothing);
@@ -1510,7 +1582,7 @@ void main() {
         await open(tester);
         await tester.tap(find.text('Play together'));
         await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
+        await pumpFrames(tester);
 
         expect(find.byType(LinkDevicesSheet), findsNothing);
         final message = find.text(

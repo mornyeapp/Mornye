@@ -33,7 +33,7 @@ final linkRefusalNoticesProvider = Provider<void>((ref) {
         .where((device) => device.deviceId == refusal.deviceId)
         .firstOrNull;
     final name = device == null || device.name.isEmpty
-        ? refusal.deviceId
+        ? context.l10n.linkDeviceUnnamed
         : device.name;
     showAppSnackBar(
       context,

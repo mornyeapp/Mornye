@@ -473,6 +473,7 @@ void main() {
     List<LinkLibraryJob> jobs, {
     bool mornye = false,
     bool hold = false,
+    bool refuseStop = false,
   }) async {
     final client = FakeLinkClient(
       onGet: (_, _) => hold
@@ -482,7 +483,8 @@ void main() {
               'jobs': [for (final job in jobs) job.toJson()],
             },
       // A stop the computer takes after the current song.
-      onPost: (_, _) => jobs.last.toJson(),
+      onPost: (_, _) =>
+          refuseStop ? throw StateError('offline') : jobs.last.toJson(),
     );
     addTearDown(client.close);
     await tester.pumpWidget(
@@ -534,6 +536,29 @@ void main() {
       expect(
         find.byType(AppLoadingIndicator),
         mornye ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$style: a stop that does not arrive says so', (tester) async {
+      final client = await pumpJobs(
+        tester,
+        const [running],
+        mornye: mornye,
+        refuseStop: true,
+      );
+      await tester.tap(stopButton);
+      await frames(tester, 30);
+      expect(
+        find.text('Could not reach ${client.server.name}'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SettingsItem),
+          matching: find.byType(AppLoadingIndicator),
+        ),
+        findsNothing,
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });

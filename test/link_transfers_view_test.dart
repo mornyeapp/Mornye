@@ -2,18 +2,22 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_protocol.dart'
     show linkTransferNoSpace;
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+
+import 'support/link_fakes.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 
@@ -692,6 +696,49 @@ void main() {
     await tester.tap(find.text('12 songs to Studio'));
     await _settle(tester);
     expect(corners().bottomLeft, isNot(Radius.zero));
+  });
+
+  testWidgets('another phone that shares its music is drawn as a phone', (
+    tester,
+  ) async {
+    Future<List<IconData?>> icons({required String platform}) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(platform),
+          overrides: [
+            linkPhoneClientProvider.overrideWithValue(
+              FakeLinkClient(
+                server: linkTestServer.announced(
+                  platform: platform,
+                  features: [],
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: _theme(false),
+            home: LinkTransferGlyph(
+              transfer: LinkTransfer(
+                direction: LinkTransferDirection.outgoing,
+                peerId: linkTestServer.serverId,
+                peerName: 'Other',
+                entries: _songs(1),
+                status: _done.status,
+                startedAt: _start,
+              ),
+              size: 48,
+            ),
+          ),
+        ),
+      );
+      return [
+        for (final icon in tester.widgetList<AppIcon>(find.byType(AppIcon)))
+          icon.icon,
+      ];
+    }
+
+    expect(await icons(platform: 'android'), isNot(contains(Icons.computer)));
+    expect(await icons(platform: 'macos'), contains(Icons.computer));
   });
 
   testWidgets('opens at once under reduced motion', (tester) async {

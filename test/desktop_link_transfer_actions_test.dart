@@ -156,12 +156,12 @@ void main() {
       const LinkClientInfo(deviceId: 'p2', name: '', platform: 'ios'),
     ]);
     await settle(tester);
-    expect(labels([_own('h1')]), ['Send to Pixel', 'Send to p2']);
+    expect(labels([_own('h1')]), ['Send to Pixel', 'Send to Unnamed device']);
     expect(labels([_phoneSong('p1', 1)]), ['Save to this computer']);
     expect(labels([_phoneSong('gone', 1)]), isEmpty);
     expect(labels([_own('h1'), _phoneSong('p2', 2)]), [
       'Send to Pixel',
-      'Send to p2',
+      'Send to Unnamed device',
       'Save to this computer',
     ]);
     expect(labels(const []), isEmpty);

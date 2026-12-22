@@ -27,8 +27,8 @@ List<LinkClientInfo> _connectedPhones(WidgetRef ref) {
   return host.running ? host.clients : const [];
 }
 
-String _phoneName(LinkClientInfo phone) =>
-    phone.name.isEmpty ? phone.deviceId : phone.name;
+String _phoneName(AppLocalizations l10n, LinkClientInfo phone) =>
+    phone.name.isEmpty ? l10n.linkDeviceUnnamed : phone.name;
 
 /// Whether a desktop page offers Mornye Link transfers: a phone is
 /// connected. Rebuilds the page when that changes.
@@ -122,7 +122,7 @@ List<ContextMenuAction> _actions(
     for (final phone in phones)
       ContextMenuAction(
         icon: Icons.phone_android,
-        label: l10n.linkTransferDesktopSendTo(_phoneName(phone)),
+        label: l10n.linkTransferDesktopSendTo(_phoneName(l10n, phone)),
         onSelected: () => send(phone),
       ),
     if (save)

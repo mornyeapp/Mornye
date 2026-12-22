@@ -737,6 +737,31 @@ void main() {
       );
     }
 
+    testWidgets('a pairing that cannot be saved says so and can go on', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester);
+      harness.pairing
+        ..targets['10.0.0.3'] = linkTestTarget('b', host: '10.0.0.3')
+        ..pairFailure = StateError('storage is locked');
+      harness.browser.resolve('b', '10.0.0.3');
+      await _settle(tester);
+      await tester.tap(find.text('Desktop b'));
+      await _settle(tester);
+      await tester.enterText(find.byKey(LinkPinDialog.fieldKey), '123456');
+      await tester.pump();
+      await tester.tap(find.text(_l10n.linkPair));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text(_l10n.linkErrorFailed), findsOneWidget);
+      await tester.tap(find.text(_l10n.dialogCancel));
+      await _settle(tester);
+      await _settle(tester);
+      expect(find.byType(LinkPinDialog), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
     testWidgets('warns when the certificate does not match', (tester) async {
       final harness = await pumpPage(tester);
       harness.pairing.probeError = LinkPairingError.certificateMismatch;

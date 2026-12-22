@@ -134,6 +134,12 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         _showMessage(linkPairingErrorMessage(context.l10n, error.error));
       }
       return;
+    } on Object {
+      // Saving the connection failed, such as locked secure storage.
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _showMessage(context.l10n.linkErrorFailed);
+      return;
     }
     if (!mounted) return;
     setState(() => _busy = false);
@@ -177,6 +183,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
             return null;
           } on LinkPairingException catch (error) {
             return error.error;
+          } on Object {
+            return LinkPairingError.failed;
           }
         },
       ),

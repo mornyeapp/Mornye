@@ -82,6 +82,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Automatic lyrics translation**: Turning on *Translate automatically*, or entering the key it needs, now translates the song that is playing too. A translation cut off because you skipped the song is tried again when you come back to it.
 - **Lyrics timing on the lock screen**: Changing the timing of a song's lyrics in the player now moves the line on the lock screen, the notification and the widget at once, not only from the next song.
 - **Names of lyrics extensions**: In the order of lyrics sources, an extension you have turned off now shows its name instead of an internal one.
+- **Choosing the computer while playing together**: While *Play together* runs, choosing the computer in the *Devices* list now ends it and leaves the music there. Before, the row did nothing.
+- **Mornye Link says when something fails**: Pairing with a PIN no longer spins forever when the pairing can't be saved, and stopping a file change that doesn't reach the computer now tells you.
+- **Phones and unnamed devices in Mornye Link**: When another phone shares its music, *Playing on* and transfers show a phone instead of a computer, and a device without a name reads "Unnamed device" instead of a code.
 - **Covers of imported playlists**: A playlist imported from a CSV file keeps its covers, a playlist entry gets its cover once the song is downloaded, and a song with an empty thumbnail uses the cover inside its file. *Settings > Storage & Cache* can restore covers that are still missing, from your downloads or from a CSV file.
 - **Menu rows cut short**: A menu behind a "More" button widens to its longest row, so a long row such as "Save queue as playlist" is no longer cut off with dots.
 - **Installing extensions**: The Store no longer asks you to turn on an extension that is on already, an extension waiting for another install shows that it is busy, and a repository that could not be removed says why.

@@ -27,6 +27,8 @@ import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
+import 'package:mornye/widgets/link/link_transfer_tile.dart'
+    show linkTransferPercent;
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -55,7 +57,8 @@ class LinkDevicesButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(linkPhoneClientProvider) == null) {
+    final client = ref.watch(linkPhoneClientProvider);
+    if (client == null) {
       return const SizedBox.shrink();
     }
     final remote = ref.watch(activeRemotePlaybackProvider);
@@ -64,7 +67,8 @@ class LinkDevicesButton extends ConsumerWidget {
         (remote != null && !context.isMornye
             ? Theme.of(context).colorScheme.primary
             : null);
-    final icon = AppIcon(switch ((remote == null, context.isMornye)) {
+    final onPhone = remote == null || client.server.isPhone;
+    final icon = AppIcon(switch ((onPhone, context.isMornye)) {
       (true, true) => CupertinoIcons.device_phone_portrait,
       (true, false) => Icons.phone_android,
       (false, true) => CupertinoIcons.desktopcomputer,
@@ -223,6 +227,7 @@ class LinkDevicesSheet extends ConsumerWidget {
                       context,
                       device,
                       state: connectDevices,
+                      together: together.active,
                       check: check,
                       hostName: name,
                       onChoose: () => unawaited(
@@ -367,12 +372,13 @@ SettingsItem _connectDeviceItem(
   BuildContext context,
   LinkConnectDevice device, {
   required LinkConnectDevicesState state,
+  required bool together,
   required Widget check,
   required String hostName,
   required VoidCallback onChoose,
 }) {
   final l10n = context.l10n;
-  final selected = state.selectedId == device.id;
+  final selected = !together && state.selectedId == device.id;
   final moving = state.transferringTo == device.id;
   final kind = device.self || device.name.isEmpty
       ? null
@@ -440,6 +446,11 @@ Future<void> _chooseConnectDevice(
     await ref
         .read(linkPlayTogetherProvider.notifier)
         .stop(onPhone: device.self);
+    // Both already hold the queue: the other device just stops.
+    if (device.self || device.id == active?.id) {
+      close();
+      return;
+    }
   }
   if (!context.mounted) return;
   // Nothing plays elsewhere: what the phone holds moves there, with the
@@ -601,13 +612,16 @@ class LinkPlayingOnText extends ConsumerWidget {
     // A host that lists several devices names the one that plays.
     final playingOn = ref.watch(linkActiveConnectDeviceNameProvider);
     final l10n = context.l10n;
+    // The computer follows a phone; a phone, the computer or another phone.
+    final onPhone =
+        isDesktopPlatform ||
+        (ref.watch(linkPhoneClientProvider)?.server.isPhone ?? false);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (transfer == null)
           AppIcon(
-            // The computer follows a phone; a phone, the computer.
-            switch ((isDesktopPlatform, context.isMornye)) {
+            switch ((onPhone, context.isMornye)) {
               (true, true) => CupertinoIcons.device_phone_portrait,
               (true, false) => Icons.phone_android,
               (false, true) => CupertinoIcons.desktopcomputer,
@@ -668,7 +682,7 @@ class LinkDesktopDownloadRow extends StatelessWidget {
     final progress = download.progress;
     final running = !download.failed && !download.finished;
     final percent = running && progress != null
-        ? ' ${(progress * 100).round()}%'
+        ? ' ${l10n.linkTransfersPercent(linkTransferPercent(progress, active: true))}'
         : '';
     return SettingsItem(
       title: download.title,

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart'
     show linkTransferNoSpace;
@@ -284,7 +285,7 @@ class LinkTransferProgressBar extends StatelessWidget {
 /// The two devices of [transfer] with an arrow from the one whose songs are
 /// copied to the one that keeps them, in a [size] circle: ringed by the
 /// progress while it is active, filled by its outcome once it stopped.
-class LinkTransferGlyph extends StatelessWidget {
+class LinkTransferGlyph extends ConsumerWidget {
   const LinkTransferGlyph({
     super.key,
     required this.transfer,
@@ -295,7 +296,7 @@ class LinkTransferGlyph extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
     final status = transfer.status;
@@ -319,7 +320,17 @@ class LinkTransferGlyph extends StatelessWidget {
               : (scheme.secondaryContainer, scheme.onSecondaryContainer)
         : (scheme.surfaceContainerHighest, scheme.onSurfaceVariant);
     final here = isDesktopPlatform ? Icons.computer : Icons.phone_android;
-    final there = isDesktopPlatform ? Icons.phone_android : Icons.computer;
+    final phoneThere =
+        isDesktopPlatform ||
+        ref.watch(
+          linkPhoneClientProvider.select(
+            (client) =>
+                client != null &&
+                client.server.serverId == transfer.peerId &&
+                client.server.isPhone,
+          ),
+        );
+    final there = phoneThere ? Icons.phone_android : Icons.computer;
     final outgoing = transfer.direction == LinkTransferDirection.outgoing;
     final device = size * 0.28;
     final effects = AppMotion.effects(
