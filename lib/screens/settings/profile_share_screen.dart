@@ -36,17 +36,19 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
-/// Minutes under an hour, hours above: one decimal under ten hours.
+/// Minutes under an hour, hours above: one decimal under ten hours, and
+/// none for a whole hour.
 String profileDuration(BuildContext context, int milliseconds) {
   final minutes = (milliseconds / 60000).round();
   if (minutes < 60) return context.l10n.listeningStatsMinutes(minutes);
   final hours = milliseconds / 3600000;
-  return context.l10n.profileHours(
-    NumberFormat.decimalPatternDigits(
-      locale: Localizations.localeOf(context).toLanguageTag(),
-      decimalDigits: hours < 10 ? 1 : 0,
-    ).format(hours),
-  );
+  final format =
+      NumberFormat.decimalPattern(
+          Localizations.localeOf(context).toLanguageTag(),
+        )
+        ..minimumFractionDigits = 0
+        ..maximumFractionDigits = hours < 10 ? 1 : 0;
+  return context.l10n.profileHours(format.format(hours));
 }
 
 String _percent(BuildContext context, double share) =>

@@ -14,6 +14,8 @@ import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/screens/settings/profile_edit_page.dart';
+import 'package:mornye/screens/settings/profile_share_screen.dart'
+    show profileDuration;
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/library_database.dart';
@@ -67,6 +69,27 @@ final _emptyRecord = [
 ];
 
 void main() {
+  testWidgets('a whole hour of listening has no decimal', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (inner) {
+            context = inner;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    const hour = 3600000;
+    expect(profileDuration(context, 59 * 60000), '59 min');
+    expect(profileDuration(context, 2 * hour), '2 h');
+    expect(profileDuration(context, 2 * hour + hour ~/ 2), '2.5 h');
+    expect(profileDuration(context, 12 * hour + hour ~/ 4), '12 h');
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
   late UserProfileStore store;
