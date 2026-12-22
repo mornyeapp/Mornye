@@ -87,7 +87,8 @@ extension _HistoryStartupMaintenance on DownloadHistoryNotifier {
     try {
       final parsed = Uri.parse(uri);
       if (parsed.pathSegments.isNotEmpty) {
-        return Uri.decodeComponent(parsed.pathSegments.last);
+        // A document id holds the whole path, `volume:folder/name`.
+        return parsed.pathSegments.last.split(RegExp('[/:]')).last;
       }
     } catch (_) {}
     return '';

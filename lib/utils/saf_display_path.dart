@@ -155,12 +155,7 @@ String? _safDocumentId(Uri uri) {
   for (final marker in const ['document', 'tree']) {
     final index = segments.indexOf(marker);
     if (index != -1 && index + 1 < segments.length) {
-      final raw = segments[index + 1];
-      try {
-        return Uri.decodeComponent(raw);
-      } catch (_) {
-        return raw;
-      }
+      return segments[index + 1];
     }
   }
   return null;

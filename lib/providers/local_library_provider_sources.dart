@@ -165,7 +165,7 @@ extension _LocalLibrarySources on LocalLibraryNotifier {
   String _displayNameForPath(String path) {
     if (isContentUri(path)) {
       try {
-        final decoded = Uri.decodeComponent(Uri.parse(path).pathSegments.last);
+        final decoded = Uri.parse(path).pathSegments.last;
         final relative = decoded.contains(':')
             ? decoded.substring(decoded.indexOf(':') + 1)
             : decoded;
@@ -185,7 +185,7 @@ extension _LocalLibrarySources on LocalLibraryNotifier {
   bool _looksLikeRemovablePath(String path) {
     if (isContentUri(path)) {
       try {
-        final decoded = Uri.decodeComponent(Uri.parse(path).pathSegments.last);
+        final decoded = Uri.parse(path).pathSegments.last;
         return !decoded.startsWith('primary:');
       } catch (_) {
         return false;

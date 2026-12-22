@@ -142,7 +142,7 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       if (pathOrUri.startsWith('content://')) {
         final uri = Uri.parse(pathOrUri);
         if (uri.pathSegments.isNotEmpty) {
-          var last = Uri.decodeComponent(uri.pathSegments.last);
+          var last = uri.pathSegments.last;
           if (last.contains('/')) {
             last = last.split('/').last;
           }

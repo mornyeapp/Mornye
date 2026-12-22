@@ -101,9 +101,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
   String _getDisplayPath(String path) {
     if (!path.startsWith('content://')) return path;
     try {
-      final uri = Uri.parse(path);
-      final treePath = uri.pathSegments.last;
-      final decoded = Uri.decodeComponent(treePath);
+      final decoded = Uri.parse(path).pathSegments.last;
       if (decoded.startsWith('primary:')) {
         return '/storage/emulated/0/${decoded.substring('primary:'.length)}';
       }
