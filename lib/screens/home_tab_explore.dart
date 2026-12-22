@@ -1253,6 +1253,17 @@ class _ExploreSectionPage extends StatelessWidget {
     );
   }
 
+  /// Room for the cover, or for both lines once the text is larger.
+  double _songRowHeight(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return math.max(
+      context.tokens.coverList + 12,
+      textLineHeight(context, textTheme.bodyLarge, 16) +
+          textLineHeight(context, textTheme.bodyMedium, 14) +
+          4,
+    );
+  }
+
   Widget _songRow(BuildContext context, ExploreItem item) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -1292,7 +1303,7 @@ class _ExploreSectionPage extends StatelessWidget {
                   ),
                 ),
                 child: SizedBox(
-                  height: coverSize + 12,
+                  height: _songRowHeight(context),
                   child: Row(
                     children: [
                       Expanded(
@@ -1358,7 +1369,7 @@ class _ExploreSectionPage extends StatelessWidget {
         scaler.scale(textTheme.labelSmall?.fontSize ?? 11) * 1.4 +
         2 * scaler.scale(textTheme.bodyLarge?.fontSize ?? 17) * 1.3 +
         8;
-    final songRowHeight = context.tokens.coverList + 12;
+    final songRowHeight = _songRowHeight(context);
     return Scaffold(
       body: CustomScrollView(
         slivers: [

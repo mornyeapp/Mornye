@@ -268,8 +268,99 @@ void main() {
     });
   }
 
+  for (final size in const [Size(430, 932), Size(834, 1194)]) {
+    testWidgets('large text fits under the feed covers at $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final explore = _StartupExplore();
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        explore,
+        mode: HomeTabMode.search,
+      );
+      explore.update(
+        const ExploreState(
+          sections: [
+            ExploreSection(
+              uri: 'example:new',
+              title: 'New albums',
+              items: [
+                ExploreItem(
+                  id: 'album-1',
+                  uri: 'example:album:1',
+                  type: 'album',
+                  name: 'Feed album',
+                  artists: 'Feed artist',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Feed artist'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('large text fits in the songs of a whole feed section', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final explore = _StartupExplore();
+    await _pumpStartupHome(
+      tester,
+      _StartupExtensions(),
+      explore,
+      mode: HomeTabMode.search,
+    );
+    explore.update(
+      const ExploreState(
+        sections: [
+          ExploreSection(
+            uri: 'example:songs',
+            title: 'New songs',
+            items: [
+              ExploreItem(
+                id: 'track-1',
+                uri: 'example:track:1',
+                type: 'track',
+                name: 'Feed song',
+                artists: 'Feed artist',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('New songs'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      find.byKey(const ValueKey('section-song-example:track:1')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final desktop in [true, false]) {
     testWidgets('a Material ${desktop ? 'computer' : 'tablet'} feed tile '
+
         'offers what its click and cover long press do on a right click', (
       tester,
     ) async {

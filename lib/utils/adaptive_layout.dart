@@ -315,14 +315,20 @@ double artistAlbumSectionHeight(BuildContext context) {
   final textTheme = Theme.of(context).textTheme;
   final caption =
       8 +
-      2 * _textLine(context, textTheme.bodyMedium, 14) +
+      2 * textLineHeight(context, textTheme.bodyMedium, 14) +
       2 +
-      _textLine(context, textTheme.bodySmall, 12) +
+      textLineHeight(context, textTheme.bodySmall, 12) +
       4;
   return artistAlbumTileSize(context) + math.max(64, caption.ceilToDouble());
 }
 
-double _textLine(BuildContext context, TextStyle? style, double fallback) =>
+/// One line of [style] at the person's text size, for shelves that need their
+/// height up front.
+double textLineHeight(
+  BuildContext context,
+  TextStyle? style,
+  double fallback,
+) =>
     MediaQuery.textScalerOf(context).scale(style?.fontSize ?? fallback) *
     (style?.height ?? 1.3);
 
@@ -409,9 +415,9 @@ double searchCoverTextHeight(BuildContext context) {
   // The cover gap, both lines with the gap between them, and slack for
   // fonts whose line box runs past their nominal height.
   return 8 +
-      _textLine(context, textTheme.bodyMedium, 14) +
+      textLineHeight(context, textTheme.bodyMedium, 14) +
       2 +
-      _textLine(context, textTheme.bodySmall, 12) +
+      textLineHeight(context, textTheme.bodySmall, 12) +
       4;
 }
 

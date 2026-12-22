@@ -348,9 +348,23 @@ class _HomeTabState extends ConsumerState<HomeTab>
       _exploreCardSize(context) - 12;
 
   double _exploreSectionHeight(BuildContext context) {
-    final coverSize = _exploreCoverSize(context);
-    final textScale = effectiveTextScale(context);
-    return coverSize + 58 + ((textScale - 1) * 12);
+    final textTheme = Theme.of(context).textTheme;
+    final tablet = _usesTabletSizes(context);
+    // The gap, the title and the artist, as _buildExploreItem sets them.
+    final caption =
+        8 +
+        textLineHeight(
+          context,
+          tablet ? textTheme.titleMedium : textTheme.bodyMedium,
+          14,
+        ) +
+        textLineHeight(
+          context,
+          textTheme.bodySmall?.copyWith(fontSize: tablet ? 14 : 12),
+          12,
+        ) +
+        4;
+    return _exploreCoverSize(context) + math.max(58, caption.ceilToDouble());
   }
 
   @override

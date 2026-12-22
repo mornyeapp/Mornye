@@ -153,6 +153,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Covers that have not loaded**: On a slow connection or offline, songs in playlists, search results, downloads and release lists show a music note until their cover arrives. Before, the space stayed empty.
 - **Long album names on an artist's page**: The second line of a long name shows whole again under its cover, also with larger text. Before, its lower part was cut off.
 - **Search filters in your language**: Songs, Albums, Artists and Playlists above the search results follow the app's language, whatever language the extension uses.
+- **Large text on the Search page**: The names under the covers of an extension's shelves fit when your device uses large text. Before, they ran into the next section.
 
 ## [5.5.5] - 2026-12-19
 
