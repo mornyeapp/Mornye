@@ -97,6 +97,16 @@ class HomePinsNotifier extends Notifier<List<HomePin>> {
     unawaited(_save());
   }
 
+  /// Replaces the pins with [saved], the stored text of a backup.
+  Future<void> restoreFromBackup(String saved) async {
+    await _loading;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(prefsKey, saved);
+    if (!ref.mounted) return;
+    state = const [];
+    await (_loading = _load());
+  }
+
   Future<void> _save() async {
     try {
       await _loading;

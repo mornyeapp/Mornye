@@ -244,6 +244,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
             );
         replacedAny = true;
       }
+      await restoreChoicesBackup(ref.read, bundle);
       if (await restoreListeningBackup(ref.read, bundle)) replacedAny = true;
       if (bundle.learningPath case final path?) {
         await restoreLearningBackup(path);

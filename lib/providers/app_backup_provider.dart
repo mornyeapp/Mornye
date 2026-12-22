@@ -5,8 +5,11 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
+import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
@@ -16,6 +19,8 @@ import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/learning_backup.dart';
+import 'package:mornye/widgets/desktop/desktop_commands.dart'
+    show DesktopBindings, desktopBindings;
 
 /// Reads a provider, as `WidgetRef.read` and `ProviderContainer.read` do.
 typedef BackupProviderReader = T Function<T>(ProviderListenable<T> provider);
@@ -66,6 +71,53 @@ Future<bool> restoreListeningBackup(
     restored = true;
   }
   return restored;
+}
+
+/// The Home pins and computer shortcuts (with [settings]) and the song orders
+/// of albums and playlists (with [collections]), as they are stored.
+Future<Map<String, dynamic>> exportChoicesBackup({
+  required bool settings,
+  required bool collections,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  return {
+    for (final key in [
+      if (settings) ...[HomePinsNotifier.prefsKey, DesktopBindings.prefsKey],
+      if (collections) ...[
+        AlbumTrackChoices.prefsKey,
+        CollectionTrackSorts.prefsKey,
+      ],
+    ])
+      key: ?prefs.getString(key),
+  };
+}
+
+/// Puts back what [exportChoicesBackup] saved, for the running app too. A
+/// choice the backup does not hold stays as it is.
+Future<void> restoreChoicesBackup(
+  BackupProviderReader read,
+  BackupBundle bundle,
+) async {
+  Future<void> restore(
+    String key,
+    Future<void> Function(String saved) apply,
+  ) async {
+    if (bundle.choices[key] case final String saved) await apply(saved);
+  }
+
+  await restore(
+    HomePinsNotifier.prefsKey,
+    read(homePinsProvider.notifier).restoreFromBackup,
+  );
+  await restore(DesktopBindings.prefsKey, desktopBindings.restoreFromBackup);
+  await restore(
+    AlbumTrackChoices.prefsKey,
+    read(albumTrackChoicesProvider.notifier).restoreFromBackup,
+  );
+  await restore(
+    CollectionTrackSorts.prefsKey,
+    read(collectionTrackSortsProvider.notifier).restoreFromBackup,
+  );
 }
 
 /// The categories a backup holds. The defaults are the manual backup's
@@ -130,6 +182,10 @@ Future<File> writeAppBackup(
     radio: listening?.radio ?? const {},
     podcasts: listening?.podcasts ?? const {},
     audiobooks: listening?.audiobooks ?? const {},
+    choices: await exportChoicesBackup(
+      settings: selection.settings,
+      collections: selection.collections,
+    ),
     writeLearning: selection.learning ? writeLearningBackup : null,
     outputDirectory: outputDirectory,
   );

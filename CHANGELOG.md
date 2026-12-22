@@ -75,6 +75,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Messages hidden behind a dialog**: When an announcement's link or the download folder picker cannot open, the message now shows in the dialog instead of behind it.
 - **Wrong "Rate limited" errors**: An error that only has the digits 429 inside an ID or a longer number is no longer shown as "Rate limited".
 - **Preview updates**: If you use a preview version, the app now offers the next preview of the same version too.
+- **Backups leaving choices out**: A backup now also holds what you pinned to Home, your keyboard shortcuts on a computer and the song order you chose for albums and playlists. Shortcuts return only on the same kind of computer.
 - **Long menus on a computer**: A menu or right-click menu too long for the window shows its scroll bar again, so it is clear there is more below.
 - **Selecting a server song by its cover**: Holding the cover of a song that is only on your server now starts a selection, as holding the rest of the row does. Before, it only showed the "server only" label.
 - **Removing songs from Loved or Wishlist**: With songs selected in Loved or Wishlist, the action now reads "Remove from Loved" or "Remove from Wishlist". Before, it said "Remove from folder".

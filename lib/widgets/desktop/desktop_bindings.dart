@@ -45,7 +45,7 @@ int? _scanCode(PhysicalKeyboardKey physical, TargetPlatform platform) {
 enum ShortcutProblem { reserved, duplicate, unavailable }
 
 class DesktopBindings extends ChangeNotifier {
-  static const _key = 'desktop_shortcuts_v1';
+  static const prefsKey = 'desktop_shortcuts_v1';
   final _local = <DesktopCommand, SingleActivator?>{};
   final _global = <DesktopCommand, (SingleActivator, PhysicalKeyboardKey)>{};
   final _failed = <DesktopCommand>{};
@@ -79,8 +79,28 @@ class DesktopBindings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Takes the keys in [saved], the stored text of a backup. Keys of another
+  /// system leave this computer's own as they are.
+  Future<void> restoreFromBackup(String saved) async {
+    try {
+      final data = jsonDecode(saved);
+      if (data is! Map || data['platform'] != defaultTargetPlatform.name) {
+        return;
+      }
+    } on FormatException {
+      return;
+    }
+    final active = _active;
+    // Releases the global keys in use before the new ones are taken.
+    await activate(false);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(prefsKey, saved);
+    restore(prefs);
+    await activate(active);
+  }
+
   void restore(SharedPreferences prefs) {
-    final raw = prefs.getString(_key);
+    final raw = prefs.getString(prefsKey);
     _local.clear();
     _global.clear();
     _failed.clear();
@@ -350,7 +370,7 @@ class DesktopBindings extends ChangeNotifier {
     _changed();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      _key,
+      prefsKey,
       jsonEncode({
         'platform': defaultTargetPlatform.name,
         for (final entry in _local.entries)
