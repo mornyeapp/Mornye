@@ -59,6 +59,7 @@ import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/saf_display_path.dart';
+import 'package:mornye/utils/service_track_link.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
@@ -1617,12 +1618,10 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
 
       for (final item in failedItems) {
         final track = item.track;
-        final spotifyUrl = track.id.startsWith('deezer:')
-            ? 'https://www.deezer.com/track/${track.id.substring(7)}'
-            : 'https://open.spotify.com/track/${track.id}';
+        final url = serviceTrackLinkFor(track)?.webUrl ?? '';
         final error = item.error ?? 'Unknown error';
         buffer.writeln(
-          '[$timeStr] ${track.name} - ${track.artistName} | $spotifyUrl | $error',
+          '[$timeStr] ${track.name} - ${track.artistName} | $url | $error',
         );
       }
 

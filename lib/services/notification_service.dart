@@ -461,11 +461,17 @@ class NotificationService {
     }
   }
 
+  String downloadingCountLabel(int count) =>
+      _l10n?.queueDownloadingCount(count) ?? 'Downloading ($count)';
+
+  /// With several [downloads] at once, [trackName] is already the whole title
+  /// ([downloadingCountLabel]).
   Future<void> showDownloadProgress({
     required String trackName,
     required String artistName,
     required int progress,
     required int total,
+    int downloads = 1,
   }) async {
     if (!_showsProgressNotifications) return;
     if (!_isInitialized) await initialize();
@@ -474,9 +480,10 @@ class NotificationService {
 
     await _showSafely(
       id: downloadProgressId,
-      title:
-          _l10n?.notifDownloadingTrack(trackName) ?? 'Downloading $trackName',
-      body: '$artistName • $percentage%',
+      title: downloads > 1
+          ? trackName
+          : _l10n?.notifDownloadingTrack(trackName) ?? 'Downloading $trackName',
+      body: [if (artistName.isNotEmpty) artistName, '$percentage%'].join(' • '),
       details: _details(progress: percentage),
     );
   }

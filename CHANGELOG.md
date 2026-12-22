@@ -98,6 +98,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Selecting in the Library**: The bar for selected songs comes back when you leave the question before a conversion, and cancelling "Delete playlist" from a playlist's menu no longer leaves the playlist selected.
 - **Stopping a long job**: When you stop deleting songs or duplicates, the songs that were left alone no longer count as failed. Stopping a Hi-Res check of several songs ends it with the results so far instead of a spinner that never stops.
 - **Quality of duplicate copies**: Duplicate copies in MP3 and other lossy formats show their real bitrate instead of "0k", and a copy without format details no longer shows an empty badge.
+- **Pause with nothing to pause**: The Pause button of the download queue is hidden once only failed or stopped downloads are left.
+- **Download notifications on iPhone**: With several downloads at once, the notification shows their number in the app's language instead of "Downloading 3 downloads" in English.
+- **The list of failed downloads**: The exported file no longer gives a Spotify link that cannot work for songs from other sources.
+- **Copying to a player or SD card**: The notification says the transfer failed only when no song could be copied. The number of failed songs is still shown.
 - **Removing songs from Loved or Wishlist**: With songs selected in Loved or Wishlist, the action now reads "Remove from Loved" or "Remove from Wishlist". Before, it said "Remove from folder".
 - **Long titles on a Mornye phone**: A tab or page title too long for its line now shrinks, and takes a second line on a page that opens as a sheet, before it is cut off with dots.
 - **Numbers kept with their units**: In the audio comparison, a value such as "96 kHz" no longer breaks onto two lines between the number and its unit.

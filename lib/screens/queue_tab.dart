@@ -1778,6 +1778,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         final isPaused = ref.watch(
           downloadQueueProvider.select((state) => state.isPaused),
         );
+        final activeCount = ref.watch(
+          downloadQueueProvider.select((state) => state.queuedCount),
+        );
         final notifier = ref.read(downloadQueueProvider.notifier);
         final colorScheme = Theme.of(context).colorScheme;
         return Row(
@@ -1791,14 +1794,17 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                 icon: const Icon(CupertinoIcons.arrow_clockwise),
                 onPressed: notifier.retryAllFailed,
               ),
-            IconButton(
-              key: const ValueKey('downloads-pause'),
-              tooltip: isPaused ? l10n.actionResume : l10n.actionPause,
-              icon: Icon(
-                isPaused ? CupertinoIcons.play_fill : CupertinoIcons.pause_fill,
+            if (activeCount > 0 || isPaused)
+              IconButton(
+                key: const ValueKey('downloads-pause'),
+                tooltip: isPaused ? l10n.actionResume : l10n.actionPause,
+                icon: Icon(
+                  isPaused
+                      ? CupertinoIcons.play_fill
+                      : CupertinoIcons.pause_fill,
+                ),
+                onPressed: notifier.togglePause,
               ),
-              onPressed: notifier.togglePause,
-            ),
             IconButton(
               key: const ValueKey('downloads-clear-all'),
               tooltip: l10n.queueClearAll,
@@ -1948,25 +1954,26 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                               color: colorScheme.primary,
                               visualDensity: VisualDensity.compact,
                             ),
-                          AppIconButton(
-                            onPressed: () => ref
-                                .read(downloadQueueProvider.notifier)
-                                .togglePause(),
-                            icon: GlyphSwap(
-                              value: isPaused,
-                              child: Icon(
-                                isPaused
-                                    ? Icons.play_arrow_rounded
-                                    : Icons.pause_rounded,
-                                size: 20,
+                          if (activeCount > 0 || isPaused)
+                            AppIconButton(
+                              onPressed: () => ref
+                                  .read(downloadQueueProvider.notifier)
+                                  .togglePause(),
+                              icon: GlyphSwap(
+                                value: isPaused,
+                                child: Icon(
+                                  isPaused
+                                      ? Icons.play_arrow_rounded
+                                      : Icons.pause_rounded,
+                                  size: 20,
+                                ),
                               ),
+                              tooltip: isPaused
+                                  ? context.l10n.actionResume
+                                  : context.l10n.actionPause,
+                              color: colorScheme.onSurfaceVariant,
+                              visualDensity: VisualDensity.compact,
                             ),
-                            tooltip: isPaused
-                                ? context.l10n.actionResume
-                                : context.l10n.actionPause,
-                            color: colorScheme.onSurfaceVariant,
-                            visualDensity: VisualDensity.compact,
-                          ),
                           AppIconButton(
                             onPressed: () =>
                                 _showClearAllDialog(context, ref, colorScheme),

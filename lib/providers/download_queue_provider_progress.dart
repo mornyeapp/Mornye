@@ -134,12 +134,13 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
             (selectedProgress['bytes_total'] as num?)?.toInt() ?? 0;
         final backendStatus =
             selectedProgress['status'] as String? ?? 'downloading';
+        // Several at once are named by their count, and have no one artist.
         final trackName = downloadingCount == 1
             ? firstDownloading.track.name
-            : '$downloadingCount downloads';
+            : _notificationService.downloadingCountLabel(downloadingCount);
         final artistName = downloadingCount == 1
             ? firstDownloading.track.artistName
-            : 'Downloading...';
+            : '';
 
         int notifProgress = bytesReceived;
         int notifTotal = bytesTotal;
@@ -172,6 +173,7 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
             artistName: artistName,
             progress: notifProgress,
             total: safeNotifTotal,
+            downloads: downloadingCount,
           );
         }
 

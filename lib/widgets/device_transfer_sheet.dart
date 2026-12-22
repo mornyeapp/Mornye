@@ -184,7 +184,8 @@ Future<void> showDeviceTransfer(
           progress: (index, title) =>
               work.update(current: index, detail: title),
         );
-        work.failed = result.failed > 0 || result.playlistFailed;
+        work.failed =
+            result.failed > 0 && result.copied == 0 && result.skipped == 0;
         return work.summary = [
           if (result.cancelled) l10n.deviceTransferStopped,
           l10n.deviceTransferResult(
