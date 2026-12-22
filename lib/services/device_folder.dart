@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/utils/saf_display_path.dart';
 import 'package:path/path.dart' as p;
 
 enum DeviceWrite { copied, same, conflict }
@@ -18,6 +19,14 @@ class DeviceFolder {
   final String label;
 
   bool get _document => location.startsWith('content://');
+
+  bool get isMusicFolder {
+    // The Android picker may only return the tree URI. Only known storage
+    // volumes have a file path we can infer from the document ID.
+    final path = formatSafUriForDisplay(label.isEmpty ? location : label);
+    return p.posix.basename(path.replaceAll(r'\', '/')).toLowerCase() ==
+        'music';
+  }
 
   bool get isFirmwareFolder =>
       _insideFirmware(label) ||

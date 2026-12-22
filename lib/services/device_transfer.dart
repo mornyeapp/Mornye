@@ -52,11 +52,7 @@ class DeviceTransfer {
   final String artistTagMode;
   final TransferPlaylist? playlist;
 
-  String get _root =>
-      p.posix.basename(folder.label.replaceAll(r'\', '/')).toLowerCase() ==
-          'music'
-      ? ''
-      : 'Music/';
+  String get _root => folder.isMusicFolder ? '' : 'Music/';
 
   // Keep the path short on older players and stable across FAT and SAF.
   String _name(String text) {
@@ -245,7 +241,8 @@ class DeviceTransfer {
           )) {
             throw const FileSystemException('Cover conversion failed');
           }
-          await folder.publish(output, '$_root$album/cover.jpg');
+          final status = await folder.publish(output, '$_root$album/cover.jpg');
+          if (status == DeviceWrite.conflict) result.artworkFailed++;
         } on Object catch (error) {
           _log.w('Could not save album artwork: $error');
           result.artworkFailed++;

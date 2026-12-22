@@ -204,6 +204,36 @@ void main() {
     },
   );
 
+  test('an unnamed Android Music tree does not nest Music twice', () async {
+    final writes = <String>[];
+    messenger.setMockMethodCallHandler(backend, (call) async {
+      expect(call.method, 'safTransferFile');
+      final args = call.arguments as Map<Object?, Object?>;
+      writes.add(args['relative_dir']! as String);
+      return 'copied';
+    });
+    for (final id in [
+      'primary:Music',
+      '1234-ABCD:Player/MUSIC',
+      'primary:Mix:Music',
+      'opaque:Music',
+    ]) {
+      final tree = 'content://provider/tree/${Uri.encodeComponent(id)}';
+      folder = DeviceFolder(tree, tree);
+      expect((await send([first])).copied, 1);
+    }
+    expect(writes, [
+      'Band/Album',
+      '',
+      'Band/Album',
+      '',
+      'Music/Band/Album',
+      'Music',
+      'Music/Band/Album',
+      'Music',
+    ]);
+  });
+
   test(
     'FFmpeg copies tags and artwork to the player in all three formats',
     () async {
@@ -303,6 +333,13 @@ void main() {
       final result = await send([song(embedded.path)], rockbox: true);
       expect(result.skipped, 1);
       expect(await onPlayer('Band/Album/cover.jpg').length(), greaterThan(0));
+
+      final existing = onPlayer('Band/Album/cover.jpg');
+      await existing.writeAsString('custom artwork');
+      final conflict = await send([song(embedded.path)], rockbox: true);
+      expect(conflict.skipped, 1);
+      expect(conflict.artworkFailed, 1);
+      expect(await existing.readAsString(), 'custom artwork');
     },
     skip: Platform.environment['MORNYE_DESKTOP_LIB'] == null,
   );
