@@ -1301,7 +1301,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 titleTrailing: MornyeLibraryHeaderControls(
                   swap: _editHeader,
                   editing: _editing,
-                  onSearch: () => setState(() => _showSearch = !_showSearch),
+                  onSearch: _toggleSearch,
                   onEdit: () => _setEditing(true),
                   onDone: () => _setEditing(false),
                 ),

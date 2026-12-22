@@ -10,8 +10,10 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/library_search_results.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
 class _Settings extends SettingsNotifier {
@@ -180,6 +182,24 @@ void main() {
     );
     await tester.tap(find.text('Downloads'));
     expect(opened, ['downloads']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('closing the search brings the whole Library back', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(findByTooltip('Search your library'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await pumpFrames(tester);
+    expect(find.byType(LibrarySearchResults), findsOneWidget);
+
+    await tester.tap(findByTooltip('Search your library'));
+    await pumpFrames(tester);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(LibrarySearchResults), findsNothing);
+    expect(_visibleOrder(tester), _labels);
     expect(tester.takeException(), isNull);
   });
 

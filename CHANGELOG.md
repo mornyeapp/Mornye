@@ -97,6 +97,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **A greeting that keeps the time**: Home left open for hours now moves on from its morning greeting to the afternoon, evening and night ones.
 - **Songs without a track number**: In an album, a song whose track number is missing no longer shows 0.
 - **Select All in a playlist search**: With playlists selected in the Library, *Select All* now takes only the playlists your search shows, and Download and Delete leave the hidden ones alone. Before, it also selected the ones you could not see.
+- **Album pages that kept old songs**: An album of local songs that is open now follows a song you delete, rename or convert. Before, opened from the player or an artist, it listed the old song until you left the page.
+- **Closing the Library search**: In the Mornye style on a phone, closing the search field now brings the whole Library back. Before, the page stayed filtered with no field to clear.
 - **Album length in your language**: The playing time of a local or downloaded album now follows the app's language.
 - **A shortcut that did nothing**: In the Mornye style on a computer, where the sidebar always shows, *Keyboard shortcuts* no longer lists the one for hiding it.
 

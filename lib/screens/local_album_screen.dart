@@ -19,6 +19,7 @@ import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
+import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/library_album_artwork.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/batch_track_actions.dart';
@@ -76,6 +77,8 @@ import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
+
+final _log = AppLogger('LocalAlbum');
 
 class LocalAlbumScreen extends ConsumerStatefulWidget
     implements WideContentPage {
@@ -205,6 +208,34 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     }
     _loadingTracks = false;
     setState(_rebuildTrackCaches);
+  }
+
+  /// Reads the album again after the Library changed, keeping the rows shown
+  /// until the new ones are here.
+  Future<void> _refreshTracks() async {
+    if (_loadingTracks) return;
+    final albumKey = widget.tracks.firstOrNull?.albumKey;
+    final loader =
+        widget.loadTracks ??
+        (albumKey == null
+            ? null
+            : () async => [
+                for (final row
+                    in await LibraryDatabase.instance
+                        .getQueueLocalAlbumTracksByKey(albumKey))
+                  LocalLibraryItem.fromJson(row),
+              ]);
+    if (loader == null) return;
+    final generation = ++_loadGeneration;
+    try {
+      final tracks = await loader();
+      if (!mounted || generation != _loadGeneration) return;
+      _loadedTracks = tracks;
+      _loadError = null;
+      setState(_rebuildTrackCaches);
+    } catch (error) {
+      _log.w('Could not read the album again: ${error.runtimeType}');
+    }
   }
 
   @override
@@ -345,6 +376,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
   @override
   Widget build(BuildContext context) {
+    // A song edited, converted or deleted, from this page or its song page.
+    ref.listen(localLibraryIndexRevisionProvider, (_, _) => _refreshTracks());
     final albumCover = widget.coverPath?.trim();
     final artworkTrack =
         _sortedTracksCache
