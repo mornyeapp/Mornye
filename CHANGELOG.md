@@ -102,6 +102,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Sorting search results on a phone**: *Sort* now also orders the artists, albums and playlists found, not only the songs.
 - **Downloading songs you selected**: Songs selected in an online playlist now go into that playlist's folder and start from its own service, as *Download All* does. In the Wishlist, songs you already have are skipped and the app asks for the quality when you want it to. *Add to playlist* suggests the playlist's real name.
 - **Albums without songs**: An online album that comes back empty now says that no tracks were found and offers Retry. Before, the page stayed blank.
+- **Home follows the date**: Home left open past midnight, or opened again the next morning, now shows the new day's Top Picks, recommendations, Quick play and albums, and *finished today* counts only today's downloads.
 - **Album length in your language**: The playing time of a local or downloaded album now follows the app's language.
 - **A shortcut that did nothing**: In the Mornye style on a computer, where the sidebar always shows, *Keyboard shortcuts* no longer lists the one for hiding it.
 

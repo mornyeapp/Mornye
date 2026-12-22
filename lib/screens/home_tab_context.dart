@@ -19,13 +19,13 @@ final homeHiResAlbumsProvider =
       );
       ref.watch(downloadHistoryProvider.select((s) => s.loadedIndexVersion));
       if (includeLocal) ref.watch(localLibraryIndexRevisionProvider);
+      final day = listeningDay(ref.watch(homeTodayProvider));
       final memo = ref.read(_homeContextMemoProvider);
       final counts = await ref.watch(
         libraryCountsProvider(
           homeHiResCountsRequest(includeLocal: includeLocal),
         ).future,
       );
-      final day = listeningDay(DateTime.now());
       final page = await LibraryDatabase.instance.getQueueAlbumPageResult(
         homeHiResAlbumQuery(
           includeLocal: includeLocal,

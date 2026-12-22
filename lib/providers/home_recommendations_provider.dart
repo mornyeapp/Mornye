@@ -6,6 +6,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/home_status_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_mixes_provider.dart'
     show libraryMixesProvider, libraryMixesStartupProvider;
@@ -215,7 +216,8 @@ Future<void> forgetHomeRecommendationOrder() async =>
 /// control day, and not once the outcomes say the fit does not tell what
 /// the listener acts on.
 final homeRecommendationOrdersByFitProvider = FutureProvider<bool>((ref) async {
-  if (homeRecommendationControlDay(listeningDay(DateTime.now()))) return false;
+  final day = listeningDay(ref.watch(homeTodayProvider));
+  if (homeRecommendationControlDay(day)) return false;
   final outcomes = ref.read(musicPlayerRuntimeProvider).suggestionOutcomes;
   await outcomes.refresh();
   return outcomes.summary.value?.fit.helps ?? true;
@@ -272,6 +274,7 @@ final homeRecommendationCandidatesProvider = FutureProvider<List<Track>>((
   ref.watch(extensionProvider.select(collectionSuggestionSourceKey));
   final outsideLibrary = ref.watch(homeRecommendationFilterProvider);
   final readSeeds = ref.watch(homeRecommendationSeedsProvider);
+  final day = listeningDay(ref.watch(homeTodayProvider));
 
   Future<List<Track>> shown(List<Track> tracks) => outsideLibrary(tracks);
 
@@ -289,7 +292,6 @@ final homeRecommendationCandidatesProvider = FutureProvider<List<Track>>((
             extension.enabled &&
             (extension.hasRelatedTracks || extension.hasMetadataProvider),
       );
-  final day = listeningDay(DateTime.now());
   if (usable && cached.day == day) return shown(cached.tracks);
 
   final pool = await readSeeds();

@@ -102,6 +102,7 @@ final homeQuickSongsProvider =
       final includeLocal = ref.watch(
         settingsProvider.select((s) => s.localLibraryEnabled),
       );
+      final day = listeningDay(ref.watch(homeTodayProvider));
       final memo = ref.read(_homeShelfMemoProvider);
       final count = _homeCoversIn(ref)
           ? _homeComputerQuickSongCount
@@ -122,7 +123,6 @@ final homeQuickSongsProvider =
             LibraryCountsRequest.all(localLibraryEnabled: includeLocal),
           ).future,
         );
-        final day = listeningDay(DateTime.now());
         final pages = await Future.wait([
           for (final (:offset, :limit) in homeQuickSongStretches(
             counts.allTrackCount,
@@ -141,7 +141,7 @@ final homeQuickSongsProvider =
       final songs = homeQuickSongPicks(
         played: played,
         pool: pool,
-        day: listeningDay(DateTime.now()),
+        day: day,
         limit: count,
       );
       final last = memo.quickSongs;

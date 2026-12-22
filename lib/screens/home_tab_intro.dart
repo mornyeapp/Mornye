@@ -233,13 +233,13 @@ final homeLibraryAlbumsProvider =
       );
       ref.watch(downloadHistoryProvider.select((s) => s.loadedIndexVersion));
       if (includeLocal) ref.watch(localLibraryIndexRevisionProvider);
+      final day = listeningDay(ref.watch(homeTodayProvider));
       final memo = ref.read(_homeShelfMemoProvider);
       final counts = await ref.watch(
         libraryCountsProvider(
           LibraryCountsRequest.all(localLibraryEnabled: includeLocal),
         ).future,
       );
-      final day = listeningDay(DateTime.now());
       final page = await LibraryDatabase.instance.getQueueAlbumPageResult(
         QueueLibraryDbQuery(
           includeLocal: includeLocal,
