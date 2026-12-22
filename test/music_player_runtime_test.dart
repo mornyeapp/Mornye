@@ -4895,6 +4895,40 @@ void main() {
     });
   }
 
+  for (final paused in [false, true]) {
+    test('the song after a deleted one keeps playback '
+        '${paused ? 'paused' : 'playing'}', () async {
+      final events = SourceDeletionEvents();
+      final handler = await _runtime(sourceDeletionEvents: events).initialize();
+      const next = PlayableMedia(
+        id: 'next',
+        source: '/next.flac',
+        title: 'Next',
+        artist: '',
+      );
+      const last = PlayableMedia(
+        id: 'last',
+        source: '/last.flac',
+        title: 'Last',
+        artist: '',
+      );
+      await handler.setQueueAndPlay([_track, next, last]);
+      if (paused) await handler.pause();
+
+      expect(await events.delete(_track.source, () async => true), isTrue);
+      expect(handler.mediaItem.value?.id, 'next');
+      expect(handler.playbackState.value.playing, !paused);
+
+      expect(await events.delete(next.source, () async => true), isTrue);
+      expect(handler.mediaItem.value?.id, 'last');
+      expect(handler.playbackState.value.playing, !paused);
+
+      await handler.play();
+      expect(handler.playbackState.value.playing, isTrue);
+      expect(handler.mediaItem.value?.id, 'last');
+    });
+  }
+
   test('failed decoder release keeps the current song resumable', () async {
     final directory = await Directory.systemTemp.createTemp('held-deletion-');
     addTearDown(() => directory.delete(recursive: true));

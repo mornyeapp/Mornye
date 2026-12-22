@@ -328,6 +328,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   bool _userPaused = false;
   // Position saved with the restored session; applied on the first play().
   Duration? _pendingRestorePosition;
+
+  /// The song being deleted was playing, so the one after it plays too.
+  bool _playsAfterDeletion = false;
   bool _restoringSession = false;
   int _switchingGeneration = 0;
   Duration _lastBroadcastPosition = Duration.zero;
@@ -2927,6 +2930,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     final generation = ++_playRequestGeneration;
     _sourceReady = false;
     _heldPaused = false;
+    _playsAfterDeletion = false;
     _playbackError = null;
     // Advance the requested index synchronously so consecutive Next taps do
     // not all target the same song while AutoMix/source preparation awaits.
@@ -3905,6 +3909,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     _switchingGeneration = 0;
     _userPaused = true;
+    _playsAfterDeletion = false;
     if (_currentKind.isLive) _livePausedAt = _positionClock.elapsed;
     await _player.cancelPreparation();
     await _cancelTransitions();
@@ -4432,6 +4437,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         ? ++_playRequestGeneration
         : _playRequestGeneration;
     if (isCurrent) {
+      if (playbackState.value.playing) _playsAfterDeletion = true;
       _sourceReady = false;
       _userPaused = true;
       _pendingRestorePosition = playbackState.value.position;
@@ -4480,7 +4486,11 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_media.isEmpty) {
       reaction = stop(keepResume: false);
     } else if (removed.wasCurrent) {
-      reaction = _playIndex(removed.nextIndex.clamp(0, _media.length - 1));
+      // The next song starts by itself only after one that was playing.
+      reaction = _playIndex(
+        removed.nextIndex.clamp(0, _media.length - 1),
+        startPaused: !_playsAfterDeletion && !playbackState.value.playing,
+      );
     } else {
       _index = removed.nextIndex.clamp(0, _media.length - 1);
       _broadcastState();
