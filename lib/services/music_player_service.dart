@@ -895,18 +895,19 @@ class MusicPlayerHandler extends BaseAudioHandler
                   state == PlaybackDeckState.disposed)) {
             return;
           }
-          if (state == PlaybackDeckState.completed && _shouldIgnoreComplete) {
+          if (state == PlaybackDeckState.completed) {
+            // Only _onComplete knows whether the queue has ended. Reporting
+            // a deck's end here tells Android Auto the session paused and
+            // releases the service wake lock even during a gapless handoff.
             if (_userPaused || _interruptionActive) {
               _broadcastState(playerState: PlaybackDeckState.paused);
+            } else if (_currentKind.isLive && !_shouldIgnoreComplete) {
+              // A station that ends dropped its connection and reconnects.
+              _broadcastState(
+                playerState: PlaybackDeckState.playing,
+                loading: true,
+              );
             }
-            return;
-          }
-          // A station that ends dropped its connection; it reconnects.
-          if (state == PlaybackDeckState.completed && _currentKind.isLive) {
-            _broadcastState(
-              playerState: PlaybackDeckState.playing,
-              loading: true,
-            );
             return;
           }
           _broadcastState(playerState: state);
@@ -3692,12 +3693,20 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
 
     _completing = true;
+    final generation = _playRequestGeneration;
     try {
       _runtime.personalization.finish();
       // An episode or audiobook file heard to its end counts as finished.
       _saveProgress(_current, Duration.zero, finished: true);
       if (await _gapless.handoff()) return;
       await _progressWrite;
+      // A media button or a loss of audio focus can take over while the
+      // outgoing track finishes. Its completion must not undo that request.
+      if (_disposed ||
+          generation != _playRequestGeneration ||
+          _shouldIgnoreComplete) {
+        return;
+      }
       await _onComplete();
     } finally {
       _completing = false;

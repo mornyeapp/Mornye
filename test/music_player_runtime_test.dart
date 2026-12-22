@@ -215,6 +215,21 @@ class _CastDeck extends _Deck {
   }
 }
 
+class _AlbumDeck extends _CastDeck {
+  final positions = StreamController<Duration>.broadcast();
+
+  @override
+  Stream<Duration> get onPositionChanged => positions.stream;
+  @override
+  Future<bool> setNextDeck(PlaybackDeck? next) async => false;
+
+  @override
+  Future<void> dispose() async {
+    await positions.close();
+    await super.dispose();
+  }
+}
+
 /// A receiver that refuses to load the sources in [refused].
 class _RefusingCastDeck extends _CastDeck {
   _RefusingCastDeck(this.refused);
@@ -5356,6 +5371,91 @@ void main() {
     expect(runtime.handler!.queue.value.map((item) => item.id).toSet(), {
       'solo',
       'duet',
+    });
+  });
+
+  group('Android Auto album playback', () {
+    late _AlbumDeck deck;
+    late _Deck incoming;
+    late _Session session;
+    late MusicPlayerHandler handler;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      deck = _AlbumDeck();
+      incoming = _Deck();
+      session = _Session();
+      final runtime = _runtime(
+        isAndroid: true,
+        session: session,
+        libraryDatabase: _BrowsedLibrary(),
+        historyDatabase: _NoHistory(),
+        createDeck: (id) => id == 'music-player' ? deck : incoming,
+      );
+      handler = await runtime.initialize();
+      final album = (await handler.getChildren(
+        MediaLibraryBrowser.albumsId,
+      )).single;
+      final songs = await handler.getChildren(album.id);
+      await handler.playFromMediaId(songs.first.id);
+    });
+
+    test('the session ends only when the last song finishes', () async {
+      final states = <PlaybackState>[];
+      final subscription = handler.playbackState.listen(states.add);
+      addTearDown(subscription.cancel);
+      for (final next in ['b', 'c']) {
+        deck.complete();
+        await _settle();
+        expect(handler.mediaItem.value?.id, next);
+        expect(deck.state, PlaybackDeckState.playing);
+      }
+      expect(states.map((s) => s.playing), everyElement(isTrue));
+      deck.complete();
+      await _settle();
+      expect(handler.mediaItem.value?.id, 'c');
+      expect(states.last.processingState, AudioProcessingState.completed);
+      expect(states.last.playing, isFalse);
+    });
+
+    Future<void> prepareNext() async {
+      deck.positions.add(const Duration(seconds: 55));
+      await _settle();
+      expect(incoming.sources, ['/album/b.flac']);
+    }
+
+    for (final prepared in [false, true]) {
+      test('Pause at song end wins (prepared: $prepared)', () async {
+        if (prepared) await prepareNext();
+        deck.complete();
+        await handler.pause();
+        await _settle();
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(deck.state, PlaybackDeckState.paused);
+        expect(deck.sources, ['/album/a.flac']);
+        if (prepared) expect(incoming.disposals, 1);
+      });
+
+      test('Next at song end advances once (prepared: $prepared)', () async {
+        if (prepared) await prepareNext();
+        deck.complete();
+        await handler.skipToNext();
+        await _settle();
+        expect(handler.mediaItem.value?.id, 'b');
+        expect(deck.sources, ['/album/a.flac', '/album/b.flac']);
+        if (prepared) expect(incoming.disposals, 1);
+      });
+    }
+
+    test('losing audio focus at the track boundary still pauses', () async {
+      deck.complete();
+      session.interruptions.add(
+        AudioInterruptionEvent(true, AudioInterruptionType.unknown),
+      );
+      await _settle();
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(deck.sources, ['/album/a.flac']);
     });
   });
 
