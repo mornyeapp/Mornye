@@ -46,9 +46,10 @@ String _homeTimeLeft(AppLocalizations l10n, Duration remaining) {
   } else if (minutes < 60) {
     time = l10n.listeningStatsMinutes(minutes);
   } else {
-    final hours = l10n.profileHours('${remaining.inHours}');
-    final rest = minutes % 60;
-    time = rest == 0 ? hours : '$hours ${l10n.listeningStatsMinutes(rest)}';
+    final (hours, rest) = (remaining.inHours, minutes % 60);
+    time = rest == 0
+        ? l10n.profileHours('$hours')
+        : l10n.podcastHoursMinutes(hours, rest);
   }
   return l10n.spokenTimeLeft(time);
 }

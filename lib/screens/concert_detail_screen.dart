@@ -361,7 +361,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                                   ? DateFormat.Hm(locale).format(date)
                                   : '',
                               CupertinoIcons.calendar_badge_plus,
-                              _detail.start == null ? null : _addToCalendar,
+                              _hasCalendar ? _addToCalendar : null,
                               context.l10n.concertAddToCalendar,
                             ),
                             const Divider(color: Colors.white24, height: 1),
@@ -482,7 +482,6 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     final (venue, address) = _place;
     final hasTicket = _detail.ticketUrl != null;
     final hasSetList = _detail.setListId != null && widget.providerId != null;
-    final hasCalendar = _detail.start != null;
     final hasMap = _detail.mapUrl != null;
     final inset = wideListInset(context) + TrackTableLayout.albumListInset;
     final small = desktopArtistSmallStyle(theme);
@@ -514,7 +513,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
               ],
             ),
           )
-        : hasTicket || hasSetList || hasCalendar || hasMap
+        : hasTicket || hasSetList || _hasCalendar || hasMap
         ? Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 12,
@@ -532,7 +531,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                   label: l10n.concertSetListButton,
                   onPressed: _openSetList,
                 ),
-              if (hasCalendar)
+              if (_hasCalendar)
                 HeaderCircleButton(
                   tonal: true,
                   icon: CupertinoIcons.calendar_badge_plus,
@@ -900,13 +899,13 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                       subtitle: widget.concert.hasTime
                           ? Text(DateFormat.Hm(locale).format(date))
                           : null,
-                      trailing: _detail.start == null
-                          ? null
-                          : AppIconButton(
+                      trailing: _hasCalendar
+                          ? AppIconButton(
                               icon: const Icon(Icons.edit_calendar_outlined),
                               tooltip: context.l10n.concertAddToCalendar,
                               onPressed: _addToCalendar,
-                            ),
+                            )
+                          : null,
                     ),
                     ListTile(
                       leading: const AppIcon(Icons.place_outlined),
@@ -1216,6 +1215,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
       ),
     );
   }
+
+  /// Computers have no calendar the app can add to.
+  bool get _hasCalendar => _detail.start != null && !isDesktopPlatform;
 
   Future<void> _addToCalendar() async {
     if (_calendarOpen || _detail.start == null) return;

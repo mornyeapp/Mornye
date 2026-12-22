@@ -287,7 +287,8 @@ void main() {
       expect(find.text('Get Tickets'), findsOneWidget);
       expect(find.text('Set List'), findsOneWidget);
       expect(find.text('Example Set List'), findsOneWidget);
-      expect(findByTooltip('Add to Calendar'), findsOneWidget);
+      // A computer has no calendar for the app to add to.
+      expect(findByTooltip('Add to Calendar'), findsNothing);
       expect(findByTooltip('Open Maps'), findsOneWidget);
       expect(findByTooltip('Share'), findsOneWidget);
       // Only the play glyph sits tight to its label in the inverse pill.
