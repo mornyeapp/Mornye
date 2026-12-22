@@ -27,6 +27,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
@@ -1194,6 +1195,8 @@ void main() {
     testWidgets('Ctrl and the wheel size the Songs grid ($look)', (
       tester,
     ) async {
+      PageChoices.restore(await SharedPreferences.getInstance());
+      addTearDown(PageChoices.debugReset);
       await pumpLibrary(
         tester,
         desktop: desktop,
@@ -1240,6 +1243,16 @@ void main() {
         final smallest = width();
         expect(smallest, lessThan(before));
         await wheel(100);
+        expect(width(), smallest);
+
+        // The next start of the app opens the grid at that size.
+        await tester.pumpWidget(const SizedBox());
+        await pumpLibrary(
+          tester,
+          desktop: desktop,
+          mornye: mornye,
+          viewMode: 'grid',
+        );
         expect(width(), smallest);
       } else {
         expect(width(), before);

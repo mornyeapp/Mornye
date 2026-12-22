@@ -59,12 +59,15 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/local_library_scan_prefs.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/utils/view_display.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show desktopBindings, restoreDesktopSidebar;
 import 'package:mornye/widgets/desktop/desktop_inspector.dart'
     show bindDesktopFullScreenLyrics;
+import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
+    show desktopMiniPlayerLyrics;
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart'
     show restoreDesktopSongsColumns;
 import 'package:mornye/widgets/desktop/desktop_wheel_smoother.dart';
@@ -224,6 +227,7 @@ void main() {
       };
 
       final prefs = await preferences;
+      PageChoices.restore(prefs);
       var bootstrapSettings = loadBootstrapSettings(prefs);
       // The SAF check overlaps the install marker read. An installation
       // reset rewrites the settings, so its result is then replaced.
@@ -249,6 +253,7 @@ void main() {
       if (isDesktopPlatform) {
         unawaited(loadDesktopWindowFrame());
         restoreDesktopSidebar(prefs);
+        desktopMiniPlayerLyrics.value = PageChoices.miniPlayerLyrics;
         desktopBindings.restore(prefs);
         restoreDesktopSongsColumns(prefs);
       }

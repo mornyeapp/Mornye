@@ -71,6 +71,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Removing songs from Loved or Wishlist**: With songs selected in Loved or Wishlist, the action now reads "Remove from Loved" or "Remove from Wishlist". Before, it said "Remove from folder".
 - **Long titles on a Mornye phone**: A tab or page title too long for its line now shrinks, and takes a second line on a page that opens as a sheet, before it is cut off with dots.
 - **Numbers kept with their units**: In the audio comparison, a value such as "96 kHz" no longer breaks onto two lines between the number and its unit.
+- **Choices that were forgotten**: The app now remembers, after a restart, the cover size you set in the Library by pinching or with Ctrl or Cmd and the wheel, the country of Radio's popular stations, the order of your audiobooks, and whether the computer's mini player shows lyrics.
+- **Songs without a track number**: In an album, a song whose track number is missing no longer shows 0.
+- **Album length in your language**: The playing time of a local or downloaded album now follows the app's language.
+- **A shortcut that did nothing**: In the Mornye style on a computer, where the sidebar always shows, *Keyboard shortcuts* no longer lists the one for hiding it.
 
 ## [5.5.5] - 2026-12-19
 

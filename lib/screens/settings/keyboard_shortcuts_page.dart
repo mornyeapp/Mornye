@@ -129,10 +129,12 @@ class _KeyboardShortcutsPageState extends ConsumerState<KeyboardShortcutsPage> {
                       row(l10n.nowPlayingTabLyrics, DesktopCommand.lyrics),
                       row(l10n.nowPlayingUpNext, DesktopCommand.upNext),
                     ],
-                    row(
-                      l10n.desktopShortcutToggleSidebar,
-                      DesktopCommand.toggleSidebar,
-                    ),
+                    // The Mornye sidebar always shows.
+                    if (!context.isMornye)
+                      row(
+                        l10n.desktopShortcutToggleSidebar,
+                        DesktopCommand.toggleSidebar,
+                      ),
                     if (player)
                       row(
                         l10n.desktopMenuMiniPlayer,

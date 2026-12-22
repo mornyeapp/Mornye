@@ -64,6 +64,7 @@ Future<void> _toggleMiniPlayerLyrics() async {
       _miniPlayerSize(lyrics: show),
     );
     desktopMiniPlayerLyrics.value = resized ? show : !show;
+    if (resized) PageChoices.miniPlayerLyrics = show;
   } finally {
     _miniPlayerBusy = false;
   }

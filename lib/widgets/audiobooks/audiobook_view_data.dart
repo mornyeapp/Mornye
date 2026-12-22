@@ -7,6 +7,7 @@ import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/services/audiobooks/audiobook_chapters.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
+import 'package:mornye/utils/page_choices.dart';
 
 /// The chapters inside file [partIndex] of [book]; empty when it has none.
 typedef AudiobookPartChapters =
@@ -147,12 +148,17 @@ final audiobookMissingPartsProvider = FutureProvider.autoDispose
       };
     });
 
-/// The order of the book grid, kept while the app runs.
+/// The order of the book grid, kept on this device.
 class AudiobookSortNotifier extends Notifier<AudiobookSort> {
   @override
-  AudiobookSort build() => AudiobookSort.recent;
+  AudiobookSort build() =>
+      AudiobookSort.values.asNameMap()[PageChoices.audiobookSort] ??
+      AudiobookSort.recent;
 
-  void select(AudiobookSort sort) => state = sort;
+  void select(AudiobookSort sort) {
+    state = sort;
+    PageChoices.audiobookSort = sort.name;
+  }
 }
 
 final audiobookSortProvider =

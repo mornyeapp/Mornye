@@ -172,6 +172,8 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
         _editingText ||
             _canCloseTopLayer ||
             desktopWindowMode.value != DesktopWindowMode.windowed,
+      // The Mornye sidebar always shows.
+      DesktopCommand.toggleSidebar => !context.isMornye,
       _ => true,
     };
   }

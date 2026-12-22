@@ -706,7 +706,8 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         HeaderMetaItem(
           context.l10n.downloadedAlbumDownloadedCount(tracks.length),
         ),
-        if (totalMinutes > 0) HeaderMetaItem('$totalMinutes min'),
+        if (totalMinutes > 0)
+          HeaderMetaItem(context.l10n.listeningStatsMinutes(totalMinutes)),
         if (quality != null) AlbumQualityMeta(quality),
       ],
     );

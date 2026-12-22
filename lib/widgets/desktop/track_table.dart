@@ -68,7 +68,7 @@ class TrackTableRow {
   const TrackTableRow({
     required this.id,
     required this.title,
-    this.number,
+    int? number,
     this.artist,
     this.fileFormat,
     this.album,
@@ -86,11 +86,13 @@ class TrackTableRow {
     this.favorite,
     this.onToggleFavorite,
     this.explicit = false,
-  });
+  }) : number = number != null && number > 0 ? number : null;
 
   /// Selection id, unique within the table.
   final String id;
   final String title;
+
+  /// The track number; 0 or below, how a missing one is saved, reads as none.
   final int? number;
 
   /// The disc number, for the album layout's disc headings.

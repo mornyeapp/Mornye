@@ -17,6 +17,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
@@ -682,12 +683,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('A song'), findsOneWidget);
       expect(find.text('Second line'), findsNothing);
+      PageChoices.restore(await SharedPreferences.getInstance());
+      addTearDown(PageChoices.debugReset);
 
       await tester.tap(
         find.byKey(const ValueKey('desktop-mini-player-lyrics')),
       );
       await tester.pumpAndSettle();
       expect(desktopMiniPlayerLyrics.value, isTrue);
+      expect(PageChoices.miniPlayerLyrics, isTrue);
       expect(calls.last.arguments, {'width': 360.0, 'height': 248.0});
       expect(find.text('Second line'), findsOneWidget);
       expect(find.text('Third line'), findsOneWidget);

@@ -11,6 +11,7 @@ import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/streaming/relay_stream_gateway.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:share_plus/share_plus.dart';
 
 export 'package:mornye/services/streaming/relay_stream_gateway.dart'
@@ -98,8 +99,8 @@ final radioStationFilesProvider = Provider<RadioStationFiles>(
 );
 
 /// The country whose popular stations the main view lists: null follows
-/// the listener's country, an empty code is worldwide. Kept for the
-/// session only.
+/// the listener's country, an empty code is worldwide. Kept on this
+/// device.
 final radioPopularCountryProvider =
     NotifierProvider<RadioPopularCountryNotifier, String?>(
       RadioPopularCountryNotifier.new,
@@ -107,9 +108,14 @@ final radioPopularCountryProvider =
 
 class RadioPopularCountryNotifier extends Notifier<String?> {
   @override
-  String? build() => null;
+  String? build() => PageChoices.radioCountry;
 
-  void choose(String? code) => state = code;
+  /// The listener's own country goes back to following it.
+  void choose(String? code) {
+    final followed = code == ref.read(radioListenerCountryProvider);
+    state = followed ? null : code;
+    PageChoices.radioCountry = state;
+  }
 }
 
 /// The country code the popular stations come from, after the listener's

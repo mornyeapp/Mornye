@@ -941,7 +941,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                     width: 32,
                     child: Center(
                       child: Text(
-                        '${track.trackNumber ?? 0}',
+                        (track.trackNumber ?? 0) > 0
+                            ? '${track.trackNumber}'
+                            : '-',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w500,

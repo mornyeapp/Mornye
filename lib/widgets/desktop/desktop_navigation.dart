@@ -1064,13 +1064,11 @@ class _SidebarRoom extends StatelessWidget {
 }
 
 /// The Mornye source-list sidebar: a rounded panel
-/// inset from the window edges, with the window controls and the sidebar
-/// button on top, then Search and the top-level destinations, the Library
-/// pages and the user's playlists under section headings, and the account
-/// row pinned at the bottom with Settings beside it and the Store over it.
-/// The panel takes a tint
-/// from the page's artwork color when the page sets one. The sidebar
-/// button, View > Hide Sidebar and Control-Command-S hide it completely.
+/// inset from the window edges, with the window controls on top, then Search
+/// and the top-level destinations, the Library pages and the user's playlists
+/// under section headings, and the account row pinned at the bottom with
+/// Settings beside it and the Store over it. The panel takes a tint from the
+/// page's artwork color when the page sets one. It always shows.
 ///
 /// Without [onOpenLibraryLink] it lists the destinations alone, Library
 /// included.

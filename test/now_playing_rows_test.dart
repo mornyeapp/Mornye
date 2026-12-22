@@ -781,8 +781,8 @@ void main() {
   });
 
   group('AlbumTrackTile', () {
-    Widget tile({required bool current}) => AlbumTrackTile(
-      trackNumber: 1,
+    Widget tile({required bool current, int? number = 1}) => AlbumTrackTile(
+      trackNumber: number,
       trackName: 'Song',
       artist: 'Artist',
       filePath: '/music/song.flac',
@@ -795,6 +795,15 @@ void main() {
       isCurrent: current,
       isPlaying: current,
     );
+
+    testWidgets('a missing number is a dash, not 0', (tester) async {
+      for (final number in [null, 0]) {
+        await tester.pumpWidget(_app(tile(current: false, number: number)));
+        await _pumpFor(tester, _settle);
+        expect(find.text('-'), findsOneWidget);
+        expect(find.text('0'), findsNothing);
+      }
+    });
 
     testWidgets('marks the current track and offers pause', (tester) async {
       // A phone row ends in the tonal circle; a tablet's is a plain icon.

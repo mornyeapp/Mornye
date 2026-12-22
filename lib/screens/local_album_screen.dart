@@ -913,7 +913,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     return HeaderMetaRow(
       items: [
         HeaderMetaItem(context.l10n.queueTrackCount(tracks.length)),
-        if (totalMinutes > 0) HeaderMetaItem('$totalMinutes min'),
+        if (totalMinutes > 0)
+          HeaderMetaItem(context.l10n.listeningStatsMinutes(totalMinutes)),
         if (quality != null) AlbumQualityMeta(quality),
       ],
     );

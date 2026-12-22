@@ -84,6 +84,7 @@ import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/library_format_filters.dart';
 import 'package:mornye/utils/library_source_options.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/home_pin.dart';
@@ -340,7 +341,15 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   }
 
   String _libraryQualityLabelMode = AppSettings.libraryQualityLabelBitDepthOnly;
-  final _libraryGridExtent = ValueNotifier(_libraryGridDefaultExtent);
+  final _libraryGridExtent = ValueNotifier(
+    (PageChoices.libraryGridExtent ?? _libraryGridDefaultExtent).clamp(
+      _libraryGridMinExtent,
+      _libraryGridMaxExtent,
+    ),
+  );
+
+  /// Runs while a wheel zoom has not been kept yet.
+  Timer? _libraryGridExtentKeep;
   double? _libraryGridPinchStartExtent;
   List<UnifiedLibraryItem>? _sectionItems;
   String? _sectionSort;
@@ -417,8 +426,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   }
 
   void _handleLibraryGridPinchEnd() {
+    final start = _libraryGridPinchStartExtent;
     _libraryGridPinchStartExtent = null;
+    if (start != null && start != _libraryGridExtent.value) _keepGridExtent();
   }
+
+  void _keepGridExtent() =>
+      PageChoices.libraryGridExtent = _libraryGridExtent.value;
 
   /// Ctrl or Cmd with the mouse wheel resizes the grid within the pinch's
   /// range: wheel up for larger covers.
@@ -429,6 +443,11 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     );
     if (nextExtent == _libraryGridExtent.value) return;
     _libraryGridExtent.value = nextExtent;
+    _libraryGridExtentKeep?.cancel();
+    _libraryGridExtentKeep = Timer(
+      const Duration(milliseconds: 500),
+      _keepGridExtent,
+    );
   }
 
   @override
@@ -533,6 +552,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     _hidePlaylistSelectionOverlay();
     _fileExistsCache.dispose();
     _completionBridgePlayableProbe.dispose();
+    if (_libraryGridExtentKeep?.isActive ?? false) _keepGridExtent();
+    _libraryGridExtentKeep?.cancel();
     _libraryGridExtent.dispose();
     _filterPageController?.dispose();
     _searchController.dispose();

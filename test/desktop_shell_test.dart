@@ -3453,6 +3453,7 @@ void main() {
     Future<void> pumpApp(
       WidgetTester tester, {
       bool playing = false,
+      bool mornye = false,
       String playerMode = 'internal',
     }) async {
       await tester.pumpWidget(
@@ -3460,7 +3461,9 @@ void main() {
           overrides: overrides(playing: playing, playerMode: playerMode),
           child: MaterialApp(
             navigatorKey: navigatorKey,
-            theme: AppTheme.light(),
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (context, child) =>
@@ -3564,6 +3567,27 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       },
     );
+
+    for (final mornye in [false, true]) {
+      testWidgets(
+        'the sidebar command ${mornye ? 'rests in Mornye' : 'folds '
+                  'the Material rail'}',
+        (tester) async {
+          SharedPreferences.setMockInitialValues({});
+          desktopSidebarCollapsed.value = false;
+          addTearDown(() => desktopSidebarCollapsed.value = false);
+          await pumpApp(tester, mornye: mornye);
+          Actions.maybeInvoke(
+            tester.element(find.text('home')),
+            const DesktopCommandIntent(DesktopCommand.toggleSidebar),
+          );
+          await tester.pump();
+          // Mornye's sidebar always shows; the rail's own choice stays.
+          expect(desktopSidebarCollapsed.value, !mornye);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
 
     testWidgets('control playback and volume', (tester) async {
       await pumpApp(tester, playing: true);

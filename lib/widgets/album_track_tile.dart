@@ -164,7 +164,7 @@ class AlbumTrackTile extends ConsumerWidget {
         width: 24,
         // Takes the row's supporting colour, which follows a current fill.
         child: Text(
-          trackNumber?.toString() ?? '-',
+          (trackNumber ?? 0) > 0 ? '$trackNumber' : '-',
           // Material phone numbers take even widths; Mornye keeps its own.
           style: TextStyle(
             fontWeight: FontWeight.w500,
