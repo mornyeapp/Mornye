@@ -5,11 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:mornye/constants/app_info.dart';
-import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/verification_notification.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/utils/user_facing_error.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -711,7 +712,7 @@ class NotificationService {
     await _showSafely(
       id: libraryScanId,
       title: _l10n?.notifLibraryScanFailed ?? 'Library scan failed',
-      body: message,
+      body: _l10n?.errorMessage(message) ?? userFacingErrorMessage(message),
       details: _details(library: true),
     );
   }

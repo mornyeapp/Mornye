@@ -64,6 +64,7 @@ import 'package:mornye/services/music_haptics.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/playback_artwork.dart';
+import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/utils/windows_path_identity.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
@@ -1553,7 +1554,8 @@ class MusicPlayerHandler extends BaseAudioHandler
             ? AudioProcessingState.loading
             : _mapProcessingState(state),
         errorCode: failed ? 1 : null,
-        errorMessage: _playbackError?.toString(),
+        // The system can show this text too.
+        errorMessage: failed ? userFacingErrorMessage(_playbackError) : null,
         playing: playing,
         queueIndex: _index >= 0 ? _index : null,
         speed: _sessionSpeed,

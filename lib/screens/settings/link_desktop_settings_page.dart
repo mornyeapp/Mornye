@@ -74,7 +74,9 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
               child: SettingsInfoCard(
                 tone: SettingsInfoTone.error,
                 icon: Icons.error_outline,
-                message: l10n.linkDesktopStatusFailed(host.error ?? ''),
+                message: l10n.linkDesktopStatusFailed(
+                  l10n.errorMessage(host.error),
+                ),
                 action: MornyeSettingsForm.of(context)
                     ? SettingsFormPushButton(
                         title: l10n.dialogRetry,
@@ -199,7 +201,9 @@ String linkHostStatus(BuildContext context, LinkDesktopHostState host) {
   final l10n = context.l10n;
   return switch (host.phase) {
     LinkHostPhase.running => l10n.linkDesktopStatusRunning(host.clients.length),
-    LinkHostPhase.failed => l10n.linkDesktopStatusFailed(host.error ?? ''),
+    LinkHostPhase.failed => l10n.linkDesktopStatusFailed(
+      l10n.errorMessage(host.error),
+    ),
     LinkHostPhase.starting ||
     LinkHostPhase.stopped => l10n.linkDesktopStatusStarting,
   };

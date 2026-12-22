@@ -7,6 +7,7 @@ import 'package:logger/logger.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/services/native_log_source.dart';
+import 'package:mornye/utils/user_facing_error.dart';
 
 /// The renderer line of a log export. Only Impeller supports shader image
 /// filters, so their support tells Impeller from Skia.
@@ -126,15 +127,25 @@ class LogEntry {
     return '$h:$m:$s.$ms';
   }
 
-  String get previewMessage => _truncateLogText(message);
+  /// The log page's text: the errors in plain words, without their codes.
+  late final String previewMessage = _truncateLogText(plainErrorText(message));
 
-  String? get previewError => error == null ? null : _truncateLogText(error!);
+  late final String? previewError = error == null
+      ? null
+      : _truncateLogText(plainErrorText(error!));
+
+  /// The copied, shared and saved text. It keeps the codes, which a bug
+  /// report needs.
+  String get reportText {
+    final text = plainErrorText(message, withDetails: true);
+    if (error == null) return text;
+    return '$text | ${plainErrorText(error!, withDetails: true)}';
+  }
 
   @override
   String toString() {
-    final errorPart = error != null ? ' | $error' : '';
     final nativePart = isFromNative ? ' [Native]' : '';
-    return '[$formattedTime] [$level]$nativePart [$tag] $message$errorPart';
+    return '[$formattedTime] [$level]$nativePart [$tag] $reportText';
   }
 }
 
@@ -451,9 +462,14 @@ class LogBuffer extends ChangeNotifier {
         return false;
       }
       if (searchLower != null && searchLower.isNotEmpty) {
-        return entry.message.toLowerCase().contains(searchLower) ||
-            entry.tag.toLowerCase().contains(searchLower) ||
-            (entry.error?.toLowerCase().contains(searchLower) ?? false);
+        // The page shows the preview; a code is only in the stored text.
+        return [
+          entry.message,
+          entry.previewMessage,
+          entry.tag,
+          ?entry.error,
+          ?entry.previewError,
+        ].any((text) => text.toLowerCase().contains(searchLower));
       }
       return true;
     }).toList();

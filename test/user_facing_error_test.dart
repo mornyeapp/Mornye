@@ -72,6 +72,58 @@ void main() {
       );
     });
 
+    test('leaves the technical details of a platform error out', () {
+      for (final (raw, plain) in [
+        (
+          'PlatformException(AndroidAudioError, Android could not play this '
+              'audio., MEDIA_ERROR_UNKNOWN {what:1}, '
+              'MEDIA_ERROR_UNSUPPORTED, null)',
+          'Android could not play this audio.',
+        ),
+        (
+          'PlatformException(open, No access to A, B (live).flac, '
+              'java.io.IOException: denied, null)',
+          'No access to A, B (live).flac',
+        ),
+        (
+          'PlatformException(open, No access, null, java.lang.Error: x\n'
+              '\tat a.b.C.d(C.kt:1))',
+          'No access',
+        ),
+        (
+          'Could not open: PlatformException(read_failed, null, null, null)',
+          'Could not open: Read failed',
+        ),
+        ('PlatformException(AudioFocusDenied, null)', 'Audio focus denied'),
+      ]) {
+        expect(userFacingErrorMessage(raw), plain, reason: raw);
+      }
+    });
+
+    test('says what an exception of the app holds', () {
+      for (final (raw, plain) in [
+        ('SampleException(unavailable: No phone is near)', 'No phone is near'),
+        ('SampleException(decodeFailed)', 'Decode failed'),
+        ('SampleException(decodeFailed, song.flac)', 'Decode failed'),
+        (
+          'Kept at song.flac: SampleException: disk full',
+          'Kept at song.flac: disk full',
+        ),
+      ]) {
+        expect(userFacingErrorMessage(raw), plain, reason: raw);
+      }
+      expect(
+        userFacingErrorMessage(
+          PlatformException(
+            code: 'channel-error',
+            message: 'Unable to establish connection on channel: "a.b".',
+          ),
+          fallback: 'Could not save',
+        ),
+        'Could not save',
+      );
+    });
+
     test('maps connectivity and internal implementation errors', () {
       expect(
         userFacingErrorMessage('SocketException: Failed host lookup: api.test'),
@@ -96,6 +148,44 @@ void main() {
         'Song not found on any service',
       );
     });
+  });
+
+  test('a log line keeps its own words around a plain error', () {
+    const audio =
+        'Playback failed: PlatformException(AndroidAudioError, Android could '
+        'not play this audio., MEDIA_ERROR_UNKNOWN {what:1}, '
+        'MEDIA_ERROR_UNSUPPORTED, null) after 2 tries';
+    expect(
+      plainErrorText(audio),
+      'Playback failed: Android could not play this audio. after 2 tries',
+    );
+    expect(
+      plainErrorText(audio, withDetails: true),
+      'Playback failed: Android could not play this audio. '
+      '[AndroidAudioError, MEDIA_ERROR_UNKNOWN {what:1}, '
+      'MEDIA_ERROR_UNSUPPORTED] after 2 tries',
+    );
+    for (final (raw, plain) in [
+      (
+        'Uncaught zone error: Bad state: No element', // The zone's own words.
+        'Uncaught zone error: No element',
+      ),
+      (
+        "Read failed: FileSystemException: Cannot open file, path = '/a' "
+            '(OS Error: No such file, errno = 2)',
+        "Read failed: Cannot open file, path = '/a' (No such file)",
+      ),
+      (
+        'Lookup: TimeoutException after 0:00:10.000000: Future not completed',
+        'Lookup: Timed out after 0:00:10',
+      ),
+      ('Cut off: PlatformException(code, The rest is', 'Cut off: The rest is'),
+      ('Post-processing error: disk full', 'Post-processing error: disk full'),
+      ('HTTP Error: 404', 'HTTP Error: 404'),
+      ('Queue restored (12 songs)', 'Queue restored (12 songs)'),
+    ]) {
+      expect(plainErrorText(raw), plain, reason: raw);
+    }
   });
 
   test('common failures are told in the language of the app', () {

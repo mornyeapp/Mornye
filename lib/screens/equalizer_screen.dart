@@ -176,7 +176,9 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
         ),
       );
     } catch (error) {
-      if (mounted) _message(context.l10n.snackbarError(error.toString()));
+      if (mounted) {
+        _message(context.l10n.snackbarError(context.friendlyError(error)));
+      }
     }
   }
 
@@ -313,8 +315,9 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ValueListenableBuilder<String?>(
                         valueListenable: playbackEqualizerError,
                         builder: (context, error, _) {
-                          final message =
-                              error ?? _storageError(l10n, settings.error);
+                          final message = error != null
+                              ? l10n.errorMessage(error)
+                              : _storageError(l10n, settings.error);
                           if (message == null) return const SizedBox.shrink();
                           return Padding(
                             padding: const EdgeInsetsDirectional.only(
@@ -497,7 +500,9 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
       ValueListenableBuilder<String?>(
         valueListenable: playbackEqualizerError,
         builder: (context, error, _) {
-          final message = error ?? _storageError(l10n, settings.error);
+          final message = error != null
+              ? l10n.errorMessage(error)
+              : _storageError(l10n, settings.error);
           return message == null
               ? const SizedBox.shrink()
               : SettingsInfoCard(

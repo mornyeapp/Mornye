@@ -18,7 +18,9 @@ String _playbackErrorText(BuildContext context, String message) {
     return l10n.snackbarCannotOpenFile(context.friendlyError(message));
   }
   // The deck's own messages for an unavailable USB output.
-  if (message == UsbDsdUnavailable().toString()) return l10n.usbDsdUnsupported;
+  if (message.contains(UsbDsdUnavailable().message)) {
+    return l10n.usbDsdUnsupported;
+  }
   if (message.contains('DAC hardware volume unavailable')) {
     return l10n.usbVolumeUnavailable;
   }
