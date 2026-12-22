@@ -1508,9 +1508,8 @@ extension _ArtistScreenSections on _ArtistScreenState {
             child: SizedBox(
               height: sectionHeight,
               child: DesktopListScope(
-                onSelectAll: () => selectAll(
-                  (_albums ?? const <ArtistAlbum>[]).map((album) => album.id),
-                ),
+                onSelectAll: () =>
+                    selectAll(_selectableAlbums.map((album) => album.id)),
                 onClearSelection: showsSelectionBar ? exitSelectionMode : null,
                 child: DesktopScrollArrows(
                   builder: (context, controller) => ListView.builder(
@@ -1580,7 +1579,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
   ) {
     final l10n = context.l10n;
     final selected = [
-      for (final candidate in _albums ?? const <ArtistAlbum>[])
+      for (final candidate in _selectableAlbums)
         if (selectedIds.contains(candidate.id)) candidate,
     ];
     if (selected.isEmpty) selected.add(album);

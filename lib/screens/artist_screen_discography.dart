@@ -59,10 +59,12 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
                 _DiscographyOptionTile(
                   icon: Icons.library_music,
                   title: context.l10n.discographyDownloadAll,
-                  subtitle: context.l10n.discographyDownloadAllSubtitle(
-                    totalTracks,
-                    albums.length,
-                  ),
+                  subtitle: totalTracks == 0
+                      ? null
+                      : context.l10n.discographyDownloadAllSubtitle(
+                          totalTracks,
+                          albums.length,
+                        ),
                   onTap: () {
                     Navigator.pop(context);
                     _downloadAlbums(pageContext, albums);
@@ -72,10 +74,12 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
                 _DiscographyOptionTile(
                   icon: Icons.album,
                   title: context.l10n.discographyAlbumsOnly,
-                  subtitle: context.l10n.discographyAlbumsOnlySubtitle(
-                    albumTracks,
-                    albumsOnly.length,
-                  ),
+                  subtitle: albumTracks == 0
+                      ? null
+                      : context.l10n.discographyAlbumsOnlySubtitle(
+                          albumTracks,
+                          albumsOnly.length,
+                        ),
                   onTap: () {
                     Navigator.pop(context);
                     _downloadAlbums(pageContext, albumsOnly);
@@ -85,10 +89,12 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
                 _DiscographyOptionTile(
                   icon: Icons.music_note,
                   title: context.l10n.discographySinglesOnly,
-                  subtitle: context.l10n.discographySinglesOnlySubtitle(
-                    singleTracks,
-                    singles.length,
-                  ),
+                  subtitle: singleTracks == 0
+                      ? null
+                      : context.l10n.discographySinglesOnlySubtitle(
+                          singleTracks,
+                          singles.length,
+                        ),
                   onTap: () {
                     Navigator.pop(context);
                     _downloadAlbums(pageContext, singles);
@@ -417,7 +423,9 @@ List<Widget> _discographyOptions(BuildContext context, List<Widget> rows) =>
 class _DiscographyOptionTile extends StatelessWidget {
   final IconData icon;
   final String title;
-  final String subtitle;
+
+  /// Null when the source lists its albums without a track count.
+  final String? subtitle;
   final VoidCallback onTap;
   final bool showDivider;
 
@@ -432,12 +440,13 @@ class _DiscographyOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final subtitle = this.subtitle;
     if (context.isMornye && isDesktopPlatform) {
       // A computer's panel row: gray glyph, title and a gray note.
       return AppSheetOption(
         leading: Icon(icon),
         title: Text(title),
-        subtitle: Text(subtitle),
+        subtitle: subtitle == null ? null : Text(subtitle),
         onTap: onTap,
       );
     }
@@ -458,15 +467,17 @@ class _DiscographyOptionTile extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(title, style: textTheme.bodyLarge),
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurface.withValues(
-                              alpha: 0.72,
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            subtitle,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurface.withValues(
+                                alpha: 0.72,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

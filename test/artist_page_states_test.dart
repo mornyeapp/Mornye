@@ -227,6 +227,96 @@ void main() {
     await _disposeArtist(tester);
   });
 
+  testWidgets('Select all takes the releases beside the discography', (
+    tester,
+  ) async {
+    final fetched = <Object?>{};
+    const album = {
+      'id': 'example-album',
+      'name': 'Example Album',
+      'release_date': '2024',
+      'total_tracks': 2,
+      'album_type': 'album',
+    };
+    const release = {
+      'id': 'example-release',
+      'name': 'Example Release',
+      'release_date': '2025',
+      'total_tracks': 3,
+      'album_type': 'single',
+    };
+    await _pumpArtist(
+      tester,
+      mornye: false,
+      artistId: 'select-releases',
+      settings: const AppSettings(askQualityBeforeDownload: false),
+      overrides: [
+        extensionProvider.overrideWith(_Extensions.new),
+        downloadQueueProvider.overrideWith(_Queue.new),
+        downloadHistoryBatchExistsProvider.overrideWith(
+          (ref, request) async => const <String>{},
+        ),
+      ],
+      backend: (call) async {
+        if (call.method != 'getProviderMetadata') return null;
+        final args = call.arguments as Map<Object?, Object?>;
+        if (args['resource_type'] != 'album') {
+          return {
+            'albums': [album],
+            // The album listed again counts once.
+            'releases': [album, release],
+            'top_tracks': <Object>[],
+          };
+        }
+        fetched.add(args['resource_id']);
+        return {'track_list': <Object>[]};
+      },
+    );
+
+    await tester.tap(find.text('Download Discography'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select Albums...'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select All'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    await tester.tap(find.text('Download Selected'));
+    await tester.pumpAndSettle();
+    expect(fetched, {'example-album', 'example-release'});
+    await _disposeArtist(tester);
+  });
+
+  testWidgets('albums listed without a track count never read "0 tracks"', (
+    tester,
+  ) async {
+    await _pumpArtist(
+      tester,
+      mornye: false,
+      artistId: 'no-track-counts',
+      albums: const [
+        ArtistAlbum(
+          id: 'example-album',
+          name: 'Example Album',
+          releaseDate: '2024',
+          totalTracks: 0,
+          albumType: 'album',
+          artists: 'Example Artist',
+          providerId: 'example-provider',
+        ),
+      ],
+      topTracks: _topTracks,
+    );
+    await tester.tap(find.text('Download Discography'));
+    await tester.pumpAndSettle();
+    expect(find.text('Albums Only'), findsOneWidget);
+    expect(find.textContaining('0 tracks'), findsNothing);
+    await tester.tap(find.text('Select Albums...'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.textContaining('0 tracks'), findsNothing);
+    await _disposeArtist(tester);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('an artist with nothing to list says so '
         '(Mornye=$mornye)', (tester) async {

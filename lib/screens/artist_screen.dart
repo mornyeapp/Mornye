@@ -840,7 +840,10 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
       final bottomPadding = MediaQuery.paddingOf(context).bottom;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _syncSelectionOverlay(albums: albums, bottomPadding: bottomPadding);
+        _syncSelectionOverlay(
+          albums: _selectableAlbums,
+          bottomPadding: bottomPadding,
+        );
       });
     }
 
@@ -1082,6 +1085,15 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
     );
   }
 
+  /// Every album card on the page once: the discography and the releases.
+  List<ArtistAlbum> get _selectableAlbums {
+    final ids = <String>{};
+    return [
+      for (final album in [...?_albums, ...?_releases])
+        if (ids.add(album.id)) album,
+    ];
+  }
+
   void _syncSelectionOverlay({
     required List<ArtistAlbum> albums,
     required double bottomPadding,
@@ -1127,15 +1139,18 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
       0,
       (sum, a) => sum + a.totalTracks,
     );
+    // Some sources list albums without a track count.
+    final tracksLabel = totalTracks > 0
+        ? context.l10n.tracksCount(totalTracks)
+        : null;
 
     return buildSelectionBar(
       ids: [for (final album in allAlbums) album.id],
       onDeselectAll: () => setState(selectedIds.clear),
       bottomPadding: bottomPadding,
-      allSelectedLabel: context.l10n.tracksCount(totalTracks),
-      tapToSelectLabel: selectedCount > 0
-          ? context.l10n.tracksCount(totalTracks)
-          : context.l10n.discographySelectAlbumsSubtitle,
+      allSelectedLabel: tracksLabel,
+      tapToSelectLabel:
+          tracksLabel ?? context.l10n.discographySelectAlbumsSubtitle,
       children: [
         SizedBox(
           width: double.infinity,

@@ -105,6 +105,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Home follows the date**: Home left open past midnight, or opened again the next morning, now shows the new day's Top Picks, recommendations, Quick play and albums, and *finished today* counts only today's downloads.
 - **Choosing the download folder again on a computer**: When a download fails because its folder can't be used, *Re-select folder* now opens the folder picker on a computer and retries the download. Before, the button did nothing.
 - **Rewind pictures on Linux**: Sharing a Rewind card or slide now asks where to save the picture, since Linux can't share one. Before, it failed.
+- **Selecting albums on an artist's page**: *Select All* now takes the albums under Releases too, and Download includes them. Albums that come without a song count no longer read "0 tracks".
 - **Album length in your language**: The playing time of a local or downloaded album now follows the app's language.
 - **A shortcut that did nothing**: In the Mornye style on a computer, where the sidebar always shows, *Keyboard shortcuts* no longer lists the one for hiding it.
 
