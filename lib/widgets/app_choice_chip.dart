@@ -15,15 +15,12 @@ import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopScopeCapsule;
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show
-        SettingsGroupOnSheet,
-        materialPhoneLayout,
-        materialRefreshedLayout,
-        settingsRowsConnected;
+    show materialRefreshedLayout;
 
 /// A single tonal selection inside a sheet, without a second glass layer.
 ///
@@ -117,18 +114,18 @@ class AppChoiceChip extends StatelessWidget {
         cornerRadius: m3e.chipTheme.height / 2,
         elevatedElevation: 0,
         pressedStateLayerOpacity: tints ? 0 : null,
+        // The default 12% outshines a chip that can be chosen in the dark.
+        disabledContainerOpacity: 0.05,
       ),
     );
   }
 
-  /// Straight on a phone sheet a quiet chip takes the step a group takes
-  /// there, so it shows without a box; in a group it keeps the theme's fill.
+  /// On a page a quiet chip keeps the theme's fill. A box, a sheet or a
+  /// dialog can have that same colour, so there it takes one that shows.
   static Color? _sheetFill(BuildContext context) =>
-      materialPhoneLayout(context) &&
-          SettingsGroupOnSheet.of(context) &&
-          !settingsRowsConnected(context)
-      ? Theme.of(context).colorScheme.surfaceContainerHigh
-      : null;
+      ControlSurface.maybeOf(context) == null
+      ? null
+      : restingControlFill(context);
 
   @override
   Widget build(BuildContext context) {

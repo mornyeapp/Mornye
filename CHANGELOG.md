@@ -169,6 +169,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Uneven choices in Settings**: Choices side by side keep the same height when one of them has a long name, and its icon stays next to the name.
 - **Paired phones shown as computers**: Network storage and Local Library draw a phone paired with Mornye Link as a phone, and the buttons at the top of Network storage look like those of other pages in the Material style.
 - **Empty log**: The hint shown while the log is empty keeps a margin from the edges of its box.
+- **Choices that blended in**: In the Material style, options you have not picked, filter chips and text fields stand out from the box, sheet or dialog behind them. In the Mornye style, progress lines show their track in boxes too.
 
 ## [5.5.5] - 2026-12-19
 

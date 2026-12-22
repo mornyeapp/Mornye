@@ -6,6 +6,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show DesktopNoWindowDrag, desktopWindowActive;
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -275,9 +276,7 @@ class AppSearchField extends StatelessWidget {
                 : BorderSide(color: colorScheme.primary, width: 2),
           ),
           filled: true,
-          fillColor: mornye
-              ? Colors.transparent
-              : colorScheme.surfaceContainerHigh,
+          fillColor: mornye ? Colors.transparent : restingFieldFill(context),
           contentPadding: compact
               ? EdgeInsets.symmetric(horizontal: 8, vertical: form ? 3 : 8)
               : level

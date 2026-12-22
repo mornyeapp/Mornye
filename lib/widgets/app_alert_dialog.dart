@@ -11,6 +11,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
@@ -379,7 +380,7 @@ class AppAlertDialog extends StatelessWidget {
         shape: shape,
         icon: icon == null ? null : symbolIconWidget(icon!),
         title: title,
-        content: content,
+        content: _onSurface(context),
         actions: actions,
       );
     }
@@ -458,6 +459,17 @@ class AppAlertDialog extends StatelessWidget {
     );
   }
 
+  /// The content, told the dialog's colour so its controls show on it.
+  Widget? _onSurface(BuildContext context) => content == null
+      ? null
+      : DialogControlSurface(
+          color:
+              backgroundColor ??
+              DialogTheme.of(context).backgroundColor ??
+              Theme.of(context).colorScheme.surfaceContainerHigh,
+          child: content!,
+        );
+
   /// A Material phone prompt: the round badge, a start-aligned title, one
   /// sentence and full-width actions stacked at the foot.
   Widget _phone(BuildContext context) {
@@ -493,7 +505,7 @@ class AppAlertDialog extends StatelessWidget {
         0,
       ),
       contentTextStyle: promptMessageStyle(context),
-      content: content,
+      content: _onSurface(context),
       actionsPadding: EdgeInsets.fromLTRB(edge, edge, edge, tokens.gapLg),
       actions: actions.isEmpty
           ? null
@@ -549,7 +561,7 @@ class AppAlertDialog extends StatelessWidget {
         0,
       ),
       contentTextStyle: promptMessageStyle(context),
-      content: content,
+      content: _onSurface(context),
       actionsPadding: EdgeInsets.all(edge),
       actions: actions.isEmpty
           ? null

@@ -2081,6 +2081,59 @@ void main() {
       }
     });
 
+    testWidgets('an unselected segment stands out from the group behind it', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      for (final theme in [AppTheme.dark(), AppTheme.light()]) {
+        late Color group;
+        await tester.pumpWidget(
+          _host(
+            Builder(
+              builder: (context) {
+                group = settingsGroupColor(context);
+                return SettingsGroup(
+                  children: [
+                    SettingsSegmentedChoice<int>(
+                      selected: 1,
+                      onChanged: (_) {},
+                      options: const [
+                        SettingsSegmentOption(value: 0, label: 'First'),
+                        SettingsSegmentOption(value: 1, label: 'Second'),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+            theme: theme,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final decoration = tester
+            .widget<M3EButtonGroup>(find.byType(M3EButtonGroup))
+            .decoration;
+        final fill =
+            decoration?.backgroundColor?.resolve({}) ??
+            theme.colorScheme.surfaceContainer;
+        // The choice chips on the same pages use this tier too.
+        expect(fill, theme.colorScheme.surfaceContainerHigh);
+        final lighter = math.max(
+          fill.computeLuminance(),
+          group.computeLuminance(),
+        );
+        final darker = math.min(
+          fill.computeLuminance(),
+          group.computeLuminance(),
+        );
+        expect(
+          (lighter + 0.05) / (darker + 0.05),
+          greaterThan(1.05),
+          reason: '${theme.brightness}',
+        );
+      }
+    });
+
     testWidgets('labels that fit as they are keep the equal row', (
       tester,
     ) async {

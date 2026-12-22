@@ -449,7 +449,7 @@ class AppTheme {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         color: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) {
-            return scheme.onSurface.withValues(alpha: 0.12);
+            return scheme.onSurface.withValues(alpha: 0.05);
           }
           return states.contains(WidgetState.selected)
               ? scheme.secondaryContainer

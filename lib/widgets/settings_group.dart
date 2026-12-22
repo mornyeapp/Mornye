@@ -10,6 +10,7 @@ import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopScopeCapsule;
 import 'package:mornye/widgets/expressive_pressable.dart';
@@ -280,7 +281,7 @@ class _SettingsSearchTargetState extends State<SettingsSearchTarget> {
 /// between row surfaces replace dividers. Custom rows check this to hide
 /// their own dividers.
 bool settingsRowsConnected(BuildContext context) =>
-    context.dependOnInheritedWidgetOfExactType<_ConnectedRowsScope>() != null;
+    context.dependOnInheritedWidgetOfExactType<_ConnectedRowsMark>() != null;
 
 /// Whether a row leaves out its own divider: in a connected group, or in a
 /// computer's group box that draws the hairlines or ends with the row.
@@ -367,12 +368,32 @@ bool settingsGroupHasRows(List<Widget> children) {
   };
 }
 
-class _ConnectedRowsScope extends InheritedWidget {
-  const _ConnectedRowsScope({required super.child});
+class _ConnectedRowsScope extends StatelessWidget {
+  const _ConnectedRowsScope({required this.color, required this.child});
+
+  /// The fill of the rows' boxes.
+  final Color color;
+  final Widget child;
 
   @override
-  bool updateShouldNotify(_ConnectedRowsScope oldWidget) => false;
+  Widget build(BuildContext context) =>
+      _ConnectedRowsMark(child: _boxSurface(context, color, child));
 }
+
+class _ConnectedRowsMark extends InheritedWidget {
+  const _ConnectedRowsMark({required super.child});
+
+  @override
+  bool updateShouldNotify(_ConnectedRowsMark oldWidget) => false;
+}
+
+/// Tells the controls in a box of [color] what they sit on.
+Widget _boxSurface(BuildContext context, Color color, Widget child) =>
+    ControlSurface(
+      color: color,
+      onSheet: ControlSurface.maybeOf(context)?.onSheet ?? false,
+      child: child,
+    );
 
 /// The press of the connected row box around [context], for a custom row's
 /// `InkWell.onHighlightChanged`: on a Material phone the box gives under the
@@ -629,6 +650,7 @@ class SettingsGroup extends StatelessWidget {
       final last = children.length - 1;
       return inset(
         _ConnectedRowsScope(
+          color: cardColor,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -664,7 +686,7 @@ class SettingsGroup extends StatelessWidget {
             color: cardColor,
             padding: EdgeInsets.zero,
             borderRadius: context.tokens.borderRadiusCard,
-            child: content(children),
+            child: _boxSurface(context, cardColor, content(children)),
           ),
         ),
       );
@@ -688,7 +710,11 @@ class SettingsGroup extends StatelessWidget {
       Container(
         decoration: decoration,
         clipBehavior: inkOnly ? Clip.none : Clip.antiAlias,
-        child: content(inkOnly ? _roundedInk() : children),
+        child: _boxSurface(
+          context,
+          cardColor,
+          content(inkOnly ? _roundedInk() : children),
+        ),
       ),
     );
   }
@@ -740,6 +766,7 @@ class ConnectedGroupRow extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(side, index == 0 ? 4 : 2, side, 0),
       child: _ConnectedRowsScope(
+        color: settingsGroupColor(context),
         child: _PressableRowBox(
           row: child,
           child: Material(
@@ -832,6 +859,7 @@ class SliverSettingsGroup extends StatelessWidget {
           : Padding(
               padding: EdgeInsets.only(top: first ? 0 : 2),
               child: _ConnectedRowsScope(
+                color: settingsGroupColor(context),
                 child: _PressableRowBox(row: item, child: row),
               ),
             );
@@ -1486,10 +1514,9 @@ class SettingsChoiceChip extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final borderRadius = BorderRadius.circular(tokens.radiusCover);
 
-    // One solid tier above a settings group in light, dark and AMOLED.
     final unselectedColor = context.isMornye
         ? Colors.transparent
-        : colorScheme.surfaceContainerHigh;
+        : restingControlFill(context);
     // The refreshed look eases its fill and label to a new choice and gives
     // under a press.
     final refreshed = materialRefreshedLayout(context);
@@ -1770,6 +1797,7 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
   }
 
   Widget _expressive(BuildContext context, double width) {
+    final resting = restingControlFill(context);
     final index = options.indexWhere((option) => option.value == selected);
     final style = M3ETheme.of(context).typeScale.labelMedium;
     // A small segment pads its label by 16 on each side; an icon and its
@@ -1792,6 +1820,17 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
         size: fit.padding == 16
             ? M3EButtonSize.sm.copyWith(height: 48)
             : M3EButtonSize.sm.copyWith(height: 48, hPadding: fit.padding),
+        // The default fill can be the colour of the box behind it. An
+        // option not picked takes the choice chips' fill.
+        decoration: M3EButtonDecoration(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) =>
+                states.contains(WidgetState.selected) ||
+                    states.contains(WidgetState.disabled)
+                ? null
+                : resting,
+          ),
+        ),
         selectedIndex: chosen < 0 ? null : chosen,
         selectionRequired: true,
         onSelectedIndexChanged: (index) {

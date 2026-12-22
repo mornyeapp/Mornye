@@ -26,6 +26,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
     show desktopPlainRule;
 import 'package:mornye/widgets/expressive_pressable.dart';
@@ -828,8 +829,10 @@ Future<T?> showAppModalBottomSheet<T>({
     route = _AppSheetRoute<T>(
       recedes: recedes,
       builder: (context) {
-        final sheet = SettingsGroupOnSheet(
-          child: ModalSheetDragSource(
+        final sheet = _sheetSurface(
+          context,
+          sheetColor,
+          ModalSheetDragSource(
             sheetOpen: route.sheetOpen,
             child: _SheetResize(
               child: sharedHandle
@@ -918,7 +921,24 @@ Future<T?> showAppModalBottomSheet<T>({
     showDragHandle: showDragHandle,
     constraints: constraints,
     backgroundColor: sheetColor,
-    builder: (_) => SettingsGroupOnSheet(child: Builder(builder: builder)),
+    builder: (context) =>
+        _sheetSurface(context, sheetColor, Builder(builder: builder)),
+  );
+}
+
+/// Tells the boxes and controls on a sheet of [color], else of the theme's
+/// colour, what they sit on.
+Widget _sheetSurface(BuildContext context, Color? color, Widget child) {
+  final theme = Theme.of(context);
+  return SettingsGroupOnSheet(
+    child: ControlSurface(
+      color:
+          color ??
+          theme.bottomSheetTheme.backgroundColor ??
+          theme.colorScheme.surfaceContainerLow,
+      onSheet: true,
+      child: child,
+    ),
   );
 }
 
@@ -1531,6 +1551,8 @@ class AppSheetDialog extends StatelessWidget {
     final width = (window.width - _margin * 2).clamp(0.0, dialogSize.width);
     final maxHeight =
         (window.height - _margin * 2) * (isScrollControlled ? 0.85 : 0.6);
+    final dialogColor =
+        backgroundColor ?? Theme.of(context).colorScheme.surfaceContainerHigh;
     Widget content = MediaQuery.removePadding(
       context: context,
       removeTop: true,
@@ -1551,16 +1573,13 @@ class AppSheetDialog extends StatelessWidget {
         data: ScrollbarTheme.of(
           context,
         ).copyWith(thumbVisibility: const WidgetStatePropertyAll(true)),
-        child: content,
+        child: DialogControlSurface(color: dialogColor, child: content),
       );
     }
     return Dialog(
       key: const ValueKey('app-sheet-dialog'),
       insetPadding: const EdgeInsets.all(_margin),
-      backgroundColor: mornye
-          ? Colors.transparent
-          : backgroundColor ??
-                Theme.of(context).colorScheme.surfaceContainerHigh,
+      backgroundColor: mornye ? Colors.transparent : dialogColor,
       surfaceTintColor: Colors.transparent,
       elevation: mornye ? 0 : null,
       shape: RoundedRectangleBorder(
