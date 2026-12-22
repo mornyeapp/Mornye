@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -307,10 +309,22 @@ double artistAlbumTileSize(BuildContext context) {
   return 140 * scale * (1 + (textScale - 1) * 0.12);
 }
 
-double artistAlbumSectionHeight(BuildContext context) =>
-    artistAlbumTileSize(context) +
-    64 +
-    ((effectiveTextScale(context) - 1) * 14);
+/// The cover and its caption, grown with the text so a title of two lines
+/// never clips.
+double artistAlbumSectionHeight(BuildContext context) {
+  final textTheme = Theme.of(context).textTheme;
+  final caption =
+      8 +
+      2 * _textLine(context, textTheme.bodyMedium, 14) +
+      2 +
+      _textLine(context, textTheme.bodySmall, 12) +
+      4;
+  return artistAlbumTileSize(context) + math.max(64, caption.ceilToDouble());
+}
+
+double _textLine(BuildContext context, TextStyle? style, double fallback) =>
+    MediaQuery.textScalerOf(context).scale(style?.fontSize ?? fallback) *
+    (style?.height ?? 1.3);
 
 /// Search results trade phone rows for cover grids and shelves once their
 /// content is this wide (Material's expanded window class).
@@ -388,17 +402,16 @@ double searchCoverGridExtent(double width) {
 /// size so neither line clips.
 double searchCoverTextHeight(BuildContext context) {
   final textTheme = Theme.of(context).textTheme;
-  final scaler = MediaQuery.textScalerOf(context);
-  double line(TextStyle? style, double fallback) =>
-      scaler.scale(style?.fontSize ?? fallback) * (style?.height ?? 1.3);
   // Home's cover captions: two 12 pt lines on 15 pt, 7 pt under the cover.
-  if (searchMornyeDesktop(context)) return 7 + 2 * scaler.scale(15) + 4;
+  if (searchMornyeDesktop(context)) {
+    return 7 + 2 * MediaQuery.textScalerOf(context).scale(15) + 4;
+  }
   // The cover gap, both lines with the gap between them, and slack for
   // fonts whose line box runs past their nominal height.
   return 8 +
-      line(textTheme.bodyMedium, 14) +
+      _textLine(context, textTheme.bodyMedium, 14) +
       2 +
-      line(textTheme.bodySmall, 12) +
+      _textLine(context, textTheme.bodySmall, 12) +
       4;
 }
 

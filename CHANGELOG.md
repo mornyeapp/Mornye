@@ -151,6 +151,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **A shortcut that did nothing**: In the Mornye style on a computer, where the sidebar always shows, *Keyboard shortcuts* no longer lists the one for hiding it.
 - **Connection errors in your language**: When a page cannot connect or takes too long to answer, the message now says so in the app's language. Before it was in English, and at times read *context deadline exceeded*.
 - **Covers that have not loaded**: On a slow connection or offline, songs in playlists, search results, downloads and release lists show a music note until their cover arrives. Before, the space stayed empty.
+- **Long album names on an artist's page**: The second line of a long name shows whole again under its cover, also with larger text. Before, its lower part was cut off.
 
 ## [5.5.5] - 2026-12-19
 

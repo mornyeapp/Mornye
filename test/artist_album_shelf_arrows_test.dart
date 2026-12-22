@@ -1,4 +1,6 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -139,6 +141,41 @@ void main() {
   }
 
   for (final mornye in [false, true]) {
+    testWidgets('a title of two lines shows whole (Mornye: $mornye)', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const name = 'An Example Album With a Rather Long Name (Edit) - Single';
+      await open(
+        tester,
+        mornye: mornye,
+        albums: const [
+          ArtistAlbum(
+            id: 'long',
+            name: name,
+            releaseDate: '2020-01-01',
+            totalTracks: 10,
+            albumType: 'album',
+            artists: 'Example Artist',
+          ),
+        ],
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('artist-albums')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final title = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(const ValueKey('artist-albums')),
+          matching: find.text(name),
+        ),
+      );
+      expect(title.didExceedMaxLines, isTrue);
+      expect(title.size.height, title.getMaxIntrinsicHeight(title.size.width));
+    });
+
     testWidgets('a long shelf opens every album in a grid (Mornye: $mornye)', (
       tester,
     ) async {
