@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,6 +54,7 @@ import 'package:mornye/widgets/library_fast_scroller.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/motion/fold_away.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
@@ -2696,6 +2697,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Cancel on the menu\'s Delete leaves no playlist selected', (
+    tester,
+  ) async {
+    final now = DateTime(2026);
+    await pumpLibrary(
+      tester,
+      desktop: true,
+      mornye: true,
+      librarySection: 'playlists',
+      playlists: [
+        UserPlaylistCollection(
+          id: 'example-playlist',
+          name: 'Example saved playlist',
+          createdAt: now,
+          updatedAt: now,
+          tracks: const [],
+        ),
+      ],
+    );
+    final l10n = l10nOf(tester);
+    await tester.tap(
+      find.text('Example saved playlist').hitTestable(),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await pumpFrames(tester);
+    await tester.tap(find.text(l10n.collectionDeletePlaylist).hitTestable());
+    await pumpFrames(tester);
+    expect(find.text(l10n.collectionDeletePlaylistsMessage(1)), findsOneWidget);
+    await tester.tap(find.text(l10n.dialogCancel).hitTestable());
+    await pumpFrames(tester);
+    expect(find.text(l10n.selectionSelected(1)), findsNothing);
+    expect(find.byType(SelectionBottomBar), findsNothing);
+  });
 
   testWidgets('a Mornye computer searches Playlists from the toolbar', (
     tester,

@@ -1027,6 +1027,8 @@ Future<void> deleteLibraryTracks(
   final deletedPaths = <String>{};
   final leftovers = container.read(songLeftoversProvider);
   var deletedCount = 0;
+  // Songs left alone after Cancel did not fail.
+  var tried = 0;
   final work = BatchWork(
     title: l10n.linkFileDeleting,
     total: selected.length,
@@ -1037,6 +1039,7 @@ Future<void> deleteLibraryTracks(
       for (final (index, item) in selected.indexed) {
         if (work.cancelled) break;
         work.update(current: index + 1, detail: item.trackName);
+        tried++;
         final cleanPath = DownloadedEmbeddedCoverResolver.cleanFilePath(
           item.filePath,
         );
@@ -1051,7 +1054,7 @@ Future<void> deleteLibraryTracks(
     return work.summary = trackDeletionResultMessage(
       l10n,
       deleted: deletedCount,
-      requested: selected.length,
+      requested: tried,
     );
   });
   if (!isActive() || !context.mounted) return;

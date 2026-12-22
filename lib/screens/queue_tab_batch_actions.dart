@@ -59,7 +59,7 @@ extension _QueueTabBatchActions on _QueueTabState {
         _hideSelectionOverlay();
         _hidePlaylistSelectionOverlay();
       },
-      onSheetClosed: (didStartConversion) async {
+      onSheetClosed: (_) async {
         // Wait out the sheet's exit animation before restoring the toolbar so
         // it doesn't pop in front of the still-closing sheet.
         await Future<void>.delayed(const Duration(milliseconds: 260));
@@ -68,7 +68,6 @@ extension _QueueTabBatchActions on _QueueTabState {
           return;
         }
         _suppressSelectionOverlay = false;
-        if (didStartConversion) return;
         final bottomPadding = _selectionBottomInset;
         if (_isSelectionMode) {
           _syncSelectionOverlay(items: allItems, bottomPadding: bottomPadding);

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -225,6 +226,31 @@ void main() {
           .spectrumColor,
       orange,
     );
+  });
+
+  testWidgets('a cancelled check ends with what it read', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: HiResBatchCheck(
+            songs: [_song('First'), _song('Second'), _song('Third')],
+            check: (path) async => path.contains('First')
+                ? _result()
+                : throw const AudioAnalysisCancelled(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The summary's line, then one for each song left.
+    expect(find.text('Stopped'), findsNWidgets(3));
+    expect(find.text('No problems found'), findsOneWidget);
+    expect(find.text('Reading the whole file'), findsNothing);
+    expect(find.textContaining('could not be read'), findsNothing);
+    expect(find.text('Share report'), findsOneWidget);
   });
 
   testWidgets('a platform failure reads as plain words', (tester) async {

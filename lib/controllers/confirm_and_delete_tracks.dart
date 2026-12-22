@@ -43,6 +43,8 @@ Future<int?> confirmAndDeleteTracks({
   if (!confirmed || !context.mounted) return null;
 
   final deletedIds = <String>[];
+  // Songs left alone after Cancel did not fail.
+  var tried = 0;
   final l10n = context.l10n;
   final work = BatchWork(
     title: l10n.linkFileDeleting,
@@ -54,6 +56,7 @@ Future<int?> confirmAndDeleteTracks({
       for (final (index, id) in ids.indexed) {
         if (work.cancelled) break;
         work.update(current: index + 1);
+        tried++;
         if (await deleteItem(id)) deletedIds.add(id);
       }
     } finally {
@@ -65,7 +68,7 @@ Future<int?> confirmAndDeleteTracks({
     return work.summary = trackDeletionResultMessage(
       l10n,
       deleted: deletedIds.length,
-      requested: ids.length,
+      requested: tried,
     );
   });
   final deletedCount = deletedIds.length;

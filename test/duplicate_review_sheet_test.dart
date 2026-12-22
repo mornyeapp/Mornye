@@ -183,6 +183,64 @@ void main() {
     );
   }
 
+  testWidgets('copies without tags leave no empty badge or lone dot', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          localLibraryProvider.overrideWith(_Library.new),
+          duplicateReviewGroupsLoaderProvider.overrideWithValue(
+            () async => const [
+              IsrcDuplicateGroup(
+                isrc: 'ISRC0',
+                entries: [
+                  IsrcDuplicateEntry(
+                    id: 'a',
+                    source: 'local',
+                    trackName: 'Track',
+                    artistName: '',
+                    filePath: '/music/a',
+                  ),
+                  IsrcDuplicateEntry(
+                    id: 'b',
+                    source: 'local',
+                    trackName: 'Track',
+                    artistName: '',
+                    filePath: '/music/b.mp3',
+                    bitrate: 320,
+                    format: 'mp3',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => DuplicateReviewSheet.show(context),
+                child: const Text('Review'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect(find.text('ISRC0'), findsOneWidget);
+    // The library stores kbps, so this is not "0k".
+    expect(
+      tester.widget<AudioQualityBadge>(find.byType(AudioQualityBadge)).label,
+      '320k MP3',
+    );
+  });
+
   testWidgets('a Material phone keeps Keep best for all quiet', (tester) async {
     tester.view
       ..physicalSize = const Size(390, 844)

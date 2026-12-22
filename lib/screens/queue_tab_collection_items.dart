@@ -602,12 +602,17 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
             icon: Icons.delete_outline,
             label: l10n.collectionDeletePlaylist,
             destructive: true,
-            onSelected: () {
-              if (!_selectedPlaylistIds.contains(playlist.id)) {
+            onSelected: () async {
+              final selected = _selectedPlaylistIds.contains(playlist.id);
+              if (!selected) {
                 _exitPlaylistSelectionMode();
                 _enterPlaylistSelectionMode(playlist.id);
               }
-              _deleteSelectedPlaylists(this.context);
+              await _deleteSelectedPlaylists(this.context);
+              // Cancelled: leave the selection that only this menu started.
+              if (!selected && mounted && _isPlaylistSelectionMode) {
+                _exitPlaylistSelectionMode();
+              }
             },
           ),
         ],

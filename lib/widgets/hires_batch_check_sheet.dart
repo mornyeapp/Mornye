@@ -111,7 +111,10 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
   /// Songs read so far that have a spectrum to draw.
   int _charted = 0;
 
-  bool get _done => _current >= _entries.length;
+  /// Cancelled from the notification: the songs left stay unread.
+  bool _stopped = false;
+
+  bool get _done => _stopped || _current >= _entries.length;
 
   /// One song has nothing to be compared with, so the shared chart and the
   /// colors that go with it wait for a second.
@@ -147,7 +150,10 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
           detailed: true,
         );
     for (final entry in _entries) {
-      if (work.cancelled) return;
+      if (work.cancelled) {
+        if (mounted) setState(() => _stopped = true);
+        return;
+      }
       work.update(current: _current + 1, detail: entry.item.trackName);
       try {
         final result = await check(entry.item.filePath);
@@ -162,6 +168,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
         }
       } on AudioAnalysisCancelled {
         work.cancel();
+        if (mounted) setState(() => _stopped = true);
         return;
       } on StateError catch (e) {
         entry.error = e.message;
@@ -189,7 +196,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
     var flagged = 0;
     var failed = 0;
     final formats = <String, int>{};
-    for (final entry in _entries) {
+    for (final entry in _entries.take(_current)) {
       final content = _content(entry);
       if (content == null) {
         failed++;
@@ -206,8 +213,9 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
       );
       if (format != null) formats[format] = (formats[format] ?? 0) + 1;
     }
-    final checked = _entries.length - failed;
+    final checked = _current - failed;
     return [
+      if (_stopped) l10n.linkFileJobCancelled,
       if (checked > 0) l10n.hiResBatchSummary(flagged, checked),
       if (failed > 0) l10n.hiResBatchFailed(failed),
       if (widget.skipped > 0) l10n.hiResBatchSkipped(widget.skipped),
@@ -226,7 +234,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
     final text = [
       l10n.hiResCheckTitle,
       ..._summary(),
-      for (final (index, entry) in _entries.indexed) ...[
+      for (final (index, entry) in _entries.take(_current).indexed) ...[
         '',
         _content(entry)?.text(name: '${index + 1}. ${entry.name}') ??
             '${index + 1}. ${entry.name}\n${_failure(entry)}',
@@ -403,8 +411,8 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
     final l10n = context.l10n;
     final content = _content(entry);
     final result = entry.result;
-    final reading = index == _current;
-    final waiting = index > _current;
+    final reading = !_stopped && index == _current;
+    final waiting = index >= _current;
     final expanded = content != null && _expandedId == entry.item.id;
     final IconData icon;
     final String status;
@@ -421,7 +429,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
       status = l10n.hiResBatchReading;
     } else if (waiting) {
       icon = CupertinoIcons.clock;
-      status = l10n.hiResBatchWaiting;
+      status = _stopped ? l10n.linkFileJobCancelled : l10n.hiResBatchWaiting;
     } else {
       icon = CupertinoIcons.exclamationmark_circle;
       status = _failure(entry);
@@ -493,8 +501,8 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
     final l10n = context.l10n;
     final content = _content(entry);
     final result = entry.result;
-    final reading = index == _current;
-    final waiting = index > _current;
+    final reading = !_stopped && index == _current;
+    final waiting = index >= _current;
     final expanded = content != null && _expandedId == entry.item.id;
     final Widget leading;
     final String status;
@@ -521,7 +529,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
         Icons.history_toggle_off_outlined,
         color: cs.onSurfaceVariant,
       );
-      status = l10n.hiResBatchWaiting;
+      status = _stopped ? l10n.linkFileJobCancelled : l10n.hiResBatchWaiting;
     } else {
       leading = AppIcon(Icons.error_outline, color: cs.error);
       status = _failure(entry);
