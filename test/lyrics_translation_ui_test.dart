@@ -38,6 +38,7 @@ import 'package:mornye/widgets/settings_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lyrics_translation_provider_test.dart' show MemoryLyricsAiKeyStore;
+import 'support/pump_frames.dart';
 
 class _Lyrics extends PlayerMetadataController {
   _Lyrics(this._value);
@@ -266,6 +267,67 @@ void main() {
       });
     }
   }
+
+  testWidgets('a finished translation leaves an open lyrics menu open', (
+    tester,
+  ) async {
+    final playback = StreamController<PlaybackState>.broadcast();
+    addTearDown(playback.close);
+    final metadata = _Lyrics(_lyrics);
+    addTearDown(metadata.dispose);
+    final answer = Completer<void>();
+    final reports = <bool>[];
+    await tester.pumpWidget(
+      _app(
+        mornye: true,
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(
+              lyricsAiModel: 'gpt-4.1-mini',
+              lyricsTranslationLanguage: 'de',
+            ),
+          ),
+          playbackStateProvider.overrideWith((ref) => playback.stream),
+          currentMediaItemProvider.overrideWith(_MediaItems.new),
+          lyricsAiKeyStoreProvider.overrideWithValue(
+            MemoryLyricsAiKeyStore({'openai': 'sk-test-1234'}),
+          ),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          lyricsAiHttpClientProvider.overrideWithValue(
+            () => MockClient((request) async {
+              await answer.future;
+              return _translated(request, 'de:');
+            }),
+          ),
+        ],
+        home: Scaffold(
+          body: Center(
+            child: LyricsOptionsButton(
+              metadata: metadata,
+              colorScheme: const ColorScheme.dark(),
+              onOpenChanged: reports.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final options = find.byKey(const ValueKey('lyrics-language-options'));
+    await tester.tap(options);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Translate to Deutsch'));
+    await pumpFrames(tester);
+    expect(reports.last, isFalse);
+
+    await tester.tap(options);
+    await pumpFrames(tester);
+    expect(find.text('Cancel Translation'), findsOneWidget);
+    expect(reports.last, isTrue);
+    answer.complete();
+    await pumpFrames(tester);
+    expect(reports.last, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('the lyrics options button eases into its open fill', (
     tester,

@@ -103,6 +103,11 @@ class _Player extends MusicPlayerController {
   void cancelSleepTimer() => calls.add('sleepOff');
 }
 
+class _TimedPlayer extends _Player {
+  @override
+  DateTime? get sleepTimerEndsAt => DateTime(2026, 1, 1, 22, 45);
+}
+
 const _song = MediaItem(
   id: 'song',
   title: 'Song',
@@ -1172,5 +1177,32 @@ void main() {
     expect(formatPlayerClock(3600), '1:00:00');
     expect(formatPlayerClock(5405), '1:30:05');
     expect(formatPlayerClock(-4), '0:00');
+  });
+
+  testWidgets('the sleep timer ends in the clock the phone uses', (
+    tester,
+  ) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        ),
+        home: Builder(
+          builder: (inner) {
+            context = inner;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(
+      playerSleepTimerSubtitle(context, _TimedPlayer()),
+      contains('22:45'),
+    );
   });
 }

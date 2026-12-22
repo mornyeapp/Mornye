@@ -643,11 +643,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
       }
     }
     if (action == 'translate' || action == 'translateInto') {
-      try {
-        await _translate(original, choose: action == 'translateInto');
-      } finally {
-        _setOpen(false);
-      }
+      await _translate(original, choose: action == 'translateInto');
     }
   }
 
@@ -730,13 +726,17 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           translations.settingsTargetFor(lyrics).nativeName,
         ),
       );
-      if (picked == null || !mounted) return;
+      if (picked == null || !mounted) {
+        _setOpen(false);
+        return;
+      }
       translations.chooseSongLanguage(lyrics, picked);
     }
     final code = translations.targetFor(lyrics).code;
     if (!ref.read(settingsProvider).playerShowTranslation) {
       settingsNotifier.setPlayerShowTranslation(true);
     }
+    // Not after the translation: the menu may be open again by then.
     _setOpen(false);
     final outcome = await ref
         .read(lyricsTranslationProvider.notifier)
