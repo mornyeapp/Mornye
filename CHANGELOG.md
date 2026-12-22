@@ -96,6 +96,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Choices that were forgotten**: The app now remembers, after a restart, the cover size you set in the Library by pinching or with Ctrl or Cmd and the wheel, the country of Radio's popular stations, the order of your audiobooks, and whether the computer's mini player shows lyrics.
 - **A greeting that keeps the time**: Home left open for hours now moves on from its morning greeting to the afternoon, evening and night ones.
 - **Songs without a track number**: In an album, a song whose track number is missing no longer shows 0.
+- **Select All in a playlist search**: With playlists selected in the Library, *Select All* now takes only the playlists your search shows, and Download and Delete leave the hidden ones alone. Before, it also selected the ones you could not see.
 - **Album length in your language**: The playing time of a local or downloaded album now follows the app's language.
 - **A shortcut that did nothing**: In the Mornye style on a computer, where the sidebar always shows, *Keyboard shortcuts* no longer lists the one for hiding it.
 

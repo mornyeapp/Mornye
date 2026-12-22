@@ -25,6 +25,8 @@ import 'package:mornye/widgets/app_alert_dialog.dart' show AppDialogAction;
 import 'package:mornye/widgets/selection_bottom_bar.dart'
     show SelectionBottomBar;
 
+import 'support/pump_frames.dart';
+
 class _Settings extends SettingsNotifier {
   @override
   AppSettings build() => const AppSettings(defaultLibraryView: 'all');
@@ -428,6 +430,65 @@ void main() {
       expect(find.text('Keep'), findsOneWidget);
       expect(_deletePlaylists(l10n, mornye, 2), findsNothing);
       expect(find.text(l10n.collectionPlaylistsDeleted(2)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Select all in a playlist search deletes only the playlists '
+        'it shows (Mornye: $mornye)', (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final calls = <List<String>>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            downloadHistoryProvider.overrideWith(() => history),
+            localLibraryProvider.overrideWith(() => local),
+            libraryCollectionsProvider.overrideWith(
+              () => _SelectionCollections(calls.add),
+            ),
+            downloadQueueProvider.overrideWith(_Queue.new),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: QueueTab(librarySection: 'playlists')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
+      await tester.longPress(find.text('Keep'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 's');
+      // The page never settles during a search.
+      await pumpFrames(tester);
+      expect(find.text('Keep'), findsNothing);
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+
+      // The one selected before the search is out of the actions' reach.
+      expect(
+        tester
+            .widget<SelectionBottomBar>(find.byType(SelectionBottomBar))
+            .selectedCount,
+        0,
+      );
+      await tester.tap(_barAction(l10n.actionSelectAll));
+      await pumpFrames(tester);
+      await tester.tap(_deletePlaylists(l10n, mornye, 2));
+      await pumpFrames(tester);
+      expect(
+        find.text(l10n.collectionDeletePlaylistsMessage(2)),
+        findsOneWidget,
+      );
+      await tester.tap(_dialogAction(l10n.dialogDelete));
+      await pumpFrames(tester);
+      expect(calls.single, unorderedEquals(['First', 'Second']));
       expect(tester.takeException(), isNull);
     });
   }

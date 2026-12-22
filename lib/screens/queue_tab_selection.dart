@@ -290,6 +290,27 @@ extension _QueueTabSelectionActions on _QueueTabState {
     _playlistSelectionOverlay.hide();
   }
 
+  /// The [playlists] this page shows: Playlists narrows them by the search.
+  List<UserPlaylistCollection> _shownPlaylists(
+    List<UserPlaylistCollection> playlists,
+  ) {
+    final mode =
+        widget.librarySection ?? ref.read(settingsProvider).historyFilterMode;
+    if (mode != 'playlists' || _searchQuery.isEmpty) return playlists;
+    return [
+      for (final playlist in playlists)
+        if (playlist.name.toLowerCase().contains(_searchQuery)) playlist,
+    ];
+  }
+
+  /// The selected playlists this page shows, the ones the actions reach.
+  Set<String> get _shownSelectedPlaylistIds => {
+    for (final playlist in _shownPlaylists(
+      ref.read(libraryCollectionsProvider).playlists,
+    ))
+      if (_selectedPlaylistIds.contains(playlist.id)) playlist.id,
+  };
+
   void _syncPlaylistSelectionOverlay({
     required List<UserPlaylistCollection> playlists,
     required double bottomPadding,
@@ -302,7 +323,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
       return;
     }
 
-    _playlistSelectionOverlayItems = playlists;
+    _playlistSelectionOverlayItems = _shownPlaylists(playlists);
     _playlistSelectionOverlayBottomPadding = bottomPadding;
     _playlistSelectionOverlay.show(
       context,
@@ -360,9 +381,10 @@ extension _QueueTabSelectionActions on _QueueTabState {
   }
 
   Future<void> _downloadAllSelectedPlaylists(BuildContext context) async {
+    final selectedIds = _shownSelectedPlaylistIds;
     final collectionsState = ref.read(libraryCollectionsProvider);
     var selectedPlaylists = collectionsState.playlists
-        .where((p) => _selectedPlaylistIds.contains(p.id))
+        .where((p) => selectedIds.contains(p.id))
         .toList();
 
     final totalTracks = selectedPlaylists.fold<int>(
@@ -399,7 +421,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
     selectedPlaylists = ref
         .read(libraryCollectionsProvider)
         .playlists
-        .where((playlist) => _selectedPlaylistIds.contains(playlist.id))
+        .where((playlist) => selectedIds.contains(playlist.id))
         .toList(growable: false);
 
     final settings = ref.read(settingsProvider);
@@ -463,7 +485,8 @@ extension _QueueTabSelectionActions on _QueueTabState {
   }
 
   Future<void> _deleteSelectedPlaylists(BuildContext context) async {
-    final count = _selectedPlaylistIds.length;
+    final selectedIds = _shownSelectedPlaylistIds;
+    final count = selectedIds.length;
     final confirmed = await showAppConfirmDialog(
       context,
       title: context.l10n.collectionDeletePlaylist,
@@ -479,7 +502,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
     if (!confirmed || !context.mounted) return;
 
     final notifier = ref.read(libraryCollectionsProvider.notifier);
-    await notifier.deletePlaylists(_selectedPlaylistIds);
+    await notifier.deletePlaylists(selectedIds);
 
     if (!context.mounted) return;
     _exitPlaylistSelectionMode();
@@ -495,7 +518,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
     List<UserPlaylistCollection> playlists,
     double bottomPadding,
   ) {
-    final selectedCount = _selectedPlaylistIds.length;
+    final selectedCount = _shownSelectedPlaylistIds.length;
     final allSelected =
         selectedCount == playlists.length && playlists.isNotEmpty;
 
