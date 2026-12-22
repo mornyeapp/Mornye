@@ -258,9 +258,17 @@ extension _HomeTabExploreUI on _HomeTabState {
           : 10,
     );
 
+    final l10n = context.l10n;
+    final typeLabel = switch (item.type) {
+      'track' => l10n.recentTypeSong,
+      'album' => l10n.recentTypeAlbum,
+      'playlist' => l10n.recentTypePlaylist,
+      'artist' => l10n.recentTypeArtist,
+      _ => item.type,
+    };
     final tile = Semantics(
       button: true,
-      label: context.l10n.a11yOpenItem(item.type, item.name),
+      label: l10n.a11yOpenItem(typeLabel, item.name),
       // A feed card gives under the finger, as Home's own shelves do.
       child: PhonePressGive(
         child: TvTapTarget(

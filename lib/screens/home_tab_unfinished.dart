@@ -285,7 +285,7 @@ class _HomeIncompleteAlbumsPage extends ConsumerWidget {
     if (!albums.hasValue && !albums.isLoading && albums.hasError) {
       body = desktop
           ? note(
-              '${albums.error}',
+              context.friendlyError(albums.error),
               action: DesktopTextAction(
                 label: l10n.dialogRetry,
                 onPressed: retry,
@@ -296,7 +296,7 @@ class _HomeIncompleteAlbumsPage extends ConsumerWidget {
               sliver: SliverToBoxAdapter(
                 child: ErrorCard(
                   title: l10n.libraryAlbumsLoadFailed,
-                  error: '${albums.error}',
+                  error: context.friendlyError(albums.error),
                   colorScheme: Theme.of(context).colorScheme,
                   onRetry: retry,
                 ),

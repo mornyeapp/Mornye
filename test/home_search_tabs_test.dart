@@ -1313,7 +1313,7 @@ void main() {
       await tester.tap(find.text('Found $kind'));
       await tester.pump();
       expect(
-        find.text('Cannot load $kind: missing extension source'),
+        find.text('Cannot load Found $kind: missing extension source'),
         findsOneWidget,
       );
       ScaffoldMessenger.of(

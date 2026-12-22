@@ -93,7 +93,7 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
             );
       } catch (error) {
         if (context.mounted) {
-          showAppSnackBar(context, content: Text(error.toString()));
+          showCannotOpenFileSnackBar(context, error);
         }
       }
     }

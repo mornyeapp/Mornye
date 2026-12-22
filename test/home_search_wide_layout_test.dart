@@ -369,7 +369,7 @@ void main() {
         await tester.tap(find.text('Found album 0'));
         await tester.pump();
         expect(
-          find.text('Cannot load album: missing extension source'),
+          find.text('Cannot load Found album 0: missing extension source'),
           findsOneWidget,
         );
         await _dismissSnackBars(tester);

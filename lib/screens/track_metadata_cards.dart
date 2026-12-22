@@ -811,9 +811,10 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
 
   String _displayFormatLabelForFile(String fileName) {
     final storedFormat = normalizeOptionalString(_storedAudioFormat);
-    final raw =
-        storedFormat ??
-        (fileName.contains('.') ? fileName.split('.').last : 'Unknown');
+    if (storedFormat == null && !fileName.contains('.')) {
+      return context.l10n.extensionHealthUnknown;
+    }
+    final raw = storedFormat ?? fileName.split('.').last;
     return _formatLabelForRaw(raw);
   }
 

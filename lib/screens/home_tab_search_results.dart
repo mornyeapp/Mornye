@@ -1043,11 +1043,13 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     );
   }
 
-  String? _extensionSourceOrWarn(Track item, String kind) {
+  String? _extensionSourceOrWarn(Track item) {
     final extensionId = item.source;
     if (extensionId == null || extensionId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.errorMissingExtensionSource(kind))),
+        SnackBar(
+          content: Text(context.l10n.errorMissingExtensionSource(item.name)),
+        ),
       );
       return null;
     }
@@ -1057,7 +1059,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   }
 
   void _navigateToExtensionAlbum(Track albumItem) async {
-    final extensionId = _extensionSourceOrWarn(albumItem, 'album');
+    final extensionId = _extensionSourceOrWarn(albumItem);
     if (extensionId == null) return;
 
     ref
@@ -1084,7 +1086,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   }
 
   void _navigateToExtensionPlaylist(Track playlistItem) async {
-    final extensionId = _extensionSourceOrWarn(playlistItem, 'playlist');
+    final extensionId = _extensionSourceOrWarn(playlistItem);
     if (extensionId == null) return;
 
     ref
@@ -1109,7 +1111,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   }
 
   void _navigateToExtensionArtist(Track artistItem) {
-    final extensionId = _extensionSourceOrWarn(artistItem, 'artist');
+    final extensionId = _extensionSourceOrWarn(artistItem);
     if (extensionId == null) return;
 
     ref

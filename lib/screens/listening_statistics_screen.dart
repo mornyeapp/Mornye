@@ -431,9 +431,7 @@ class _ListeningStatisticsScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            context.l10n.listeningStatsMinutes(
-              (data.milliseconds / 60000).round(),
-            ),
+            _listenedLabel(context.l10n, data.milliseconds),
             style: theme.textTheme.headlineMedium?.copyWith(
               color: colors.onSurface,
               fontSize: 26,
@@ -569,9 +567,7 @@ class _ListeningStatisticsScreenState
             round: true,
             rule: index < topArtists.length - 1,
             title: artist.key,
-            subtitle: context.l10n.listeningStatsMinutes(
-              (artist.value / 60000).round(),
-            ),
+            subtitle: _listenedLabel(context.l10n, artist.value),
             artwork: artistArtwork[artist.key] == null
                 ? ColoredBox(
                     color: colors.onSurface.withValues(alpha: 0.08),
@@ -606,9 +602,7 @@ class _ListeningStatisticsScreenState
             subtitle: total.track.artist.trim().isEmpty
                 ? context.l10n.unknownArtist
                 : total.track.artist,
-            trailing: context.l10n.listeningStatsMinutes(
-              (total.milliseconds / 60000).round(),
-            ),
+            trailing: _listenedLabel(context.l10n, total.milliseconds),
             artwork: PlayerArtwork(
               artUri: total.track.artwork,
               colorScheme: colors,
@@ -643,7 +637,7 @@ class _ListeningStatisticsScreenState
                     label: DateFormat.MMMd(
                       locale,
                     ).format(DateTime.parse(day.key)),
-                    minutes: (day.value / 60000).round(),
+                    minutes: _dayMinutes(day.value),
                     fraction: peakDay == 0 ? 0 : day.value / peakDay,
                   ),
               ],
@@ -858,9 +852,7 @@ class _ListeningStatisticsScreenState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                context.l10n.listeningStatsMinutes(
-                  (data.milliseconds / 60000).round(),
-                ),
+                _listenedLabel(context.l10n, data.milliseconds),
                 style: mornye
                     ? textTheme.headlineMedium
                     : textTheme.displaySmall?.copyWith(
@@ -953,7 +945,7 @@ class _ListeningStatisticsScreenState
                             ),
                     ),
                     const SizedBox(width: 12),
-                    Text('${(day.value / 60000).round()}'),
+                    Text(_dayMinutes(day.value)),
                   ],
                 ),
               ),
@@ -996,11 +988,7 @@ class _ListeningStatisticsScreenState
                   ),
                 ),
                 title: Text(artist.key),
-                subtitle: Text(
-                  context.l10n.listeningStatsMinutes(
-                    (artist.value / 60000).round(),
-                  ),
-                ),
+                subtitle: Text(_listenedLabel(context.l10n, artist.value)),
               ),
             ),
         ],
@@ -1040,9 +1028,7 @@ class _ListeningStatisticsScreenState
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: Text(
-                  context.l10n.listeningStatsMinutes(
-                    (total.milliseconds / 60000).round(),
-                  ),
+                  _listenedLabel(context.l10n, total.milliseconds),
                 ),
               ),
             ),
@@ -1098,6 +1084,17 @@ class _ListeningStatisticsScreenState
   }
 }
 
+/// Listening time in minutes, or in seconds before the first full minute.
+String _listenedLabel(AppLocalizations l10n, int milliseconds) =>
+    milliseconds >= 1000 && milliseconds < 60000
+    ? l10n.spokenSeconds(milliseconds ~/ 1000)
+    : l10n.listeningStatsMinutes((milliseconds / 60000).round());
+
+/// A day's figure under the "minutes" heading.
+String _dayMinutes(int milliseconds) => milliseconds > 0 && milliseconds < 60000
+    ? '<1'
+    : '${(milliseconds / 60000).round()}';
+
 /// One day of listening on a computer: the date and minutes in 12 pt gray
 /// either side of a thin accent bar on a faint track.
 class _DesktopActivityRow extends StatelessWidget {
@@ -1108,7 +1105,7 @@ class _DesktopActivityRow extends StatelessWidget {
   });
 
   final String label;
-  final int minutes;
+  final String minutes;
   final double fraction;
 
   @override
@@ -1145,7 +1142,7 @@ class _DesktopActivityRow extends StatelessWidget {
           ),
           SizedBox(
             width: 40,
-            child: Text('$minutes', textAlign: TextAlign.end, style: style),
+            child: Text(minutes, textAlign: TextAlign.end, style: style),
           ),
         ],
       ),

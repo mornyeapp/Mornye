@@ -106,6 +106,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Choosing the download folder again on a computer**: When a download fails because its folder can't be used, *Re-select folder* now opens the folder picker on a computer and retries the download. Before, the button did nothing.
 - **Rewind pictures on Linux**: Sharing a Rewind card or slide now asks where to save the picture, since Linux can't share one. Before, it failed.
 - **Selecting albums on an artist's page**: *Select All* now takes the albums under Releases too, and Download includes them. Albums that come without a song count no longer read "0 tracks".
+- **Short listening times**: Listening statistics show seconds for an artist or song played for less than a minute, instead of "0 min".
+- **Dates and messages in your language**: The release date under an album follows the order your language uses, and a date with only a year no longer shows zeros. A few English words left in other languages are translated, and some raw error texts now say what went wrong.
 - **Album length in your language**: The playing time of a local or downloaded album now follows the app's language.
 - **A shortcut that did nothing**: In the Mornye style on a computer, where the sidebar always shows, *Keyboard shortcuts* no longer lists the one for hiding it.
 

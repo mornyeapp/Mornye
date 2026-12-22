@@ -682,7 +682,10 @@ extension _HomeTabRecentUI on _HomeTabState {
         if (historyItem != null) {
           _navigateToMetadataScreen(historyItem);
         } else {
-          showAppSnackBar(context, content: Text(item.name));
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.snackbarFileNotFound),
+          );
         }
         return;
       case RecentAccessType.playlist:
