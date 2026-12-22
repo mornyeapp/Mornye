@@ -72,6 +72,10 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
   final _search = TextEditingController();
   String _query = '';
 
+  /// Whether the filter shows over [count] books: on a long shelf, and while
+  /// it still narrows one that got shorter.
+  bool _searchShown(int count) => count > _searchFrom || _query.isNotEmpty;
+
   @override
   void dispose() {
     _search.dispose();
@@ -271,7 +275,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
               ),
               _moreButton(withAdd: false),
             ],
-      search: loaded && count > _searchFrom ? _searchInput(context) : null,
+      search: loaded && _searchShown(count) ? _searchInput(context) : null,
     );
     final scrollView = CustomScrollView(
       key: const PageStorageKey('audiobooks'),
@@ -357,7 +361,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
     final tokens = context.tokens;
     return [
       SliverToBoxAdapter(child: _StatusLine(inset: gutter)),
-      if (count > _searchFrom && !inRadioTabToolbar(context))
+      if (_searchShown(count) && !inRadioTabToolbar(context))
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(

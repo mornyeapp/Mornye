@@ -844,8 +844,9 @@ Future<void> showPodcastEpisodeMenu(
             icon: Icons.delete_outline,
             label: l10n.podcastRemoveDownload,
             destructive: true,
-            onSelected: () =>
-                ignorePodcastFuture(actions.removeDownload(view.episode)),
+            onSelected: () => ignorePodcastFuture(
+              confirmRemovePodcastDownload(context, ref, view),
+            ),
           ),
         ] else if (active)
           ContextMenuAction(

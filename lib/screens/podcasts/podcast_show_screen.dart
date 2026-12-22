@@ -91,7 +91,8 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   PodcastEpisodeSort _sort = PodcastEpisodeSort.newest;
   PodcastEpisodeFilter _filter = PodcastEpisodeFilter.all;
 
-  /// The episodes new when the page opened, kept after it clears them.
+  /// The episodes new when the page opened or found by a refresh here, kept
+  /// after it clears them.
   Set<String>? _newIds;
   bool _busy = false;
 
@@ -105,12 +106,14 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   }
 
   void _noteNew(String showId, List<PodcastEpisodeView> all) {
-    if (_newIds != null) return;
-    _newIds = {
+    final noted = _newIds;
+    final found = {
       for (final view in all)
-        if (view.isNew) view.id,
+        if (view.isNew && !(noted?.contains(view.id) ?? false)) view.id,
     };
-    if (_newIds!.isEmpty) return;
+    if (noted != null && found.isEmpty) return;
+    _newIds = {...?noted, ...found};
+    if (found.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ignorePodcastFuture(
@@ -663,6 +666,10 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     setState(() => _busy = true);
     try {
       await ref.read(podcastsProvider.notifier).unfollow(show.id);
+      // Without the show there are no downloads, and the menu drops the choice.
+      if (_filter == PodcastEpisodeFilter.downloaded) {
+        _filter = PodcastEpisodeFilter.all;
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

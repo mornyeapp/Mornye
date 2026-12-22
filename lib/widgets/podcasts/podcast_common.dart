@@ -30,11 +30,12 @@ bool looksLikeFeedLink(String text) {
       value.startsWith('podcast:');
 }
 
-/// A length as "1 h 5 min" or "42 min".
+/// A length as "1 h 5 min", "1 h" or "42 min".
 String podcastLengthLabel(BuildContext context, Duration length) {
   final l10n = context.l10n;
   final minutes = (length.inSeconds / 60).ceil();
   if (minutes < 60) return l10n.podcastMinutes(minutes < 1 ? 1 : minutes);
+  if (minutes % 60 == 0) return l10n.profileHours('${minutes ~/ 60}');
   return l10n.podcastHoursMinutes(minutes ~/ 60, minutes % 60);
 }
 

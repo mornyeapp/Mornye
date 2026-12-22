@@ -720,6 +720,7 @@ final podcastInProgressProvider =
     FutureProvider.autoDispose<List<PodcastEpisodeView>>((ref) async {
       ref.watch(podcastStoreRevisionProvider);
       ref.watch(podcastProgressRevisionProvider);
+      ref.watch(podcastDownloadsRevisionProvider);
       final unfinished = await ref
           .watch(podcastProgressStoreProvider)
           .unfinished(kind: MediaKind.episode);

@@ -169,6 +169,8 @@ class _RadioViewState extends ConsumerState<RadioView> {
 
   Future<void> _refresh() async {
     ref.invalidate(radioTopStationsProvider);
+    // Names the country chosen; offline it shows as its code.
+    ref.invalidate(radioCountriesProvider);
     if (_query.isNotEmpty || _tag.isNotEmpty) {
       ref.invalidate(radioSearchProvider);
     }

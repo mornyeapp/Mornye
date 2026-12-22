@@ -16,6 +16,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
@@ -117,6 +118,7 @@ class _Directory extends RadioDirectory {
 
   final List<RadioStation> stations;
   RadioDirectoryFailure? failure;
+  bool countriesFail = false;
   final queries = <RadioStationQuery>[];
 
   Future<List<RadioStation>> _answer(int limit) async {
@@ -150,7 +152,14 @@ class _Directory extends RadioDirectory {
   Future<List<RadioStation>> topByClicks({int limit = 50}) => _answer(limit);
 
   @override
-  Future<List<RadioCountry>> countries() async => const [
+  Future<List<RadioCountry>> countries() async {
+    if (countriesFail) {
+      throw const RadioDirectoryException(RadioDirectoryFailure.offline);
+    }
+    return _countries;
+  }
+
+  static const _countries = [
     RadioCountry(name: 'Germany', code: 'DE', stationCount: 3),
     RadioCountry(name: 'Japan', code: 'JP', stationCount: 2),
   ];
@@ -386,6 +395,26 @@ void main() {
           ),
           mornye ? findsOneWidget : findsNothing,
         );
+      });
+
+      testWidgets('a refresh names a country that opened as its code', (
+        tester,
+      ) async {
+        final directory = _Directory(stations: [_a])..countriesFail = true;
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(),
+          directory: directory,
+        );
+        expect(find.text('DE'), findsOneWidget);
+        directory.countriesFail = false;
+        await tester
+            .widget<AppRefreshIndicator>(find.byType(AppRefreshIndicator))
+            .onRefresh();
+        await tester.pumpAndSettle();
+        expect(find.text('DE'), findsNothing);
+        expect(find.text('Germany'), findsWidgets);
       });
 
       testWidgets('a genre chip narrows the popular list in place', (

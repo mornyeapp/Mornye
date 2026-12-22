@@ -351,6 +351,9 @@ void main() {
         expect(find.text('Show in File Manager'), findsNothing);
         await tester.tap(find.text('Remove download'));
         await _settle(tester);
+        expect(world.actions?.removed ?? const [], isEmpty);
+        await tester.tap(find.text('Remove').last);
+        await _settle(tester);
         expect(world.actions!.removed, [_episode(1).id]);
 
         await tester.tap(findByTooltip('Downloaded'));
@@ -499,6 +502,32 @@ void main() {
         await tester.tap(find.text('Remove').last);
         await _settle(tester);
         expect(world.actions!.removed, [saved.id]);
+      });
+
+      testWidgets('the downloads page marks and pauses the current episode', (
+        tester,
+      ) async {
+        final world = _World(
+          current: _episode(2).id,
+          entries: [
+            PodcastDownloadEntry(view: _view(1), downloading: false),
+            PodcastDownloadEntry(view: _view(2), downloading: false),
+          ],
+        );
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: const PodcastDownloadsScreen(),
+        );
+        final cards = tester.widgetList<TrackCard>(find.byType(TrackCard));
+        expect([for (final card in cards) card.isCurrent], [false, true]);
+        await tester.tap(find.text('Episode 2'));
+        await _settle(tester);
+        expect(world.controller.toggles, [true]);
+        expect(world.player?.plays ?? const [], isEmpty);
+        await tester.tap(find.text('Episode 1'));
+        expect(world.player!.plays.single.$2, 0);
       });
 
       testWidgets('download rows share one queue built at first play', (

@@ -16,10 +16,12 @@ import 'package:mornye/widgets/radio/radio_common.dart'
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
-/// A listening length in words: "3 h 12 min", or "42 min" under an hour.
+/// A listening length in words: "3 h 12 min", "3 h", or "42 min" under an
+/// hour.
 String audiobookLength(BuildContext context, Duration length) {
   final minutes = (length.inSeconds / 60).round();
   if (minutes < 60) return context.l10n.audiobookMinutes(math.max(minutes, 1));
+  if (minutes % 60 == 0) return context.l10n.profileHours('${minutes ~/ 60}');
   return context.l10n.audiobookHoursMinutes(minutes ~/ 60, minutes % 60);
 }
 

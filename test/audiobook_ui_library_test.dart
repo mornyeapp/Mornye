@@ -476,7 +476,7 @@ void main() {
     tester,
     mornye,
   ) async {
-    await _pump(
+    final harness = await _pump(
       tester,
       mornye: mornye,
       state: AudiobooksState(
@@ -499,6 +499,14 @@ void main() {
     await tester.enterText(find.byType(TextField), 'nothing like it');
     await tester.pumpAndSettle();
     expect(find.text('No books match your search'), findsOneWidget);
+
+    // A shelf that gets short keeps the field until its text is cleared.
+    harness.books.publish([_book('Odd one'), _book('Book 1')]);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    expect(find.text('Book 1'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
   });
 
   _forBothStyles('the scan shows a quiet progress line', (

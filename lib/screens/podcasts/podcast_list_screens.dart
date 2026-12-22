@@ -28,13 +28,22 @@ import 'package:mornye/widgets/track_card.dart';
 class PodcastLatestScreen extends ConsumerWidget {
   const PodcastLatestScreen({super.key});
 
+  Future<void> _refresh(BuildContext context, WidgetRef ref) async {
+    final result = await ref.read(podcastsProvider.notifier).refreshAll();
+    if (!context.mounted || result.failures.isEmpty) return;
+    showPodcastMessage(
+      context,
+      context.l10n.podcastRefreshFailed(result.failures.length),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final latest = ref.watch(podcastLatestProvider);
     final views = latest.value;
     return Scaffold(
       body: AppRefreshIndicator(
-        onRefresh: () => ref.read(podcastsProvider.notifier).refreshAll(),
+        onRefresh: () => _refresh(context, ref),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [

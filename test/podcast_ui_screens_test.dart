@@ -16,6 +16,7 @@ import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitCutMark;
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
@@ -88,6 +89,7 @@ class _Podcasts extends PodcastsNotifier {
   final followed = <String>[];
   final unfollowed = <String>[];
   final seen = <String>[];
+  final failures = <String, PodcastFeedException>{};
 
   @override
   PodcastsState build() => initial;
@@ -127,7 +129,7 @@ class _Podcasts extends PodcastsNotifier {
 
   @override
   Future<PodcastRefreshResult> refreshAll() async =>
-      const PodcastRefreshResult();
+      PodcastRefreshResult(failures: failures);
 
   @override
   Future<List<PodcastEpisode>> refresh(String showId) async => const [];
@@ -549,6 +551,86 @@ void main() {
         await tester.tap(find.text('Downloaded'));
         await tester.pumpAndSettle();
         expect(find.text('No downloaded episodes'), findsOneWidget);
+      });
+
+      testWidgets('Unfollow drops the filter, which the page no longer '
+          'offers', (tester) async {
+        final show = _show(1);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 1)],
+          ),
+          episodes: {
+            show.id: [_view(show, 1)],
+          },
+          preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
+        );
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: _showPage(1),
+          size: _showPhone,
+        );
+        await _openMenu(tester);
+        await tester.tap(find.text('Filter'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Downloaded'));
+        await tester.pumpAndSettle();
+        expect(find.text('Episode 1'), findsNothing);
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Unfollow').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Episode 1'), findsOneWidget);
+      });
+
+      testWidgets('episodes a refresh finds are new, then seen too', (
+        tester,
+      ) async {
+        final show = _show(1);
+        final episodes = {
+          show.id: [_view(show, 1, isNew: true)],
+        };
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 1)],
+          ),
+          episodes: episodes,
+        );
+        await _pump(tester, world, mornye: mornye, home: _showPage(1));
+        expect(world.podcasts.seen, [show.id]);
+
+        episodes[show.id] = [_view(show, 2, isNew: true), _view(show, 1)];
+        ProviderScope.containerOf(
+          tester.element(find.byType(PodcastShowScreen)),
+        ).invalidate(podcastEpisodesProvider);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('New'), findsNWidgets(2));
+        expect(world.podcasts.seen, [show.id, show.id]);
+      });
+
+      testWidgets('a refresh of new episodes says which feeds failed', (
+        tester,
+      ) async {
+        final world = _World(latest: [_view(_show(1), 1)]);
+        world.podcasts.failures[_show(1).id] = const PodcastFeedException(
+          PodcastFeedError.network,
+        );
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: const PodcastLatestScreen(),
+        );
+        await tester
+            .widget<AppRefreshIndicator>(find.byType(AppRefreshIndicator))
+            .onRefresh();
+        await tester.pump();
+        expect(find.text("Couldn't refresh 1 show"), findsOneWidget);
+        await tester.pumpAndSettle(const Duration(seconds: 1));
       });
 
       testWidgets('Unfollow asks first and returns the page to Follow', (

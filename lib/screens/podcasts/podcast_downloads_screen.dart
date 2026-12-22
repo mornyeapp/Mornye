@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/screens/podcasts/podcast_list_screens.dart'
     show PodcastEmptyNote;
@@ -49,11 +50,18 @@ final podcastDownloadEntriesProvider =
     FutureProvider.autoDispose<List<PodcastDownloadEntry>>((ref) async {
       ref.watch(podcastDownloadsRevisionProvider);
       ref.watch(podcastStoreRevisionProvider);
+      ref.watch(podcastProgressRevisionProvider);
       final database = ref.watch(podcastDatabaseProvider);
       final downloads = ref.watch(podcastDownloadsProvider);
       final shows = {for (final show in await database.shows()) show.id: show};
+      final records = await database.downloads();
+      final progress = await ref
+          .read(podcastProgressStoreProvider)
+          .forCollections([
+            for (final record in records) record.episode.showId,
+          ]);
       final entries = <PodcastDownloadEntry>[];
-      for (final record in await database.downloads()) {
+      for (final record in records) {
         final show = shows[record.episode.showId];
         if (show == null) continue;
         final state = downloads.current(record.id);
@@ -70,6 +78,7 @@ final podcastDownloadEntriesProvider =
             view: PodcastEpisodeView(
               episode: record.episode,
               show: show,
+              progress: progress[show.id]?[record.id],
               downloadedPath: bytes == null ? null : path,
             ),
             downloading: path == null,
@@ -208,6 +217,17 @@ class _DownloadRow extends ConsumerWidget {
     final l10n = context.l10n;
     final view = entry.view;
     final state = ref.watch(podcastDownloadStateProvider(view.id));
+    final isCurrent = ref.watch(
+      currentMediaItemProvider.select((item) => item.value?.id == view.id),
+    );
+    final isPlaying = isCurrent && ref.watch(playbackPlayingProvider);
+    // The episode playing pauses or goes on, as an episode row does.
+    final onTap = isCurrent
+        ? () => ignorePodcastFuture(
+            ref.read(musicPlayerControllerProvider).togglePlayPause(isPlaying),
+          )
+        : onPlay;
+    final playing = isCurrent ? isPlaying : null;
     final bytes = entry.bytes;
     final String detail;
     if (!entry.downloading) {
@@ -225,10 +245,12 @@ class _DownloadRow extends ConsumerWidget {
       detail = l10n.podcastDownloadQueued;
     }
     if (context.isMornye && isDesktopPlatform) {
-      return _desktop(context, ref, state, detail);
+      return _desktop(context, ref, state, detail, playing, onTap);
     }
     return TrackCard(
       style: mediaRowStyle(context),
+      isCurrent: isCurrent,
+      isPlaying: isPlaying,
       leadingArtwork: true,
       leadingRadius: mediaRowCoverRadius(context),
       leading: PodcastArtwork(
@@ -249,18 +271,20 @@ class _DownloadRow extends ConsumerWidget {
               onPressed: () => confirmRemovePodcastDownload(context, ref, view),
               icon: AppIcon.adaptive(Icons.delete_outline),
             ),
-      onTap: onPlay,
+      onTap: onTap,
     );
   }
 
   /// The Mornye desktop row, as the Downloads page's: the show under the
   /// title, a status column with a thin bar while it saves, one gray glyph
-  /// and More.
+  /// and More. [playing] is null unless this episode is the current one.
   Widget _desktop(
     BuildContext context,
     WidgetRef ref,
     PodcastDownloadState state,
     String detail,
+    bool? playing,
+    VoidCallback? onTap,
   ) {
     final l10n = context.l10n;
     final view = entry.view;
@@ -288,6 +312,7 @@ class _DownloadRow extends ConsumerWidget {
         borderRadius: BorderRadius.zero,
       ),
       title: view.episode.title,
+      mark: playing == null ? null : DesktopMediaSpeaker(playing: playing),
       subtitle: Text(
         view.show.title,
         maxLines: 1,
@@ -338,7 +363,7 @@ class _DownloadRow extends ConsumerWidget {
         view,
         position: contextMenuOriginOf(context) ?? Offset.zero,
       ),
-      onTap: onPlay,
+      onTap: onTap,
     );
   }
 }

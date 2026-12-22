@@ -37,6 +37,7 @@ class DesktopDownloadRow extends StatefulWidget {
     required this.actions,
     required this.moreTooltip,
     required this.onMenu,
+    this.mark,
     this.onTap,
     this.onLongPress,
   });
@@ -50,6 +51,9 @@ class DesktopDownloadRow extends StatefulWidget {
   final List<Widget> actions;
   final String moreTooltip;
   final ValueChanged<Offset> onMenu;
+
+  /// Before the title, for the item that plays.
+  final Widget? mark;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -123,15 +127,25 @@ class _DesktopDownloadRowState extends State<DesktopDownloadRow> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              widget.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: type.bodyMedium?.copyWith(
-                                fontSize: 13,
-                                height: 16 / 13,
-                                color: scheme.onSurface,
-                              ),
+                            Row(
+                              children: [
+                                if (widget.mark case final mark?) ...[
+                                  mark,
+                                  const SizedBox(width: 5),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    widget.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: type.bodyMedium?.copyWith(
+                                      fontSize: 13,
+                                      height: 16 / 13,
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             DefaultTextStyle.merge(
                               style: TextStyle(

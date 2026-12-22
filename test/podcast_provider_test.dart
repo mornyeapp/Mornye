@@ -412,9 +412,11 @@ void main() {
       ['b', 'a'],
     );
 
-    final inProgress = await container
-        .listen(podcastInProgressProvider.future, (_, _) {})
-        .read();
+    final started = container.listen(
+      podcastInProgressProvider.future,
+      (_, _) {},
+    );
+    final inProgress = await started.read();
     expect(inProgress.single.episode.guid, 'b');
     expect(inProgress.single.show.title, 'Example Show');
     final latest = await container
@@ -426,11 +428,13 @@ void main() {
       container.read(podcastDownloadStateProvider(all.last.id)).phase,
       PodcastDownloadPhase.done,
     );
+    expect((await started.read()).single.isDownloaded, isTrue);
     await actions.removeDownload(all.last.episode);
     expect(
       (await episodes(PodcastEpisodesQuery(show.id))).last.isDownloaded,
       isFalse,
     );
+    expect((await started.read()).single.isDownloaded, isFalse);
     expect(
       container.read(podcastDownloadStateProvider(all.last.id)).phase,
       PodcastDownloadPhase.none,
