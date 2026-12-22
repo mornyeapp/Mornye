@@ -7,7 +7,19 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/l10n/app_localizations_en.dart';
 import 'package:mornye/l10n/supported_locales.dart';
 
+import '../scripts/gen_l10n.dart';
+
 void main() {
+  test('a translation loses stray spaces, and an empty one is English', () {
+    expect(
+      cleanTranslation(
+        {'title': 'Layout', 'joiner': ' and ', 'label': 'Exclusive access'},
+        {'@@locale': 'xx', 'title': 'Aspecto\n', 'joiner': ' e ', 'label': ''},
+      ),
+      {'@@locale': 'xx', 'title': 'Aspecto', 'joiner': ' e '},
+    );
+  });
+
   test('Crowdin source has no duplicate ARB metadata keys', () {
     // Inspect each entry before the decoded map discards repeated keys.
     final seen = <String>{};

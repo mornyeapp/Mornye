@@ -100,6 +100,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Settings search**: Searching Settings no longer lists options that your device or the chosen style does not have.
 - **Dates and counts**: "1 day ago", "1 week ago" and "1 error" now read right, the date of a folder's last scan follows your language, and an extension updated late yesterday no longer says "Today".
 - **Pages left in English**: The Donate page, the "Recommended" mark in the download service picker, the AutoMix duration and the messages about a folder iOS cannot use are now translated.
+- **Blanks in translations**: In Portuguese, the exclusive output setting on a Mac shows its name again instead of an empty line, and a few titles in other languages no longer have an extra space or line.
 - **Keyboard shortcuts on a computer**: While you set a shortcut, Tab now reaches the buttons and Enter or Space presses them, and the Mac's View menu shows the key of every page.
 - **Messages hidden behind a dialog**: When an announcement's link or the download folder picker cannot open, the message now shows in the dialog instead of behind it.
 - **Wrong "Rate limited" errors**: An error that only has the digits 429 inside an ID or a longer number is no longer shown as "Rate limited".

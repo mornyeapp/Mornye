@@ -26,6 +26,25 @@ Future<void> main(List<String> args) async {
   await generateCompactL10n(projectRoot: projectRoot);
 }
 
+/// [translation] without the spaces and line breaks translators left around
+/// a text, and without empty texts, which fall back to English.
+Map<String, dynamic> cleanTranslation(
+  Map<String, dynamic> english,
+  Map<String, dynamic> translation,
+) {
+  bool padded(Object? text) => text is String && text != text.trim();
+  return {
+    for (final MapEntry(:key, :value) in translation.entries)
+      if (key.startsWith('@') || value is! String)
+        key: value
+      else if (value.trim().isNotEmpty)
+        key: padded(english[key]) ? value : value.trim(),
+  };
+}
+
+Map<String, dynamic> _readArb(File file) =>
+    jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+
 Future<void> generateCompactL10n({required Directory projectRoot}) async {
   final supportedFile = File(
     '${projectRoot.path}/lib/l10n/supported_locales.dart',
@@ -69,12 +88,20 @@ Future<void> generateCompactL10n({required Directory projectRoot}) async {
     // Map language -> country variants among active locales.
     final activeSet = activeCodes.toSet();
     final countryOnlyLangs = <String, String>{};
+    final english = _readArb(File('${arbSourceDir.path}/app_en.arb'));
     for (final code in activeCodes) {
       final src = File('${arbSourceDir.path}/app_$code.arb');
       if (!src.existsSync()) {
         throw StateError('Missing ARB for active locale "$code": ${src.path}');
       }
-      src.copySync('${tempArb.path}/app_$code.arb');
+      final copy = File('${tempArb.path}/app_$code.arb');
+      if (code == 'en') {
+        src.copySync(copy.path);
+      } else {
+        copy.writeAsStringSync(
+          jsonEncode(cleanTranslation(english, _readArb(src))),
+        );
+      }
       if (code.contains('_')) {
         final lang = code.split('_').first;
         if (!activeSet.contains(lang)) {
