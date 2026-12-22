@@ -126,6 +126,31 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
   /// Reopen the platform folder picker to restore download folder access,
   /// then persist the new location. Returns true when a folder was saved.
   Future<bool> _reselectDownloadFolder() async {
+    if (isDesktopPlatform) {
+      String? picked;
+      final title = context.l10n.setupDownloadLocationTitle;
+      try {
+        picked = await pickDesktopDirectoryPath(
+          dialogTitle: title,
+          initialDirectory: await resolveDesktopPickerInitialDirectory(
+            ref.read(settingsProvider).downloadDirectory,
+          ),
+        );
+      } catch (e) {
+        if (mounted) {
+          showAppSnackBar(
+            context,
+            content: Text(
+              context.l10n.snackbarFolderPickerFailed(context.friendlyError(e)),
+            ),
+          );
+        }
+        return false;
+      }
+      if (picked == null || picked.isEmpty || !mounted) return false;
+      await ref.read(settingsProvider.notifier).useAppFolderStorage(picked);
+      return true;
+    }
     if (Platform.isAndroid) {
       return pickAndStoreSafDownloadTree(ref);
     }

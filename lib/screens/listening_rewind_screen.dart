@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show File;
+import 'dart:io' show File, Platform;
 import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart'
@@ -15,6 +15,8 @@ import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus, XFile;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/listening_rewind_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/lyrics_share_screen.dart'
+    show LyricsCardSaver, saveShareCardWithSystemDialog;
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';

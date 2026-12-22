@@ -103,6 +103,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Downloading songs you selected**: Songs selected in an online playlist now go into that playlist's folder and start from its own service, as *Download All* does. In the Wishlist, songs you already have are skipped and the app asks for the quality when you want it to. *Add to playlist* suggests the playlist's real name.
 - **Albums without songs**: An online album that comes back empty now says that no tracks were found and offers Retry. Before, the page stayed blank.
 - **Home follows the date**: Home left open past midnight, or opened again the next morning, now shows the new day's Top Picks, recommendations, Quick play and albums, and *finished today* counts only today's downloads.
+- **Choosing the download folder again on a computer**: When a download fails because its folder can't be used, *Re-select folder* now opens the folder picker on a computer and retries the download. Before, the button did nothing.
+- **Rewind pictures on Linux**: Sharing a Rewind card or slide now asks where to save the picture, since Linux can't share one. Before, it failed.
 - **Album length in your language**: The playing time of a local or downloaded album now follows the app's language.
 - **A shortcut that did nothing**: In the Mornye style on a computer, where the sidebar always shows, *Keyboard shortcuts* no longer lists the one for hiding it.
 

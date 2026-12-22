@@ -201,12 +201,7 @@ class _RewindStoryState extends State<_RewindStory>
     try {
       final file = await _capture(pixelRatio);
       if (file == null) throw StateError('Slide could not be captured');
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path, mimeType: 'image/png')],
-          text: l10n.listeningRewindIntroTitle,
-        ),
-      );
+      await shareRewindImage(file, text: l10n.listeningRewindIntroTitle);
     } catch (_) {
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.listeningRewindShareError)),

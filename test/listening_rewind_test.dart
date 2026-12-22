@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -867,4 +870,23 @@ void main() {
       expect(findByTooltip('Close'), findsOneWidget);
     });
   }
+
+  test('a system that cannot share an image saves the Rewind card', () async {
+    final folder = await Directory.systemTemp.createTemp('rewind-card-');
+    addTearDown(() => folder.delete(recursive: true));
+    final card = File('${folder.path}/card.png');
+    await card.writeAsBytes([1, 2, 3]);
+    (String, Uint8List)? saved;
+    await shareRewindImage(
+      card,
+      text: 'Your Rewind',
+      canShare: false,
+      saveImage: (name, png) async {
+        saved = (name, png);
+        return true;
+      },
+    );
+    expect(saved?.$1, 'card.png');
+    expect(saved?.$2, [1, 2, 3]);
+  });
 }
