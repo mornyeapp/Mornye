@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/gestures.dart';
@@ -274,6 +276,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(player.removed, ['Next']);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Play next follows a song change behind the open menu', (
+      tester,
+    ) async {
+      final player = _Player();
+      final queue = [
+        for (final name in ['Current', 'Next', 'Later', 'Last'])
+          MediaItem(id: name, title: name, artist: 'Artist'),
+      ];
+      final items = StreamController<MediaItem?>();
+      final states = StreamController<PlaybackState>();
+      addTearDown(items.close);
+      addTearDown(states.close);
+      final theme = MornyeTheme.build(Brightness.dark);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(player),
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => items.stream,
+            ),
+            playQueueProvider.overrideWith((ref) => Stream.value(queue)),
+            playbackStateProvider.overrideWith((ref) => states.stream),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 257.5,
+                height: 600,
+                child: MornyePlayerQueue(
+                  colorScheme: theme.colorScheme,
+                  foreground: theme.colorScheme.onSurface,
+                  panel: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      items.add(queue[0]);
+      states.add(PlaybackState(queueIndex: 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Last'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      items.add(queue[1]);
+      states.add(PlaybackState(queueIndex: 1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Play next'));
+      await tester.pumpAndSettle();
+      expect(player.moved, (3, 2));
     });
 
     testWidgets('Clear removes every song after the current one and hides '

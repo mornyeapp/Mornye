@@ -416,6 +416,10 @@
   "@nowPlayingVolume": {
     "description": "System volume control label in the Mornye player"
   },
+  "playbackSeekBar": "Posisi pemutaran",
+  "@playbackSeekBar": {
+    "description": "Screen reader name of the player's seek bar"
+  },
   "appearanceStyle": "Gaya Aplikasi",
   "appearanceAccentRed": "Merah (default)",
   "appearanceAccentOrange": "Oranye",

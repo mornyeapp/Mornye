@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/expressive_seek_track.dart';
@@ -115,6 +116,7 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
       String percentage(double milliseconds) =>
           '${(milliseconds / maxMs * 100).clamp(0, 100).round()}%';
       return Semantics(
+        label: context.l10n.playbackSeekBar,
         slider: true,
         enabled: enabled,
         excludeSemantics: true,
@@ -152,23 +154,28 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
         ),
       );
     }
-    final slider = Slider(
-      value: enabled
-          ? (_previewMs ?? widget.position.inMilliseconds.toDouble()).clamp(
-              0,
-              maxMs,
-            )
-          : 0,
-      max: maxMs,
-      // Edge aligned keeps the default 48dp height around the 20dp thumb.
-      padding: widget.bare
-          ? EdgeInsets.zero
-          : widget.edgeAligned
-          ? const EdgeInsets.symmetric(vertical: 14)
-          : null,
-      onChangeStart: enabled ? _hold : null,
-      onChanged: enabled ? _preview : null,
-      onChangeEnd: enabled ? _letGo : null,
+    final slider = MergeSemantics(
+      child: Semantics(
+        label: context.l10n.playbackSeekBar,
+        child: Slider(
+          value: enabled
+              ? (_previewMs ?? widget.position.inMilliseconds.toDouble()).clamp(
+                  0,
+                  maxMs,
+                )
+              : 0,
+          max: maxMs,
+          // Edge aligned keeps the default 48dp height around the 20dp thumb.
+          padding: widget.bare
+              ? EdgeInsets.zero
+              : widget.edgeAligned
+              ? const EdgeInsets.symmetric(vertical: 14)
+              : null,
+          onChangeStart: enabled ? _hold : null,
+          onChanged: enabled ? _preview : null,
+          onChangeEnd: enabled ? _letGo : null,
+        ),
+      ),
     );
     if (widget.bare) return slider;
     return ExpressiveSeekTrack(

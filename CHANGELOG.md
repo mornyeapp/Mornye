@@ -67,6 +67,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Next and Previous**: With *Repeat all* on, Next on the last song goes to the first. Previous pressed right after opening the app now starts the song from the beginning, not from where you left off.
 - **Volume and sleep timer with a paired device**: While another device plays in the computer's place, the speaker button, the mouse wheel and the volume keys now change that device's volume, as the slider does. The sleep timer, which only stops the device you hold, is no longer offered meanwhile.
 - **Sleep timer clock**: The time a sleep timer ends follows your device's 24-hour setting.
+- **Play next in the computer's queue**: Choosing *Play next* from a song's menu puts it right after the playing song, also when the song changed while the menu was open.
+- **Sharing a romanized lyrics line**: Holding a line shown in Latin letters now opens the lyrics card with that line chosen.
+- **The seek bar has a name**: Screen readers now say that the player's seek bar is the playback position, and the show or author under the title can be opened with the keyboard.
 - **Black and white covers with one colour**: A cover that is mostly black and white with one colour, such as a gray photo with red in it, now gives the player and album pages that colour. Before, the gray counted as blue, so a small bluish logo could turn everything blue.
 - **Covers of songs on a NAS**: Large covers stored inside songs on a NAS, up to 16 MiB, now show in the Library, and covers that an earlier scan on Android saved at full size are made again in a size the Library can show.
 - **Covers of imported playlists**: A playlist imported from a CSV file keeps its covers, a playlist entry gets its cover once the song is downloaded, and a song with an empty thumbnail uses the cover inside its file. *Settings > Storage & Cache* can restore covers that are still missing, from your downloads or from a CSV file.

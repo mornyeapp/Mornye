@@ -771,6 +771,10 @@
   "@nowPlayingVolume": {
     "description": "System volume control label in the Mornye player"
   },
+  "playbackSeekBar": "Playback position",
+  "@playbackSeekBar": {
+    "description": "Screen reader name of the player's seek bar"
+  },
   "appearanceStyle": "App Style",
   "appearanceAccentRed": "Red (default)",
   "appearanceAccentOrange": "Orange",

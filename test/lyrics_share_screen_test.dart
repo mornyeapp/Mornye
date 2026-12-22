@@ -104,6 +104,52 @@ void main() {
     expect(lyricsShareRowAt(lyrics, const Duration(seconds: 11)), 2);
   });
 
+  testWidgets('a line held as its romanization preselects the original', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const lyrics = ParsedLyrics(
+      lines: [
+        LyricLine(time: Duration(seconds: 1), text: 'First line'),
+        LyricLine(time: Duration(seconds: 5), text: 'Second line'),
+      ],
+      plainText: '',
+      synced: true,
+      wordSynced: false,
+    );
+    late BuildContext page;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) {
+            page = context;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    unawaited(
+      openLyricsShare(
+        page,
+        mediaItem: const MediaItem(id: 'track', title: 'Track'),
+        lyrics: lyrics,
+        initial: const LyricLine(
+          time: Duration(seconds: 5),
+          text: 'Romanized line',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<LyricsShareScreen>(find.byType(LyricsShareScreen))
+          .initialSelection,
+      {1},
+    );
+  });
+
   testWidgets('a preselected line opens centered in the list', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;

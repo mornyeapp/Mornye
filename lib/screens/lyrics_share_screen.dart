@@ -229,6 +229,8 @@ Future<void> openLyricsShare(
         selected = row;
         break;
       }
+      // The player can show a romanization in the line's place.
+      if (selected < 0 && line.time == initial.time) selected = row;
       row++;
     }
   }
