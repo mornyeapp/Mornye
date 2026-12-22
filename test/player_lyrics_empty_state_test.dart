@@ -144,6 +144,55 @@ void main() {
     }
   }
 
+  testWidgets("a Mornye phone writes lyrics in the player's text colour", (
+    tester,
+  ) async {
+    const scheme = ColorScheme.dark(onSurface: Color(0xFFFAFAFA));
+    final metadata = PlayerMetadataController(
+      sidecar: const EmptyLyricsSidecar(),
+      lrcFile: const EmptyLyricsSidecar(),
+      readMetadata: (_) async => const {},
+      parseLyrics: (raw) async => LyricsParser.parse(raw),
+    );
+    final preview = PlaybackSeekPreview();
+    addTearDown(metadata.dispose);
+    addTearDown(preview.dispose);
+    await metadata.load(
+      const MediaItem(
+        id: 'song',
+        title: 'Song',
+        extras: {'source': '/music/song.flac'},
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: PlayerLyricsSection(
+              metadata: metadata,
+              seekPreview: preview,
+              colorScheme: scheme,
+              isActive: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final label = find.descendant(
+      of: find.byKey(const ValueKey('lyrics-write')),
+      matching: find.byType(RichText),
+    );
+    expect(label, findsWidgets);
+    for (final text in tester.widgetList<RichText>(label)) {
+      expect(text.text.style?.color, scheme.onSurface);
+    }
+  });
+
   testWidgets('a Mornye computer says no lyrics in a gray line and capsules', (
     tester,
   ) async {

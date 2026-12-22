@@ -264,6 +264,10 @@ class PlayerLyricsSection extends ConsumerWidget {
           ExpressiveButton(
             key: const ValueKey('lyrics-write'),
             text: true,
+            // The accent is hard to read on the cover's colours.
+            style: context.isMornye
+                ? TextButton.styleFrom(foregroundColor: colorScheme.onSurface)
+                : null,
             onPressed: () => openLyricsEditor(context, metadata),
             icon: const Icon(Icons.edit_note),
             child: Text(context.l10n.lyricsEditWrite),
