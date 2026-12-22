@@ -162,6 +162,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Preview of the Mornye style**: The small preview in Appearance shows the tab icons the style really uses.
 - **Headings on Search**: In the Material style, the headings of the Search page start on the same line as its title, as they do on Home and Radio.
 - **Albums of an artist in the Library**: In the Material style on a phone or tablet, an artist's albums line up with the buttons above them and look like the albums of the Library's Albums page.
+- **Name of a paired phone in Folders**: On a computer, the songs of a phone paired with Mornye Link are listed in Folders under the phone's name instead of a long code.
 
 ## [5.5.5] - 2026-12-19
 
