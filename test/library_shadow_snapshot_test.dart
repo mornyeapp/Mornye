@@ -951,6 +951,136 @@ void main() {
     await library.close();
     expect(identical(await library.getLookupIndex(), raw), isFalse);
   });
+
+  group('saved page order', () {
+    Future<List<Object?>> tables(Database db) async => [
+      for (final row in await db.rawQuery(
+        'SELECT name FROM sqlite_temp_master '
+        "WHERE name LIKE 'library_order_%' ORDER BY name",
+      ))
+        row['name'],
+    ];
+
+    Future<QueueLibraryDbPage> page(
+      LibraryQueueStore store,
+      QueueLibraryDbQuery request,
+    ) => request.filterMode == 'albums'
+        ? store.albumPage(request)
+        : store.trackPage(request);
+
+    test('every page has the rows a full sort gives', () async {
+      await _seed(extraDownloads: 40);
+      final library = LibraryDatabase.instance;
+      await library.getQueueTrackPage(
+        const QueueLibraryDbQuery(sortMode: 'size-asc'),
+      );
+      await library.getQueueCounts(const QueueLibraryDbQuery());
+      final db = await library.database;
+      for (final sort in [
+        'latest', 'oldest', 'artist-asc', 'album-desc', 'release-oldest', //
+        'year-desc', 'genre-desc', 'size-desc', 'quality-asc', 'favorite-asc',
+      ]) {
+        for (final (mode, source, quality, combine) in [
+          ('all', null, null, true),
+          ('all', 'on-device', 'hires', true),
+          ('singles', null, null, true),
+          ('albums', null, null, true),
+          ('albums', null, 'hires', true),
+          ('albums', null, null, false),
+          ('albums', 'local', null, true),
+          ('albums', 'downloaded', null, true),
+        ]) {
+          QueueLibraryDbCursor? cursor;
+          for (final offset in [0, 4, 8, 13]) {
+            final request = QueueLibraryDbQuery(
+              sortMode: sort,
+              filterMode: mode,
+              source: source,
+              quality: quality,
+              combineAlbumSources: combine,
+              favoriteKeysJson: '["isrc:DL01","local:l-1-2"]',
+              limit: 4,
+              offset: offset,
+              // The last page jumps, as a dragged scrollbar does.
+              cursor: offset == 13 ? null : cursor,
+            );
+            final expected = await page(_store(db), request);
+            final actual = await page(_store(db, snapshot: true), request);
+            final reason = '$mode $sort $source $quality $combine $offset';
+            expect(actual.rows, expected.rows, reason: reason);
+            expect(
+              actual.nextCursor?.values,
+              expected.nextCursor?.values,
+              reason: reason,
+            );
+            cursor = expected.nextCursor;
+            if (cursor == null) break;
+          }
+        }
+      }
+      expect(await tables(db), hasLength(4));
+    });
+
+    test('the Library is sorted once until something is written', () async {
+      await _seed(extraDownloads: 40);
+      final library = LibraryDatabase.instance;
+      const counts = QueueLibraryDbQuery();
+      await library.getQueueCounts(counts);
+      final db = await library.database;
+      QueueLibraryDbQuery albums(int offset, [QueueLibraryDbCursor? cursor]) =>
+          QueueLibraryDbQuery(
+            sortMode: 'a-z',
+            filterMode: 'albums',
+            combineAlbumSources: true,
+            limit: 3,
+            offset: offset,
+            cursor: cursor,
+          );
+      final first = await library.getQueueAlbumPageResult(albums(0));
+      final saved = await tables(db);
+      expect(saved, hasLength(1));
+      await library.getQueueAlbumPageResult(albums(3, first.nextCursor));
+      expect(await tables(db), saved);
+
+      // The first album goes, so the old cursor no longer sits at offset 3.
+      final gone = first.rows.first['album_key'] as String;
+      await db.delete('library', where: 'album_key = ?', whereArgs: [gone]);
+      await db.delete(
+        'history_db.history',
+        where: 'album_key = ?',
+        whereArgs: [gone],
+      );
+      final request = albums(3, first.nextCursor);
+      final next = await library.getQueueAlbumPageResult(request);
+      expect(next.rows, (await _store(db).albumPage(request)).rows);
+      final renewed = await tables(db);
+      expect(renewed, hasLength(1));
+      expect(renewed, isNot(saved));
+    });
+
+    test('downloads alone page the same way', () async {
+      await _seed(extraDownloads: 40);
+      final library = LibraryDatabase.instance;
+      await library.getQueueCounts(const QueueLibraryDbQuery());
+      final db = await library.database;
+      const request = QueueLibraryDbQuery(
+        sortMode: 'artist-desc',
+        includeLocal: false,
+        limit: 10,
+      );
+      final page = await _store(db).trackPage(request);
+      expect(await tables(db), hasLength(1));
+      final all = await _store(db).trackPage(
+        const QueueLibraryDbQuery(
+          sortMode: 'artist-desc',
+          includeLocal: false,
+          searchQuery: 'song',
+          limit: 10,
+        ),
+      );
+      expect(page.rows, all.rows);
+    });
+  });
 }
 
 /// A platform whose batch calls return no results, as a mocked channel does.

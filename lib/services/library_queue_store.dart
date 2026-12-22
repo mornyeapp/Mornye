@@ -46,6 +46,103 @@ class _ArtistCredits {
   Map<String, List<String>>? owners;
 }
 
+/// The page order of whole lists, kept in temporary tables of one connection
+/// so a page reads its own rows instead of sorting the Library again. Stale
+/// once either database is written ([sqlite.readWriteStamp]).
+class _SavedOrders {
+  _SavedOrders(this.db, this.stamp);
+
+  /// A few lists stay open side by side: Songs, Albums and Singles.
+  static const _limit = 4;
+  static int _next = 0;
+  static _SavedOrders? _current;
+
+  /// Connections that cannot keep, or cannot see, a temporary table.
+  static final _unsupported = Expando<bool>('savedOrdersUnsupported');
+
+  final Database db;
+  final String stamp;
+  final _tables = <String, Future<String?>>{};
+
+  static Future<String?> _stamp(Database db) =>
+      sqlite.readWriteStamp(db, const ['main', 'history_db']);
+
+  /// The table that holds the rows of [select] in order, made on first use.
+  static Future<({String table, String stamp})?> of(
+    Database db,
+    String select,
+    List<Object?> args,
+  ) async {
+    if (_unsupported[db] == true) return null;
+    final stamp = await _stamp(db);
+    if (stamp == null) return null;
+    var orders = _current;
+    if (orders == null || !identical(orders.db, db) || orders.stamp != stamp) {
+      final stale = orders;
+      orders = _current = _SavedOrders(db, stamp);
+      if (stale != null && identical(stale.db, db)) await stale._dropAll();
+    }
+    final key = '$select\n${jsonEncode(args)}';
+    final tables = orders._tables;
+    final table = await (tables[key] =
+        tables.remove(key) ?? _create(db, select, args));
+    if (tables.length > _limit) {
+      await _drop(db, tables.remove(tables.keys.first));
+    }
+    return table == null ? null : (table: table, stamp: stamp);
+  }
+
+  static Future<bool> isCurrent(Database db, String stamp) async =>
+      await _stamp(db) == stamp;
+
+  static Future<String?> _create(
+    Database db,
+    String select,
+    List<Object?> args,
+  ) async {
+    final table = 'temp.library_order_${_next++}';
+    try {
+      // SQLite numbers the rows of CREATE TABLE AS SELECT in their order.
+      await db.execute('CREATE TEMP TABLE $table AS $select', args);
+      await db.rawQuery('SELECT 1 FROM $table LIMIT 1');
+      return table;
+    } on DatabaseException {
+      _unsupported[db] = true;
+      return null;
+    }
+  }
+
+  Future<void> _dropAll() async {
+    for (final table in _tables.values.toList()) {
+      await _drop(db, table);
+    }
+  }
+
+  static Future<void> _drop(Database db, Future<String?>? saved) async {
+    final table = await saved;
+    if (table == null) return;
+    try {
+      await db.execute('DROP TABLE IF EXISTS $table');
+    } on DatabaseException {
+      // The connection frees it when it closes.
+    }
+  }
+}
+
+/// The rows of one page in a [_SavedOrders] table.
+class _SavedPage {
+  const _SavedPage(this.table, this.offset, this.limit);
+
+  final String table;
+  final int offset;
+  final int limit;
+
+  String filter(String column, {String? source}) =>
+      '$column IN (SELECT item FROM $table '
+      'WHERE rowid > $offset AND rowid <= ${offset + limit}'
+      "${source == null ? '' : " AND queue_source = '$source'"})";
+}
+
 /// Each Library artist an album-artist key credits, by key: "a & b" credits
 /// "a" and "b". A key that names one artist credits only itself.
 Set<String> libraryCreditedArtistKeys(String? ownerKey) {
@@ -147,8 +244,43 @@ class LibraryQueueStore {
       _queueTrackUnionSql,
       _queueTrackRowToJson,
       columns: request.playbackOnly ? _playbackColumns(order) : '*',
+      saveOrder: _sortsWholeLibrary(request),
+      // The saved order holds the songs the filters keep.
+      savedRequest: QueueLibraryDbQuery(
+        source: switch (request.source) {
+          'local' || 'downloaded' => request.source,
+          _ => null,
+        },
+        sortMode: request.sortMode,
+        favoriteKeysJson: request.favoriteKeysJson,
+        includeLocal: request.includeLocal,
+        limit: request.limit,
+        offset: request.offset,
+        cursor: request.cursor,
+      ),
     );
   }
+
+  /// Whether a page of songs has to sort or count the whole Library first.
+  /// The other sorts read an index in order and stop after one page.
+  static bool _sortsWholeLibrary(QueueLibraryDbQuery request) =>
+      _readsWholeLibrary(request) &&
+      (request.filterMode == 'singles' ||
+          isAlbumCompletenessFilter(request.metadata) ||
+          !const {
+            'latest',
+            'a-z',
+            'z-a',
+            'genre-asc',
+          }.contains(request.sortMode));
+
+  /// A search, an artist, an album or a genre leaves few rows to sort.
+  static bool _readsWholeLibrary(QueueLibraryDbQuery request) =>
+      request.albumKey == null &&
+      request.albumArtist == null &&
+      request.genreTags == null &&
+      request.creditedArtist == null &&
+      sqlite.normalizeLookupText(request.searchQuery).isEmpty;
 
   // Independent requests (including a new tap during cancellation) may
   // share the same database connection.
@@ -292,6 +424,10 @@ class LibraryQueueStore {
         ),
         _queueAlbumUnionSql,
         (row) => row,
+        // A completeness filter assesses every album for each page anyway.
+        saveOrder:
+            _readsWholeLibrary(request) &&
+            !isAlbumCompletenessFilter(request.metadata),
       );
 
   Future<QueueLibraryDbPage> _queuePage(
@@ -302,12 +438,51 @@ class LibraryQueueStore {
       List<Object?> args, {
       required List<_QueueOrderTerm> orderTerms,
       required bool usesCursor,
+      bool wholeList,
+      _SavedPage? saved,
     })
     unionSql,
     Map<String, dynamic> Function(Map<String, dynamic> row) mapRow, {
     String columns = '*',
+    bool saveOrder = false,
+    QueueLibraryDbQuery? savedRequest,
   }) async {
     await _resolveAlbumArtistOwners(request);
+    final orderBy = _queueOrderBy(orderTerms);
+    // Without a snapshot the Library is being written: sort for this page.
+    if (saveOrder && (shadowSnapshot || !request.includeLocal)) {
+      final listArgs = <Object?>[];
+      final list = unionSql(
+        request,
+        listArgs,
+        orderTerms: orderTerms,
+        usesCursor: false,
+        wholeList: true,
+      );
+      final rows = await _savedOrderRows(
+        request,
+        orderTerms,
+        'SELECT queue_source, ${orderTerms.last.column} AS item '
+        'FROM ($list) ORDER BY $orderBy',
+        listArgs,
+        (saved, args) {
+          final page = unionSql(
+            savedRequest ?? request,
+            args,
+            orderTerms: orderTerms,
+            usesCursor: false,
+            saved: saved,
+          );
+          return 'SELECT $columns FROM ($page) ORDER BY $orderBy';
+        },
+      );
+      if (rows != null) {
+        return QueueLibraryDbPage(
+          rows: rows.map(mapRow).toList(growable: false),
+          nextCursor: _queueCursorFromRow(rows.lastOrNull, orderTerms),
+        );
+      }
+    }
     final args = <Object?>[];
     final usesCursor =
         request.cursor != null &&
@@ -322,7 +497,7 @@ class LibraryQueueStore {
       '''
       SELECT $columns
       FROM ($union)
-      ORDER BY ${_queueOrderBy(orderTerms)}
+      ORDER BY $orderBy
       LIMIT ? ${usesCursor ? '' : 'OFFSET ?'}
       ''',
       [...args, request.limit, if (!usesCursor) request.offset],
@@ -331,6 +506,46 @@ class LibraryQueueStore {
       rows: rows.map(mapRow).toList(growable: false),
       nextCursor: _queueCursorFromRow(rows.lastOrNull, orderTerms),
     );
+  }
+
+  /// The rows of [request]'s page from the order [select] gives, or null
+  /// when it cannot be kept or the cursor is from an older order.
+  Future<List<Map<String, Object?>>?> _savedOrderRows(
+    QueueLibraryDbQuery request,
+    List<_QueueOrderTerm> orderTerms,
+    String select,
+    List<Object?> selectArgs,
+    String Function(_SavedPage saved, List<Object?> args) pageSql,
+  ) async {
+    final order = await _SavedOrders.of(_db, select, selectArgs);
+    if (order == null) return null;
+    try {
+      if (request.cursor case final cursor?) {
+        final values = cursor.values;
+        if (values.length != orderTerms.length) return null;
+        final last = await _db.rawQuery(
+          'SELECT 1 FROM ${order.table} '
+          'WHERE rowid = ? AND queue_source = ? AND item = ?',
+          [request.offset, values[values.length - 2], values.last],
+        );
+        if (last.isEmpty) return null;
+      }
+      final args = <Object?>[];
+      final sql = pageSql(
+        _SavedPage(order.table, request.offset, request.limit),
+        args,
+      );
+      final rows = await _db.rawQuery(sql, args);
+      // With [shadowSnapshot] the caller checks that nothing was written.
+      if (!shadowSnapshot && !await _SavedOrders.isCurrent(_db, order.stamp)) {
+        return null;
+      }
+      return rows;
+    } on DatabaseException catch (error) {
+      // Another list or a write replaced the table in the meantime.
+      if (!error.isNoSuchTableError(order.table)) rethrow;
+      return null;
+    }
   }
 
   /// Every Library file for the Folders index: downloads, then the scanned
@@ -890,11 +1105,12 @@ class LibraryQueueStore {
     required List<_QueueOrderTerm> orderTerms,
     required bool usesCursor,
     bool wholeList = false,
+    _SavedPage? saved,
   }) {
     final parts = <String>[];
     void addSource(String sql) {
       parts.add(
-        wholeList
+        wholeList || saved != null
             ? sql
             : _boundedQueuePart(
                 sql,
@@ -908,7 +1124,7 @@ class LibraryQueueStore {
 
     if (request.source != 'local') {
       final songOrder = _songOrderColumns(request, 'h', args);
-      final where = <String>[];
+      final where = <String>[?saved?.filter('h.id', source: 'downloaded')];
       _appendQueueHistoryFilters(where, args, request);
       if (request.filterMode == 'singles' && _combinesAlbums(request)) {
         where.add(
@@ -986,7 +1202,10 @@ class LibraryQueueStore {
 
     if (request.includeLocal && request.source != 'downloaded') {
       final songOrder = _songOrderColumns(request, 'l', args);
-      final where = <String>[_notShadowedByHistory('l')];
+      final where = <String>[
+        ?saved?.filter('l.id', source: 'local'),
+        _notShadowedByHistory('l'),
+      ];
       _appendQueueLocalFilters(where, args, request);
       if (request.filterMode == 'singles' && _combinesAlbums(request)) {
         where.add(
@@ -1126,6 +1345,8 @@ class LibraryQueueStore {
     List<Object?> args, {
     required List<_QueueOrderTerm> orderTerms,
     required bool usesCursor,
+    bool wholeList = false,
+    _SavedPage? saved,
   }) {
     final unfiltered =
         sqlite.normalizeLookupText(request.searchQuery).isEmpty &&
@@ -1141,6 +1362,9 @@ class LibraryQueueStore {
         request.metadata == null;
     final assessesCompleteness = isAlbumCompletenessFilter(request.metadata);
     final combined = _combinesAlbums(request);
+    final bounded = !combined && !wholeList && saved == null;
+    String? savedAlbums(String alias, String source) =>
+        saved?.filter('$alias.album_key', source: combined ? null : source);
     final minimumTracks =
         request.includeSingleTrackAlbums || assessesCompleteness ? 0 : 1;
     final branchMinimum = combined ? 0 : minimumTracks;
@@ -1158,7 +1382,7 @@ class LibraryQueueStore {
     final parts = <String>[];
     if (request.source != 'local') {
       final albumKey = unfiltered ? 'h.album_key' : 'c.album_key';
-      final albums = <String>[];
+      final albums = <String>[?savedAlbums('h', 'downloaded')];
       if (!unfiltered) {
         _appendQueueHistoryFilters(
           albums,
@@ -1167,7 +1391,7 @@ class LibraryQueueStore {
           albumCompleteness: false,
         );
       }
-      final where = <String>[];
+      final where = <String>[?savedAlbums('h', 'downloaded')];
       _appendQueueHistoryFilters(
         where,
         args,
@@ -1211,21 +1435,21 @@ class LibraryQueueStore {
         ${unfiltered ? 'HAVING $albumKey IS NOT NULL AND COUNT(*) > $branchMinimum' : ''}
         ''';
       parts.add(
-        combined
-            ? selectSql
-            : _boundedQueuePart(
+        bounded
+            ? _boundedQueuePart(
                 selectSql,
                 request,
                 args,
                 orderTerms,
                 usesCursor: usesCursor,
-              ),
+              )
+            : selectSql,
       );
     }
 
     if (request.includeLocal && request.source != 'downloaded') {
       final albumKey = unfiltered ? 'l.album_key' : 'c.album_key';
-      final albums = <String>[];
+      final albums = <String>[?savedAlbums('l', 'local')];
       if (!unfiltered) {
         _appendQueueLocalFilters(
           albums,
@@ -1234,7 +1458,10 @@ class LibraryQueueStore {
           albumCompleteness: false,
         );
       }
-      final where = <String>[_notShadowedByHistory('l')];
+      final where = <String>[
+        ?savedAlbums('l', 'local'),
+        _notShadowedByHistory('l'),
+      ];
       _appendQueueLocalFilters(
         where,
         args,
@@ -1278,15 +1505,15 @@ class LibraryQueueStore {
         ${unfiltered ? 'HAVING $albumKey IS NOT NULL AND COUNT(*) > $branchMinimum' : ''}
         ''';
       parts.add(
-        combined
-            ? selectSql
-            : _boundedQueuePart(
+        bounded
+            ? _boundedQueuePart(
                 selectSql,
                 request,
                 args,
                 orderTerms,
                 usesCursor: usesCursor,
-              ),
+              )
+            : selectSql,
       );
     }
 
@@ -1294,6 +1521,10 @@ class LibraryQueueStore {
       final cursor = usesCursor
           ? _queueCursorPredicate(request.cursor, orderTerms, args)
           : '';
+      final inventory = _albumInventory(
+        history: [?savedAlbums('h', 'downloaded')],
+        local: [?savedAlbums('l', 'local')],
+      );
       return '''
         SELECT * FROM (
           SELECT CASE WHEN ${unfiltered ? 'COUNT(*)' : 'inventory.sources'} > 1 THEN 'mixed' ELSE MIN(queue_source) END AS queue_source,
@@ -1312,7 +1543,7 @@ class LibraryQueueStore {
             MAX(sort_genre) AS sort_genre
             ${isLibrarySizeSort(request.sortMode) ? ', MAX(sort_size_unknown) AS sort_size_unknown, SUM(sort_size) AS sort_size' : ''}
           FROM (${parts.join(' UNION ALL ')})
-          ${unfiltered ? '' : 'JOIN (${_albumInventory()}) inventory USING (album_key)'}
+          ${unfiltered ? '' : 'JOIN ($inventory) inventory USING (album_key)'}
           GROUP BY album_key
           HAVING ${unfiltered ? 'SUM(track_count)' : 'inventory.total'} > $minimumTracks
         ) ${cursor.isEmpty ? '' : 'WHERE $cursor'}

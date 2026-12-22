@@ -405,7 +405,10 @@ void main() {
     expect(
       transient,
       everyElement(
-        matches(r'_stage$|_staging$|^native_|^cover_snapshot_|\.library$'),
+        matches(
+          r'_stage$|_staging$|^native_|^cover_snapshot_|\.library$|'
+          r'^temp\.library_order_',
+        ),
       ),
     );
     expect(
