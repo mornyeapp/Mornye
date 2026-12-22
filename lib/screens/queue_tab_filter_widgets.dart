@@ -1452,6 +1452,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   height: double.infinity,
                   memCacheWidth: 300,
                   memCacheHeight: 300,
+                  placeholder: (_, _) => _albumPlaceholder(colorScheme),
+                  errorWidget: (_, _, _) => _albumPlaceholder(colorScheme),
                 )
               : null,
           badgeIcon: Icons.music_note,

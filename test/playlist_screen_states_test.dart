@@ -15,6 +15,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 import 'support/pump_frames.dart';
 
@@ -90,6 +91,34 @@ Future<void> _pumpPlaylist(
 }
 
 void main() {
+  testWidgets('a cover that has not loaded shows a music note', (tester) async {
+    await _pumpPlaylist(
+      tester,
+      playlistId: 'covers',
+      mornye: true,
+      metadata: () async => null,
+      home: const PlaylistScreen(
+        playlistId: 'covers',
+        playlistName: 'Example Playlist',
+        tracks: [
+          Track(
+            id: 'one',
+            name: 'Song One',
+            artistName: 'Example Artist',
+            albumName: 'Example Album',
+            coverUrl: 'https://covers.example.com/one.jpg',
+            duration: 180,
+          ),
+        ],
+      ),
+    );
+    await pumpFrames(tester);
+    expect(find.text('Song One'), findsOneWidget);
+    expect(find.byType(TrackCoverPlaceholder), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('no song count while the playlist loads (mornye: $mornye)', (
       tester,

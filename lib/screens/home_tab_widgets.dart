@@ -441,22 +441,20 @@ class _TrackItemWithStatus extends ConsumerWidget {
                       onLongPress: hasCover ? onSaveCover : null,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(10),
-                        child: hasCover
-                            ? CachedCoverImage(
-                                imageUrl: track.coverUrl!,
-                                width: thumbWidth,
-                                height: thumbHeight,
-                                fit: BoxFit.cover,
-                              )
-                            : Container(
-                                width: thumbWidth,
-                                height: thumbHeight,
-                                color: colorScheme.surfaceContainerHighest,
-                                child: Icon(
-                                  Icons.music_note,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
+                        child: LocalOrNetworkCoverImage(
+                          url: track.coverUrl ?? '',
+                          width: thumbWidth,
+                          height: thumbHeight,
+                          placeholder: (_) => Container(
+                            width: thumbWidth,
+                            height: thumbHeight,
+                            color: colorScheme.surfaceContainerHighest,
+                            child: Icon(
+                              Icons.music_note,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -547,22 +545,20 @@ class _TrackItemWithStatus extends ConsumerWidget {
     );
     final cover = ClipRRect(
       borderRadius: BorderRadius.circular(_plainRowCoverRadius),
-      child: hasCover
-          ? CachedCoverImage(
-              imageUrl: track.coverUrl!,
-              width: coverWidth,
-              height: _plainRowCover,
-              fit: BoxFit.cover,
-            )
-          : Container(
-              width: coverWidth,
-              height: _plainRowCover,
-              color: colorScheme.surfaceContainerHigh,
-              // The preview glyph takes the middle when there is one.
-              child: track.hasPreview
-                  ? null
-                  : Icon(Icons.music_note, color: colorScheme.onSurfaceVariant),
-            ),
+      child: LocalOrNetworkCoverImage(
+        url: track.coverUrl ?? '',
+        width: coverWidth,
+        height: _plainRowCover,
+        placeholder: (_) => Container(
+          width: coverWidth,
+          height: _plainRowCover,
+          color: colorScheme.surfaceContainerHigh,
+          // The preview glyph takes the middle when there is one.
+          child: track.hasPreview
+              ? null
+              : Icon(Icons.music_note, color: colorScheme.onSurfaceVariant),
+        ),
+      ),
     );
 
     return InkWell(
@@ -798,28 +794,26 @@ class _CollectionItemWidget extends StatelessWidget {
     final coverSize = plain ? _plainRowCover : 56.0;
     // A refreshed Material artist without a picture keeps its shape in tone.
     final tonalArtist = isArtist && materialRefreshedLayout(context);
-    final image = hasCover
-        ? CachedCoverImage(
-            imageUrl: item.coverUrl!,
-            width: coverSize,
-            height: coverSize,
-            fit: BoxFit.cover,
-          )
-        : Container(
-            width: coverSize,
-            height: coverSize,
-            color: tonalArtist
-                ? colorScheme.secondaryContainer
-                : plain
-                ? colorScheme.surfaceContainerHigh
-                : colorScheme.surfaceContainerHighest,
-            child: Icon(
-              placeholderIcon,
-              color: tonalArtist
-                  ? colorScheme.onSecondaryContainer
-                  : colorScheme.onSurfaceVariant,
-            ),
-          );
+    final image = LocalOrNetworkCoverImage(
+      url: item.coverUrl ?? '',
+      width: coverSize,
+      height: coverSize,
+      placeholder: (_) => Container(
+        width: coverSize,
+        height: coverSize,
+        color: tonalArtist
+            ? colorScheme.secondaryContainer
+            : plain
+            ? colorScheme.surfaceContainerHigh
+            : colorScheme.surfaceContainerHighest,
+        child: Icon(
+          placeholderIcon,
+          color: tonalArtist
+              ? colorScheme.onSecondaryContainer
+              : colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
     final cover = Semantics(
       label:
           '${context.l10n.dialogDownload} '

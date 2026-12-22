@@ -13,9 +13,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     final isFailed = item.status == DownloadStatus.failed;
     final progress = item.progress.clamp(0.0, 1.0);
 
-    final cover = item.track.coverUrl != null
-        ? CachedCoverImage(imageUrl: item.track.coverUrl!, borderRadius: radius)
-        : const TrackCoverPlaceholder();
+    final cover = LocalOrNetworkCoverImage(
+      url: item.track.coverUrl ?? '',
+      borderRadius: radius,
+      placeholder: (_) => const TrackCoverPlaceholder(),
+    );
 
     final onTap = isFailed || item.status == DownloadStatus.skipped
         ? () => _showDownloadErrorDialog(context, item)
@@ -158,26 +160,13 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
     final cover = unifiedItem != null
         ? _buildUnifiedCoverImage(unifiedItem, colorScheme, coverSize)
-        : track.coverUrl != null
-        ? CachedCoverImage(
-            imageUrl: track.coverUrl!,
+        : LocalOrNetworkCoverImage(
+            url: track.coverUrl ?? '',
             width: coverSize,
             height: coverSize,
             borderRadius: radius,
-          )
-        : grid
-        ? const TrackCoverPlaceholder()
-        : Container(
-            width: coverSize,
-            height: coverSize,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: radius,
-            ),
-            child: AppIcon(
-              Icons.music_note,
-              color: colorScheme.onSurfaceVariant,
-            ),
+            placeholder: (_) =>
+                TrackCoverPlaceholder(size: grid ? null : coverSize),
           );
     final heroTag = historyItem != null
         ? 'cover_lib_dl_${historyItem.id}'

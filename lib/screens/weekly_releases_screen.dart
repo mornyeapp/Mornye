@@ -211,22 +211,18 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
                                   );
                                 }
                                 final tile = ListTile(
-                                  leading: release.coverUrl == null
-                                      ? const SizedBox(
-                                          width: 56,
-                                          height: 56,
-                                          child: AppIcon.adaptive(
-                                            Icons.album_outlined,
-                                          ),
-                                        )
-                                      : CachedCoverImage(
-                                          imageUrl: release.coverUrl!,
-                                          width: 56,
-                                          height: 56,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
+                                  leading: LocalOrNetworkCoverImage(
+                                    url: release.coverUrl ?? '',
+                                    width: 56,
+                                    height: 56,
+                                    borderRadius: BorderRadius.circular(8),
+                                    placeholder: (_) => const SizedBox.square(
+                                      dimension: 56,
+                                      child: AppIcon.adaptive(
+                                        Icons.album_outlined,
+                                      ),
+                                    ),
+                                  ),
                                   title: Text(release.name),
                                   subtitle: Text(
                                     '${release.artist}\n${DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag()).format(release.date)}',
@@ -569,28 +565,24 @@ class _PhoneReleaseRow extends StatelessWidget {
       count: count,
       child: TrackCard(
         style: TrackCardStyle.filled,
-        leading: cover == null
-            ? ClipRRect(
-                borderRadius: radius,
-                child: SizedBox.square(
-                  dimension: materialRowCoverSize,
-                  child: ColoredBox(
-                    color: colors.surfaceContainerHighest,
-                    child: Center(
-                      child: AppIcon.adaptive(
-                        Icons.album_outlined,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
+        leading: LocalOrNetworkCoverImage(
+          url: cover ?? '',
+          width: materialRowCoverSize,
+          height: materialRowCoverSize,
+          borderRadius: radius,
+          placeholder: (_) => SizedBox.square(
+            dimension: materialRowCoverSize,
+            child: ColoredBox(
+              color: colors.surfaceContainerHighest,
+              child: Center(
+                child: AppIcon.adaptive(
+                  Icons.album_outlined,
+                  color: colors.onSurfaceVariant,
                 ),
-              )
-            : CachedCoverImage(
-                imageUrl: cover,
-                width: materialRowCoverSize,
-                height: materialRowCoverSize,
-                borderRadius: radius,
               ),
+            ),
+          ),
+        ),
         leadingWidth: materialRowCoverSize,
         leadingRadius: radius,
         title: release.name,

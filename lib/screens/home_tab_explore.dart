@@ -693,22 +693,20 @@ extension _HomeTabExploreUI on _HomeTabState {
                     baseName: '${item.artists} - ${item.name}',
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: item.coverUrl != null && item.coverUrl!.isNotEmpty
-                          ? CachedCoverImage(
-                              imageUrl: item.coverUrl!,
-                              width: 64,
-                              height: 64,
-                              fit: BoxFit.cover,
-                            )
-                          : Container(
-                              width: 64,
-                              height: 64,
-                              color: colorScheme.surfaceContainerHighest,
-                              child: Icon(
-                                Icons.music_note,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
+                      child: LocalOrNetworkCoverImage(
+                        url: item.coverUrl ?? '',
+                        width: 64,
+                        height: 64,
+                        placeholder: (_) => Container(
+                          width: 64,
+                          height: 64,
+                          color: colorScheme.surfaceContainerHighest,
+                          child: Icon(
+                            Icons.music_note,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -1274,14 +1272,12 @@ class _ExploreSectionPage extends StatelessWidget {
               borderRadius: BorderRadius.circular(context.tokens.radiusThumb),
               child: SizedBox.square(
                 dimension: coverSize,
-                child: cover != null && cover.isNotEmpty
-                    ? CachedCoverImage(
-                        imageUrl: cover,
-                        width: coverSize,
-                        height: coverSize,
-                        errorWidget: (context, url, error) => fallback(),
-                      )
-                    : fallback(),
+                child: LocalOrNetworkCoverImage(
+                  url: cover ?? '',
+                  width: coverSize,
+                  height: coverSize,
+                  placeholder: (_) => fallback(),
+                ),
               ),
             ),
             const SizedBox(width: 12),

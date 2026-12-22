@@ -253,29 +253,24 @@ class _MetadataCandidateArtworkState extends State<_MetadataCandidateArtwork> {
                 .round(),
             filterQuality: FilterQuality.low,
           )
-        : coverUrl != null
-        ? CachedCoverImage(
-            imageUrl: coverUrl,
+        : LocalOrNetworkCoverImage(
+            url: coverUrl ?? '',
             width: size,
             height: size,
-            fit: BoxFit.cover,
-          )
-        : desktop
-        ? Container(
-            width: size,
-            height: size,
-            color: colorScheme.onSurface.withValues(alpha: 0.08),
-            child: Icon(
-              CupertinoIcons.music_note,
-              size: 20,
-              color: colorScheme.onSurfaceVariant,
+            placeholder: (_) => Container(
+              width: size,
+              height: size,
+              color: desktop
+                  ? colorScheme.onSurface.withValues(alpha: 0.08)
+                  : colorScheme.surfaceContainerHighest,
+              child: desktop
+                  ? Icon(
+                      CupertinoIcons.music_note,
+                      size: 20,
+                      color: colorScheme.onSurfaceVariant,
+                    )
+                  : const Icon(Icons.music_note),
             ),
-          )
-        : Container(
-            width: 56,
-            height: 56,
-            color: colorScheme.surfaceContainerHighest,
-            child: const Icon(Icons.music_note),
           );
 
     if (desktop) {

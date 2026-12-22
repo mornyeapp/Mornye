@@ -431,14 +431,13 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                   child: SizedBox.square(
                                     dimension: 88,
-                                    child: _detail.setListCover == null
-                                        ? const AppIcon.adaptive(
+                                    child: LocalOrNetworkCoverImage(
+                                      url: _detail.setListCover ?? '',
+                                      placeholder: (_) =>
+                                          const AppIcon.adaptive(
                                             Icons.queue_music,
-                                          )
-                                        : CachedCoverImage(
-                                            imageUrl: _detail.setListCover!,
-                                            fit: BoxFit.cover,
                                           ),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -653,21 +652,19 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                               ),
                               child: SizedBox.square(
                                 dimension: 34,
-                                child: _detail.setListCover == null
-                                    ? ColoredBox(
-                                        color: scheme.onSurface.withValues(
-                                          alpha: 0.06,
-                                        ),
-                                        child: AppIcon.adaptive(
-                                          Icons.queue_music,
-                                          size: 16,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                      )
-                                    : CachedCoverImage(
-                                        imageUrl: _detail.setListCover!,
-                                        fit: BoxFit.cover,
-                                      ),
+                                child: LocalOrNetworkCoverImage(
+                                  url: _detail.setListCover ?? '',
+                                  placeholder: (_) => ColoredBox(
+                                    color: scheme.onSurface.withValues(
+                                      alpha: 0.06,
+                                    ),
+                                    child: AppIcon.adaptive(
+                                      Icons.queue_music,
+                                      size: 16,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -952,18 +949,16 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                           borderRadius: BorderRadius.circular(8),
                           child: SizedBox.square(
                             dimension: 56,
-                            child: _detail.setListCover == null
-                                ? ColoredBox(
-                                    color: scheme.secondaryContainer,
-                                    child: AppIcon(
-                                      Icons.queue_music,
-                                      color: scheme.onSecondaryContainer,
-                                    ),
-                                  )
-                                : CachedCoverImage(
-                                    imageUrl: _detail.setListCover!,
-                                    fit: BoxFit.cover,
-                                  ),
+                            child: LocalOrNetworkCoverImage(
+                              url: _detail.setListCover ?? '',
+                              placeholder: (_) => ColoredBox(
+                                color: scheme.secondaryContainer,
+                                child: AppIcon(
+                                  Icons.queue_music,
+                                  color: scheme.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                         title: Text(

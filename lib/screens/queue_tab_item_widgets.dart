@@ -636,25 +636,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final coverSize = _queueCoverSize();
     final radius = BorderRadius.circular(8);
 
-    final cover = item.track.coverUrl != null
-        ? CachedCoverImage(
-            imageUrl: item.track.coverUrl!,
-            width: coverSize,
-            height: coverSize,
-            borderRadius: radius,
-          )
-        : Container(
-            width: coverSize,
-            height: coverSize,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: radius,
-            ),
-            child: AppIcon(
-              Icons.music_note,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          );
+    final cover = LocalOrNetworkCoverImage(
+      url: item.track.coverUrl ?? '',
+      width: coverSize,
+      height: coverSize,
+      borderRadius: radius,
+      placeholder: (_) => TrackCoverPlaceholder(size: coverSize),
+    );
 
     final isDownloading =
         item.status == DownloadStatus.downloading ||

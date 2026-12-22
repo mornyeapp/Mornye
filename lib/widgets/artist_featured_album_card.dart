@@ -108,12 +108,11 @@ class _ArtistFeaturedAlbumCardState extends State<ArtistFeaturedAlbumCard> {
                   borderRadius: BorderRadius.circular(6),
                   child: SizedBox.square(
                     dimension: 96,
-                    child: album.coverUrl != null
-                        ? CachedCoverImage(
-                            imageUrl: album.coverUrl!,
-                            fit: BoxFit.cover,
-                          )
-                        : const Icon(CupertinoIcons.square_stack, size: 36),
+                    child: LocalOrNetworkCoverImage(
+                      url: album.coverUrl ?? '',
+                      placeholder: (_) =>
+                          const Icon(CupertinoIcons.square_stack, size: 36),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),

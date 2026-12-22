@@ -779,34 +779,18 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                       ),
                   leadingArtwork: true,
                   leadingWidth: 48,
-                  leading: track.coverUrl != null
-                      ? DownloadableCover(
-                          coverUrl: track.coverUrl,
-                          baseName: '${track.artistName} - ${track.name}',
-                          enabled: !isSelectionMode,
-                          child: CachedCoverImage(
-                            imageUrl: track.coverUrl!,
-                            width: 48,
-                            height: 48,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        )
-                      : Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            Icons.music_note,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+                  leading: DownloadableCover(
+                    coverUrl: track.coverUrl,
+                    baseName: '${track.artistName} - ${track.name}',
+                    enabled: !isSelectionMode && track.coverUrl != null,
+                    child: LocalOrNetworkCoverImage(
+                      url: track.coverUrl ?? '',
+                      width: 48,
+                      height: 48,
+                      borderRadius: BorderRadius.circular(8),
+                      placeholder: (_) => const TrackCoverPlaceholder(size: 48),
+                    ),
+                  ),
                 ),
               ),
             ),

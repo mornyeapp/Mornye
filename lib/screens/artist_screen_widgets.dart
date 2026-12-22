@@ -793,12 +793,11 @@ extension _ArtistScreenSections on _ArtistScreenState {
                   borderRadius: BorderRadius.circular(8),
                   child: SizedBox.square(
                     dimension: extent,
-                    child: album.coverUrl != null
-                        ? CachedCoverImage(
-                            imageUrl: album.coverUrl!,
-                            fit: BoxFit.cover,
-                          )
-                        : const Icon(CupertinoIcons.square_stack, size: 32),
+                    child: LocalOrNetworkCoverImage(
+                      url: album.coverUrl ?? '',
+                      placeholder: (_) =>
+                          const Icon(CupertinoIcons.square_stack, size: 32),
+                    ),
                   ),
                 ),
                 DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
