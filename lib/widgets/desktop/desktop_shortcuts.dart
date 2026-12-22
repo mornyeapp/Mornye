@@ -621,7 +621,7 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
               for (var i = 0; i < tabs.length; i++)
                 PlatformMenuItem(
                   label: tabLabel(tabs[i]),
-                  shortcut: i < 5 ? desktopDestinationShortcut(i + 1) : null,
+                  shortcut: desktopDestinationShortcut(i + 1),
                   onSelected: () => state._selectDestination(i + 1),
                 ),
             ],

@@ -321,6 +321,9 @@ class _ShortcutEditorState extends State<_ShortcutEditor> {
   ShortcutProblem? _problem;
   bool _saving = false;
 
+  /// Tab moved the focus to a button, which then takes Enter and Space.
+  bool _onButton = false;
+
   @override
   void initState() {
     super.initState();
@@ -348,10 +351,23 @@ class _ShortcutEditorState extends State<_ShortcutEditor> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.tab) {
+      _onButton = true;
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (_onButton &&
+        const [
+          LogicalKeyboardKey.enter,
+          LogicalKeyboardKey.numpadEnter,
+          LogicalKeyboardKey.space,
+        ].contains(event.logicalKey) &&
+        !keyboard.isControlPressed &&
+        !keyboard.isMetaPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isShiftPressed) {
       return KeyEventResult.ignored;
     }
     if (event is! KeyDownEvent) return KeyEventResult.handled;
-    final keyboard = HardwareKeyboard.instance;
     final trigger = event.logicalKey;
     if (trigger == LogicalKeyboardKey.enter && _key != null) {
       _save();

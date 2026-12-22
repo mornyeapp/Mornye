@@ -132,6 +132,60 @@ void main() {
     expect(desktopBindings.globalKey(action), isNull);
   });
 
+  for (final mornye in [false, true]) {
+    testWidgets('Tab reaches the buttons of the recorder ($mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      tester.view.physicalSize = const Size(1200, 2800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(() async {
+        await prefs.clear();
+        desktopBindings.restore(prefs);
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [settingsProvider.overrideWith(_Settings.new)],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const KeyboardShortcutsPage(platform: TargetPlatform.windows),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Play/Pause'));
+      await tester.pumpAndSettle();
+      bool onClear() {
+        final focus = FocusManager.instance.primaryFocus?.context;
+        if (focus == null) return false;
+        final texts = find.descendant(
+          of: find.byElementPredicate((e) => e == focus),
+          matching: find.byType(Text),
+        );
+        return texts.evaluate().length == 1 &&
+            tester.widget<Text>(texts).data == 'Clear';
+      }
+
+      for (var i = 0; i < 6 && !onClear(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(onClear(), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(find.text('Clear'), findsNothing);
+      expect(desktopCommandShortcut(DesktopCommand.playPause), isNull);
+    });
+  }
+
   testWidgets('another app leaves out the keys of the player', (tester) async {
     tester.view.physicalSize = const Size(1200, 3000);
     tester.view.devicePixelRatio = 1;
