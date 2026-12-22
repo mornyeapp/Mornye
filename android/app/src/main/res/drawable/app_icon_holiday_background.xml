@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The holiday icon's sky: Deep Teal, snowflakes and the bank behind. The launcher shows the middle 512 units. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <path
+        android:pathData="M0,0h768v768h-768z"
+        android:fillColor="#1E4E4F" />
+    <group
+        android:translateX="128"
+        android:translateY="128">
+        <path
+            android:pathData="M83,112a9,9 0 1,0 18,0a9,9 0 1,0 -18,0z"
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.9" />
+        <path
+            android:pathData="M64,236a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z"
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.55" />
+        <path
+            android:pathData="M102,336a8,8 0 1,0 16,0a8,8 0 1,0 -16,0z"
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.8" />
+        <path
+            android:pathData="M415,300a9,9 0 1,0 18,0a9,9 0 1,0 -18,0z"
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.9" />
+        <path
+            android:pathData="M440,190a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z"
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.55" />
+        <path
+            android:pathData="M134,64a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z"
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.5" />
+        <path
+            android:pathData="M397,84a7,7 0 1,0 14,0a7,7 0 1,0 -14,0z"
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.7" />
+        <path
+            android:pathData="M-128,478C-90,478 -40,463 0,446C80,412 150,406 236,424C330,444 410,404 512,410C560,412.8 600,420 640,424V640H-128z"
+            android:fillColor="#BBEBEC"
+            android:fillAlpha="0.38" />
+    </group>
+</vector>

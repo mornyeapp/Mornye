@@ -9,6 +9,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/constants/language_choices.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/app_icon_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -694,7 +695,9 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
                 key: const ValueKey('seasonal-decoration'),
                 icon: Icons.ac_unit,
                 title: l10n.appearanceSeasonalDecoration,
-                subtitle: l10n.appearanceSeasonalDecorationSubtitle,
+                subtitle: ref.watch(appIconJoinsSnowProvider)
+                    ? l10n.appearanceSeasonalDecorationIconSubtitle
+                    : l10n.appearanceSeasonalDecorationSubtitle,
                 value: settings.seasonalDecoration,
                 onChanged: notifier.setSeasonalDecoration,
               ),

@@ -17,6 +17,7 @@ internal object AppIcons {
         "orange" to "com.zarz.mornye.AppIconOrange",
         "pink" to "com.zarz.mornye.AppIconPink",
         "ink" to "com.zarz.mornye.AppIconInk",
+        "holiday" to "com.zarz.mornye.AppIconHoliday",
     )
 
     /** Only the brand alias is enabled in the manifest. */

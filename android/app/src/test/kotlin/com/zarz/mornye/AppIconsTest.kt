@@ -15,7 +15,7 @@ class AppIconsTest {
 
     @Test
     fun brandKeepsTheOldLauncherName() {
-        assertEquals(8, AppIcons.aliases.size)
+        assertEquals(9, AppIcons.aliases.size)
         assertEquals(brand, AppIcons.aliasOf(AppIcons.BRAND))
         assertEquals(brand, AppIcons.aliasOf(null))
         assertEquals(brand, AppIcons.aliasOf("unknown"))
@@ -96,7 +96,15 @@ class AppIconsTest {
                 assertEquals("@mipmap/app_icon_$id", element.getAttribute("android:icon"))
                 val icon = file("src/main/res/mipmap-anydpi-v26/app_icon_$id.xml").readText()
                 assertTrue("$id keeps the themed layer", icon.contains("<monochrome>"))
-                assertTrue(icon.contains("@color/app_icon_${id}_mark"))
+                if (id == "holiday") {
+                    // A drawing with its own colors, in two layers.
+                    for (layer in listOf("background", "foreground")) {
+                        assertTrue(icon.contains("@drawable/app_icon_holiday_$layer"))
+                        parse(file("src/main/res/drawable/app_icon_holiday_$layer.xml"))
+                    }
+                } else {
+                    assertTrue(icon.contains("@color/app_icon_${id}_mark"))
+                }
             }
         }
     }

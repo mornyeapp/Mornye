@@ -1,16 +1,19 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/app_icon_variant.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/app_icon_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _channel = MethodChannel('com.zarz.mornye/app_icon');
@@ -48,6 +51,7 @@ class _Platform {
 Future<ProviderContainer> _container({
   Map<String, Object> prefs = const {},
   DynamicColors? dynamicColors,
+  DateTime Function()? today,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final stored = await SharedPreferences.getInstance();
@@ -58,6 +62,7 @@ Future<ProviderContainer> _container({
       ),
       initialDynamicColorsProvider.overrideWithValue(dynamicColors),
       appIconServiceProvider.overrideWithValue(AppIconService()),
+      if (today != null) seasonalTodayProvider.overrideWith((ref) => today()),
     ],
   );
   addTearDown(container.dispose);
@@ -123,7 +128,12 @@ void main() {
 
     test('each icon is the nearest one to its own colour', () {
       for (final icon in AppIconVariant.values) {
-        expect(appIconForColor(icon.background), icon, reason: icon.id);
+        // The holiday icon wears the brand's colors and is never matched.
+        expect(
+          appIconForColor(icon.background),
+          icon == AppIconVariant.holiday ? AppIconVariant.brand : icon,
+          reason: icon.id,
+        );
       }
     });
 
@@ -172,7 +182,9 @@ void main() {
         '<color name="$name">#([0-9A-F]{6})</color>',
       ).firstMatch(xml)!.group(1)!;
       for (final icon in AppIconVariant.values) {
-        if (icon == AppIconVariant.brand) continue;
+        if (icon == AppIconVariant.brand || icon == AppIconVariant.holiday) {
+          continue;
+        }
         expect(
           _hex(color('app_icon_${icon.id}_background')),
           icon.background,
@@ -333,6 +345,104 @@ void main() {
       final settings = await _settle(container);
       expect(settings.icon, AppIconVariant.pink);
       expect(platform.chosen, ['pink']);
+    });
+  });
+
+  group('the holiday icon', () {
+    const christmas = AppIconVariant.holiday;
+    final season = DateTime(2026, 12, 23);
+    final after = DateTime(2027);
+
+    test('comes and goes with the snow while no icon is chosen', () async {
+      final platform = _Platform()..install();
+      var today = DateTime(2026, 12, 14);
+      final container = await _container(today: () => today);
+      expect((await _settle(container)).icon, AppIconVariant.brand);
+      today = DateTime(2026, 12, 15);
+      container.invalidate(seasonalTodayProvider);
+      expect((await _settle(container)).icon, christmas);
+      today = after;
+      container.invalidate(seasonalTodayProvider);
+      expect((await _settle(container)).icon, AppIconVariant.brand);
+      expect(platform.chosen, ['holiday', 'brand']);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey(kAppIconKey), isFalse);
+    });
+
+    test('a first start after the season brings the usual one back', () async {
+      final platform = _Platform(icon: 'holiday')..install();
+      final container = await _container(today: () => after);
+      expect((await _settle(container)).icon, AppIconVariant.brand);
+      expect(platform.chosen, ['brand']);
+    });
+
+    test('goes when the snow is switched off', () async {
+      final platform = _Platform()..install();
+      final container = await _container(today: () => season);
+      expect((await _settle(container)).icon, christmas);
+      container.read(settingsProvider.notifier).setSeasonalDecoration(false);
+      expect((await _settle(container)).icon, AppIconVariant.brand);
+      expect(platform.chosen, ['holiday', 'brand']);
+    });
+
+    test('leaves a chosen or matched icon alone', () async {
+      final platform = _Platform(icon: 'purple')..install();
+      final picked = await _container(
+        prefs: {kAppIconKey: 'purple'},
+        today: () => season,
+      );
+      expect((await _settle(picked)).icon, AppIconVariant.purple);
+      expect(platform.chosen, isEmpty);
+      final matched = await _container(
+        prefs: {
+          kAppIconMatchColorKey: true,
+          kUseDynamicColorKey: false,
+          kSeedColorKey: 0xFFBA1A1A,
+        },
+        today: () => season,
+      );
+      expect((await _settle(matched)).icon, AppIconVariant.red);
+      expect(platform.chosen, ['red']);
+    });
+
+    test('the usual icon can be chosen in the season', () async {
+      final platform = _Platform()..install();
+      final container = await _container(today: () => season);
+      await _settle(container);
+      await container
+          .read(appIconProvider.notifier)
+          .choose(AppIconVariant.brand);
+      container.invalidate(seasonalTodayProvider);
+      expect((await _settle(container)).icon, AppIconVariant.brand);
+      expect(platform.chosen, ['holiday', 'brand']);
+    });
+
+    test('a pick rests after the season and returns the next one', () async {
+      final platform = _Platform()..install();
+      var today = season;
+      final container = await _container(
+        prefs: {kThemeStyleKey: 'mornye'},
+        today: () => today,
+      );
+      // It does not snow in the Mornye style, so nothing changes by itself.
+      expect((await _settle(container)).icon, AppIconVariant.brand);
+      await container.read(appIconProvider.notifier).choose(christmas);
+      today = after;
+      container.invalidate(seasonalTodayProvider);
+      expect((await _settle(container)).icon, AppIconVariant.brand);
+      today = DateTime(2027, 12, 20);
+      container.invalidate(seasonalTodayProvider);
+      expect((await _settle(container)).icon, christmas);
+      expect(platform.chosen, ['holiday', 'brand', 'holiday']);
+    });
+
+    test('iOS never changes by itself', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final platform = _Platform()..install();
+      final container = await _container(today: () => season);
+      expect((await _settle(container)).icon, AppIconVariant.brand);
+      expect(platform.chosen, isEmpty);
     });
   });
 

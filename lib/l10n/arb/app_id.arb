@@ -3274,6 +3274,7 @@
   "@appearanceSeasonalDecorationSubtitle": {
     "description": "Subtitle for the holiday decoration toggle; the dates are fixed"
   },
+  "appearanceSeasonalDecorationIconSubtitle": "Hujan salju tipis dan topi Santa di ikon aplikasi, 15 sampai 31 Desember",
   "appearancePlayerWidget": "Sesuaikan widget pemutar",
   "appearancePlayerWidgetSubtitle": "Atur tema, tata letak, transparansi, dan tampilan nama artis di layar utama",
   "appearancePlayerWidgetUnavailable": "Editor widget pemutar tidak dapat dibuka.",
@@ -13099,5 +13100,7 @@
   "appIconRed": "Merah",
   "appIconOrange": "Oranye",
   "appIconPink": "Merah muda",
-  "appIconBlack": "Hitam"
+  "appIconBlack": "Hitam",
+  "appIconHoliday": "Natal",
+  "appIconHolidayNote": "Ikon Natal dipakai sampai 31 Desember."
 }

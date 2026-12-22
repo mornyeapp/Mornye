@@ -121,12 +121,31 @@ import UniformTypeIdentifiers
         "orange": "AppIconOrange",
         "pink": "AppIconPink",
         "ink": "AppIconInk",
+        "holiday": "AppIconHoliday",
     ]
 
     private func appIconState() -> [String: Any] {
         let name = UIApplication.shared.alternateIconName
         let id = AppDelegate.alternateIcons.first { $0.value == name }?.key ?? "brand"
         return ["supported": UIApplication.shared.supportsAlternateIcons, "icon": id, "applied": true]
+    }
+
+    // iOS refuses an icon change until the app is active, as during launch.
+    private func whenActive(_ action: @escaping () -> Void) {
+        guard UIApplication.shared.applicationState != .active else {
+            action()
+            return
+        }
+        var observer: NSObjectProtocol?
+        observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            action()
+        }
     }
 
     private func configureAppIconChannel(_ messenger: FlutterBinaryMessenger) {
@@ -145,12 +164,14 @@ import UniformTypeIdentifiers
                     return
                 }
                 // iOS shows its own notice that the icon changed.
-                app.setAlternateIconName(name) { error in
-                    DispatchQueue.main.async {
-                        if let error {
-                            NSLog("Could not change the app icon: %@", error.localizedDescription)
+                self.whenActive {
+                    app.setAlternateIconName(name) { error in
+                        DispatchQueue.main.async {
+                            if let error {
+                                NSLog("Could not change the app icon: %@", error.localizedDescription)
+                            }
+                            result(self.appIconState())
                         }
-                        result(self.appIconState())
                     }
                 }
             default:

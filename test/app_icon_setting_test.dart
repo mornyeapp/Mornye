@@ -14,6 +14,7 @@ import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/app_icon_setting.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -42,6 +43,7 @@ Future<ProviderContainer> _open(
   WidgetTester tester, {
   Map<String, Object> prefs = const {},
   Locale? locale,
+  DateTime? today,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final stored = await SharedPreferences.getInstance();
@@ -57,6 +59,7 @@ Future<ProviderContainer> _open(
           loadBootstrapThemeSettings(stored),
         ),
         appIconServiceProvider.overrideWithValue(AppIconService()),
+        if (today != null) seasonalTodayProvider.overrideWithValue(today),
       ],
       child: DynamicColorWrapper(
         builder: (light, dark, mode) => MaterialApp(
@@ -92,10 +95,13 @@ String _name(AppIconVariant icon) => switch (icon) {
   AppIconVariant.orange => _l10n.appIconOrange,
   AppIconVariant.pink => _l10n.appIconPink,
   AppIconVariant.ink => _l10n.appIconBlack,
+  AppIconVariant.holiday => _l10n.appIconHoliday,
 };
 
+final _usual = AppIconVariant.offered(season: false);
+
 void _expectChosen(WidgetTester tester, AppIconVariant chosen) {
-  for (final icon in AppIconVariant.values) {
+  for (final icon in _usual) {
     expect(
       tester.getSemantics(_tile(icon)),
       // Tiles scrolled out of the row are hidden, so not every flag is set.
@@ -126,7 +132,7 @@ void main() {
       await _open(tester, prefs: {kThemeStyleKey: style.name});
       expect(find.text(_l10n.appIconTitle), findsOneWidget);
       _expectChosen(tester, AppIconVariant.brand);
-      for (final icon in AppIconVariant.values) {
+      for (final icon in _usual) {
         expect(find.byTooltip(_name(icon)), findsOneWidget, reason: icon.id);
       }
       // Red and Pink are apart in the row, as on the color swatches.
@@ -216,6 +222,32 @@ void main() {
     expect(find.text(_l10n.appIconLeaveNote), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
+
+  for (final style in AppThemeStyle.values) {
+    testWidgets('${style.name}: the holiday icon leads in its season', (
+      tester,
+    ) async {
+      _platform();
+      await _open(tester, prefs: {kThemeStyleKey: style.name});
+      expect(_tile(AppIconVariant.holiday), findsNothing);
+      final container = await _open(
+        tester,
+        prefs: {kThemeStyleKey: style.name, kAppIconKey: 'blue'},
+        today: DateTime(2026, 12, 23),
+      );
+      expect(find.text(_l10n.appIconHolidayNote), findsNothing);
+      final holiday = tester.getRect(_tile(AppIconVariant.holiday));
+      final teal = tester.getRect(_tile(AppIconVariant.brand));
+      expect(holiday.top, teal.top);
+      expect(holiday.right, lessThan(teal.left));
+      expect(holiday.width, closeTo(teal.width, 0.01));
+      expect(holiday.height, closeTo(teal.height, 0.01));
+      await tester.tap(_tile(AppIconVariant.holiday));
+      await tester.pumpAndSettle();
+      expect(container.read(appIconProvider).icon, AppIconVariant.holiday);
+      expect(find.text(_l10n.appIconHolidayNote), findsOneWidget);
+    });
+  }
 
   testWidgets('hidden on computers, TVs and devices without the choice', (
     tester,

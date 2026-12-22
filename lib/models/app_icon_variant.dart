@@ -14,7 +14,11 @@ enum AppIconVariant {
   red('red', 0xFF673B36, 0xFFFFDAD5),
   orange('orange', 0xFF61401E, 0xFFFFDCBE),
   pink('pink', 0xFF643B48, 0xFFFFD8E2),
-  ink('ink', 0xFF121616, 0xFFBBEBEC);
+  ink('ink', 0xFF121616, 0xFFBBEBEC),
+
+  /// The brand icon in a Santa hat, standing in snow. A drawing of its own,
+  /// offered only while the holiday snow is in season.
+  holiday('holiday', 0xFF1E4E4F, 0xFFBBEBEC);
 
   const AppIconVariant(this.id, this.backgroundValue, this.markValue);
 
@@ -24,6 +28,13 @@ enum AppIconVariant {
 
   Color get background => Color(backgroundValue);
   Color get mark => Color(markValue);
+
+  /// The icons to pick from; the holiday one leads while it is in [season].
+  static List<AppIconVariant> offered({required bool season}) => [
+    if (season) holiday,
+    for (final icon in values)
+      if (icon != holiday) icon,
+  ];
 
   /// The brand icon for an unknown or missing id.
   static AppIconVariant fromId(String? id) => values.firstWhere(
@@ -48,7 +59,7 @@ AppIconVariant appIconForColor(Color color) {
   AppIconVariant? best;
   var bestDistance = double.infinity;
   for (final icon in AppIconVariant.values) {
-    if (icon == AppIconVariant.ink) continue;
+    if (icon == AppIconVariant.ink || icon == AppIconVariant.holiday) continue;
     final distance = _hueDistance(
       hct.hue,
       Hct.fromInt(icon.backgroundValue).hue,

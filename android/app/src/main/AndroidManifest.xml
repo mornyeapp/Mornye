@@ -264,6 +264,20 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".AppIconHoliday"
+            android:targetActivity=".MornyeActivity"
+            android:icon="@mipmap/app_icon_holiday"
+            android:enabled="false"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
 
         <receiver
             android:name=".PlayerWidgetProvider"

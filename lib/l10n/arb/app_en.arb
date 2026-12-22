@@ -4320,6 +4320,10 @@
   "@appearanceSeasonalDecorationSubtitle": {
     "description": "Subtitle for the holiday decoration toggle; the dates are fixed"
   },
+  "appearanceSeasonalDecorationIconSubtitle": "A light snowfall and a Santa hat on the app icon, 15 to 31 December",
+  "@appearanceSeasonalDecorationIconSubtitle": {
+    "description": "Subtitle for the holiday decoration toggle on Android while it also changes the home screen icon; the dates are fixed"
+  },
   "appearancePlayerWidget": "Customize player widget",
   "appearancePlayerWidgetSubtitle": "Change the theme, layout, transparency and artist name on your home screen",
   "appearancePlayerWidgetUnavailable": "Couldn’t open the player widget editor.",
@@ -18233,5 +18237,13 @@
   "appIconBlack": "Black",
   "@appIconBlack": {
     "description": "Name of the near-black app icon; tooltip and screen reader label"
+  },
+  "appIconHoliday": "Christmas",
+  "@appIconHoliday": {
+    "description": "Name of the app icon in a Santa hat, offered 15 to 31 December; tooltip and screen reader label"
+  },
+  "appIconHolidayNote": "The Christmas icon stays until 31 December.",
+  "@appIconHolidayNote": {
+    "description": "Note under the app icon choices while the Christmas icon is on; the usual icon returns by itself afterwards"
   }
 }

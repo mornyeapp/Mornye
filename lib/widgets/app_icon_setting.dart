@@ -9,6 +9,7 @@ import 'package:mornye/providers/app_icon_provider.dart';
 import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/settings_form.dart';
@@ -47,14 +48,22 @@ class AppIconSetting extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppIconChoices(
+            icons: AppIconVariant.offered(
+              season: ref.watch(holidaySeasonProvider),
+            ),
             selected: settings.icon,
             onSelected: (icon) => unawaited(notifier.choose(icon)),
           ),
-          // Android swaps the launcher entry once the person leaves.
-          if (defaultTargetPlatform == TargetPlatform.android) ...[
+          for (final note in [
+            if (settings.icon == AppIconVariant.holiday)
+              l10n.appIconHolidayNote,
+            // Android swaps the launcher entry once the person leaves.
+            if (defaultTargetPlatform == TargetPlatform.android)
+              l10n.appIconLeaveNote,
+          ]) ...[
             const SizedBox(height: 12),
             Text(
-              l10n.appIconLeaveNote,
+              note,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -83,10 +92,12 @@ class AppIconSetting extends ConsumerWidget {
 class AppIconChoices extends StatelessWidget {
   const AppIconChoices({
     super.key,
+    required this.icons,
     required this.selected,
     required this.onSelected,
   });
 
+  final List<AppIconVariant> icons;
   final AppIconVariant selected;
   final ValueChanged<AppIconVariant> onSelected;
 
@@ -104,6 +115,7 @@ class AppIconChoices extends StatelessWidget {
       AppIconVariant.orange => l10n.appIconOrange,
       AppIconVariant.pink => l10n.appIconPink,
       AppIconVariant.ink => l10n.appIconBlack,
+      AppIconVariant.holiday => l10n.appIconHoliday,
     };
   }
 
@@ -125,10 +137,10 @@ class AppIconChoices extends StatelessWidget {
         clipBehavior: Clip.none,
         child: Row(
           children: [
-            for (final icon in AppIconVariant.values)
+            for (final icon in icons)
               Padding(
                 padding: EdgeInsetsDirectional.only(
-                  end: icon == AppIconVariant.values.last ? 0 : _gap,
+                  end: icon == icons.last ? 0 : _gap,
                 ),
                 child: _tile(context, icon, _material),
               ),
@@ -153,17 +165,15 @@ class AppIconChoices extends StatelessWidget {
         return Wrap(
           spacing: spacing,
           runSpacing: _gap,
-          children: [
-            for (final icon in AppIconVariant.values)
-              _tile(context, icon, size),
-          ],
+          children: [for (final icon in icons) _tile(context, icon, size)],
         );
       },
     );
   }
 }
 
-/// One launcher icon drawn from its color pair and the brand mark.
+/// One launcher icon drawn from its color pair and the brand mark; the
+/// holiday icon is a picture.
 class AppIconTile extends StatelessWidget {
   const AppIconTile({
     super.key,
@@ -181,6 +191,7 @@ class AppIconTile extends StatelessWidget {
   final VoidCallback onTap;
 
   static const _mark = 'assets/images/logo-transparent.png';
+  static const _holiday = 'assets/images/app_icon_holiday.png';
   static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
   @override
@@ -210,14 +221,16 @@ class AppIconTile extends StatelessWidget {
           highlightColor: mornye ? Colors.transparent : null,
           child: SizedBox.square(
             dimension: size,
-            child: Center(
-              child: Image.asset(
-                _mark,
-                height: markHeight,
-                color: icon.mark,
-                filterQuality: FilterQuality.medium,
-              ),
-            ),
+            child: icon == AppIconVariant.holiday
+                ? Image.asset(_holiday, filterQuality: FilterQuality.medium)
+                : Center(
+                    child: Image.asset(
+                      _mark,
+                      height: markHeight,
+                      color: icon.mark,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  ),
           ),
         ),
       ),

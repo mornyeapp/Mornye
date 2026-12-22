@@ -26,4 +26,5 @@
     <item name="app_icon_orange" type="mipmap">@mipmap/ic_launcher</item>
     <item name="app_icon_pink" type="mipmap">@mipmap/ic_launcher</item>
     <item name="app_icon_ink" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="app_icon_holiday" type="mipmap">@mipmap/ic_launcher</item>
 </resources>

@@ -40,6 +40,6 @@ final holidaySeasonProvider = Provider<bool>(
 /// Whether the holiday snow falls: in season and not switched off.
 final holidayDecorationProvider = Provider<bool>(
   (ref) =>
-      ref.watch(settingsProvider.select((s) => s.seasonalDecoration)) &&
-      ref.watch(holidaySeasonProvider),
+      ref.watch(holidaySeasonProvider) &&
+      ref.watch(settingsProvider.select((s) => s.seasonalDecoration)),
 );
