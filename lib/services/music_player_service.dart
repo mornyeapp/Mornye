@@ -4439,7 +4439,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         ? ++_playRequestGeneration
         : _playRequestGeneration;
     if (isCurrent) {
-      if (playbackState.value.playing) _playsAfterDeletion = true;
+      _playsAfterDeletion = playbackState.value.playing;
       _sourceReady = false;
       _userPaused = true;
       _pendingRestorePosition = playbackState.value.position;
@@ -4488,10 +4488,15 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_media.isEmpty) {
       reaction = stop(keepResume: false);
     } else if (removed.wasCurrent) {
-      // The next song starts by itself only after one that was playing.
+      // A failed delete leaves the player paused. A later notification from
+      // another device must not reuse that attempt's playback state.
+      final wasPlaying =
+          playbackState.value.playing ||
+          (_playsAfterDeletion &&
+              _dependencies.sourceDeletionEvents.isDeleting(target));
       reaction = _playIndex(
         removed.nextIndex.clamp(0, _media.length - 1),
-        startPaused: !_playsAfterDeletion && !playbackState.value.playing,
+        startPaused: !wasPlaying,
       );
     } else {
       _index = removed.nextIndex.clamp(0, _media.length - 1);

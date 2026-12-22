@@ -4971,6 +4971,35 @@ void main() {
     },
   );
 
+  for (final retry in [true, false]) {
+    test(
+      'a rejected deletion stays paused on later removal (retry: $retry)',
+      () async {
+        final events = SourceDeletionEvents();
+        final handler = await _runtime(
+          sourceDeletionEvents: events,
+        ).initialize();
+        const next = PlayableMedia(
+          id: 'next',
+          source: '/next.flac',
+          title: 'Next',
+          artist: '',
+        );
+        await handler.setQueueAndPlay([_track, next]);
+        expect(await events.delete(_track.source, () async => false), isFalse);
+        expect(handler.playbackState.value.playing, isFalse);
+
+        if (retry) {
+          expect(await events.delete(_track.source, () async => true), isTrue);
+        } else {
+          await events.publish(_track.source);
+        }
+        expect(handler.mediaItem.value?.id, 'next');
+        expect(handler.playbackState.value.playing, isFalse);
+      },
+    );
+  }
+
   test(
     'Play cannot reopen the current file while deletion releases it',
     () async {
