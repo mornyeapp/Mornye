@@ -11,6 +11,12 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
+## [Unreleased]
+
+### Fixed
+
+- **Black window at startup on Linux and Windows**: When a power loss or a full disk damaged the settings file, Mornye opened to a black window every time. It now keeps the damaged file aside and starts with the default settings. Your Library, history and playlists stay as they were.
+
 ## [5.5.5] - 2026-12-19
 
 ### Added
