@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -46,6 +47,7 @@ class ProviderPriorityListPage extends ConsumerStatefulWidget {
 class _ProviderPriorityListPageState
     extends ConsumerState<ProviderPriorityListPage> {
   late List<String> _providers;
+  late List<String> _savedProviders;
   bool _hasChanges = false;
 
   @override
@@ -69,6 +71,7 @@ class _ProviderPriorityListPageState
     } else {
       _providers = allProviders;
     }
+    _savedProviders = List.of(_providers);
   }
 
   @override
@@ -135,7 +138,7 @@ class _ProviderPriorityListPageState
                 setState(() {
                   final item = _providers.removeAt(oldIndex);
                   _providers.insert(newIndex, item);
-                  _hasChanges = true;
+                  _hasChanges = !listEquals(_providers, _savedProviders);
                 });
               },
             ),
@@ -148,6 +151,7 @@ class _ProviderPriorityListPageState
     await widget.save(ref, _providers);
     if (!mounted) return;
     setState(() {
+      _savedProviders = List.of(_providers);
       _hasChanges = false;
     });
     ScaffoldMessenger.of(

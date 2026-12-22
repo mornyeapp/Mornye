@@ -196,7 +196,7 @@ class _CollectionSuggestionsSliverState
       }),
     );
     final inset = wideListInset(context);
-    final addTooltip = playlistId != null
+    String addTooltip(BuildContext context) => playlistId != null
         ? context.l10n.collectionSuggestionsAddHere
         : context.l10n.collectionAddToPlaylist;
     if (isDesktopPlatform) {
@@ -260,23 +260,27 @@ class _CollectionSuggestionsSliverState
                   TrackTableLayout.gap +
                   _plainAddWidth / 2
             : null,
-        rowAction: (index) => AppIconButton(
-          icon: AppIcon.adaptive(
-            Icons.add_circle_outline,
-            size: plain ? 17 : 20,
-            color: plain
-                ? Theme.of(context).colorScheme.onSurfaceVariant
-                : null,
-          ),
-          tooltip: addTooltip,
-          onPressed: () => _add(tracks[index]),
-          padding: EdgeInsets.zero,
-          constraints: BoxConstraints(
-            minWidth: plain ? _plainAddWidth : 32,
-            minHeight: 32,
-          ),
-          style: IconButton.styleFrom(
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        // The table keeps its rows, so each button reads the theme and
+        // the language itself.
+        rowAction: (index) => Builder(
+          builder: (context) => AppIconButton(
+            icon: AppIcon.adaptive(
+              Icons.add_circle_outline,
+              size: plain ? 17 : 20,
+              color: plain
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                  : null,
+            ),
+            tooltip: addTooltip(context),
+            onPressed: () => _add(tracks[index]),
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints(
+              minWidth: plain ? _plainAddWidth : 32,
+              minHeight: 32,
+            ),
+            style: IconButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
           ),
         ),
       );
@@ -321,7 +325,7 @@ class _CollectionSuggestionsSliverState
               count: tracks.length,
               child: _SuggestionRow(
                 track: track,
-                addTooltip: addTooltip,
+                addTooltip: addTooltip(context),
                 onAdd: () => _add(track),
                 onDownload: () => _download(track),
               ),

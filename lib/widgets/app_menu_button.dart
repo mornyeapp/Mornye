@@ -495,6 +495,14 @@ Future<T?> showAppMenuPopup<T extends Object>({
                     ),
                   ),
                 ),
+                if (item.selected == true) ...[
+                  const SizedBox(width: 12),
+                  AppIcon.adaptive(
+                    Icons.check,
+                    size: 18,
+                    color: colorScheme.primary,
+                  ),
+                ],
               ],
             ),
           ),

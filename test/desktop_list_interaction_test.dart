@@ -255,7 +255,7 @@ void main() {
     builder: (context) => TrackCard(
       leading: const SizedBox(width: 40),
       title: 'Song',
-      onTap: () {},
+      onTap: () => log.add('tap'),
       onLongPress: () => log.add('long-press'),
       onContextMenu: (position) =>
           showContextMenu(context, position: position, groups: menu(log)),
@@ -284,6 +284,31 @@ void main() {
       expect(log, ['delete']);
       expect(menu, findsNothing);
     });
+
+    testWidgets(
+      'Control-click on macOS opens the menu and leaves the row alone',
+      (tester) async {
+        final log = <String>[];
+        await tester.pumpWidget(_app(card(log)));
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('Song')),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump(const Duration(milliseconds: 80));
+        await gesture.up();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(find.byType(M3EMenuPopup<int>), findsOneWidget);
+        expect(log, isEmpty);
+
+        await tester.tap(find.text('Play'));
+        await tester.pumpAndSettle();
+        expect(log, ['play']);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
 
     testWidgets('Escape closes the Material menu without an action', (
       tester,

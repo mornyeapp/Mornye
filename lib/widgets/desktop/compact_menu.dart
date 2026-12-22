@@ -353,6 +353,11 @@ class _CompactMenuState extends State<CompactMenu>
   /// Index into [_items] of the highlighted row, if any.
   int? _highlighted;
   final _rowHighlights = <ValueNotifier<bool>>[];
+  final _rowKeys = <GlobalKey>[];
+
+  /// Whether the arrow keys moved last: rows they scroll under a resting
+  /// pointer do not take the highlight.
+  bool _byKeys = false;
 
   /// The row blinking before its action runs; the menu then ignores input.
   int? _chosen;
@@ -465,6 +470,15 @@ class _CompactMenuState extends State<CompactMenu>
         ? (step > 0 ? 0 : enabled.length - 1)
         : (current + step).clamp(0, enabled.length - 1);
     _highlight(enabled[next]);
+    _byKeys = true;
+    final row = _rowKeys[enabled[next]].currentContext;
+    if (row == null) return;
+    Scrollable.ensureVisible(
+      row,
+      alignmentPolicy: step > 0
+          ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+          : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    );
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -508,12 +522,14 @@ class _CompactMenuState extends State<CompactMenu>
     final items = [for (final group in groups) ...group];
     while (_rowHighlights.length < items.length) {
       _rowHighlights.add(ValueNotifier(false));
+      _rowKeys.add(GlobalKey());
     }
     // A checkmark anywhere sets every row's text past the icon column, as a
     // native menu does; otherwise a row without an icon starts at its edge.
     final checkColumn = items.any((item) => item.checked);
     final checkOnly = checkColumn && !items.any((item) => item.icon != null);
     Widget row(int index, CompactMenuItem item) => ValueListenableBuilder<bool>(
+      key: _rowKeys[index],
       valueListenable: _rowHighlights[index],
       builder: (context, highlighted, _) => _row(
         index,
@@ -626,8 +642,13 @@ class _CompactMenuState extends State<CompactMenu>
       );
     }
     return MouseRegion(
-      onEnter: (_) => _highlight(enabled ? index : null),
-      onHover: (_) => _highlight(enabled ? index : null),
+      onEnter: (_) {
+        if (!_byKeys) _highlight(enabled ? index : null);
+      },
+      onHover: (_) {
+        _byKeys = false;
+        _highlight(enabled ? index : null);
+      },
       child: MergeSemantics(
         child: Semantics(
           button: true,

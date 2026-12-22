@@ -85,6 +85,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Choosing the computer while playing together**: While *Play together* runs, choosing the computer in the *Devices* list now ends it and leaves the music there. Before, the row did nothing.
 - **Mornye Link says when something fails**: Pairing with a PIN no longer spins forever when the pairing can't be saved, and stopping a file change that doesn't reach the computer now tells you.
 - **Phones and unnamed devices in Mornye Link**: When another phone shares its music, *Playing on* and transfers show a phone instead of a computer, and a device without a name reads "Unnamed device" instead of a code.
+- **Control-click on a Mac**: In the Material style, Control-clicking a song or album opens its menu only. Before, letting go also played the song or opened the page.
+- **Arrow keys in long menus**: On a computer, moving through a menu taller than the window with the arrow keys now scrolls it along.
+- **Small fixes in menus and lists**: With animations turned off, a menu checks the chosen row again. The add buttons of suggested songs follow a change between light and dark. Moving a provider in a priority list and moving it back no longer asks to discard changes.
 - **Covers of imported playlists**: A playlist imported from a CSV file keeps its covers, a playlist entry gets its cover once the song is downloaded, and a song with an empty thumbnail uses the cover inside its file. *Settings > Storage & Cache* can restore covers that are still missing, from your downloads or from a CSV file.
 - **Menu rows cut short**: A menu behind a "More" button widens to its longest row, so a long row such as "Save queue as playlist" is no longer cut off with dots.
 - **Installing extensions**: The Store no longer asks you to turn on an extension that is on already, an extension waiting for another install shows that it is busy, and a repository that could not be removed says why.

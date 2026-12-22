@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kPrimaryButton, kSecondaryButton;
+    show GestureBinding, PointerDeviceKind, kPrimaryButton, kSecondaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -667,7 +667,11 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
         defaultTargetPlatform == TargetPlatform.macOS &&
         event.buttons == kPrimaryButton &&
         HardwareKeyboard.instance.isControlPressed;
-    if (controlClick) widget.onContextMenu?.call(event.position);
+    if (controlClick) {
+      // The release must not click the row as well.
+      GestureBinding.instance.cancelPointer(event.pointer);
+      widget.onContextMenu?.call(event.position);
+    }
     // As in the reference app, a Mornye menu opens on the right press
     // itself, from the innermost region under it.
     if (context.isMornye &&
