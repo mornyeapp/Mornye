@@ -43,6 +43,19 @@ class _HistoryRows implements HistoryDatabase {
   ];
 
   @override
+  Future<bool> migrateIosContainerPaths({bool force = false}) async => false;
+
+  @override
+  Future<bool> migrateFromSharedPreferences() async => false;
+
+  @override
+  Future<int> getCount() async => rows.length;
+
+  @override
+  Future<List<Map<String, dynamic>>> getAll({int? limit, int? offset}) async =>
+      [for (final item in rows.values) item.toJson()];
+
+  @override
   Future<Map<String, dynamic>?> getById(String id) async => rows[id]?.toJson();
 
   @override
@@ -55,6 +68,16 @@ class _HistoryRows implements HistoryDatabase {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _UncheckableRows extends _HistoryRows {
+  _UncheckableRows(super.items);
+
+  @override
+  Future<List<Map<String, dynamic>>> getEntriesWithPathsPage({
+    required int limit,
+    int offset = 0,
+  }) => Future.error(StateError('database is locked'));
 }
 
 DownloadHistoryItem _download(String id, String path) => DownloadHistoryItem(
@@ -76,9 +99,59 @@ String _unpluggedPath(String name) => p.join(
   name,
 );
 
+/// A path as a computer running another system writes it.
+final _foreignPath = Platform.isWindows
+    ? '/home/me/Music/Album/01 Song.flac'
+    : r'C:\Musica\Album\01 Song.flac';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
+
+  test('a path only another system uses comes from another device', () {
+    const paths = {
+      'windows': [r'C:\Musica\Song.flac', r'\\server\share\Song.flac'],
+      'android': [
+        '/storage/emulated/0/Music/Song.flac',
+        '/storage/1234-ABCD/Music/Song.flac',
+        '/sdcard/Music/Song.flac',
+      ],
+      'ios': [
+        '/var/mobile/Containers/Data/Application/A/Documents/Song.flac',
+        '/private/var/mobile/Containers/Data/Application/A/Documents/Song.flac',
+      ],
+      'macos': ['/Users/me/Music/Song.flac', '/Volumes/Drive/Song.flac'],
+      'linux': ['/home/me/Music/Song.flac'],
+    };
+    for (final system in paths.keys) {
+      for (final MapEntry(key: origin, value: originPaths) in paths.entries) {
+        for (final path in originPaths) {
+          expect(
+            isForeignDevicePath(path, system: system),
+            origin != system,
+            reason: '$path on $system',
+          );
+        }
+      }
+      for (final path in [
+        '',
+        '/mnt/nas/Song.flac',
+        '/media/me/Drive/Song.flac',
+        '/storage/music/Song.flac',
+        'content://documents/song',
+        'network://share/Song.flac',
+      ]) {
+        expect(isForeignDevicePath(path, system: system), isFalse);
+      }
+    }
+    expect(
+      isForeignDevicePath(
+        '/Users/me/Library/Developer/CoreSimulator/Devices/A/Song.flac',
+        system: 'ios',
+      ),
+      isFalse,
+    );
+  });
 
   group('mount containers', () {
     test('posix folders that hold drives, cards and shares', () {
@@ -152,6 +225,15 @@ void main() {
       expect(await storedFileState('network://share/Song.flac'), isNull);
       expect(await storedFileState(''), isNull);
     });
+
+    test("another device's file is absent, not on missing storage", () async {
+      expect(await storedFileState(_foreignPath), isFalse);
+      expect(await storedFileState('$_foreignPath#track01'), isFalse);
+      expect(
+        (await fileExistenceByPath([_foreignPath]))[_foreignPath],
+        isFalse,
+      );
+    });
   });
 
   test(
@@ -195,4 +277,63 @@ void main() {
       );
     },
   );
+
+  test(
+    'a restored backup keeps only downloads this device can still have',
+    () async {
+      final root = await Directory.systemTemp.createTemp('restore_storage_');
+      addTearDown(() => root.delete(recursive: true));
+      final kept = await File(p.join(root.path, 'Kept.flac')).writeAsString('');
+      final db = _HistoryRows([]);
+      final container = ProviderContainer(
+        overrides: [
+          downloadHistoryProvider.overrideWith(
+            () => _HistoryNotifier(db, const []),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(downloadHistoryProvider.notifier)
+          .restoreFromBackupOperation(() async {
+            for (final item in [
+              _download('kept', kept.path),
+              _download('gone', p.join(root.path, 'Gone.flac')),
+              _download('foreign', _foreignPath),
+              _download('unplugged', _unpluggedPath('01 Song.flac')),
+            ]) {
+              db.rows[item.id] = item;
+            }
+          });
+
+      expect(db.rows.keys, unorderedEquals(['kept', 'unplugged']));
+      final state = container.read(downloadHistoryProvider);
+      expect(
+        state.items.map((item) => item.id),
+        unorderedEquals(['kept', 'unplugged']),
+      );
+      expect(state.totalCount, 2);
+    },
+  );
+
+  test('a failed file check leaves the restored history in place', () async {
+    final db = _UncheckableRows([]);
+    final container = ProviderContainer(
+      overrides: [
+        downloadHistoryProvider.overrideWith(
+          () => _HistoryNotifier(db, const []),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(downloadHistoryProvider.notifier)
+        .restoreFromBackupOperation(
+          () async => db.rows['song'] = _download('song', _foreignPath),
+        );
+
+    expect(container.read(downloadHistoryProvider).items.single.id, 'song');
+  });
 }

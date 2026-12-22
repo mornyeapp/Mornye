@@ -1508,12 +1508,23 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
 
   /// Serializes backup replacement with existing history writes. Repair iOS
   /// paths before publishing the restored history to Library and maintenance.
-  Future<void> restoreFromBackupOperation(Future<void> Function() restore) =>
-      _enqueueHistoryWrite(() async {
-        await restore();
-        await _db.migrateIosContainerPaths(force: true);
-        await _loadFromDatabase();
-      });
+  /// A backup from another device lists files this one does not have. Drop
+  /// those entries, or their tracks count as downloaded here.
+  Future<void> restoreFromBackupOperation(
+    Future<void> Function() restore,
+  ) async {
+    await _enqueueHistoryWrite(() async {
+      await restore();
+      await _db.migrateIosContainerPaths(force: true);
+      await _loadFromDatabase();
+    });
+    try {
+      await cleanupOrphanedDownloads();
+    } catch (error) {
+      // The history is restored; startup maintenance checks its files again.
+      _historyLog.w('Could not check restored downloads: $error');
+    }
+  }
 }
 
 final downloadHistoryProvider =

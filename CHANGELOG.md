@@ -11,6 +11,17 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
+## [Unreleased]
+
+### Added
+
+- **Choose what to restore from a backup**: Restoring a backup now lets you turn off settings, download history, library collections, extensions, shows and stations, or listening history. When the downloads come from another kind of device, such as a Windows backup on a phone, Mornye says so and leaves the download history off unless you turn it on.
+
+### Fixed
+
+- **Restoring a backup on another device**: Songs whose files are not on the new device no longer count as downloaded after a restore, so you can download them again. Downloads on a drive, card or share that is not connected right now stay listed.
+- **Artist downloads and your Library folders**: Downloading an artist's albums now skips songs that are already in a Library folder, as album and playlist downloads do.
+
 ## [5.5.5] - 2026-12-19
 
 ### Added

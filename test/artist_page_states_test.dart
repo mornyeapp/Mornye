@@ -9,10 +9,12 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/artist_screen.dart';
+import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -105,6 +107,7 @@ class _Extensions extends ExtensionNotifier {
 
 class _Queue extends DownloadQueueNotifier {
   final services = <String>[];
+  final added = <String>[];
 
   @override
   DownloadQueueState build() => const DownloadQueueState();
@@ -116,7 +119,38 @@ class _Queue extends DownloadQueueNotifier {
     String? qualityOverride,
     String? playlistName,
     List<int?>? playlistPositions,
-  }) => services.add(service);
+  }) {
+    services.add(service);
+    added.addAll(tracks.map((track) => track.name));
+  }
+}
+
+/// A Local Library holding only the first example track.
+class _LibraryRows extends Fake implements LibraryDatabase {
+  @override
+  Future<List<Map<String, dynamic>?>> findExistingBatch(
+    List<LocalLibraryBatchLookupRequest> tracks,
+  ) async => [
+    for (final track in tracks)
+      if (track.trackName == 'Example Track 1')
+        {
+          'id': 'local-1',
+          'trackName': 'Example Track 1',
+          'artistName': 'Example Artist',
+          'albumName': 'Example Album',
+          'filePath': '/music/Example Track 1.flac',
+          'scannedAt': '2026-11-01T00:00:00.000',
+        }
+      else
+        null,
+  ];
+}
+
+class _Library extends LocalLibraryNotifier {
+  _Library() : super(database: _LibraryRows());
+
+  @override
+  LocalLibraryState build() => LocalLibraryState();
 }
 
 class _NoSongs extends MusicPlayerController {
@@ -176,6 +210,58 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('0 added'), findsNothing);
+    await _disposeArtist(tester);
+  });
+
+  testWidgets('a discography download skips songs in the Local Library', (
+    tester,
+  ) async {
+    final queue = _Queue();
+    await _pumpArtist(
+      tester,
+      mornye: false,
+      artistId: 'in-local-library',
+      albums: const [_album],
+      topTracks: _topTracks,
+      settings: const AppSettings(
+        askQualityBeforeDownload: false,
+        localLibraryEnabled: true,
+      ),
+      overrides: [
+        extensionProvider.overrideWith(_Extensions.new),
+        downloadQueueProvider.overrideWith(() => queue),
+        localLibraryProvider.overrideWith(_Library.new),
+        downloadHistoryBatchExistsProvider.overrideWith(
+          (ref, request) async => const <String>{},
+        ),
+      ],
+      backend: (call) async {
+        if (call.method != 'getProviderMetadata') return null;
+        final args = call.arguments as Map<Object?, Object?>;
+        if (args['resource_type'] != 'album') return null;
+        return {
+          'track_list': [
+            for (final n in [1, 2])
+              {
+                'id': 'example-track-$n',
+                'name': 'Example Track $n',
+                'artists': 'Example Artist',
+              },
+          ],
+        };
+      },
+    );
+
+    await tester.tap(findByTooltip('Download Discography'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Download All'));
+    await tester.pumpAndSettle();
+
+    expect(queue.added, ['Example Track 2']);
+    expect(
+      find.text('1 added, 1 already downloaded or queued'),
+      findsOneWidget,
+    );
     await _disposeArtist(tester);
   });
 

@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/file_export.dart';
@@ -16,6 +15,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
+import 'package:mornye/screens/settings/backup_restore_dialog.dart';
 import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/learning_backup.dart';
@@ -28,7 +28,6 @@ import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 
@@ -151,6 +150,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     final messenger = ScaffoldMessenger.of(context);
 
     BackupBundle? bundle;
+    var foreignHistory = false;
     try {
       // Android resolves custom extensions to MIME types. It recognizes JSON
       // but not SFLB, so mixing them hides our own backups. Validate contents
@@ -163,8 +163,12 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       bundle = path != null
           ? await BackupService.parseFile(path)
           : BackupService.parse(utf8.decode(await picked.readAsBytes()));
+      foreignHistory =
+          bundle != null &&
+          await BackupService.isHistoryFromAnotherSystem(bundle);
     } catch (e) {
       _log.e('Failed to read backup file: $e');
+      await bundle?.cleanup();
       messenger.showSnackBar(SnackBar(content: Text(l10n.backupInvalidFile)));
       return;
     } finally {
@@ -195,14 +199,18 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       await bundle.cleanup();
       return;
     }
-    final confirmed = await _confirmRestore(bundle);
-    // A backup with downloads asks how to treat the current ones.
-    final historyMode = !confirmed || !mounted
+    final selection = await showBackupRestoreDialog(
+      context,
+      bundle,
+      foreignHistory: foreignHistory,
+    );
+    // Restoring downloads asks how to treat the current ones.
+    final historyMode = selection == null || !mounted
         ? null
-        : bundle.hasHistory
+        : selection.history
         ? await _chooseHistoryMode()
         : HistoryRestoreMode.merge;
-    if (historyMode == null || !mounted) {
+    if (selection == null || historyMode == null || !mounted) {
       await bundle.cleanup();
       return;
     }
@@ -211,19 +219,19 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     // A failure after this turns true leaves part of the backup applied.
     var replacedAny = false;
     try {
-      if (bundle.profile != null) {
+      if (selection.settings && bundle.profile != null) {
         await ref
             .read(userProfileProvider.notifier)
             .restoreFromBackup(bundle.profile!);
         replacedAny = true;
       }
-      if (bundle.hasSettings) {
+      if (selection.settings && bundle.hasSettings) {
         await ref
             .read(settingsProvider.notifier)
             .restoreFromBackup(bundle.settings!);
         replacedAny = true;
       }
-      if (bundle.hasHistory) {
+      if (selection.history) {
         await ref
             .read(downloadHistoryProvider.notifier)
             .restoreFromBackupOperation(
@@ -231,7 +239,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
             );
         replacedAny = true;
       }
-      if (bundle.hasCollections) {
+      if (selection.collections) {
         await ref
             .read(libraryCollectionsProvider.notifier)
             .restoreFromBackup(
@@ -240,14 +248,17 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
             );
         replacedAny = true;
       }
-      if (await restoreListeningBackup(ref.read, bundle)) replacedAny = true;
-      if (bundle.learningPath case final path?) {
+      if (selection.listening &&
+          await restoreListeningBackup(ref.read, bundle)) {
+        replacedAny = true;
+      }
+      if (bundle.learningPath case final path? when selection.learning) {
         await restoreLearningBackup(path);
         replacedAny = true;
       }
 
       ExtensionRestoreResult? extResult;
-      if (bundle.hasExtensions) {
+      if (selection.extensions) {
         extResult = await ref
             .read(extensionProvider.notifier)
             .restoreFromBackup(bundle.extensions);
@@ -315,93 +326,6 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Future<bool> _confirmRestore(BackupBundle bundle) {
-    final l10n = context.l10n;
-    return showAppConfirmDialog(
-      context,
-      title: l10n.backupRestoreConfirmTitle,
-      confirmLabel: l10n.backupRestoreConfirmButton,
-      cancelIsDefault: true,
-      destructive: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l10n.backupSelectedRestoreMessage),
-          const SizedBox(height: 16),
-          Builder(
-            builder: (dialogContext) => Text(
-              l10n.backupContentsTitle,
-              style: Theme.of(
-                dialogContext,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: 6),
-          if (bundle.hasSettings)
-            _ContentRow(
-              icon: Icons.settings_outlined,
-              label: l10n.backupContentsSettings,
-            ),
-          if (bundle.profile != null)
-            _ContentRow(icon: Icons.person_outline, label: l10n.profileTitle),
-          if (bundle.hasHistory)
-            _ContentRow(
-              icon: Icons.history,
-              label: l10n.backupContentsHistory(bundle.historyCount),
-            ),
-          if (bundle.hasCollections)
-            _ContentRow(
-              icon: Icons.favorite_outline,
-              label: l10n.backupContentsLiked(bundle.likedCount),
-            ),
-          if (bundle.hasCollections)
-            _ContentRow(
-              icon: Icons.bookmark_outline,
-              label: l10n.backupContentsWishlist(bundle.wishlistCount),
-            ),
-          if (bundle.hasCollections)
-            _ContentRow(
-              icon: Icons.queue_music_outlined,
-              label: l10n.backupContentsPlaylists(bundle.playlistCount),
-            ),
-          if (bundle.favoriteArtistCount > 0)
-            _ContentRow(
-              icon: Icons.person_outline,
-              label: l10n.backupContentsArtists(bundle.favoriteArtistCount),
-            ),
-          if (bundle.extensionCount > 0)
-            _ContentRow(
-              icon: Icons.extension_outlined,
-              label: l10n.backupContentsExtensions(bundle.extensionCount),
-            ),
-          if (bundle.followedShowCount > 0)
-            _ContentRow(
-              icon: Icons.podcasts,
-              label: l10n.backupContentsShows(bundle.followedShowCount),
-            ),
-          if (bundle.audiobookFolderCount > 0)
-            _ContentRow(
-              icon: Icons.auto_stories_outlined,
-              label: l10n.backupContentsAudiobookFolders(
-                bundle.audiobookFolderCount,
-              ),
-            ),
-          if (bundle.favoriteStationCount > 0)
-            _ContentRow(
-              icon: Icons.radio_outlined,
-              label: l10n.backupContentsStations(bundle.favoriteStationCount),
-            ),
-          if (bundle.hasLearning)
-            _ContentRow(
-              icon: Icons.auto_awesome_outlined,
-              label: l10n.backupSelectLearning,
-            ),
-        ],
       ),
     );
   }
@@ -663,28 +587,6 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
             const NavBarSliverSpacer(),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ContentRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _ContentRow({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          AppIcon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 10),
-          Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
-        ],
       ),
     );
   }

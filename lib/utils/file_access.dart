@@ -380,6 +380,35 @@ Future<bool?> storedFileState(String? path) async {
   return _localFileState(realPath);
 }
 
+/// Folders that only one system keeps files in. Mount points several systems
+/// share, such as `/mnt`, say nothing about where a path comes from.
+final _systemFolders = {
+  'android': RegExp(
+    r'^/(?:sdcard|storage/(?:emulated|[0-9A-F]{4}-[0-9A-F]{4}))/',
+    caseSensitive: false,
+  ),
+  'ios': RegExp(r'^(?:/private)?/var/mobile/'),
+  'linux': RegExp(r'^/home/'),
+  // The iOS simulator keeps its app containers in the Mac's home folder.
+  'macos': RegExp(
+    r'^/(?:Volumes|Users(?!/[^/]+/Library/Developer/CoreSimulator/))/',
+  ),
+};
+
+/// Whether [path] names a file on a device running another system, as in the
+/// download history of a backup made there: a Windows drive path on a phone,
+/// or a phone's storage path on a computer. No drive or card brings such a
+/// file back here.
+bool isForeignDevicePath(String path, {String? system}) {
+  final current = system ?? Platform.operatingSystem;
+  if (!path.startsWith('/')) {
+    return current != 'windows' && isAbsoluteLocalPath(path);
+  }
+  return _systemFolders.entries.any(
+    (entry) => entry.key != current && entry.value.hasMatch(path),
+  );
+}
+
 Future<bool?> _localFileState(String path) async {
   if (path.isEmpty) return null;
   try {
@@ -392,6 +421,7 @@ Future<bool?> _localFileState(String path) async {
     }
     return true;
   } on FileSystemException catch (error) {
+    if (isForeignDevicePath(path)) return false;
     final code = error.osError?.errorCode;
     final absent = code == 2 || code == (Platform.isWindows ? 3 : 20);
     if (!absent) return null;

@@ -431,6 +431,21 @@ class BackupService {
     return bundle;
   }
 
+  /// Whether most of [bundle]'s downloads were saved by a device running
+  /// another system, whose files are not on this one. A phone's document URIs
+  /// do not count: [mergeDocumentHistory] matches them to local files.
+  static Future<bool> isHistoryFromAnotherSystem(BackupBundle bundle) async {
+    if (!bundle.hasHistory) return false;
+    var total = 0;
+    var foreign = 0;
+    await for (final item in bundle.streamHistory()) {
+      total++;
+      final path = item['filePath'];
+      if (path is String && isForeignDevicePath(path)) foreign++;
+    }
+    return foreign * 2 > total;
+  }
+
   /// Called inside the history notifier's write queue. Native work uses a
   /// private database; the live SQLite owner publishes the complete result.
   /// [mode] merge keeps current downloads; backup entries replace same ids.
