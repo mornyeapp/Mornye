@@ -165,6 +165,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Name of a paired phone in Folders**: On a computer, the songs of a phone paired with Mornye Link are listed in Folders under the phone's name instead of a long code.
 - **Whole hours on the profile**: Listening time of exactly two hours reads "2 h" instead of "2.0 h".
 - **Uneven choices in Settings**: Choices side by side keep the same height when one of them has a long name, and its icon stays next to the name.
+- **Paired phones shown as computers**: Network storage and Local Library draw a phone paired with Mornye Link as a phone, and the buttons at the top of Network storage look like those of other pages in the Material style.
 
 ## [5.5.5] - 2026-12-19
 

@@ -911,6 +911,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         link:
             linkSourceName(ref.watch(linkSourceNamesProvider), source.path) !=
             null,
+        phone: ref
+            .watch(linkPhoneSourcesProvider)
+            .contains(Uri.tryParse(source.path)?.host),
         failures: scan.failures,
         isScanning: scan.active,
         isFinalizing: scan.finalizing,

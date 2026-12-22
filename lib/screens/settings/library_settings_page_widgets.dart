@@ -6,6 +6,9 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
   /// Whether [source] is a paired computer or phone over Mornye Link.
   final bool link;
 
+  /// Whether that device is a phone.
+  final bool phone;
+
   /// Files the last finished scan of [source] could not read.
   final LibraryScanFailures? failures;
   final bool isScanning;
@@ -23,6 +26,7 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
   const _LibrarySourceSettingsItem({
     required this.source,
     this.link = false,
+    this.phone = false,
     required this.failures,
     required this.isScanning,
     required this.isFinalizing,
@@ -216,7 +220,9 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
       enabled: enabled,
       child: SettingsItem(
         icon: link
-            ? Icons.computer
+            ? phone
+                  ? Icons.phone_android
+                  : Icons.computer
             : source.path.startsWith('network://')
             ? Icons.dns_outlined
             : source.isRemovable

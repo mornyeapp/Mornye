@@ -28,6 +28,7 @@ import 'package:mornye/services/music_player_service.dart'
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
@@ -1383,12 +1384,22 @@ void main() {
           address: 'https://nas.test/',
         ),
       );
+      await service.save(
+        const NetworkConnection(
+          id: 'pocket',
+          name: 'My phone',
+          protocol: NetworkProtocol.subsonic,
+          address: 'https://192.168.1.30:4533/',
+        ),
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             linkSourceNamesProvider.overrideWithValue(const {
               'desk': 'Studio Mac',
+              'pocket': 'My phone',
             }),
+            linkPhoneSourcesProvider.overrideWithValue(const {'pocket'}),
           ],
           child: MaterialApp(
             theme: mornye
@@ -1408,8 +1419,43 @@ void main() {
         of: find.text('My NAS'),
         matching: find.byType(SettingsGroup),
       );
-      expect(tester.widget<SettingsGroup>(group).children, hasLength(2));
-      // Link manages the computer, so only the NAS can be edited here.
+      expect(tester.widget<SettingsGroup>(group).children, hasLength(3));
+      // A paired phone is drawn as a phone.
+      IconData? icon(String id) => tester
+          .widget<SettingsItem>(find.byKey(ValueKey('network-connection:$id')))
+          .icon;
+      expect(
+        [icon('desk'), icon('pocket')],
+        mornye
+            ? [
+                CupertinoIcons.desktopcomputer,
+                CupertinoIcons.device_phone_portrait,
+              ]
+            : [Icons.computer, Icons.phone_android],
+      );
+      if (!mornye) {
+        // The bar's buttons wear the back button's circle.
+        for (final tooltip in ['Add connection', 'Refresh']) {
+          final button = tester.widget<Material>(
+            find
+                .descendant(
+                  of: find.ancestor(
+                    of: findByTooltip(tooltip),
+                    matching: find.byType(AppIconButton),
+                  ),
+                  matching: find.byType(Material),
+                )
+                .first,
+          );
+          expect(
+            button.color,
+            Theme.of(
+              tester.element(find.text('My NAS')),
+            ).colorScheme.surfaceContainerHighest,
+          );
+        }
+      }
+      // Link manages its devices, so only the NAS can be edited here.
       expect(findByTooltip('Edit connection'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

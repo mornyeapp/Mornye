@@ -833,14 +833,19 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
   /// The saved connections, one group as on the settings pages; a wide
   /// Material pane splits several into two columns that read down.
   Widget _connectionGroups(BuildContext context, Map<String, String> links) {
+    final phones = ref.watch(linkPhoneSourcesProvider);
     Widget group(List<NetworkConnection> connections) => SettingsGroup(
       children: [
         for (final (index, c) in connections.indexed)
           SettingsItem(
             key: ValueKey('network-connection:${c.id}'),
             icon: switch ((links.containsKey(c.id), context.isMornye)) {
-              (true, true) => CupertinoIcons.desktopcomputer,
-              (true, false) => Icons.computer,
+              (true, true) =>
+                phones.contains(c.id)
+                    ? CupertinoIcons.device_phone_portrait
+                    : CupertinoIcons.desktopcomputer,
+              (true, false) =>
+                phones.contains(c.id) ? Icons.phone_android : Icons.computer,
               (false, true) => CupertinoIcons.cloud,
               (false, false) => Icons.dns_outlined,
             },
@@ -2272,6 +2277,13 @@ class _NetworkIconAction extends StatelessWidget {
                   : Theme.of(context).colorScheme.primary,
             ),
           ),
+        )
+      : onBar
+      // Takes the bar's tonal circle.
+      ? AppIconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon: AppIcon(icon),
         )
       : ExpressiveIconButton(
           icon: Icon(icon),
