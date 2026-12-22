@@ -58,8 +58,9 @@ class SettingsSearchQuery {
 class SettingsSearchCatalog {
   /// Without [builtInPlayer] (another app plays the music) the entries that
   /// only shape the built-in player are left out, as their pages hide them.
-  /// [mornye] false leaves out the rows only the Mornye style shows; null
-  /// keeps them. [holidaySeason] lists the holiday snow's switch.
+  /// [mornye] false leaves out the rows only the Mornye style shows, true
+  /// those only Material shows; null keeps both. [holidaySeason] lists the
+  /// holiday snow's switch.
   SettingsSearchCatalog(
     AppLocalizations l10n, {
     bool androidAudio = false,
@@ -114,24 +115,26 @@ class SettingsSearchCatalog {
              subtitle: 'Material, Mornye',
              keywords: const ['style', 'look', 'design'],
            ),
-           SettingsSearchEntry(
-             icon: Icons.rounded_corner,
-             title: l10n.appearanceGlassOutlines,
-             subtitle: l10n.appearanceGlassOutlinesSubtitle,
-             keywords: const [
-               'mornye',
-               'liquid glass',
-               'border',
-               'rim',
-               'outline',
-             ],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.wallpaper,
-             title: l10n.appearanceDynamicColor,
-             subtitle: l10n.appearanceDynamicColorSubtitle,
-             keywords: const ['material you', 'system color'],
-           ),
+           if (mornye != false)
+             SettingsSearchEntry(
+               icon: Icons.rounded_corner,
+               title: l10n.appearanceGlassOutlines,
+               subtitle: l10n.appearanceGlassOutlinesSubtitle,
+               keywords: const [
+                 'mornye',
+                 'liquid glass',
+                 'border',
+                 'rim',
+                 'outline',
+               ],
+             ),
+           if (mornye != true)
+             SettingsSearchEntry(
+               icon: Icons.wallpaper,
+               title: l10n.appearanceDynamicColor,
+               subtitle: l10n.appearanceDynamicColorSubtitle,
+               keywords: const ['material you', 'system color'],
+             ),
            SettingsSearchEntry(
              icon: Icons.color_lens_outlined,
              title: l10n.sectionColor,
@@ -159,12 +162,14 @@ class SettingsSearchCatalog {
                subtitle: l10n.appearanceSoftLightBackgroundSubtitle,
                keywords: const ['light mode', 'off-white', 'dim', 'material'],
              ),
-           SettingsSearchEntry(
-             icon: Icons.brightness_2,
-             title: l10n.appearanceAmoledDark,
-             subtitle: l10n.appearanceAmoledDarkSubtitle,
-             keywords: const ['black theme', 'oled'],
-           ),
+           // A Mornye phone is black in the dark already.
+           if (mornye != true || isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.brightness_2,
+               title: l10n.appearanceAmoledDark,
+               subtitle: l10n.appearanceAmoledDarkSubtitle,
+               keywords: const ['black theme', 'oled'],
+             ),
            SettingsSearchEntry(
              icon: Icons.font_download_outlined,
              title: l10n.appearanceUseSystemFont,
@@ -805,19 +810,19 @@ class SettingsSearchCatalog {
                ],
              ),
            ],
-           SettingsSearchEntry(
-             icon: Icons.vibration,
-             title: l10n.musicHaptics,
-             subtitle: l10n.musicHapticsDescription,
-             keywords: const ['haptic', 'vibrate', 'vibration', 'beat'],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.volume_off_outlined,
-             title: l10n.playbackPauseOnMute,
-             subtitle: l10n.playbackPauseOnMuteDescription,
-             keywords: const ['mute', 'volume', 'pause', 'resume'],
-           ),
-           if (!isDesktopPlatform)
+           if (!isDesktopPlatform) ...[
+             SettingsSearchEntry(
+               icon: Icons.vibration,
+               title: l10n.musicHaptics,
+               subtitle: l10n.musicHapticsDescription,
+               keywords: const ['haptic', 'vibrate', 'vibration', 'beat'],
+             ),
+             SettingsSearchEntry(
+               icon: Icons.volume_off_outlined,
+               title: l10n.playbackPauseOnMute,
+               subtitle: l10n.playbackPauseOnMuteDescription,
+               keywords: const ['mute', 'volume', 'pause', 'resume'],
+             ),
              SettingsSearchEntry(
                icon: Icons.headphones_outlined,
                title: l10n.playbackOnHeadphonesConnected,
@@ -834,6 +839,7 @@ class SettingsSearchCatalog {
                  'car',
                ],
              ),
+           ],
            SettingsSearchEntry(
              icon: Icons.shuffle,
              title: l10n.playbackShuffleWhenEmpty,
@@ -1530,12 +1536,13 @@ class SettingsSearchCatalog {
              'clean up',
            ],
          ),
-         SettingsSearchEntry(
-           icon: Icons.folder_special_outlined,
-           title: l10n.allFilesAccess,
-           subtitle: l10n.allFilesAccessDescription,
-           keywords: const ['storage permission', 'manage files'],
-         ),
+         if (defaultTargetPlatform == TargetPlatform.android)
+           SettingsSearchEntry(
+             icon: Icons.folder_special_outlined,
+             title: l10n.allFilesAccess,
+             subtitle: l10n.allFilesAccessDescription,
+             keywords: const ['storage permission', 'manage files'],
+           ),
        ],
        app = [
          SettingsSearchEntry(

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -291,6 +293,39 @@ void main() {
       (entry) => entry.title == l10n.cacheClearAll,
     );
     expect(clearAll.targetLabel, l10n.cacheClearAll);
+  });
+
+  testWidgets('search leaves out rows the page does not show', (tester) async {
+    await pumpSettings(tester);
+    final l10n = AppLocalizations.of(tester.element(find.byType(SettingsTab)));
+    Set<String> titles(List<SettingsSearchEntry> entries) => {
+      for (final entry in entries) entry.title,
+    };
+    addTearDown(() => debugDesktopPlatformOverride = null);
+
+    final material = titles(
+      SettingsSearchCatalog(l10n, mornye: false).appearance,
+    );
+    expect(material, isNot(contains(l10n.appearanceGlassOutlines)));
+    expect(material, contains(l10n.appearanceDynamicColor));
+    final mornye = titles(SettingsSearchCatalog(l10n, mornye: true).appearance);
+    expect(mornye, contains(l10n.appearanceGlassOutlines));
+    expect(mornye, isNot(contains(l10n.appearanceDynamicColor)));
+    expect(mornye, isNot(contains(l10n.appearanceAmoledDark)));
+
+    final phone = titles(SettingsSearchCatalog(l10n).playback);
+    expect(phone, containsAll([l10n.musicHaptics, l10n.playbackPauseOnMute]));
+    debugDesktopPlatformOverride = true;
+    final desktop = SettingsSearchCatalog(l10n, mornye: true);
+    expect(titles(desktop.playback), isNot(contains(l10n.musicHaptics)));
+    expect(titles(desktop.playback), isNot(contains(l10n.playbackPauseOnMute)));
+    expect(titles(desktop.appearance), contains(l10n.appearanceAmoledDark));
+
+    expect(titles(desktop.files), contains(l10n.allFilesAccess));
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final ios = titles(SettingsSearchCatalog(l10n).files);
+    debugDefaultTargetPlatformOverride = null;
+    expect(ios, isNot(contains(l10n.allFilesAccess)));
   });
 
   testWidgets(

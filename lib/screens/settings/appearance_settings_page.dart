@@ -305,10 +305,17 @@ class AppearanceSettingsPage extends ConsumerWidget {
               title: context.l10n.sectionTheme,
               connected: true,
               children: [
-                _ThemeModeSelector(
-                  currentMode: themeSettings.themeMode,
-                  onChanged: (mode) =>
-                      ref.read(themeProvider.notifier).setThemeMode(mode),
+                // A light theme leaves out pure black, a dark one the soft
+                // background; a search lands on the choice that brings it.
+                SettingsSearchTarget(
+                  label: Theme.of(context).brightness == Brightness.dark
+                      ? context.l10n.appearanceSoftLightBackground
+                      : context.l10n.appearanceAmoledDark,
+                  child: _ThemeModeSelector(
+                    currentMode: themeSettings.themeMode,
+                    onChanged: (mode) =>
+                        ref.read(themeProvider.notifier).setThemeMode(mode),
+                  ),
                 ),
                 if (themeSettings.style == AppThemeStyle.material &&
                     Theme.of(context).brightness == Brightness.light)
