@@ -51,6 +51,7 @@ class _Repo extends RepoNotifier {
     this.urls = const [_first, _second],
     this.missing = false,
     this.loading = false,
+    this.removes = true,
   });
 
   final List<String> urls;
@@ -58,6 +59,7 @@ class _Repo extends RepoNotifier {
 
   /// Starts with no extensions yet, until [finishLoading].
   final bool loading;
+  final bool removes;
   final removed = <String>[];
   final added = <String>[];
   final moved = <(String, String)>[];
@@ -105,7 +107,11 @@ class _Repo extends RepoNotifier {
   Future<void> refresh({bool forceRefresh = false}) async {}
 
   @override
-  Future<void> removeRegistryUrl(String url) async {
+  Future<bool> removeRegistryUrl(String url) async {
+    if (!removes) {
+      state = state.copyWith(error: 'Disk is full');
+      return false;
+    }
     removed.add(url);
     state = state.copyWith(
       registryUrls: [
@@ -113,6 +119,7 @@ class _Repo extends RepoNotifier {
           if (u != url) u,
       ],
     );
+    return true;
   }
 
   @override
@@ -198,6 +205,26 @@ void main() {
       await _settle(tester);
       expect(repo.removed, [_second]);
       expect(find.byKey(const ValueKey('repository-$_second')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$style repository that cannot be removed says why', (
+      tester,
+    ) async {
+      final repo = _Repo(removes: false);
+      await tester.pumpWidget(app(repo, const RepositoriesScreen()));
+      await _settle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('repository-$_second')),
+          matching: findByTooltip('Remove repository'),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Remove'));
+      await _settle(tester);
+      expect(find.textContaining("Couldn't remove example/repo"), findsOne);
+      expect(find.byKey(const ValueKey('repository-$_second')), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

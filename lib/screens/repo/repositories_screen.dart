@@ -11,6 +11,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton;
@@ -224,9 +225,18 @@ class RepositoriesScreen extends ConsumerWidget {
       cancelIsDefault: true,
       errorConfirm: true,
     );
-    if (confirmed) {
-      await ref.read(repoProvider.notifier).removeRegistryUrl(url);
-    }
+    if (!confirmed) return;
+    if (await ref.read(repoProvider.notifier).removeRegistryUrl(url)) return;
+    if (!context.mounted) return;
+    showAppSnackBar(
+      context,
+      content: Text(
+        context.l10n.extensionRemoveFailed(
+          name,
+          context.friendlyError(ref.read(repoProvider).error),
+        ),
+      ),
+    );
   }
 }
 

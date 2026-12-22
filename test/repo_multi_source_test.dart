@@ -317,6 +317,19 @@ void main() {
     expect(await pins(), isEmpty);
   });
 
+  test('an install that waits for another one is busy too', () async {
+    native.registries[_first] = {'ext': '1.0.0', 'other': '1.0.0'};
+    await repo().initialize('/tmp');
+    await repo().addRegistryUrl(_first);
+    final one = repo().installExtension('ext', '/tmp', '/tmp');
+    final two = repo().installExtension('other', '/tmp', '/tmp');
+    expect(state().busyIds, {'ext', 'other'});
+    expect(await one, isTrue);
+    expect(state().busyIds, {'other'});
+    expect(await two, isTrue);
+    expect(state().busyIds, isEmpty);
+  });
+
   test('adding a repository that is already listed is rejected', () async {
     SharedPreferences.setMockInitialValues({
       'store_registry_urls': jsonEncode([_second]),

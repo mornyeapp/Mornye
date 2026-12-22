@@ -644,65 +644,103 @@ class _SettingItemState extends State<_SettingItem> {
       text: widget.value?.toString() ?? '',
     );
     final colorScheme = Theme.of(context).colorScheme;
+    final number = widget.setting.type == 'number';
+    String? error;
 
     showAppDialog<void>(
       context: context,
-      builder: (context) => AppAlertDialog(
-        title: Text(widget.setting.label),
-        content: context.isMornye
-            ? Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: CupertinoTextField(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AppAlertDialog(
+          title: Text(widget.setting.label),
+          content: context.isMornye
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      CupertinoTextField(
+                        controller: controller,
+                        keyboardType: number
+                            ? const TextInputType.numberWithOptions(
+                                decimal: true,
+                                signed: true,
+                              )
+                            : TextInputType.text,
+                        placeholder:
+                            widget.setting.description ??
+                            context.l10n.extensionEnterValue,
+                        padding: const EdgeInsets.all(12),
+                      ),
+                      if (error != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          error!,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.error),
+                        ),
+                      ],
+                    ],
+                  ),
+                )
+              : AppTextField(
                   controller: controller,
-                  keyboardType: widget.setting.type == 'number'
-                      ? TextInputType.number
+                  keyboardType: number
+                      ? const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        )
                       : TextInputType.text,
-                  placeholder:
+                  hint:
                       widget.setting.description ??
                       context.l10n.extensionEnterValue,
-                  padding: const EdgeInsets.all(12),
-                ),
-              )
-            : AppTextField(
-                controller: controller,
-                keyboardType: widget.setting.type == 'number'
-                    ? TextInputType.number
-                    : TextInputType.text,
-                hint:
-                    widget.setting.description ??
-                    context.l10n.extensionEnterValue,
-                decoration: InputDecoration(
-                  hintText:
-                      widget.setting.description ??
-                      context.l10n.extensionEnterValue,
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(
-                    alpha: 0.3,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+                  errorText: error,
+                  decoration: InputDecoration(
+                    hintText:
+                        widget.setting.description ??
+                        context.l10n.extensionEnterValue,
+                    errorText: error,
+                    filled: true,
+                    fillColor: colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.3,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
-              ),
-        actions: [
-          AppDialogAction(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.dialogCancel),
-          ),
-          AppDialogAction(
-            filled: true,
-            isDefault: true,
-            onPressed: () {
-              final newValue = widget.setting.type == 'number'
-                  ? num.tryParse(controller.text)
-                  : controller.text;
-              widget.onChanged(newValue);
-              Navigator.pop(context);
-            },
-            child: Text(context.l10n.dialogSave),
-          ),
-        ],
+          actions: [
+            AppDialogAction(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l10n.dialogCancel),
+            ),
+            AppDialogAction(
+              filled: true,
+              isDefault: true,
+              onPressed: () {
+                final text = controller.text.trim();
+                // An empty number goes back to the default.
+                if (!number || text.isEmpty) {
+                  widget.onChanged(number ? null : controller.text);
+                  Navigator.pop(context);
+                  return;
+                }
+                // A decimal comma is what many keyboards offer.
+                final value = num.tryParse(text.replaceAll(',', '.'));
+                if (value == null || !value.isFinite) {
+                  setDialogState(
+                    () => error = context.l10n.extensionAccountInvalidNumber,
+                  );
+                  return;
+                }
+                widget.onChanged(value);
+                Navigator.pop(context);
+              },
+              child: Text(context.l10n.dialogSave),
+            ),
+          ],
+        ),
       ),
     ).then((_) => controller.dispose());
   }

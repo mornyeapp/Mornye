@@ -48,6 +48,9 @@ class _ExtensionDetailPageState extends ConsumerState<ExtensionDetailPage> {
   bool _isLoadingSettings = true;
   bool _isRefreshingHealth = false;
 
+  /// The extension last seen, kept on the page while it leaves after Remove.
+  Extension? _lastSeen;
+
   @override
   void initState() {
     super.initState();
@@ -61,6 +64,7 @@ class _ExtensionDetailPageState extends ConsumerState<ExtensionDetailPage> {
     final settings = await ref
         .read(extensionProvider.notifier)
         .getExtensionSettings(widget.extensionId);
+    if (!mounted) return;
     setState(() {
       _settings = settings;
       _isLoadingSettings = false;
@@ -90,18 +94,22 @@ class _ExtensionDetailPageState extends ConsumerState<ExtensionDetailPage> {
   @override
   Widget build(BuildContext context) {
     final extState = ref.watch(extensionProvider);
-    final extension = extState.extensions.firstWhere(
-      (e) => e.id == widget.extensionId,
-      orElse: () => const Extension(
-        id: '',
-        name: '',
-        displayName: 'Unknown',
-        version: '0.0.0',
-        description: '',
-        enabled: false,
-        status: 'error',
-      ),
-    );
+    _lastSeen =
+        extState.extensions
+            .where((e) => e.id == widget.extensionId)
+            .firstOrNull ??
+        _lastSeen;
+    final extension =
+        _lastSeen ??
+        const Extension(
+          id: '',
+          name: '',
+          displayName: 'Unknown',
+          version: '0.0.0',
+          description: '',
+          enabled: false,
+          status: 'error',
+        );
 
     final colorScheme = Theme.of(context).colorScheme;
     final hasError = extension.status == 'error';
@@ -583,6 +591,10 @@ class _ExtensionDetailPageState extends ConsumerState<ExtensionDetailPage> {
     if (saved || !mounted) return;
     // Show the value that is actually kept, and why the new one was not.
     setState(() => _settings = previous);
+    _saySettingNotSaved(key);
+  }
+
+  void _saySettingNotSaved(String key) {
     final label =
         ref
             .read(extensionProvider)
@@ -618,11 +630,14 @@ class _ExtensionDetailPageState extends ConsumerState<ExtensionDetailPage> {
     if (partial.isEmpty) return;
     final merged = Map<String, dynamic>.from(_settings);
     merged.addAll(partial);
-    await ref
+    final saved = await ref
         .read(extensionProvider.notifier)
         .setExtensionSettings(widget.extensionId, merged);
-    if (mounted) {
+    if (!mounted) return;
+    if (saved) {
       setState(() => _settings = merged);
+    } else {
+      _saySettingNotSaved(partial.keys.first);
     }
   }
 

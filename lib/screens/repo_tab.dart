@@ -117,9 +117,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     final searchQuery = storeFilterState.$3;
     final isLoading = ref.watch(repoProvider.select((s) => s.isLoading));
     final error = ref.watch(repoProvider.select((s) => s.error));
-    final downloadingId = ref.watch(
-      repoProvider.select((s) => s.downloadingId),
-    );
+    final busyIds = ref.watch(repoProvider.select((s) => s.busyIds));
     final hasRegistryUrl = ref.watch(
       repoProvider.select((s) => s.hasRegistryUrls),
     );
@@ -330,7 +328,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                       context,
                       extensions: filteredExtensions,
                       edge: edge,
-                      downloadingId: downloadingId,
+                      busyIds: busyIds,
                       showRepository: showRepository,
                       showCategory: selectedCategory == null,
                       categoryIcon: (category) =>
@@ -364,7 +362,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                         filteredExtensions,
                         columns: desktopColumns,
                         edge: edge,
-                        downloadingId: downloadingId,
+                        busyIds: busyIds,
                         showRepository: showRepository,
                       )
                     else
@@ -372,7 +370,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                         context,
                         filteredExtensions,
                         edge: edge,
-                        downloadingId: downloadingId,
+                        busyIds: busyIds,
                         showRepository: showRepository,
                       ),
 
@@ -408,7 +406,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     BuildContext context,
     List<RepoExtension> extensions, {
     required double edge,
-    required String? downloadingId,
+    required Set<String> busyIds,
     required bool showRepository,
   }) {
     final buttonWidth = _storeButtonWidth(context);
@@ -420,7 +418,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
         // Boxed phone rows separate by their 2 dp gaps alone.
         showDivider: !plain && index < extensions.length - 1,
         showRepository: showRepository,
-        isDownloading: downloadingId == ext.id,
+        isDownloading: busyIds.contains(ext.id),
         trailingWidth: buttonWidth,
         onInstall: () => _installExtension(ext),
         onUpdate: () => _updateExtension(ext),
@@ -481,7 +479,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     List<RepoExtension> extensions, {
     required int columns,
     required double edge,
-    required String? downloadingId,
+    required Set<String> busyIds,
     required bool showRepository,
   }) {
     Widget tile(RepoExtension ext) {
@@ -489,7 +487,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
         extension: ext,
         showDivider: false,
         showRepository: showRepository,
-        isDownloading: downloadingId == ext.id,
+        isDownloading: busyIds.contains(ext.id),
         onInstall: () => _installExtension(ext),
         onUpdate: () => _updateExtension(ext),
         onTap: () => _showExtensionDetails(ext),
@@ -1008,7 +1006,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
         context,
         content: Text(
           success
-              ? context.l10n.snackbarExtensionInstalledEnable(ext.displayName)
+              ? context.l10n.snackbarExtensionInstalled(ext.displayName)
               : _failureMessage(
                   context.l10n.snackbarFailedToInstallNamed(ext.displayName),
                 ),
