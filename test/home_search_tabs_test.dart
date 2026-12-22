@@ -360,7 +360,6 @@ void main() {
 
   for (final desktop in [true, false]) {
     testWidgets('a Material ${desktop ? 'computer' : 'tablet'} feed tile '
-
         'offers what its click and cover long press do on a right click', (
       tester,
     ) async {
@@ -602,6 +601,9 @@ void main() {
         expect(clear.color, scheme.primary);
         expect(cover.width, isNot(52));
         expect(row.left, 16);
+        // The heading and the covers start under the page title.
+        expect(cover.left, 20);
+        expect(tester.getTopLeft(find.text('Recent')).dx, cover.left);
       } else {
         // Boxed rows in one connected run, as the Search results.
         expect(heading.fontSize, theme.textTheme.titleLarge!.fontSize);
@@ -1593,6 +1595,12 @@ void main() {
       final shelf = tester.getTopLeft(find.text('New albums'));
       expect(shelf.dx, greaterThan(16));
       expect(tester.getTopLeft(find.text('Quick songs')).dx, shelf.dx);
+      // The first card stands under its heading.
+      expect(
+        tester.getTopLeft(find.byType(DownloadableCover).first).dx,
+        shelf.dx,
+      );
+
       if (!mornye) {
         // Material sets two pages of five side by side.
         final first = tester.getTopLeft(find.text('Feed track 0'));

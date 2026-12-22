@@ -182,14 +182,13 @@ extension _HomeTabRecentUI on _HomeTabState {
     // the run below starts 4 of the 12 under the heading.
     final phone = _plainSearchRows(context);
     return Padding(
-      padding:
-          EdgeInsets.fromLTRB(
-            16,
-            8,
-            phone ? 4 : 16,
-            uniqueItems.isEmpty ? 8 : 0,
-          ) +
-          EdgeInsets.symmetric(horizontal: homeContentInset(context)),
+      padding: EdgeInsetsDirectional.only(
+        start: searchSectionEdge(context),
+        top: 8,
+        end: (phone ? 4 : 16) + homeContentInset(context),
+        bottom: uniqueItems.isEmpty ? 8 : 0,
+      ),
+
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -73,19 +73,19 @@ extension _HomeTabExploreUI on _HomeTabState {
 
     // Titles and the first card line up with the centered column on tablets;
     // the carousel itself still scrolls edge to edge.
-    final inset = homeContentInset(context);
+    final edge = searchSectionEdge(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: plain
               ? EdgeInsets.fromLTRB(
-                  16 + inset,
+                  edge,
                   first ? 16 : _plainSectionGap,
-                  16 + inset,
+                  edge,
                   _plainHeadingGap,
                 )
-              : EdgeInsets.fromLTRB(16 + inset, 20, 16 + inset, 12),
+              : EdgeInsets.fromLTRB(edge, 20, edge, 12),
           child: Text(
             section.title,
             style: plain
@@ -103,11 +103,11 @@ extension _HomeTabExploreUI on _HomeTabState {
               controller: controller,
               scrollDirection: Axis.horizontal,
               itemExtent: _feedCardExtent(context),
+              // Each card holds half the gap on either side.
               padding: EdgeInsets.symmetric(
-                horizontal: plain
-                    ? 16 - _plainShelfGap / 2 + inset
-                    : 12 + inset,
+                horizontal: edge - (plain ? _plainShelfGap / 2 : 6),
               ),
+
               itemCount: section.items.length,
               itemBuilder: (context, index) {
                 final item = section.items[index];
@@ -139,19 +139,19 @@ extension _HomeTabExploreUI on _HomeTabState {
     final first = !isArtist;
     final cardSize = _feedCardExtent(context);
     final coverSize = _feedCoverSize(context);
-    final inset = homeContentInset(context);
+    final edge = searchSectionEdge(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: plain
               ? EdgeInsets.fromLTRB(
-                  16 + inset,
+                  edge,
                   first ? 16 : _plainSectionGap,
-                  16 + inset,
+                  edge,
                   _plainHeadingGap,
                 )
-              : EdgeInsets.fromLTRB(16 + inset, 20, 16 + inset, 12),
+              : EdgeInsets.fromLTRB(edge, 20, edge, 12),
           child: const SkeletonBox(width: 140, height: 20, borderRadius: 4),
         ),
         SizedBox(
@@ -161,8 +161,9 @@ extension _HomeTabExploreUI on _HomeTabState {
             itemExtent: cardSize,
             physics: const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.symmetric(
-              horizontal: plain ? 16 - _plainShelfGap / 2 + inset : 12 + inset,
+              horizontal: edge - (plain ? _plainShelfGap / 2 : 6),
             ),
+
             itemCount: 6,
             itemBuilder: (context, index) => SizedBox(
               width: cardSize,

@@ -46,7 +46,8 @@ class ExploreFeaturedSection extends StatelessWidget {
     final plain = _plain(context);
     // The title and first card start where Home's other shelves do; the
     // cards still scroll edge to edge.
-    final inset = 16 + homeContentInset(context);
+    final inset = searchSectionEdge(context);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = (constraints.maxWidth - 48).clamp(160.0, 560.0);

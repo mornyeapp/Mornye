@@ -292,6 +292,11 @@ double homeContentInset(BuildContext context) => isDesktopPlatform
 /// tablet. A computer keeps its own 24.
 double mornyePageMargin() => isDesktopPlatform ? 24 : 20;
 
+/// Where the parts of Search start, from its field to the feed's shelves.
+double searchSectionEdge(BuildContext context) =>
+    (context.isMornye && !isDesktopPlatform ? mornyePageMargin() : 16) +
+    homeContentInset(context);
+
 const double desktopContentMaxWidth = 1600;
 
 /// The widest a paragraph's box runs on a computer: about 80 characters of

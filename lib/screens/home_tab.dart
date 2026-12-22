@@ -1533,9 +1533,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildSearchBarSliver() {
-    final mornyePhone = context.isMornye && !isDesktopPlatform;
-    final side =
-        (mornyePhone ? mornyePageMargin() : 16) + homeContentInset(context);
+    final side = searchSectionEdge(context);
     return SliverToBoxAdapter(
       child: Padding(
         // Centered with the search results on tablets.

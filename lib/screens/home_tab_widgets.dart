@@ -1078,14 +1078,12 @@ class _DownloadedOrRemoteCover extends StatelessWidget {
             errorBuilder: (_, _, _) => _fallback(),
           );
         } else if (remote != null && remote.isNotEmpty) {
-          child = CachedCoverImage(
-            imageUrl: remote,
+          child = LocalOrNetworkCoverImage(
+            url: remote,
             width: width,
             height: height,
-            fit: BoxFit.cover,
-            memCacheWidth: cacheWidth,
-            memCacheHeight: cacheHeight,
-            errorWidget: (_, _, _) => _fallback(),
+            networkCacheWidth: cacheWidth,
+            placeholder: (_) => _fallback(),
           );
         } else {
           child = _fallback();
@@ -1158,7 +1156,9 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
 
   Widget _buildPages(BuildContext context, {required int columns}) {
     final plain = _plainSearchRows(context);
+    final edge = searchSectionEdge(context) - homeContentInset(context);
     final totalPages = (widget.totalPages / columns).ceil();
+
     // A pane grown past the breakpoint holds fewer pages.
     if (totalPages > 0 && _currentPage >= totalPages) {
       _currentPage = totalPages - 1;
@@ -1179,7 +1179,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                   16,
                   _plainHeadingGap - 4,
                 )
-              : const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              : EdgeInsets.fromLTRB(edge, 16, edge, 8),
           child: Row(
             children: [
               Expanded(
@@ -1352,7 +1352,12 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
       child: Padding(
         padding: plain
             ? _boxedRowPadding
-            : const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            : EdgeInsets.symmetric(
+                horizontal:
+                    searchSectionEdge(context) - homeContentInset(context),
+                vertical: 8,
+              ),
+
         child: Row(
           children: [
             DownloadableCover(
