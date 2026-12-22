@@ -66,6 +66,9 @@ class NativeWorkerPolicyTest {
                 attempts = 0,
             ),
         )
+        for (message in listOf("Song 1429077 not found", "File 5a429f is gone", "Track 1429: not found")) {
+            assertFalse(message, NativeWorkerPolicy.shouldRetryRateLimit("not_found", message, 0))
+        }
     }
 
     @Test

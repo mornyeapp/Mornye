@@ -10,6 +10,7 @@ internal object NativeWorkerPolicy {
     private const val MIN_RATE_LIMIT_DELAY_SECONDS = 5
     private const val MAX_RATE_LIMIT_DELAY_SECONDS = 300
 
+    private val rateLimitStatus = Regex("""\b429\b""")
     private val retryAfterPattern = Regex(
         """retry[- ]?after(?: seconds)?[:= ]+(\d+)""",
         RegexOption.IGNORE_CASE,
@@ -31,7 +32,7 @@ internal object NativeWorkerPolicy {
         if (errorType.equals("rate_limit", ignoreCase = true)) return true
 
         val message = errorMessage.orEmpty()
-        return message.contains("429") ||
+        return rateLimitStatus.containsMatchIn(message) ||
             message.contains("rate limit", ignoreCase = true) ||
             message.contains("too many requests", ignoreCase = true)
     }

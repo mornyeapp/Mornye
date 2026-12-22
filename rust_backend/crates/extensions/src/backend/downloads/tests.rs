@@ -14,6 +14,20 @@ const RECORDING: &str = r#"{"recordings":[{"tags":[{"name":"rock","count":1}],"r
 const CATALOG: &str = r#"{"id":7,"album":{"id":9},"genres":{"data":[{"name":"Jazz"}]},"label":"Label","copyright":"Copyright"}"#;
 
 #[test]
+fn rate_limit_detection_ignores_digits_in_ids() {
+    for message in ["HTTP 429", "status 429: slow down", "429 for request"] {
+        assert_eq!(native_error_response(message)["error_type"], "rate_limit");
+    }
+    for message in [
+        "Track 1429: not found",
+        "File a429; not found",
+        "status 4290: not found",
+    ] {
+        assert_eq!(native_error_response(message)["error_type"], "not_found");
+    }
+}
+
+#[test]
 fn ticketed_transport_errors_stop_replanning_but_catalog_misses_allow_fallback() {
     let mut manifest = ExtensionManifest::default();
     assert!(!stop_resolution(&manifest, "network"));
