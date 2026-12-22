@@ -422,11 +422,12 @@ void main() {
       );
       final l10n = l10nOf(tester);
       await tester.tap(find.text(l10n.libraryFilterTitle).hitTestable());
-      await settle(tester, 10);
+      await settle(tester, 20);
       await tester.tap(find.text(l10n.libraryFilterDownloaded).last);
       await tester.ensureVisible(find.text(l10n.libraryFilterApply));
+      await tester.pump();
       await tester.tap(find.text(l10n.libraryFilterApply));
-      await settle(tester, 10);
+      await settle(tester, 20);
 
       await tester.tap(shuffleButton(tester, mornye: mornye));
       await settle(tester, 10);
@@ -599,8 +600,8 @@ void main() {
           // The field shows at the top, so the header repeats nothing.
           expect(action, findsNothing);
 
-          // Mornye on a computer keeps the field in the toolbar.
-          if (desktop && mornye) {
+          // A computer keeps the field in the toolbar.
+          if (desktop) {
             outer.jumpTo(outer.position.maxScrollExtent);
             await settle(tester, 10);
             expect(action, findsNothing);

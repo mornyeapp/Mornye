@@ -28,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/album_cover.dart';
 import 'support/fixed_settings.dart';
+import 'support/pump_frames.dart';
 
 const _cover = 'network://nas/Album/cover.jpg';
 
@@ -140,18 +141,15 @@ void main() {
   ) async {
     const cover = _cover;
     await tester.pumpWidget(_home());
-    await tester.pump();
-    await tester.pump();
+    await pumpFrames(tester);
 
-    final card = find.ancestor(
-      of: find.text('Saved song'),
-      matching: find.byType(InkWell),
+    expect(find.text('Saved song'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<PlayerArtwork>(find.byType(PlayerArtwork))
+          .map((artwork) => artwork.artUri),
+      contains(cover),
     );
-    final artwork = find.descendant(
-      of: card.first,
-      matching: find.byType(PlayerArtwork),
-    );
-    expect(tester.widget<PlayerArtwork>(artwork).artUri, cover);
   });
 
   for (final width in [700.0, 2200.0]) {

@@ -66,6 +66,7 @@ import 'package:sqflite/sqflite.dart';
 import 'support/empty_library_lyrics.dart';
 import 'support/library_playback_recorder.dart';
 import 'support/page_back.dart';
+import 'support/pump_frames.dart';
 import 'support/scroll_rebuilds.dart';
 import 'support/tooltip_finder.dart';
 
@@ -967,9 +968,7 @@ void main() {
           await tester.ensureVisible(find.text(l10n.libraryFilterApply));
           await tester.tap(find.text(l10n.libraryFilterApply));
         }
-        for (var i = 0; i < 10; i++) {
-          await tester.pump(const Duration(milliseconds: 50));
-        }
+        await pumpFrames(tester);
         expect(queries.any((sql) => sql.contains('sort_size DESC')), isTrue);
         expect(find.text(l10n.libraryFilterSortSizeSmallest), findsNothing);
         if (!mornye) {
@@ -2598,15 +2597,12 @@ void main() {
       );
       container.read(settingsProvider.notifier).setHistorySortMode('oldest');
       await tester.tap(find.text(l10n.libraryFilterTitle).hitTestable());
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
+      await pumpFrames(tester);
       await tester.tap(find.text(l10n.libraryFilterQualityHiRes));
       await tester.ensureVisible(find.text(l10n.libraryFilterApply));
+      await tester.pump();
       await tester.tap(find.text(l10n.libraryFilterApply));
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
+      await pumpFrames(tester);
 
       await tester.enterText(
         find.descendant(

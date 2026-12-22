@@ -470,7 +470,7 @@ void main() {
         'Play next',
         'Add to queue',
         'Add to playlist',
-        'Authenticity',
+        'Transfer to device',
         'More',
       ];
       final xs = centresX(tester, labels);
@@ -623,7 +623,8 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.text('Convert Format'), findsOneWidget);
-      // The menu takes focus on its first row.
+      // The menu takes focus on its first row, Transfer to device.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(converted, 1);
@@ -742,7 +743,7 @@ void main() {
             'Play next',
             'Add to queue',
             'Add to playlist',
-            'Authenticity',
+            'Transfer to device',
             'More',
           ],
           <String>[],
@@ -752,27 +753,16 @@ void main() {
           'id',
           1060.0,
           3,
-          [
-            'Putar selanjutnya',
-            'Tambah ke antrean',
-            'Tambah ke playlist',
-            'Cek keaslian',
-            'Lainnya',
-          ],
-          <String>[],
+          ['Putar selanjutnya', 'Tambah ke antrean', 'Tambah ke playlist'],
+          ['Transfer ke perangkat', 'Lainnya'],
         ),
         (
           'Indonesian, 1280, a three-digit count',
           'id',
           1060.0,
           120,
-          [
-            'Putar selanjutnya',
-            'Tambah ke antrean',
-            'Tambah ke playlist',
-            'Cek keaslian',
-          ],
-          ['Lainnya'],
+          ['Putar selanjutnya', 'Tambah ke antrean', 'Tambah ke playlist'],
+          ['Transfer ke perangkat', 'Lainnya'],
         ),
         (
           'German, 1280',
@@ -780,15 +770,15 @@ void main() {
           1060.0,
           3,
           ['Als Nächstes spielen', 'Zur Warteschlange hinzufügen'],
-          ['Zur Playlist hinzufügen', 'Authenticity', 'Mehr'],
+          ['Zur Playlist hinzufügen', 'Transfer to device', 'Mehr'],
         ),
         (
           'English, 800 x 600',
           'en',
           704.0,
           3,
-          ['Play next', 'Add to queue'],
-          ['Add to playlist', 'Authenticity', 'More'],
+          ['Play next'],
+          ['Add to queue', 'Add to playlist', 'Transfer to device', 'More'],
         ),
       ]) {
         testWidgets('$name: labels on ${labels.length}, icons on '

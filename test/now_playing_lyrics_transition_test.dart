@@ -93,6 +93,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'support/app_icon_finder.dart';
 import 'support/link_fakes.dart';
 import 'support/player_surface.dart';
+import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -3696,8 +3697,7 @@ void main() {
     await settlePlayer(tester);
     await tester.tap(row(l10n.collectionAddToPlaylist));
     // The picker keeps loading playlists here, so it never settles.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+    await pumpFrames(tester);
     // The menu gave way to the playlist picker.
     expect(find.text('Go to Album'), findsNothing);
     expect(find.text(l10n.collectionCreatePlaylist), findsWidgets);

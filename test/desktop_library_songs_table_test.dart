@@ -1385,6 +1385,9 @@ void main() {
         mornye: mornye,
         playback: playback,
       );
+      // The test font wraps the Mornye panel's labels: keep the rows clear.
+      tester.view.physicalSize = const Size(390, 1200);
+      await _settle(tester);
       await tester.longPress(find.text('Alpha'));
       await _settle(tester);
       expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);

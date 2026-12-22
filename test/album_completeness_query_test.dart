@@ -25,6 +25,8 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 
+import 'support/pump_frames.dart';
+
 String _definition(String file, String table) => RegExp(
   'CREATE TABLE $table\\s*\\([\\s\\S]*?\\n\\s*\\)',
 ).firstMatch(File(file).readAsStringSync())!.group(0)!;
@@ -348,8 +350,7 @@ void main() {
       await _waitFor(tester, _tool('Filters'));
       await _waitFor(tester, find.text('Song 1').hitTestable());
       await tester.tap(_tool('Sort'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await pumpFrames(tester);
       expect(find.text('Shell navigation').hitTestable(), findsNothing);
       final sortSheet = find.byType(AppBottomSheet);
       // Every sort no longer fits a phone: the sheet stops at its cap and
@@ -362,12 +363,10 @@ void main() {
       );
       // A downward swipe inside the list closes the sheet at its top edge.
       await tester.drag(sheetScroll, const Offset(0, 450));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await pumpFrames(tester);
       expect(sortSheet, findsNothing);
       await tester.tap(_tool('Sort'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await pumpFrames(tester);
       await tester.ensureVisible(find.text('Genre (Z-A)'));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('Genre (Z-A)').hitTestable());
@@ -382,24 +381,19 @@ void main() {
         findsOneWidget,
       );
       await tester.tap(_tool('Filters'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await pumpFrames(tester);
       expect(tester.getSize(sortSheet).height, closeTo(915 * 0.85, 1));
       await tester.drag(sheetScroll, const Offset(0, -200));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await pumpFrames(tester);
       expect(tester.getSize(sortSheet).height, closeTo(915 * 0.95, 1));
       // At full height, return the body to its top before swiping to dismiss.
       await tester.drag(sheetScroll, const Offset(0, 200));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await pumpFrames(tester);
       await tester.drag(sheetScroll, const Offset(0, 450));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await pumpFrames(tester);
       expect(sortSheet, findsNothing);
       await tester.tap(_tool('Filters'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await pumpFrames(tester);
       // The handle and reset action stay available after scrolling the body.
       await tester.drag(sheetScroll, const Offset(0, -600));
       await tester.pump(const Duration(milliseconds: 400));
@@ -410,12 +404,10 @@ void main() {
         const Offset(0, 300),
         1000,
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await pumpFrames(tester);
       expect(sortSheet, findsNothing);
       await tester.tap(_tool('Filters'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await pumpFrames(tester);
       final sortChoices = find
           .ancestor(of: find.text('Title (A-Z)'), matching: find.byType(Wrap))
           .first;
