@@ -2178,6 +2178,7 @@
   "@updateWhatsNew": {
     "description": "Changelog section title"
   },
+  "updateInstall": "Instal",
   "updateDownloadInstall": "Download & Instal",
   "@updateDownloadInstall": {
     "description": "Update button - download and install"
@@ -9784,6 +9785,8 @@
       }
     }
   },
+  "trackOptionCopy": "Salin",
+  "trackOptionCopyAlbum": "Salin album",
   "trackOptionCopyTrackName": "Salin nama lagu",
   "@trackOptionCopyTrackName": {
     "description": "Track menu action that copies the track title"
