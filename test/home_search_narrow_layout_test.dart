@@ -4,7 +4,10 @@ import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/extension.dart';
 import 'package:mornye/screens/home_tab.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 
 import 'support/search_results_fixture.dart';
 
@@ -104,6 +107,36 @@ const _baseFingerprints = {
 };
 
 void main() {
+  testWidgets('an extension names the common filters in the app language', (
+    tester,
+  ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('id')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    await pumpSearchFixture(
+      tester,
+      size: const Size(800, 900),
+      mornye: true,
+      filters: const [
+        SearchFilter(id: 'song', label: 'Songs'),
+        SearchFilter(id: 'albums', label: 'Albums'),
+        SearchFilter(id: 'video', label: 'Videos'),
+      ],
+    );
+    final chips = [
+      for (final chip in tester.widgetList<MornyeFilterChip>(
+        find.byType(MornyeFilterChip),
+      ))
+        chip.label,
+    ];
+    final l10n = lookupAppLocalizations(const Locale('id'));
+    expect(chips, [
+      l10n.historyFilterAll,
+      l10n.searchSongs,
+      l10n.searchAlbums,
+      'Videos',
+    ]);
+  });
+
   for (final (name, size, desktop) in [
     ('phone', const Size(430, 1400), false),
     ('landscape phone', const Size(932, 430), false),

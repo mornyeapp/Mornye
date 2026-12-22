@@ -1160,7 +1160,23 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     return context.l10n.homeSearchHintDefault;
   }
 
+  /// The common categories in the app's language, whatever language the
+  /// extension names them in; any other name as the extension gives it.
+  String _searchFilterLabel(SearchFilter filter) {
+    final name = filter.label ?? filter.id;
+    final l10n = context.l10n;
+    return switch (canonicalExtensionSearchFilterId(name)) {
+      'track' when name.toLowerCase().startsWith('track') => l10n.searchTracks,
+      'track' => l10n.searchSongs,
+      'artist' => l10n.searchArtists,
+      'album' => l10n.searchAlbums,
+      'playlist' => l10n.searchPlaylists,
+      _ => name,
+    };
+  }
+
   /// The filter chips, with [tools] at the end of the row. Without
+
   /// [filters] only the tools show.
   Widget _buildSearchFilterBar(
     List<SearchFilter> filters,
@@ -1194,7 +1210,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       for (final filter in filters)
         filterChip(
           filter.id,
-          filter.label ?? filter.id,
+          _searchFilterLabel(filter),
           icon: filter.icon == null ? null : _getFilterIcon(filter.icon!),
         ),
     ];
@@ -1292,7 +1308,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
                               icon: filter.icon == null
                                   ? null
                                   : mornyeIconFor(_getFilterIcon(filter.icon!)),
-                              label: filter.label ?? filter.id,
+                              label: _searchFilterLabel(filter),
                               selected: selectedFilter == filter.id,
                               onPressed: () =>
                                   Navigator.pop(menuContext, filter.id),
