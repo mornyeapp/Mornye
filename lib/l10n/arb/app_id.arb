@@ -9885,7 +9885,7 @@
     "description": "Description shown in the embedded cover size picker"
   },
   "mornyeFavorite": "Favorit",
-  "mornyeGoToArtist": "Buka Artis",
+  "mornyeGoToArtist": "Ke Artis",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },
