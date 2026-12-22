@@ -1308,7 +1308,8 @@ class SettingsSwitchItem extends StatelessWidget {
                           Text(
                             subtitle!,
                             style:
-                                (materialPhoneLayout(context)
+                                (context.isMornye ||
+                                            materialPhoneLayout(context)
                                         ? Theme.of(context).textTheme.bodySmall
                                         : Theme.of(
                                             context,
@@ -2099,9 +2100,9 @@ class SettingsSegmentedRow extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           text,
-                          // Small on a Material phone, as a row's note.
+                          // Small on a phone, as a row's note.
                           style:
-                              (materialPhoneLayout(context)
+                              (context.isMornye || materialPhoneLayout(context)
                                       ? textTheme.bodySmall
                                       : textTheme.bodyMedium)
                                   ?.copyWith(

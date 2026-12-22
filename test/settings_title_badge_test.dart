@@ -97,6 +97,43 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('$style: a switch has its note in the size of other rows', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(411 * 3, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            home: Scaffold(
+              body: SettingsGroup(
+                children: [
+                  SettingsItem(
+                    title: 'Equalizer',
+                    subtitle: 'Row note',
+                    onTap: () {},
+                  ),
+                  SettingsSwitchItem(
+                    title: _title,
+                    subtitle: 'Switch note',
+                    value: false,
+                    onChanged: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      double? size(String note) =>
+          tester.widget<Text>(find.text(note)).style?.fontSize;
+      expect(size('Switch note'), size('Row note'));
+    });
+
     testWidgets('$style: a row with room keeps the badge after its title', (
       tester,
     ) async {

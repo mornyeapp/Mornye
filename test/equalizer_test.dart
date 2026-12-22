@@ -676,6 +676,26 @@ void main() {
     );
   }
 
+  testWidgets('whole kilohertz bands leave out the decimal', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EqualizerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1k'), findsOneWidget);
+    expect(find.text('16k'), findsOneWidget);
+    expect(find.text('1.0k'), findsNothing);
+  });
+
   testWidgets('a changed band eases its gain badge out when reset', (
     tester,
   ) async {

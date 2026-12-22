@@ -1291,9 +1291,12 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                     margin: margin,
                     children: [
                       ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 16,
+                        // The arrow stands over those of the rows below.
+                        contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                          20,
+                          16,
+                          16,
+                          16,
                         ),
                         leading: ProfileAvatar(
                           name: profile?.name ?? '',
@@ -1318,7 +1321,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                                   profile?.photoPath?.isNotEmpty == true
                             ? null
                             : Text(context.l10n.profileEdit),
-                        trailing: const RowChevron(size: 24),
+                        trailing: RowChevron(
+                          size: context.tokens.rowChevronSize,
+                        ),
                         onTap: profile == null
                             ? null
                             : () => _navigateTo(

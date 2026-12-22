@@ -9,9 +9,12 @@ String _signed(double value) {
   return value > 0 ? '+$text' : '−$text';
 }
 
-String _frequency(double hz) => hz >= 1000
-    ? '${(hz / 1000).toStringAsFixed(hz >= 10000 ? 0 : 1)}k'
-    : hz.toStringAsFixed(0);
+/// `500`, `1k`, `2.5k` or `16k`.
+String _frequency(double hz) {
+  if (hz < 1000) return hz.toStringAsFixed(0);
+  final text = (hz / 1000).toStringAsFixed(hz >= 10000 ? 0 : 1);
+  return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}k';
+}
 
 /// Cached `(gutter, bottomInset)` of the equalizer plot for a given label style.
 (TextStyle, TextScaler, double, double)? _equalizerInsetsCache;

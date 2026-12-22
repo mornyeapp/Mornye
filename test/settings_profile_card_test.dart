@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -10,6 +12,10 @@ import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/track_card.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
@@ -43,6 +49,49 @@ double _gap(WidgetTester tester) =>
     tester.getTopLeft(find.byType(TextField)).dy;
 
 void main() {
+  testWidgets('the profile card arrow lines up with the rows in Mornye', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profileTraitsProvider.overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          navigatorKey: navigator,
+          theme: MornyeTheme.build(Brightness.dark),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(),
+        ),
+      ),
+    );
+    unawaited(navigator.currentState!.push(_settingsRoute()));
+    await tester.pumpAndSettle();
+
+    final card = tester.getRect(find.byType(RowChevron));
+    final row = tester.getRect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text(_l10n.settingsAppearance),
+          matching: find.byType(InkWell),
+        ),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is AppIcon && widget.icon == CupertinoIcons.forward,
+        ),
+      ),
+    );
+    expect(card.width, row.width);
+    expect(card.center.dx, closeTo(row.center.dx, 0.5));
+  });
+
   testWidgets('the profile card reads the traits once Settings has come in', (
     tester,
   ) async {

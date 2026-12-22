@@ -156,6 +156,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Large text on the Search page**: The names under the covers of an extension's shelves fit when your device uses large text. Before, they ran into the next section.
 - **Search results that jumped**: The placeholders shown while a search loads now stand where the results appear. Before, everything moved down once the results came.
 - **Songs from a server in the Library**: In the Mornye style on a phone or tablet, the line under a song shows in full whether it is kept on the server, this device or both, and leaves out the time it was added.
+- **Uneven Settings rows**: In the Mornye style, the notes beside switches have the same size as the notes on other rows, and the profile card's arrow lines up with the ones below it. The equalizer writes 1k instead of 1.0k.
 
 ## [5.5.5] - 2026-12-19
 
