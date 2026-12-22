@@ -318,6 +318,7 @@ void main() {
   });
 
   test('an install that waits for another one is busy too', () async {
+    SharedPreferences.setMockInitialValues({});
     native.registries[_first] = {'ext': '1.0.0', 'other': '1.0.0'};
     await repo().initialize('/tmp');
     await repo().addRegistryUrl(_first);
@@ -327,6 +328,20 @@ void main() {
     expect(await one, isTrue);
     expect(state().busyIds, {'other'});
     expect(await two, isTrue);
+    expect(state().busyIds, isEmpty);
+  });
+
+  test('a queued update keeps the same extension busy', () async {
+    SharedPreferences.setMockInitialValues({});
+    native.registries[_first] = {'ext': '1.0.0'};
+    await repo().initialize('/tmp');
+    await repo().addRegistryUrl(_first);
+    final install = repo().installExtension('ext', '/tmp', '/tmp');
+    final update = repo().updateExtension('ext', '/tmp');
+    expect(await install, isTrue);
+    final duringUpdate = state().busyIds;
+    expect(await update, isTrue);
+    expect(duringUpdate, {'ext'});
     expect(state().busyIds, isEmpty);
   });
 

@@ -454,6 +454,7 @@ class RepoNotifier extends Notifier<RepoState> {
 
   /// Serializes install/upgrade so two never race the native VM teardown/reload.
   Future<void> _mutationChain = Future<void>.value();
+  final Map<String, Future<bool>> _lastMutationById = {};
 
   Future<T> _runSerialized<T>(Future<T> Function() action) {
     final completer = Completer<T>();
@@ -469,11 +470,21 @@ class RepoNotifier extends Notifier<RepoState> {
 
   /// Runs an install or update in turn, marked as busy from the tap on.
   Future<bool> _runBusy(String id, Future<bool> Function() action) async {
-    state = state.copyWith(busyIds: {...state.busyIds, id});
+    final pending = _runSerialized(action);
+    _lastMutationById[id] = pending;
+    if (!state.busyIds.contains(id)) {
+      state = state.copyWith(busyIds: {...state.busyIds, id});
+    }
     try {
-      return await _runSerialized(action);
+      return await pending;
     } finally {
-      state = state.copyWith(busyIds: {...state.busyIds}..remove(id));
+      // Mutations finish in order. Only the last one can clear this id.
+      if (identical(_lastMutationById[id], pending)) {
+        _lastMutationById.remove(id);
+        if (ref.mounted) {
+          state = state.copyWith(busyIds: {...state.busyIds}..remove(id));
+        }
+      }
     }
   }
 
