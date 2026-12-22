@@ -1,6 +1,6 @@
 part of 'queue_tab.dart';
 
-final _libraryRowDateFormats = <String, DateFormat>{};
+final _libraryRowDateFormats = <(String, bool), DateFormat>{};
 
 /// A Material phone or tablet: boxed dense song rows, the phone's grid
 /// cells and plain section headers. A computer keeps its pointer layouts.
@@ -50,11 +50,15 @@ final _songTableSorts = <String, TrackTableSort>{
     },
 };
 
-/// "May 5, 14:30" in the app language, for the date on a Library row.
-String libraryRowDate(BuildContext context, DateTime date) {
+/// "May 5, 14:30" in the app language, for the date on a Library row, or
+/// "May 5" without the [time].
+String libraryRowDate(BuildContext context, DateTime date, {bool time = true}) {
   final locale = Localizations.localeOf(context).toLanguageTag();
   return _libraryRowDateFormats
-      .putIfAbsent(locale, () => DateFormat.MMMd(locale).addPattern('Hm', ', '))
+      .putIfAbsent((locale, time), () {
+        final day = DateFormat.MMMd(locale);
+        return time ? day.addPattern('Hm', ', ') : day;
+      })
       .format(date);
 }
 
@@ -1617,8 +1621,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
     ColorScheme colorScheme, {
     PinnedRowMeasurements? measure,
   }) {
-    final dateStr = libraryRowDate(context, item.addedAt);
-
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     final quality = item.qualityForMode(_libraryQualityLabelMode);
     final sourceLabel = isDownloaded
@@ -1634,6 +1636,12 @@ extension _QueueTabItemWidgets on _QueueTabState {
       builder: (context) {
         final textColor = DefaultTextStyle.of(context).style.color;
         final status = offlineAvailabilityLabel(context, item);
+        // The time gives its room to where a server's song is kept.
+        final dateStr = libraryRowDate(
+          context,
+          item.addedAt,
+          time: status == null,
+        );
         if (_touchLibrary(context)) {
           // A wide tablet's row shows the quality in its own column.
           final qualityShown = _songRowColumns(context) < 3;
@@ -1698,6 +1706,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
             if (status != null) ...[
               const SizedBox(width: 8),
               Flexible(
+                flex: 2,
                 child: Text(
                   status,
                   maxLines: 1,

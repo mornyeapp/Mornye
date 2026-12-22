@@ -12,6 +12,8 @@ void main() {
       tester,
     ) async {
       late String text;
+      late String day;
+
       await tester.pumpWidget(
         MaterialApp(
           locale: locale,
@@ -19,13 +21,19 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
             builder: (context) {
-              text = libraryRowDate(context, DateTime(2026, 5, 5, 14, 30));
+              final date = DateTime(2026, 5, 5, 14, 30);
+              text = libraryRowDate(context, date);
+              day = libraryRowDate(context, date, time: false);
+
               return const SizedBox();
             },
           ),
         ),
       );
       expect(text, contains(month));
+      expect(text, startsWith(day));
+      expect(day, isNot(contains('30')));
+
       if (locale.languageCode == 'en') expect(text, 'May 5, 14:30');
       expect(tester.takeException(), isNull);
     });
