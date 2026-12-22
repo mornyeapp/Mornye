@@ -140,7 +140,7 @@ class LyricTimelineIndex {
 /// Inserts empty, bounded rows for instrumental countdowns in the player.
 /// Unmarked gaps in plain LRC cannot be distinguished from held vocals: only
 /// use explicit empty timestamps or known line/word ends, never an estimate.
-List<LyricLine> lyricsTimelineWithGaps(List<LyricLine> lines) {
+List<LyricLine> lyricsTimelineWithGaps(Iterable<LyricLine> lines) {
   const minimumGap = Duration(seconds: 3);
   final timeline = <LyricLine>[];
   Duration? gapStart;

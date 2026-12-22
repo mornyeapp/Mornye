@@ -157,13 +157,18 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
     if (!identical(lyrics, _timelineSource) || offsetMs != _timelineOffsetMs) {
       _timelineSource = lyrics;
       _timelineOffsetMs = offsetMs;
-      _timeline = lyrics.synced && lyrics.lines.isNotEmpty
-          ? lyricsWithDisplayEnds(
-              lyricsTimelineWithGaps(
-                lyricsShiftedBy(lyrics.lines, Duration(milliseconds: offsetMs)),
-              ),
-            )
-          : const [];
+      if (lyrics.synced && lyrics.lines.isNotEmpty) {
+        final shifted = lyricsShiftedBy(
+          lyrics.lines,
+          Duration(milliseconds: offsetMs),
+        );
+        // Exclude backing vocals before computing gaps and the next line's
+        // start, so an echo cannot replace the lead or cut its scroll short.
+        final leads = shifted.where((line) => !line.isBackground);
+        _timeline = lyricsWithDisplayEnds(lyricsTimelineWithGaps(leads));
+      } else {
+        _timeline = const [];
+      }
     }
     return _timeline;
   }
