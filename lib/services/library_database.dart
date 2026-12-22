@@ -287,12 +287,13 @@ class LibraryDatabase {
 
   Future<List<LocalLibrarySource>> getSources() async {
     final db = await database;
+    // Counting source_id stays inside its index and reads no song rows.
     final rows = await db.rawQuery('''
-      SELECT s.*, COUNT(l.id) AS track_count
+      SELECT s.*, COUNT(l.source_id) AS track_count
       FROM library_sources s
       LEFT JOIN library l ON l.source_id = s.id
       GROUP BY s.id
-      HAVING s.path != 'legacy://local-library' OR COUNT(l.id) > 0
+      HAVING s.path != 'legacy://local-library' OR COUNT(l.source_id) > 0
       ORDER BY s.is_removable, LOWER(s.display_name), LOWER(s.path)
     ''');
     return rows.map(_sourceFromRow).toList(growable: false);
@@ -302,7 +303,7 @@ class LibraryDatabase {
     final db = await database;
     final rows = await db.rawQuery(
       '''
-      SELECT s.*, COUNT(l.id) AS track_count
+      SELECT s.*, COUNT(l.source_id) AS track_count
       FROM library_sources s
       LEFT JOIN library l ON l.source_id = s.id
       WHERE s.path = ?

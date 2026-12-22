@@ -414,6 +414,19 @@ void main() {
     );
 
     final current = await _plans(statements);
+    final sourceCounts = current.entries.where(
+      (plan) => plan.key.contains('COUNT(l.source_id) AS track_count'),
+    );
+    expect(sourceCounts, hasLength(2));
+    for (final MapEntry(:key, :value) in sourceCounts) {
+      expect(
+        value,
+        contains(
+          'SEARCH l USING COVERING INDEX idx_library_source_id (source_id=?)',
+        ),
+        reason: key,
+      );
+    }
     for (final (db, indexes) in [
       (library, _droppedLibraryIndexes),
       (history, _droppedHistoryIndexes),
