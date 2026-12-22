@@ -56,6 +56,7 @@ import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 /// Whether Link is set up on this device: a device is paired, or this one
 /// is shared. With an external player the Link page is listed only then.
@@ -1317,7 +1318,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                                   profile?.photoPath?.isNotEmpty == true
                             ? null
                             : Text(context.l10n.profileEdit),
-                        trailing: const AppIcon.adaptive(Icons.chevron_right),
+                        trailing: const RowChevron(size: 24),
                         onTap: profile == null
                             ? null
                             : () => _navigateTo(

@@ -20,6 +20,7 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/empty_library_lyrics.dart';
@@ -205,6 +206,47 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('an artist row has a gray arrow and a line under its name', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue(
+            (_) async => LibraryBrowsePage([_album(0)]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.artists,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final row = find.widgetWithText(ListTile, 'Artist 0');
+    final arrow = find.descendant(of: row, matching: find.byType(RowChevron));
+    final icon = tester.widget<Icon>(
+      find.descendant(of: arrow, matching: find.byType(Icon)),
+    );
+    final colors = Theme.of(tester.element(row)).colorScheme;
+    expect(icon.color, colors.onSurfaceVariant);
+    final line = tester.widget<Divider>(find.byType(Divider).last);
+    expect(line.indent, tester.getTopLeft(find.text('Artist 0')).dx);
+  });
 
   testWidgets('an empty overview says a first scan is running', (tester) async {
     tester.view.physicalSize = const Size(390, 844);

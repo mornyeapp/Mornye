@@ -32,6 +32,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 /// Results belong above the Library selection card and metadata sheets.
 /// A page snackbar can be painted behind either of those surfaces. With
@@ -319,7 +320,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     );
     final Widget end = busy
         ? const AppLoadingIndicator(size: 24)
-        : const Icon(Icons.chevron_right);
+        : const RowChevron(size: 24);
     final onTap = _choosing == null ? () => _choose(index) : null;
     if (materialRefreshedLayout(context)) {
       // A sheet option whose box gives; the arrow and the spinner that shows

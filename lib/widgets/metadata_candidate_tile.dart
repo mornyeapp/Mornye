@@ -14,8 +14,7 @@ import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart' show AppSheetOption;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
-import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
+import 'package:mornye/widgets/track_card.dart';
 
 class MetadataCandidateTile extends StatelessWidget {
   final Map<String, dynamic> candidate;
@@ -83,7 +82,7 @@ class MetadataCandidateTile extends StatelessWidget {
         leading: leading,
         title: titleText,
         subtitle: subtitleText,
-        trailing: const Icon(Icons.chevron_right),
+        trailing: const RowChevron(size: 24),
         onTap: onTap,
       );
     }
@@ -92,7 +91,7 @@ class MetadataCandidateTile extends StatelessWidget {
       leading: leading,
       title: titleText,
       subtitle: subtitleText,
-      trailing: const Icon(Icons.chevron_right),
+      trailing: const RowChevron(size: 24),
       onTap: onTap,
     );
   }

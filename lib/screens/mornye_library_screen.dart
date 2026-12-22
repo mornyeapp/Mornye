@@ -68,6 +68,7 @@ import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/mornye_library_sections.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 /// [recent] is the desktop's Library root: albums by when they were added,
 /// in periods, as the reference app's Recently Added.
@@ -1659,7 +1660,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                         entry.trackCount,
                                       ),
                                     ),
-                                    trailing: const Icon(Icons.chevron_right),
+                                    trailing: const RowChevron(size: 24),
                                     onTap: open,
                                   ),
                           ),
@@ -1671,7 +1672,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                 : desktop
                                 ? colors.onSurface.withValues(alpha: 0.13)
                                 : null,
-                            indent: (desktop ? 64 : 96) + listInset,
+                            indent: (desktop ? 64 : 92) + listInset,
                             endIndent:
                                 (desktop ? 19 : mornyePageMargin()) + listInset,
                           ),

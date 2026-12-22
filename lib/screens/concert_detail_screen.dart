@@ -34,6 +34,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 class ConcertDetailScreen extends StatefulWidget {
   const ConcertDetailScreen({
@@ -968,7 +969,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                         title: Text(
                           _detail.setListName ?? context.l10n.concertSetList,
                         ),
-                        trailing: const AppIcon(Icons.chevron_right),
+                        trailing: const RowChevron(size: 24),
                         onTap: _openSetList,
                       ),
                     ],

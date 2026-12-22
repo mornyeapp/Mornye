@@ -1154,8 +1154,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   ?viewToggle,
-                                  if (_kind == null)
-                                    const Icon(Icons.chevron_right),
+                                  if (_kind == null) const RowChevron(size: 24),
                                 ],
                               ),
                         onTap: _kind == null ? () => _select(kind) : null,

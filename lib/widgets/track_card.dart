@@ -43,12 +43,14 @@ TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
 /// The page arrow at the end of a Material row that opens a page (artist,
 /// genre, playlist, folder), quiet as in Settings.
 class RowChevron extends StatelessWidget {
-  const RowChevron({super.key});
+  const RowChevron({super.key, this.size = 20});
+
+  final double size;
 
   @override
-  Widget build(BuildContext context) => AppIcon(
+  Widget build(BuildContext context) => AppIcon.adaptive(
     Icons.chevron_right,
-    size: 20,
+    size: size,
     color: Theme.of(context).colorScheme.onSurfaceVariant,
   );
 }

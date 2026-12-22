@@ -101,7 +101,6 @@ class ProfileSettingsPage extends ConsumerWidget {
                       SettingsItem(
                         icon: Icons.insights_outlined,
                         title: l10n.listeningStats,
-                        trailing: const AppIcon.adaptive(Icons.chevron_right),
                         onTap: () => Navigator.of(context).push(
                           slidePageRoute<void>(
                             page: const ListeningStatisticsScreen(),
@@ -113,7 +112,6 @@ class ProfileSettingsPage extends ConsumerWidget {
                         SettingsItem(
                           icon: Icons.ios_share,
                           title: l10n.profileShare,
-                          trailing: const AppIcon.adaptive(Icons.chevron_right),
                           onTap: () => openProfileShare(
                             context,
                             profile: profile,

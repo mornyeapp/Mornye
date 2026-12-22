@@ -24,6 +24,7 @@ import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 bool get deviceTransferSupported =>
     isDesktopPlatform || defaultTargetPlatform == TargetPlatform.android;
@@ -300,7 +301,7 @@ class _TransferOptionsState extends State<_TransferOptions> {
                             ? l10n.deviceTransferSpaceUnknown
                             : l10n.deviceTransferSpace(formatBytes(available)),
                       ),
-                trailing: const AppIcon.adaptive(Icons.chevron_right),
+                trailing: const RowChevron(size: 24),
                 enabled: !_picking,
                 onTap: _choose,
               ),
@@ -308,7 +309,7 @@ class _TransferOptionsState extends State<_TransferOptions> {
                 leading: const AppIcon.adaptive(Icons.usb_rounded),
                 title: Text(l10n.deviceTransferPreset),
                 subtitle: Text(player),
-                trailing: const AppIcon.adaptive(Icons.chevron_right),
+                trailing: const RowChevron(size: 24),
                 onTap: () => showAppChoiceSheet<bool>(
                   context: context,
                   title: l10n.deviceTransferPreset,
@@ -333,7 +334,7 @@ class _TransferOptionsState extends State<_TransferOptions> {
                 leading: const AppIcon.adaptive(Icons.audio_file_outlined),
                 title: Text(l10n.deviceTransferFormat),
                 subtitle: Text(formats[_format]!),
-                trailing: const AppIcon.adaptive(Icons.chevron_right),
+                trailing: const RowChevron(size: 24),
                 onTap: () => showAppChoiceSheet<DeviceFormat>(
                   context: context,
                   title: l10n.deviceTransferFormat,

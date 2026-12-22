@@ -18,8 +18,7 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/network_offline_actions.dart'
     show NetworkProgressPrompt;
-import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
+import 'package:mornye/widgets/track_card.dart';
 
 /// Whether "Upload to network storage" applies to [items]: some are files on
 /// this device and a saved connection accepts uploads. [connections] is the
@@ -168,7 +167,7 @@ Future<String?> chooseNetworkUploadFolder(
                 leading: const AppIcon.adaptive(Icons.dns_outlined),
                 title: Text(connection.name),
                 subtitle: Text(sheetContext.l10n.networkUploadChooseFolder),
-                trailing: const AppIcon.adaptive(Icons.chevron_right),
+                trailing: const RowChevron(size: 24),
                 onTap: () => Navigator.pop(sheetContext, connection),
               ),
           ],
