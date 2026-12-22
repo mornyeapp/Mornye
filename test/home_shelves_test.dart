@@ -569,6 +569,38 @@ void main() {
       expect(_ran(_statisticsRead), 2);
     });
 
+    test('songs that cannot play cost few reads and lookups', () async {
+      final now = DateTime.now();
+      final day = listeningDay(DateTime(now.year, now.month, now.day - 1));
+      String path(int index) => _path('server-off-$index.flac');
+      await writeListeningDeltas(
+        await ListeningStatisticsStore.instance.database,
+        [
+          for (var index = 0; index < 600; index++)
+            ListeningDelta(
+              day,
+              ListeningTrack(
+                key: path(index),
+                title: 'Song $index',
+                artist: 'Artist',
+                album: 'Album',
+              ),
+              1000000 - index * 1000,
+              1,
+            ),
+        ],
+      );
+      await File(path(599)).writeAsString('audio');
+      _statements.clear();
+      final container = _container(includeLocal: true);
+      container.listen(homeOnRepeatProvider, (_, _) {});
+      final tracks = await container.read(homeOnRepeatProvider.future);
+      expect(tracks.map((entry) => entry.track.key), [path(599)]);
+      // Pages of 40, 80, 160, 320 and an empty last one.
+      expect(_ran(_statisticsRead), 5);
+      expect(_lookupsRan(), lessThan(60));
+    });
+
     test(
       'rechecks memoized files outside the Library after deletion',
       () async {

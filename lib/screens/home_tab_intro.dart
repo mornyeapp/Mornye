@@ -323,32 +323,41 @@ Future<List<HomeRepeatTrack>> _homeReplayableTracks(
   final start = DateTime(now.year, now.month, now.day - 27);
   final end = DateTime(now.year, now.month, now.day + 1);
   final tracks = <HomeRepeatTrack>[];
-  for (var offset = 0; ; offset += _homeRepeatPage) {
+  // Most shelves fill from the first page. When one does not, few of these
+  // songs can still play, as while their server is off: read and match the
+  // rest in ever larger pages.
+  for (
+    var offset = 0, page = _homeRepeatPage;
+    ;
+    offset += page, page = math.min(page * 2, _homeRepeatPage * 8)
+  ) {
     // Played files and network songs only: remote sources cannot be
     // replayed from their recorded key.
     final totals = await ListeningStatisticsStore.instance.loadReplayableTracks(
       start,
       end,
-      limit: _homeRepeatPage,
+      limit: page,
       offset: offset,
       latestFirst: latestFirst,
     );
-    // Matched in rounds of the songs still missing, so no more songs are
-    // looked up than one at a time would.
+    // The first page is matched in rounds of the songs still missing, so no
+    // more songs are looked up than one at a time would.
     var next = 0;
     while (tracks.length < limit && next < totals.length) {
-      final round = totals.skip(next).take(limit - tracks.length).toList();
+      final missing = limit - tracks.length;
+      final round = offset == 0
+          ? totals.skip(next).take(missing).toList()
+          : totals;
       next += round.length;
-      tracks.addAll(
-        await _homeRepeatTracks(
-          round,
-          history: history,
-          includeLocal: includeLocal,
-          matches: matches,
-        ),
+      final found = await _homeRepeatTracks(
+        round,
+        history: history,
+        includeLocal: includeLocal,
+        matches: matches,
       );
+      tracks.addAll(found.take(missing));
     }
-    if (tracks.length == limit || totals.length < _homeRepeatPage) break;
+    if (tracks.length == limit || totals.length < page) break;
   }
   return tracks;
 }
