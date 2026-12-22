@@ -6533,10 +6533,6 @@
   "@backupRestoreRestartHint": {
     "description": "Hint shown after restoring that an app restart is recommended"
   },
-  "backupContentsTitle": "Backup contents",
-  "@backupContentsTitle": {
-    "description": "Header above the list summarizing what the backup contains"
-  },
   "backupSettingsOnly": "Settings only",
   "backupSelectHistory": "Download history",
   "backupSelectCollections": "Library collections",
@@ -6544,7 +6540,14 @@
   "backupSelectExtensions": "Extensions and their settings",
   "backupSelectedExportDescription": "Save the selected categories to a backup file. Audio files are not included.",
   "backupSelectAtLeastOne": "Select at least one category to create a backup.",
-  "backupSelectedRestoreMessage": "Only the categories listed below will be restored. Categories not included in this backup will stay unchanged. Restoring can replace existing data and cannot be undone.",
+  "backupRestoreSelectMessage": "Choose what to restore. Anything you turn off stays as it is on this device. Restoring can replace existing data and cannot be undone.",
+  "@backupRestoreSelectMessage": {
+    "description": "Text above the switches that choose which backup categories to restore"
+  },
+  "backupRestoreOtherDeviceHistory": "These downloads are from another kind of device, so their files are not on this one. Songs you copied over show up through your Library folders instead.",
+  "@backupRestoreOtherDeviceHistory": {
+    "description": "Shown under Download history, which starts turned off, when a backup comes from a device running another system"
+  },
   "backupContentsSettings": "App settings",
   "@backupContentsSettings": {
     "description": "Backup contents row label for settings"

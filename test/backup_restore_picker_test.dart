@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -17,6 +18,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/backup_restore_page.dart';
 import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/services/backup_service.dart';
+import 'package:mornye/widgets/app_checkbox.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:share_plus/share_plus.dart' show XFile;
@@ -167,6 +169,29 @@ class _Audiobooks extends AudiobooksNotifier {
   @override
   Future<void> restoreFromBackup(Object json) async =>
       restored.add('audiobooks');
+}
+
+Map<String, Object> _historyEntry(String path) => {
+  'id': 'song',
+  'trackName': 'Song',
+  'artistName': 'Artist',
+  'albumName': 'Album',
+  'filePath': path,
+  'downloadedAt': '2026-01-02',
+  'service': 'example',
+};
+
+Finder _category(String name) => find.descendant(
+  of: find.byKey(ValueKey('backup-restore-$name')),
+  matching: find.byType(AppCheckboxListTile),
+);
+
+bool _isOn(WidgetTester tester, String name) =>
+    tester.widget<AppCheckboxListTile>(_category(name)).value;
+
+Future<void> _toggle(WidgetTester tester, String name) async {
+  await tester.tap(_category(name));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -344,6 +369,143 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('only the categories left on are restored', (tester) async {
+    final original = FilePickerPlatform.instance;
+    FilePickerPlatform.instance = _BackupBytesPicker({
+      'history': [_historyEntry('/music/song.flac')],
+      'podcasts': {
+        'shows': [
+          {'id': 'show-1'},
+        ],
+      },
+    });
+    addTearDown(() => FilePickerPlatform.instance = original);
+    final restored = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downloadHistoryProvider.overrideWith(
+            () => _RecordingHistory(restored),
+          ),
+          podcastsProvider.overrideWith(() => _Podcasts(restored)),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: BackupRestorePage(),
+        ),
+      ),
+    );
+    final restore = find.text('Choose backup file');
+    await tester.scrollUntilVisible(restore, 300);
+    await tester.tap(restore);
+    await tester.pumpAndSettle();
+    expect(_isOn(tester, 'history'), isTrue);
+    expect(_isOn(tester, 'listening'), isTrue);
+    // The backup holds no settings, so there is nothing to choose.
+    expect(find.byKey(const ValueKey('backup-restore-settings')), findsNothing);
+    expect(find.textContaining('another kind of device'), findsNothing);
+
+    await _toggle(tester, 'history');
+    await _toggle(tester, 'listening');
+    // With everything off there is nothing to restore.
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    expect(find.text('Restore this backup?'), findsOneWidget);
+
+    await _toggle(tester, 'listening');
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    // Without the downloads there is no merge or replace question.
+    expect(find.text('Restore download history'), findsNothing);
+    expect(restored, ['podcasts']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("another system's downloads are left out unless turned on", (
+    tester,
+  ) async {
+    final original = FilePickerPlatform.instance;
+    FilePickerPlatform.instance = _BackupBytesPicker({
+      'history': [
+        _historyEntry(
+          Platform.isWindows ? '/home/me/Song.flac' : r'C:\Musica\Song.flac',
+        ),
+      ],
+      'podcasts': {
+        'shows': [
+          {'id': 'show-1'},
+        ],
+      },
+    });
+    addTearDown(() => FilePickerPlatform.instance = original);
+    final restored = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downloadHistoryProvider.overrideWith(
+            () => _RecordingHistory(restored),
+          ),
+          podcastsProvider.overrideWith(() => _Podcasts(restored)),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: BackupRestorePage(),
+        ),
+      ),
+    );
+    Future<void> openDialog() async {
+      final restore = find.text('Choose backup file');
+      await tester.scrollUntilVisible(restore, 300);
+      await tester.tap(restore);
+      await tester.pumpAndSettle();
+    }
+
+    await openDialog();
+    expect(_isOn(tester, 'history'), isFalse);
+    expect(find.textContaining('another kind of device'), findsOneWidget);
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    expect(restored, ['podcasts']);
+
+    restored.clear();
+    await openDialog();
+    await _toggle(tester, 'history');
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Merge with current history'));
+    await tester.pumpAndSettle();
+    expect(restored, ['history', 'podcasts']);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('a backup is foreign when most of its downloads are', () async {
+    final foreign = Platform.isWindows
+        ? '/home/me/Song.flac'
+        : r'C:\Musica\Song.flac';
+    const local = '/music/Song.flac';
+    const document = 'content://documents/song';
+    Future<bool> check(List<String> paths) =>
+        BackupService.isHistoryFromAnotherSystem(
+          BackupService.parse(
+            jsonEncode({
+              'magic': BackupService.magic,
+              'data': {
+                'history': [for (final path in paths) _historyEntry(path)],
+              },
+            }),
+          )!,
+        );
+    expect(await check([foreign]), isTrue);
+    expect(await check([foreign, foreign, local]), isTrue);
+    expect(await check([foreign, local]), isFalse);
+    expect(await check([local]), isFalse);
+    // A phone's documents are matched to local files on a computer.
+    expect(await check([document]), isFalse);
+    expect(await check([]), isFalse);
+  });
 
   testWidgets('a backup with nothing in it says so instead of restoring', (
     tester,

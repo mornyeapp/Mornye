@@ -283,14 +283,20 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
             ).future,
           )
         : const <String>{};
+    if (!mounted) return;
+    // Songs without a download entry can still be in a Library folder.
+    final existingLocalIndices = skipExisting
+        ? await localLibraryMatchIndices(ref, allTracks, matchAlbum: true)
+        : const <int>{};
+    if (!mounted) return;
     final tracksToQueue = <Track>[];
     int skippedCount = 0;
 
     for (var i = 0; i < allTracks.length; i++) {
       final track = allTracks[i];
       final isDownloaded =
-          skipExisting &&
-          existingHistoryKeys.contains(historyLookups[i].lookupKey);
+          existingHistoryKeys.contains(historyLookups[i].lookupKey) ||
+          existingLocalIndices.contains(i);
 
       if (!isDownloaded) {
         tracksToQueue.add(track);
