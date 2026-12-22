@@ -274,8 +274,8 @@ class CoverCacheManager {
 class _CoverCache extends CacheManager {
   _CoverCache(super.config);
 
-  /// Hosts that serve covers in their own size only, for this run.
-  final _oneSizeHosts = <String>{};
+  /// Sizes an origin did not serve, but for which the original worked.
+  final _unsupportedSizes = <(String, int)>{};
 
   @override
   Stream<FileResponse> getFileStream(
@@ -343,21 +343,32 @@ class _CoverCache extends CacheManager {
       shown = true;
       break;
     }
-    final host = Uri.tryParse(url)?.host ?? '';
+    final uri = Uri.tryParse(url);
+    final variant = uri != null && uri.host.isNotEmpty
+        ? (uri.origin, side)
+        : null;
     try {
-      if (!_oneSizeHosts.contains(host)) {
+      if (!_unsupportedSizes.contains(variant)) {
         try {
           await for (final response in load(side)) {
             yield response;
           }
           return;
-        } on HttpExceptionWithStatus {
-          // Answered, but not with this size.
+        } on HttpExceptionWithStatus catch (error) {
+          // A temporary outage or rate limit says nothing about size support.
+          // Do not follow it up with a larger request.
+          if (error.statusCode == HttpStatus.tooManyRequests ||
+              error.statusCode == HttpStatus.requestTimeout ||
+              error.statusCode >= 500) {
+            rethrow;
+          }
         }
       }
       await for (final response in load(null)) {
         yield response;
-        if (response is FileInfo) _oneSizeHosts.add(host);
+        if (response is FileInfo && variant != null) {
+          _unsupportedSizes.add(variant);
+        }
       }
     } on Object {
       if (!shown) rethrow;

@@ -18,6 +18,7 @@ void main() {
   late String base;
   final requests = <String>[];
   bool Function(String path) missing = (_) => false;
+  var failureStatus = HttpStatus.notFound;
 
   setUpAll(() async {
     HttpOverrides.global = null;
@@ -31,7 +32,7 @@ void main() {
       final path = request.uri.path;
       requests.add(path);
       if (missing(path)) {
-        request.response.statusCode = HttpStatus.notFound;
+        request.response.statusCode = failureStatus;
       } else {
         request.response.write(path);
       }
@@ -44,6 +45,7 @@ void main() {
   setUp(() {
     requests.clear();
     missing = (_) => false;
+    failureStatus = HttpStatus.notFound;
   });
 
   tearDownAll(() async {
@@ -137,17 +139,48 @@ void main() {
     expect(requests, ['/plain/cover.jpg']);
   });
 
-  // Last: the host is remembered for the rest of the run.
-  test('a host with one size is asked for the other only once', () async {
+  for (final status in [
+    HttpStatus.tooManyRequests,
+    HttpStatus.serviceUnavailable,
+  ]) {
+    test(
+      'HTTP $status does not request the original or disable sizing',
+      () async {
+        final url = '$base/busy-$status/3000x3000.jpg';
+        failureStatus = status;
+        missing = (path) => path.contains('640x640');
+        await expectLater(
+          load(url, width: 200),
+          throwsA(
+            isA<HttpExceptionWithStatus>().having(
+              (error) => error.statusCode,
+              'statusCode',
+              status,
+            ),
+          ),
+        );
+        expect(requests, ['/busy-$status/640x640.jpg']);
+        missing = (_) => false;
+        expect(await load(url, width: 200), ['/busy-$status/640x640.jpg']);
+      },
+    );
+  }
+
+  // Last: the missing size is remembered for the rest of the run.
+  test('a missing size does not disable other sizes on the host', () async {
     missing = (path) => path.contains('640x640');
     final first = '$base/fixed-a/3000x3000.jpg';
     final second = '$base/fixed-b/3000x3000.jpg';
     expect(await load(first, width: 200), ['/fixed-a/3000x3000.jpg']);
     expect(await load(second, width: 200), ['/fixed-b/3000x3000.jpg']);
+    expect(await load('$base/fixed-c/3000x3000.jpg', width: 1080), [
+      '/fixed-c/1280x1280.jpg',
+    ]);
     expect(requests, [
       '/fixed-a/640x640.jpg',
       '/fixed-a/3000x3000.jpg',
       '/fixed-b/3000x3000.jpg',
+      '/fixed-c/1280x1280.jpg',
     ]);
     await CoverCacheManager.flush();
     final keys = [
