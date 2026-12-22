@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/theme_settings.dart';
+import 'package:mornye/services/lyrics_output.dart';
 
 final initialThemeSettingsProvider = Provider<ThemeSettings>(
   (ref) => ThemeSettings(style: defaultAppThemeStyle()),
@@ -246,6 +247,9 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
       if (writes.isNotEmpty) {
         await Future.wait(writes);
         _persistedSnapshot = snapshot;
+        if (previous?.lyricsOffsetMs != snapshot.lyricsOffsetMs) {
+          lyricsTimingSaves.value++;
+        }
       }
     } catch (e) {
       debugPrint('Error saving theme settings: $e');

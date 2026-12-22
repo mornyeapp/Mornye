@@ -422,7 +422,7 @@ class LockScreenLyrics extends AudioServicePlatform {
        _lyricsOffset = lyricsOffset ?? _storedLyricsOffset,
        widgetLine = widgetLine ?? widgetLyricLine,
        _now = now ?? DateTime.now {
-    // Each output may keep its own timing.
+    // Each output may keep its own timing, and a timing may be edited.
     outputChanges?.addListener(_outputChanged);
   }
 
@@ -894,7 +894,10 @@ void installLockScreenLyrics() {
   if (!ios && defaultTargetPlatform != TargetPlatform.android) return;
   final installed = _installed = LockScreenLyrics(
     AudioServicePlatform.instance,
-    outputChanges: LyricsOutputWatcher.instance.current,
+    outputChanges: Listenable.merge([
+      LyricsOutputWatcher.instance.current,
+      lyricsTimingSaves,
+    ]),
     restatePosition: ios,
   );
   AudioServicePlatform.instance = installed;

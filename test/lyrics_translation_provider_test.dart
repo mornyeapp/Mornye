@@ -807,6 +807,84 @@ void main() {
     expect(requests, hasLength(1));
   });
 
+  test('turning automatic translation on reaches the song shown', () async {
+    final container = await containerFor();
+    final controller = container.read(lyricsTranslationProvider.notifier);
+    controller.display(_lyrics);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(requests, isEmpty);
+
+    // What the player does: draws again when the results change.
+    container.listen(
+      lyricsTranslationProvider.select((state) => state.results),
+      (_, _) => controller.display(_lyrics),
+    );
+    container.read(settingsProvider.notifier).setLyricsAutoTranslate(true);
+    await _until(
+      () => container.read(lyricsTranslationProvider).results.isNotEmpty,
+    );
+    expect(requests, hasLength(1));
+  });
+
+  test('adding the key reaches the song shown', () async {
+    final keys = <String, String>{};
+    final container = await containerFor(
+      settings: _settings.copyWith(lyricsAutoTranslate: true),
+      keys: keys,
+    );
+    final controller = container.read(lyricsTranslationProvider.notifier);
+    container.listen(
+      lyricsTranslationProvider.select((state) => state.results),
+      (_, _) => controller.display(_lyrics),
+    );
+    controller.display(_lyrics);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(requests, isEmpty);
+
+    keys['openai'] = 'sk-test';
+    container.invalidate(lyricsAiKeyProvider('openai'));
+    await _until(
+      () => container.read(lyricsTranslationProvider).results.isNotEmpty,
+    );
+    expect(requests, hasLength(1));
+  });
+
+  test('a translation a skip ended runs when the song is back', () async {
+    final container = await containerFor(
+      settings: _settings.copyWith(lyricsAutoTranslate: true),
+    );
+    final controller = container.read(lyricsTranslationProvider.notifier);
+    gate = Completer<void>();
+    controller.display(_lyrics);
+    await _until(() => requests.isNotEmpty);
+    mediaItems.add(const MediaItem(id: 'song-b', title: 'B'));
+    await _until(() => container.read(lyricsTranslationProvider).job == null);
+    gate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    mediaItems.add(const MediaItem(id: 'song-a', title: 'A'));
+    await pumpEventQueue();
+    controller.display(_lyrics);
+    await _until(() => requests.length == 2);
+    expect(requests, hasLength(2));
+  });
+
+  test('a translation stopped by hand stays stopped', () async {
+    final container = await containerFor(
+      settings: _settings.copyWith(lyricsAutoTranslate: true),
+    );
+    final controller = container.read(lyricsTranslationProvider.notifier);
+    gate = Completer<void>();
+    controller.display(_lyrics);
+    await _until(() => requests.isNotEmpty);
+    controller.cancel();
+    gate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    controller.display(_lyrics);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(requests, hasLength(1));
+  });
+
   test('automatic translation skips lyrics already in the target', () async {
     final container = await containerFor(
       settings: _settings.copyWith(

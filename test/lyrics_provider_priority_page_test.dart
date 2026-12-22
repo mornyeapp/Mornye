@@ -21,7 +21,53 @@ class _Extensions extends ExtensionNotifier {
   ExtensionState build() => const ExtensionState();
 }
 
+class _OffExtension extends ExtensionNotifier {
+  @override
+  ExtensionState build() => const ExtensionState(
+    extensions: [
+      Extension(
+        id: 'Example',
+        name: 'example',
+        displayName: 'Example Lyrics',
+        version: '1.0.0',
+        description: '',
+        enabled: false,
+        status: 'loaded',
+        hasLyricsProvider: true,
+      ),
+    ],
+  );
+}
+
 void main() {
+  testWidgets('a switched-off extension keeps its name in the order', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(430, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(lyricsProviders: ['lrclib', 'extension:example']),
+          ),
+          extensionProvider.overrideWith(_OffExtension.new),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const LyricsProviderPriorityPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Example Lyrics'), findsOneWidget);
+    expect(find.text('extension:example'), findsNothing);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('built-in lyrics sources are not called extension providers '
         '(Mornye: $mornye)', (tester) async {

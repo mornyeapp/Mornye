@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:audio_service_platform_interface/audio_service_platform_interface.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/models/settings.dart';
@@ -825,6 +826,32 @@ void main() {
       await h.flush();
       await h.elapse(2);
       expect(h.os.titles.last, 'Second line');
+      await h.close();
+    });
+
+    testWidgets('follows a timing changed while the line shows', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final h = _Harness(
+        tester,
+        storedOffsets: true,
+        outputChanges: lyricsTimingSaves,
+      )..session.enabled = true;
+      await h.play('a', 'Song');
+      await h.lock(true);
+      await h.elapse(0.5);
+      // The line at 1 s now shows at 2 s.
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await container
+          .read(songLyricsOffsetsProvider.notifier)
+          .setOffsetMs(songLyricsOffsetKey('Song', 'Artist'), 1000);
+      await h.flush();
+      await h.elapse(1);
+      expect(h.os.titles.last, 'Song');
+      await h.elapse(0.6);
+      expect(h.os.titles.last, 'First line');
       await h.close();
     });
 

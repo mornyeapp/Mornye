@@ -71,12 +71,15 @@ class _LyricsProviderPriorityPageState
     final extensions = ref.watch(extensionProvider).extensions;
     final extensionNames = <String, String>{
       for (final extension in extensions)
-        if (extension.enabled && extension.hasLyricsProvider)
+        if (extension.hasLyricsProvider)
           'extension:${extension.id.toLowerCase()}': extension.displayName,
     };
+    // A switched-off extension keeps its place, but cannot be added.
     final allProviderIds = <String>[
       ..._builtInProviderIds,
-      ...extensionNames.keys.where((id) => !_builtInProviderIds.contains(id)),
+      for (final extension in extensions)
+        if (extension.enabled && extension.hasLyricsProvider)
+          'extension:${extension.id.toLowerCase()}',
     ];
     final disabled = allProviderIds
         .where((id) => !_enabledProviders.contains(id))

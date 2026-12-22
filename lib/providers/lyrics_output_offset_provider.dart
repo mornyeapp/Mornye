@@ -146,6 +146,7 @@ class LyricsOutputOffsetsNotifier
       } else {
         await prefs.setString(kLyricsOutputOffsetsKey, _encode(snapshot));
       }
+      lyricsTimingSaves.value++;
     } catch (error) {
       _log.w('Could not save output lyric offsets: $error');
     }
