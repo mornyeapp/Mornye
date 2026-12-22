@@ -117,6 +117,23 @@ void main() {
     },
   );
 
+  test('a bitrate fallback is not the highest sample rate', () {
+    final tracks = [
+      _local(24, 48000, bitrate: 1200),
+      _local(null, 192000, bitrate: 800),
+    ];
+    final summary = AlbumQualitySummary.fromTracks(tracks, detailed)!;
+    expect(summary.label(en), 'Mixed quality');
+    expect(summary.counts, {'FLAC 24-bit/48kHz': 1, 'FLAC 800kbps': 1});
+    expect(
+      AlbumQualitySummary.fromTracks(
+        tracks,
+        AppSettings.libraryQualityLabelBitrate,
+      )!.label(en),
+      'Up to 1200kbps',
+    );
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('album footer keeps 51 tracks and 121 minutes ($mornye)', (
       tester,

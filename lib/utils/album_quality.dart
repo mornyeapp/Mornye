@@ -83,7 +83,8 @@ class AlbumQualitySummary {
       // Compare the selected measurement and retain a real track's label.
       // A high sample rate and a high bit depth may be on different tracks.
       final value = lossy || byBitrate ? bitrate : (byRate ? rate : depth);
-      if (label == null || value <= 0) {
+      // Without a bit depth the detailed label can fall back to kbps.
+      if (label == null || value <= 0 || (byRate && !lossy && depth <= 0)) {
         comparable = false;
       } else if (best == null ||
           value > best ||
