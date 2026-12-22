@@ -314,6 +314,33 @@ void main() {
     );
   });
 
+  test('a picture added beside a known book becomes its cover', () async {
+    final listing = _FakeListing({'Bare/01.mp3': file(), 'Has/01.mp3': file()});
+    infos['$_root/Has/01.mp3'] = const AudiobookFileInfo(
+      hasEmbeddedCover: true,
+    );
+    final scan = scanner(listing);
+    final first = await scan.scan(folder);
+    Audiobook bare(List<Audiobook> books) =>
+        books.firstWhere((book) => book.title == 'Bare');
+    expect(bare(first.books).coverPath, isNull);
+
+    listing.files
+      ..['Bare/cover.jpg'] = file(2000)
+      ..['Has/cover.jpg'] = file(2000);
+    probed.clear();
+    final second = await scan.scan(folder, previous: first.books);
+    expect(bare(second.books).coverPath, isNotNull);
+    expect(listing.copied, ['$_root/Bare/cover.jpg']);
+    expect(probed, isEmpty);
+  });
+
+  test('a lone file keeps the dots of its name', () async {
+    final listing = _FakeListing({'Dr. Gray and Mr. White.mp3': file()});
+    final result = await scanner(listing).scan(folder);
+    expect(result.books.single.title, 'Dr. Gray and Mr. White');
+  });
+
   test('a real folder through the dart:io listing', () async {
     final root = await Directory.systemTemp.createTemp('audiobook_root');
     addTearDown(() => root.delete(recursive: true));
@@ -344,6 +371,34 @@ void main() {
     expect(novel.parts.map((p) => p.title), ['One', 'Two']);
     expect(novel.parts.first.sizeBytes, 20000);
     expect(novel.parts.first.modified, isNotNull);
+  });
+
+  test('a folder is named after the end of its path or address', () {
+    // Paths may hold a literal percent sign; addresses are encoded.
+    AudiobookFolder named(AudiobookFolderKind kind, String location) =>
+        AudiobookFolder.create(kind: kind, location: location);
+    expect(
+      named(AudiobookFolderKind.localPath, '/music/100% Books/').name,
+      '100% Books',
+    );
+    expect(
+      named(AudiobookFolderKind.network, 'network://nas/My%20Books').name,
+      'My Books',
+    );
+  });
+
+  test('files and folders keep the percent sign of their name', () async {
+    final root = await Directory.systemTemp.createTemp('audiobook_percent');
+    addTearDown(() => root.delete(recursive: true));
+    final book = await Directory('${root.path}/50% Off').create();
+    await File('${book.path}/01 A%20B.mp3').writeAsBytes([1]);
+    await File('${root.path}/100% Wool.m4b').writeAsBytes([1]);
+    const listing = LocalAudiobookListing();
+    final names = [
+      for (final entry in await listing.list(root.path)) entry.name,
+    ];
+    expect(names.toSet(), {'50% Off', '100% Wool.m4b'});
+    expect((await listing.list(book.path)).single.name, '01 A%20B.mp3');
   });
 
   test('a picked tree uri lists through its folder document', () {

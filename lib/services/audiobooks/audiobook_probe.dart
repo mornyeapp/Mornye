@@ -155,8 +155,12 @@ Future<AudiobookFileInfo?> probeAudiobookFile(String source) async {
 /// Saves the embedded art of [source]: the tag reader for formats it
 /// knows, else FFmpeg, which also reads `.m4b`.
 Future<bool> extractAudiobookCover(String source, File output) async {
-  final extension = AudiobookNames.extension(Uri.decodeFull(source));
   final network = source.startsWith('network://');
+  final extension = AudiobookNames.extension(
+    network || source.startsWith('content://')
+        ? Uri.decodeFull(source)
+        : source,
+  );
   if (!network &&
       const {'m4a', 'mp3', 'flac', 'ogg', 'opus'}.contains(extension)) {
     try {

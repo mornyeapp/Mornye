@@ -12544,6 +12544,8 @@
   "@audiobookNetworkNoFolders": {"description": "Shown when a network folder holds no folders, while choosing an audiobook folder"},
   "audiobookNetworkLoadFailed": "Folder ini tidak bisa dibuka",
   "@audiobookNetworkLoadFailed": {"description": "Shown when a network folder could not be listed, while choosing an audiobook folder"},
+  "audiobookNetworkServersFailed": "Server yang tersimpan tidak bisa dibaca",
+  "@audiobookNetworkServersFailed": {"description": "Shown with a Retry button when the saved network storage servers could not be read, while choosing an audiobook folder"},
   "audiobookStart": "Mulai",
   "@audiobookStart": {"description": "Button that starts an audiobook not heard yet"},
   "audiobookResume": "Lanjutkan",

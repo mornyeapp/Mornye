@@ -17785,6 +17785,8 @@
   "@audiobookNetworkNoFolders": {"description": "Shown when a network folder holds no folders, while choosing an audiobook folder"},
   "audiobookNetworkLoadFailed": "This folder could not be opened",
   "@audiobookNetworkLoadFailed": {"description": "Shown when a network folder could not be listed, while choosing an audiobook folder"},
+  "audiobookNetworkServersFailed": "Your saved servers could not be read",
+  "@audiobookNetworkServersFailed": {"description": "Shown with a Retry button when the saved network storage servers could not be read, while choosing an audiobook folder"},
   "audiobookStart": "Start",
   "@audiobookStart": {"description": "Button that starts an audiobook not heard yet"},
   "audiobookResume": "Continue",

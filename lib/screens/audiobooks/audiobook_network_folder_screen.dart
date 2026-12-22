@@ -226,6 +226,22 @@ class _AudiobookNetworkFolderScreenState
     if (connections == null) {
       return const [SliverToBoxAdapter(child: _RowsSkeleton())];
     }
+    if (_failed) {
+      return [
+        SliverToBoxAdapter(
+          child: EmptyState(
+            icon: Icons.error_outline,
+            title: context.l10n.audiobookNetworkServersFailed,
+            action: ExpressiveButton(
+              text: true,
+              icon: const Icon(Icons.refresh),
+              onPressed: _loadConnections,
+              child: Text(context.l10n.dialogRetry),
+            ),
+          ),
+        ),
+      ];
+    }
     if (connections.isEmpty) {
       return [
         SliverToBoxAdapter(

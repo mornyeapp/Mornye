@@ -13,20 +13,26 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 class _Storage extends NetworkStorageService {
-  _Storage({this.fail = false});
+  _Storage({this.fail = false, this.locked = false});
 
   final bool fail;
 
+  /// The saved servers cannot be read.
+  bool locked;
+
   @override
-  Future<List<NetworkConnection>> connections() async => [
-    for (var index = 0; index < 2; index++)
-      NetworkConnection(
-        id: 'server-$index',
-        name: 'Server $index',
-        protocol: NetworkProtocol.webdav,
-        address: 'https://nas$index.test/books/',
-      ),
-  ];
+  Future<List<NetworkConnection>> connections() async {
+    if (locked) throw StateError('storage is locked');
+    return [
+      for (var index = 0; index < 2; index++)
+        NetworkConnection(
+          id: 'server-$index',
+          name: 'Server $index',
+          protocol: NetworkProtocol.webdav,
+          address: 'https://nas$index.test/books/',
+        ),
+    ];
+  }
 
   @override
   Future<List<NetworkEntry>> list(
@@ -120,6 +126,23 @@ void main() {
     expect(buttons.last.accent, isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  for (final desktop in [false, true]) {
+    testWidgets('servers that cannot be read say so (desktop: $desktop)', (
+      tester,
+    ) async {
+      final storage = _Storage(locked: true);
+      await _pump(tester, desktop: desktop, storage: storage);
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(l10n.audiobookNetworkServersFailed), findsOneWidget);
+      expect(find.text(l10n.audiobookNetworkNoConnectionsTitle), findsNothing);
+
+      storage.locked = false;
+      await tester.tap(find.text(l10n.dialogRetry));
+      await tester.pumpAndSettle();
+      expect(find.text('Server 0'), findsOneWidget);
+    });
+  }
 
   testWidgets('a Mornye phone keeps its grouped rows', (tester) async {
     await _pump(tester, desktop: false);

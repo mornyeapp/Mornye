@@ -74,15 +74,15 @@ class LocalAudiobookListing implements AudiobookListing {
     final entries = <AudiobookEntry>[];
     try {
       await for (final entity in directory.list(followLinks: false)) {
+        // Already decoded: a name may hold a literal percent sign.
         final name = entity.uri.pathSegments
             .where((part) => part.isNotEmpty)
             .lastOrNull;
         if (name == null) continue;
-        final decoded = Uri.decodeComponent(name);
         if (entity is Directory) {
           entries.add(
             AudiobookEntry(
-              name: decoded,
+              name: name,
               location: entity.path,
               isDirectory: true,
             ),
@@ -91,7 +91,7 @@ class LocalAudiobookListing implements AudiobookListing {
           final stat = await entity.stat();
           entries.add(
             AudiobookEntry(
-              name: decoded,
+              name: name,
               location: entity.path,
               size: stat.size,
               modified: stat.modified,

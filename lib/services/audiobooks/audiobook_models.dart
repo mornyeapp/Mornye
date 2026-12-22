@@ -119,9 +119,10 @@ class AudiobookFolder {
   }
 
   static String _lastSegment(String location) {
-    final decoded = Uri.decodeComponent(
-      location.replaceAll(RegExp(r'[/\\]+$'), ''),
-    );
+    final trimmed = location.replaceAll(RegExp(r'[/\\]+$'), '');
+    // Only an address is encoded; a path may hold a literal percent sign.
+    final encoded = trimmed.startsWith(RegExp('(content|network)://'));
+    final decoded = encoded ? Uri.decodeComponent(trimmed) : trimmed;
     final name = decoded
         .split(RegExp(r'[/\\:]'))
         .lastWhere((part) => part.isNotEmpty, orElse: () => decoded);
