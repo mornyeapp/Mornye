@@ -237,7 +237,7 @@ class _EqualizerOverview extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            '${settings.parametric ? l10n.equalizerFilterCount(settings.filters.length) : '${settings.gains.length} ${l10n.equalizerBands.toLowerCase()}'} · ${l10n.equalizerPreamp} ${_signed(settings.inputGain)} dB',
+                            '${settings.parametric ? l10n.equalizerFilterCount(settings.filters.length) : l10n.equalizerBandCount(settings.gains.length)} · ${l10n.equalizerPreamp} ${_signed(settings.inputGain)} dB',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(

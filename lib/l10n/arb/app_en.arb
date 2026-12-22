@@ -11072,6 +11072,23 @@
   "@equalizerFiltersImported": {
     "description": "Snackbar after a plain text filter list replaced the equalizer's filters"
   },
+  "equalizerReadFailed": "Could not read the saved equalizer settings.",
+  "@equalizerReadFailed": {
+    "description": "Note on the equalizer page when its stored settings could not be read"
+  },
+  "equalizerSaveFailed": "Could not save the equalizer settings.",
+  "@equalizerSaveFailed": {
+    "description": "Note on the equalizer page when its settings could not be stored"
+  },
+  "equalizerBandCount": "{count, plural, =1{1 band} other{{count} bands}}",
+  "@equalizerBandCount": {
+    "description": "How many bands the graphic equalizer has, under the preset's name",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "equalizerPresetLimit": "You can keep up to {count} presets. Delete one to add another.",
   "@equalizerPresetLimit": {
     "description": "Snackbar when saving or importing an equalizer preset while the preset list is full",

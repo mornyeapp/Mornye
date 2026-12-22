@@ -9166,6 +9166,23 @@
   "@equalizerFiltersImported": {
     "description": "Snackbar after a plain text filter list replaced the equalizer's filters"
   },
+  "equalizerReadFailed": "Setelan equalizer tersimpan tidak bisa dibaca.",
+  "@equalizerReadFailed": {
+    "description": "Note on the equalizer page when its stored settings could not be read"
+  },
+  "equalizerSaveFailed": "Setelan equalizer tidak bisa disimpan.",
+  "@equalizerSaveFailed": {
+    "description": "Note on the equalizer page when its settings could not be stored"
+  },
+  "equalizerBandCount": "{count, plural, other{{count} band}}",
+  "@equalizerBandCount": {
+    "description": "How many bands the graphic equalizer has, under the preset's name",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "equalizerPresetLimit": "Maksimal {count} preset. Hapus satu untuk menambah yang lain.",
   "@equalizerPresetLimit": {
     "description": "Snackbar when saving or importing an equalizer preset while the preset list is full",

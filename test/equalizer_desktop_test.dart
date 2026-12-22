@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +21,29 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
 import 'package:mornye/widgets/mornye_level_slider.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Keeps what a save dialog was asked to write.
+class _Saver extends FilePickerPlatform {
+  final saved = <String, String>{};
+
+  @override
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    String? dialogTitle,
+    String? initialDirectory,
+    @Deprecated('Unused here') List<String>? allowedExtensions,
+    dynamic Function(FilePickerStatus)? onFileSaving,
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    saved[fileName] = utf8.decode(bytes);
+    return Uri.file('/saved/$fileName');
+  }
+}
 
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
@@ -75,6 +102,36 @@ void main() {
     expect(container.read(equalizerProvider).settings.enabled, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a computer saves an exported preset as a file', (tester) async {
+    final saver = _Saver();
+    final original = FilePickerPlatform.instance;
+    FilePickerPlatform.instance = saver;
+    addTearDown(() => FilePickerPlatform.instance = original);
+    await _pump(tester, mornye: true, desktop: true);
+    await tester.tap(find.text('Flat').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Share preset'));
+    await tester.pumpAndSettle();
+    expect(saver.saved.keys, ['mornye-equalizer.json']);
+    expect(saver.saved.values.single, contains('Flat'));
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('unreadable settings are told in the app language '
+        '(mornye: $mornye)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        EqualizerController.storageKey: '{',
+      });
+      final container = await _pump(tester, mornye: mornye, desktop: mornye);
+      expect(
+        container.read(equalizerProvider).error,
+        EqualizerStorageError.read,
+      );
+      final l10n = tester.element(find.byType(EqualizerScreen)).l10n;
+      expect(find.text(l10n.equalizerReadFailed), findsOneWidget);
+    });
+  }
 
   testWidgets('Mornye on a computer picks a preset from the pop-up', (
     tester,

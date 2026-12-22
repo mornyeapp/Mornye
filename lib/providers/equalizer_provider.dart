@@ -7,6 +7,9 @@ import 'package:mornye/models/equalizer_filter_text.dart';
 import 'package:mornye/models/equalizer_settings.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 
+/// What went wrong with the stored equalizer settings.
+enum EqualizerStorageError { read, save }
+
 class EqualizerState {
   const EqualizerState({
     this.settings = const EqualizerSettings(),
@@ -15,7 +18,7 @@ class EqualizerState {
   });
   final EqualizerSettings settings;
   final List<EqualizerPreset> presets;
-  final String? error;
+  final EqualizerStorageError? error;
 }
 
 /// Saving or importing a preset while [EqualizerController.maxPresets] other
@@ -88,9 +91,7 @@ class EqualizerController extends Notifier<EqualizerState> {
       playbackEqualizer.value = state.settings;
     } catch (_) {
       if (!_disposed && revision == _revision) {
-        state = const EqualizerState(
-          error: 'Could not read saved equalizer settings.',
-        );
+        state = const EqualizerState(error: EqualizerStorageError.read);
       }
     }
   }
@@ -233,7 +234,7 @@ class EqualizerController extends Notifier<EqualizerState> {
         state = EqualizerState(
           settings: state.settings,
           presets: state.presets,
-          error: 'Could not save equalizer settings.',
+          error: EqualizerStorageError.save,
         );
       }
     } finally {

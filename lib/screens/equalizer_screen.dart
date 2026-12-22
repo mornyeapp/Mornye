@@ -64,6 +64,13 @@ class EqualizerScreen extends ConsumerStatefulWidget {
 
 enum _PresetAction { manage, import, export, exportFilters }
 
+String? _storageError(AppLocalizations l10n, EqualizerStorageError? error) =>
+    switch (error) {
+      null => null,
+      EqualizerStorageError.read => l10n.equalizerReadFailed,
+      EqualizerStorageError.save => l10n.equalizerSaveFailed,
+    };
+
 final _selectedEqualizerPresetProvider = Provider<EqualizerPreset?>(
   (ref) => _matchingPreset(ref.watch(equalizerProvider)),
 );
@@ -134,8 +141,9 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
     }
   }
 
-  /// Shares the app's own preset file, or with [filters] the plain text
-  /// list of the parametric filters that other tools read.
+  /// Shares the app's own preset file, or saves it on a computer; with
+  /// [filters] the plain text list of the parametric filters that other
+  /// tools read.
   Future<void> _export({bool filters = false}) async {
     final notifier = ref.read(equalizerProvider.notifier);
     // The file carries the preset's own name, as the overview shows it.
@@ -145,19 +153,23 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
             ref.read(_selectedEqualizerPresetProvider)?.name ??
                 context.l10n.equalizerCustom,
           );
+    final bytes = Uint8List.fromList(utf8.encode(source));
+    final fileName = filters ? 'mornye-filters.txt' : 'mornye-equalizer.json';
+    final mimeType = filters ? 'text/plain' : 'application/json';
     final box = context.findRenderObject() as RenderBox?;
     try {
+      if (isDesktopPlatform) {
+        await FilePicker.saveFile(
+          fileName: fileName,
+          bytes: bytes,
+          mimeType: mimeType,
+        );
+        return;
+      }
       await SharePlus.instance.share(
         ShareParams(
-          files: [
-            XFile.fromData(
-              Uint8List.fromList(utf8.encode(source)),
-              mimeType: filters ? 'text/plain' : 'application/json',
-            ),
-          ],
-          fileNameOverrides: [
-            filters ? 'mornye-filters.txt' : 'mornye-equalizer.json',
-          ],
+          files: [XFile.fromData(bytes, mimeType: mimeType)],
+          fileNameOverrides: [fileName],
           sharePositionOrigin: box == null
               ? null
               : AdaptiveUiScale.windowRectOf(context, box),
@@ -301,7 +313,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ValueListenableBuilder<String?>(
                         valueListenable: playbackEqualizerError,
                         builder: (context, error, _) {
-                          final message = error ?? settings.error;
+                          final message =
+                              error ?? _storageError(l10n, settings.error);
                           if (message == null) return const SizedBox.shrink();
                           return Padding(
                             padding: const EdgeInsetsDirectional.only(
@@ -484,7 +497,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
       ValueListenableBuilder<String?>(
         valueListenable: playbackEqualizerError,
         builder: (context, error, _) {
-          final message = error ?? settings.error;
+          final message = error ?? _storageError(l10n, settings.error);
           return message == null
               ? const SizedBox.shrink()
               : SettingsInfoCard(
