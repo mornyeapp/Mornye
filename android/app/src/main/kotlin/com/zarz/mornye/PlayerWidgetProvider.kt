@@ -387,7 +387,8 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             ownedBitmaps: MutableList<Bitmap>? = null,
         ): RemoteViews {
             val active = state.optBoolean("canPlay")
-            val playing = state.optBoolean("playing")
+            // The stored state may outlive the app that played.
+            val playing = PlayerWidgetBridge.live && state.optBoolean("playing")
             val density = context.resources.displayMetrics.density
             val corner = if (Build.VERSION.SDK_INT >= 31) {
                 context.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
