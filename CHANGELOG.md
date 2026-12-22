@@ -90,6 +90,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Small fixes in menus and lists**: With animations turned off, a menu checks the chosen row again. The add buttons of suggested songs follow a change between light and dark. Moving a provider in a priority list and moving it back no longer asks to discard changes.
 - **Player widget after a restart**: On Android, the player widget shows *Play* when the app is no longer running, instead of *Pause* for a song that is not playing.
 - **Controls hiding under the lyrics menu**: The player's controls no longer hide while the lyrics menu is open because a translation just finished.
+- **Mornye Link dropping right after it connects**: On Android, the app no longer closes when the connection to another device ends within a moment of starting.
 - **Covers of imported playlists**: A playlist imported from a CSV file keeps its covers, a playlist entry gets its cover once the song is downloaded, and a song with an empty thumbnail uses the cover inside its file. *Settings > Storage & Cache* can restore covers that are still missing, from your downloads or from a CSV file.
 - **Menu rows cut short**: A menu behind a "More" button widens to its longest row, so a long row such as "Save queue as playlist" is no longer cut off with dots.
 - **Installing extensions**: The Store no longer asks you to turn on an extension that is on already, an extension waiting for another install shows that it is busy, and a repository that could not be removed says why.
