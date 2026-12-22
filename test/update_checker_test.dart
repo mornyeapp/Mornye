@@ -314,6 +314,37 @@ void main() {
     );
   });
 
+  test('a preview build is offered only a later preview', () async {
+    for (final (installed, latest, offered) in [
+      ('3.0.0-alpha.4', '3.0.0-beta.1', true),
+      ('3.0.0-beta.2', '3.0.0-beta.10', true),
+      ('3.0.0-preview2', '3.0.0-preview10', true),
+      ('3.0.0-beta', '3.0.0-beta.2', true),
+      ('3.0.0-beta.1', '3.0.0-alpha.4', false),
+      ('3.0.0-beta.1', '3.0.0-beta.1', false),
+      ('3.0.0', '3.0.0-beta.1', false),
+      ('3.0.0-beta.1', '3.0.0', true),
+    ]) {
+      final checker = UpdateChecker(
+        installedVersion: installed,
+        isAndroid: true,
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode([
+              {...release(latest), 'prerelease': latest.contains('-')},
+            ]),
+            200,
+          ),
+        ),
+      );
+      expect(
+        (await checker.checkForUpdate(channel: 'preview'))?.version,
+        offered ? latest : isNull,
+        reason: '$installed to $latest',
+      );
+    }
+  });
+
   test(
     'an installed 5.0.5 does not prompt to reinstall the same version',
     () async {

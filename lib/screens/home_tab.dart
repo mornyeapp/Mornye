@@ -158,6 +158,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopTitleBarHeightFor, desktopTitleBarInContentFor;
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/home_greeting.dart';
+import 'package:mornye/utils/user_facing_error.dart' show isRateLimitMessage;
 import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/local_album_screen.dart';
@@ -807,10 +808,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       if (trackState.error != null && mounted) {
         final l10n = context.l10n;
         final errorMsg = trackState.error!;
-        final isRateLimit =
-            errorMsg.contains('429') ||
-            errorMsg.toLowerCase().contains('rate limit') ||
-            errorMsg.toLowerCase().contains('too many requests');
+        final isRateLimit = isRateLimitMessage(errorMsg);
         final displayMessage = errorMsg == 'url_not_recognized'
             ? l10n.errorUrlNotRecognizedMessage
             : isRateLimit

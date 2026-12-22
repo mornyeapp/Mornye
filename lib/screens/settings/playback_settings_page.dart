@@ -360,7 +360,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         if (picked == null) return;
         folder = (
           path: picked.path,
-          name: picked.path,
+          name: picked.path
+              .split('/')
+              .lastWhere((part) => part.isNotEmpty, orElse: () => picked.path),
           bookmark: picked.bookmark,
         );
       } else {

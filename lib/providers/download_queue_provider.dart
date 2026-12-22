@@ -68,6 +68,7 @@ import 'package:mornye/controllers/extension_auth_launcher.dart';
 import 'package:mornye/utils/download_error_type.dart';
 import 'package:mornye/utils/lyrics_metadata_helper.dart';
 import 'package:mornye/utils/progress_stream_poller.dart';
+import 'package:mornye/utils/user_facing_error.dart' show isRateLimitMessage;
 
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/services/native_download_history.dart';
@@ -1645,9 +1646,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     if (isExtensionVerificationRequired(errorMsg)) {
       return DownloadErrorType.verificationRequired;
     }
-    if (errorMsg.contains('429') ||
-        lowerMsg.contains('rate limit') ||
-        lowerMsg.contains('too many requests')) {
+    if (isRateLimitMessage(errorMsg)) {
       return DownloadErrorType.rateLimit;
     }
     if (lowerMsg.contains('not found') ||

@@ -3,6 +3,15 @@ import 'package:flutter/services.dart';
 const defaultUserFacingErrorMessage =
     'The operation could not be completed. Please try again.';
 
+final _rateLimitPattern = RegExp(
+  r'\b429\b|rate limit|too many requests',
+  caseSensitive: false,
+);
+
+/// Whether [message] says a service refused too many requests. The digits
+/// 429 inside a longer number or id do not count.
+bool isRateLimitMessage(String message) => _rateLimitPattern.hasMatch(message);
+
 /// Converts an internal exception or backend error into text that is safe to
 /// render in the UI. The original error should still be sent to the app logger
 /// before this function is called when diagnostic detail is needed.

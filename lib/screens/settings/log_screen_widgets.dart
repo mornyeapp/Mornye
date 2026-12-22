@@ -423,9 +423,7 @@ class _LogSummaryCard extends StatelessWidget {
         }
       }
 
-      if (combined.contains('rate limit') ||
-          combined.contains('429') ||
-          combined.contains('too many requests')) {
+      if (isRateLimitMessage(combined)) {
         hasRateLimit = true;
       }
 

@@ -83,6 +83,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
+import 'package:mornye/utils/user_facing_error.dart' show isRateLimitMessage;
 
 part 'main_shell_startup_prompts.dart';
 
@@ -578,10 +579,7 @@ class _MainShellState extends ConsumerState<MainShell>
     if (trackState.error != null && mounted) {
       final l10n = context.l10n;
       final errorMsg = trackState.error!;
-      final isRateLimit =
-          errorMsg.contains('429') ||
-          errorMsg.toLowerCase().contains('rate limit') ||
-          errorMsg.toLowerCase().contains('too many requests');
+      final isRateLimit = isRateLimitMessage(errorMsg);
       final displayMessage = errorMsg == 'url_not_recognized'
           ? l10n.errorUrlNotRecognizedMessage
           : isRateLimit

@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,8 +34,9 @@ Future<void> _open(
   WidgetTester tester, {
   required bool mornye,
   required void Function(BuildContext context) show,
+  Size size = const Size(1200, 800),
 }) async {
-  tester.view.physicalSize = const Size(1200, 800);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -156,6 +158,43 @@ void main() {
     expect(dismissals, 1);
     expect(find.byType(AppAnnouncementDialog), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  for (final (style, mornye, desktop) in [
+    ('Mornye computer', true, true),
+    ('Material computer', false, true),
+    ('Mornye phone', true, false),
+    ('Material phone', false, false),
+  ]) {
+    testWidgets('a link that cannot open says so in the notice ($style)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = desktop;
+      const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(launcher, (_) async => false);
+      addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+      await _open(
+        tester,
+        mornye: mornye,
+        size: desktop ? const Size(1200, 800) : const Size(400, 800),
+        show: (context) => showAppAnnouncementDialog(
+          context,
+          announcement: _notice,
+          onDismiss: () {},
+        ),
+      );
+      await tester.tap(find.text('Read more'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AppAnnouncementDialog),
+          matching: find.text('Unable to open link. Please try again.'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
 
   for (final mornye in [false, true]) {
     testWidgets('other layouts keep their dialogs (Mornye: $mornye)', (

@@ -49,10 +49,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
 
   Widget _buildErrorWidget(String error, ColorScheme colorScheme) {
     final l10n = context.l10n;
-    final isRateLimit =
-        error.contains('429') ||
-        error.toLowerCase().contains('rate limit') ||
-        error.toLowerCase().contains('too many requests');
+    final isRateLimit = isRateLimitMessage(error);
     final isUrlNotRecognized = error == 'url_not_recognized';
     // Re-runs the current query. Skipped for an unrecognized URL, where the
     // outcome is deterministic and retrying would just fail again.

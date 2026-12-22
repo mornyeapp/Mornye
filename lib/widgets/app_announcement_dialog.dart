@@ -7,12 +7,11 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
-import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 
-class AppAnnouncementDialog extends StatelessWidget {
+class AppAnnouncementDialog extends StatefulWidget {
   final RemoteAnnouncement announcement;
   final VoidCallback onDismiss;
 
@@ -22,21 +21,31 @@ class AppAnnouncementDialog extends StatelessWidget {
     required this.onDismiss,
   });
 
+  @override
+  State<AppAnnouncementDialog> createState() => _AppAnnouncementDialogState();
+}
+
+class _AppAnnouncementDialogState extends State<AppAnnouncementDialog> {
+  RemoteAnnouncement get announcement => widget.announcement;
+
+  /// Shown in the dialog, as a page message would sit behind it.
+  bool _openFailed = false;
+
   void _close(BuildContext context) {
-    onDismiss();
+    widget.onDismiss();
     Navigator.pop(context);
   }
 
   Future<void> _openCta(BuildContext context) async {
     final ctaUrl = announcement.ctaUrl;
     if (ctaUrl == null || ctaUrl.isEmpty) {
-      _showCtaOpenFailed(context);
+      setState(() => _openFailed = true);
       return;
     }
 
     final uri = Uri.tryParse(ctaUrl);
     if (uri == null) {
-      _showCtaOpenFailed(context);
+      setState(() => _openFailed = true);
       return;
     }
 
@@ -48,26 +57,28 @@ class AppAnnouncementDialog extends StatelessWidget {
     }
     if (!context.mounted) return;
     if (!launched) {
-      _showCtaOpenFailed(context);
+      setState(() => _openFailed = true);
       return;
     }
 
-    onDismiss();
+    widget.onDismiss();
     Navigator.pop(context);
-  }
-
-  void _showCtaOpenFailed(BuildContext context) {
-    if (!context.mounted) return;
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.announcementUnableToOpenLink),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isUrgent = announcement.priority.toLowerCase() == 'high';
+    final notice = _openFailed
+        ? PromptNotice(context.l10n.announcementUnableToOpenLink)
+        : null;
+    Widget withNotice(Widget message) => notice == null
+        ? message
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [message, const SizedBox(height: 12), notice],
+          );
 
     // The notice can only be closed through an explicit affordance: never by
     // tapping the scrim or the system back button (handled by the barrier and
@@ -88,15 +99,17 @@ class AppAnnouncementDialog extends StatelessWidget {
             color: isUrgent ? colorScheme.error : colorScheme.primary,
           ),
           title: announcement.title,
-          body: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 260),
-            child: SingleChildScrollView(
-              child: Text(
-                announcement.message,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontSize: 12,
-                  height: 1.4,
-                  color: colorScheme.onSurface,
+          body: withNotice(
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: SingleChildScrollView(
+                child: Text(
+                  announcement.message,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
               ),
             ),
@@ -148,6 +161,7 @@ class AppAnnouncementDialog extends StatelessWidget {
           title: announcement.title,
           message: announcement.message,
           showHandle: false,
+          footer: notice,
           actions: [
             if (showCloseButton)
               AppDialogAction(
@@ -187,7 +201,7 @@ class AppAnnouncementDialog extends StatelessWidget {
               ),
           ],
         ),
-        content: message,
+        content: withNotice(message),
         actions: actions,
       ),
     );

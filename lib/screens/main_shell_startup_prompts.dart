@@ -25,6 +25,8 @@ extension _MainShellStartupPrompts on _MainShellState {
     try {
       Widget prompt(BuildContext dialogContext) {
         var isPickingFolder = false;
+        // Shown in the prompt: a page message would sit behind it.
+        String? notice;
         return StatefulBuilder(
           builder: (context, setDialogState) {
             final actions = [
@@ -45,7 +47,10 @@ extension _MainShellStartupPrompts on _MainShellState {
                 onPressed: isPickingFolder
                     ? null
                     : () async {
-                        setDialogState(() => isPickingFolder = true);
+                        setDialogState(() {
+                          isPickingFolder = true;
+                          notice = null;
+                        });
                         try {
                           if (!await pickAndStoreSafDownloadTree(ref)) {
                             return;
@@ -58,7 +63,9 @@ extension _MainShellStartupPrompts on _MainShellState {
                             'Failed to repair SAF access from startup: $e',
                           );
                           if (context.mounted) {
-                            showCannotOpenFileSnackBar(context, e);
+                            notice = context.l10n.snackbarCannotOpenFile(
+                              context.friendlyError(e),
+                            );
                           }
                         } finally {
                           if (dialogContext.mounted) {
@@ -80,6 +87,7 @@ extension _MainShellStartupPrompts on _MainShellState {
                       title: context.l10n.downloadFolderAccessLostTitle,
                       message: context.l10n.downloadFolderAccessLostSubtitle,
                       showHandle: false,
+                      footer: notice == null ? null : PromptNotice(notice!),
                       actions: actions,
                     )
                   : AppAlertDialog(
@@ -88,8 +96,16 @@ extension _MainShellStartupPrompts on _MainShellState {
                         color: Theme.of(context).colorScheme.error,
                       ),
                       title: Text(context.l10n.downloadFolderAccessLostTitle),
-                      content: Text(
-                        context.l10n.downloadFolderAccessLostSubtitle,
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(context.l10n.downloadFolderAccessLostSubtitle),
+                          if (notice != null) ...[
+                            const SizedBox(height: 12),
+                            PromptNotice(notice!),
+                          ],
+                        ],
                       ),
                       actions: actions,
                     ),

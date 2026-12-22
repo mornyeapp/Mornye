@@ -3,6 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/utils/user_facing_error.dart';
 
 void main() {
+  test('only a 429 of its own means too many requests', () {
+    for (final message in [
+      'HTTP 429',
+      'status 429: slow down',
+      'Rate limit reached',
+      'Too Many Requests',
+    ]) {
+      expect(isRateLimitMessage(message), isTrue, reason: message);
+    }
+    for (final message in ['Song 1429077 not found', 'File 5a429f is gone']) {
+      expect(isRateLimitMessage(message), isFalse, reason: message);
+    }
+  });
+
   group('userFacingErrorMessage', () {
     test('hides an empty generic PlatformException', () {
       expect(

@@ -8,6 +8,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/user_facing_error.dart' show isRateLimitMessage;
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -63,10 +64,7 @@ class ErrorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final displayError = context.friendlyError(error);
-    final isRateLimit =
-        error.contains('429') ||
-        error.toLowerCase().contains('rate limit') ||
-        error.toLowerCase().contains('too many requests');
+    final isRateLimit = isRateLimitMessage(error);
 
     if (materialRefreshedLayout(context)) {
       final words = isRateLimit
