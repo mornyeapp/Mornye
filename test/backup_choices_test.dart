@@ -109,6 +109,44 @@ void main() {
     _expectChosen(container);
   });
 
+  test('damaged choices leave the stored pins and song orders alone', () async {
+    final container = _container();
+    await _choose(container);
+    final before = await exportChoicesBackup(settings: true, collections: true);
+    await restoreChoicesBackup(
+      container.read,
+      await _roundTrip(const {
+        HomePinsNotifier.prefsKey: 'not json',
+        AlbumTrackChoices.prefsKey: '{"example":{"sort":"custom","custom":42}}',
+        CollectionTrackSorts.prefsKey: '[]',
+      }),
+    );
+    expect(
+      await exportChoicesBackup(settings: true, collections: true),
+      before,
+    );
+    _expectChosen(container);
+  });
+
+  test(
+    'valid empty choices can clear the saved pins and song orders',
+    () async {
+      final container = _container();
+      await _choose(container);
+      await restoreChoicesBackup(
+        container.read,
+        await _roundTrip(const {
+          HomePinsNotifier.prefsKey: '[]',
+          AlbumTrackChoices.prefsKey: '{}',
+          CollectionTrackSorts.prefsKey: '{}',
+        }),
+      );
+      expect(container.read(homePinsProvider), isEmpty);
+      expect(container.read(albumTrackChoicesProvider), isEmpty);
+      expect(container.read(collectionTrackSortsProvider), isEmpty);
+    },
+  );
+
   test('shortcuts of another system leave the own ones alone', () async {
     final container = _container();
     await _choose(container);

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/models/home_pin.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/collection_track_sort_provider.dart';
@@ -92,6 +93,38 @@ Future<Map<String, dynamic>> exportChoicesBackup({
   };
 }
 
+/// Check each preference before replacing the local copy. An empty list or
+/// map is intentional, while a damaged entry leaves that preference alone.
+bool _validChoice(String key, String saved) {
+  final Object? value;
+  try {
+    value = jsonDecode(saved);
+  } on FormatException {
+    return false;
+  }
+  switch (key) {
+    case HomePinsNotifier.prefsKey:
+      return value is List &&
+          value.every((entry) => HomePin.fromJson(entry) != null);
+    case AlbumTrackChoices.prefsKey:
+      final sorts = AlbumTrackSort.values.asNameMap();
+      return value is Map &&
+          value.values.every((entry) {
+            if (entry is! Map || !sorts.containsKey(entry['sort'])) {
+              return false;
+            }
+            final custom = entry['custom'];
+            return custom == null ||
+                (custom is List && custom.every((song) => song is String));
+          });
+    case CollectionTrackSorts.prefsKey:
+      final sorts = CollectionTrackSort.values.asNameMap();
+      return value is Map && value.values.every(sorts.containsKey);
+    default:
+      return false;
+  }
+}
+
 /// Puts back what [exportChoicesBackup] saved, for the running app too. A
 /// choice the backup does not hold stays as it is.
 Future<void> restoreChoicesBackup(
@@ -102,14 +135,18 @@ Future<void> restoreChoicesBackup(
     String key,
     Future<void> Function(String saved) apply,
   ) async {
-    if (bundle.choices[key] case final String saved) await apply(saved);
+    final saved = bundle.choices[key];
+    if (saved is String && _validChoice(key, saved)) await apply(saved);
   }
 
   await restore(
     HomePinsNotifier.prefsKey,
     read(homePinsProvider.notifier).restoreFromBackup,
   );
-  await restore(DesktopBindings.prefsKey, desktopBindings.restoreFromBackup);
+  // DesktopBindings validates its own platform-specific format.
+  if (bundle.choices[DesktopBindings.prefsKey] case final String saved) {
+    await desktopBindings.restoreFromBackup(saved);
+  }
   await restore(
     AlbumTrackChoices.prefsKey,
     read(albumTrackChoicesProvider.notifier).restoreFromBackup,
