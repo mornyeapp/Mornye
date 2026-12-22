@@ -138,6 +138,8 @@ class _PlayingPlaylist extends PlayingPlaylist {
 }
 
 class _RemotePlayback implements RemotePlayback {
+  final volumeWrites = <double>[];
+
   @override
   String get name => 'Phone';
 
@@ -146,6 +148,9 @@ class _RemotePlayback implements RemotePlayback {
 
   @override
   Stream<double> get volumes => Stream.value(0.5);
+
+  @override
+  Future<void> setVolume(double value) async => volumeWrites.add(value);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -2975,6 +2980,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(track, findsNothing);
       expect(tester.widget<FadeTransition>(fade.first).opacity.value, 1);
+    });
+
+    testWidgets('the speaker sets the volume of a device playing instead', (
+      tester,
+    ) async {
+      final remote = _RemotePlayback();
+      await pumpShell(tester, mornye: true, width: 1400, remote: remote);
+      final speaker = find.byKey(const ValueKey('desktop-player-volume'));
+      for (var notch = 0; notch < 2; notch++) {
+        tester.binding.handlePointerEvent(
+          PointerScrollEvent(
+            position: tester.getCenter(speaker),
+            scrollDelta: const Offset(0, -20),
+          ),
+        );
+      }
+      await tester.pump();
+      expect(remote.volumeWrites, [closeTo(0.55, 1e-6), closeTo(0.6, 1e-6)]);
+
+      final center = tester.getCenter(speaker);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: center);
+      await mouse.down(center);
+      await tester.pump(const Duration(milliseconds: 50));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      await mouse.down(center);
+      await mouse.up();
+      await tester.pump();
+      expect(remote.volumeWrites.last, 0);
+      await mouse.down(center);
+      await mouse.up();
+      await tester.pump();
+      expect(remote.volumeWrites.last, closeTo(0.6, 1e-6));
+      expect(volumeWrites, isEmpty);
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
     });
 
     testWidgets('the volume pill of a station stays clear of More', (

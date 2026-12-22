@@ -2318,12 +2318,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     required (String, String?)? tempo,
     required bool volumeShown,
   }) => [
-    _MoreRow(
-      'sleepTimer',
-      Icons.bedtime_outlined,
-      l10n.nowPlayingSleepTimer,
-      subtitle: sleepTimerSubtitle,
-    ),
+    if (ref.read(sleepTimerAvailableProvider))
+      _MoreRow(
+        'sleepTimer',
+        Icons.bedtime_outlined,
+        l10n.nowPlayingSleepTimer,
+        subtitle: sleepTimerSubtitle,
+      ),
     _MoreRow('equalizer', Icons.equalizer, l10n.equalizerTitle),
     if (tempo case (final title, final value))
       _MoreRow('tempo', Icons.speed, title, subtitle: value),

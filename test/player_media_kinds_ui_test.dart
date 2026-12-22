@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,10 +36,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/tooltip_finder.dart';
 
 class _Player extends MusicPlayerController {
-  _Player({this.itemEnd = true, this.mode = SleepTimerMode.off});
+  _Player({this.itemEnd = true, this.mode = SleepTimerMode.off, this.endsAt});
 
   final bool itemEnd;
   final SleepTimerMode mode;
+  final DateTime? endsAt;
   final calls = <String>[];
 
   @override
@@ -85,7 +87,7 @@ class _Player extends MusicPlayerController {
   bool get sleepAtEndOfSong => mode == SleepTimerMode.endOfItem;
 
   @override
-  DateTime? get sleepTimerEndsAt => null;
+  DateTime? get sleepTimerEndsAt => endsAt;
 
   @override
   void setSleepTimer(Duration duration) =>
@@ -162,6 +164,7 @@ Future<ProviderContainer> _pump(
   AppSettings settings = _settings,
   bool settle = false,
   String? transcript,
+  bool sleepTimer = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(420, 900);
@@ -189,6 +192,7 @@ Future<ProviderContainer> _pump(
       playerCollectionSpeedProvider.overrideWithValue(collectionSpeed),
       playerSongTempoProvider.overrideWithValue(songTempo),
       playerSleepModeProvider.overrideWithValue(player.mode),
+      sleepTimerAvailableProvider.overrideWithValue(sleepTimer),
       playerStationProvider.overrideWith((ref, id) => null),
       playerStationFavoriteProvider.overrideWith((ref, id) => false),
       mornyeLiquidGlassProvider.overrideWithValue(false),
@@ -1020,6 +1024,64 @@ void main() {
       expect(player.calls, ['next']);
     });
   }
+
+  for (final item in [_station, _song]) {
+    testWidgets('the menu of a ${mediaKindOf(item).name} on a paired device '
+        'has no sleep timer', (tester) async {
+      await _pump(
+        tester,
+        mornye: true,
+        item: item,
+        player: _Player(),
+        sleepTimer: false,
+        child: SingleChildScrollView(
+          child: MornyePlayerActionsSheet(mediaItem: item),
+        ),
+      );
+      final l10n = _l10n(tester);
+      expect(find.text(l10n.equalizerTitle), findsOneWidget);
+      expect(find.text(l10n.nowPlayingSleepTimer), findsNothing);
+    });
+  }
+
+  testWidgets('the sleep timer names its end in the clock of the device', (
+    tester,
+  ) async {
+    final player = _Player(endsAt: DateTime(2026, 1, 1, 21, 30));
+    late String shown;
+    await _pump(
+      tester,
+      mornye: false,
+      item: _song,
+      player: player,
+      child: MediaQuery(
+        data: const MediaQueryData(alwaysUse24HourFormat: true),
+        child: Builder(
+          builder: (context) {
+            shown = playerSleepTimerSubtitle(context, player)!;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(shown, contains('21:30'));
+  });
+
+  testWidgets('a key opens the book from its author line', (tester) async {
+    await _pump(
+      tester,
+      mornye: false,
+      item: _bookPart,
+      player: _Player(),
+      child: const PlayerKindSubtitle(item: _bookPart),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    // Not among the listener's books here, which the open says.
+    expect(find.text(_l10n(tester).playerBookUnavailable), findsOneWidget);
+  });
 
   testWidgets('the Mornye menu of a station has no song or speed entries', (
     tester,

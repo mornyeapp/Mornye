@@ -337,6 +337,8 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
   }
 
   double? get _volume {
+    final volume = ref.read(desktopVolumeProvider);
+    if (volume.remote != null) return volume.level;
     final usb = usbHardwareVolume.value;
     return usb == null
         ? ref.read(systemVolumeProvider).value
@@ -349,7 +351,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     final current = _volume;
     if (current == null) return;
     unawaited(
-      ref.read(systemVolumeWriterProvider)((current + delta).clamp(0.0, 1.0)),
+      ref.read(desktopVolumeProvider).set((current + delta).clamp(0.0, 1.0)),
     );
   }
 
@@ -367,6 +369,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     // current values even while no player surface is visible.
     ref.listen(playbackPlayingProvider, (_, _) {});
     ref.listen(systemVolumeProvider, (_, _) {});
+    ref.listen(desktopVolumeProvider, (_, _) {});
     Widget child = Shortcuts(
       shortcuts: desktopShortcutBindings(),
       child: Actions(

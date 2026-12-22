@@ -25,7 +25,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
-import 'package:mornye/services/playback_deck.dart' show playbackOutputVolume;
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
@@ -1508,8 +1507,8 @@ Future<void> _dismissDesktopPlayer(WidgetRef ref) async {
   closeDesktopNowPlaying();
 }
 
-/// The level the capsule's speaker muted; unmuting restores it.
-double? _volumeBeforeMute;
+/// The volume the capsule's speaker muted and its level; unmuting restores it.
+({DesktopVolume volume, double level})? _volumeBeforeMute;
 
 /// An exponential ease-out with a 67 ms time constant over 400 ms, fitted
 /// to the reference app's volume pill at 60 fps.
@@ -1604,17 +1603,19 @@ class _MornyeVolumeState extends ConsumerState<_MornyeVolume>
 
   /// A level raised since the mute counts as unmuted.
   void _toggleMute() {
-    final write = ref.read(systemVolumeWriterProvider);
+    final volume = ref.read(desktopVolumeProvider);
     final muted = _volumeBeforeMute;
-    if (muted != null && playbackOutputVolume.value <= 0) {
+    final level = volume.level ?? 0;
+    if (muted != null &&
+        identical(muted.volume.remote, volume.remote) &&
+        level <= 0) {
       _volumeBeforeMute = null;
-      unawaited(write(muted));
+      unawaited(volume.set(muted.level));
       return;
     }
-    final level = playbackOutputVolume.value;
     if (level <= 0) return;
-    _volumeBeforeMute = level;
-    unawaited(write(0));
+    _volumeBeforeMute = (volume: volume, level: level);
+    unawaited(volume.set(0));
   }
 
   @override
@@ -1753,16 +1754,20 @@ class _MornyeVolumeState extends ConsumerState<_MornyeVolume>
   );
 
   Widget _speaker(ColorScheme colorScheme) {
+    final remote = ref.watch(
+      desktopVolumeProvider.select((volume) => volume.remote != null),
+    );
+    IconData glyph(AsyncValue<double> state) => switch (state.value) {
+      null => CupertinoIcons.speaker_2_fill,
+      <= 0 => CupertinoIcons.speaker_slash_fill,
+      < 0.34 => CupertinoIcons.speaker_1_fill,
+      < 0.67 => CupertinoIcons.speaker_2_fill,
+      _ => CupertinoIcons.speaker_3_fill,
+    };
     final icon = ref.watch(
-      systemVolumeProvider.select(
-        (state) => switch (state.value) {
-          null => CupertinoIcons.speaker_2_fill,
-          <= 0 => CupertinoIcons.speaker_slash_fill,
-          < 0.34 => CupertinoIcons.speaker_1_fill,
-          < 0.67 => CupertinoIcons.speaker_2_fill,
-          _ => CupertinoIcons.speaker_3_fill,
-        },
-      ),
+      remote
+          ? activeRemoteVolumeProvider.select(glyph)
+          : systemVolumeProvider.select(glyph),
     );
     final cast = _cast;
     return Listener(

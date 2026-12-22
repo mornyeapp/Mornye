@@ -1253,6 +1253,7 @@ Future<void> showDesktopPlayerMoreMenu(
         ),
       );
   final player = ref.read(musicPlayerControllerProvider);
+  final sleepAvailable = ref.read(sleepTimerAvailableProvider);
   // The sleep timer, with when it stops playback while one runs.
   MornyeMenuAction sleepRow(BuildContext menuContext) => row(
     menuContext,
@@ -1286,7 +1287,7 @@ Future<void> showDesktopPlayerMoreMenu(
     ],
     [
       row(menuContext, 'equalizer', l10n.equalizerTitle),
-      sleepRow(menuContext),
+      if (sleepAvailable) sleepRow(menuContext),
       if (kind.isSpoken)
         row(
           menuContext,
@@ -1340,7 +1341,7 @@ Future<void> showDesktopPlayerMoreMenu(
                     own: ref.read(playerSongTempoProvider),
                   ),
                 ),
-                sleepRow(menuContext),
+                if (sleepAvailable) sleepRow(menuContext),
               ],
               [
                 if ((mediaItem.album ?? '').trim().isNotEmpty)

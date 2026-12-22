@@ -40,6 +40,14 @@ final pickRemotePlaybackProvider = Provider<RemotePlayback?>(
 /// it with Mornye Link's Play together.
 final soundsBesideRemoteProvider = Provider<bool>((ref) => false);
 
+/// Whether the sleep timer is offered: it stops this device's own player,
+/// so not while a paired device plays in its place.
+final sleepTimerAvailableProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(activeRemotePlaybackProvider) == null ||
+      ref.watch(soundsBesideRemoteProvider),
+);
+
 /// External apps own playback on this device. A remote Mornye player keeps
 /// its controls while this device is only controlling it.
 final playerUiEnabledProvider = Provider<bool>(

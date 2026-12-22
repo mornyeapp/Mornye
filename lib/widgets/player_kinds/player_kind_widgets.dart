@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -354,15 +356,26 @@ class PlayerKindSubtitle extends ConsumerWidget {
     );
     if (!kind.isSpoken || (item.artist ?? '').trim().isEmpty) return text;
     final l10n = context.l10n;
+    void open() => kind == MediaKind.book
+        ? openPlayerBook(context, ref, item)
+        : unawaited(openPlayerShow(context, ref, item));
     return Semantics(
       button: true,
       hint: kind == MediaKind.book ? l10n.playerGoToBook : l10n.playerGoToShow,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => kind == MediaKind.book
-            ? openPlayerBook(context, ref, item)
-            : openPlayerShow(context, ref, item),
-        child: text,
+      child: FocusableActionDetector(
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              open();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: open,
+          child: text,
+        ),
       ),
     );
   }
@@ -555,13 +568,16 @@ class PlayerSleepButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(playerSleepModeProvider) != SleepTimerMode.off;
     final tooltip = context.l10n.nowPlayingSleepTimer;
-    Future<void> open() => showPlayerSleepTimerSheet(
+    // Keeps its place in the footer while it has nothing to stop.
+    final available = ref.watch(sleepTimerAvailableProvider);
+    Future<void> show() => showPlayerSleepTimerSheet(
       context,
       ref.read(musicPlayerControllerProvider),
       colorScheme,
       kind: ref.read(playerMediaKindProvider),
       chapters: ref.read(playerChaptersProvider).isNotEmpty,
     );
+    final open = available ? show : null;
     if (context.isMornye) {
       return IconButton(
         key: const ValueKey('player-sleep-button'),
