@@ -209,13 +209,15 @@ void main() {
 
   testWidgets('startup tab search follows Radio visibility', (tester) async {
     await pumpSettings(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SettingsTab)),
+    );
+    // Radio shows by default.
+    container.read(settingsProvider.notifier).setShowRadioTab(false);
     await tester.enterText(find.byType(TextField), 'radio default tab');
     await tester.pumpAndSettle();
     final startup = find.text('Startup tab');
     expect(startup, findsNothing);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(SettingsTab)),
-    );
     container.read(settingsProvider.notifier).setShowRadioTab(true);
     await tester.pumpAndSettle();
     expect(startup, findsOneWidget);

@@ -20,6 +20,7 @@ import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
 const _first = 'https://example.com/registry.json';
@@ -354,7 +355,7 @@ void main() {
         findsOneWidget,
       );
       await tester.tap(row);
-      await _settle(tester);
+      await pumpFrames(tester);
       expect(find.text('Change repository'), findsOneWidget);
       expect(find.text('v2.0.0'), findsOneWidget);
       await tester.tap(find.text('example/repo').last);
