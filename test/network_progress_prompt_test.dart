@@ -90,6 +90,7 @@ void main() {
       open: (context, ref) => saveNetworkOffline(context, ref, const []),
     );
     expect(find.byType(PromptSheet), findsOneWidget);
+    expect(find.textContaining('Another save is still running'), findsOne);
     final bar = tester.widget<PromptProgress>(find.byType(PromptProgress));
     expect(bar.value, closeTo(0.25, 0.001));
     expect(bar.label, '3 / 12');
@@ -134,6 +135,7 @@ void main() {
       open: (context, ref) => saveNetworkOffline(context, ref, const []),
     );
     expect(find.byType(PromptSheet), findsNothing);
+    expect(find.textContaining('Another save is still running'), findsOne);
     expect(find.byType(AppSheetOption), findsOneWidget);
   });
 }

@@ -223,6 +223,10 @@
   "@networkUseLocalDownloads": {
     "description": "Files settings action that clears the network download destination and returns downloads to the local folder"
   },
+  "networkDownloadsLocalAgain": "Downloads are saved on this device again.",
+  "@networkDownloadsLocalAgain": {
+    "description": "Snackbar after removing the network connection that downloads were saved to"
+  },
   "networkDownloadAccessFailed": "Could not write to this folder.",
   "@networkDownloadAccessFailed": {
     "description": "Snackbar prefix when the write-access check fails while selecting a network download folder; followed by a specific network error message"
@@ -17562,6 +17566,10 @@
   "offlineServerReadOnly": "This server connection does not support deleting files.",
   "offlineDeleteServerMessage": "Delete the original file from the server? The offline copy on this device will be kept.",
   "offlineSaving": "Saving offline",
+  "offlineAlreadySaving": "Another save is still running. Save these songs when it finishes.",
+  "@offlineAlreadySaving": {
+    "description": "Shown in the progress sheet when Save offline is chosen while an earlier save runs; the new songs were not added"
+  },
   "offlineResult": "Saved {saved}, already available {skipped}, failed {failed}",
   "@offlineResult": {
     "placeholders": {

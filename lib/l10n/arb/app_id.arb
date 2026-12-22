@@ -128,6 +128,10 @@
   "@networkUseLocalDownloads": {
     "description": "Files settings action that clears the network download destination and returns downloads to the local folder"
   },
+  "networkDownloadsLocalAgain": "Download kembali disimpan di perangkat ini.",
+  "@networkDownloadsLocalAgain": {
+    "description": "Snackbar after removing the network connection that downloads were saved to"
+  },
   "networkDownloadAccessFailed": "Tak dapat mengakses folder ini.",
   "@networkDownloadAccessFailed": {
     "description": "Snackbar prefix when the write-access check fails while selecting a network download folder; followed by a specific network error message"
@@ -12389,6 +12393,10 @@
   "offlineServerReadOnly": "Koneksi server ini tidak mendukung penghapusan file.",
   "offlineDeleteServerMessage": "Hapus file asli dari server? Salinan offline di perangkat ini tetap disimpan.",
   "offlineSaving": "Menyimpan offline",
+  "offlineAlreadySaving": "Penyimpanan lain masih berjalan. Simpan lagu ini setelah selesai.",
+  "@offlineAlreadySaving": {
+    "description": "Shown in the progress sheet when Save offline is chosen while an earlier save runs; the new songs were not added"
+  },
   "offlineResult": "Disimpan {saved}, sudah tersedia {skipped}, gagal {failed}",
   "offlineFailed": "Gagal menyimpan salinan offline. Periksa koneksi server dan izin folder download.",
   "offlineNoSongs": "Tidak ada lagu Library jaringan dalam pilihan ini.",

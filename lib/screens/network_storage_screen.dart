@@ -113,7 +113,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
           .read(settingsProvider.notifier)
           .setNetworkDownloadFolder(
             source,
-            '${connection.name}${widget.path.isEmpty ? '' : ' / ${widget.path}'}',
+            _networkFolderLabel(connection.name, widget.path),
           );
     } catch (error) {
       if (mounted) {
@@ -1210,15 +1210,20 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
   }
 }
 
-class _NetworkConnectionForm extends StatefulWidget {
+String _networkFolderLabel(String connection, String path) =>
+    path.isEmpty ? connection : '$connection / $path';
+
+class _NetworkConnectionForm extends ConsumerStatefulWidget {
   const _NetworkConnectionForm({required this.service, this.connection});
   final NetworkStorageService service;
   final NetworkConnection? connection;
   @override
-  State<_NetworkConnectionForm> createState() => _NetworkConnectionFormState();
+  ConsumerState<_NetworkConnectionForm> createState() =>
+      _NetworkConnectionFormState();
 }
 
-class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
+class _NetworkConnectionFormState
+    extends ConsumerState<_NetworkConnectionForm> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.connection?.name);
   late final _address = TextEditingController(text: widget.connection?.address);
@@ -1337,6 +1342,15 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
       if (!mounted) return;
       saving = true;
       await widget.service.save(c);
+      if (!mounted) return;
+      if (_downloadPath case final path?) {
+        await ref
+            .read(settingsProvider.notifier)
+            .setNetworkDownloadFolder(
+              ref.read(settingsProvider).networkDownloadFolder,
+              _networkFolderLabel(c.name, path),
+            );
+      }
       if (mounted) Navigator.pop(context);
     } catch (error) {
       AppLogger('NetworkConnection').w(
@@ -1358,6 +1372,15 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
     }
   }
 
+  /// The folder on this connection that downloads are saved to, if any.
+  String? get _downloadPath {
+    final folder = Uri.tryParse(
+      ref.read(settingsProvider).networkDownloadFolder,
+    );
+    if (folder == null || folder.host != widget.connection?.id) return null;
+    return folder.pathSegments.join('/');
+  }
+
   Future<void> _remove() async {
     final confirmed = await showAppConfirmDialog(
       context,
@@ -1372,6 +1395,18 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
     setState(() => _busy = true);
     try {
       await widget.service.remove(widget.connection!.id);
+      if (!mounted) return;
+      if (_downloadPath != null) {
+        // Every download would fail on a server that is gone.
+        await ref
+            .read(settingsProvider.notifier)
+            .setNetworkDownloadFolder('', '');
+        if (!mounted) return;
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.networkDownloadsLocalAgain),
+        );
+      }
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) {

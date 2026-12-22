@@ -34,7 +34,9 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
 
 /// Scrolls [finder] into view. The page header shrinks while scrolling, so
@@ -1180,6 +1182,80 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+    testWidgets('downloads follow a renamed or removed connection '
+        '(Mornye: $mornye)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final service = _NetworkFixture();
+      await service.save(
+        const NetworkConnection(
+          id: 'nas',
+          name: 'My NAS',
+          protocol: NetworkProtocol.webdav,
+          address: 'https://nas.test/music/',
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                const AppSettings(
+                  networkDownloadFolder: 'network://nas/Album',
+                  networkDownloadLabel: 'My NAS / Album',
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : ThemeData(useMaterial3: true),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(NetworkStorageScreen)),
+      );
+      await tester.tap(findByTooltip('Edit connection'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is EditableText && widget.controller.text == 'My NAS',
+        ),
+        'Studio NAS',
+      );
+      final save = find.text('Connect and save');
+      await _reveal(tester, save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      var settings = container.read(settingsProvider);
+      expect(settings.networkDownloadFolder, 'network://nas/Album');
+      expect(settings.networkDownloadLabel, 'Studio NAS / Album');
+
+      await tester.tap(findByTooltip('Edit connection'));
+      await tester.pumpAndSettle();
+      final remove = find.text('Remove connection');
+      await _reveal(tester, remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      settings = container.read(settingsProvider);
+      expect(settings.networkDownloadFolder, isEmpty);
+      expect(settings.networkDownloadLabel, isEmpty);
+      expect(
+        find.text('Downloads are saved on this device again.'),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('removing a connection asks first (Mornye: $mornye)', (
       tester,
     ) async {

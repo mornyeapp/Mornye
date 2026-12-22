@@ -191,7 +191,8 @@ Future<void> saveNetworkOffline(
 ) async {
   final controller = ref.read(networkOfflineProvider.notifier);
   final root = Navigator.of(context, rootNavigator: true).context;
-  if (ref.read(networkOfflineProvider) == null) {
+  final running = ref.read(networkOfflineProvider) != null;
+  if (!running) {
     if (!items.any((item) => networkOfflineOrigin(item) != null)) {
       showAppSnackBar(context, content: Text(context.l10n.offlineNoSongs));
       return;
@@ -227,7 +228,7 @@ Future<void> saveNetworkOffline(
   if (materialRefreshedLayout(root)) {
     await showPromptSheet<void>(
       context: root,
-      builder: (_) => const _OfflineProgress(),
+      builder: (_) => _OfflineProgress(alreadyRunning: running),
     );
     return;
   }
@@ -235,7 +236,7 @@ Future<void> saveNetworkOffline(
     context: root,
     useRootNavigator: true,
     title: root.l10n.offlineSaving,
-    builder: (_) => const _OfflineProgress(),
+    builder: (_) => _OfflineProgress(alreadyRunning: running),
   );
 }
 
@@ -245,12 +246,14 @@ class NetworkProgressPrompt extends StatelessWidget {
   const NetworkProgressPrompt({
     super.key,
     required this.title,
+    this.message,
     required this.icon,
     required this.progress,
     required this.onCancel,
   });
 
   final String title;
+  final String? message;
   final IconData icon;
   final LinkOfflineProgress? progress;
   final VoidCallback onCancel;
@@ -260,6 +263,7 @@ class NetworkProgressPrompt extends StatelessWidget {
     final progress = this.progress;
     return PromptSheet(
       title: title,
+      message: message,
       icon: icon,
       footer: PromptProgress(
         value: progress?.fraction,
@@ -278,7 +282,10 @@ class NetworkProgressPrompt extends StatelessWidget {
 }
 
 class _OfflineProgress extends ConsumerStatefulWidget {
-  const _OfflineProgress();
+  const _OfflineProgress({required this.alreadyRunning});
+
+  /// Opened for songs an earlier save keeps waiting: they were not added.
+  final bool alreadyRunning;
 
   @override
   ConsumerState<_OfflineProgress> createState() => _OfflineProgressState();
@@ -299,9 +306,13 @@ class _OfflineProgressState extends ConsumerState<_OfflineProgress> {
       });
     }
     void cancel() => ref.read(networkOfflineProvider.notifier).cancel();
+    final message = widget.alreadyRunning
+        ? context.l10n.offlineAlreadySaving
+        : null;
     if (materialRefreshedLayout(context)) {
       return NetworkProgressPrompt(
         title: context.l10n.offlineSaving,
+        message: message,
         icon: Icons.download_for_offline_outlined,
         progress: progress,
         onCancel: cancel,
@@ -312,6 +323,7 @@ class _OfflineProgressState extends ConsumerState<_OfflineProgress> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (message != null) ...[Text(message), const SizedBox(height: 16)],
           Text(
             progress?.title ?? '',
             maxLines: 2,
