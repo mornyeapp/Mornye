@@ -487,24 +487,31 @@ class _LogScreenState extends State<LogScreen> {
                           ExpressiveButton(
                             tonal: true,
                             onPressed: () => _showLevelPicker(context),
-                            icon: const Icon(Icons.arrow_drop_down, size: 20),
                             style: FilledButton.styleFrom(
                               minimumSize: const Size(0, 40),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
+                              padding: const EdgeInsetsDirectional.only(
+                                start: 16,
+                                end: 10,
                               ),
                             ),
-                            child: Text(
-                              _levelLabel(context, _selectedLevel),
-                              style: TextStyle(
-                                color: _selectedLevel == 'ALL'
-                                    ? null
-                                    : _getLevelColor(
-                                        _selectedLevel,
-                                        colorScheme,
-                                      ),
-                                fontWeight: FontWeight.w600,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 4,
+                              children: [
+                                Text(
+                                  _levelLabel(context, _selectedLevel),
+                                  style: TextStyle(
+                                    color: _selectedLevel == 'ALL'
+                                        ? null
+                                        : _getLevelColor(
+                                            _selectedLevel,
+                                            colorScheme,
+                                          ),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const Icon(Icons.arrow_drop_down, size: 20),
+                              ],
                             ),
                           ),
                         ],

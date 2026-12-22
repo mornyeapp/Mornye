@@ -748,13 +748,14 @@ class _TextSheetBodyState extends State<_TextSheetBody> {
             maxLength: widget.multiline ? 500 : null,
             onSubmitted: widget.multiline ? null : (_) => _save(),
           );
+    final clear = widget.clearable
+        ? AppDialogAction(
+            isDestructive: true,
+            onPressed: () => Navigator.pop(context, ''),
+            child: Text(l10n.dialogClear),
+          )
+        : null;
     final actions = [
-      if (widget.clearable)
-        AppDialogAction(
-          isDestructive: true,
-          onPressed: () => Navigator.pop(context, ''),
-          child: Text(l10n.dialogClear),
-        ),
       AppDialogAction(
         onPressed: () => Navigator.pop(context),
         child: Text(l10n.dialogCancel),
@@ -785,12 +786,7 @@ class _TextSheetBodyState extends State<_TextSheetBody> {
               ),
             ),
           const SizedBox(height: 16),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            children: actions,
-          ),
+          AppSheetActions(helper: clear, actions: actions),
         ],
       ),
     );
@@ -894,12 +890,13 @@ class _ModelSheetState extends State<_ModelSheet> {
     final current = _controller.text.trim().isEmpty
         ? widget.defaultModel
         : _controller.text.trim();
+    final useDefault = widget.defaultModel == null
+        ? null
+        : AppDialogAction(
+            onPressed: () => Navigator.pop(context, ''),
+            child: Text(l10n.lyricsAiModelUseDefault),
+          );
     final actions = [
-      if (widget.defaultModel != null)
-        AppDialogAction(
-          onPressed: () => Navigator.pop(context, ''),
-          child: Text(l10n.lyricsAiModelUseDefault),
-        ),
       AppDialogAction(
         onPressed: () => Navigator.pop(context),
         child: Text(l10n.dialogCancel),
@@ -948,12 +945,7 @@ class _ModelSheetState extends State<_ModelSheet> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: actions,
-            ),
+            child: AppSheetActions(helper: useDefault, actions: actions),
           ),
           if ((widget.loadModels != null || widget.loadBlocker != null) &&
               _models == null)

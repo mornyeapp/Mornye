@@ -59,8 +59,7 @@ class AboutPage extends StatelessWidget {
                 ),
                 _ContributorItem(
                   name: 'Ruubiiiii',
-                  description:
-                      'Provided many APIs and backend resources. A huge help for the project!',
+                  description: context.l10n.aboutBackendContributor,
                   githubUsername: 'Ruubiiiii',
                   showDivider: false,
                 ),

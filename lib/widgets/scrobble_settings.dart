@@ -444,28 +444,25 @@ class _ListenBrainzConnectSheetState extends State<_ListenBrainzConnectSheet> {
             ),
             const SizedBox(height: 8),
           ],
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              AppDialogAction(
+          ListenableBuilder(
+            listenable: _token,
+            builder: (context, _) => AppSheetActions(
+              helper: AppDialogAction(
                 onPressed: () => unawaited(_openSettings()),
                 child: Text(l10n.listenBrainzOpenSettings),
               ),
-              AppDialogAction(
-                onPressed: () => Navigator.pop(context),
-                child: Text(l10n.dialogCancel),
-              ),
-              ListenableBuilder(
-                listenable: _token,
-                builder: (context, _) => AppDialogAction(
+              actions: [
+                AppDialogAction(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(l10n.dialogCancel),
+                ),
+                AppDialogAction(
                   filled: true,
                   onPressed: _token.text.trim().isEmpty ? null : _submit,
                   child: Text(l10n.scrobbleServiceConnect(_listenBrainzName)),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

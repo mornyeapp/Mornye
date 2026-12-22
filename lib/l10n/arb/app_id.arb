@@ -966,6 +966,10 @@
   "@aboutAppManager": {
     "description": "Role description for the contributor who manages the app's community and moderates it"
   },
+  "aboutBackendContributor": "Menyediakan banyak API dan sumber daya backend. Sangat membantu proyek ini!",
+  "@aboutBackendContributor": {
+    "description": "Role description for the contributor who provided many of the app's APIs and backend resources"
+  },
   "aboutTranslators": "Penerjemah",
   "@aboutTranslators": {
     "description": "Section for translators"

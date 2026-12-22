@@ -1701,6 +1701,10 @@
   "@aboutAppManager": {
     "description": "Role description for the contributor who manages the app's community and moderates it"
   },
+  "aboutBackendContributor": "Provided many APIs and backend resources. A huge help for the project!",
+  "@aboutBackendContributor": {
+    "description": "Role description for the contributor who provided many of the app's APIs and backend resources"
+  },
   "aboutTranslators": "Translators",
   "@aboutTranslators": {
     "description": "Section for translators"

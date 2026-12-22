@@ -918,23 +918,7 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
                     child: Text(context.l10n.dialogSave),
                   ),
                 ];
-                return context.isMornye
-                    ? Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: actions,
-                      )
-                    : Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          actions[0],
-                          const SizedBox(width: 8),
-                          actions[1],
-                          const SizedBox(width: 8),
-                          actions[2],
-                        ],
-                      );
+                return AppSheetActions(actions: actions);
               },
             ),
           ],

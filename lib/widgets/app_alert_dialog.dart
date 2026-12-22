@@ -681,6 +681,33 @@ class AppDialogActionStack extends StatelessWidget {
   }
 }
 
+/// The actions under a bottom sheet's form: stacked at full width on a Material
+/// phone, like its prompts, and at the end of a row elsewhere.
+class AppSheetActions extends StatelessWidget {
+  const AppSheetActions({super.key, this.helper, required this.actions});
+
+  /// An action beside the answer itself, such as a link to a web page.
+  final Widget? helper;
+
+  /// Cancel first, the confirming action last.
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    if (materialPhoneLayout(context)) {
+      return AppDialogActionStack(
+        actions: [...actions.take(actions.length - 1), ?helper, actions.last],
+      );
+    }
+    return Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: [?helper, ...actions],
+    );
+  }
+}
+
 /// Marks the action that leads a stack of bare labels, which an
 /// [AppDialogAction] answers with a tonal fill.
 class _PromptLead extends InheritedWidget {
