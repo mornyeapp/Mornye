@@ -26,18 +26,12 @@ HomePin _homePinShown(BuildContext context, WidgetRef ref, HomePin pin) {
         ),
       );
       if (playlist == null) return pin;
-      final custom = playlist.coverImagePath;
       return HomePin.playlist(
         id: pin.id,
         name: playlist.name,
-        cover: custom != null && custom.isNotEmpty
-            ? custom
-            : playlist.tracks
-                      .map((entry) => entry.track.coverUrl)
-                      .where((url) => url != null && url.isNotEmpty)
-                      .firstOrNull ??
-                  playlist.previewCover ??
-                  pin.cover,
+        cover:
+            watchPlaylistCover(ref, playlist) ??
+            (playlist.trackCount == 0 ? null : pin.cover),
       );
     case HomePinKind.album ||
         HomePinKind.artist ||

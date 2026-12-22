@@ -42,18 +42,7 @@ class PlaylistCover extends ConsumerWidget {
         errorBuilder: (context, _, _) => fallback(context),
       );
     }
-    final first = playlist.previewCover;
-    final cover = collectionCoverIsPortable(first) || playlist.trackCount == 0
-        ? first
-        : ref
-              .watch(
-                playlistCoverProvider((
-                  id: playlist.id,
-                  cover: first,
-                  updatedAt: null,
-                )),
-              )
-              .maybeWhen(data: (cover) => cover, orElse: () => first);
+    final cover = watchPlaylistCover(ref, playlist);
     if (cover == null || cover.isEmpty) return fallback(context);
     return LocalOrNetworkCoverImage(
       url: cover,

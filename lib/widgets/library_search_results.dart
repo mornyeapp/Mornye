@@ -5,8 +5,10 @@ import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/library_lyrics_search_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -434,6 +436,27 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     }
   }
 
+  /// The picture of [hit]. A playlist shows the cover its Library tile has,
+  /// also when its first song stores none.
+  Widget _cover(LibrarySearchHit hit, WidgetBuilder placeholder) {
+    Widget image(String? cover) => LocalOrNetworkCoverImage(
+      url: cover ?? '',
+      placeholder: placeholder,
+      songFile: hit.samplePath,
+    );
+    if (hit.kind != LibrarySearchKind.playlists) return image(hit.cover);
+    return Consumer(
+      builder: (context, ref, _) {
+        final playlist = ref.watch(
+          libraryCollectionsProvider.select((s) => s.playlistById(hit.id)),
+        );
+        return image(
+          playlist == null ? hit.cover : watchPlaylistCover(ref, playlist),
+        );
+      },
+    );
+  }
+
   Widget _row(LibrarySearchHit hit) {
     final icon = switch (hit.kind) {
       LibrarySearchKind.songs => Icons.music_note_outlined,
@@ -466,11 +489,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
         child: Center(child: Icon(icon, size: 16, color: gray)),
       );
-      final art = LocalOrNetworkCoverImage(
-        url: hit.cover ?? '',
-        placeholder: emptyCover,
-        songFile: hit.samplePath,
-      );
+      final art = _cover(hit, emptyCover);
       Widget row({MediaPlaybackUi? playback}) => Builder(
         key: playback == null ? key : null,
         builder: (context) => Padding(
@@ -544,14 +563,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                   ? materialRowCoverRadius
                   : 8,
             ),
-            child: SizedBox.square(
-              dimension: 52,
-              child: LocalOrNetworkCoverImage(
-                url: hit.cover ?? '',
-                placeholder: fallback,
-                songFile: hit.samplePath,
-              ),
-            ),
+            child: SizedBox.square(dimension: 52, child: _cover(hit, fallback)),
           ),
           title: hit.title,
           subtitle: Text(
@@ -840,11 +852,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                     children: [
                       ClipRRect(
                         borderRadius: radius,
-                        child: LocalOrNetworkCoverImage(
-                          url: hit.cover ?? '',
-                          placeholder: fallback,
-                          songFile: hit.samplePath,
-                        ),
+                        child: _cover(hit, fallback),
                       ),
                       if (selected) ...[
                         ClipRRect(

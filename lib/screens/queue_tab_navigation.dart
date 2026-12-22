@@ -416,17 +416,6 @@ extension _QueueTabNavigation on _QueueTabState {
         : _playlistIconFallback(colorScheme, size);
 
     final customCoverPath = playlist.coverImagePath;
-    final cover = customCoverPath != null && customCoverPath.isNotEmpty
-        ? customCoverPath
-        : playlist.tracks
-                  .where(
-                    (e) =>
-                        e.track.coverUrl != null &&
-                        e.track.coverUrl!.isNotEmpty,
-                  )
-                  .map((e) => e.track.coverUrl!)
-                  .firstOrNull ??
-              playlist.previewCover;
 
     // Offline, a web cover not cached shows the art of a song file instead.
     Future<String?> findSongFile() async => firstTrackSongFile(
@@ -456,25 +445,10 @@ extension _QueueTabNavigation on _QueueTabState {
           : null,
     );
 
-    if ((customCoverPath != null && customCoverPath.isNotEmpty) ||
-        collectionCoverIsPortable(cover) ||
-        playlist.trackCount == 0) {
-      return image(cover);
-    }
     // The first song's stored cover can name a file this device does not
     // have, such as a playlist another device made: the Library answers.
     return Consumer(
-      builder: (context, ref, _) => image(
-        ref
-            .watch(
-              playlistCoverProvider((
-                id: playlist.id,
-                cover: cover,
-                updatedAt: playlist.updatedAt,
-              )),
-            )
-            .maybeWhen(data: (cover) => cover, orElse: () => cover),
-      ),
+      builder: (context, ref, _) => image(watchPlaylistCover(ref, playlist)),
     );
   }
 

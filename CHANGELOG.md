@@ -92,6 +92,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Controls hiding under the lyrics menu**: The player's controls no longer hide while the lyrics menu is open because a translation just finished.
 - **Mornye Link dropping right after it connects**: On Android, the app no longer closes when the connection to another device ends within a moment of starting.
 - **Covers of imported playlists**: A playlist imported from a CSV file keeps its covers, a playlist entry gets its cover once the song is downloaded, and a song with an empty thumbnail uses the cover inside its file. *Settings > Storage & Cache* can restore covers that are still missing, from your downloads or from a CSV file.
+- **One cover for each playlist**: A playlist now shows its first song's cover everywhere. Before, its tile in the Library could change to another cover after you opened it, a playlist you had emptied kept its old one, and a playlist found in the Library search could show none.
 - **Menu rows cut short**: A menu behind a "More" button widens to its longest row, so a long row such as "Save queue as playlist" is no longer cut off with dots.
 - **Installing extensions**: The Store no longer asks you to turn on an extension that is on already, an extension waiting for another install shows that it is busy, and a repository that could not be removed says why.
 - **Extension settings**: A number typed with a decimal comma, such as 1,5, is now kept, text in a number field is refused with a message instead of clearing the setting, and a value that could not be saved says so.
