@@ -1681,11 +1681,27 @@ class HomeSearchSkeleton extends StatelessWidget {
         HomeSearchSkeletonLayout.rows when materialWideLayout(context) => [
           LayoutBuilder(
             builder: (context, constraints) {
-              final artists = _sectionSkeleton(context, 70, 2, round: true);
-              final songs = _sectionSkeleton(context, 65, 4, round: false);
+              final beside =
+                  constraints.maxWidth - 2 * wideListInset(context) >=
+                  searchCoverLayoutMinWidth;
+              final artists = _sectionSkeleton(
+                context,
+                70,
+                2,
+                round: true,
+                first: true,
+                wide: beside,
+              );
+              final songs = _sectionSkeleton(
+                context,
+                65,
+                4,
+                round: false,
+                first: beside,
+                wide: beside,
+              );
               // A wide pane sets the collections beside the songs.
-              if (constraints.maxWidth - 2 * wideListInset(context) <
-                  searchCoverLayoutMinWidth) {
+              if (!beside) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [artists, const SizedBox(height: 8), songs],
@@ -1702,20 +1718,20 @@ class HomeSearchSkeleton extends StatelessWidget {
           ),
         ],
         HomeSearchSkeletonLayout.rows => [
-          _sectionSkeleton(context, 70, 2, round: true),
+          _sectionSkeleton(context, 70, 2, round: true, first: true),
           const SizedBox(height: 8),
           _sectionSkeleton(context, 65, 4, round: false),
         ],
         HomeSearchSkeletonLayout.coverGrid => [
-          _headerSkeleton(context, 65),
+          _headerSkeleton(context, 65, first: true),
           _CoverGridSkeleton(round: false),
         ],
         HomeSearchSkeletonLayout.artistGrid => [
-          _headerSkeleton(context, 70),
+          _headerSkeleton(context, 70, first: true),
           _CoverGridSkeleton(round: true),
         ],
         HomeSearchSkeletonLayout.overview => [
-          _headerSkeleton(context, 60),
+          _headerSkeleton(context, 60, first: true),
           if (context.isMornye)
             const _TopResultsSkeleton()
           else
@@ -1729,8 +1745,15 @@ class HomeSearchSkeleton extends StatelessWidget {
     );
   }
 
-  /// A section title and its trailing action, inset like the loaded header.
-  static Widget _headerSkeleton(BuildContext context, double width) {
+  /// A section title, inset like the loaded header. The [first] one holds
+  /// the Sort button and its height, unless a wide pane sets the tools above
+  /// the results.
+  static Widget _headerSkeleton(
+    BuildContext context,
+    double width, {
+    bool first = false,
+    bool wide = false,
+  }) {
     // A computer's 15 pt headings, on their edge, with no trailing action.
     if (searchMornyeDesktop(context)) {
       final edge = searchCoverEdge(context);
@@ -1744,21 +1767,38 @@ class HomeSearchSkeleton extends StatelessWidget {
         ),
       );
     }
-    return Padding(
-      padding:
-          (context.isMornye
-                  ? const EdgeInsetsDirectional.fromSTEB(20, 16, 12, 10)
-                  : const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8))
-              .add(EdgeInsets.symmetric(horizontal: wideListInset(context))),
-      child: ShimmerLoading(
-        child: Row(
-          children: [
-            SkeletonBox(width: width, height: 16, borderRadius: 4),
-            const Spacer(),
-            const SkeletonBox(width: 50, height: 14, borderRadius: 4),
-          ],
-        ),
-      ),
+    final mornye = context.isMornye;
+    final inset = wideListInset(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final toolsAbove =
+            wide ||
+            constraints.maxWidth - 2 * inset >= searchCoverLayoutMinWidth;
+        return Padding(
+          padding:
+              (mornye
+                      ? const EdgeInsetsDirectional.fromSTEB(20, 16, 24, 10)
+                      : const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8))
+                  .add(EdgeInsets.symmetric(horizontal: inset)),
+          child: ShimmerLoading(
+            child: SizedBox(
+              height: !first
+                  ? null
+                  : toolsAbove
+                  ? (mornye ? 28 : 42)
+                  : (mornye ? 44 : 48),
+              child: Row(
+                children: [
+                  SkeletonBox(width: width, height: 16, borderRadius: 4),
+                  const Spacer(),
+                  if (first && !toolsAbove)
+                    const SkeletonBox(width: 50, height: 14, borderRadius: 4),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1769,6 +1809,8 @@ class HomeSearchSkeleton extends StatelessWidget {
     double headerWidth,
     int itemCount, {
     required bool round,
+    bool first = false,
+    bool wide = false,
   }) {
     final mornye = context.isMornye;
     final colorScheme = Theme.of(context).colorScheme;
@@ -1800,7 +1842,7 @@ class HomeSearchSkeleton extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _headerSkeleton(context, headerWidth),
+          _headerSkeleton(context, headerWidth, first: first, wide: wide),
           for (var index = 0; index < itemCount; index++)
             _BoxedRowSkeleton(index: index, count: itemCount, round: round),
         ],
@@ -1848,7 +1890,7 @@ class HomeSearchSkeleton extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _headerSkeleton(context, headerWidth),
+        _headerSkeleton(context, headerWidth, first: first),
         if (mornye)
           Container(
             margin: EdgeInsets.symmetric(horizontal: 16 + inset),

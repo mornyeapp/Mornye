@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/extension.dart';
 import 'package:mornye/screens/home_tab.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 
 import 'support/search_results_fixture.dart';
@@ -107,6 +109,38 @@ const _baseFingerprints = {
 };
 
 void main() {
+  for (final mornye in [false, true]) {
+    testWidgets('results land where the skeleton had them (Mornye: $mornye)', (
+      tester,
+    ) async {
+      Future<void> search({required bool holdLoading}) => pumpSearchFixture(
+        tester,
+        size: const Size(411, 900),
+        mornye: mornye,
+        results: SearchFixtureResults(holdLoading: holdLoading),
+        filters: searchFixtureAllFilters,
+      );
+      await search(holdLoading: true);
+
+      final cover = find.descendant(
+        of: find.byType(HomeSearchSkeleton),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SkeletonBox &&
+              widget.width == widget.height &&
+              widget.width > 40,
+        ),
+      );
+      final loading = tester.getCenter(cover.first).dy;
+
+      await search(holdLoading: false);
+      expect(
+        tester.getCenter(find.byType(LocalOrNetworkCoverImage).first).dy,
+        closeTo(loading, 1),
+      );
+    });
+  }
+
   testWidgets('an extension names the common filters in the app language', (
     tester,
   ) async {
