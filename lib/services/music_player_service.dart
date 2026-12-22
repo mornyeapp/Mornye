@@ -2107,7 +2107,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// is a random queued song, not an Autoplay addition, other than the one
   /// that just finished.
   int _repeatPassStart() {
-    if (!_shuffle) return 0;
+    if (!_shuffle || !_currentKind.isSong) return 0;
     final candidates = [
       for (var i = 0; i < _media.length; i++)
         if (i != _index && !_media[i].autoplay) i,
@@ -2120,7 +2120,12 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// shuffle mode each pass plays in a new order that opens with [start],
   /// so the queue does not loop through the same order again.
   int _beginRepeatPass(int start) {
-    if (!_shuffle || start < 0 || start >= _media.length) return 0;
+    if (!_shuffle ||
+        !_currentKind.isSong ||
+        start < 0 ||
+        start >= _media.length) {
+      return 0;
+    }
     _shuffleQueue(start);
     _markSessionQueueChanged();
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
@@ -2513,7 +2518,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     // An explicit mode accompanies a queue already in play order, as when
     // playback moves between devices. Adopt it without shuffling a second time.
     if (shuffle != null) _shuffle = shuffle;
-    if (_shuffle && shuffle == null) _shuffleQueue();
+    // The mode is kept for songs; episodes and book files play in order.
+    if (_shuffle && shuffle == null && _currentKind.isSong) {
+      _shuffleQueue();
+    }
     _markSessionQueueChanged();
     _playHistory.clear();
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
@@ -4128,6 +4136,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     if (_index < _media.length - 1) {
       await _playIndex(_index + 1, userSkip: true);
+    } else if (_repeatMode == AudioServiceRepeatMode.all &&
+        _currentKind.isSong) {
+      // As the song's own end does.
+      await _playIndex(_beginRepeatPass(_repeatPassStart()), userSkip: true);
     }
   }
 
@@ -4153,19 +4165,17 @@ class MusicPlayerHandler extends BaseAudioHandler
     // A station has no start to go back to: Previous is the item before.
     if (_currentKind.isLive) return _previousItem();
     if (position > const Duration(seconds: 3)) {
-      await _player.seek(Duration.zero);
-      _broadcastPosition(Duration.zero, force: true);
+      await seek(Duration.zero);
       _runtime.personalization.replayed();
       return;
     }
-    if (_shuffle) {
+    if (_shuffle && _currentKind.isSong) {
       if (_playHistory.length >= 2) {
         _playHistory.removeLast();
         final prev = _playHistory.last;
         await _playIndex(prev, recordHistory: false, userSkip: true);
       } else {
-        await _player.seek(Duration.zero);
-        _broadcastPosition(Duration.zero, force: true);
+        await seek(Duration.zero);
       }
       _runtime.personalization.replayed();
       return;
@@ -4179,7 +4189,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// The item before the current one, in play order under shuffle, without
   /// first going back to the start of this one.
   Future<void> _previousItem() async {
-    if (_shuffle) {
+    if (_shuffle && _currentKind.isSong) {
       if (_playHistory.length < 2) return;
       _playHistory.removeLast();
       await _playIndex(_playHistory.last, recordHistory: false, userSkip: true);

@@ -98,8 +98,11 @@ class _Actions extends PodcastActions {
   final removed = <String>[];
 
   @override
-  Future<void> markPlayed(PodcastEpisode episode, bool played) async =>
-      this.played.add((episode.id, played));
+  Future<void> markPlayed(
+    PodcastEpisode episode,
+    bool played, {
+    bool movePlayer = true,
+  }) async => this.played.add((episode.id, played));
 
   @override
   Future<void> download(PodcastEpisode episode) async =>

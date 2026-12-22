@@ -400,6 +400,7 @@ void main() {
     final reset = await progress.forCollection(book.id);
     expect(reset.values.any((p) => p.finished || p.started), isFalse);
     expect(played.last.index, 0);
+    expect(played.last.position, Duration.zero);
   });
 
   test('book queue items follow the shared contract', () async {

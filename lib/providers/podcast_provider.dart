@@ -909,8 +909,18 @@ class PodcastActions {
     }
   }
 
-  /// Marks [episode] heard or not heard.
-  Future<void> markPlayed(PodcastEpisode episode, bool played) async {
+  /// Marks [episode] heard or not heard. The player follows when it has the
+  /// episode loaded, unless [movePlayer] is false.
+  Future<void> markPlayed(
+    PodcastEpisode episode,
+    bool played, {
+    bool movePlayer = true,
+  }) async {
+    if (movePlayer) {
+      await _ref.read(musicPlayerControllerProvider).followMark({
+        episode.id,
+      }, finished: played);
+    }
     await _progress.setFinished(
       mediaId: episode.id,
       kind: MediaKind.episode,
@@ -933,6 +943,13 @@ class PodcastActions {
           (mediaId: record.id, duration: record.episode.duration),
     ];
     if (unplayed.isNotEmpty) {
+      await _ref
+          .read(musicPlayerControllerProvider)
+          .followMark(
+            {for (final item in unplayed) item.mediaId},
+            finished: true,
+            pause: true,
+          );
       await _progress.setFinishedBatch(
         items: unplayed,
         kind: MediaKind.episode,

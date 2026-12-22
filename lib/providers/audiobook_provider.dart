@@ -625,11 +625,19 @@ class AudiobookActions {
   AudiobookActions({
     required MediaProgressStore progress,
     required AudiobookPlayer player,
+    required Future<void> Function(Set<String> ids, {required bool finished})
+    moveLoaded,
   }) : _progress = progress,
-       _player = player;
+       _player = player,
+       _moveLoaded = moveLoaded;
 
   final MediaProgressStore _progress;
   final AudiobookPlayer _player;
+
+  /// Takes a loaded part along with a mark; see
+  /// [MusicPlayerController.followMark].
+  final Future<void> Function(Set<String> ids, {required bool finished})
+  _moveLoaded;
 
   /// Plays [book] from [partIndex], else from where listening stopped,
   /// else from the start. [position] is an explicit start (a chapter or
@@ -658,21 +666,26 @@ class AudiobookActions {
 
   /// Marks every part of [book] heard, or not heard (which forgets the
   /// positions too).
-  Future<void> markFinished(Audiobook book, bool finished) =>
-      _progress.setFinishedBatch(
-        items: [
-          for (final part in book.parts)
-            (mediaId: book.partMediaId(part.index), duration: part.duration),
-        ],
-        kind: MediaKind.book,
-        collectionId: book.id,
-        finished: finished,
-      );
+  Future<void> markFinished(Audiobook book, bool finished) async {
+    final items = [
+      for (final part in book.parts)
+        (mediaId: book.partMediaId(part.index), duration: part.duration),
+    ];
+    await _moveLoaded({
+      for (final item in items) item.mediaId,
+    }, finished: finished);
+    await _progress.setFinishedBatch(
+      items: items,
+      kind: MediaKind.book,
+      collectionId: book.id,
+      finished: finished,
+    );
+  }
 
   /// Forgets how far [book] got and, with [play], plays it from the start.
   Future<void> restart(Audiobook book, {bool play = true}) async {
     await markFinished(book, false);
-    if (play) await this.play(book, partIndex: 0);
+    if (play) await this.play(book, partIndex: 0, position: Duration.zero);
   }
 }
 
@@ -680,6 +693,9 @@ final audiobookActionsProvider = Provider<AudiobookActions>(
   (ref) => AudiobookActions(
     progress: ref.watch(audiobookProgressStoreProvider),
     player: ref.watch(audiobookPlayerProvider),
+    moveLoaded: (ids, {required finished}) => ref
+        .read(musicPlayerControllerProvider)
+        .followMark(ids, finished: finished, pause: finished),
   ),
 );
 

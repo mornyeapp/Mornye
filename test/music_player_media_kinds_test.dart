@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/autoplay_history.dart';
 import 'package:mornye/services/autoplay_personalization.dart';
@@ -445,6 +446,58 @@ void main() {
       expect((await stored())!.finished, isFalse);
     });
 
+    MusicPlayerController controller() =>
+        MusicPlayerController(runtime: runtime);
+
+    kindTest('keeps a mark made by hand while it is loaded', () async {
+      await handler.setQueueAndPlay([_episode], initialPosition: _minute * 20);
+      await until(() => position() == (_minute * 20).inMilliseconds);
+      await until(() => handler.mediaItem.value?.duration == _minute * 60);
+      await handler.pause();
+      await controller().followMark({_episode.id}, finished: true);
+      expect(position(), (_minute * 60).inMilliseconds);
+      // Leaving it saves its place once more.
+      await handler.setQueueAndPlay([_song]);
+      await until(() => source() == _song.source);
+      await eventually(() async => (await stored())?.finished ?? false);
+
+      await handler.setQueueAndPlay([_episode], initialPosition: _minute * 20);
+      await until(() => position() == (_minute * 20).inMilliseconds);
+      await handler.pause();
+      await controller().followMark({_episode.id}, finished: false);
+      expect(position(), 0);
+      // Another item stays where it is.
+      await handler.seek(_minute * 5);
+      await controller().followMark({_song.id}, finished: true);
+      expect(position(), (_minute * 5).inMilliseconds);
+    });
+
+    kindTest('starts over with Previous before a restored one plays', () async {
+      await progress.save(
+        mediaId: _episode.id,
+        kind: MediaKind.episode,
+        collectionId: _episode.collectionId!,
+        position: _minute * 20,
+        duration: _minute * 60,
+      );
+      await handler.restoreSession(
+        items: [_episode],
+        index: 0,
+        position: Duration.zero,
+        shuffle: false,
+      );
+      await handler.skipToPrevious();
+      expect(handler.playbackState.value.position, Duration.zero);
+      await eventually(
+        () async => (await stored())?.position == Duration.zero,
+        reason: 'the start saved',
+      );
+      await handler.play();
+      await until(() => native.playing.contains('music-player'));
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(position() ?? 0, lessThan(_minute.inMilliseconds));
+    });
+
     kindTest('starts at a given zero instead of resuming', () async {
       await progress.save(
         mediaId: _episode.id,
@@ -546,6 +599,31 @@ void main() {
 
       await handler.setQueueAndPlay([_song], initialPosition: _minute);
       await until(() => position() == _minute.inMilliseconds);
+    });
+
+    kindTest('Next on the last one starts over with Repeat all', () async {
+      const other = PlayableMedia(
+        id: 'other',
+        source: '/music/other.flac',
+        title: 'Other',
+        artist: 'Artist',
+      );
+      await handler.setQueueAndPlay([_song, other], initialIndex: 1);
+      await until(() => source() == other.source);
+      await handler.skipToNext();
+      expect(handler.playbackState.value.queueIndex, 1);
+      await handler.setRepeatMode(AudioServiceRepeatMode.one);
+      await handler.skipToNext();
+      expect(handler.playbackState.value.queueIndex, 1);
+
+      await handler.setRepeatMode(AudioServiceRepeatMode.all);
+      await handler.skipToNext();
+      await until(() => source() == _song.source);
+
+      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      await handler.skipToNext();
+      await handler.skipToNext();
+      await until(() => handler.playbackState.value.queueIndex == 0);
     });
 
     kindTest(
@@ -725,6 +803,43 @@ void main() {
 
     setUp(() {
       chapters.register(MediaKind.book, (_) async => chapterList);
+    });
+
+    kindTest('plays its files in order with shuffle on', () async {
+      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      final parts = [for (var part = 0; part < 12; part++) _bookPart(part)];
+      await handler.setQueueAndPlay(parts, initialIndex: 3);
+      await until(() => handler.currentChapters.value.length == 3);
+      expect(
+        [for (final item in handler.queue.value) item.id],
+        [for (final part in parts) part.id],
+      );
+      expect(handler.playbackState.value.queueIndex, 3);
+
+      await handler.skipToPrevious();
+      await until(() => handler.mediaItem.value?.id == _bookPart(2).id);
+
+      // Repeat all left on for songs does not begin the book again.
+      await handler.setRepeatMode(AudioServiceRepeatMode.all);
+      await handler.skipToQueueItem(11);
+      await until(() => handler.currentChapters.value.length == 3);
+      await handler.seek(const Duration(seconds: 25));
+      await handler.skipToNext();
+      expect(handler.mediaItem.value?.id, _bookPart(11).id);
+    });
+
+    kindTest('stops when it is marked finished while it plays', () async {
+      native.durations[_bookPart(0).source] = 60 * 60000;
+      await handler.setQueueAndPlay([_bookPart(0), _bookPart(1)]);
+      await until(() => native.playing.contains('music-player'));
+      await until(() => handler.mediaItem.value?.duration == _minute * 60);
+      await MusicPlayerController(runtime: runtime).followMark(
+        {_bookPart(0).id, _bookPart(1).id},
+        finished: true,
+        pause: true,
+      );
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(handler.mediaItem.value?.id, _bookPart(0).id);
     });
 
     kindTest('starts a file at a given zero, resumes the others', () async {

@@ -564,6 +564,29 @@ class MusicPlayerController {
 
   Future<void> seek(Duration position) async =>
       remote?.seek(position) ?? _handler?.seek(position);
+
+  /// Takes this device's loaded item, when it is one of [ids], to its end or
+  /// back to its start, so the position it saves next keeps a mark made by
+  /// hand. With [pause] a queue that plays stops there instead of moving on.
+  Future<void> followMark(
+    Set<String> ids, {
+    required bool finished,
+    bool pause = false,
+  }) async {
+    final handler = _handler;
+    final item = handler?.mediaItem.value;
+    if (handler == null || item == null || !ids.contains(item.id)) return;
+    if (!finished) return handler.seek(Duration.zero);
+    final duration = item.duration;
+    if (duration == null || duration <= Duration.zero) return;
+    if (pause && handler.playbackState.value.playing) {
+      await handler.pause();
+      // The queue may have moved on while the engine paused.
+      if (handler.mediaItem.value?.id != item.id) return;
+    }
+    await handler.seek(duration);
+  }
+
   Future<void> next() async => remote?.next() ?? _handler?.skipToNext();
   Future<void> previous() async =>
       remote?.previous() ?? _handler?.skipToPrevious();

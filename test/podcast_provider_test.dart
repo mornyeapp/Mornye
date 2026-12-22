@@ -41,6 +41,14 @@ class _Player extends MusicPlayerController {
   final queues = <List<PlayableMedia>>[];
   final starts = <int>[];
   final positions = <Duration?>[];
+  final marks = <(Set<String>, bool)>[];
+
+  @override
+  Future<void> followMark(
+    Set<String> ids, {
+    required bool finished,
+    bool pause = false,
+  }) async => marks.add((ids, finished));
 
   @override
   Future<void> playAll(
@@ -369,6 +377,8 @@ void main() {
 
     final actions = container.read(podcastActionsProvider);
     await actions.markPlayed(all.first.episode, true);
+    expect(player.marks.single.$1, {all.first.id});
+    expect(player.marks.single.$2, isTrue);
     await progress.save(
       mediaId: all.last.id,
       kind: MediaKind.episode,

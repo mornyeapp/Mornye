@@ -129,6 +129,7 @@ class _Books extends AudiobookActions {
     : super(
         progress: MediaProgressStore.instance,
         player: (items, {required index, position}) async {},
+        moveLoaded: (ids, {required finished}) async {},
       );
 
   final _Played played;
