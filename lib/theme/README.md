@@ -34,10 +34,12 @@ replacing them.
 
 `DynamicColorWrapper` watches `themeProvider` and the custom font provider.
 
-- Material: `DynamicColorBuilder` supplies the wallpaper scheme when dynamic
-  color is on; otherwise `ColorScheme.fromSeed` uses the seed color. AMOLED
-  replaces the dark surfaces with black and near-black. `AppTheme` then adds
-  component themes and registers `AppTokens.standard`.
+- Material uses the wallpaper scheme from `DynamicColorBuilder` when dynamic
+  color is on and `ColorScheme.fromSeed` otherwise. The optional Softer
+  background setting blends 5% `onSurface` into light surfaces, including
+  cards, while preserving accent colors. It defaults to off. AMOLED replaces
+  the dark surfaces with black and near-black. `AppTheme` then adds component
+  themes and registers `AppTokens.standard`.
 - Mornye: `MornyeTheme.build(brightness, ...)` takes the Mornye accent
   (`MornyeAccent`, red by default), the system-font and custom-font choices,
   glass clarity (default 0.75) and glass outlines. It seeds a `ColorScheme`

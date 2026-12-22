@@ -152,6 +152,13 @@ class SettingsSearchCatalog {
                  '${l10n.appearanceThemeDark}',
              keywords: const ['light mode', 'dark mode'],
            ),
+           if (mornye != true)
+             SettingsSearchEntry(
+               icon: Icons.light_mode_outlined,
+               title: l10n.appearanceSoftLightBackground,
+               subtitle: l10n.appearanceSoftLightBackgroundSubtitle,
+               keywords: const ['light mode', 'off-white', 'dim', 'material'],
+             ),
            SettingsSearchEntry(
              icon: Icons.brightness_2,
              title: l10n.appearanceAmoledDark,

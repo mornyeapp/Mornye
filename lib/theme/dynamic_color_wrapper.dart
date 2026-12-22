@@ -23,6 +23,7 @@ class DynamicColorWrapper extends ConsumerWidget {
     required ColorScheme? darkDynamic,
     required Color seedColor,
     required bool useAmoled,
+    required bool softLightBackground,
     required bool useSystemFont,
     required String? fontFamily,
   }) {
@@ -37,6 +38,7 @@ class DynamicColorWrapper extends ConsumerWidget {
           ? null
           : seedColor,
       useAmoled,
+      softLightBackground,
       useSystemFont,
       fontFamily,
     );
@@ -62,6 +64,9 @@ class DynamicColorWrapper extends ConsumerWidget {
 
     // The page tone settles before AMOLED, which wins.
     lightScheme = AppTheme.refreshedScheme(lightScheme);
+    if (softLightBackground) {
+      lightScheme = _softLightScheme(lightScheme);
+    }
     darkScheme = AppTheme.refreshedScheme(darkScheme);
     if (useAmoled) {
       darkScheme = _applyAmoledColors(darkScheme);
@@ -98,6 +103,7 @@ class DynamicColorWrapper extends ConsumerWidget {
           useDynamicColor: s.useDynamicColor,
           seedColor: s.seedColor,
           useAmoled: s.useAmoled,
+          softLightBackground: s.softLightBackground,
           mornyeAccent: s.mornyeAccent,
           useSystemFont: s.useSystemFont,
           mornyeGlassClarity: s.mornyeGlassClarity,
@@ -145,12 +151,30 @@ class DynamicColorWrapper extends ConsumerWidget {
           darkDynamic: darkDynamic,
           seedColor: themeSettings.seedColor,
           useAmoled: themeSettings.useAmoled,
+          softLightBackground: themeSettings.softLightBackground,
           useSystemFont: themeSettings.useSystemFont,
           fontFamily: fontFamily,
         );
 
         return builder(lightTheme, darkTheme, themeSettings.themeMode);
       },
+    );
+  }
+
+  /// Lower the light surfaces together so cards still stand apart from the
+  /// page. The tint follows the wallpaper or seed and leaves accents alone.
+  static ColorScheme _softLightScheme(ColorScheme scheme) {
+    final tint = scheme.onSurface.withValues(alpha: 0.05);
+    Color soften(Color surface) => Color.alphaBlend(tint, surface);
+    return scheme.copyWith(
+      surface: soften(scheme.surface),
+      surfaceBright: soften(scheme.surfaceBright),
+      surfaceDim: soften(scheme.surfaceDim),
+      surfaceContainerLowest: soften(scheme.surfaceContainerLowest),
+      surfaceContainerLow: soften(scheme.surfaceContainerLow),
+      surfaceContainer: soften(scheme.surfaceContainer),
+      surfaceContainerHigh: soften(scheme.surfaceContainerHigh),
+      surfaceContainerHighest: soften(scheme.surfaceContainerHighest),
     );
   }
 

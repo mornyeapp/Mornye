@@ -172,6 +172,45 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('softer background follows Material light mode and persists', (
+    tester,
+  ) async {
+    final container = await _open(tester);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final label = _l10n.appearanceSoftLightBackground;
+    ColorScheme scheme() => Theme.of(
+      tester.element(find.byType(AppearanceSettingsPage)),
+    ).colorScheme;
+    final normal = scheme();
+    expect(container.read(themeProvider).softLightBackground, isFalse);
+    await _tap(tester, find.text(label));
+    final soft = scheme();
+    expect(
+      soft.surface.computeLuminance(),
+      lessThan(normal.surface.computeLuminance()),
+    );
+    final stored = await SharedPreferences.getInstance();
+    expect(loadBootstrapThemeSettings(stored).softLightBackground, isTrue);
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(_row(label), findsNothing);
+    expect(_row('AMOLED Dark'), findsOneWidget);
+    await _tap(tester, _segment('Light'));
+    expect(scheme(), soft);
+    await _tap(tester, find.text(label));
+    expect(scheme(), normal);
+    expect(loadBootstrapThemeSettings(stored).softLightBackground, isFalse);
+  });
+
+  test('softer background is searchable only for Material', () {
+    final label = _l10n.appearanceSoftLightBackground;
+    for (final mornye in [false, true]) {
+      final entries = SettingsSearchCatalog(_l10n, mornye: mornye).appearance;
+      expect(entries.any((item) => item.targetLabel == label), !mornye);
+    }
+  });
+
   testWidgets('the palette shows in place while Dynamic Color is off', (
     tester,
   ) async {
@@ -344,13 +383,17 @@ void main() {
   for (final (label, place) in [
     ('App Style', _l10n.appearanceTitle),
     ('AMOLED Dark', _l10n.appearanceTitle),
+    (_l10n.appearanceSoftLightBackground, _l10n.appearanceTitle),
     ('App Language', _l10n.appearanceTitle),
     for (final row in _layoutRows) (row, _l10n.appearancePartLayout),
     for (final row in _textMotionRows) (row, _l10n.appearancePartTextMotion),
   ]) {
     testWidgets('search lands on $label in $place', (tester) async {
-      // Light, so pure black is hidden until search asks for it.
-      await _open(tester, prefs: {kThemeModeKey: 'light'}, search: label);
+      // Open a theme-specific option while it would normally be hidden.
+      final mode = label == _l10n.appearanceSoftLightBackground
+          ? 'dark'
+          : 'light';
+      await _open(tester, prefs: {kThemeModeKey: mode}, search: label);
       // A row of a part opens that part in place of the page, whose own
       // rows list the parts.
       expect(find.text(place), findsWidgets);

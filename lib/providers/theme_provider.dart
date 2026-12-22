@@ -95,6 +95,7 @@ ThemeSettings loadBootstrapThemeSettings(SharedPreferences prefs) {
     useDynamicColor: prefs.getBool(kUseDynamicColorKey) ?? true,
     seedColorValue: prefs.getInt(kSeedColorKey) ?? kDefaultSeedColor,
     useAmoled: prefs.getBool(kUseAmoledKey) ?? false,
+    softLightBackground: prefs.getBool(kSoftLightBackgroundKey) ?? false,
     style: themeStyleFromString(prefs.getString(kThemeStyleKey)),
     mornyeAccent: _loadMornyeAccent(prefs),
     useSystemFont: prefs.getBool(kUseSystemFontKey) ?? false,
@@ -180,6 +181,12 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
       }
       if (previous == null || previous.useAmoled != snapshot.useAmoled) {
         writes.add(prefs.setBool(kUseAmoledKey, snapshot.useAmoled));
+      }
+      if (previous == null ||
+          previous.softLightBackground != snapshot.softLightBackground) {
+        writes.add(
+          prefs.setBool(kSoftLightBackgroundKey, snapshot.softLightBackground),
+        );
       }
       if (previous == null || previous.style != snapshot.style) {
         writes.add(prefs.setString(kThemeStyleKey, snapshot.style.name));
@@ -267,6 +274,11 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
 
   Future<void> setUseAmoled(bool value) async {
     _editState((current) => current.copyWith(useAmoled: value));
+    await _saveToStorage();
+  }
+
+  Future<void> setSoftLightBackground(bool value) async {
+    _editState((current) => current.copyWith(softLightBackground: value));
     await _saveToStorage();
   }
 

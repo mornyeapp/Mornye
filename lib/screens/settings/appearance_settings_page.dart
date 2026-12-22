@@ -100,6 +100,19 @@ Widget _playerWidgetRow(BuildContext context) => SettingsItem(
   },
 );
 
+SettingsSwitchItem _softLightBackground(
+  AppLocalizations l10n,
+  ThemeSettings theme,
+  ThemeNotifier themes,
+) => SettingsSwitchItem(
+  icon: Icons.light_mode_outlined,
+  title: l10n.appearanceSoftLightBackground,
+  subtitle: l10n.appearanceSoftLightBackgroundSubtitle,
+  value: theme.softLightBackground,
+  onChanged: themes.setSoftLightBackground,
+  showDivider: false,
+);
+
 class AppearanceSettingsPage extends ConsumerWidget {
   const AppearanceSettingsPage({super.key, this.section});
 
@@ -297,6 +310,13 @@ class AppearanceSettingsPage extends ConsumerWidget {
                   onChanged: (mode) =>
                       ref.read(themeProvider.notifier).setThemeMode(mode),
                 ),
+                if (themeSettings.style == AppThemeStyle.material &&
+                    Theme.of(context).brightness == Brightness.light)
+                  _softLightBackground(
+                    context.l10n,
+                    themeSettings,
+                    ref.read(themeProvider.notifier),
+                  ),
                 // Mornye phones are black in the dark already; a Mornye
                 // computer is graphite unless this is on.
                 if ((themeSettings.style == AppThemeStyle.material ||
@@ -520,6 +540,10 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
             _ThemeModeSelector(
               currentMode: theme.themeMode,
               onChanged: themes.setThemeMode,
+            ),
+            SettingsReveal(
+              visible: Theme.of(context).brightness == Brightness.light,
+              child: _softLightBackground(l10n, theme, themes),
             ),
             // Pure black only shows in the dark.
             SettingsReveal(

@@ -4212,6 +4212,14 @@
   "@downloadFrom": {
     "description": "Label - download source"
   },
+  "appearanceSoftLightBackground": "Softer background",
+  "@appearanceSoftLightBackground": {
+    "description": "Material theme switch for a less bright background in light mode"
+  },
+  "appearanceSoftLightBackgroundSubtitle": "Use slightly darker shades for pages and cards in light mode.",
+  "@appearanceSoftLightBackgroundSubtitle": {
+    "description": "Explains which surfaces the softer background changes"
+  },
   "appearanceAmoledDark": "AMOLED Dark",
   "@appearanceAmoledDark": {
     "description": "Theme option - pure black"

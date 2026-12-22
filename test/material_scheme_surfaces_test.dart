@@ -75,7 +75,9 @@ Future<(ThemeData, ThemeData)> _wrapperThemes(
   // The provider reloads the stored settings, so store the same ones.
   SharedPreferences.setMockInitialValues({
     kUseDynamicColorKey: settings.useDynamicColor,
+    kSeedColorKey: settings.seedColorValue,
     kUseAmoledKey: settings.useAmoled,
+    kSoftLightBackgroundKey: settings.softLightBackground,
     kThemeStyleKey: settings.style.name,
   });
   late ThemeData light;
@@ -235,6 +237,57 @@ void main() {
       );
     });
 
+    for (final seed in [..._seeds, null]) {
+      testWidgets(
+        'soft light surfaces keep contrast for ${seed ?? 'wallpaper'}',
+        (tester) async {
+          final colors = seed == null ? await _wallpaperColors(tester) : null;
+          final (light, dark) = await _wrapperThemes(
+            tester,
+            ThemeSettings(
+              useDynamicColor: colors != null,
+              seedColorValue: seed?.toARGB32() ?? kDefaultSeedColor,
+              softLightBackground: true,
+            ),
+            colors: colors,
+          );
+          final original = AppTheme.refreshedScheme(
+            colors?.schemes?.light ?? ColorScheme.fromSeed(seedColor: seed!),
+          );
+          final soft = light.colorScheme;
+          final surfaces = _surfaces(soft);
+          for (final entry in _surfaces(original).entries) {
+            expect(
+              surfaces[entry.key]!.computeLuminance(),
+              lessThan(entry.value.computeLuminance()),
+              reason: entry.key,
+            );
+          }
+          expect(surfaces.values.toSet(), hasLength(surfaces.length));
+          expect(soft.surfaceBright, soft.surface);
+          expect(
+            soft.surfaceDim.computeLuminance(),
+            lessThan(original.surfaceDim.computeLuminance()),
+          );
+          expect(light.scaffoldBackgroundColor, soft.surface);
+          expect(soft.primary, original.primary);
+          expect(soft.onSurface, original.onSurface);
+          expect(soft.secondaryContainer, original.secondaryContainer);
+          _expectTinted(soft);
+          expect(
+            dark.colorScheme,
+            AppTheme.refreshedScheme(
+              colors?.schemes?.dark ??
+                  ColorScheme.fromSeed(
+                    seedColor: seed!,
+                    brightness: Brightness.dark,
+                  ),
+            ),
+          );
+        },
+      );
+    }
+
     testWidgets('AMOLED keeps its black page and neutral ladder', (
       tester,
     ) async {
@@ -273,6 +326,7 @@ void main() {
         const ThemeSettings(
           useDynamicColor: false,
           style: AppThemeStyle.mornye,
+          softLightBackground: true,
         ),
       );
       expect(

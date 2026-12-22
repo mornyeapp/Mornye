@@ -3171,6 +3171,8 @@
   "@downloadFrom": {
     "description": "Label - download source"
   },
+  "appearanceSoftLightBackground": "Latar lebih lembut",
+  "appearanceSoftLightBackgroundSubtitle": "Warna halaman dan kartu sedikit lebih redup dalam mode terang.",
   "appearanceAmoledDark": "AMOLED Gelap",
   "@appearanceAmoledDark": {
     "description": "Theme option - pure black"
