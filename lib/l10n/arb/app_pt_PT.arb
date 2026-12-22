@@ -2041,7 +2041,7 @@
   "@sectionTheme": {
     "description": "Settings section header"
   },
-  "sectionLayout": "Aparência\n",
+  "sectionLayout": "Aparência",
   "@sectionLayout": {
     "description": "Settings section header"
   },

@@ -22,7 +22,7 @@
   "deviceTransferArtFailed": "Beberapa sampul album gagal disimpan.",
   "folderPlaylistMissing": "{count} tidak tersedia",
   "folderPlaylistAmbiguous": "{count} punya beberapa kecocokan",
-  "folderPlaylistReadFailed": "Playlist ini tidak bisa dibaca dari folder Pustaka.",
+  "folderPlaylistReadFailed": "Playlist ini tidak bisa dibaca dari folder Koleksi.",
   "precisePlayerVolume": "Volume pemutar presisi",
   "precisePlayerVolumeHint": "Atur volume aplikasi per 1%. Tombol ponsel tetap mengatur volume sistem. Direct USB memakai kontrol volume DAC.",
   "precisePlayerVolumeReset": "Menonaktifkan fitur ini akan mengembalikan volume aplikasi ke 100%. Volume sistem tetap pada tingkat saat ini.",
@@ -35,14 +35,14 @@
   "libraryLyricsRefresh": "Perbarui pencarian lirik",
   "networkErrorListing": "Server merespons, tetapi daftar foldernya tidak dapat dibaca. Untuk WebDAV, gunakan endpoint WebDAV. Untuk HTTP, gunakan daftar direktori atau URL audio langsung.",
   "networkErrorStorage": "Server berhasil diakses, tetapi perangkat ini tidak dapat menyimpan koneksi. Periksa log aplikasi lalu coba lagi.",
-  "extensionsUnsecuredStorage": "Gunakan penyimpanan extension tanpa keyring",
-  "extensionsUnsecuredStorageDescription": "Jalankan extension tanpa keyring Linux. Kunci disimpan secara lokal, sehingga siapa pun yang dapat mengakses file aplikasi bisa membaca kredensial extension. Nonaktifkan untuk memakai keyring sistem.",
-  "extensionsStorageKeyringRequired": "Data extension yang ada memerlukan kunci aslinya. Buka keyring sistem sekali, lalu aktifkan lagi penyimpanan tanpa keyring. Data kamu tetap tersimpan.",
+  "extensionsUnsecuredStorage": "Gunakan penyimpanan ekstensi tanpa keyring",
+  "extensionsUnsecuredStorageDescription": "Jalankan ekstensi tanpa keyring Linux. Kunci disimpan secara lokal, sehingga siapa pun yang dapat mengakses file aplikasi bisa membaca kredensial ekstensi. Nonaktifkan untuk memakai keyring sistem.",
+  "extensionsStorageKeyringRequired": "Data ekstensi yang ada memerlukan kunci aslinya. Buka keyring sistem sekali, lalu aktifkan lagi penyimpanan tanpa keyring. Data kamu tetap tersimpan.",
   "extensionsStorageStartOverTitle": "Mulai ulang tanpa kunci?",
-  "extensionsStorageStartOverMessage": "Atau mulai ulang sekarang. Extension kamu tetap terpasang, tetapi pengaturan dan login yang tersimpan disisihkan dan perlu kamu atur lagi.",
+  "extensionsStorageStartOverMessage": "Atau mulai ulang sekarang. Ekstensi kamu tetap terpasang, tetapi pengaturan dan login yang tersimpan disisihkan dan perlu kamu atur lagi.",
   "extensionsStorageStartOver": "Mulai ulang",
-  "extensionsStorageRecoveredTitle": "Login extension direset",
-  "extensionsStorageRecoveredMessage": "Perangkat ini kehilangan kunci yang melindungi pengaturan dan login extension, sehingga keduanya tidak bisa dibaca. Extension kamu tetap terpasang. Atur dan login lagi.",
+  "extensionsStorageRecoveredTitle": "Login ekstensi direset",
+  "extensionsStorageRecoveredMessage": "Perangkat ini kehilangan kunci yang melindungi pengaturan dan login ekstensi, sehingga keduanya tidak bisa dibaca. Ekstensi kamu tetap terpasang. Atur dan login lagi.",
   "extensionsStorageKeyConflict":"Kunci lokal dan keyring sistem berbeda. Penyimpanan tidak diubah dan kedua kunci tetap tersimpan.",
   "extensionsStorageKeyringUnavailable": "Keyring sistem tidak tersedia atau terkunci. Jalankan atau buka keyring sebelum beralih ke penyimpanan aman. Kunci lokal kamu tetap tersimpan.",
   "linkFileActionOn": "{action} di {name}",
@@ -108,7 +108,7 @@
   "@networkUploadNoFolders": {
     "description": "Shown while choosing a network folder to upload into, when the open folder has no folders inside it"
   },
-  "networkAddWhileScanning": "Library sedang dipindai. Coba lagi setelah pemindaian selesai.",
+  "networkAddWhileScanning": "Koleksi sedang dipindai. Coba lagi setelah pemindaian selesai.",
   "@networkAddWhileScanning": {
     "description": "Snackbar when Add to Library is tapped on a network folder or server while a Library scan runs; nothing was added"
   },
@@ -616,7 +616,7 @@
   "@folderTemplatePreview": {
     "description": "Label for a sample expanded folder template"
   },
-  "folderTemplatePreviewFailed": "Preview tidak tersedia",
+  "folderTemplatePreviewFailed": "Pratinjau tidak tersedia",
   "@folderTemplatePreviewFailed": {
     "description": "Shown when the native folder preview could not be generated"
   },
@@ -804,7 +804,7 @@
   "metadataSeparatorSemicolon": "Titik koma (;)",
   "metadataSeparatorSlash": "Garis miring (/)",
   "metadataSeparatorCustom": "Pemisah kustom",
-  "metadataSeparatorPreview": "Preview",
+  "metadataSeparatorPreview": "Pratinjau",
   "metadataSeparatorInvalid": "Gunakan 1–16 karakter tanpa baris baru atau karakter kontrol.",
   "@optionsArtistTagMode": {
     "description": "Setting title for how artist metadata is written into files"
@@ -881,11 +881,11 @@
   "@optionsUpdateChannelStable": {
     "description": "Only stable updates"
   },
-  "optionsUpdateChannelPreview": "Versi Preview",
+  "optionsUpdateChannelPreview": "Versi Pratinjau",
   "@optionsUpdateChannelPreview": {
     "description": "Include beta/preview updates"
   },
-  "optionsUpdateChannelWarning": "Mungkin ada bug atau fitur belum selesai di versi Preview",
+  "optionsUpdateChannelWarning": "Mungkin ada bug atau fitur belum selesai di versi Pratinjau",
   "@optionsUpdateChannelWarning": {
     "description": "Warning about preview channel"
   },
@@ -1065,7 +1065,7 @@
       }
     }
   },
-  "lyricsAiRomanizeNeedsRomanize": "Hanya dipakai saat {setting} aktif di pengaturan Lirik.",
+  "lyricsAiRomanizeNeedsRomanize": "Hanya dipakai saat {setting} aktif di setelan Lirik.",
   "@lyricsAiRomanizeNeedsRomanize": {
     "description": "AI translation settings: second line under the greyed-out Add Romanization switch, naming the Romanize lyrics switch on the Lyrics settings page",
     "placeholders": {
@@ -1335,7 +1335,7 @@
   "@setupAppFolderNotAllowed": {
     "description": "Error when the folder picked on iOS is inside the app's own storage where files cannot be saved"
   },
-  "setupDownloadInFlac": "Download musik dengan kualitas loseless dan Hi-Res",
+  "setupDownloadInFlac": "Download musik dengan kualitas lossless dan Hi-Res",
   "@setupDownloadInFlac": {
     "description": "App tagline in setup"
   },
@@ -1460,7 +1460,7 @@
   "@previewStop": {
     "description": "Tooltip for the button that stops the playing track preview snippet"
   },
-  "previewUnavailable": "Preview tidak tersedia",
+  "previewUnavailable": "Pratinjau tidak tersedia",
   "@previewUnavailable": {
     "description": "Snackbar shown when a track preview snippet cannot be played"
   },
@@ -3416,7 +3416,7 @@
   "@albumFolderYearAlbumSubtitle": {
     "description": "Folder structure example"
   },
-  "albumFolderArtistAlbumSingles": "Artis / Album + Singel",
+  "albumFolderArtistAlbumSingles": "Artis / Album + Single",
   "@albumFolderArtistAlbumSingles": {
     "description": "Album folder option with singles inside artist"
   },
@@ -3912,11 +3912,11 @@
   "@libraryScanFailedEmpty": {
     "description": "Library empty state title when the last scan of a Library folder failed and the Library has no songs"
   },
-  "libraryScanFailedEmptyMessage": "Lihat penyebabnya dan pindai ulang di pengaturan Koleksi Lokal.",
+  "libraryScanFailedEmptyMessage": "Lihat penyebabnya dan pindai ulang di setelan Koleksi Lokal.",
   "@libraryScanFailedEmptyMessage": {
     "description": "Library empty state message after a failed folder scan"
   },
-  "libraryOpenSettings": "Buka pengaturan Koleksi Lokal",
+  "libraryOpenSettings": "Buka setelan Koleksi Lokal",
   "@libraryOpenSettings": {
     "description": "Button in the Library empty state after a failed scan that opens the Library settings page"
   },
@@ -4236,7 +4236,7 @@
   "@libraryForceFullScan": {
     "description": "Button to force a complete rescan of library"
   },
-  "libraryForceFullScanSubtitle": "Pindah ulang semua file, tanpa cache",
+  "libraryForceFullScanSubtitle": "Pindai ulang semua file, tanpa cache",
   "@libraryForceFullScanSubtitle": {
     "description": "Subtitle for force full scan button"
   },
@@ -4894,7 +4894,7 @@
       }
     }
   },
-  "trackConvertConfirmMessageLossless": "Ubah format {sourceFormat} ke {targetFormat} dengan kualitas loseless?\n\nFile asli akan dihapus setelah ini.",
+  "trackConvertConfirmMessageLossless": "Ubah format {sourceFormat} ke {targetFormat} dengan kualitas lossless?\n\nFile asli akan dihapus setelah ini.",
   "@trackConvertConfirmMessageLossless": {
     "description": "Confirmation dialog message for lossless-to-lossless conversion",
     "placeholders": {
@@ -5078,7 +5078,7 @@
   "@collectionPlaylistLoadError": {
     "description": "Error card on a playlist page when its songs could not be read; a Retry button follows"
   },
-  "networkRemoveConnectionMessage": "Lagu dari server ini menjadi offline di Library Anda, dan detail loginnya dihapus dari perangkat ini. Tidak ada yang dihapus di server.",
+  "networkRemoveConnectionMessage": "Lagu dari server ini menjadi offline di Koleksi Anda, dan detail loginnya dihapus dari perangkat ini. Tidak ada yang dihapus di server.",
   "@networkRemoveConnectionMessage": {
     "description": "Confirmation shown before removing a saved network storage connection"
   },
@@ -5617,14 +5617,14 @@
   "@backupRestoreRestartHint": {
     "description": "Hint shown after restoring that an app restart is recommended"
   },
-  "backupContentsTitle": "Akan dipulihkan",
+  "backupContentsTitle": "Isi cadangan",
   "@backupContentsTitle": {
     "description": "Header above the list summarizing what the backup contains"
   },
   "backupSettingsOnly": "Setelan saja",
   "backupSelectHistory": "Histori download",
   "backupSelectCollections": "Koleksi saya",
-  "backupSelectCollectionsDescription": "Lagu, wishlist, artis favorit, playlist, dan cover playlist yang disukai.",
+  "backupSelectCollectionsDescription": "Lagu yang disukai, wishlist, artis favorit, playlist, dan cover playlist.",
   "backupSelectExtensions": "Ekstensi dan setelannya",
   "backupSelectedExportDescription": "Buat file cadangan dari kategori terpilih. Tidak termasuk file audio.",
   "backupSelectAtLeastOne": "Pilih setidaknya satu kategori untuk dicadangkan.",
@@ -6375,7 +6375,7 @@
   "@audioAnalysisTruePeak": {
     "description": "True peak metric label"
   },
-  "audioAnalysisClipping": "Slipping",
+  "audioAnalysisClipping": "Clipping",
   "@audioAnalysisClipping": {
     "description": "Clipping metric label"
   },
@@ -8061,7 +8061,7 @@
   "@logIssueTrackNotFoundDescription": {
     "description": "Diagnostic badge description when a track is unavailable"
   },
-  "logIssueTrackNotFoundSuggestion": "Lagu mungkin tidak tersedia dalam kualitas loseless",
+  "logIssueTrackNotFoundSuggestion": "Lagu mungkin tidak tersedia dalam kualitas lossless",
   "@logIssueTrackNotFoundSuggestion": {
     "description": "Diagnostic badge suggestion when a track is unavailable"
   },
@@ -8187,7 +8187,7 @@
   "filesPreviewSingle": "Nama Single",
   "filesPreviewGuest": "Artis Tamu",
   "filesReorganizeHint": "Pindahkan dan ganti nama file agar ikut aturan saat ini",
-  "backupRestoreHint": "Ganti pengaturan dan library di perangkat ini",
+  "backupRestoreHint": "Ganti setelan dan koleksi di perangkat ini",
   "linkShowComputerSongsHint": "Kalau dimatikan, koneksi dan lagu yang disimpan tetap ada",
   "settingsFilesSubtitle": "Folder download, nama file, struktur folder",
   "@settingsFilesSubtitle": {
@@ -8541,7 +8541,7 @@
   "@extensionServiceHealth": {
     "description": "Extension capability label for service health checks"
   },
-  "extensionHealthChecksConfigured": "{count} {count, plural, =1{check} other{pemeriksaaan}} berhasil",
+  "extensionHealthChecksConfigured": "{count} pemeriksaan diatur",
   "@extensionHealthChecksConfigured": {
     "description": "Extension service health check count",
     "placeholders": {
@@ -8592,11 +8592,11 @@
   "@extensionHealthOnline": {
     "description": "Extension service health status - online"
   },
-  "extensionHealthDegraded": "Sedang Down",
+  "extensionHealthDegraded": "Terganggu",
   "@extensionHealthDegraded": {
     "description": "Extension service health status - degraded"
   },
-  "extensionHealthOffline": "Ofline",
+  "extensionHealthOffline": "Offline",
   "@extensionHealthOffline": {
     "description": "Extension service health status - offline"
   },
@@ -8604,7 +8604,7 @@
   "@extensionHealthNotConfigured": {
     "description": "Extension service health status - not configured"
   },
-  "extensionHealthUnknown": "Tidak Tahu",
+  "extensionHealthUnknown": "Tidak diketahui",
   "@extensionHealthUnknown": {
     "description": "Extension service health status - unknown"
   },
@@ -8628,7 +8628,7 @@
   "@extensionHealthServiceOnline": {
     "description": "Tooltip for online extension service"
   },
-  "extensionHealthServiceDegraded": "Layanan sedang down",
+  "extensionHealthServiceDegraded": "Layanan terganggu",
   "@extensionHealthServiceDegraded": {
     "description": "Tooltip for degraded extension service"
   },
@@ -8763,7 +8763,7 @@
     "description": "Subtitle of the Share link option: the song is searched for on the installed services"
   },
   "shareAlbumLinkSubtitle": "Cari album ini di layanan kamu",
-  "shareSongLinkNoServices": "Belum ada extension terpasang yang bisa mencari tautan lagu",
+  "shareSongLinkNoServices": "Belum ada ekstensi terpasang yang bisa mencari tautan lagu",
   "@shareSongLinkNoServices": {
     "description": "Empty state of the Share link list when no metadata extension is installed"
   },
@@ -9288,7 +9288,7 @@
   "linkContinueNotFound": "Tidak ada satu pun lagu ini di ponsel ini",
   "linkRequestFailed": "Tidak dapat menghubungi {name}",
   "linkRefusedPlayer": "{name} tidak mengizinkan perangkat ini mengontrol pemutarnya. Anda bisa mengizinkannya di Mornye Link pada {name}.",
-  "linkRefusedCatalog": "{name} tidak mengizinkan perangkat ini menjelajahi Pustakanya. Anda bisa mengizinkannya di Mornye Link pada {name}.",
+  "linkRefusedCatalog": "{name} tidak mengizinkan perangkat ini menjelajahi Koleksinya. Anda bisa mengizinkannya di Mornye Link pada {name}.",
   "linkRefusedStream": "{name} tidak mengizinkan perangkat ini memutar lagunya. Anda bisa mengizinkannya di Mornye Link pada {name}.",
   "linkRefusedTransfers": "{name} tidak mengizinkan perangkat ini menyalin lagu. Anda bisa mengizinkannya di Mornye Link pada {name}.",
   "linkRefusedCollections": "{name} tidak mengizinkan perangkat ini menyinkronkan playlist, lagu Disukai, dan riwayat. Anda bisa mengizinkannya di Mornye Link pada {name}.",
@@ -9325,7 +9325,7 @@
   "@announcementUnableToOpenLink": {
     "description": "Snackbar shown when an announcement CTA link cannot be opened"
   },
-  "trackConvertLosslessOutputWithCap": "Output loseless dengan batas {quality}",
+  "trackConvertLosslessOutputWithCap": "Output lossless dengan batas {quality}",
   "@trackConvertLosslessOutputWithCap": {
     "description": "Hint shown when lossless conversion will cap bit depth or sample rate",
     "placeholders": {
@@ -9334,7 +9334,7 @@
       }
     }
   },
-  "trackConvertConfirmMessageLosslessCapped": "Ubah format {sourceFormat} ke {targetFormat} ({quality})?\n\nOutput tetap menggunakan codec loseless, tapi bit depth/laju sampel akan dibatasi. File asli akan dihapus setelah diubah.",
+  "trackConvertConfirmMessageLosslessCapped": "Ubah format {sourceFormat} ke {targetFormat} ({quality})?\n\nOutput tetap menggunakan codec lossless, tapi bit depth/laju sampel akan dibatasi. File asli akan dihapus setelah diubah.",
   "@trackConvertConfirmMessageLosslessCapped": {
     "description": "Confirmation dialog message for capped lossless conversion of a single file",
     "placeholders": {
@@ -9349,7 +9349,7 @@
       }
     }
   },
-  "selectionBatchConvertConfirmMessageLosslessCapped": "Ubah format {count} {count, plural, =1{lagu} other{lagu}} ke {format} ({quality})?\n\nOutput tetap menggunakan codec loseless, tapi bit depth/laju sampel akan dibatasi. File asli akan dihapus setelah diubah.",
+  "selectionBatchConvertConfirmMessageLosslessCapped": "Ubah format {count} {count, plural, =1{lagu} other{lagu}} ke {format} ({quality})?\n\nOutput tetap menggunakan codec lossless, tapi bit depth/laju sampel akan dibatasi. File asli akan dihapus setelah diubah.",
   "@selectionBatchConvertConfirmMessageLosslessCapped": {
     "description": "Confirmation dialog message for capped lossless batch conversion",
     "placeholders": {
@@ -9654,7 +9654,7 @@
   "@releaseTypeEp": {
     "description": "Badge label for EP releases"
   },
-  "releaseTypeSingle": "SIngle",
+  "releaseTypeSingle": "Single",
   "@releaseTypeSingle": {
     "description": "Badge label for single releases"
   },
@@ -10044,7 +10044,7 @@
   "profileStatSongs": "Lagu diputar",
   "profileStatArtists": "Artis diputar",
   "profileStatActiveDays": "Hari mendengarkan",
-  "profileStatStreak": "Rentetan saat ini",
+  "profileStatStreak": "Streak saat ini",
   "profileDays": "{count} hari",
   "@profileDays": {
     "description": "A number of days, as the value of a streak or of the days with listening",
@@ -10912,7 +10912,7 @@
   "listeningStatsClear": "Hapus statistik mendengarkan",
   "listeningStatsClearError": "Statistik mendengarkan tidak dapat dihapus. Silakan coba lagi.",
   "listeningStatsClearDescription": "Hapus semua statistik mendengarkan di perangkat ini? Musik dan playlist tetap tersimpan.",
-  "libraryArtistsEmpty": "Artis muncul di sini setelah kamu mengunduh musik atau memindai library lokal.",
+  "libraryArtistsEmpty": "Artis muncul di sini setelah kamu mengunduh musik atau memindai koleksi lokal.",
   "listeningRewind": "Rewind",
   "listeningRewindDescription": "Lihat lagi momen menarik dari minggu dan bulan terakhir",
   "listeningRewindChoosePeriod": "Pilih periode",
@@ -11123,7 +11123,7 @@
   },
   "listeningRewindYearOutroBody": "Sampai jumpa di tahun penuh musik berikutnya.",
   "weeklyReleases": "Rilis baru",
-  "weeklyReleasesDescription": "Album dan single terbaru dari artis favorit, melalui extension metadata yang terpasang.",
+  "weeklyReleasesDescription": "Album dan single terbaru dari artis favorit, melalui ekstensi metadata yang terpasang.",
   "weeklyReleasesEmpty": "Tidak ditemukan rilis dengan tanggal dalam periode ini. Tambahkan artis favorit atau coba periode lebih panjang.",
   "weeklyReleasesUnavailable": "Beberapa artis tidak dapat diperiksa. Hasil tersimpan tetap dipertahankan. Penyedia mungkin tidak memberikan katalog artis atau tanggal rilis lengkap.",
   "weeklyReleasesLoadError": "Rilis baru tidak dapat diperiksa. Tarik untuk memuat ulang.",
@@ -11140,8 +11140,8 @@
   "playerMovingBackgroundDescription": "Warna dari sampul bergerak pelan di belakang pemutar, lirik, dan antrean. Diam saat musik dijeda.",
   "nowPlayingShowControls": "Tampilkan kontrol",
   "nowPlayingHideControls": "Sembunyikan kontrol",
-  "libraryLoading": "Memuat Library…",
-  "libraryLoadFailed": "Library tidak dapat dimuat. Coba lagi untuk memuat folder tersimpan dan indeks lagu.",
+  "libraryLoading": "Memuat Koleksi…",
+  "libraryLoadFailed": "Koleksi tidak dapat dimuat. Coba lagi untuk memuat folder tersimpan dan indeks lagu.",
   "discordPresenceDescription": "Tampilkan judul, artis, album, dan progres musik dari pemutar bawaan di profil Discord Anda. File audio dan cover lokal tidak diunggah. Status dihapus saat musik dijeda atau dihentikan.",
   "discordPresenceBrief": "Tampilkan musik Anda di Discord. File tidak diunggah.",
   "discordPresenceDisabled": "Nonaktif",
@@ -11545,7 +11545,7 @@
   "lyricsSettingsDownloads": "Unduhan",
   "lyricsSettingsDownloadsHint": "Lirik yang disimpan bersama lagu, dan sumbernya",
   "lyricsSectionFromProviders": "Lirik dari tiap provider",
-  "lyricsEmbedNeedsMetadata": "Nyalakan {setting} di pengaturan {page} dulu",
+  "lyricsEmbedNeedsMetadata": "Nyalakan {setting} di setelan {page} dulu",
   "lyricsSampleLine": "Kita bernyanyi",
   "lyricsSampleLineAfter": "Di bawah langit",
   "lyricsSampleKana": "ほしが ひかる よる",
@@ -11648,7 +11648,7 @@
   "@desktopMenuShowDetails": {
     "description": "Context menu item that opens a track's metadata page"
   },
-  "desktopDropToImport": "Lepaskan untuk menambahkan ke perpustakaan",
+  "desktopDropToImport": "Lepaskan untuk menambahkan ke Koleksi",
   "@desktopDropToImport": {
     "description": "Overlay shown while music files or folders are dragged over the desktop window"
   },
@@ -11661,7 +11661,7 @@
       }
     }
   },
-  "desktopDropNothingToImport": "Lepaskan berkas atau folder musik untuk menambahkannya ke perpustakaan",
+  "desktopDropNothingToImport": "Lepaskan file atau folder musik untuk menambahkannya ke Koleksi",
   "@desktopDropNothingToImport": {
     "description": "Snackbar when the dropped items contain no folders or audio files"
   },
@@ -11669,7 +11669,7 @@
   "@desktopAllPlaylists": {
     "description": "Desktop sidebar row that opens the list of every playlist"
   },
-  "desktopMenuSettings": "Pengaturan…",
+  "desktopMenuSettings": "Setelan…",
   "@desktopMenuSettings": {
     "description": "macOS app menu item that opens Settings"
   },
@@ -11913,7 +11913,7 @@
   "@settingsPodcastFolderUseApp": {
     "description": "Settings row that stops saving new episode downloads to the chosen folder; files already saved stay there"
   },
-  "settingsPodcastFolderInLibrary": "Folder ini bagian dari library, jadi episodenya akan muncul sebagai lagu. Pilih folder di luar library.",
+  "settingsPodcastFolderInLibrary": "Folder ini bagian dari Koleksi, jadi episodenya akan muncul sebagai lagu. Pilih folder di luar Koleksi.",
   "@settingsPodcastFolderInLibrary": {
     "description": "Message when the chosen episode folder is inside a music library folder"
   },
@@ -12014,7 +12014,7 @@
   "libraryGenres": "Genre",
   "libraryGenresEmpty": "Genre muncul di sini setelah lagu yang kamu unduh atau pindai memiliki tag genre.",
   "linkDesktopSettingsTitle": "Mornye di ponsel",
-  "linkDesktopSettingsSubtitle": "Putar Library dan kendalikan pemutaran dari ponsel",
+  "linkDesktopSettingsSubtitle": "Putar Koleksi dan kendalikan pemutaran dari ponsel",
   "linkDesktopEnableTitle": "Bagikan ke Mornye di ponsel",
   "linkDesktopEnableSubtitle": "Ponsel dapat menjelajah, memutar, dan download melalui komputer ini di jaringan lokal",
   "linkDesktopStatusStarting": "Memulai",
@@ -12043,26 +12043,26 @@
   "linkPermissionsLimited": "Akses terbatas",
   "linkPermissionsSubsonicOnly": "Aplikasi Subsonic hanya menjangkau musik di sini. Mengontrol pemutar, menyalin lagu, dan sinkronisasi tetap untuk aplikasi Mornye.",
   "linkPermissionsSectionPlayback": "Pemutaran",
-  "linkPermissionsSectionLibrary": "Pustaka",
+  "linkPermissionsSectionLibrary": "Koleksi",
   "linkPermissionsSectionSync": "Sinkronisasi",
   "linkPermissionsSectionFiles": "File",
   "linkPermissionPlayerTitle": "Kontrol pemutar",
   "linkPermissionPlayerSubtitle": "Melihat apa yang diputar di sini, memutar, menjeda, melewati, mengubah antrean, dan memutar bersama",
   "linkPermissionPlayQueueTitle": "Ingat antrean putar",
   "linkPermissionPlayQueueSubtitle": "Menyimpan posisi terakhir aplikasi dan melanjutkannya lagi",
-  "linkPermissionCatalogTitle": "Jelajahi Pustaka",
+  "linkPermissionCatalogTitle": "Jelajahi Koleksi",
   "linkPermissionCatalogSubtitle": "Menjelajahi dan mencari lagu di sini, beserta sampul dan liriknya",
   "linkPermissionStreamTitle": "Putar lagu",
   "linkPermissionStreamSubtitle": "Memutar dan men-download lagu di sini",
-  "linkPermissionCatalogDeviceSubtitle": "Menjelajahi dan mencari lagu di sini, beserta sampul dan liriknya. Jika dimatikan, lagunya sendiri juga hilang dari Pustaka komputer ini sampai dinyalakan lagi",
-  "linkPermissionStreamDeviceSubtitle": "Memutar dan men-download lagu di sini. Jika dimatikan, lagunya sendiri juga hilang dari Pustaka komputer ini sampai dinyalakan lagi",
+  "linkPermissionCatalogDeviceSubtitle": "Menjelajahi dan mencari lagu di sini, beserta sampul dan liriknya. Jika dimatikan, lagunya sendiri juga hilang dari Koleksi komputer ini sampai dinyalakan lagi",
+  "linkPermissionStreamDeviceSubtitle": "Memutar dan men-download lagu di sini. Jika dimatikan, lagunya sendiri juga hilang dari Koleksi komputer ini sampai dinyalakan lagi",
   "linkPermissionTransfersTitle": "Salin lagu",
   "linkPermissionTransfersSubtitle": "Menyalin lagu antarperangkat, menampilkan lagunya sendiri di sini, dan mengirim tautan ke sini untuk didownload atau dibuka",
   "linkPermissionTransfersPhoneSubtitle": "Menyalin lagu antarperangkat dan menampilkan lagunya sendiri di sini",
   "linkPermissionCollectionsTitle": "Playlist, lagu Disukai, dan riwayat",
   "linkPermissionCollectionsSubtitle": "Playlist, lagu Disukai, artis favorit, dan riwayat putar tetap sama di kedua perangkat",
   "linkPermissionCollectionsAppSubtitle": "Membaca dan mengubah playlist dan lagu Disukai, serta mencatat apa yang diputar",
-  "linkPermissionSettingsTitle": "Profil dan pengaturan",
+  "linkPermissionSettingsTitle": "Profil dan setelan",
   "linkPermissionSettingsSubtitle": "Nama, foto, pengaturan suara, dan pengaturan aplikasi tetap sama di kedua perangkat",
   "linkPermissionFilesTitle": "Ubah dan hapus file",
   "linkPermissionFilesSubtitle": "Mengedit tag, mengonversi, mengganti nama, dan menghapus file lagu di sini",
@@ -12079,7 +12079,7 @@
   "linkComputerPermissionRelaySubtitle": "Ponsel yang terhubung ke {name} boleh mengontrol pemutar ponsel ini, mengambil yang sedang diputar, dan memindahkan musik ke sini",
   "linkPermissionRelaySubtitle": "Ponsel lain yang terhubung boleh mengontrol pemutar ponsel ini, mengambil yang sedang diputar, dan memindahkan musik ke sini",
   "linkComputerPermissionCatalogTitle": "Tampilkan lagu ponsel ini",
-  "linkComputerPermissionCatalogSubtitle": "Tampilkan lagu di ponsel ini di Pustaka {name}, beserta liriknya",
+  "linkComputerPermissionCatalogSubtitle": "Tampilkan lagu di ponsel ini di Koleksi {name}, beserta liriknya",
   "linkComputerPermissionStreamTitle": "Putar lagu ponsel ini",
   "linkComputerPermissionStreamSubtitle": "Kirim lagu ke {name} saat diputar di sana",
   "linkComputerPermissionFilesTitle": "Hapus lagu ponsel ini",
@@ -12139,28 +12139,28 @@
   "linkTransferDesktopNothingToSend": "Lagu-lagu ini tidak bisa dikirim sekarang",
   "linkTransferDesktopNothingToSave": "Lagu-lagu ini tidak bisa disimpan sekarang",
   "linkSettingsTitle": "Mornye di perangkat lain",
-  "linkSettingsSubtitle": "Putar dan kendalikan pustaka komputer atau ponsel lain",
+  "linkSettingsSubtitle": "Putar dan kendalikan koleksi di komputer atau ponsel lain",
   "linkPageTitle": "Perangkat",
-  "linkPageDescription": "Pasangkan dengan Mornye di komputer atau ponsel lain untuk memutar pustakanya di ponsel ini dan mengendalikan yang diputarnya. Kedua perangkat harus berada di jaringan yang sama.",
+  "linkPageDescription": "Pasangkan dengan Mornye di komputer atau ponsel lain untuk memutar koleksinya di ponsel ini dan mengendalikan yang diputarnya. Kedua perangkat harus berada di jaringan yang sama.",
   "linkPairedSection": "Perangkat terpasang",
   "linkPhoneSection": "Ponsel ini",
   "linkShareSongsTitle": "Tampilkan lagu di perangkat lain",
-  "linkShareSongsSubtitle": "Lagu di ponsel ini muncul di Library perangkat lain dan bisa diputar di sana selama ponsel ini terhubung",
+  "linkShareSongsSubtitle": "Lagu di ponsel ini muncul di Koleksi perangkat lain dan bisa diputar di sana selama ponsel ini terhubung",
   "linkCompressUploadsTitle": "Kirim salinan lebih kecil untuk lagu lossless",
   "linkCompressUploadsSubtitle": "Lagu FLAC, ALAC, WAV, dan AIFF dikirim ke komputer sebagai salinan AAC 256 kbps: file lebih kecil dan hemat data, dengan sedikit penurunan kualitas suara. Lagu bisa lebih lama mulai diputar selama ponsel ini mengonversinya",
   "linkShowComputerSongsTitle": "Tampilkan lagu dari perangkat terpasang",
-  "linkShowComputerSongsSubtitle": "Sembunyikan lagu dari perangkat terpasang tanpa memutus Mornye Link. Lagu yang disimpan di ponsel ini tetap ada di Library.",
+  "linkShowComputerSongsSubtitle": "Sembunyikan lagu dari perangkat terpasang tanpa memutus Mornye Link. Lagu yang disimpan di ponsel ini tetap ada di Koleksi.",
   "linkFollowDesktopTitle": "Ikuti pemutaran perangkat lain",
   "linkFollowDesktopSubtitle": "Tampilkan dan kendalikan yang mulai diputar di perangkat lain",
   "linkHideDisconnectedTitle": "Sembunyikan lagu saat tidak terhubung",
-  "linkHideDisconnectedSubtitle": "Lagu dari perangkat terpasang hilang dari Library selama perangkat itu tidak terhubung dan kembali saat terhubung lagi",
+  "linkHideDisconnectedSubtitle": "Lagu dari perangkat terpasang hilang dari Koleksi selama perangkat itu tidak terhubung dan kembali saat terhubung lagi",
   "linkSyncLibraryTitle": "Playlist dan favorit tersinkron",
   "linkSyncLibrarySubtitle": "Selalu aktif untuk playlist, lagu Disukai, wishlist, artis favorit, dan riwayat putar",
   "linkSyncSoundTitle": "Sinkronkan pengaturan suara",
   "linkSyncSoundSubtitle": "Preset equalizer, tingkat normalisasi kenyaringan, dan transisi mix",
   "linkSyncProfileTitle": "Sinkronkan profil",
   "linkSyncProfileSubtitle": "Nama dan foto profil",
-  "linkSyncSettingsTitle": "Sinkronkan pengaturan",
+  "linkSyncSettingsTitle": "Sinkronkan setelan",
   "linkSyncSettingsSubtitle": "Bahasa, terjemahan lirik, tombol lompat, dan putar otomatis, tapi bukan layar, penyimpanan, atau keluaran suara",
   "linkNearbySection": "Di jaringan ini",
   "linkSearching": "Mencari perangkat...",
@@ -12179,15 +12179,15 @@
   "linkForget": "Lupakan",
   "linkForgetTitle": "Lupakan {name}?",
   "linkForgetMessage": "Ponsel ini berhenti terhubung ke komputer tersebut. Anda dapat memasangkannya lagi nanti.",
-  "linkForgetRemoveLibrary": "Hapus juga musiknya dari Pustaka",
+  "linkForgetRemoveLibrary": "Hapus juga musiknya dari Koleksi",
   "linkPinTitle": "Pasangkan dengan {name}",
   "linkPinMessage": "Masukkan PIN 6 digit yang tampil di perangkat lain.",
   "linkPinField": "PIN",
   "linkPinCode": "Perangkat lain menampilkan kode {code} di samping PIN. Pasangkan hanya jika kodenya sama.",
   "linkPinNotOpen": "Pemasangan belum dibuka. Mulai pemasangan di Mornye pada perangkat lain untuk menampilkan PIN.",
   "linkPair": "Pasangkan",
-  "linkPaired": "Terpasang dengan {name}. Musiknya sedang ditambahkan ke Pustaka.",
-  "linkPairedWithoutLibrary": "Terpasang dengan {name}. Lagunya tetap disembunyikan dari Pustaka.",
+  "linkPaired": "Terpasang dengan {name}. Musiknya sedang ditambahkan ke Koleksi.",
+  "linkPairedWithoutLibrary": "Terpasang dengan {name}. Lagunya tetap disembunyikan dari Koleksi.",
   "linkPairAgain": "Pasangkan lagi",
   "linkTransfersTitle": "Transfer",
   "linkTransfersInProgress": "Sedang berjalan",
@@ -12413,7 +12413,7 @@
   },
   "offlineResult": "Disimpan {saved}, sudah tersedia {skipped}, gagal {failed}",
   "offlineFailed": "Gagal menyimpan salinan offline. Periksa koneksi server dan izin folder download.",
-  "offlineNoSongs": "Tidak ada lagu Library jaringan dalam pilihan ini.",
+  "offlineNoSongs": "Tidak ada lagu jaringan dari Koleksi dalam pilihan ini.",
   "offlineCopyUnavailable": "Salinan offline tidak tersedia. Simpan kembali sebelum menghapus salinan server.",
   "offlinePlayingLocal": "Memutar dari perangkat ini",
   "offlineStreaming": "Streaming dari {server}",

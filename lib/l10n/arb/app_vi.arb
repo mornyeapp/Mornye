@@ -65,7 +65,7 @@
   },
   "linkFileJobsUnsupported": "Cập nhật Mornye trên máy tính của bạn để quản lý các tệp nhạc từ điện thoại này.",
   "linkFileSelectionOneDevice": "Chọn bài hát từ một máy tính được liên kết tại một thời điểm (tối đa 100 bài hát).",
-  "linkFileJobProgress": "Đã xong {finished}/{total} {total, plural, =1{bài hát} other{bài hát}}\n",
+  "linkFileJobProgress": "Đã xong {finished}/{total} {total, plural, =1{bài hát} other{bài hát}}",
   "@linkFileJobProgress": {
     "placeholders": {
       "finished": {
@@ -107,7 +107,7 @@
   "trackBpm": "BPM",
   "trackMood": "Tâm trạng",
   "subsonicAddToLibrary": "Thêm máy chủ vào Thư viện",
-  "subsonicLibraryAdded": "Máy chủ đã được thêm vào Thư viện ",
+  "subsonicLibraryAdded": "Máy chủ đã được thêm vào Thư viện",
   "subsonicLibraryDescription": "Đồng bộ danh mục và ảnh bìa máy chủ vào Thư viện. Nhạc vẫn nằm trên máy chủ của bạn. Quét lại trong cài đặt Thư viện cục bộ để cập nhật danh mục.",
   "subsonicAuthentication": "Xác thực",
   "subsonicToken": "Salted token",
@@ -162,7 +162,7 @@
   "@networkStorage": {
     "description": "Title and navigation label for the screen used to manage network connections and browse remote music folders"
   },
-  "networkErrorUnreachable": "Không thể kết nối tới máy chủ. Hãy kiểm tra xem điện thoại đã vào đúng mạng và  dịch vụ chia sẻ tệp đã bật chưa. Với giao thức SMB, cổng 445 phải mở.",
+  "networkErrorUnreachable": "Không thể kết nối tới máy chủ. Hãy kiểm tra xem điện thoại đã vào đúng mạng và dịch vụ chia sẻ tệp đã bật chưa. Với giao thức SMB, cổng 445 phải mở.",
   "@networkErrorUnreachable": {
     "description": "Network access error for an unreachable server, with connection troubleshooting and the SMB port requirement"
   },
@@ -300,7 +300,7 @@
   "exclusiveOutputMacos": "Truy cập độc quyền (chế độ chiếm quyền độc quyền)",
   "exclusiveOutputLinux": "Đầu ra ALSA trực tiếp",
   "exclusiveOutputDescriptionWindows": "Bỏ qua bộ trộn Windows để đầu ra khớp với tần số lấy mẫu và độ sâu bit của từng bài hát. Các ứng dụng khác không thể phát âm thanh khi Mornye đang giữ thiết bị. Tự động trộn và bản xem trước sẽ tắt ở chế độ này. Để có đầu ra chuẩn bit (bit-perfect), hãy giữ âm lượng ở mức 100% với bộ cân chỉnh âm thanh (equalizer) và tính năng chuẩn hóa (normalization) tắt.",
-  "exclusiveOutputDescriptionMacos": "Giữ thiết bị đầu ra chỉ dành riêng cho Mornye và chuyển đổi theo tần số lấy mẫu và độ sâu bit của từng bài hát, để Core Audio không thực hiện việc lấy mẫu lại. Các ứng dụng khác không thể phát âm thanh khi Mornye đang giữ thiết bị. Tự động trộn (AutoMix) và các bản xem trước sẽ tắt ở chế độ này. Để có đầu ra chuẩn bit (bit-perfect), hãy giữ âm lượng ở mức 100% với bộ cân chỉnh âm thanh (equalizer) và tính năng chuẩn hóa (normalization) tắt.\n",
+  "exclusiveOutputDescriptionMacos": "Giữ thiết bị đầu ra chỉ dành riêng cho Mornye và chuyển đổi theo tần số lấy mẫu và độ sâu bit của từng bài hát, để Core Audio không thực hiện việc lấy mẫu lại. Các ứng dụng khác không thể phát âm thanh khi Mornye đang giữ thiết bị. Tự động trộn (AutoMix) và các bản xem trước sẽ tắt ở chế độ này. Để có đầu ra chuẩn bit (bit-perfect), hãy giữ âm lượng ở mức 100% với bộ cân chỉnh âm thanh (equalizer) và tính năng chuẩn hóa (normalization) tắt.",
   "exclusiveOutputDescriptionLinux": "Phát trực tiếp tới thiết bị phần cứng ALSA, bỏ qua PipeWire hoặc PulseAudio, để đầu ra khớp với tần số lấy mẫu và độ sâu bit của từng bài hát. Thiết bị phải ở trạng thái rảnh: máy chủ âm thanh sẽ giải phóng card đang nhàn rỗi sau vài giây, hoặc đặt cấu hình của card thành Tắt. Tự động trộn (AutoMix) và các bản xem trước sẽ tắt ở chế độ này.",
   "exclusiveOutputPending": "Chiếm thiết bị khi phát",
   "exclusiveOutputActive": "Đang phát ở chế độ độc quyền",
@@ -2702,7 +2702,7 @@
   "@downloadFrom": {
     "description": "Label - download source"
   },
-  "appearanceAmoledDark": " Đen tuyền AMOLED",
+  "appearanceAmoledDark": "Đen tuyền AMOLED",
   "@appearanceAmoledDark": {
     "description": "Theme option - pure black"
   },
@@ -7331,7 +7331,7 @@
   "@lyricsAiErrorNotConfigured": {
     "description": "AI translation error when no provider, key or model is set"
   },
-  "lyricsAiErrorInvalidKey": " Nhà cung cấp không chấp nhận khóa API",
+  "lyricsAiErrorInvalidKey": "Nhà cung cấp không chấp nhận khóa API",
   "@lyricsAiErrorInvalidKey": {
     "description": "AI translation error for a rejected API key"
   },

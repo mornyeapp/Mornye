@@ -1325,7 +1325,7 @@
   "@dialogImportPlaylistTitle": {
     "description": "Dialog title - import CSV playlist"
   },
-  "dialogImportPlaylistMessage": "Se han encontrado  {count} pistas en CSV. ¿Desea añadirlas en la cola de descarga?",
+  "dialogImportPlaylistMessage": "Se han encontrado {count} pistas en CSV. ¿Desea añadirlas en la cola de descarga?",
   "csvImportTracks": "{count} pistas de CSV",
   "@csvImportTracks": {
     "description": "Label shown in quality picker for CSV import",
@@ -3896,7 +3896,7 @@
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"
   },
-  "cacheCleanupUnusedSubtitle": "Borrar historial de descargas huérfanas y entradas  faltantes en biblioteca",
+  "cacheCleanupUnusedSubtitle": "Borrar historial de descargas huérfanas y entradas faltantes en biblioteca",
   "@cacheCleanupUnusedSubtitle": {
     "description": "Subtitle for cleanup unused data action"
   },
@@ -4078,7 +4078,7 @@
   "@trackReEnrichPreparing": {
     "description": "Progress message while preparing manual batch metadata changes"
   },
-  "trackReEnrichSuccess": "Información ",
+  "trackReEnrichSuccess": "Información",
   "trackReEnrichMetadataSaved": "Metadatos guardados",
   "trackReEnrichLyricsUpdated": "Letra actualizada",
   "trackReEnrichLyricsPreserved": "No se encontraron nuevas letras; se mantuvieron las letras existentes",
@@ -4183,7 +4183,7 @@
       }
     }
   },
-  "trackConvertConfirmKeepOriginal": "¿Convertir desde {sourceFormat} a {targetFormat}?\n\nEl archivo original se conservará y el archivo convertido se agregará como una entrada independiente en la biblioteca.\n",
+  "trackConvertConfirmKeepOriginal": "¿Convertir desde {sourceFormat} a {targetFormat}?\n\nEl archivo original se conservará y el archivo convertido se agregará como una entrada independiente en la biblioteca.",
   "@trackConvertConfirmKeepOriginal": {
     "description": "Confirmation message when the source file will be preserved",
     "placeholders": {
@@ -6729,7 +6729,7 @@
   "@extensionServiceHealth": {
     "description": "Extension capability label for service health checks"
   },
-  "extensionHealthChecksConfigured": "{count} {count, plural, =1{chequeo} other{chequeos}} ",
+  "extensionHealthChecksConfigured": "{count} {count, plural, =1{chequeo} other{chequeos}}",
   "@extensionHealthChecksConfigured": {
     "description": "Extension service health check count",
     "placeholders": {
@@ -7726,7 +7726,7 @@
       }
     }
   },
-  "trackConvertConfirmMessageLosslessCapped": "¿Convertir de {sourceFormat} a {targetFormat} ({quality})?\n\nEl archivo de salida se mantendrá en un códec sin pérdida, pero la profundidad de bits y la frecuencia de muestreo se limitarán. El archivo original se eliminará después de la conversión.\n",
+  "trackConvertConfirmMessageLosslessCapped": "¿Convertir de {sourceFormat} a {targetFormat} ({quality})?\n\nEl archivo de salida se mantendrá en un códec sin pérdida, pero la profundidad de bits y la frecuencia de muestreo se limitarán. El archivo original se eliminará después de la conversión.",
   "@trackConvertConfirmMessageLosslessCapped": {
     "description": "Confirmation dialog message for capped lossless conversion of a single file",
     "placeholders": {

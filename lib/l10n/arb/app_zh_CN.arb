@@ -618,7 +618,7 @@
   "@optionsReplayGainSubtitleOff": {
     "description": "Subtitle when ReplayGain is disabled"
   },
-  "trackReplayGain": "重新扫描ReplayGain ",
+  "trackReplayGain": "重新扫描ReplayGain",
   "@trackReplayGain": {
     "description": "Three-dot menu option to scan loudness and write ReplayGain tags"
   },
@@ -6478,7 +6478,7 @@
   "@editMetadataFieldAlbumTypeHint": {
     "description": "Hint for the release type metadata field"
   },
-  "editMetadataFieldExplicit": " explicit",
+  "editMetadataFieldExplicit": "explicit",
   "@editMetadataFieldExplicit": {
     "description": "Label for the explicit content metadata field"
   },
