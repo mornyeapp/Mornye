@@ -90,6 +90,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Arrow keys in long menus**: On a computer, moving through a menu taller than the window with the arrow keys now scrolls it along.
 - **Small fixes in menus and lists**: With animations turned off, a menu checks the chosen row again. The add buttons of suggested songs follow a change between light and dark. Moving a provider in a priority list and moving it back no longer asks to discard changes.
 - **Player widget after a restart**: On Android, the player widget shows *Play* when the app is no longer running, instead of *Pause* for a song that is not playing.
+- **Paused music starting by itself on Android**: When Android restarted its media service, a paused song could begin to play on its own. It now stays paused, and Play continues from the same place.
 - **Controls hiding under the lyrics menu**: The player's controls no longer hide while the lyrics menu is open because a translation just finished.
 - **The playing song on Mornye album pages**: On an album or playlist page in the Mornye style, the song that plays now shows small moving bars. Before, nothing marked it there.
 - **Mornye Link dropping right after it connects**: On Android, the app no longer closes when the connection to another device ends within a moment of starting.

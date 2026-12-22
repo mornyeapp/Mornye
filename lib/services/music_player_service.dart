@@ -980,15 +980,21 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// it was, as pressing Play once or twice does, before reporting it.
   bool _reloadAfterServerDied(Object error) {
     if (!'$error'.contains('MEDIA_ERROR_SERVER_DIED') ||
-        _serverDiedReloads >= _serverDiedReloadLimit ||
         _index < 0 ||
         _index >= _media.length) {
       return false;
     }
+    final position = playbackState.value.position;
+    if (_userPaused) {
+      // A paused song stays silent; Play loads it again from there.
+      _sourceReady = false;
+      _pendingRestorePosition = position;
+      return true;
+    }
+    if (_serverDiedReloads >= _serverDiedReloadLimit) return false;
     _serverDiedReloads++;
     final generation = _playRequestGeneration;
     final index = _index;
-    final position = playbackState.value.position;
     _log.w('The media server died; reloading ${mediaItem.value?.title}');
     unawaited(
       Future<void>.delayed(_serverDiedReloadDelay, () {
