@@ -388,6 +388,11 @@ class TrackCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final material = !context.isMornye;
     final current = material && isCurrent;
+    // A page tinted by its cover sets Mornye's accent to white, the colour
+    // of every title, so the bars mark the current track there.
+    final bars =
+        current ||
+        isCurrent && HSVColor.fromColor(colorScheme.primary).saturation < 0.1;
     final filled = style == TrackCardStyle.filled;
     final borderRadius =
         (filled ? TrackCardSegment.radiusOf(context) : null) ??
@@ -498,7 +503,7 @@ class TrackCard extends StatelessWidget {
       title,
       theme.textTheme,
       current: current,
-      // The accent is Mornye's only sign of the current track.
+      // Mornye marks the current track with its accent.
       color: isCurrent && !material ? colorScheme.primary : contentColor,
     );
 
@@ -595,12 +600,15 @@ class TrackCard extends StatelessWidget {
                       child: columns,
                     ),
                   ],
-                  if (current) ...[
+                  if (bars) ...[
                     SizedBox(width: tokens.gapSm),
                     NowPlayingIndicator(
                       playing: isPlaying,
-                      color: contentColor,
+                      color: material ? contentColor : colorScheme.primary,
                     ),
+                    // In line with the end of the row's separator.
+                    if (!material && (trailing == null || isSelectionMode))
+                      SizedBox(width: tokens.gapMd - contentPadding.end),
                   ],
                   if (trailing != null && !isSelectionMode) ...[
                     SizedBox(width: tokens.gapSm),

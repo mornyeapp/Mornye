@@ -25,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/app_icon_finder.dart';
 import 'support/re_enrich_settings.dart';
 import 'support/tooltip_finder.dart';
+import 'support/pump_frames.dart';
 
 class _History extends DownloadHistoryNotifier {
   @override
@@ -201,7 +202,7 @@ Future<void> _rowsFollowPlayback(
       of: row('Second'),
       matching: find.byType(NowPlayingIndicator),
     ),
-    mornye ? findsNothing : findsOneWidget,
+    findsOneWidget,
   );
   expect(
     find.descendant(
@@ -215,7 +216,7 @@ Future<void> _rowsFollowPlayback(
   await tester.tap(
     find.descendant(of: row('Second'), matching: findByTooltip('Show menu')),
   );
-  await tester.pumpAndSettle();
+  await pumpFrames(tester);
   final menu = find.byType(MornyeContextMenu);
   expect(find.descendant(of: menu, matching: find.text('Pause')), findsOne);
   expect(find.descendant(of: menu, matching: find.text('Play')), findsNothing);

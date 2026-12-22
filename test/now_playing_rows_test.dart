@@ -710,6 +710,53 @@ void main() {
       expect(_textStyle(tester, 'Song')?.color, isNot(accent));
     });
 
+    testWidgets('Mornye marks the current track with bars where its accent '
+        'is white', (tester) async {
+      Widget tinted(Widget child) => Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          return Theme(
+            data: theme.copyWith(
+              colorScheme: theme.colorScheme.copyWith(primary: Colors.white),
+            ),
+            child: child,
+          );
+        },
+      );
+      await tester.pumpWidget(_app(tinted(card(current: true)), mornye: true));
+      await tester.pump();
+      expect(
+        tester
+            .widget<NowPlayingIndicator>(find.byType(NowPlayingIndicator))
+            .color,
+        Colors.white,
+      );
+      // Without a button after them they end with the separator.
+      await tester.pumpWidget(
+        _app(
+          tinted(
+            const TrackCard(
+              style: TrackCardStyle.flat,
+              isCurrent: true,
+              leading: SizedBox.square(dimension: 56),
+              title: 'Song',
+              subtitle: Text('Artist'),
+            ),
+          ),
+          mornye: true,
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester.getTopRight(find.byType(NowPlayingIndicator)).dx,
+        tester.getTopRight(find.byType(Divider)).dx,
+      );
+
+      await tester.pumpWidget(_app(tinted(card()), mornye: true));
+      await tester.pump();
+      expect(find.byType(NowPlayingIndicator), findsNothing);
+    });
+
     testWidgets('Mornye keeps its selection tint', (tester) async {
       await tester.pumpWidget(_app(card(selected: true), mornye: true));
       await tester.pump();
