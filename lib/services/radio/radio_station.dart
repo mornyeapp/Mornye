@@ -101,6 +101,43 @@ class RadioStation {
   static String tidyName(String raw) =>
       raw.replaceAll(RegExp(r'\s+'), ' ').trim();
 
+  /// The directory gives formal names, which cut off the genre beside them.
+  static const _shortCountries = {
+    'Bolivarian Republic Of Venezuela': 'Venezuela',
+    'Brunei Darussalam': 'Brunei',
+    'Dutch Part Sint Maarten': 'Sint Maarten',
+    'Islamic Republic Of Iran': 'Iran',
+    'Republic Of North Macedonia': 'North Macedonia',
+    'State Of Palestine': 'Palestine',
+    'Syrian Arab Republic': 'Syria',
+    'Taiwan, Republic Of China': 'Taiwan',
+    'The Democratic Peoples Republic Of Korea': 'North Korea',
+    'The Democratic Republic Of The Congo': 'DR Congo',
+    'The Falkland Islands Malvinas': 'Falkland Islands',
+    'The Holy See': 'Vatican City',
+    'The Lao Peoples Democratic Republic': 'Laos',
+    'The Republic Of Korea': 'South Korea',
+    'The Republic Of Moldova': 'Moldova',
+    'The Russian Federation': 'Russia',
+    'The United Kingdom Of Great Britain And Northern Ireland':
+        'United Kingdom',
+    'The United States Of America': 'United States',
+    'United Republic Of Tanzania': 'Tanzania',
+  };
+
+  /// The directory's country name as people write it: "United States",
+  /// "Netherlands", "Isle of Man".
+  static String tidyCountry(String raw) {
+    final name = tidyName(raw);
+    return _shortCountries[name] ??
+        name
+            .replaceFirst(RegExp('^The '), '')
+            .replaceAllMapped(
+              RegExp('(?<= )(Of|And|The)(?= )'),
+              (match) => match[0]!.toLowerCase(),
+            );
+  }
+
   RadioStation copyWith({
     String? name,
     String? streamUrl,

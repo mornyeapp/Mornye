@@ -10875,7 +10875,7 @@
       }
     }
   },
-  "listeningStatsTotals": "{plays, plural, =1{1 putar} other{{plays} putar}} · {tracks, plural, =1{1 lagu} other{{tracks} lagu}} · {days, plural, =1{1 hari aktif} other{{days} hari aktif}}",
+  "listeningStatsTotals": "{plays, plural, =1{1 pemutaran} other{{plays} pemutaran}} · {tracks, plural, =1{1 lagu} other{{tracks} lagu}} · {days, plural, =1{1 hari aktif} other{{days} hari aktif}}",
   "@listeningStatsTotals": {
     "placeholders": {
       "plays": {
@@ -10983,7 +10983,7 @@
   },
   "listeningRewindArtistsTitle": "Artis yang sering diputar",
   "listeningRewindTopTrackTitle": "Lagu teratasmu",
-  "listeningRewindPlays": "{plays, plural, =1{1 putar} other{{plays} putar}}",
+  "listeningRewindPlays": "{plays, plural, =1{1 pemutaran} other{{plays} pemutaran}}",
   "@listeningRewindPlays": {
     "placeholders": {
       "plays": {

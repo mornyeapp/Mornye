@@ -257,7 +257,7 @@ class RadioDirectory {
     final seen = <String>{};
     for (final entry in _list(answer)) {
       final code = _text(entry['iso_3166_1']).toUpperCase();
-      final name = RadioStation.tidyName(_text(entry['name']));
+      final name = RadioStation.tidyCountry(_text(entry['name']));
       if (code.length != 2 || name.isEmpty || !seen.add(code)) continue;
       countries.add(
         RadioCountry(
@@ -494,7 +494,7 @@ class RadioDirectory {
       streamUrl: stream,
       homepage: _text(entry['homepage']).trim(),
       artUrl: _text(entry['favicon']).trim(),
-      country: RadioStation.tidyName(_text(entry['country'])),
+      country: RadioStation.tidyCountry(_text(entry['country'])),
       countryCode: _text(entry['countrycode']).trim().toUpperCase(),
       language: _tidyList(_text(entry['language'])).join(','),
       tags: _tidyList(_text(entry['tags']), lowerCase: true),
