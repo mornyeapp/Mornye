@@ -567,7 +567,10 @@ class _LogScreenState extends State<LogScreen> {
                       child: SettingsGroup(
                         children: [
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 48,
+                            ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -592,6 +595,7 @@ class _LogScreenState extends State<LogScreen> {
                                   const SizedBox(height: 4),
                                   Text(
                                     context.l10n.logNoLogsYetSubtitle,
+                                    textAlign: TextAlign.center,
                                     style: Theme.of(context)
                                         .textTheme
                                         .bodyMedium
