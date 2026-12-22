@@ -2610,6 +2610,7 @@ class _LinkStreamQualityPageState extends State<_LinkStreamQualityPage> {
   bool _busy = false;
 
   Future<void> _set({int? wifi, int? mobile}) async {
+    final (previousWifi, previousMobile) = (_wifiKbps, _mobileKbps);
     setState(() {
       _busy = true;
       _wifiKbps = wifi ?? _wifiKbps;
@@ -2629,6 +2630,13 @@ class _LinkStreamQualityPageState extends State<_LinkStreamQualityPage> {
       AppLogger(
         'NetworkConnection',
       ).w('Stream quality not saved: type=${error.runtimeType}');
+      if (!mounted) return;
+      // The chips show what is stored.
+      setState(() {
+        _wifiKbps = previousWifi;
+        _mobileKbps = previousMobile;
+      });
+      showAppSnackBar(context, content: Text(context.l10n.networkErrorStorage));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

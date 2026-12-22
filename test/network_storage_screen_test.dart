@@ -577,6 +577,14 @@ void main() {
     expect(saved.streamMobileKbps, 128);
     expect(saved.streamWifiKbps, 320);
     expect(saved.address, 'https://nas.test:8443');
+
+    // A choice that could not be saved says so.
+    service.saveError = StateError('Storage unavailable');
+    await tester.tap(find.text('96 kbps').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('could not save'), findsOneWidget);
+    expect((await service.connection('nas')).streamMobileKbps, 128);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
   testWidgets('network browser honors external player mode', (tester) async {
