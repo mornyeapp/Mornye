@@ -9386,6 +9386,14 @@
   "@queueDownloadCompleted": {
     "description": "Accessibility label for completed download state in queue"
   },
+  "downloadServerBusy": "The server is busy. Please try again shortly.",
+  "@downloadServerBusy": {
+    "description": "Download stopped after waiting for server capacity"
+  },
+  "downloadClockSkew": "Check your device’s date and time. Turn on automatic time and try again.",
+  "@downloadClockSkew": {
+    "description": "Download paused because the device clock is out of sync"
+  },
   "queueRateLimitTitle": "Service rate limited",
   "@queueRateLimitTitle": {
     "description": "Title shown on a failed queue item when the download service rate limits requests"

@@ -4,6 +4,13 @@ use super::*;
 use serde::Deserialize;
 
 #[derive(Default)]
+pub(crate) struct SessionPreflight {
+    pub pending: bool,
+    pub shared: bool,
+    pub owner: Option<crate::auth::PendingAuthRequest>,
+}
+
+#[derive(Default)]
 pub(super) struct Pool {
     pub active: Vec<Arc<ExtensionRuntime>>,
     idle: Option<Arc<ExtensionRuntime>>,
@@ -98,13 +105,14 @@ impl ExtensionManager {
         lease: Arc<RequestLease>,
     ) -> Result<bool, ManagerError> {
         self.preflight_session(id, lease, true)
+            .map(|state| state.pending)
     }
 
     pub(crate) fn preflight_auth(
         &self,
         id: &str,
         lease: Arc<RequestLease>,
-    ) -> Result<bool, ManagerError> {
+    ) -> Result<SessionPreflight, ManagerError> {
         self.preflight_session(id, lease, false)
     }
 
@@ -113,19 +121,19 @@ impl ExtensionManager {
         id: &str,
         lease: Arc<RequestLease>,
         download_only: bool,
-    ) -> Result<bool, ManagerError> {
+    ) -> Result<SessionPreflight, ManagerError> {
         let Ok(entry) = self.get(id) else {
             self.check()?;
-            return Ok(false);
+            return Ok(SessionPreflight::default());
         };
         if !entry.status.read().expect("extension status lock").enabled
             || (download_only && !entry.manifest.has_type("download_provider"))
             || entry.manifest.signed_session.is_none()
         {
-            return Ok(false);
+            return Ok(SessionPreflight::default());
         }
         if self.account_download_enabled(id)? {
-            return Ok(false);
+            return Ok(SessionPreflight::default());
         }
         let runtime = {
             let mut engine = self.download_engine(&entry, Some(&lease))?;
@@ -137,6 +145,15 @@ impl ExtensionManager {
         };
         runtime
             .preflight_signed_session(Some(lease), 30_000)
+            .map(|pending| SessionPreflight {
+                pending,
+                shared: runtime.has_device_session(),
+                owner: if pending {
+                    runtime.device_challenge()
+                } else {
+                    None
+                },
+            })
             .map_err(|failure| error(failure.to_string()))
     }
 
@@ -220,8 +237,7 @@ impl ExtensionManager {
                 let runtime = self
                     .environment
                     .load_isolated(
-                        &entry.manifest_json,
-                        engine.source.as_ref().expect("initialized source"),
+                        entry.package_source(engine.source.as_ref().expect("initialized source")),
                         self.limits.clone(),
                         &primary,
                     )

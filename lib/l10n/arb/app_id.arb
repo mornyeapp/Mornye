@@ -7982,6 +7982,8 @@
   "@queueDownloadCompleted": {
     "description": "Accessibility label for completed download state in queue"
   },
+  "downloadServerBusy": "Server sedang sibuk. Coba lagi sebentar lagi.",
+  "downloadClockSkew": "Periksa tanggal dan waktu perangkat. Aktifkan waktu otomatis, lalu coba lagi.",
   "queueRateLimitTitle": "Layanan dibatasi",
   "@queueRateLimitTitle": {
     "description": "Title shown on a failed queue item when the download service rate limits requests"

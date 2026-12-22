@@ -57,6 +57,9 @@ internal fun DownloadService.writeNativeWorkerSnapshot(
                 .put("run_id", nativeWorkerRunId.ifBlank { readNativeWorkerRunIdFromSnapshotFile() })
                 .put("is_running", isRunning)
                 .put("is_paused", isPaused)
+                .put("verification_draining", isRunning && verificationDraining)
+                .put("verification_paused", isRunning && nativeWorkerVerificationPaused)
+                .put("verification_only", isRunning && pausedForVerificationOnly)
                 .put("total", counts.total)
                 .put("completed", counts.completed)
                 .put("failed", counts.failed)
@@ -227,6 +230,7 @@ internal fun DownloadService.startNativeWorkerProgressCoordinator(generation: Lo
     synchronized(nativeWorkerProgressLock) {
         nativeWorkerProgressItems.clear()
         nativeWorkerProgressSeq = 0L
+        DownloadService.checkingSessions = null
     }
 
     val connection = AtomicReference<CoreDownloadProgress?>(null)
@@ -303,6 +307,7 @@ internal fun DownloadService.cancelNativeWorkerProgressCoordinator() {
     synchronized(nativeWorkerProgressLock) {
         nativeWorkerProgressItems.clear()
         nativeWorkerProgressSeq = 0L
+        DownloadService.checkingSessions = null
     }
 }
 
@@ -324,6 +329,7 @@ private fun DownloadService.pollNativeWorkerProgress(
             if (nativeWorkerProgressConnection === connection) {
                 nativeWorkerProgressItems.clear()
                 nativeWorkerProgressSeq = 0L
+                DownloadService.checkingSessions = null
             }
         }
         return emptySet()
@@ -363,6 +369,7 @@ private fun DownloadService.pollNativeWorkerProgress(
         synchronized(nativeWorkerProgressLock) {
             if (nativeWorkerProgressConnection !== connection || !isNativeWorkerProgressActive(generation)) return emptySet()
             if (reset) nativeWorkerProgressItems.clear()
+            DownloadService.checkingSessions = root.optJSONObject("checking_sessions")
             nativeWorkerProgressItems.putAll(updated)
             removed.forEach { nativeWorkerProgressItems.remove(it) }
             if (reset || nextSeq > nativeWorkerProgressSeq) {

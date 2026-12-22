@@ -211,7 +211,7 @@ extension _DownloadQueueVerificationGate on DownloadQueueNotifier {
     return true;
   }
 
-  Duration _rateLimitBackoffDelay(String errorMsg) {
+  Duration? _rateLimitBackoffDelay(String errorMsg) {
     final lower = errorMsg.toLowerCase();
     final retryAfterMatch = RegExp(
       r'retry[- ]?after(?: seconds)?[:= ]+(\d+)',
@@ -220,6 +220,7 @@ extension _DownloadQueueVerificationGate on DownloadQueueNotifier {
     final parsedSeconds = retryAfterMatch == null
         ? null
         : int.tryParse(retryAfterMatch.group(1) ?? '');
+    if (parsedSeconds != null && parsedSeconds > 300) return null;
     final seconds = (parsedSeconds ?? 30).clamp(5, 300).toInt();
     return Duration(seconds: seconds);
   }
@@ -231,9 +232,9 @@ extension _DownloadQueueVerificationGate on DownloadQueueNotifier {
     if (_rateLimitRetriedItemIds.contains(item.id)) {
       return false;
     }
-    _rateLimitRetriedItemIds.add(item.id);
-
     final delay = _rateLimitBackoffDelay(errorMsg);
+    if (delay == null) return false;
+    _rateLimitRetriedItemIds.add(item.id);
     _log.i(
       'Rate limited while downloading ${item.track.name}; retrying after ${delay.inSeconds}s',
     );

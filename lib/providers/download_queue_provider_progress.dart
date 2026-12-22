@@ -93,8 +93,11 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
       }
     }
 
+    final checked = queue.withSessionChecks(allProgress['checking_sessions']);
     if (replacements != null) {
-      state = queue.withItemReplacements(replacements);
+      state = checked.withItemReplacements(replacements);
+    } else if (!identical(checked, queue)) {
+      state = checked;
     }
 
     if (hasFinalizingItem && finalizingTrackName != null) {
@@ -224,5 +227,8 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
   void _stopProgressPolling() {
     _progressPoller.stop();
     _progressTracker.reset();
+    if (ref.mounted && state.checkingSessions.isNotEmpty) {
+      state = state.withSessionChecks(null);
+    }
   }
 }

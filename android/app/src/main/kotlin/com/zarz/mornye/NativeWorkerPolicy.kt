@@ -19,8 +19,15 @@ internal object NativeWorkerPolicy {
         errorType: String?,
         errorMessage: String?,
         attempts: Int,
+        retryAfterSeconds: Int? = null,
     ): Boolean {
         if (attempts >= MAX_RATE_LIMIT_RETRIES) return false
+        when (errorType?.trim()?.lowercase()) {
+            "clock_skew", "server_busy", "rate_limited", "verification_required", "transfer_pending" -> return false
+        }
+        val requested = retryAfterSeconds?.takeIf { it > 0 }
+            ?: retryAfterPattern.find(errorMessage.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+        if (requested != null && requested > MAX_RATE_LIMIT_DELAY_SECONDS) return false
         if (errorType.equals("rate_limit", ignoreCase = true)) return true
 
         val message = errorMessage.orEmpty()
@@ -55,8 +62,8 @@ internal object NativeWorkerPolicy {
             return true
         }
         when (errorType?.trim()?.lowercase()) {
-            "authentication_error", "provider_auth_failed",
-            "request_auth_invalid", "provider_reauth_required" -> return false
+            "clock_skew", "server_busy", "rate_limited", "authentication_error", "provider_auth_failed",
+            "request_auth_invalid", "provider_reauth_required", "transfer_pending" -> return false
         }
         val message = errorMessage.orEmpty()
         return message.contains("verification required", ignoreCase = true) ||

@@ -38,8 +38,32 @@ class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
       return const SizedBox.shrink();
     }
 
+    final checking =
+        live != null &&
+        item.status == DownloadStatus.downloading &&
+        ref.watch(
+          downloadQueueProvider.select(
+            (queue) => queue.isCheckingSession(item),
+          ),
+        );
+    final child = widget.itemBuilder(context, item, widget.colorScheme);
+    if (!checking) return RepaintBoundary(child: child);
     return RepaintBoundary(
-      child: widget.itemBuilder(context, item, widget.colorScheme),
+      child: Stack(
+        children: [
+          child,
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 0,
+            child: IgnorePointer(
+              child: AppProgressIndicator.linear(
+                semanticsLabel: context.l10n.queueCheckingDownloadSession,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

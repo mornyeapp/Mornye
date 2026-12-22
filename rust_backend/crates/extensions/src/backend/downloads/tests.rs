@@ -14,6 +14,27 @@ const RECORDING: &str = r#"{"recordings":[{"tags":[{"name":"rock","count":1}],"r
 const CATALOG: &str = r#"{"id":7,"album":{"id":9},"genres":{"data":[{"name":"Jazz"}]},"label":"Label","copyright":"Copyright"}"#;
 
 #[test]
+fn ticketed_transport_errors_stop_replanning_but_catalog_misses_allow_fallback() {
+    let mut manifest = ExtensionManifest::default();
+    assert!(!stop_resolution(&manifest, "network"));
+    let mut session = crate::manifest::SignedSession::default();
+    session.endpoints.tickets = "/tickets".into();
+    manifest.signed_session = Some(session);
+    for kind in [
+        "network",
+        "timeout",
+        "server_busy",
+        "clock_skew",
+        "rate_limited",
+    ] {
+        assert!(stop_resolution(&manifest, kind));
+    }
+    for kind in ["not_found", "quality_unavailable"] {
+        assert!(!stop_resolution(&manifest, kind));
+    }
+}
+
+#[test]
 fn excluded_download_tags_override_provider_and_request_fields() {
     let request = DownloadRequest::parse(r#"{"track_name":"Song","genre":"Rock","comment":"old","excluded_download_tags":["genre","comment","title"]}"#).unwrap();
     let tags = download_metadata_fields(
@@ -237,12 +258,15 @@ fn fallback_uses_all_allowed_download_providers_even_with_incomplete_priority() 
                 checkAvailability(){
                     const mode = storage.get('mode');
                     if (mode === 'verify') throw new Error('verification_required');
-                    if (mode === 'match' || mode === 'verifyDownload' || mode === 'limited') {
+                    if (mode === 'match' || mode === 'verifyDownload' || mode === 'limited' || mode === 'busy') {
                         return {available:true,track_id:'track'};
                     }
                     return {available:false,reason:'Track not found',skip_fallback:mode === 'stop'};
                 },
                 download(id,quality,path){
+                    if (storage.get('mode') === 'busy') {
+                        return {success:false,error_type:'server_busy',error_message:'Server busy',retry_after_seconds:8};
+                    }
                     if (storage.get('mode') === 'limited') {
                         return {success:false,error_type:'rate_limit',error_message:'Rate limit',retry_after_seconds:45};
                     }
@@ -305,6 +329,11 @@ fn fallback_uses_all_allowed_download_providers_even_with_incomplete_priority() 
     assert_eq!(limited["service"], ids[0]);
     assert_eq!(limited["error_type"], "rate_limit");
     assert_eq!(limited["retry_after_seconds"], 45);
+    mode(ids[0], "busy");
+    let busy = download(true);
+    assert_eq!(busy["providers_tried"], 1);
+    assert_eq!(busy["error_type"], "server_busy");
+    assert_eq!(busy["retry_after_seconds"], 8);
     mode(ids[0], "miss");
     backend.set_enabled(ids[3], false).unwrap();
     assert_eq!(download(true)["providers_tried"], 3);

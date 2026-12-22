@@ -3,7 +3,7 @@ use mornye_extensions::environment::ExtensionEnvironment;
 use serde_json::{Value, json};
 
 #[test]
-fn bootstrap_failure_reaches_the_extension_as_a_retryable_verification_result() {
+fn bootstrap_network_failure_does_not_request_browser_verification() {
     let directory = tempfile::tempdir().unwrap();
     let environment = ExtensionEnvironment::new(
         directory.path(),
@@ -36,10 +36,15 @@ fn bootstrap_failure_reaches_the_extension_as_a_retryable_verification_result() 
     for _ in 0..2 {
         let result = runtime.call("run", "[]", None, 5000).unwrap();
         let result: Value = serde_json::from_str(&result).unwrap();
-        assert_eq!(result["error_type"], "verification_required");
+        assert_eq!(result["error_type"], "provider_error");
         assert_eq!(result["response"]["ok"], false);
-        assert_eq!(result["response"]["error"], "VERIFY_REQUIRED");
-        assert_eq!(result["response"]["auth_url"], "");
+        assert!(
+            result["response"]["error"]
+                .as_str()
+                .unwrap()
+                .contains("network request")
+        );
+        assert!(result["response"]["auth_url"].is_null());
         assert!(
             environment
                 .pending_auth("example.session")

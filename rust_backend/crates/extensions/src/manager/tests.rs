@@ -275,7 +275,11 @@ fn manager_and_isolated_vm_share_one_retained_source_allocation() {
     assert!(Arc::ptr_eq(retained, &primary.shared_source()));
     let isolated = manager
         .environment
-        .load_isolated(manifest, retained, RuntimeLimits::default(), &primary)
+        .load_isolated(
+            entry.package_source(retained),
+            RuntimeLimits::default(),
+            &primary,
+        )
         .unwrap();
     assert!(Arc::ptr_eq(retained, &isolated.shared_source()));
     assert_eq!(retained.len(), source_bytes);

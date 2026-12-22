@@ -561,6 +561,12 @@ extension _QueueTabItemWidgets on _QueueTabState {
   /// Download error messages are stored as fixed English sentinels on the
   /// item (so code can match on them); translate the known ones for display.
   String _localizedDownloadError(BuildContext context, String raw) {
+    if (raw.startsWith('SERVER_BUSY')) {
+      return context.l10n.downloadServerBusy;
+    }
+    if (raw.contains('CLOCK_SKEW')) {
+      return context.l10n.downloadClockSkew;
+    }
     if (raw == safPermissionLostErrorMessage) {
       return context.l10n.downloadErrorSafPermissionLost;
     }

@@ -33,6 +33,10 @@ class _Queue extends DownloadQueueNotifier {
 
   final List<DownloadItem> items;
 
+  void reportChecks(Object? checks, {bool paused = false}) {
+    state = state.copyWith(isPaused: paused).withSessionChecks(checks);
+  }
+
   @override
   DownloadQueueState build() =>
       const DownloadQueueState().copyWith(items: items, isPaused: true);
@@ -173,6 +177,48 @@ void main() {
     ('a Material grid cell', false, true),
     ('a Mornye row', true, false),
   ]) {
+    testWidgets('$look shows only its own slow session check', (tester) async {
+      debugDesktopPlatformOverride = false;
+      final l10n = await _pumpQueue(
+        tester,
+        _download(DownloadStatus.downloading, progress: 0.42),
+        mornye: mornye,
+        grid: grid,
+        settle: false,
+        others: [
+          _download(
+            DownloadStatus.downloading,
+            name: 'Other',
+          ).copyWith(service: 'legacy'),
+        ],
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(QueueTab)),
+        listen: false,
+      );
+      final queue = container.read(downloadQueueProvider.notifier) as _Queue;
+      final bar = find.byWidgetPredicate(
+        (widget) =>
+            widget is AppProgressIndicator &&
+            widget.semanticsLabel == l10n.queueCheckingDownloadSession,
+      );
+      expect(bar, findsNothing);
+      queue.reportChecks({'other': 1});
+      await tester.pump();
+      expect(bar, findsNothing);
+      queue.reportChecks({'example': 1});
+      await tester.pump();
+      expect(bar, findsOneWidget);
+      expect(container.read(downloadQueueProvider).items.first.progress, 0.42);
+      queue.reportChecks(null);
+      await tester.pump();
+      expect(bar, findsNothing);
+      queue.reportChecks({'example': 1}, paused: true);
+      await tester.pump();
+      expect(bar, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('$look ${mornye ? 'swaps' : 'fades'} its cover scrim and '
         'ring as a download starts and fails', (tester) async {
       debugDesktopPlatformOverride = false;

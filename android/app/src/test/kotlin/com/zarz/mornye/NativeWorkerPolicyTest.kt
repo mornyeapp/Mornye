@@ -14,6 +14,17 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class NativeWorkerPolicyTest {
     @Test
+    fun nativeWorkerRespectsCompletedRetriesAndLongCooldowns() {
+        for (type in listOf("server_busy", "rate_limited", "clock_skew", "transfer_pending")) {
+            assertFalse(NativeWorkerPolicy.shouldRetryRateLimit(type, "HTTP 429", 0))
+            assertFalse(NativeWorkerPolicy.isVerificationRequired(type, "Verification required"))
+        }
+        assertFalse(NativeWorkerPolicy.shouldRetryRateLimit("rate_limit", "HTTP 429", 0, 86400))
+        assertFalse(NativeWorkerPolicy.shouldRetryRateLimit("rate_limit", "retry-after: 301", 0))
+        assertTrue(NativeWorkerPolicy.shouldRetryRateLimit("rate_limit", "HTTP 429", 0, 300))
+    }
+
+    @Test
     fun percentOnlyNotificationTotalsDoNotRenderAsBytes() {
         assertTrue(DownloadService.isPercentOnlyNotificationTotal(10_000L))
         assertTrue(DownloadService.isPercentOnlyNotificationTotal(100L))

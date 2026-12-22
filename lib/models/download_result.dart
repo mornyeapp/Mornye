@@ -150,6 +150,16 @@ class DownloadFailure {
   final int? providersTried;
   final String? service;
   bool get cancelled => backendType == 'cancelled';
+  // Native retries already consumed the operation budget. Requeuing would
+  // create a new ticket and bypass the gateway's requested waiting period.
+  bool get allowsQueueRetry =>
+      !const {
+        'clock_skew',
+        'server_busy',
+        'transfer_pending',
+        'rate_limited',
+      }.contains(backendType.trim().toLowerCase()) &&
+      (retryAfterSeconds == null || retryAfterSeconds! <= 300);
   DownloadErrorType? get type => downloadErrorTypeFromBackend(backendType);
   String get retryMessage => retryAfterSeconds == null
       ? message

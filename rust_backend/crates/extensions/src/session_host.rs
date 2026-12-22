@@ -25,8 +25,13 @@ pub(crate) fn register<'js>(
                         serde_json::from_str(&arguments).map_err(|error| error.to_string())?;
                     let string = |index| args.get(index).and_then(Value::as_str).unwrap_or("");
                     match method.as_str() {
-                        "status" => session.status(),
-                        "clear" => session.clear().map(|()| json!({"success":true})),
+                        "status" => session.status_with_check(&check),
+                        "clear" => session
+                            .clear_with_check(&check)
+                            .map(|()| json!({"success":true})),
+                        "completeGrant" if session.device_bound() && !args.is_empty() => {
+                            Err("verification must be completed by the host".into())
+                        }
                         "completeGrant" => session
                             .complete_grant(string(0), check)
                             .map(|()| json!({"success":true})),
@@ -41,7 +46,20 @@ pub(crate) fn register<'js>(
                                 .transpose()
                                 .map_err(|error| error.to_string())?
                                 .unwrap_or_default();
-                            session.signed_fetch(string(0), string(1), string(2), &headers, check)
+                            let timeout = args
+                                .get(4)
+                                .and_then(Value::as_u64)
+                                .filter(|ms| (1..=45_000).contains(ms))
+                                .map(std::time::Duration::from_millis);
+                            session.signed_fetch_with_timeout(
+                                string(0),
+                                string(1),
+                                string(2),
+                                &headers,
+                                timeout,
+                                control.request_lease().as_ref(),
+                                check,
+                            )
                         }
                         _ => Err("unknown signed session method".into()),
                     }

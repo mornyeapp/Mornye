@@ -223,6 +223,7 @@ class DownloadService : Service() {
         // Transient progress ticks live in memory instead of forcing an
         // AtomicFile fsync every second while downloads are active.
         @Volatile internal var lastProgressSnapshotJson: String? = null
+        @Volatile internal var checkingSessions: JSONObject? = null
 
         fun getNativeWorkerSnapshot(context: Context, sinceStateSerial: Long = 0L): String {
             synchronized(NATIVE_WORKER_STATE_FILE_LOCK) {
@@ -285,6 +286,9 @@ class DownloadService : Service() {
                         }
                     } catch (_: Exception) {
                     }
+                }
+                if (state.optBoolean("is_running") && !state.optBoolean("is_paused")) {
+                    checkingSessions?.let { state.put("checking_sessions", it) }
                 }
                 return state.toString()
             }
@@ -407,6 +411,10 @@ class DownloadService : Service() {
     // worker drops the wake lock and every waiter suspends on the signal.
     @Volatile private var nativeWorkerRunActive = false
     private val nativeWorkerBusyCount = AtomicInteger(0)
+    internal val verificationDraining: Boolean
+        get() = nativeWorkerVerificationPaused && nativeWorkerBusyCount.get() > 0
+    internal val pausedForVerificationOnly: Boolean
+        get() = nativeWorkerVerificationPaused && !nativeWorkerPaused && !nativeWorkerNetworkPaused
     private val nativeWorkerSignal = NativeWorkerSignal()
 
     override fun onCreate() {
@@ -1059,12 +1067,11 @@ class DownloadService : Service() {
         }
     }
 
-    private fun cancelConcurrentNativeDownloadsForPause(excludeItemId: String = "") {
+    private fun cancelConcurrentNativeDownloadsForPause() {
         val ids = synchronized(nativeWorkerItems) {
             nativeWorkerItems
                 .filter {
-                    it.itemId != excludeItemId &&
-                        it.itemId !in nativeWorkerPausePendingIds &&
+                    it.itemId !in nativeWorkerPausePendingIds &&
                         (it.status == "preparing" ||
                             it.status == "downloading" ||
                             it.status == "finalizing")
@@ -1129,6 +1136,7 @@ class DownloadService : Service() {
 
             var progressInitialized = false
             var retryCurrentRequest = false
+            var cooldownMillis = 0L
             var directoryScope: AutoCloseable? = null
             var failureStage = "preparing output directory"
             nativeWorkerBusyCount.incrementAndGet()
@@ -1219,7 +1227,7 @@ class DownloadService : Service() {
                             settingsJson,
                         ) {
                             nativeWorkerCancelRequested ||
-                                isNativeWorkerPaused() ||
+                                nativeWorkerPaused || nativeWorkerNetworkPaused ||
                                 generation != nativeWorkerGeneration
                         }
                     }
@@ -1268,6 +1276,7 @@ class DownloadService : Service() {
                             errorType = errorType,
                             errorMessage = errorMessage,
                             attempts = rateLimitAttempts[request.itemId] ?: 0,
+                            retryAfterSeconds = result.optInt("retry_after_seconds", 0),
                         )
                     ) {
                         rateLimitAttempts.compute(request.itemId) { _, value ->
@@ -1296,7 +1305,7 @@ class DownloadService : Service() {
                             settingsJson = settingsJson,
                             includeItems = true,
                         )
-                        delay(delaySeconds * 1000L)
+                        cooldownMillis = delaySeconds * 1000L
                         retryCurrentRequest = true
                     } else if (NativeWorkerPolicy.isVerificationRequired(
                             errorType = errorType,
@@ -1310,7 +1319,9 @@ class DownloadService : Service() {
                             it.error = errorMessage
                             it.resultJson = result
                         }
-                        cancelConcurrentNativeDownloadsForPause(request.itemId)
+                        // Stop admitting work. Other transfers and their
+                        // finalizers retain ownership until they finish.
+                        onNativeWorkerStateChanged()
                         writeNativeReplayGainJournal()
                         writeNativeWorkerSnapshot(
                             isRunning = true,
@@ -1404,11 +1415,26 @@ class DownloadService : Service() {
                         }
                     }
                 } finally {
-                    nativeWorkerBusyCount.decrementAndGet()
+                    val idle = nativeWorkerBusyCount.decrementAndGet() == 0
                     onNativeWorkerStateChanged()
+                    if (idle && nativeWorkerVerificationPaused && !nativeWorkerCancelRequested &&
+                        generation == nativeWorkerGeneration
+                    ) {
+                        writeNativeWorkerSnapshot(
+                            isRunning = true,
+                            isPaused = true,
+                            currentItemId = "",
+                            message = "Verification required",
+                            settingsJson = settingsJson,
+                            includeItems = true,
+                        )
+                    }
                 }
             }
 
+            // A cooldown owns neither an output handle nor a busy worker.
+            // It must not delay handoff when a different item needs a browser.
+            if (cooldownMillis > 0L) delay(cooldownMillis)
             if (!retryCurrentRequest) {
                 if (nativeWorkerCurrentItemId == request.itemId) {
                     nativeWorkerCurrentItemId = ""

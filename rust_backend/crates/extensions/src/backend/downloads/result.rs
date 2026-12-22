@@ -140,7 +140,15 @@ pub(super) fn compact(mut value: Value) -> Value {
 
 pub(super) fn failure(service: &str, message: &str, kind: &str, retry: i64) -> Value {
     let mut response = native_error_response(message);
-    if !kind.is_empty() {
+    if kind == "server_busy" || message.contains("SERVER_BUSY") {
+        response["error_type"] = "server_busy".into();
+        response["error"] = "SERVER_BUSY".into();
+    } else if message.contains("GATEWAY_RATE_LIMITED") {
+        response["error_type"] = "rate_limited".into();
+    } else if message.contains("CLOCK_SKEW") {
+        response["error_type"] = "clock_skew".into();
+        response["error"] = "CLOCK_SKEW".into();
+    } else if !kind.is_empty() {
         response["error_type"] = kind.into();
     }
     response["service"] = service.into();

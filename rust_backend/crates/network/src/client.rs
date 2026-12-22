@@ -343,6 +343,30 @@ impl NetworkSession {
         }
     }
 
+    /// Signed requests bind the method and target. Never follow redirects,
+    /// share browser cookies, or replay a failed request over plain HTTP.
+    pub fn signed_request(
+        &self,
+        request: HttpRequest,
+        timeout: Option<Duration>,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<HttpResponse, String> {
+        self.without_redirects(timeout).request(request, check)
+    }
+
+    /// Isolate cookies, forbid redirects and disable HTTP compatibility fallback.
+    pub fn without_redirects(&self, timeout: Option<Duration>) -> Self {
+        Self {
+            service: Arc::clone(&self.service),
+            permissions: self.permissions.clone(),
+            native_media: false,
+            follow_redirects: false,
+            timeout: timeout.unwrap_or(self.timeout),
+            cookies: Mutex::default(),
+            grants: Arc::clone(&self.grants),
+        }
+    }
+
     pub fn reset_connections(&self) {
         self.service.reset_connections();
     }
@@ -573,6 +597,9 @@ impl NetworkSession {
             }
             let status = response.status();
             if !self.follow_redirects && matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
+                if !self.native_media {
+                    return Err("signed request redirect blocked".into());
+                }
                 return Err("media redirect blocked: request a fresh descriptor".into());
             }
             if matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308)
@@ -784,6 +811,7 @@ impl NetworkSession {
         let response = match response {
             Err(_)
                 if pool.allow_http_fallback
+                    && (self.follow_redirects || self.native_media)
                     && self.permissions.is_none()
                     && url.scheme == "https"
                     && can_replay =>

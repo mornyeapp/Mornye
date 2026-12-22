@@ -254,6 +254,11 @@ impl AuthRegistry {
 
     pub fn clear_pending(&self, id: &str) {
         let mut state = self.state.lock().expect("auth registry lock");
+        // Shutdown drops the in-memory copy first. Late VM cleanup must not
+        // overwrite the encrypted callback journal with an empty registry.
+        if state.closed {
+            return;
+        }
         Self::remove_pending(&mut state, id, self.now());
         let _ = self.persist(&state);
     }

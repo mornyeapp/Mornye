@@ -330,9 +330,9 @@
                 status() { return invokeSession("status", []); },
                 clear() { return invokeSession("clear", []); },
                 completeGrant(grant) { return invokeSession("completeGrant", arguments.length ? [goString(grant)] : []); },
-                signedFetch(method, path, body, headers) {
+                signedFetch(method, path, body, headers, timeoutMs) {
                     if (arguments.length < 2) return invokeSession("signedFetch", []);
-                    try { return invokeSession("signedFetch", [goString(method), goString(path), bodyString(body, false), requestHeaders(headers)]); }
+                    try { return invokeSession("signedFetch", [goString(method), goString(path), bodyString(body, false), requestHeaders(headers), timeoutMs]); }
                     catch (error) { return {ok: false, error: goString(error)}; }
                 }
             };

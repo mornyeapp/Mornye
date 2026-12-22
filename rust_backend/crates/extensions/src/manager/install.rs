@@ -61,6 +61,7 @@ impl ExtensionManager {
         Arc::new(Installed {
             manifest: package.manifest.clone(),
             manifest_json: package.manifest_json.clone(),
+            archive_sha256: archive_digest(path, &package.manifest),
             source: path.to_owned(),
             status: RwLock::new(Status {
                 enabled,
