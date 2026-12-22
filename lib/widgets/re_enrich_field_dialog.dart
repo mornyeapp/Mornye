@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_checkbox.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -22,7 +22,6 @@ import 'package:mornye/widgets/metadata_text_field.dart'
     show MetadataTextField, metadataEditorLabelWidth;
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
-import '../l10n/app_localizations.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/cover_image_picker.dart';
 import 'package:mornye/services/metadata_cover_resources.dart';
@@ -116,7 +115,7 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
       setState(
         () => _coverError = AppLocalizations.of(
           context,
-        ).snackbarError(userFacingErrorMessage(error)),
+        ).snackbarError(context.friendlyError(error)),
       );
     } finally {
       if (mounted) setState(() => _pickingCover = false);

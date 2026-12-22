@@ -14,7 +14,6 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/string_utils.dart';
-import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -173,7 +172,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
       } on StateError catch (e) {
         entry.error = e.message;
       } catch (e) {
-        entry.error = userFacingErrorMessage(e);
+        entry.error = mounted ? context.friendlyError(e) : '';
       }
       if (!mounted) return;
       setState(() => _current++);

@@ -2,6 +2,10 @@ import 'package:flutter/services.dart';
 
 const defaultUserFacingErrorMessage =
     'The operation could not be completed. Please try again.';
+const connectionErrorMessage =
+    'Unable to connect. Check your internet connection.';
+const timedOutErrorMessage = 'The request timed out. Please try again.';
+const cancelledErrorMessage = 'The operation was cancelled.';
 
 final _rateLimitPattern = RegExp(
   r'\b429\b|rate limit|too many requests',
@@ -62,12 +66,13 @@ String _sanitizeText(String raw, {required String fallback}) {
       lower.contains('failed host lookup') ||
       lower.contains('connection refused') ||
       lower.contains('network is unreachable')) {
-    return 'Unable to connect. Check your internet connection.';
+    return connectionErrorMessage;
   }
   if (lower.contains('timeoutexception') ||
       lower.contains('timed out') ||
-      lower.contains('timeout')) {
-    return 'The request timed out. Please try again.';
+      lower.contains('timeout') ||
+      lower.contains('deadline exceeded')) {
+    return timedOutErrorMessage;
   }
   if (lower.contains('missingpluginexception') ||
       lower.contains('no implementation found for method') ||
@@ -164,7 +169,7 @@ String _messageFromCode(String code, {required String fallback}) {
   if (genericCodes.contains(lower) || RegExp(r'^\d+$').hasMatch(lower)) {
     return fallback;
   }
-  if (lower.contains('cancel')) return 'The operation was cancelled.';
+  if (lower.contains('cancel')) return cancelledErrorMessage;
 
   normalized = lower
       .replaceFirst(RegExp(r'^(?:error|err)_'), '')

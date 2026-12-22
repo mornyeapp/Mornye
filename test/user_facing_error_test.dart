@@ -1,5 +1,8 @@
+import 'dart:ui';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/user_facing_error.dart';
 
 void main() {
@@ -75,6 +78,10 @@ void main() {
         'Unable to connect. Check your internet connection.',
       );
       expect(
+        userFacingErrorMessage('Exception: context deadline exceeded'),
+        'The request timed out. Please try again.',
+      );
+      expect(
         userFacingErrorMessage(
           'MissingPluginException(No implementation found for method save)',
           fallback: 'Could not save metadata',
@@ -89,5 +96,27 @@ void main() {
         'Song not found on any service',
       );
     });
+  });
+
+  test('common failures are told in the language of the app', () {
+    final l10n = lookupAppLocalizations(const Locale('id'));
+    expect(
+      l10n.errorMessage('SocketException: Failed host lookup: api.test'),
+      l10n.errorNoConnection,
+    );
+    expect(
+      l10n.errorMessage('context deadline exceeded'),
+      l10n.networkErrorTimeout,
+    );
+    expect(l10n.errorMessage(null), l10n.errorOperationFailed);
+    expect(
+      l10n.errorMessage(PlatformException(code: 'CANCELLED')),
+      l10n.errorCancelled,
+    );
+    expect(
+      l10n.errorMessage(null, fallback: 'Could not save'),
+      'Could not save',
+    );
+    expect(l10n.errorMessage('Song not found'), 'Song not found');
   });
 }

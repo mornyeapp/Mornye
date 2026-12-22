@@ -99,17 +99,8 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
                 backgroundColor: Colors.transparent,
                 surfaceTintColor: Colors.transparent,
                 elevation: 0,
-                leadingWidth: 68,
-                leading: Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 12),
-                  child: HeaderCircleButton(
-                    icon: Icons.arrow_back,
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ),
+                leadingWidth: _CircleBack.slotWidth(context),
+                leading: const _CircleBack(),
               ),
               body: MediaQuery.removePadding(
                 context: context,
@@ -209,19 +200,10 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
         appBar: DesktopTopRowBar(
           bar: AppBar(
             title: Text(title),
-            leadingWidth: context.isMornye ? 68 : null,
-            leading: context.isMornye
-                ? Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 12),
-                    child: HeaderCircleButton(
-                      icon: Icons.arrow_back,
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).backButtonTooltip,
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  )
+            leadingWidth: context.isMornye
+                ? _CircleBack.slotWidth(context)
                 : null,
+            leading: context.isMornye ? const _CircleBack() : null,
           ),
         ),
         body: loadingBody,
@@ -314,12 +296,39 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
       );
     }
     return Scaffold(
-      appBar: DesktopTopRowBar(bar: AppBar(title: Text(title))),
+      appBar: DesktopTopRowBar(
+        bar: AppBar(
+          title: Text(title),
+          leadingWidth: context.isMornye
+              ? _CircleBack.slotWidth(context)
+              : null,
+          leading: context.isMornye ? const _CircleBack() : null,
+        ),
+      ),
       body: Center(
         child: Padding(padding: const EdgeInsets.all(16), child: card),
       ),
     );
   }
+}
+
+/// The round back button of a Mornye page that is loading or failed to load,
+/// where the loaded page's header has it.
+class _CircleBack extends StatelessWidget {
+  const _CircleBack();
+
+  static double slotWidth(BuildContext context) =>
+      kToolbarHeight + detailHeaderEdgeInset(context);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsetsDirectional.only(start: detailHeaderEdgeInset(context)),
+    child: HeaderCircleButton(
+      icon: Icons.arrow_back,
+      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+      onPressed: () => Navigator.pop(context),
+    ),
+  );
 }
 
 /// Defers swapping the loading scaffold for the loaded screen until the push

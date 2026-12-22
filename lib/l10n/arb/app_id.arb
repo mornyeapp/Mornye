@@ -1816,6 +1816,18 @@
   "@errorNoTracksFound": {
     "description": "Error - search returned no results"
   },
+  "errorNoConnection": "Tidak dapat terhubung. Periksa koneksi internet.",
+  "@errorNoConnection": {
+    "description": "Error when a server cannot be reached at all"
+  },
+  "errorOperationFailed": "Tindakan ini tidak berhasil. Coba lagi.",
+  "@errorOperationFailed": {
+    "description": "Error without any known reason"
+  },
+  "errorCancelled": "Tindakan ini dibatalkan.",
+  "@errorCancelled": {
+    "description": "Shown when an operation was cancelled before it finished"
+  },
   "searchEmptyResultSubtitle": "Coba kata kunci lain",
   "@searchEmptyResultSubtitle": {
     "description": "Subtitle shown under the empty search result state on the home screen"

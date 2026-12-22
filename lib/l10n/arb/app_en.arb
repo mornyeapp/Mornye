@@ -2643,6 +2643,18 @@
   "@errorNoTracksFound": {
     "description": "Error - search returned no results"
   },
+  "errorNoConnection": "Unable to connect. Check your internet connection.",
+  "@errorNoConnection": {
+    "description": "Error when a server cannot be reached at all"
+  },
+  "errorOperationFailed": "The operation could not be completed. Please try again.",
+  "@errorOperationFailed": {
+    "description": "Error without any known reason"
+  },
+  "errorCancelled": "The operation was cancelled.",
+  "@errorCancelled": {
+    "description": "Shown when an operation was cancelled before it finished"
+  },
   "extensionAlbumOpenFailed": "Couldn't open this album. Check your connection and try again.",
   "@extensionAlbumOpenFailed": {
     "description": "Notice on a phone when an extension album page failed to load"
