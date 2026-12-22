@@ -37,9 +37,10 @@ class _ThemePreviewCard extends StatelessWidget {
                 Row(
                   children: [
                     AppIcon(
-                      Icons.library_music_outlined,
+                      CupertinoIcons.music_note,
                       color: colorScheme.primary,
                     ),
+
                     const SizedBox(width: 16),
                     Text(
                       context.l10n.appName,
@@ -51,16 +52,16 @@ class _ThemePreviewCard extends StatelessWidget {
                 MornyeTabBar(
                   destinations: [
                     NavigationDestination(
-                      icon: const AppIcon(Icons.home_outlined),
+                      icon: const AppIcon(CupertinoIcons.house_fill),
                       label: context.l10n.navHome,
                     ),
                     NavigationDestination(
-                      icon: const AppIcon(Icons.library_music_outlined),
+                      icon: const AppIcon(CupertinoIcons.square_stack_fill),
                       label: context.l10n.navLibrary,
                     ),
                     // The Mornye bar ends in Search; Settings is not a tab.
                     NavigationDestination(
-                      icon: const AppIcon(Icons.search),
+                      icon: const AppIcon(CupertinoIcons.search),
                       label: context.l10n.mornyeSearch,
                     ),
                   ],

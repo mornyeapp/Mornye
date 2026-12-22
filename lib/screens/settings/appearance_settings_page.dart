@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:intl/intl.dart' show NumberFormat;
@@ -209,7 +210,6 @@ class AppearanceSettingsPage extends ConsumerWidget {
                         : Icons.palette_outlined,
                     trailing: SettingsChoiceMark(
                       selected: themeSettings.style == style,
-                      icon: Icons.check_circle,
                     ),
                     selected: themeSettings.style == style,
                     onTap: () =>
