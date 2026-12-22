@@ -82,7 +82,9 @@ void main() {
   ) async {
     final container = await _open(tester);
     expect((_bar(tester).tab, _bar(tester).repo), (StartupTab.home, true));
-    expect(_bar(tester).radio, isFalse);
+    // Radio is on for a new install.
+    expect(_bar(tester).radio, isTrue);
+
 
     await _tap(
       tester,

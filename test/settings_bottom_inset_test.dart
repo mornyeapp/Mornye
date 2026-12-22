@@ -104,7 +104,10 @@ void main() {
         expect(tester.getBottomRight(last).dy, lessThanOrEqualTo(700 - inset));
         scroll.position.jumpTo(0);
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Folder Organization'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Folder Organization'));
+
         await tester.pumpAndSettle();
         final part = tester.state<ScrollableState>(
           find.byType(Scrollable).first,
