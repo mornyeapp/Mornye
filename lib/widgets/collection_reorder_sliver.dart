@@ -263,6 +263,7 @@ class _CollectionReorderSliverState extends State<CollectionReorderSliver> {
     return TrackCard(
       style: collectionTrackCardStyle(context),
       leadingArtwork: true,
+      leadingWidth: size,
       leading: ClipRRect(
         borderRadius: context.tokens.borderRadiusThumb,
         child: track.coverUrl?.isNotEmpty == true

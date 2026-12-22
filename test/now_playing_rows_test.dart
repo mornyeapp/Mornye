@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
@@ -755,6 +756,40 @@ void main() {
       await tester.pumpWidget(_app(tinted(card()), mornye: true));
       await tester.pump();
       expect(find.byType(NowPlayingIndicator), findsNothing);
+    });
+
+    testWidgets('a Mornye separator starts under the title', (tester) async {
+      for (final (style, width, artwork) in const [
+        (TrackCardStyle.flat, null, true),
+        (TrackCardStyle.flat, 48.0, true),
+        (TrackCardStyle.flat, 24.0, false),
+        (TrackCardStyle.filled, null, true),
+        (TrackCardStyle.filled, 48.0, true),
+      ]) {
+        await tester.pumpWidget(
+          _app(
+            Builder(
+              builder: (context) => TrackCard(
+                style: style,
+                leadingArtwork: artwork,
+                leadingWidth: width,
+                leading: SizedBox.square(
+                  dimension: width ?? context.tokens.coverList,
+                ),
+                title: 'Song',
+                subtitle: const Text('Artist'),
+              ),
+            ),
+            mornye: true,
+          ),
+        );
+        await tester.pump();
+        expect(
+          tester.getTopLeft(find.byType(Divider)).dx,
+          tester.getTopLeft(find.text('Song')).dx,
+          reason: '$style $width',
+        );
+      }
     });
 
     testWidgets('Mornye keeps its selection tint', (tester) async {

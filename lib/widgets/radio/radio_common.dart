@@ -736,7 +736,7 @@ class RadioStationSkeleton extends StatelessWidget {
             ),
             Padding(
               padding: EdgeInsetsDirectional.only(
-                start: tokens.coverList + 40,
+                start: tokens.gapSm + 2 * tokens.gapMd + tokens.coverList,
                 end: 20,
               ),
               child: Divider(

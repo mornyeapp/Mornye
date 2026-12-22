@@ -1030,6 +1030,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                   return TrackCard(
                     style: collectionTrackCardStyle(context),
                     leadingArtwork: true,
+                    leadingWidth: tokens.coverCompact,
                     leading: ClipRRect(
                       borderRadius: BorderRadius.circular(tokens.radiusThumb),
                       child: LibraryItemArtwork(

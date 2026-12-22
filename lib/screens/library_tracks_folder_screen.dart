@@ -1828,6 +1828,7 @@ class _CollectionTrackTile extends ConsumerWidget {
       isCurrent: isCurrent,
       isPlaying: isPlaying,
       leadingArtwork: true,
+      leadingWidth: context.tokens.coverCompact,
       leading: HeroMode(
         enabled: heroTag != null,
         child: Builder(

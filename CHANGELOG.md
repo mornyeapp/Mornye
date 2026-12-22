@@ -97,6 +97,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **One cover for each playlist**: A playlist now shows its first song's cover everywhere. Before, its tile in the Library could change to another cover after you opened it, a playlist you had emptied kept its old one, and a playlist found in the Library search could show none.
 - **Menu rows cut short**: A menu behind a "More" button widens to its longest row, so a long row such as "Save queue as playlist" is no longer cut off with dots.
 - **More rows below in Mornye menus**: A menu too long for the screen now fades at its edge, so rows such as *Sleep timer* further down are not missed.
+- **Lines between songs in Mornye**: The thin line under a song now starts right under its title. On album, playlist and search pages it started a little further to the right.
 - **Write lyrics hard to read in Mornye**: On a song without lyrics, the *Write lyrics* button was dark blue on the player's colours. It is now white like the other controls.
 - **Installing extensions**: The Store no longer asks you to turn on an extension that is on already, an extension waiting for another install shows that it is busy, and a repository that could not be removed says why.
 - **Extension settings**: A number typed with a decimal comma, such as 1,5, is now kept, text in a number field is refused with a message instead of clearing the setting, and a value that could not be saved says so.

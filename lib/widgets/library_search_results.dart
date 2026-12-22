@@ -574,6 +574,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           isCurrent: playback?.isCurrent ?? false,
           isPlaying: playback?.isPlaying ?? false,
           leadingArtwork: song,
+          leadingWidth: 52,
           trailing: song
               ? SongRowButton(
                   playButton: plain

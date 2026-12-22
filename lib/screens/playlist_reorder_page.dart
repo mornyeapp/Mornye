@@ -129,6 +129,7 @@ class _ReorderTrackRow extends StatelessWidget {
     return TrackCard(
       style: collectionTrackCardStyle(context),
       leadingArtwork: true,
+      leadingWidth: size,
       leading: ClipRRect(
         borderRadius: context.tokens.borderRadiusThumb,
         child: LocalOrNetworkCoverImage(

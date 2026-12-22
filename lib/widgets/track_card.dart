@@ -655,6 +655,7 @@ class TrackCard extends StatelessWidget {
     // A numbered list's last line closes it from the number's edge.
     final closesList =
         leadingWidth != null &&
+        leadingWidth! < tokens.coverCompact &&
         (context.dependOnInheritedWidgetOfExactType<TrackCardSegment>()?.last ??
             false);
     return swipe(
@@ -666,11 +667,12 @@ class TrackCard extends StatelessWidget {
             card,
             Padding(
               padding: EdgeInsetsDirectional.only(
-                start: leadingWidth == null
-                    ? tokens.coverList + 40
-                    : closesList
+                start: closesList
                     ? tokens.gapSm + tokens.gapMd
-                    : tokens.gapSm + 2 * tokens.gapMd + leadingWidth!,
+                    : cardMargin.resolve(TextDirection.ltr).left +
+                          contentPadding.start +
+                          (leadingWidth ?? tokens.coverList) +
+                          tokens.gapMd,
                 end: 20,
               ),
               // A light line on a dark page and a dark one on a light page.

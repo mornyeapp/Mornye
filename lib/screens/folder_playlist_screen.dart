@@ -236,21 +236,21 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                   index: row,
                   count: shown,
                   child: TrackCard(
-                    leadingWidth: album ? 32 : null,
-                    leading: album
-                        ? SizedBox(
-                            width: 32,
-                            child: Center(
-                              child: Text(
-                                '${index + 1}',
-                                style: theme.textTheme.bodyMedium?.copyWith(
+                    leadingWidth: 32,
+                    leading: SizedBox(
+                      width: 32,
+                      child: Center(
+                        child: Text(
+                          '${index + 1}',
+                          style: album
+                              ? theme.textTheme.bodyMedium?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                   fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          )
-                        : Text('${index + 1}'),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
                     title: track.title,
                     subtitle: Text(track.artist),
                     style: collectionTrackCardStyle(context),

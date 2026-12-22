@@ -464,6 +464,7 @@ class _SuggestionRow extends ConsumerWidget {
     return TrackCard(
       style: collectionTrackCardStyle(context),
       leadingArtwork: true,
+      leadingWidth: size,
       leading: ClipRRect(
         borderRadius: context.tokens.borderRadiusThumb,
         child: cover.isEmpty

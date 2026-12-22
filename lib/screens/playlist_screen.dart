@@ -778,6 +778,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                         forceQualityPicker: forceQualityPicker,
                       ),
                   leadingArtwork: true,
+                  leadingWidth: 48,
                   leading: track.coverUrl != null
                       ? DownloadableCover(
                           coverUrl: track.coverUrl,
