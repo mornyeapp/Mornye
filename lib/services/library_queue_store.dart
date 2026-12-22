@@ -1521,13 +1521,24 @@ class LibraryQueueStore {
       final cursor = usesCursor
           ? _queueCursorPredicate(request.cursor, orderTerms, args)
           : '';
-      final inventory = _albumInventory(
-        history: [?savedAlbums('h', 'downloaded')],
-        local: [?savedAlbums('l', 'local')],
-      );
+      // A filter can hide songs, or a whole source, of an album it keeps.
+      // Count just those albums rather than every album of the Library.
+      const downloads =
+          'FROM history_db.history candidate '
+          'WHERE candidate.album_key = albums.album_key';
+      final scans =
+          'FROM ${LibrarySchema.visibleView} candidate '
+          'WHERE candidate.album_key = albums.album_key '
+          'AND ${_notShadowedByHistory('candidate')}';
+      final inBothSources = unfiltered
+          ? 'COUNT(*) > 1'
+          : 'EXISTS (SELECT 1 $downloads) AND EXISTS (SELECT 1 $scans)';
+      final trackTotal = unfiltered
+          ? 'SUM(track_count)'
+          : '(SELECT COUNT(*) $downloads) + (SELECT COUNT(*) $scans)';
       return '''
         SELECT * FROM (
-          SELECT CASE WHEN ${unfiltered ? 'COUNT(*)' : 'inventory.sources'} > 1 THEN 'mixed' ELSE MIN(queue_source) END AS queue_source,
+          SELECT CASE WHEN $inBothSources THEN 'mixed' ELSE MIN(queue_source) END AS queue_source,
             album_key, MIN(album_name) AS album_name, MIN(artist_name) AS artist_name,
             MAX(cover_url) AS cover_url, MAX(cover_path) AS cover_path,
             MAX(sample_file_path) AS sample_file_path, SUM(track_count) AS track_count,
@@ -1542,10 +1553,9 @@ class LibraryQueueStore {
       }} AS sort_release,
             MAX(sort_genre) AS sort_genre
             ${isLibrarySizeSort(request.sortMode) ? ', MAX(sort_size_unknown) AS sort_size_unknown, SUM(sort_size) AS sort_size' : ''}
-          FROM (${parts.join(' UNION ALL ')})
-          ${unfiltered ? '' : 'JOIN ($inventory) inventory USING (album_key)'}
+          FROM (${parts.join(' UNION ALL ')}) ${unfiltered ? '' : 'albums'}
           GROUP BY album_key
-          HAVING ${unfiltered ? 'SUM(track_count)' : 'inventory.total'} > $minimumTracks
+          HAVING $trackTotal > $minimumTracks
         ) ${cursor.isEmpty ? '' : 'WHERE $cursor'}
       ''';
     }

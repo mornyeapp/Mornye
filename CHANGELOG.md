@@ -59,6 +59,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Covers use far less data**: A cover from the web is now downloaded at the size it is shown instead of always in full. Lists and shelves fill in sooner, and many more covers fit in the cover cache, so they are not downloaded again as often. A page shows the small cover at once and sharpens it when the larger one arrives. The full picture is still loaded when you open the cover, and downloaded songs keep their full cover.
 - **Home with a server that is off**: When many of the songs you played are on a server or drive that cannot be reached, Home now opens with far less work.
 - **Large Libraries keep up while you scroll**: Further down in Albums and Singles, and in Songs sorted by artist, album, release date and most other orders, the next entries now arrive almost at once. The whole Library was sorted again for every page before.
+- **Searching albums in a large Library**: Finding an album by name in the Library now reads only the albums that match, not every album you have.
 - **Simplified Chinese**: The translation now also covers smart playlists, podcast transcripts, automatic backup and the other features added in 5.5.5. Thanks @sige1991.
 
 ### Fixed
