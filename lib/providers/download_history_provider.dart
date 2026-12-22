@@ -995,26 +995,41 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     }
 
     final current = target.item;
-    final updated = current.copyWith(
-      trackName: trackName,
-      artistName: artistName,
-      albumName: albumName,
-      coverUrl: coverUrl,
-      albumArtist: albumArtist,
-      isrc: isrc,
-      trackNumber: trackNumber,
-      totalTracks: totalTracks,
-      discNumber: discNumber,
-      totalDiscs: totalDiscs,
-      releaseDate: releaseDate,
-      genre: genre,
-      composer: composer,
-      label: label,
-      copyright: copyright,
-      explicit: explicit,
-      hasLyrics: hasLyrics,
-      lyricsMetadataScanVersion: lyricsMetadataScanVersion,
-    );
+    // An empty text or a zero is a tag taken out of the file.
+    final updated = current
+        .copyWith(
+          trackName: trackName,
+          artistName: artistName,
+          albumName: albumName,
+          coverUrl: coverUrl,
+          albumArtist: albumArtist,
+          isrc: isrc,
+          trackNumber: trackNumber,
+          totalTracks: totalTracks,
+          discNumber: discNumber,
+          totalDiscs: totalDiscs,
+          releaseDate: releaseDate,
+          genre: genre,
+          composer: composer,
+          label: label,
+          copyright: copyright,
+          explicit: explicit,
+          hasLyrics: hasLyrics,
+          lyricsMetadataScanVersion: lyricsMetadataScanVersion,
+        )
+        .without([
+          if (albumArtist == '') 'albumArtist',
+          if (isrc == '') 'isrc',
+          if (trackNumber == 0) 'trackNumber',
+          if (totalTracks == 0) 'totalTracks',
+          if (discNumber == 0) 'discNumber',
+          if (totalDiscs == 0) 'totalDiscs',
+          if (releaseDate == '') 'releaseDate',
+          if (genre == '') 'genre',
+          if (composer == '') 'composer',
+          if (label == '') 'label',
+          if (copyright == '') 'copyright',
+        ]);
 
     await _db.upsert(updated.toJson());
     final updatedItems = target.index >= 0

@@ -64,6 +64,36 @@ void main() {
     },
   );
 
+  test('an empty extended answer keeps the values already found', () async {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return call.method == 'getDeezerExtendedMetadata'
+          ? jsonEncode({'genre': '', 'label': 'New label', 'copyright': ''})
+          : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final result = await service.enrich(
+      {
+        'id': 'deezer:42',
+        'genre': 'Rock',
+        'label': 'Old label',
+        'copyright': '2026 Example',
+      },
+      currentValues: const {},
+      fields: {'genre', 'label', 'copyright'},
+      providerId: null,
+      sourceTrackId: null,
+      durationMs: 0,
+      syncLyricsSettings: () async {},
+      isCurrent: () => true,
+    );
+    expect(result!.values, containsPair('genre', 'Rock'));
+    expect(result.values, containsPair('copyright', '2026 Example'));
+    expect(result.values, containsPair('label', 'New label'));
+  });
+
   Extension provider(String id, String name, {bool enabled = true}) =>
       Extension(
         id: id,

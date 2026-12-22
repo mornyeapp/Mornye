@@ -90,6 +90,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Backups leaving choices out**: A backup now also holds what you pinned to Home, your keyboard shortcuts on a computer and the song order you chose for albums and playlists. Shortcuts return only on the same kind of computer.
 - **Long menus on a computer**: A menu or right-click menu too long for the window shows its scroll bar again, so it is clear there is more below.
 - **Selecting a server song by its cover**: Holding the cover of a song that is only on your server now starts a selection, as holding the rest of the row does. Before, it only showed the "server only" label.
+- **Edited songs in the Library**: After you edit a song's details, re-enrich it from its page or undo that, the Library shows the new title, artist, album and other details at once. Before, a song from a scanned folder kept its old ones until the next scan.
+- **Details you clear stay cleared**: When you empty a detail of a downloaded song, such as its genre or track number, it no longer comes back when you open the song again.
+- **Smaller fixes in the metadata editor**: Auto-fill no longer empties a genre, label or copyright it had already found, Save works again after you remove a cover you had just picked and resized, and the button to embed lyrics comes back when you swipe to another song during a save to your server.
 - **Removing songs from Loved or Wishlist**: With songs selected in Loved or Wishlist, the action now reads "Remove from Loved" or "Remove from Wishlist". Before, it said "Remove from folder".
 - **Long titles on a Mornye phone**: A tab or page title too long for its line now shrinks, and takes a second line on a page that opens as a sheet, before it is cut off with dots.
 - **Numbers kept with their units**: In the audio comparison, a value such as "96 kHz" no longer breaks onto two lines between the number and its unit.

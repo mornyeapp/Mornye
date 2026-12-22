@@ -1,11 +1,27 @@
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/audio_format_utils.dart';
+import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
 
 // v4 records ReplayGain availability; older rows rescan once.
 const libraryAudioMetadataScanVersion = 4;
 const libraryLyricsMetadataScanVersion = 3;
+
+/// Tags a file can lack: the reader's key and the stored field's name.
+const optionalTagFields = {
+  'album_artist': 'albumArtist',
+  'isrc': 'isrc',
+  'track_number': 'trackNumber',
+  'total_tracks': 'totalTracks',
+  'disc_number': 'discNumber',
+  'total_discs': 'totalDiscs',
+  'date': 'releaseDate',
+  'genre': 'genre',
+  'composer': 'composer',
+  'label': 'label',
+  'copyright': 'copyright',
+};
 
 typedef LibraryFilePathRow = ({String id, String sourceId, String filePath});
 
@@ -190,6 +206,33 @@ class LocalLibraryItem {
       hasReplayGain: hasReplayGain ?? this.hasReplayGain,
       format: format ?? this.format,
     );
+  }
+
+  /// This song with the tags just read back from its edited file. The file
+  /// time stays old, so the next scan still picks up a changed cover.
+  LocalLibraryItem withFileTags(
+    Map<String, dynamic> tags, {
+    required String fileName,
+  }) {
+    String? text(String key) =>
+        normalizeOptionalString(tags[key]?.toString().trim());
+    return LocalLibraryItem.fromJson({
+      ...toJson(),
+      'trackName':
+          text('title') ?? fileName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+      'artistName': text('artist') ?? 'Unknown Artist',
+      'albumName': text('album') ?? 'Unknown Album',
+      for (final MapEntry(key: tag, value: field) in optionalTagFields.entries)
+        field:
+            const {
+              'trackNumber',
+              'totalTracks',
+              'discNumber',
+              'totalDiscs',
+            }.contains(field)
+            ? readPositiveInt(tags[tag])
+            : text(tag),
+    });
   }
 
   String get albumKey =>

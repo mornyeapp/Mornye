@@ -855,9 +855,8 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       }
     } finally {
       await covers.dispose();
-      if (mounted && cleanFilePath == sourcePath) {
-        _setState(() => _isEmbedding = false);
-      }
+      // Also after a swipe: the next song's Embed waits for this flag.
+      _setState(() => _isEmbedding = false);
     }
   }
 
@@ -1446,11 +1445,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
   Future<void> _reloadAfterReEnrichWrite(
     String sourcePath, {
     bool? hasLyrics,
+    Map<String, dynamic>? previous,
   }) async {
+    Map<String, dynamic>? tags;
     try {
       final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
       if (!mounted || sourcePath != cleanFilePath) return;
       if (refreshed['error'] == null) {
+        tags = refreshed;
         _setState(() => _editedMetadata = refreshed);
         if (_isNetworkItem) await _syncNetworkLibraryMetadata(refreshed);
       }
@@ -1462,7 +1464,11 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     if (!mounted || sourcePath != cleanFilePath) return;
     _markMetadataChanged();
     await _checkEmbeddedLyrics();
-    await _syncDownloadHistoryMetadata(hasLyrics: hasLyrics);
+    await _syncDownloadHistoryMetadata(
+      tags: tags,
+      previous: previous,
+      hasLyrics: hasLyrics,
+    );
     await _refreshReEnrichUndo();
   }
 
@@ -1493,6 +1499,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     }
     if (!mounted) return;
     final source = cleanFilePath;
+    final previous = _editedMetadata;
     final result = await ReEnrichUndo.instance.restore(
       source,
       artistTagMode: artistTagModeForExistingTags(
@@ -1502,7 +1509,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     );
     if (!mounted) return;
     if (result.restored) {
-      await _reloadAfterReEnrichWrite(source);
+      await _reloadAfterReEnrichWrite(source, previous: previous);
     } else {
       await _refreshReEnrichUndo();
     }
@@ -1518,13 +1525,36 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     );
   }
 
-  Future<void> _syncDownloadHistoryMetadata({bool? hasLyrics}) async {
+  /// Stores what the file now says: [tags] were read back from it, and
+  /// [previous] holds what it said before.
+  Future<void> _syncDownloadHistoryMetadata({
+    Map<String, dynamic>? tags,
+    Map<String, dynamic>? previous,
+    bool? hasLyrics,
+  }) async {
     final resolvedHasLyrics =
         hasLyrics ?? (_embeddedLyricsChecked ? _lyricsEmbedded : null);
     if (_isLocalItem) {
       final item = _localLibraryItem;
       if (item == null) return;
       try {
+        if (tags != null && !_isNetworkItem && !_isCueVirtualTrack) {
+          final edited = item
+              .withFileTags(
+                tags,
+                fileName: _extractFileNameFromPathOrUri(item.filePath),
+              )
+              .withAudioMetadata(
+                explicit: isExplicit,
+                hasLyrics: resolvedHasLyrics,
+              );
+          await LibraryDatabase.instance.upsertBatchExcludingHistory([
+            edited.toJson(),
+          ], sourceId: item.sourceId);
+          _setState(() => _currentLocalLibraryItem = edited);
+          await ref.read(localLibraryProvider.notifier).reloadFromStorage();
+          return;
+        }
         await LibraryDatabase.instance.updateAudioMetadata(
           item.id,
           explicit: isExplicit,
@@ -1540,7 +1570,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         }
         ref.read(localLibraryProvider.notifier).notifyTrackMetadataChanged();
       } catch (e) {
-        _log.w('Failed to sync local library explicit metadata: $e');
+        _log.w('Failed to sync local library metadata: $e');
       }
       return;
     }
@@ -1553,25 +1583,43 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       return trimmed;
     }
 
+    bool hasTag(Map<String, dynamic> values, String key) =>
+        !const {'', '0'}.contains(values[key]?.toString().trim() ?? '');
+    final item = _downloadItem!;
+    // Only a tag that was there and is gone; one the file never had stays.
+    final cleared = {
+      if (tags != null && previous != null)
+        for (final MapEntry(key: tag, value: field)
+            in optionalTagFields.entries)
+          if (hasTag(previous, tag) && !hasTag(tags, tag)) field,
+    };
+    if (cleared.isNotEmpty) {
+      _setState(() => _currentDownloadItem = item.without(cleared));
+    }
+    String? text(String field, String? value) =>
+        cleared.contains(field) ? '' : normalizedOrNull(value);
+    int? number(String field, int? value) =>
+        cleared.contains(field) ? 0 : value;
+
     try {
       await ref
           .read(downloadHistoryProvider.notifier)
           .updateMetadataForItem(
-            id: _downloadItem!.id,
+            id: item.id,
             trackName: trackName,
             artistName: artistName,
             albumName: albumName,
-            albumArtist: normalizedOrNull(albumArtist),
-            isrc: normalizedOrNull(isrc),
-            trackNumber: trackNumber,
-            totalTracks: totalTracks,
-            discNumber: discNumber,
-            totalDiscs: totalDiscs,
-            releaseDate: normalizedOrNull(releaseDate),
-            genre: normalizedOrNull(genre),
-            composer: normalizedOrNull(composer),
-            label: normalizedOrNull(label),
-            copyright: normalizedOrNull(copyright),
+            albumArtist: text('albumArtist', albumArtist),
+            isrc: text('isrc', isrc),
+            trackNumber: number('trackNumber', trackNumber),
+            totalTracks: number('totalTracks', totalTracks),
+            discNumber: number('discNumber', discNumber),
+            totalDiscs: number('totalDiscs', totalDiscs),
+            releaseDate: text('releaseDate', releaseDate),
+            genre: text('genre', genre),
+            composer: text('composer', composer),
+            label: text('label', label),
+            copyright: text('copyright', copyright),
             explicit: isExplicit,
             hasLyrics: resolvedHasLyrics,
             lyricsMetadataScanVersion: resolvedHasLyrics == null ? null : 1,

@@ -86,6 +86,15 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
     await _covers.release(oldDirectory);
   }
 
+  Future<void> _clearSelectedCover() async {
+    await _cleanupSelectedCoverTemp();
+    if (!mounted) return;
+    _setState(() {
+      // A size without a cover would make Save fail.
+      if (!_hasValue(_currentCoverPath)) _coverMaxDimension = null;
+    });
+  }
+
   Future<void> _pickCoverImage() async {
     try {
       final picked = await pickCoverImage(_covers);
@@ -170,13 +179,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
               if (hasSelectedCover)
                 SettingsFormPushButton(
                   title: context.l10n.trackCoverClearSelected,
-                  onPressed: _saving
-                      ? null
-                      : () async {
-                          await _cleanupSelectedCoverTemp();
-                          if (!mounted) return;
-                          _setState(() {});
-                        },
+                  onPressed: _saving ? null : _clearSelectedCover,
                 ),
             ],
           ),
@@ -332,13 +335,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
               const SizedBox(width: 8),
               AppIconButton(
                 tooltip: context.l10n.trackCoverClearSelected,
-                onPressed: _saving
-                    ? null
-                    : () async {
-                        await _cleanupSelectedCoverTemp();
-                        if (!mounted) return;
-                        _setState(() {});
-                      },
+                onPressed: _saving ? null : _clearSelectedCover,
                 icon: const Icon(Icons.close),
               ),
             ],
