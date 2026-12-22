@@ -26,6 +26,7 @@ import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/services/desktop_holiday_icon.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
@@ -698,6 +699,16 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
                 subtitle: ref.watch(appIconJoinsSnowProvider)
                     ? l10n.appearanceSeasonalDecorationIconSubtitle
                     : l10n.appearanceSeasonalDecorationSubtitle,
+                value: settings.seasonalDecoration,
+                onChanged: notifier.setSeasonalDecoration,
+              ),
+            // A computer has no snow, only the icon.
+            if (ref.watch(holidaySeasonProvider) && desktopHolidayIconOffered)
+              SettingsSwitchItem(
+                key: const ValueKey('holiday-app-icon'),
+                icon: Icons.ac_unit,
+                title: l10n.appearanceHolidayIcon,
+                subtitle: l10n.appearanceHolidayIconSubtitle,
                 value: settings.seasonalDecoration,
                 onChanged: notifier.setSeasonalDecoration,
               ),

@@ -15,6 +15,7 @@
 #include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
 #include "utils.h"
 
 namespace {
@@ -629,6 +630,10 @@ void FlutterWindow::HandleWindowCall(
       if (ok) hot_keys_.insert(id);
     }
     result->Success(flutter::EncodableValue(ok));
+  } else if (method == "setHolidayIcon") {
+    const auto* on = std::get_if<bool>(call.arguments());
+    SetHolidayIcon(on != nullptr && *on);
+    result->Success();
   } else if (method == "openMiniPlayer") {
     const double width = NumberArgument(call.arguments(), "width", 360);
     const double height = NumberArgument(call.arguments(), "height", 140);
@@ -767,6 +772,20 @@ void FlutterWindow::CloseMiniPlayer() {
                SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
   // Brings back the size and place, maximized when it was.
   SetWindowPlacement(hwnd, &mini_player_restore_placement_);
+}
+
+void FlutterWindow::SetHolidayIcon(bool on) {
+  // Without an icon of its own the window shows the class icon, the usual one.
+  const auto set = [this, on](WPARAM kind, int metric) {
+    const int size = GetSystemMetrics(metric);
+    HANDLE icon = on ? LoadImage(GetModuleHandle(nullptr),
+                                 MAKEINTRESOURCE(IDI_HOLIDAY_ICON), IMAGE_ICON,
+                                 size, size, LR_SHARED)
+                     : nullptr;
+    SendMessage(GetHandle(), WM_SETICON, kind, reinterpret_cast<LPARAM>(icon));
+  };
+  set(ICON_BIG, SM_CXICON);
+  set(ICON_SMALL, SM_CXSMICON);
 }
 
 void FlutterWindow::StartDrag() {

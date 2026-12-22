@@ -14,6 +14,7 @@ import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/services/app_status_bar.dart';
+import 'package:mornye/services/desktop_holiday_icon.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
@@ -342,6 +343,9 @@ class MornyeApp extends ConsumerWidget {
     ref.listen(equalizerProvider, (_, _) {});
     // The launcher icon follows the app's color when asked to.
     if (AppIconService.platformOffers) ref.listen(appIconProvider, (_, _) {});
+    if (desktopHolidayIconOffered) {
+      ref.listen(desktopHolidayIconProvider, (_, _) {});
+    }
     // The status bar follows its setting from the first frame on.
     AppStatusBar.setAlwaysHidden(ref.read(settingsProvider).hideStatusBar);
     ref.listen(

@@ -18238,6 +18238,14 @@
   "@appIconBlack": {
     "description": "Name of the near-black app icon; tooltip and screen reader label"
   },
+  "appearanceHolidayIcon": "Christmas app icon",
+  "@appearanceHolidayIcon": {
+    "description": "Toggle in Appearance on a computer, shown 15 to 31 December: the app icon wears a Santa hat while the app is open"
+  },
+  "appearanceHolidayIconSubtitle": "A Santa hat on the icon while Mornye is open, 15 to 31 December",
+  "@appearanceHolidayIconSubtitle": {
+    "description": "Subtitle of the Christmas app icon toggle on a computer; the icon in the Dock or taskbar changes, the installed one does not"
+  },
   "appIconHoliday": "Christmas",
   "@appIconHoliday": {
     "description": "Name of the app icon in a Santa hat, offered 15 to 31 December; tooltip and screen reader label"

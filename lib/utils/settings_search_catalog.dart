@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/services/app_icon_service.dart';
+import 'package:mornye/services/desktop_holiday_icon.dart';
 import 'package:mornye/services/spatial_audio.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -247,6 +248,13 @@ class SettingsSearchCatalog {
                  'clock',
                  'notifications',
                ],
+             ),
+           if (holidaySeason && desktopHolidayIconOffered)
+             SettingsSearchEntry(
+               icon: Icons.ac_unit,
+               title: l10n.appearanceHolidayIcon,
+               subtitle: l10n.appearanceHolidayIconSubtitle,
+               keywords: const ['christmas', 'holiday', 'dock', 'taskbar'],
              ),
            // Only Material on a phone or a tablet lets it snow.
            if (holidaySeason &&

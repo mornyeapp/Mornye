@@ -48,6 +48,9 @@ class FlutterWindow : public Win32Window {
 
   void StartDrag();
 
+  // The holiday icon on the window and in the taskbar, or the usual one.
+  void SetHolidayIcon(bool on);
+
   bool SetWindowMode(const std::string& mode);
   void NotifyWindowMode();
   void FitFullScreen();

@@ -324,6 +324,11 @@ class MainFlutterWindow: NSWindow {
       switch call.method {
       case "setHotKey":
         result(self.setHotKey(call.arguments))
+      case "setHolidayIcon":
+        // The Dock shows it while the app runs; nil brings the app's own back.
+        NSApp.applicationIconImage =
+          call.arguments as? Bool == true ? NSImage(named: "HolidayIcon") : nil
+        result(nil)
       case "startDrag":
         if let event = self.currentEvent ?? NSApp.currentEvent {
           self.performDrag(with: event)
