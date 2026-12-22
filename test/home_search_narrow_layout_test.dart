@@ -87,17 +87,19 @@ String _paintFingerprint(WidgetTester tester) {
 /// the phone's boxed runs and headings there; the phone and Mornye did not.
 /// The Mornye desktop value was re-recorded when a song without a cover took
 /// the cover's 4dp clip around its placeholder, for the artwork repair.
+/// The Material values were re-recorded when a revealed row's fade became an
+/// animated layer; without the old full-opacity lines they are the same.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': '074bb8095d28bf02724cc6a27a32e0c49fe128e8',
+  'phone Material': 'dbdb451f75e3e3931038d9bebe553ed6a9aa6115',
   'phone Mornye': '059dfc1b88202475ca1baf0d98c02c194bad7ba8',
-  'landscape phone Material': '7ff223fd184f5571a297ff6ca8d93291c92f2342',
+  'landscape phone Material': 'a0e81eb3de5f044489a92c698cc19f589b016441',
   'landscape phone Mornye': 'ff442c40551f21d319aab76a5bb314ad2f6627dd',
-  'portrait tablet Material': '6129db984ed02168ec9344e4017bec47a8d0e52f',
+  'portrait tablet Material': '5886abd9b60b6eeb0f336c8140e9b153c38f09e6',
   'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',
-  'narrow desktop window Material': '1982f97b75b0602d5a59cd4e05f9bf40453432f2',
+  'narrow desktop window Material': 'a0d7d73b40c5436f1602881703a2c20b8c780fb9',
   'narrow desktop window Mornye': 'b0438fd3669f6db9f9cffd9a264c5c58285e5789',
 };
 
