@@ -11,6 +11,8 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_artist_screen.dart';
+import 'package:mornye/screens/mornye_library_screen.dart'
+    show LibraryBrowseArtwork;
 import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -131,6 +133,17 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
+  for (final (mornye, edge) in [(false, 16.0), (true, 20.0)]) {
+    testWidgets('an artist\'s albums start on the page edge '
+        '(Mornye: $mornye)', (tester) async {
+      await _pump(tester, mornye: mornye);
+      final cover = tester.getRect(find.byType(LibraryBrowseArtwork));
+      expect(cover.left, edge);
+      final title = tester.widget<Text>(find.text('First Album'));
+      expect(title.style?.fontWeight, mornye ? isNull : FontWeight.w600);
+    });
+  }
+
   for (final mornye in [false, true]) {
     testWidgets('an artist opens on their albums and switches to all their '
         'songs (Mornye: $mornye)', (tester) async {

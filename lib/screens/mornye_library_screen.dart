@@ -55,6 +55,7 @@ import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/track_table.dart'
     show albumRowSelectionColor;
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_artist_picture.dart';
@@ -67,6 +68,7 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/mornye_library_sections.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -1059,6 +1061,21 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     ),
   );
 
+  /// A Material phone's or tablet's artist page borrows this screen; its
+  /// albums take the measures of the Library's own grid.
+  bool get _materialTouch =>
+      materialRefreshedLayout(context) && !isDesktopPlatform;
+
+  double get _touchMargin => _materialTouch ? 16 : mornyePageMargin();
+
+  double _materialCaptionHeight(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    // As the Library's grid: 8 above the title and 4 to spare.
+    return textLineHeight(context, text.bodyMedium, 20) +
+        textLineHeight(context, text.bodySmall, 16) +
+        12;
+  }
+
   /// Album covers in a grid. Desktop covers start [top] under the toolbar
   /// band or a period's name.
   Widget _buildAlbumGrid(
@@ -1074,7 +1091,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             DesktopAlbumGrid.edge + listInset,
             0,
           )
-        : EdgeInsets.symmetric(horizontal: mornyePageMargin() + listInset),
+        : EdgeInsets.symmetric(horizontal: _touchMargin + listInset),
     sliver: SliverLayoutInfoBuilder(
       select: (constraints) => constraints.crossAxisExtent,
       builder: (context, crossAxisExtent) {
@@ -1082,7 +1099,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         // covers on tablets. Desktop windows take ~200pt covers 20pt apart
         // (209 at a 1400pt window, as the reference app), with two caption
         // lines for the title.
-        final spacing = 20.0;
+        final material = _materialTouch;
+        final spacing = material ? 12.0 : 20.0;
         final columns = (crossAxisExtent / 160).floor().clamp(2, 8);
         final width = (crossAxisExtent - spacing * (columns - 1)) / columns;
         final scaler = MediaQuery.textScalerOf(context);
@@ -1097,8 +1115,10 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               : SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   crossAxisSpacing: spacing,
-                  mainAxisSpacing: 16,
-                  mainAxisExtent: width + scaler.scale(16) * 3.2 + 24,
+                  mainAxisSpacing: material ? 20 : 16,
+                  mainAxisExtent: material
+                      ? width + _materialCaptionHeight(context)
+                      : width + scaler.scale(16) * 3.2 + 24,
                 ),
           itemCount: rows.length,
           itemBuilder: (context, index) {
@@ -1260,9 +1280,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     );
     final searchField = Padding(
       padding: EdgeInsets.fromLTRB(
-        mornyePageMargin() + listInset,
+        _touchMargin + listInset,
         8,
-        mornyePageMargin() + listInset,
+        _touchMargin + listInset,
         16,
       ),
       child: AppSearchField(
@@ -1975,6 +1995,67 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     );
   }
 
+  /// An album as the Library's own Material grid draws it.
+  Widget _materialAlbumTile(
+    LibraryBrowseEntry entry,
+    VoidCallback onTap, {
+    int? coverExtent,
+  }) {
+    final theme = Theme.of(context);
+    final radius = BorderRadius.circular(materialTileCoverRadius);
+    final completeness = entry.completeness;
+    return MornyeZoomSource(
+      radius: materialTileCoverRadius,
+      child: Semantics(
+        button: true,
+        child: ExpressivePressable.builder(
+          tapBounce:
+              !materialPhoneLayout(context) ||
+              theme.platform != TargetPlatform.android,
+          builder: (context, pressed) => ShelfTileInk(
+            onTap: onTap,
+            onHighlightChanged: pressed,
+            borderRadius: radius,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: ClipRRect(
+                    borderRadius: radius,
+                    child: LibraryBrowseArtwork(
+                      entry: entry,
+                      localCacheExtent: coverExtent,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  entry.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  completeness == null
+                      ? entry.artist
+                      : '${entry.artist} · ${completeness.badge}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildAlbumTile(
     LibraryBrowseEntry entry,
     ColorScheme colors, {
@@ -2001,6 +2082,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         onTap: open,
         onLongPressUp: () => setState(() => _selectedAlbum = entry.key),
       );
+    }
+    if (_materialTouch) {
+      return _materialAlbumTile(entry, open, coverExtent: coverExtent);
     }
     return MornyeZoomSource(
       radius: 8,

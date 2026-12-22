@@ -161,6 +161,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Search out of line**: In the Mornye style, Recent and the shelves of the Search page start on the same line as the page's title and field, and recent items show their icon while a cover loads instead of a blank space.
 - **Preview of the Mornye style**: The small preview in Appearance shows the tab icons the style really uses.
 - **Headings on Search**: In the Material style, the headings of the Search page start on the same line as its title, as they do on Home and Radio.
+- **Albums of an artist in the Library**: In the Material style on a phone or tablet, an artist's albums line up with the buttons above them and look like the albums of the Library's Albums page.
 
 ## [5.5.5] - 2026-12-19
 
