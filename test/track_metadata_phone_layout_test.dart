@@ -25,7 +25,6 @@ Future<void> _pump(WidgetTester tester, Size size, {ThemeData? theme}) async {
     ProviderScope(
       child: MaterialApp(
         theme: theme ?? AppTheme.dark(),
-
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: TrackMetadataScreen(

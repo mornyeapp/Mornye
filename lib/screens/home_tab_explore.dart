@@ -79,8 +79,8 @@ extension _HomeTabExploreUI on _HomeTabState {
       children: [
         Padding(
           padding: plain
-              ? EdgeInsets.fromLTRB(
-                  edge,
+              ? EdgeInsetsDirectional.fromSTEB(
+                  edge + _plainHeadingInset,
                   first ? 16 : _plainSectionGap,
                   edge,
                   _plainHeadingGap,
@@ -107,7 +107,6 @@ extension _HomeTabExploreUI on _HomeTabState {
               padding: EdgeInsets.symmetric(
                 horizontal: edge - (plain ? _plainShelfGap / 2 : 6),
               ),
-
               itemCount: section.items.length,
               itemBuilder: (context, index) {
                 final item = section.items[index];
@@ -145,8 +144,8 @@ extension _HomeTabExploreUI on _HomeTabState {
       children: [
         Padding(
           padding: plain
-              ? EdgeInsets.fromLTRB(
-                  edge,
+              ? EdgeInsetsDirectional.fromSTEB(
+                  edge + _plainHeadingInset,
                   first ? 16 : _plainSectionGap,
                   edge,
                   _plainHeadingGap,
@@ -163,7 +162,6 @@ extension _HomeTabExploreUI on _HomeTabState {
             padding: EdgeInsets.symmetric(
               horizontal: edge - (plain ? _plainShelfGap / 2 : 6),
             ),
-
             itemCount: 6,
             itemBuilder: (context, index) => SizedBox(
               width: cardSize,

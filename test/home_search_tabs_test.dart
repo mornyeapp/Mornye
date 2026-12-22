@@ -1073,13 +1073,15 @@ void main() {
     final search = tester.getRect(find.byType(AppSearchField));
     expect(search.left, 24);
     expect(search.right, size.width - 24, reason: 'the search runs full');
+    final pageTitle = tester.getTopLeft(find.text('Search').first).dx;
     for (final title in ['New', 'Best New Songs']) {
-      expect(tester.getTopLeft(find.text(title)).dx, 24, reason: title);
+      expect(tester.getTopLeft(find.text(title)).dx, pageTitle, reason: title);
     }
+
     expect(
       tester.getTopLeft(find.text('new album 0')).dx,
       24,
-      reason: 'the first featured card starts under its title',
+      reason: 'the first featured card starts under the field',
     );
     // Both shelves still scroll to the window's edge.
     for (final title in ['new album 0', 'songs album 0']) {
@@ -1595,10 +1597,12 @@ void main() {
       final shelf = tester.getTopLeft(find.text('New albums'));
       expect(shelf.dx, greaterThan(16));
       expect(tester.getTopLeft(find.text('Quick songs')).dx, shelf.dx);
-      // The first card stands under its heading.
+      expect(shelf.dx, tester.getTopLeft(find.text('Search').first).dx);
+      // The first card stands under its heading; Material's heading is set
+      // 8 in, on the page title's edge.
       expect(
         tester.getTopLeft(find.byType(DownloadableCover).first).dx,
-        shelf.dx,
+        shelf.dx - (mornye ? 0 : 8),
       );
 
       if (!mornye) {

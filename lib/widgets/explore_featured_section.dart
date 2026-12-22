@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/explore_provider.dart';
-import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
-import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 typedef ExploreItemTap =
     void Function(
@@ -30,13 +30,11 @@ class ExploreFeaturedSection extends StatelessWidget {
     this.first = false,
   });
 
-  /// Material phones set the plain Search heading; Mornye, tablets, TV
-  /// (directional navigation) and desktop keep theirs.
+  /// Material sets the plain heading of Search's other sections; Mornye and
+  /// TV (directional navigation) keep theirs.
   static bool _plain(BuildContext context) =>
-      !context.isMornye &&
-      !isDesktopPlatform &&
-      MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
-      MediaQuery.sizeOf(context).shortestSide < 600;
+      materialRefreshedLayout(context) &&
+      MediaQuery.navigationModeOf(context) != NavigationMode.directional;
 
   @override
   Widget build(BuildContext context) {
@@ -64,8 +62,8 @@ class ExploreFeaturedSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                inset,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                inset + (plain ? 8 : 0),
                 plain && !first ? 32 : (plain ? 16 : 20),
                 inset,
                 12,

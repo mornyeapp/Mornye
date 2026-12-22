@@ -94,17 +94,20 @@ String _paintFingerprint(WidgetTester tester) {
 /// the cover's 4dp clip around its placeholder, for the artwork repair.
 /// The Material values were re-recorded when a revealed row's fade became an
 /// animated layer; without the old full-opacity lines they are the same.
+/// The Material values were re-recorded when the section headings moved to
+/// the page title's edge; the Mornye values did not change.
+
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': 'dbdb451f75e3e3931038d9bebe553ed6a9aa6115',
+  'phone Material': 'd7787fc270a83cec2d715d0a4284c6ed78162966',
   'phone Mornye': '059dfc1b88202475ca1baf0d98c02c194bad7ba8',
-  'landscape phone Material': 'a0e81eb3de5f044489a92c698cc19f589b016441',
+  'landscape phone Material': '2ecc0be715f17fafb20fd58f6065780c4d2366f6',
   'landscape phone Mornye': 'ff442c40551f21d319aab76a5bb314ad2f6627dd',
-  'portrait tablet Material': '5886abd9b60b6eeb0f336c8140e9b153c38f09e6',
+  'portrait tablet Material': '16f75c8be8f02e9512b00be8e4ee860803df5281',
   'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',
-  'narrow desktop window Material': 'a0d7d73b40c5436f1602881703a2c20b8c780fb9',
+  'narrow desktop window Material': '7b806748b55348df1908dcae983193f9954b5e36',
   'narrow desktop window Mornye': 'b0438fd3669f6db9f9cffd9a264c5c58285e5789',
 };
 
@@ -132,12 +135,22 @@ void main() {
         ),
       );
       final loading = tester.getCenter(cover.first).dy;
+      final heading = find.descendant(
+        of: find.byType(HomeSearchSkeleton),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is SkeletonBox && widget.height == 16,
+        ),
+      );
+      // The page title's edge.
+      final edge = mornye ? 20.0 : 24.0;
+      expect(tester.getTopLeft(heading.first).dx, edge);
 
       await search(holdLoading: false);
       expect(
         tester.getCenter(find.byType(LocalOrNetworkCoverImage).first).dy,
         closeTo(loading, 1),
       );
+      expect(tester.getTopLeft(find.text('Artists').last).dx, edge);
     });
   }
 

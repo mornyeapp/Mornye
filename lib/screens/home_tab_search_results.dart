@@ -941,7 +941,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       return SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsetsDirectional.fromSTEB(
-            16 + side,
+            16 + _plainHeadingInset + side,
             showSortButton || first ? 8 : _plainSectionGap,
             4 + side,
             _plainHeadingGap - 4,

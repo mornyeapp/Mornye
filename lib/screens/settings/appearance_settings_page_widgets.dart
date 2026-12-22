@@ -40,7 +40,6 @@ class _ThemePreviewCard extends StatelessWidget {
                       CupertinoIcons.music_note,
                       color: colorScheme.primary,
                     ),
-
                     const SizedBox(width: 16),
                     Text(
                       context.l10n.appName,

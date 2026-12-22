@@ -183,12 +183,11 @@ extension _HomeTabRecentUI on _HomeTabState {
     final phone = _plainSearchRows(context);
     return Padding(
       padding: EdgeInsetsDirectional.only(
-        start: searchSectionEdge(context),
+        start: searchSectionEdge(context) + (phone ? _plainHeadingInset : 0),
         top: 8,
         end: (phone ? 4 : 16) + homeContentInset(context),
         bottom: uniqueItems.isEmpty ? 8 : 0,
       ),
-
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

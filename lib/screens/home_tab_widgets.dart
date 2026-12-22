@@ -58,6 +58,9 @@ const double _plainShelfGap = 12;
 const double _plainSectionGap = 32;
 const double _plainHeadingGap = 12;
 
+/// How far a plain heading starts inside its rows, on the page title's edge.
+const double _plainHeadingInset = 8;
+
 TextStyle? _plainHeadingStyle(BuildContext context) => Theme.of(context)
     .textTheme
     .titleLarge
@@ -1173,8 +1176,8 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
       children: [
         Padding(
           padding: plain
-              ? EdgeInsets.fromLTRB(
-                  16,
+              ? EdgeInsetsDirectional.fromSTEB(
+                  16 + _plainHeadingInset,
                   widget.first ? 16 : _plainSectionGap,
                   16,
                   _plainHeadingGap - 4,
@@ -1357,7 +1360,6 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                     searchSectionEdge(context) - homeContentInset(context),
                 vertical: 8,
               ),
-
         child: Row(
           children: [
             DownloadableCover(

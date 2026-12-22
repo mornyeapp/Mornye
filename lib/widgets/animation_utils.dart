@@ -1778,7 +1778,12 @@ class HomeSearchSkeleton extends StatelessWidget {
           padding:
               (mornye
                       ? const EdgeInsetsDirectional.fromSTEB(20, 16, 24, 10)
-                      : const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8))
+                      : EdgeInsetsDirectional.fromSTEB(
+                          materialRefreshedLayout(context) ? 24 : 16,
+                          8,
+                          16,
+                          8,
+                        ))
                   .add(EdgeInsets.symmetric(horizontal: inset)),
           child: ShimmerLoading(
             child: SizedBox(
