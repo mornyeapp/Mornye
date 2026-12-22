@@ -54,7 +54,9 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
     if (diff.inHours < 1) return context.l10n.timeMinutesAgo(diff.inMinutes);
     if (diff.inDays < 1) return context.l10n.timeHoursAgo(diff.inHours);
     if (diff.inDays < 7) return context.l10n.dateDaysAgo(diff.inDays);
-    return '${value.day}/${value.month}/${value.year}';
+    return DateFormat.yMMMd(
+      Localizations.localeOf(context).toLanguageTag(),
+    ).format(value);
   }
 
   Future<void> _showActions(BuildContext context) async {
@@ -352,8 +354,9 @@ class _LibraryHeroCard extends StatelessWidget {
     if (diff.inHours < 1) return context.l10n.timeMinutesAgo(diff.inMinutes);
     if (diff.inDays < 1) return context.l10n.timeHoursAgo(diff.inHours);
     if (diff.inDays < 7) return context.l10n.dateDaysAgo(diff.inDays);
-
-    return '${lastScannedAt!.day}/${lastScannedAt!.month}/${lastScannedAt!.year}';
+    return DateFormat.yMMMd(
+      Localizations.localeOf(context).toLanguageTag(),
+    ).format(lastScannedAt!);
   }
 
   String _scanStatus(BuildContext context) => scanIsFinalizing

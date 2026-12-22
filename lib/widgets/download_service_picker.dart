@@ -639,10 +639,12 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker>
                   children: [
                     if (widget.recommendedService == ext.id)
                       Tooltip(
-                        message: '${ext.displayName} (Recommended)',
+                        message:
+                            '${ext.displayName} (${l10n.choiceRecommended})',
                         excludeFromSemantics: true,
                         child: Icon(
                           CupertinoIcons.star_fill,
+                          semanticLabel: l10n.choiceRecommended,
                           size: 10,
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -915,7 +917,8 @@ class _ServiceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final accessibleLabel = isRecommended ? '$label (Recommended)' : label;
+    final recommended = context.l10n.choiceRecommended;
+    final accessibleLabel = isRecommended ? '$label ($recommended)' : label;
     Widget serviceIcon(Widget fallback) {
       final cacheSize = (18 * MediaQuery.devicePixelRatioOf(context)).ceil();
       return ClipRRect(
@@ -939,7 +942,7 @@ class _ServiceChip extends StatelessWidget {
       return Semantics(
         button: true,
         selected: isSelected,
-        hint: isRecommended ? 'Recommended' : null,
+        hint: isRecommended ? recommended : null,
         child: CupertinoButton(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           borderRadius: BorderRadius.circular(24),

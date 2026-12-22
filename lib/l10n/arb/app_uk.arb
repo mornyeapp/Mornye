@@ -2317,7 +2317,7 @@
   "@dateYesterday": {
     "description": "Relative date - yesterday"
   },
-  "dateDaysAgo": "{count} Днів тому",
+  "dateDaysAgo": "{count, plural, =1{1 день тому} one{{count} день тому} few{{count} дні тому} other{{count} днів тому}}",
   "@dateDaysAgo": {
     "description": "Relative date - days ago",
     "placeholders": {
@@ -2326,7 +2326,7 @@
       }
     }
   },
-  "dateWeeksAgo": "{count} Тижнів тому",
+  "dateWeeksAgo": "{count, plural, =1{1 тиждень тому} one{{count} тиждень тому} few{{count} тижні тому} other{{count} тижнів тому}}",
   "@dateWeeksAgo": {
     "description": "Relative date - weeks ago",
     "placeholders": {
@@ -2335,7 +2335,7 @@
       }
     }
   },
-  "dateMonthsAgo": "{count} Місяців тому",
+  "dateMonthsAgo": "{count, plural, =1{1 місяць тому} one{{count} місяць тому} few{{count} місяці тому} other{{count} місяців тому}}",
   "@dateMonthsAgo": {
     "description": "Relative date - months ago",
     "placeholders": {
@@ -5946,7 +5946,7 @@
       }
     }
   },
-  "notifLibraryScanErrors": "{count} Помилок",
+  "notifLibraryScanErrors": "{count, plural, =1{1 помилка} one{{count} помилка} few{{count} помилки} other{{count} помилок}}",
   "@notifLibraryScanErrors": {
     "description": "Library scan complete suffix - error count",
     "placeholders": {

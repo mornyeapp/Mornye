@@ -145,17 +145,12 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
         return false;
       }
       if (picked == null || !mounted) return false;
-      final validation = validateIosPath(
-        picked.path,
-        bookmark: picked.bookmark,
-      );
-      if (!validation.isValid) {
+      final problem = validateIosPath(picked.path, bookmark: picked.bookmark);
+      if (problem != null) {
         if (mounted) {
           showAppSnackBar(
             context,
-            content: Text(
-              validation.errorReason ?? context.l10n.setupIcloudNotSupported,
-            ),
+            content: Text(problem.message(context.l10n)),
           );
         }
         return false;

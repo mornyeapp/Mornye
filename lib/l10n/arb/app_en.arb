@@ -2066,6 +2066,10 @@
   "@setupIcloudNotSupported": {
     "description": "Error when user selects iCloud Drive on iOS"
   },
+  "setupAppFolderNotAllowed": "The app can't save in this folder. Choose Documents or another folder on this device.",
+  "@setupAppFolderNotAllowed": {
+    "description": "Error when the folder picked on iOS is inside the app's own storage where files cannot be saved"
+  },
   "setupDownloadInFlac": "Download music in lossless and Hi-Res quality",
   "@setupDownloadInFlac": {
     "description": "App tagline in setup"
@@ -3670,7 +3674,7 @@
   "@dateYesterday": {
     "description": "Relative date - yesterday"
   },
-  "dateDaysAgo": "{count} days ago",
+  "dateDaysAgo": "{count, plural, =1{1 day ago} other{{count} days ago}}",
   "@dateDaysAgo": {
     "description": "Relative date - days ago",
     "placeholders": {
@@ -3679,7 +3683,7 @@
       }
     }
   },
-  "dateWeeksAgo": "{count} weeks ago",
+  "dateWeeksAgo": "{count, plural, =1{1 week ago} other{{count} weeks ago}}",
   "@dateWeeksAgo": {
     "description": "Relative date - weeks ago",
     "placeholders": {
@@ -3688,7 +3692,7 @@
       }
     }
   },
-  "dateMonthsAgo": "{count} months ago",
+  "dateMonthsAgo": "{count, plural, =1{1 month ago} other{{count} months ago}}",
   "@dateMonthsAgo": {
     "description": "Relative date - months ago",
     "placeholders": {
@@ -3990,6 +3994,38 @@
   "searchPasteEmpty": "Nothing to paste. Copy a link or a song name first.",
   "@searchPasteEmpty": {
     "description": "Snackbar when the Search field's Paste button finds no text on the clipboard"
+  },
+  "donateTitle": "Donate",
+  "@donateTitle": {
+    "description": "Title of the page with the ways to support the app"
+  },
+  "donateLinksUnavailable": "Donation links are not available right now.",
+  "@donateLinksUnavailable": {
+    "description": "Donate page, shown in place of the donation methods"
+  },
+  "donateRecentSupporters": "Recent supporters",
+  "@donateRecentSupporters": {
+    "description": "Donate page, heading over the names of people who donated lately"
+  },
+  "donateNoSupporters": "No recent supporters to show.",
+  "@donateNoSupporters": {
+    "description": "Donate page, shown when there are no names to list"
+  },
+  "donateThanks": "Thank you for your generosity!",
+  "@donateThanks": {
+    "description": "Donate page, thanks beside the supporters' names"
+  },
+  "donateGoodToKnow": "Good to know",
+  "@donateGoodToKnow": {
+    "description": "Donate page, heading over notes about what donations are for"
+  },
+  "donateGoalReached": "Goal reached",
+  "@donateGoalReached": {
+    "description": "Donate page, shown when the monthly goal is met"
+  },
+  "donateSourceManual": "Other donations",
+  "@donateSourceManual": {
+    "description": "Donate page, donations counted by hand, listed beside the platforms' names"
   },
   "donateAddressCopied": "{name} address copied",
   "@donateAddressCopied": {
@@ -5532,7 +5568,7 @@
     "description": "Repair missing artwork prompt: the closing line under the two choices"
   },
   "cacheRepairArtworkNoImages": "No image URLs found. Choose a CSV with an Album Image URL column.",
-  "cacheRepairArtworkResult": "Artwork restored in {downloads} downloads and {entries} playlist entries.",
+  "cacheRepairArtworkResult": "Artwork restored in {downloads, plural, =1{1 download} other{{downloads} downloads}} and {entries, plural, =1{1 playlist entry} other{{entries} playlist entries}}.",
   "@cacheRepairArtworkResult": {
     "placeholders": {
       "downloads": {"type": "int"},
@@ -8467,7 +8503,7 @@
       }
     }
   },
-  "notifLibraryScanErrors": "{count} errors",
+  "notifLibraryScanErrors": "{count, plural, =1{1 error} other{{count} errors}}",
   "@notifLibraryScanErrors": {
     "description": "Library scan complete suffix - error count",
     "placeholders": {

@@ -186,7 +186,9 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
         if (settings.autoMixDuration != 0)
           slider(
             l10n.autoMixDuration,
-            '${(_duration ?? settings.autoMixDuration.toDouble()).round()} s',
+            l10n.spokenSeconds(
+              (_duration ?? settings.autoMixDuration.toDouble()).round(),
+            ),
             _duration ?? settings.autoMixDuration.toDouble(),
             3,
             60,

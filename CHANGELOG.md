@@ -69,6 +69,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Installing extensions**: The Store no longer asks you to turn on an extension that is on already, an extension waiting for another install shows that it is busy, and a repository that could not be removed says why.
 - **Extension settings**: A number typed with a decimal comma, such as 1,5, is now kept, text in a number field is refused with a message instead of clearing the setting, and a value that could not be saved says so.
 - **Settings search**: Searching Settings no longer lists options that your device or the chosen style does not have.
+- **Dates and counts**: "1 day ago", "1 week ago" and "1 error" now read right, the date of a folder's last scan follows your language, and an extension updated late yesterday no longer says "Today".
+- **Pages left in English**: The Donate page, the "Recommended" mark in the download service picker, the AutoMix duration and the messages about a folder iOS cannot use are now translated.
 - **Long menus on a computer**: A menu or right-click menu too long for the window shows its scroll bar again, so it is clear there is more below.
 - **Selecting a server song by its cover**: Holding the cover of a song that is only on your server now starts a selection, as holding the rest of the row does. Before, it only showed the "server only" label.
 - **Removing songs from Loved or Wishlist**: With songs selected in Loved or Wishlist, the action now reads "Remove from Loved" or "Remove from Wishlist". Before, it said "Remove from folder".

@@ -1323,6 +1323,10 @@
   "@setupIcloudNotSupported": {
     "description": "Error when user selects iCloud Drive on iOS"
   },
+  "setupAppFolderNotAllowed": "Aplikasi tidak bisa menyimpan di folder ini. Pilih Dokumen atau folder lain di perangkat ini.",
+  "@setupAppFolderNotAllowed": {
+    "description": "Error when the folder picked on iOS is inside the app's own storage where files cannot be saved"
+  },
   "setupDownloadInFlac": "Download musik dengan kualitas loseless dan Hi-Res",
   "@setupDownloadInFlac": {
     "description": "App tagline in setup"
@@ -2989,6 +2993,38 @@
   "searchPasteEmpty": "Tidak ada yang bisa ditempel. Salin tautan atau judul lagu dulu.",
   "@searchPasteEmpty": {
     "description": "Snackbar when the Search field's Paste button finds no text on the clipboard"
+  },
+  "donateTitle": "Donasi",
+  "@donateTitle": {
+    "description": "Title of the page with the ways to support the app"
+  },
+  "donateLinksUnavailable": "Tautan donasi sedang tidak tersedia.",
+  "@donateLinksUnavailable": {
+    "description": "Donate page, shown in place of the donation methods"
+  },
+  "donateRecentSupporters": "Pendukung terbaru",
+  "@donateRecentSupporters": {
+    "description": "Donate page, heading over the names of people who donated lately"
+  },
+  "donateNoSupporters": "Belum ada pendukung terbaru.",
+  "@donateNoSupporters": {
+    "description": "Donate page, shown when there are no names to list"
+  },
+  "donateThanks": "Terima kasih atas kebaikanmu!",
+  "@donateThanks": {
+    "description": "Donate page, thanks beside the supporters' names"
+  },
+  "donateGoodToKnow": "Perlu diketahui",
+  "@donateGoodToKnow": {
+    "description": "Donate page, heading over notes about what donations are for"
+  },
+  "donateGoalReached": "Target tercapai",
+  "@donateGoalReached": {
+    "description": "Donate page, shown when the monthly goal is met"
+  },
+  "donateSourceManual": "Donasi lain",
+  "@donateSourceManual": {
+    "description": "Donate page, donations counted by hand, listed beside the platforms' names"
   },
   "donateAddressCopied": "Alamat {name} disalin",
   "@donateAddressCopied": {

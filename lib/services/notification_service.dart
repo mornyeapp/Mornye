@@ -683,7 +683,8 @@ class NotificationService {
     }
     if (errorCount > 0) {
       extras.add(
-        _l10n?.notifLibraryScanErrors(errorCount) ?? '$errorCount errors',
+        _l10n?.notifLibraryScanErrors(errorCount) ??
+            '$errorCount ${errorCount == 1 ? 'error' : 'errors'}',
       );
     }
     final suffix = extras.isEmpty ? '' : ' (${extras.join(', ')})';

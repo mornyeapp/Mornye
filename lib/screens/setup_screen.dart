@@ -609,18 +609,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
                       return;
                     }
 
-                    final validation = validateIosPath(
+                    final problem = validateIosPath(
                       picked.path,
                       bookmark: picked.bookmark,
                     );
-                    if (!validation.isValid) {
+                    if (problem != null) {
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(
-                              validation.errorReason ??
-                                  context.l10n.errorInvalidFolderSelected,
-                            ),
+                            content: Text(problem.message(context.l10n)),
                             backgroundColor: Theme.of(
                               context,
                             ).colorScheme.error,

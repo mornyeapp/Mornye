@@ -26,6 +26,7 @@ RepoExtension _store(
   String name, {
   bool installed = false,
   String description = 'An example extension',
+  String updatedAt = '',
 }) => RepoExtension(
   id: id,
   name: id,
@@ -33,7 +34,7 @@ RepoExtension _store(
   version: '1.0.0',
   description: description,
   category: RepoCategory.metadata,
-  updatedAt: '',
+  updatedAt: updatedAt,
   isInstalled: installed,
   installedVersion: installed ? '1.0.0' : null,
   registryUrl: 'https://example.com/registry.json',
@@ -147,6 +148,30 @@ void main() {
     );
     expect(find.text('Uninstall'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a store page counts calendar days since the update', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    for (final (date, label) in [
+      (DateTime(now.year, now.month, now.day - 1, 23, 59, 59), 'Yesterday'),
+      (DateTime(now.year, now.month, now.day - 8), '1 week ago'),
+      (DateTime(2020, 3, 4), 'Mar 4, 2020'),
+    ]) {
+      await _pump(
+        tester,
+        ExtensionDetailsScreen(
+          key: ValueKey(label),
+          extension: _store(
+            'ext-c',
+            'Example artwork',
+            updatedAt: date.toIso8601String(),
+          ),
+        ),
+      );
+      expect(find.text(label), findsOneWidget);
+    }
   });
 
   testWidgets('an installed extension opens its settings and ends with a '

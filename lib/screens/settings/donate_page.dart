@@ -91,7 +91,7 @@ class _DonatePageState extends State<DonatePage> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          AppSliverHeader.page(title: 'Donate'),
+          AppSliverHeader.page(title: context.l10n.donateTitle),
           if (monthlyGoal != null && monthlyGoal.isVisible)
             ...settingsSectionSlivers(
               title: monthlyGoal.title,
@@ -101,9 +101,7 @@ class _DonatePageState extends State<DonatePage> {
             title: _config.title,
             children: [
               if (!_config.enabled)
-                const SettingsItem(
-                  title: 'Donation links are currently unavailable.',
-                )
+                SettingsItem(title: context.l10n.donateLinksUnavailable)
               else
                 for (final method in _config.methods)
                   _DonateMethodItem(
@@ -113,7 +111,7 @@ class _DonatePageState extends State<DonatePage> {
             ],
           ),
           ...settingsSectionSlivers(
-            title: 'Recent Supporters',
+            title: context.l10n.donateRecentSupporters,
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 5),
@@ -122,18 +120,18 @@ class _DonatePageState extends State<DonatePage> {
                   children: [
                     Text(
                       _config.supporters.isEmpty
-                          ? 'No recent supporters to show.'
+                          ? context.l10n.donateNoSupporters
                           : _config.supporters.join(', '),
                       style: theme.textTheme.bodyLarge,
                     ),
-                    Text('Thank you for your generosity!', style: note),
+                    Text(context.l10n.donateThanks, style: note),
                   ],
                 ),
               ),
             ],
           ),
           ...settingsSectionSlivers(
-            title: 'Good to Know',
+            title: context.l10n.donateGoodToKnow,
             children: [
               for (final (index, notice) in _config.notices.indexed)
                 _NoticeLine(
@@ -163,7 +161,7 @@ class _DonatePageState extends State<DonatePage> {
       child: Scaffold(
         body: CustomScrollView(
           slivers: [
-            AppSliverHeader.page(title: 'Donate'),
+            AppSliverHeader.page(title: context.l10n.donateTitle),
             if (monthlyGoal != null && monthlyGoal.isVisible)
               ...settingsSectionSlivers(
                 title: monthlyGoal.title,
@@ -174,9 +172,9 @@ class _DonatePageState extends State<DonatePage> {
               connected: true,
               children: [
                 if (!_config.enabled)
-                  const SettingsItem(
+                  SettingsItem(
                     icon: Icons.info_outline,
-                    title: 'Donation links are currently unavailable.',
+                    title: context.l10n.donateLinksUnavailable,
                   )
                 else
                   for (final method in _config.methods)
@@ -184,7 +182,7 @@ class _DonatePageState extends State<DonatePage> {
               ],
             ),
             ...settingsSectionSlivers(
-              title: 'Recent Supporters',
+              title: context.l10n.donateRecentSupporters,
               children: [
                 Container(
                   width: double.infinity,
@@ -194,13 +192,13 @@ class _DonatePageState extends State<DonatePage> {
                     children: [
                       Text(
                         _config.supporters.isEmpty
-                            ? 'No recent supporters to show.'
+                            ? context.l10n.donateNoSupporters
                             : _config.supporters.join(', '),
                         style: theme.textTheme.bodyLarge,
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Thank you for your generosity!',
+                        context.l10n.donateThanks,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -211,7 +209,7 @@ class _DonatePageState extends State<DonatePage> {
               ],
             ),
             ...settingsSectionSlivers(
-              title: 'Good to Know',
+              title: context.l10n.donateGoodToKnow,
               children: [
                 Padding(
                   padding: rowPadding,
@@ -251,7 +249,7 @@ class _DonatePageState extends State<DonatePage> {
       child: Scaffold(
         body: CustomScrollView(
           slivers: [
-            AppSliverHeader.page(title: 'Donate'),
+            AppSliverHeader.page(title: context.l10n.donateTitle),
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
@@ -377,7 +375,7 @@ class _MonthlyDonationGoalCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Goal reached',
+                  context.l10n.donateGoalReached,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colorScheme.primary,
                     fontWeight: FontWeight.w600,
@@ -407,7 +405,7 @@ class _MonthlyDonationGoalCard extends StatelessWidget {
                   switch (entry.key) {
                     'kofi' => 'Ko-fi',
                     'patreon' => 'Patreon',
-                    'manual' => 'Manual',
+                    'manual' => context.l10n.donateSourceManual,
                     _ => entry.key,
                   },
                   if (goal.showAmounts && entry.value.amount != null)
@@ -483,7 +481,7 @@ class _DonateLinksCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(20),
               child: Text(
-                'Donation links are currently unavailable.',
+                context.l10n.donateLinksUnavailable,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -540,7 +538,7 @@ class _RecentSupportersCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Recent Supporters',
+                    context.l10n.donateRecentSupporters,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: colorScheme.onSurface,
@@ -551,7 +549,7 @@ class _RecentSupportersCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Thank you for your generosity!',
+              context.l10n.donateThanks,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -559,7 +557,7 @@ class _RecentSupportersCard extends StatelessWidget {
             const SizedBox(height: 16),
             if (supporters.isEmpty)
               Text(
-                'No recent supporters to show.',
+                context.l10n.donateNoSupporters,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -633,7 +631,7 @@ class _DonateNoticeCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'Good to Know',
+                  context.l10n.donateGoodToKnow,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: colorScheme.onSurface,

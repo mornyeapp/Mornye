@@ -1219,18 +1219,15 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                     }
                     if (picked == null || !context.mounted) return;
 
-                    final validation = validateIosPath(
+                    final problem = validateIosPath(
                       picked.path,
                       bookmark: picked.bookmark,
                     );
-                    if (!validation.isValid) {
+                    if (problem != null) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(
-                              validation.errorReason ??
-                                  context.l10n.setupIcloudNotSupported,
-                            ),
+                            content: Text(problem.message(context.l10n)),
                             backgroundColor: Theme.of(
                               context,
                             ).colorScheme.error,

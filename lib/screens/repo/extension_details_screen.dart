@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
@@ -1216,22 +1217,29 @@ class _ExtensionDetailsScreenState
 
   String _formatDate(BuildContext context, String dateStr) {
     try {
-      final date = DateTime.parse(dateStr);
+      final date = DateTime.parse(dateStr).toLocal();
       final now = DateTime.now();
-      final diff = now.difference(date);
+      // Calendar days, so late yesterday is not today.
+      final days = DateTime.utc(
+        now.year,
+        now.month,
+        now.day,
+      ).difference(DateTime.utc(date.year, date.month, date.day)).inDays;
 
-      if (diff.inDays == 0) {
+      if (days <= 0) {
         return context.l10n.dateToday;
-      } else if (diff.inDays == 1) {
+      } else if (days == 1) {
         return context.l10n.dateYesterday;
-      } else if (diff.inDays < 7) {
-        return context.l10n.dateDaysAgo(diff.inDays);
-      } else if (diff.inDays < 30) {
-        return context.l10n.dateWeeksAgo((diff.inDays / 7).floor());
-      } else if (diff.inDays < 365) {
-        return context.l10n.dateMonthsAgo((diff.inDays / 30).floor());
+      } else if (days < 7) {
+        return context.l10n.dateDaysAgo(days);
+      } else if (days < 30) {
+        return context.l10n.dateWeeksAgo(days ~/ 7);
+      } else if (days < 365) {
+        return context.l10n.dateMonthsAgo(days ~/ 30);
       } else {
-        return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+        return DateFormat.yMMMd(
+          Localizations.localeOf(context).toLanguageTag(),
+        ).format(date);
       }
     } catch (_) {
       return dateStr.split('T').first;

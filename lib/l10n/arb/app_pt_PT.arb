@@ -2290,7 +2290,7 @@
   "@dateYesterday": {
     "description": "Relative date - yesterday"
   },
-  "dateDaysAgo": "{count} dias atrás",
+  "dateDaysAgo": "{count, plural, =1{1 dia atrás} other{{count} dias atrás}}",
   "@dateDaysAgo": {
     "description": "Relative date - days ago",
     "placeholders": {
@@ -2299,7 +2299,7 @@
       }
     }
   },
-  "dateWeeksAgo": "{count} semanas atrás",
+  "dateWeeksAgo": "{count, plural, =1{1 semana atrás} other{{count} semanas atrás}}",
   "@dateWeeksAgo": {
     "description": "Relative date - weeks ago",
     "placeholders": {
@@ -2308,7 +2308,7 @@
       }
     }
   },
-  "dateMonthsAgo": "{count} meses atrás",
+  "dateMonthsAgo": "{count, plural, =1{1 mês atrás} other{{count} meses atrás}}",
   "@dateMonthsAgo": {
     "description": "Relative date - months ago",
     "placeholders": {
@@ -5918,7 +5918,7 @@
       }
     }
   },
-  "notifLibraryScanErrors": "{count} errors",
+  "notifLibraryScanErrors": "{count, plural, =1{1 error} other{{count} errors}}",
   "@notifLibraryScanErrors": {
     "description": "Library scan complete suffix - error count",
     "placeholders": {

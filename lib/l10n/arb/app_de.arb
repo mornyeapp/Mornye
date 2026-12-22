@@ -2290,7 +2290,7 @@
   "@dateYesterday": {
     "description": "Relative date - yesterday"
   },
-  "dateDaysAgo": "Vor {count} Tagen",
+  "dateDaysAgo": "{count, plural, =1{Vor 1 Tag} other{Vor {count} Tagen}}",
   "@dateDaysAgo": {
     "description": "Relative date - days ago",
     "placeholders": {
@@ -2299,7 +2299,7 @@
       }
     }
   },
-  "dateWeeksAgo": "Vor {count} Wochen",
+  "dateWeeksAgo": "{count, plural, =1{Vor 1 Woche} other{Vor {count} Wochen}}",
   "@dateWeeksAgo": {
     "description": "Relative date - weeks ago",
     "placeholders": {
@@ -2308,7 +2308,7 @@
       }
     }
   },
-  "dateMonthsAgo": "Vor {count} Monaten",
+  "dateMonthsAgo": "{count, plural, =1{Vor 1 Monat} other{Vor {count} Monaten}}",
   "@dateMonthsAgo": {
     "description": "Relative date - months ago",
     "placeholders": {
