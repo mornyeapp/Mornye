@@ -157,6 +157,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Search results that jumped**: The placeholders shown while a search loads now stand where the results appear. Before, everything moved down once the results came.
 - **Songs from a server in the Library**: In the Mornye style on a phone or tablet, the line under a song shows in full whether it is kept on the server, this device or both, and leaves out the time it was added.
 - **Uneven Settings rows**: In the Mornye style, the notes beside switches have the same size as the notes on other rows, and the profile card's arrow lines up with the ones below it. The equalizer writes 1k instead of 1.0k.
+- **Playlist and song titles at the top**: In the Mornye style on a phone or tablet, a playlist in the Library no longer shows its name twice, and a song's page shows the name at the top as soon as the large one has scrolled away.
 
 ## [5.5.5] - 2026-12-19
 

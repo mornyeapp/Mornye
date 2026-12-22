@@ -90,7 +90,8 @@ import 'package:mornye/widgets/album_detail_header.dart'
         HeaderMetaRow,
         HeaderMetaItem,
         HeaderCircleButton,
-        HeaderFilledButton;
+        HeaderFilledButton,
+        mornyeCenteredTitleOffset;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
@@ -386,6 +387,14 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   void _setState(VoidCallback fn) {
     if (mounted) setState(fn);
   }
+
+  /// Whether the header shows the centered cover of a Mornye phone.
+  bool _centeredCover = false;
+
+  @override
+  double get titleRevealOffset => _centeredCover
+      ? mornyeCenteredTitleOffset(context)
+      : super.titleRevealOffset;
 
   @override
   double calculateExpandedHeight(BuildContext context) {

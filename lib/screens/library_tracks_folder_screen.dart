@@ -114,6 +114,14 @@ class _LibraryTracksFolderScreenState
   final _folderData = LibraryTracksFolderData();
   final _backdrop = CollectionBackdrop();
 
+  /// Whether the header shows the centered cover of a Mornye phone.
+  bool _centeredCover = false;
+
+  @override
+  double get titleRevealOffset => _centeredCover
+      ? mornyeCenteredTitleOffset(context)
+      : super.titleRevealOffset;
+
   /// Songs just removed, kept on screen while their rows close up.
   final _leavingRows = LeavingRows<String>();
 
@@ -1365,10 +1373,12 @@ class _LibraryTracksFolderScreenState
         ),
     ];
 
-    // A Mornye computer sets this header as the album pages': no title in
-    // the toolbar at rest, the small back button, and the action row from
-    // the title's edge.
+    // Mornye sets this header as the album pages': no title in the toolbar
+    // at rest. A computer also has the small back button, and the action row
+    // from the title's edge.
     final plain = isDesktopPlatform && context.isMornye;
+    _centeredCover = context.isMornye && !isDesktopPlatform;
+
     Widget back({double? buttonSize, double iconSize = 22}) =>
         HeaderCircleButton(
           icon: isSelectionMode || _editingOrder
@@ -1391,7 +1401,7 @@ class _LibraryTracksFolderScreenState
           ? context.l10n.playlistEditOrder
           : isSelectionMode
           ? context.l10n.selectionSelected(selectedIds.length)
-          : plain
+          : context.isMornye
           ? null
           : title,
       expandedHeight: expandedHeight,

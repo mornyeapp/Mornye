@@ -9,12 +9,14 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/tooltip_finder.dart';
 
-Future<void> _pump(WidgetTester tester, Size size) async {
+Future<void> _pump(WidgetTester tester, Size size, {ThemeData? theme}) async {
   // The view's size, which MediaQuery reports, decides the phone layout.
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -22,7 +24,8 @@ Future<void> _pump(WidgetTester tester, Size size) async {
   await tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(
-        theme: AppTheme.dark(),
+        theme: theme ?? AppTheme.dark(),
+
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: TrackMetadataScreen(
@@ -69,6 +72,45 @@ void main() {
     });
   });
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  testWidgets('Mornye names the song in the toolbar once its title has left', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const Size(411, 800),
+      theme: MornyeTheme.build(Brightness.dark),
+    );
+    final toolbar = find.byType(NavigationToolbar);
+    double shown() => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.descendant(of: toolbar, matching: find.text('Song')),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    final title = find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          widget.data == 'Song' &&
+          widget.style?.fontSize != 17,
+    );
+    expect(shown(), 0);
+    final left =
+        tester.getRect(title.first).bottom - tester.getRect(toolbar).bottom;
+
+    tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .jumpTo(left + 16);
+
+    await tester.pumpAndSettle();
+    expect(shown(), 1);
+  });
 
   testWidgets('a phone shows each section as a label over a connected group', (
     tester,

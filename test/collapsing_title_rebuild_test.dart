@@ -230,8 +230,7 @@ void main() {
             playlistId: 'example-playlist',
           ),
         };
-        // The Mornye folder header always shows its toolbar title.
-        final fades = !(mornye && page == 'library folder');
+
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -277,17 +276,16 @@ void main() {
 
         expect(pageBuilds, 0);
         expect(_titleOpacities(tester), hidden);
-        if (fades) {
-          expect(shown, isNot(equals(hidden)));
-          // The title fades through intermediate frames both ways.
-          expect(
-            frames.where(
-              (opacities) =>
-                  opacities.any((opacity) => opacity > 0 && opacity < 1),
-            ),
-            isNotEmpty,
-          );
-        }
+        expect(shown, isNot(equals(hidden)));
+        // The title fades through intermediate frames both ways.
+        expect(
+          frames.where(
+            (opacities) =>
+                opacities.any((opacity) => opacity > 0 && opacity < 1),
+          ),
+          isNotEmpty,
+        );
+
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       });

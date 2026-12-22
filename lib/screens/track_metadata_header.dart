@@ -187,6 +187,7 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     // Watched here: the header builds its actions outside this build.
     final showPlayer = ref.watch(playerUiEnabledProvider);
     final info = desktopInfoLayout(context);
+    _centeredCover = context.isMornye && !isDesktopPlatform;
     // An info page keeps the album pages' toolbar: a 36pt back button and a
     // More button that opens its menu on the press.
     final back = HeaderCircleButton(
