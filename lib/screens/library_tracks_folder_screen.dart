@@ -49,7 +49,6 @@ import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/collection_track_files_provider.dart';
 import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/deleted_library_files.dart';
-import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
@@ -395,33 +394,12 @@ class _LibraryTracksFolderScreenState
   }
 
   void _downloadSelected(List<CollectionTrackEntry> entries) {
-    final settings = ref.read(settingsProvider);
-    final extensionState = ref.read(extensionProvider);
-    final service = resolveEffectiveDownloadService(
-      settings.defaultService,
-      extensionState,
-    );
-    if (service.isEmpty) {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.extensionsNoDownloadProvider),
-      );
-      return;
-    }
-    final queueNotifier = ref.read(downloadQueueProvider.notifier);
-    final tracks = entries
-        .where((entry) => selectedIds.contains(entry.key))
-        .map((entry) => entry.track)
-        .toList(growable: false);
-    queueNotifier.addIndividualTracksToQueue(tracks, service);
-    final count = tracks.length;
-
-    exitSelectionMode();
-
-    if (!mounted || count == 0) return;
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.snackbarAddedTracksToQueue(count)),
+    _downloadAll(
+      entries
+          .where((entry) => selectedIds.contains(entry.key))
+          .map((entry) => entry.track)
+          .toList(growable: false),
+      onQueued: exitSelectionMode,
     );
   }
 
@@ -1582,7 +1560,10 @@ class _LibraryTracksFolderScreenState
     );
   }
 
-  Future<void> _downloadAll(List<Track> tracks) async {
+  Future<void> _downloadAll(
+    List<Track> tracks, {
+    VoidCallback? onQueued,
+  }) async {
     final playlistName = widget.mode == LibraryTracksFolderMode.playlist
         ? playlist?.name ?? context.l10n.collectionPlaylist
         : null;
@@ -1596,6 +1577,7 @@ class _LibraryTracksFolderScreenState
         LibraryTracksFolderMode.playlist => context.l10n.collectionPlaylist,
       },
       playlistName: playlistName,
+      onQueued: onQueued,
     );
   }
 

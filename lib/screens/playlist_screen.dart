@@ -162,7 +162,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       ref,
       selected,
       artistNameForPicker: _playlistName,
-      recommendedService: widget.recommendedService,
+      recommendedService: _recommendedDownloadService(),
+      playlistName: _playlistName,
       forceQualityPicker: true,
       onQueued: exitSelectionMode,
     );
@@ -531,7 +532,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
           context,
           ref,
           _tracks,
-          playlistNamePrefill: widget.playlistName,
+          playlistNamePrefill: _playlistName,
           preserveOccurrences: true,
         ),
       ),
@@ -612,7 +613,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                     context,
                     ref,
                     tracks,
-                    playlistNamePrefill: widget.playlistName,
+                    playlistNamePrefill: _playlistName,
                     preserveOccurrences: true,
                   )
                 : null,

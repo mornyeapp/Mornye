@@ -419,6 +419,28 @@ void main() {
       });
     }
 
+    testWidgets('$style phone Sort orders albums and artists too', (
+      tester,
+    ) async {
+      await pumpSearchFixture(
+        tester,
+        size: const Size(430, 1400),
+        mornye: mornye,
+        results: SearchFixtureResults(count: 3),
+      );
+      double top(String name) => tester.getTopLeft(find.text(name)).dy;
+      expect(top('Found album 0'), lessThan(top('Found album 2')));
+
+      await tester.tap(find.text('Sort').hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Title (Z-A)'));
+      await tester.pumpAndSettle();
+      for (final kind in ['artist', 'album', 'playlist']) {
+        expect(top('Found $kind 2'), lessThan(top('Found $kind 0')));
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('$style artist filter keeps the shaped avatars', (
       tester,
     ) async {

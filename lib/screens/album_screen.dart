@@ -341,7 +341,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         _audioTraits = (audioTraits != null && audioTraits.isNotEmpty)
             ? audioTraits
             : _audioTraits;
-        _error = null;
+        _error = tracks.isEmpty ? context.l10n.errorNoTracksFound : null;
         _isLoading = false;
       });
       if (waitingForName) _recordAlbumAccess();
@@ -554,7 +554,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: ErrorCard(
-                title: context.l10n.albumLoadFailedTitle,
+                title: _error == context.l10n.errorNoTracksFound
+                    ? null
+                    : context.l10n.albumLoadFailedTitle,
                 error: _error!,
                 colorScheme: colorScheme,
                 onRetry: _fetchTracks,

@@ -38,6 +38,7 @@ import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 import 'support/app_icon_finder.dart';
+import 'support/fixed_settings.dart';
 import 'support/selection_actions.dart';
 import 'support/tooltip_finder.dart';
 
@@ -440,8 +441,13 @@ class _DownloadSelection extends DownloadQueueNotifier {
   DownloadQueueState build() => const DownloadQueueState();
 
   @override
-  void addIndividualTracksToQueue(List<Track> tracks, String service) =>
-      _record(tracks, service);
+  void addMultipleToQueue(
+    List<Track> tracks,
+    String service, {
+    String? qualityOverride,
+    String? playlistName,
+    List<int?>? playlistPositions,
+  }) => _record(tracks, service);
 }
 
 class _DownloadExtensions extends ExtensionNotifier {
@@ -885,9 +891,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Wishlist enqueues one selection (Mornye: $mornye)', (
-      tester,
-    ) async {
+    testWidgets('Wishlist enqueues one selection without the songs already '
+        'downloaded (Mornye: $mornye)', (tester) async {
       tester.view.physicalSize = const Size(800, 1100);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -895,7 +900,14 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            settingsProvider.overrideWith(_Settings.new),
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                const AppSettings(
+                  playerMode: 'internal',
+                  askQualityBeforeDownload: false,
+                ),
+              ),
+            ),
             musicPlayerControllerProvider.overrideWithValue(_Player()),
             playbackProvider.overrideWith(_Playback.new),
             libraryCollectionsProvider.overrideWith(
@@ -909,6 +921,11 @@ void main() {
             ),
             localLibraryProvider.overrideWith(_Library.new),
             downloadHistoryProvider.overrideWith(_History.new),
+            downloadHistoryBatchExistsProvider.overrideWith(
+              (ref, request) async => {
+                historyLookupForTrack(_tracks[2]).lookupKey,
+              },
+            ),
             downloadHistoryVisibleBatchExistsProvider.overrideWith(
               (ref, request) => const {},
             ),
@@ -938,16 +955,22 @@ void main() {
       await tester.ensureVisible(find.text('First'));
       await tester.tap(find.text('First'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Selected'));
+      await tester.tap(find.text('Selected'));
+      await tester.pumpAndSettle();
       final l10n = AppLocalizations.of(
         tester.element(find.byType(LibraryTracksFolderScreen)),
       );
-      await tapSelectionAction(tester, '${l10n.settingsDownload} (2)');
+      await tapSelectionAction(tester, '${l10n.settingsDownload} (3)');
       await tester.pumpAndSettle();
       expect(calls, hasLength(1));
       expect(calls.single.$1, [_tracks[0], _tracks[1]]);
       expect(calls.single.$2, 'example');
       expect(findAppIcon(Icons.remove_circle_outline), findsNothing);
-      expect(find.text(l10n.snackbarAddedTracksToQueue(2)), findsOneWidget);
+      expect(
+        find.text(l10n.discographySkippedDownloaded(2, 1)),
+        findsOneWidget,
+      );
       expect(find.text('First'), findsOneWidget);
       expect(find.text('Unavailable'), findsOneWidget);
       expect(tester.takeException(), isNull);

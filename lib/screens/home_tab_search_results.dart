@@ -475,19 +475,19 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
 
     for (final (items, kind, title, open) in [
       (
-        artistItems,
+        _sortCollectionResults(artistItems),
         'artist',
         context.l10n.searchArtists,
         _navigateToExtensionArtist,
       ),
       (
-        albumItems,
+        _sortCollectionResults(albumItems),
         'album',
         context.l10n.searchAlbums,
         _navigateToExtensionAlbum,
       ),
       (
-        playlistItems,
+        _sortCollectionResults(playlistItems),
         'playlist',
         context.l10n.searchPlaylists,
         _navigateToExtensionPlaylist,
