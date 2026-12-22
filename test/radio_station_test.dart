@@ -102,6 +102,16 @@ void main() {
     expect(copy, directoryStation);
     expect(directoryStation.copyWith(name: 'Other'), directoryStation);
     expect(RadioStation.fromJson({'id': 'radio:x', 'name': 'x'}), isNull);
+    // A station saved before countries were shortened.
+    expect(
+      RadioStation.fromJson({
+        'id': 'radio:x',
+        'name': 'x',
+        'streamUrl': 'https://example.com/live',
+        'country': 'The United States Of America',
+      })?.country,
+      'United States',
+    );
     expect(
       RadioStation.fromJson({
         'id': 'song:1',

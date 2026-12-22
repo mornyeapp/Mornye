@@ -227,7 +227,8 @@ class RadioStation {
       streamUrl: streamUrl,
       homepage: text('homepage'),
       artUrl: text('artUrl'),
-      country: text('country'),
+      // Stations saved earlier hold the formal name.
+      country: tidyCountry(text('country')),
       countryCode: text('countryCode'),
       language: text('language'),
       tags: tags is List
