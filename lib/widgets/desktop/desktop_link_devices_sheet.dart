@@ -125,6 +125,12 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
       color: Theme.of(context).colorScheme.primary,
     );
 
+    // The host falls back to the id for a device without a name.
+    String nameOf(String deviceId) {
+      final name = host.deviceName(deviceId);
+      return name == deviceId ? l10n.linkDeviceUnnamed : name;
+    }
+
     void choose(Future<bool> Function() action) {
       final root = Navigator.of(context, rootNavigator: true).context;
       Navigator.pop(context);
@@ -178,7 +184,7 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
         movesTo(phone) ? host.whyNotHere(phone.deviceId) : null;
     Future<void> move(String deviceId) async {
       final root = Navigator.of(context, rootNavigator: true).context;
-      final name = host.deviceName(deviceId);
+      final name = nameOf(deviceId);
       String? message;
       try {
         final skipped = await host.movePlayback(deviceId);
@@ -189,7 +195,7 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
               l10n,
               error,
               name,
-              source: source == null ? null : host.deviceName(source),
+              source: source == null ? null : nameOf(source),
             ) ??
             l10n.linkDeviceMoveFailed(name);
       }
@@ -213,9 +219,13 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
     // stays listed, by its paired id, until it is back or Play here.
     final phones = <_PhoneRow>[
       for (final client in state.clients)
-        (deviceId: client.deviceId, name: client.name, connected: true),
+        (
+          deviceId: client.deviceId,
+          name: nameOf(client.deviceId),
+          connected: true,
+        ),
       if (state.chosenPhoneAway)
-        (deviceId: chosen!, name: host.deviceName(chosen), connected: false),
+        (deviceId: chosen!, name: nameOf(chosen), connected: false),
     ];
     VoidCallback? phoneTap(_PhoneRow phone) => moving != null
         ? null
@@ -247,7 +257,7 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
         ? l10n.linkDeviceWhyNotAllowed
         // Says what a click does: it is not the choice of a phone.
         : movesTo(phone)
-        ? l10n.linkDeviceTakesOver(host.deviceName(source!))
+        ? l10n.linkDeviceTakesOver(nameOf(source!))
         : chosen != phone.deviceId
         ? l10n.linkConnectionConnected
         : !phone.connected
@@ -277,7 +287,7 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
                         final notices = ref.read(
                           linkPhoneNoticesProvider.notifier,
                         );
-                        final name = host.deviceName(phone.deviceId);
+                        final name = nameOf(phone.deviceId);
                         run((_) async {
                           final result = await host.retryPick();
                           if (result == null) return;
@@ -319,7 +329,7 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
         phoneTrailing: phoneTrailing,
         phoneLit: phoneLit,
         phoneActions: phoneActions,
-        togetherName: together == null ? null : host.deviceName(together),
+        togetherName: together == null ? null : nameOf(together),
         activeJobs: activeJobs,
         transfers: transfers,
         onComputerTap: computerTap,
@@ -371,7 +381,7 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
             ],
           ),
           LinkDesktopPlayTogether(
-            name: together == null ? null : host.deviceName(together),
+            name: together == null ? null : nameOf(together),
           ),
           SettingsGroup(
             children: [

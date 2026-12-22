@@ -508,6 +508,20 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('$style: a phone without a name says so in its row', (
+      tester,
+    ) async {
+      await pumpButton(tester, mornye: mornye);
+      backend.connect([
+        const LinkClientInfo(deviceId: 'p9', name: '', platform: 'android'),
+      ]);
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      expect(find.text('Unnamed device'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('$style: two phones with one name are two choices', (
       tester,
     ) async {
