@@ -582,9 +582,12 @@ class LinkSubsonicTransport implements LinkResumingTransport {
     required void Function(int received, int? total) progress,
   }) async {
     if (_closed) throw StateError('Link download closed');
-    final client = _client ??= _storage.openSubsonic(
-      await _storage.connection(connectionId),
-    );
+    if (_client == null) {
+      final connection = await _storage.connection(connectionId);
+      if (_closed) throw StateError('Link download closed');
+      _client ??= _storage.openSubsonic(connection);
+    }
+    final client = _client!;
     final partials = this.partials;
     final serverId = this.serverId;
     if (partials == null || serverId == null) {
@@ -600,39 +603,41 @@ class LinkSubsonicTransport implements LinkResumingTransport {
       _pruned = true;
       await partials.prune();
     }
-    final partial = await partials.open(serverId, songId);
-    try {
-      await client.downloadResuming(
-        songId,
-        partial.file,
-        validator: partial.validator,
-        total: partial.total,
-        onStart: partial.begin,
-        onRangeUnanswered: (asked) async {
-          // Not an outage, a cancel or a stop: the session reached the
-          // desktop from before the request to its timeout.
-          final upSince = session?.upSince;
-          if (_closed || upSince == null || upSince.isAfter(asked)) return;
-          await partial.missed(asked, upSince: upSince);
-        },
-        checkpoint: checkpoint,
-        progress: progress,
-      );
-      // The bytes on disk, old and new, make the whole file.
-      final total = partial.total;
-      if (total != null && await partial.file.length() != total) {
-        throw const FormatException('A resumed download has the wrong size');
+    await partials.withPartial(serverId, songId, (partial) async {
+      if (_closed) throw StateError('Link download closed');
+      try {
+        await client.downloadResuming(
+          songId,
+          partial.file,
+          validator: partial.validator,
+          total: partial.total,
+          onStart: partial.begin,
+          onRangeUnanswered: (asked) async {
+            // Not an outage, a cancel or a stop: the session reached the
+            // desktop from before the request to its timeout.
+            final upSince = session?.upSince;
+            if (_closed || upSince == null || upSince.isAfter(asked)) return;
+            await partial.missed(asked, upSince: upSince);
+          },
+          checkpoint: checkpoint,
+          progress: progress,
+        );
+        // The bytes on disk, old and new, make the whole file.
+        final total = partial.total;
+        if (total != null && await partial.file.length() != total) {
+          throw const FormatException('A resumed download has the wrong size');
+        }
+        await partial.moveTo(output);
+      } on Object catch (error) {
+        // Kept only when the connection broke off and the version is known.
+        if (_closed ||
+            partial.validator == null ||
+            !isLinkConnectionError(error)) {
+          await partial.discard();
+        }
+        rethrow;
       }
-      await partial.moveTo(output);
-    } on Object catch (error) {
-      // Kept only when the connection broke off and the version is known.
-      if (_closed ||
-          partial.validator == null ||
-          !isLinkConnectionError(error)) {
-        await partial.discard();
-      }
-      rethrow;
-    }
+    });
   }
 
   @override

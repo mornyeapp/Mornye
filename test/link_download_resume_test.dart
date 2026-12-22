@@ -571,6 +571,26 @@ void main() {
     expect(destination.last, isNull);
   });
 
+  test('closing during connection lookup never starts a download', () async {
+    final transport = LinkSubsonicTransport(
+      connectionId: 'desktop',
+      storage: storage,
+      serverId: 'server-1',
+      partials: LinkDownloadPartials(() async => parts),
+    );
+    addTearDown(transport.close);
+    final pending = transport.download(
+      '1',
+      File(p.join(temp.path, 'closed')),
+      checkpoint: () {},
+      progress: (_, _) {},
+    );
+    transport.close();
+    await expectLater(pending, throwsStateError);
+    expect(desktop.asked, isEmpty);
+    expect(kept(), isEmpty);
+  });
+
   group('cleanup', () {
     late DateTime now;
     late LinkDownloadPartials partials;
@@ -609,6 +629,54 @@ void main() {
         expect(await holds('c'), isTrue);
         expect(await holds('old'), isFalse);
         expect(File(p.join(parts.path, 'lone.json')).existsSync(), isFalse);
+      },
+    );
+
+    test('an orphan cannot evict a resumable song from the cache', () async {
+      await part('good', 6, now.subtract(const Duration(hours: 1)));
+      final orphan = await partials.open('server-1', 'orphan');
+      await orphan.file.writeAsBytes(List.filled(8, 1));
+      await orphan.file.setLastModified(now);
+      await partials.prune();
+      expect((await partials.open('server-1', 'good')).validator, '"v1"');
+      expect(await orphan.file.exists(), isFalse);
+    });
+
+    test('another run cannot remove or rewrite an active part', () async {
+      await partials.withPartial('server-1', 'active', (partial) async {
+        await partial.file.writeAsBytes(List.filled(12, 1));
+        await partials.prune();
+        await partials.forget('server-1', 'active');
+        await expectLater(
+          partials.withPartial('server-1', 'active', (_) async {}),
+          throwsStateError,
+        );
+        expect(await partial.file.length(), 12);
+        await partial.begin('"v1"', 20);
+        await partials.prune();
+        expect(kept(), unorderedEquals(['.part', '.json']));
+      });
+      await partials.prune();
+      expect(kept(), isEmpty);
+    });
+
+    test(
+      'new runs share cleanup and a failed write releases the song',
+      () async {
+        await part('old', 2, now.subtract(const Duration(days: 8)));
+        final cleanup = partials.prune();
+        expect(partials.prune(), same(cleanup));
+        await expectLater(
+          partials.withPartial('server-1', 'old', (partial) async {
+            expect(partial.validator, isNull);
+            throw const FileSystemException('write failed');
+          }),
+          throwsA(isA<FileSystemException>()),
+        );
+        await cleanup;
+        await partials.withPartial('server-1', 'old', (partial) async {
+          expect(await partial.file.exists(), isFalse);
+        });
       },
     );
 

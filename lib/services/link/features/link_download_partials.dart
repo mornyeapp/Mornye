@@ -27,6 +27,8 @@ class LinkDownloadPartials {
   final Duration maxAge;
   final int maxBytes;
   final DateTime Function() _now;
+  final _active = <String>{};
+  Future<void>? _pruning;
 
   Future<Directory> _directory() async {
     final dir = await directory();
@@ -41,9 +43,11 @@ class LinkDownloadPartials {
 
   /// The kept download of [songId] from the computer [serverId]; it holds
   /// no bytes when nothing usable is kept.
-  Future<LinkDownloadPartial> open(String serverId, String songId) async {
+  Future<LinkDownloadPartial> open(String serverId, String songId) =>
+      _open(_key(serverId, songId));
+
+  Future<LinkDownloadPartial> _open(String key) async {
     final dir = await _directory();
-    final key = _key(serverId, songId);
     final partial = LinkDownloadPartial._(
       File(p.join(dir.path, '$key.part')),
       File(p.join(dir.path, '$key.json')),
@@ -78,13 +82,40 @@ class LinkDownloadPartials {
     return partial;
   }
 
-  /// Forgets the kept download of [songId] from [serverId].
-  Future<void> forget(String serverId, String songId) async =>
-      (await open(serverId, songId)).discard();
+  /// A transfer can be writing bytes before there is a resume record.
+  /// Keep other runs from pruning or rewriting those files.
+  Future<void> withPartial(
+    String serverId,
+    String songId,
+    Future<void> Function(LinkDownloadPartial partial) use,
+  ) async {
+    final key = _key(serverId, songId);
+    if (!_active.add(key)) throw StateError('Link download already active');
+    try {
+      final pruning = _pruning;
+      if (pruning != null) await pruning;
+      await use(await _open(key));
+    } finally {
+      _active.remove(key);
+    }
+  }
+
+  /// A cancelled run must not remove another run's active download.
+  Future<void> forget(String serverId, String songId) async {
+    if (_active.contains(_key(serverId, songId))) return;
+    await withPartial(serverId, songId, (partial) => partial.discard());
+  }
 
   /// Removes parts older than [maxAge], then the oldest beyond [maxBytes],
-  /// and records without their part.
-  Future<void> prune() async {
+  /// and files without their matching part or record.
+  Future<void> prune() => _pruning ??= _prune().whenComplete(() {
+    _pruning = null;
+  });
+
+  Future<void> _prune() async {
+    // A writer can finish while the directory listing is still arriving.
+    // New writers wait for this pass before opening their files.
+    final active = _active.toSet();
     final dir = await _directory();
     final parts = <({File file, DateTime modified, int size})>[];
     final records = <String>{};
@@ -92,8 +123,10 @@ class LinkDownloadPartials {
       await for (final entry in dir.list()) {
         if (entry is! File) continue;
         final name = p.basename(entry.path);
+        final key = p.basenameWithoutExtension(name);
+        if (active.contains(key)) continue;
         if (name.endsWith('.json')) {
-          records.add(p.basenameWithoutExtension(name));
+          records.add(key);
         } else if (name.endsWith('.part')) {
           final stat = await entry.stat();
           parts.add((file: entry, modified: stat.modified, size: stat.size));
@@ -107,18 +140,19 @@ class LinkDownloadPartials {
     parts.sort((a, b) => b.modified.compareTo(a.modified));
     final oldest = _now().subtract(maxAge);
     var bytes = 0;
-    final kept = <String>{};
     for (final part in parts) {
       final key = p.basenameWithoutExtension(part.file.path);
-      if (part.modified.isBefore(oldest) || bytes + part.size > maxBytes) {
+      if (!records.contains(key) ||
+          part.size == 0 ||
+          part.modified.isBefore(oldest) ||
+          bytes + part.size > maxBytes) {
         await _delete(part.file);
-        await _delete(File(p.join(dir.path, '$key.json')));
       } else {
         bytes += part.size;
-        kept.add(key);
+        records.remove(key);
       }
     }
-    for (final key in records.difference(kept)) {
+    for (final key in records) {
       await _delete(File(p.join(dir.path, '$key.json')));
     }
   }
