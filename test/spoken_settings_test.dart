@@ -172,7 +172,8 @@ void main() {
       await _tap(tester, 'Episode folder');
       expect(settings().podcastFolder, '/files/podcasts');
       expect(settings().podcastFolderLabel, 'Podcasts');
-      expect(find.text('Podcasts'), findsOneWidget);
+      // The section above the row has the same name.
+      expect(find.widgetWithText(SettingsItem, 'Podcasts'), findsOneWidget);
 
       await _tap(tester, 'Keep new episodes in the app');
       expect(settings().podcastFolder, isEmpty);
