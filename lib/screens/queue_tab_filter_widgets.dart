@@ -271,7 +271,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               if (coverUrl != null && coverUrl.isNotEmpty) {
                 precacheImage(
                   ResizeImage(
-                    cachedCoverImageProvider(coverUrl),
+                    cachedCoverImageProvider(coverUrl, width: targetSize),
                     width: targetSize,
                   ),
                   context,

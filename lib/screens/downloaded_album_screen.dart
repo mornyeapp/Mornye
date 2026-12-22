@@ -457,6 +457,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         : widget.coverUrl != null
         ? CachedNetworkImage(
             imageUrl: highResCoverUrl(widget.coverUrl) ?? widget.coverUrl!,
+            cacheKey: coverCacheKey(
+              highResCoverUrl(widget.coverUrl) ?? widget.coverUrl!,
+              width: bgCacheWidth,
+            ),
             fit: BoxFit.cover,
             memCacheWidth: bgCacheWidth,
             cacheManager: CoverCacheManager.instance,
@@ -669,6 +673,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     if (coverUrl != null && coverUrl.isNotEmpty) {
       return CachedNetworkImage(
         imageUrl: highResCoverUrl(coverUrl) ?? coverUrl,
+        cacheKey: coverCacheKey(
+          highResCoverUrl(coverUrl) ?? coverUrl,
+          width: cacheWidth,
+        ),
         fit: BoxFit.cover,
         width: coverSize,
         height: coverSize,

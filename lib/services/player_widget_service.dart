@@ -14,6 +14,7 @@ import 'package:mornye/services/playback_metadata.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
+import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
@@ -388,7 +389,11 @@ class PlayerWidgetService {
     if (uri == null) return null;
     final File file;
     if (uri.scheme == 'http' || uri.scheme == 'https') {
-      file = await CoverCacheManager.instance.getSingleFile(uri.toString());
+      final url = uri.toString();
+      file = await CoverCacheManager.instance.getSingleFile(
+        url,
+        key: coverCacheKey(url, width: coverSides.last),
+      );
     } else if (uri.scheme == 'file' || !uri.hasScheme) {
       file = File(uri.scheme == 'file' ? uri.toFilePath() : uri.toString());
     } else {

@@ -355,17 +355,19 @@ class CoverPalette {
     }
   }
 
+  static const _sampleSide = 112;
+
   /// Both resolvers share this bounded decode through Flutter's image cache.
   static ImageProvider _sample(ImageProvider provider) => ResizeImage(
     provider,
-    width: 112,
-    height: 112,
+    width: _sampleSide,
+    height: _sampleSide,
     policy: ResizeImagePolicy.fit,
   );
 
   static Future<ImageProvider?> _coverSample(String source) async {
     if (isHttpCoverUrl(source)) {
-      return _sample(cachedCoverImageProvider(source));
+      return _sample(cachedCoverImageProvider(source, width: _sampleSide));
     }
     final file = File(source);
     return await file.exists() ? _sample(FileImage(file)) : null;

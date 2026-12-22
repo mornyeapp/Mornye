@@ -126,6 +126,11 @@ class CachedCoverImage extends StatelessWidget {
     final dissolve = fadeInDuration == null && placeholder != null;
     final image = CachedNetworkImage(
       imageUrl: imageUrl,
+      cacheKey: coverCacheKey(
+        imageUrl,
+        width: autoMemCacheWidth,
+        height: autoMemCacheHeight,
+      ),
       width: width,
       height: height,
       fit: fit,
@@ -593,9 +598,16 @@ class _FittedLocalFileImage extends FileImage {
   int get hashCode => Object.hash(super.hashCode, width, height, fit);
 }
 
-CachedNetworkImageProvider cachedCoverImageProvider(String url) {
+/// The web cover [url] for a decode of [width] or [height] pixels, in full
+/// without either.
+CachedNetworkImageProvider cachedCoverImageProvider(
+  String url, {
+  int? width,
+  int? height,
+}) {
   return CachedNetworkImageProvider(
     url,
+    cacheKey: coverCacheKey(url, width: width, height: height),
     cacheManager: CoverCacheManager.instance,
   );
 }
@@ -712,7 +724,11 @@ ImageProvider<Object>? coverImageProvider(
 }) {
   final ImageProvider<Object> provider;
   if (isHttpCoverUrl(source)) {
-    provider = cachedCoverImageProvider(source!);
+    provider = cachedCoverImageProvider(
+      source!,
+      width: cacheWidth,
+      height: cacheHeight,
+    );
   } else {
     final path = coverFilePath(source);
     if (path == null) return null;

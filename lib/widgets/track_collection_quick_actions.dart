@@ -14,6 +14,7 @@ import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/suggestion_outcomes.dart' show SuggestionAction;
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/local_playback.dart';
+import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/service_track_link.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
@@ -603,6 +604,7 @@ class _TrackOptionsSheet extends ConsumerWidget {
                   child: track.coverUrl != null && track.coverUrl!.isNotEmpty
                       ? CachedNetworkImage(
                           imageUrl: track.coverUrl!,
+                          cacheKey: coverCacheKey(track.coverUrl!, width: 112),
                           width: cover,
                           height: cover,
                           fit: BoxFit.cover,

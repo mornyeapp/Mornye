@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/file.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/utils/cover_art_utils.dart';
 
 /// The cache audio_service loads web covers through, or null for its default.
 /// Android and Apple read the file as each song arrives. The Windows and Linux
@@ -22,16 +23,20 @@ class MediaSessionArtCache implements BaseCacheManager {
 
   static CacheManager get _cache => CoverCacheManager.instance;
 
+  /// The size the full player shows, so both share one download.
+  static String? _sized(String url) =>
+      coverCacheKey(url, width: coverSides.last);
+
   @override
   Future<FileInfo?> getFileFromMemory(String key) =>
-      _cache.getFileFromMemory(key);
+      _cache.getFileFromMemory(_sized(key) ?? key);
 
   @override
   Future<File> getSingleFile(
     String url, {
     String? key,
     Map<String, String>? headers,
-  }) => _cache.getSingleFile(url, key: key, headers: headers);
+  }) => _cache.getSingleFile(url, key: key ?? _sized(url), headers: headers);
 
   @override
   @Deprecated('Prefer to use the new getFileStream method')

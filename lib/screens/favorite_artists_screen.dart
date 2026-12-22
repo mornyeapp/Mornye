@@ -12,6 +12,7 @@ import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -649,6 +650,7 @@ class _DesktopArtistPhoto extends StatelessWidget {
     if (imageUrl == null || imageUrl.isEmpty) return placeholder;
     return CachedNetworkImage(
       imageUrl: imageUrl,
+      cacheKey: coverCacheKey(imageUrl, width: 440),
       fit: BoxFit.cover,
       memCacheWidth: 440,
       cacheManager: CoverCacheManager.instance,
@@ -676,6 +678,7 @@ class _ArtistThumbnail extends StatelessWidget {
       child: imageUrl != null && imageUrl.isNotEmpty
           ? CachedNetworkImage(
               imageUrl: imageUrl,
+              cacheKey: coverCacheKey(imageUrl, width: decoded),
               width: size,
               height: size,
               fit: BoxFit.cover,

@@ -504,7 +504,10 @@ class MornyeArtistHeader extends StatelessWidget {
       excludeSemantics: true,
       child: Image(
         image: ResizeImage(
-          cachedCoverImageProvider(logo),
+          cachedCoverImageProvider(
+            logo,
+            width: (logoSize.width * pixelRatio).ceil(),
+          ),
           width: (logoSize.width * pixelRatio).ceil(),
           height: (logoSize.height * pixelRatio).ceil(),
           policy: ResizeImagePolicy.fit,
