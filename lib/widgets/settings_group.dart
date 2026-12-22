@@ -1518,6 +1518,8 @@ class SettingsChoiceChip extends StatelessWidget {
         textAlign: TextAlign.center,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
+        // A wrapped label keeps its icon beside it.
+        textWidthBasis: TextWidthBasis.longestLine,
         style: theme.textTheme.bodyMedium?.copyWith(
           fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
           // Like an iOS segment, the filled chip marks the choice; accent text
@@ -1534,6 +1536,7 @@ class SettingsChoiceChip extends StatelessWidget {
       } else if (layout == SettingsChipLayout.column) {
         content = Column(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AppIcon.adaptive(icon!, color: foreground),
             SizedBox(height: tokens.gapXs + 2),
@@ -2185,15 +2188,24 @@ class SettingsChoiceGrid extends StatelessWidget {
         final chipWidth =
             (constraints.maxWidth - spacing * (columns - 1)) / columns;
         // Full width even with one chip, so the row around it does not
-        // shrink to its text.
+        // shrink to its text. A label on two lines makes its whole row tall.
         return SizedBox(
           width: constraints.maxWidth,
-          child: Wrap(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             spacing: spacing,
-            runSpacing: spacing,
             children: [
-              for (final child in children)
-                SizedBox(width: chipWidth, child: child),
+              for (var start = 0; start < children.length; start += columns)
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: spacing,
+                    children: [
+                      for (final child in children.skip(start).take(columns))
+                        SizedBox(width: chipWidth, child: child),
+                    ],
+                  ),
+                ),
             ],
           ),
         );

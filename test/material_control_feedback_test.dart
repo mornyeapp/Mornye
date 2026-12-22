@@ -14,6 +14,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_checkbox.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_switch.dart';
@@ -1279,6 +1280,53 @@ void main() {
   });
 
   group('SettingsChoiceChip', () {
+    for (final mornye in [false, true]) {
+      testWidgets('choices side by side share one height, and a wrapped '
+          'label keeps its icon (Mornye: $mornye)', (tester) async {
+        _view(tester, _phone);
+        await tester.pumpWidget(
+          _host(
+            Center(
+              child: SizedBox(
+                width: 340,
+                child: SettingsChoiceGrid(
+                  children: [
+                    for (final (i, label) in [
+                      'A rather long choice (Provider)',
+                      'Short',
+                      'Last',
+                    ].indexed)
+                      SettingsChoiceChip(
+                        key: ValueKey('chip $i'),
+                        icon: Icons.extension,
+                        label: label,
+                        isSelected: i == 1,
+                        onTap: () {},
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
+          ),
+        );
+        await tester.pumpAndSettle();
+        Rect chip(int i) => tester.getRect(find.byKey(ValueKey('chip $i')));
+        expect(chip(0).height, greaterThan(chip(2).height));
+        expect(chip(1).height, chip(0).height);
+        expect(chip(2).width, chip(0).width);
+        final long = find.text('A rather long choice (Provider)');
+        final icon = tester.getRect(find.byType(AppIcon).first);
+        expect(tester.getRect(long).left - icon.right, lessThan(12));
+        // Icon and label sit centred together.
+        expect(
+          (icon.left + tester.getRect(long).right) / 2,
+          closeTo(chip(0).center.dx, 1),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     Widget grid(int chosen) => SettingsChoiceGrid(
       children: [
         for (var i = 0; i < 3; i++)
