@@ -99,6 +99,16 @@ abstract class AbstractSession extends Session {
     }
   }
 
+  /// The session's arguments as the native side holds them. A native library
+  /// that sends only the command gets it split again, which breaks an argument
+  /// that contains a space or a quote.
+  static List<String> _arguments(Map<dynamic, dynamic> sessionMap) {
+    final arguments = sessionMap["arguments"];
+    return arguments == null
+        ? FFmpegKitConfig.parseArguments(sessionMap["command"])
+        : List<String>.from(arguments);
+  }
+
   /// Creates a new FFmpeg session from [sessionMap], which includes session
   /// fields as map keys.
   ///
@@ -112,9 +122,7 @@ abstract class AbstractSession extends Session {
     session._createTime = FFmpegKitFactory.validDate(sessionMap["createTime"]);
     session._startTime = FFmpegKitFactory.validDate(sessionMap["startTime"]);
     session._command = sessionMap["command"];
-    session._argumentsArray = FFmpegKitConfig.parseArguments(
-      sessionMap["command"],
-    );
+    session._argumentsArray = _arguments(sessionMap);
     session._logRedirectionStrategy =
         FFmpegKitFactory.getLogRedirectionStrategy(session._sessionId);
 
@@ -174,9 +182,7 @@ abstract class AbstractSession extends Session {
     session._createTime = FFmpegKitFactory.validDate(sessionMap["createTime"]);
     session._startTime = FFmpegKitFactory.validDate(sessionMap["startTime"]);
     session._command = sessionMap["command"];
-    session._argumentsArray = FFmpegKitConfig.parseArguments(
-      sessionMap["command"],
-    );
+    session._argumentsArray = _arguments(sessionMap);
     session._logRedirectionStrategy =
         FFmpegKitFactory.getLogRedirectionStrategy(session._sessionId);
 
@@ -232,9 +238,7 @@ abstract class AbstractSession extends Session {
     session._createTime = FFmpegKitFactory.validDate(sessionMap["createTime"]);
     session._startTime = FFmpegKitFactory.validDate(sessionMap["startTime"]);
     session._command = sessionMap["command"];
-    session._argumentsArray = FFmpegKitConfig.parseArguments(
-      sessionMap["command"],
-    );
+    session._argumentsArray = _arguments(sessionMap);
     session._logRedirectionStrategy = LogRedirectionStrategy.neverPrintLogs;
 
     if (sessionMap.containsKey("mediaInformation")) {

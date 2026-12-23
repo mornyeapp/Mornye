@@ -49,9 +49,8 @@ exact Flutter version declared in `.fvmrc` and replace `fvm flutter` with
    `<version>-desktop-engine.version` file matching `.fvmrc`. When there is
    one, set `FLUTTER_PREBUILT_ENGINE_VERSION` to its revision in the build
    shell first, and Flutter downloads that engine of the stable branch with
-   desktop fixes the pinned release lacks. The pinned Flutter 3.50.3 needs
-   none: it already has the Wayland synchronization and Windows D3D11 locking
-   fixes.
+   desktop fixes the pinned release lacks. Flutter 3.50.4 already includes
+   the Wayland synchronization and Windows D3D11 locking fixes.
 
    ```bash
    fvm install

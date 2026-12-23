@@ -127,12 +127,12 @@ from the upstream package are not vendored.
   advancing the elapsed time it last got. `stopService` empties the retained
   `nowPlayingInfo` fields together with the center's, so the next update
   sends every field again.
-- Android build (`android/build.gradle.kts`): AGP 9.0.1 to 9.4.1, compileSdk
-  35 to 37, `androidx.media:media` 1.7.0 to 1.8.0, `androidx.core:core`
-  1.13.1 to 1.19.1, a `junit:junit:4.13.2` test dependency, and
-  `-Xlint:deprecation` dropped (androidx.media 1.8 deprecates the whole compat
-  media-session API this plugin uses). The Gradle wrapper moves from 8.7 to
-  9.8.2. These follow the app's Android toolchain.
+- The Android build (`android/build.gradle.kts`) uses the host app's AGP version,
+  compileSdk 37, `androidx.media:media` 1.8.0, `androidx.core:core`
+  1.20.0, and `junit:junit:4.13.2` for tests. The build drops
+  `-Xlint:deprecation` because androidx.media 1.8 deprecates the whole compat
+  media-session API this plugin uses. The Gradle wrapper uses 9.9.4 to
+  match the app's Android toolchain.
 - iOS: allow the active music handler to re-publish retained Now Playing
   metadata after restoring its audio session on app lifecycle/video changes.
   Refresh keeps artwork and extrapolates elapsed time without restarting audio;
