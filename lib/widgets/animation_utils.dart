@@ -2322,67 +2322,95 @@ class _TopResultsSkeleton extends StatelessWidget {
 
 /// Crossfades when the child's runtime type changes: used to swap a loading
 /// skeleton for the loaded screen without a single-frame hard cut.
-class SkeletonCrossfade extends StatelessWidget {
+class SkeletonCrossfade extends StatefulWidget {
   final Widget child;
 
   const SkeletonCrossfade({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context) {
-    // A dissolve, so it stays with reduced motion as well.
+  State<SkeletonCrossfade> createState() => _SkeletonCrossfadeState();
+}
+
+class _LoadingLayer {
+  _LoadingLayer(
+    this.child, {
+    this.clock,
+    this.opacity = kAlwaysCompleteAnimation,
+  });
+
+  Widget child;
+  final AnimationController? clock;
+  final Animation<double> opacity;
+  Animation<double>? leaving;
+}
+
+class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
+    with TickerProviderStateMixin {
+  late final _layers = [_LoadingLayer(widget.child)];
+
+  @override
+  void didUpdateWidget(SkeletonCrossfade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = _layers.last;
+    if (Widget.canUpdate(previous.child, widget.child)) {
+      previous.child = widget.child;
+      return;
+    }
+
+    // Use one clock for both pages. A slow first layout must not consume
+    // the dissolve before the first frame with the loaded page can paint.
     final fade = AppMotion.effects(
       context,
       const AppMotionSpec(Duration(milliseconds: 250), Curves.linear),
     );
-    // In the Material style the loaded screen dissolves over the loading
-    // one, which stays whole beneath it: two half-faded pages let the dark
-    // behind the route show through.
-    final phone = materialRefreshedLayout(context);
-    return AnimatedSwitcher(
+    final clock = AnimationController(
+      vsync: SteadyStartTicks(this),
       duration: fade.duration,
-      switchInCurve: fade.curve,
-      switchOutCurve: fade.leaving,
-      transitionBuilder: phone ? _dissolve : _crossfade,
-      child: child,
     );
+    final opacity = clock.drive(CurveTween(curve: fade.curve));
+    previous.leaving = opacity.drive(
+      Tween<double>(begin: previous.opacity.value, end: 0),
+    );
+    final layer = _LoadingLayer(widget.child, clock: clock, opacity: opacity);
+    _layers.add(layer);
+    clock.forward().then((_) {
+      // A retry can bring another page before this one has finished.
+      // Discard only the layers this arrival covered.
+      if (!mounted) return;
+      final covered = _layers.indexOf(layer);
+      if (covered <= 0) return;
+      for (final old in _layers.take(covered)) {
+        old.clock?.dispose();
+      }
+      setState(() => _layers.removeRange(0, covered));
+    });
   }
 
-  static Widget _dissolve(Widget child, Animation<double> animation) =>
-      FadeTransition(
-        opacity: _WholeWhileLeaving(animation),
-        child: _CoverHeroMode(animation: animation, child: child),
-      );
-
-  static Widget _crossfade(Widget child, Animation<double> animation) =>
-      FadeTransition(
-        opacity: animation,
-        child: _CoverHeroMode(animation: animation, child: child),
-      );
-}
-
-/// Both screens may carry the same cover tag. Only the incoming one takes
-/// part in a pop. This changes with direction, never on an opacity tick.
-class _CoverHeroMode extends StatusTransitionWidget {
-  const _CoverHeroMode({required super.animation, required this.child});
-
-  final Widget child;
+  @override
+  void dispose() {
+    for (final layer in _layers) {
+      layer.clock?.dispose();
+    }
+    super.dispose();
+  }
 
   @override
-  Widget build(BuildContext context) =>
-      HeroMode(enabled: animation.status.isForwardOrCompleted, child: child);
-}
-
-/// [parent], except that a child on its way out stays whole.
-class _WholeWhileLeaving extends Animation<double>
-    with AnimationWithParentMixin<double> {
-  _WholeWhileLeaving(this.parent);
-
-  @override
-  final Animation<double> parent;
-
-  @override
-  double get value =>
-      parent.status == AnimationStatus.reverse ? 1 : parent.value;
+  Widget build(BuildContext context) {
+    // Material keeps the loading page whole underneath the new one. Only
+    // the incoming cover can fly, even when both pages use the same tag.
+    final dissolve = materialRefreshedLayout(context);
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        for (final layer in _layers)
+          FadeTransition(
+            key: ObjectKey(layer),
+            opacity: dissolve ? layer.opacity : layer.leaving ?? layer.opacity,
+            child: HeroMode(enabled: layer == _layers.last, child: layer.child),
+          ),
+      ],
+    );
+  }
 }
 
 /// A grid cell's selection [check], which comes and goes with the mode as

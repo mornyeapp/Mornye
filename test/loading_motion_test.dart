@@ -203,6 +203,43 @@ void main() {
       expect(opacityOf('loaded'), 1);
     });
 
+    for (final hz in [60.0, 90.0, 120.0]) {
+      testWidgets('a whole page keeps its first fade step at $hz Hz', (
+        tester,
+      ) async {
+        tester.view.display.refreshRate = hz;
+        addTearDown(tester.view.display.resetRefreshRate);
+        Future<double> arrive(Duration step) async {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(
+            _app(const SkeletonCrossfade(child: Text('loading'))),
+          );
+          await tester.pumpWidget(
+            _app(const SkeletonCrossfade(child: Center(child: Text('ready')))),
+          );
+          await tester.pump(step);
+          final fade = tester.widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.text('ready'),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          );
+          final value = fade.opacity.value;
+          await tester.pumpAndSettle();
+          expect(find.text('loading'), findsNothing);
+          expect(fade.opacity.value, 1);
+          return value;
+        }
+
+        final first = await arrive(SteadyStartTicks.frameForRate(hz));
+        expect(first, inExclusiveRange(0, 1));
+        final late = await arrive(const Duration(milliseconds: 85));
+        expect(late, closeTo(first, 1e-5));
+      });
+    }
+
     testWidgets('only the incoming cover can fly during a dissolve', (
       tester,
     ) async {
@@ -244,6 +281,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(mode('loaded').enabled, isTrue);
       expect(find.text('loading'), findsNothing);
+    });
+
+    testWidgets('retrying mid-fade preserves each page until covered', (
+      tester,
+    ) async {
+      Widget page(String name, String label) => _app(
+        SkeletonCrossfade(
+          child: Hero(key: ValueKey(name), tag: 'cover', child: Text(label)),
+        ),
+      );
+      Element item(String name) => tester.element(find.byKey(ValueKey(name)));
+
+      await tester.pumpWidget(page('load', 'loading'));
+      final loading = item('load');
+      await tester.pumpWidget(page('error', 'failed'));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pumpWidget(page('load', 'retry'));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(loading.mounted, isTrue);
+      expect(find.text('failed'), findsOneWidget);
+      expect(find.text('retry'), findsOneWidget);
+      final enabled = tester
+          .widgetList<HeroMode>(
+            find.descendant(
+              of: find.byType(SkeletonCrossfade),
+              matching: find.byType(HeroMode),
+            ),
+          )
+          .where((mode) => mode.enabled);
+      expect(enabled, hasLength(1));
+
+      await tester.pumpWidget(page('result', 'ready'));
+      final ready = item('result');
+      await tester.pumpWidget(page('result', 'ready again'));
+      await tester.pumpAndSettle();
+      expect(item('result'), same(ready));
+      expect(find.text('ready again'), findsOneWidget);
+      expect(find.byType(Hero), findsOneWidget);
+      expect(loading.mounted, isFalse);
+
+      await tester.pumpWidget(page('load', 'loading'));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.binding.transientCallbackCount, 0);
     });
 
     testWidgets('Material dissolves a loaded screen over its loading one, '
