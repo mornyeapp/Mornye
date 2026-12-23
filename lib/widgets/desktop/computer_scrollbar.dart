@@ -4,9 +4,31 @@ import 'package:flutter/gestures.dart' show PointerExitEvent, PointerHoverEvent;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 
-/// A Material computer's scrollbar: the thumb grows from its resting
-/// thickness to its active one, and darkens, while the pointer is over it or
-/// drags it. Both ends come from the [ScrollbarThemeData].
+/// How near a page's end edge the pointer brings its scrollbar out.
+const double computerScrollbarReach = 24;
+
+/// The thumb's thickness, wider under the pointer and while dragged.
+double computerScrollbarThickness(
+  BuildContext context,
+  Set<WidgetState> states,
+) =>
+    ScrollbarTheme.of(context).thickness?.resolve(states) ??
+    (states.isEmpty ? 6 : 10);
+
+Color computerScrollbarColor(BuildContext context, Set<WidgetState> states) {
+  final theme = Theme.of(context);
+  final dark = theme.brightness == Brightness.dark;
+  return ScrollbarTheme.of(context).thumbColor?.resolve(states) ??
+      theme.colorScheme.onSurface.withValues(
+        alpha: states.isEmpty ? (dark ? 0.3 : 0.2) : 0.5,
+      );
+}
+
+/// A computer's scrollbar. It stays out of sight, also while the page
+/// scrolls, until the pointer comes to the edge: a mouse without a wheel has
+/// no other way down. The thumb then grows and darkens under the pointer.
+/// Where a theme asks for a visible thumb (a menu or dialog cut off at its
+/// end) it stays in view.
 class ComputerScrollbar extends RawScrollbar {
   const ComputerScrollbar({super.key, required super.child, super.controller})
     : super(
@@ -22,6 +44,9 @@ class ComputerScrollbar extends RawScrollbar {
 class _ComputerScrollbarState extends RawScrollbarState<ComputerScrollbar> {
   late final AnimationController _active = AnimationController(vsync: this)
     ..addListener(updateScrollbarPainter);
+  late final AnimationController _shown = AnimationController(vsync: this)
+    ..addListener(updateScrollbarPainter);
+  bool _near = false;
   bool _hovered = false;
   bool _dragged = false;
 
@@ -47,28 +72,35 @@ class _ComputerScrollbarState extends RawScrollbarState<ComputerScrollbar> {
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
-    _active.animateTo(
-      _hovered || _dragged ? 1 : 0,
-      duration: spec.duration,
-      curve: spec.curve,
-    );
+    for (final (controller, on) in [
+      (_active, _hovered || _dragged),
+      (_shown, _near || _dragged),
+    ]) {
+      controller.animateTo(
+        on ? 1 : 0,
+        duration: spec.duration,
+        curve: spec.curve,
+      );
+    }
   }
 
   @override
   void updateScrollbarPainter() {
     final theme = _theme;
-    final ink = Theme.of(context).colorScheme.onSurface;
     final active = {_dragged ? WidgetState.dragged : WidgetState.hovered};
     final t = _active.value;
+    final color = Color.lerp(
+      computerScrollbarColor(context, _rest),
+      computerScrollbarColor(context, active),
+      t,
+    )!;
     scrollbarPainter
-      ..color = Color.lerp(
-        theme.thumbColor?.resolve(_rest) ?? ink.withValues(alpha: 0.1),
-        theme.thumbColor?.resolve(active) ?? ink.withValues(alpha: 0.5),
-        t,
-      )!
+      ..color = color.withValues(
+        alpha: showScrollbar ? color.a : color.a * _shown.value,
+      )
       ..thickness = lerpDouble(
-        theme.thickness?.resolve(_rest) ?? 8,
-        theme.thickness?.resolve(active) ?? 12,
+        computerScrollbarThickness(context, _rest),
+        computerScrollbarThickness(context, active),
         t,
       )!
       ..trackColor = Colors.transparent
@@ -85,21 +117,33 @@ class _ComputerScrollbarState extends RawScrollbarState<ComputerScrollbar> {
 
   @override
   void handleHover(PointerHoverEvent event) {
-    super.handleHover(event);
-    final over = isPointerOverScrollbar(
-      event.position,
-      event.kind,
-      forHover: true,
+    final box = context.findRenderObject()! as RenderBox;
+    final at = box.globalToLocal(event.position);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final fromEdge = rtl ? at.dx : box.size.width - at.dx;
+    final near = fromEdge <= computerScrollbarReach;
+    // The base class wakes the bar only for a pointer on its own strip.
+    super.handleHover(
+      near
+          ? event.copyWith(
+              position: box.localToGlobal(
+                Offset(rtl ? 4 : box.size.width - 4, at.dy),
+              ),
+            )
+          : event,
     );
-    if (over == _hovered) return;
+    final over = fromEdge <= scrollbarPainter.thickness + 4;
+    if (over == _hovered && near == _near) return;
     _hovered = over;
+    _near = near;
     _settle();
   }
 
   @override
   void handleHoverExit(PointerExitEvent event) {
     super.handleHoverExit(event);
-    if (!_hovered) return;
+    if (!_near) return;
+    _near = false;
     _hovered = false;
     _settle();
   }
@@ -121,6 +165,7 @@ class _ComputerScrollbarState extends RawScrollbarState<ComputerScrollbar> {
   @override
   void dispose() {
     _active.dispose();
+    _shown.dispose();
     super.dispose();
   }
 }

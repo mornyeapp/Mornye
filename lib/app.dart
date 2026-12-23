@@ -113,7 +113,7 @@ class _FluidScrollBehavior extends _VerticalScrollbarBehavior {
       androidGlide != oldDelegate.androidGlide;
 }
 
-/// Desktop scrollbars mark long vertical content only. Rows that scroll
+/// Desktop scrollbars serve vertical content only. Rows that scroll
 /// sideways (carousels, shelves, recent cards) already show arrows and read
 /// cleaner without a bar.
 class _VerticalScrollbarBehavior extends MaterialScrollBehavior {
@@ -156,8 +156,7 @@ class _VerticalScrollbarBehavior extends MaterialScrollBehavior {
     if (axisDirectionToAxis(details.direction) == Axis.horizontal) {
       return child;
     }
-    Widget scrollbar(BuildContext context, Widget child) =>
-        isDesktopPlatform && !context.isMornye
+    Widget scrollbar(BuildContext context, Widget child) => isDesktopPlatform
         ? ComputerScrollbar(controller: details.controller, child: child)
         : super.buildScrollbar(context, child, details);
     return desktopOwnTitleBarPlatform

@@ -342,7 +342,7 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('shows a scrollbar and the wheel reaches the last category', (
+      testWidgets('has a scrollbar and the wheel reaches the last category', (
         tester,
       ) async {
         // A short window: the last categories start below the fold.
@@ -387,7 +387,7 @@ void main() {
         expect(tester.takeException(), isNull);
       }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-      testWidgets('the single list shows a scrollbar', (tester) async {
+      testWidgets('the single list has a scrollbar', (tester) async {
         await setWindow(tester, 600);
         await tester.pumpWidget(
           app(

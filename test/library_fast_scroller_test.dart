@@ -47,9 +47,11 @@ void main() {
     TargetPlatform.linux,
   ]) {
     for (final mornye in [false, true]) {
-      testWidgets('one desktop scrollbar on $platform (mornye: $mornye)', (
+      testWidgets('one computer scrollbar on $platform (mornye: $mornye)', (
         tester,
       ) async {
+        debugDesktopPlatformOverride = true;
+        addTearDown(() => debugDesktopPlatformOverride = null);
         final controller = ScrollController();
         addTearDown(controller.dispose);
         final nativeScrollbar = find.byWidgetPredicate(
@@ -61,6 +63,8 @@ void main() {
         await tester.pump();
         expect(thumb(), findsOneWidget);
         expect(nativeScrollbar, findsNothing);
+        final track = tester.getSize(find.byType(LibraryFastScroller)).height;
+        expect(tester.getSize(thumb()).height, 48);
 
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(
@@ -68,12 +72,30 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(controller.position.maxScrollExtent, lessThan(1000));
-        expect(thumb(), findsNothing);
-        expect(nativeScrollbar, findsOneWidget);
-        expect(controller.position.maxScrollExtent, greaterThan(0));
+        // A shorter list has the same bar, as long as the share in view.
+        expect(thumb(), findsOneWidget);
+        expect(nativeScrollbar, findsNothing);
+        final extent = controller.position.maxScrollExtent;
+        expect(extent, greaterThan(0));
+        expect(
+          tester.getSize(thumb()).height,
+          closeTo(track * track / (track + extent), 1),
+        );
         controller.jumpTo(100);
         await tester.pump();
         expect(controller.offset, 100);
+        // Only the pointer brings it out.
+        expect(
+          tester
+              .widget<AnimatedOpacity>(
+                find.descendant(
+                  of: thumb(),
+                  matching: find.byType(AnimatedOpacity),
+                ),
+              )
+              .opacity,
+          0,
+        );
         expect(tester.takeException(), isNull);
       }, variant: TargetPlatformVariant({platform}));
     }
@@ -357,7 +379,7 @@ void main() {
               : AppTheme.light(),
           home: Scaffold(
             body: LibraryFastScroller(
-              labelAt: (_) => null,
+              labelAt: (_) => 'November 2026',
               child: ListView.builder(
                 controller: controller,
                 itemExtent: 56,
@@ -368,6 +390,7 @@ void main() {
           ),
         ),
       );
+      final (rest, grown) = mornye ? (6.0, 10.0) : (8.0, 12.0);
       await tester.pumpAndSettle();
       double shown() => tester
           .widget<AnimatedOpacity>(
@@ -389,25 +412,49 @@ void main() {
       addTearDown(mouse.removePointer);
       await mouse.moveTo(const Offset(795, 300));
       await tester.pumpAndSettle();
-      expect(shown(), mornye ? 0 : 1);
-      if (mornye) {
-        expect(width(), 6);
-        return;
-      }
-      expect(width(), 8);
+      expect(shown(), 1);
+      expect(width(), rest);
 
       await mouse.moveTo(tester.getCenter(thumb()));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
-      expect(width(), inExclusiveRange(8, 12), reason: 'it grows, not jumps');
+      expect(
+        width(),
+        inExclusiveRange(rest, grown),
+        reason: 'it grows, not jumps',
+      );
       await tester.pumpAndSettle();
-      expect(width(), 12);
+      expect(width(), grown);
+
+      // The thumb stays under the mouse however slowly it is dragged, with a
+      // label no larger than a tooltip.
+      final from = tester.getCenter(thumb());
+      await mouse.down(from);
+      await mouse.moveBy(
+        const Offset(0, 20),
+        timeStamp: const Duration(milliseconds: 16),
+      );
+      await tester.pump();
+      final held = tester.getCenter(thumb()).dy;
+      for (var i = 1; i <= 10; i++) {
+        await mouse.moveBy(
+          const Offset(0, 6),
+          timeStamp: Duration(milliseconds: 16 + i * 100),
+        );
+        await tester.pump();
+      }
+      expect(tester.getCenter(thumb()).dy - held, closeTo(60, 1));
+      final label = find.byKey(const ValueKey('library-scroll-bubble'));
+      expect(tester.getSize(label).height, lessThan(40));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(label, findsNothing);
 
       // It stays while the pointer is near and goes once it leaves.
       await mouse.moveTo(const Offset(795, 300));
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
-      expect(width(), 8);
+      expect(width(), rest);
       expect(shown(), 1);
       await mouse.moveTo(const Offset(400, 300));
       await tester.pump(const Duration(seconds: 2));
