@@ -63,6 +63,9 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
             model.equals("SM-S711B", ignoreCase = true)) ||
         (sdk == 33 && manufacturer.equals("sony", ignoreCase = true) &&
             model.equals("SOG04", ignoreCase = true)) ||
+        // Mornye #1210: the GLES blit pass aborted on the engine's IO thread.
+        (sdk == 34 && manufacturer.equals("safaricom", ignoreCase = true) &&
+            model.equals("Neon Smarta 2 T", ignoreCase = true)) ||
         // Mornye #1131: Mali crashed during a Vulkan image readback.
         (sdk == 36 && manufacturer.equals("infinix", ignoreCase = true) &&
             model.equals("Infinix X6876", ignoreCase = true)) ||
