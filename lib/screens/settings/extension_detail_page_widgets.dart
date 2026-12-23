@@ -607,11 +607,13 @@ class _SettingItemState extends State<_SettingItem> {
           }
           final openAuth = payload['open_auth_url'] as String?;
           if (openAuth != null && openAuth.isNotEmpty) {
-            final uri = Uri.parse(openAuth);
-            final launched = await launchExtensionAuthUrl(
-              uri,
-              browserMode: 'external_first',
-            );
+            final uri = Uri.tryParse(openAuth.trim());
+            final launched =
+                uri != null &&
+                await launchExtensionAuthUrl(
+                  uri,
+                  browserMode: 'external_first',
+                );
             if (!launched && context.mounted) {
               showAppSnackBar(
                 context,

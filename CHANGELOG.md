@@ -73,6 +73,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Artists and album details in the Library**: Artists are grouped by album artist again, and *Artist grouping* in Settings lets you choose the track artist or every credited artist instead. An album shows the right number of songs and minutes, and one whose songs differ in quality says *Mixed quality* and lists them when tapped.
 - **Seeking in E-AC-3 and AC-4 files**: On Android, seeking works again in local songs in these two formats.
 - **Safer downloads from extensions**: A download extension can now only name the audio format of its file. Before, what it sent could also change what the app's audio converter did.
+- **Links from extension buttons**: A button in an extension's settings now opens secure web pages only, not files or other apps.
 - **Audiobooks and episodes play in order**: With shuffle left on for your music, a book or a row of episodes now plays from front to back. Before, its files were mixed up.
 - **Start over and marks that stay**: *Start over* now begins a book at its first minute, and a book or episode you mark as finished or played, or take the mark from, keeps it while it is loaded in the player. A book marked as finished while it plays also pauses.
 - **Next and Previous**: With *Repeat all* on, Next on the last song goes to the first. Previous pressed right after opening the app now starts the song from the beginning, not from where you left off.

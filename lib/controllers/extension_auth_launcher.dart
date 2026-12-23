@@ -611,6 +611,12 @@ Future<bool> _launchVerificationUrl(
   String browserMode, {
   Future<void>? cancellationSignal,
 }) async {
+  // The address comes from an extension. Anything but a web page could open
+  // a local file or another app.
+  if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    _log.w('Refused a verification address that is not a secure web page');
+    return false;
+  }
   var cancelled = false;
   if (cancellationSignal != null) {
     unawaited(cancellationSignal.then((_) => cancelled = true));
@@ -639,8 +645,7 @@ Future<bool> _launchVerificationUrl(
   for (final mode in [firstMode, fallbackMode]) {
     if (cancelled) return false;
     if (mode == LaunchMode.inAppBrowserView &&
-        defaultTargetPlatform == TargetPlatform.iOS &&
-        uri.scheme == 'https') {
+        defaultTargetPlatform == TargetPlatform.iOS) {
       try {
         if (await PlatformBridge.startIosWebAuthSession(uri.toString())) {
           return true;
