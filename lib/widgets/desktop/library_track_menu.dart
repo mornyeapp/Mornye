@@ -3,12 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/track_redownload.dart';
+import 'package:mornye/services/link/desktop/link_transfer_songs.dart'
+    show linkPhoneSongPath;
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/file_access.dart';
+import 'package:mornye/utils/saf_display_path.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
@@ -50,6 +55,9 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
   final root = Navigator.of(context, rootNavigator: true).context;
   final count = items.length;
   final showPlayer = ref.read(playerUiEnabledProvider);
+  final trackInfo = count == 1 && onDone != null
+      ? _formatTrackInfo(items.single)
+      : '';
   // Local files that are not FLAC yet, as the selection bar's Queue FLAC.
   final flacEligible = [
     for (final item in items)
@@ -159,6 +167,15 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
             copyTrackText(root, trackAndArtistText(items.single.toTrack()));
           },
         ),
+        if (trackInfo.isNotEmpty)
+          ContextMenuAction(
+            icon: Icons.article_outlined,
+            label: l10n.trackOptionCopyTrackInfo,
+            onSelected: () {
+              onDone();
+              copyTrackText(root, trackInfo);
+            },
+          ),
         ?revealMenuAction(context, items.single.filePath, before: onDone),
         // Share and Favorite, as the reference app's song menu has.
         ContextMenuAction(
@@ -247,6 +264,68 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ),
     ],
   ];
+}
+
+/// Formats non-empty track details as clipboard text, one field per line.
+String _formatTrackInfo(UnifiedLibraryItem item) {
+  final title = _nonEmpty(item.trackName);
+  final artist = _nonEmpty(item.artistName);
+  final album = _nonEmpty(item.albumName);
+  final duration = AlbumTrackTime.compact.label(
+    item.historyItem?.duration ?? item.localItem?.duration,
+  );
+  final fileName = _resolveTrackFileName(item);
+  final lines = [
+    if (title != null) 'Title: $title',
+    if (artist != null) 'Artist: $artist',
+    if (album != null) 'Album: $album',
+    if (duration != null) 'Duration: $duration',
+    if (fileName != null) 'File: $fileName',
+  ];
+  return lines.join('\n');
+}
+
+String? _resolveTrackFileName(UnifiedLibraryItem item) {
+  final safName = _nonEmpty(item.historyItem?.safFileName);
+  if (safName != null) return safName;
+
+  var path = item.filePath.trim();
+  if (path.startsWith('EXISTS:')) path = path.substring(7);
+  if (isCueVirtualPath(path)) path = stripCueTrackSuffix(path);
+  if (path.isEmpty) return null;
+
+  if (isContentUri(path)) {
+    final locationName = resolveSafDocumentLocation(path)?.fileName;
+    if (locationName != null && !locationName.contains(':')) {
+      return _nonEmpty(locationName);
+    }
+    final display = formatSafUriForDisplay(path);
+    if (!isContentUri(display) &&
+        display != '/storage/emulated/0' &&
+        display != 'SD Card') {
+      return _lastPathSegment(display);
+    }
+    return null;
+  }
+
+  if (path.startsWith('network://')) {
+    if (linkPhoneSongPath(path) != null) return null;
+    final uri = Uri.tryParse(path);
+    if (uri == null || uri.pathSegments.isEmpty) return null;
+    return _nonEmpty(uri.pathSegments.last);
+  }
+
+  return _lastPathSegment(path);
+}
+
+String? _lastPathSegment(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  return _nonEmpty(normalized.split('/').last);
+}
+
+String? _nonEmpty(String? value) {
+  final trimmed = value?.trim();
+  return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
 
 /// Favorite for one song row, in its own group before the delete actions

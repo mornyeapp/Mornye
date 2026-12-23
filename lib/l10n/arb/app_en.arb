@@ -11591,6 +11591,10 @@
   "@trackOptionCopyTrackAndArtist": {
     "description": "Track menu action that copies the track title and artist"
   },
+  "trackOptionCopyTrackInfo": "Copy track information",
+  "@trackOptionCopyTrackInfo": {
+    "description": "Track menu action that copies track details such as title, artist, album, duration, and file name"
+  },
   "trackOptionCopyLink": "Copy {service} link",
   "@trackOptionCopyLink": {
     "description": "Track menu action that copies the track's web link on its streaming service",
