@@ -118,7 +118,7 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
         _notificationService.showDownloadFinalizing(
           trackName: finalizingTrackName,
           artistName: safeArtistName,
-          runProgress: _runProgress,
+          run: _run,
         );
       }
       return;
@@ -172,13 +172,18 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
               queueCount: queuedCount,
             )) {
           final safeNotifTotal = notifTotal > 0 ? notifTotal : 1;
+          final pace = downloadPace(state.items);
           _notificationService.showDownloadProgress(
             trackName: trackName,
             artistName: artistName,
             progress: notifProgress,
             total: safeNotifTotal,
-            runProgress: _runProgress,
+            run: _run,
             downloads: downloadingCount,
+            firstTrack: firstDownloading.track.name,
+            speedMBps: pace.speedMBps,
+            timeLeft: pace.left,
+            coverUrl: firstDownloading.track.coverUrl ?? '',
           );
         }
 
@@ -195,8 +200,6 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
       }
     }
   }
-
-  int get _runProgress => _run.percent;
 
   DownloadRun get _run => downloadRun(
     finished: _completedInSession + _failedInSession,

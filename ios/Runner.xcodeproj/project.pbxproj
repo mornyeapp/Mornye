@@ -28,6 +28,10 @@
 		AC7100000000000000000015 /* AppActionIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000004 /* AppActionIntents.swift */; };
 		AC7100000000000000000016 /* AccessoryPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000005 /* AccessoryPlayerView.swift */; };
 		AC7100000000000000000017 /* PlayerControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000006 /* PlayerControls.swift */; };
+		AC7100000000000000000018 /* WorkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000007 /* WorkActivityAttributes.swift */; };
+		AC7100000000000000000019 /* WorkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000007 /* WorkActivityAttributes.swift */; };
+		AC710000000000000000001A /* WorkLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000008 /* WorkLiveActivity.swift */; };
+		AC710000000000000000001B /* WorkActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000009 /* WorkActivities.swift */; };
 		F59500000000000000000014 /* PlayerWidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000001 /* PlayerWidgetState.swift */; };
 		F59500000000000000000015 /* PlayerControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000002 /* PlayerControlIntent.swift */; };
 		F59500000000000000000016 /* PlayerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000003 /* PlayerWidget.swift */; };
@@ -121,6 +125,9 @@
 		AC7100000000000000000004 /* AppActionIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppActionIntents.swift; sourceTree = "<group>"; };
 		AC7100000000000000000005 /* AccessoryPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessoryPlayerView.swift; sourceTree = "<group>"; };
 		AC7100000000000000000006 /* PlayerControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerControls.swift; sourceTree = "<group>"; };
+		AC7100000000000000000007 /* WorkActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkActivityAttributes.swift; sourceTree = "<group>"; };
+		AC7100000000000000000008 /* WorkLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkLiveActivity.swift; sourceTree = "<group>"; };
+		AC7100000000000000000009 /* WorkActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkActivities.swift; sourceTree = "<group>"; };
 		F59500000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F59500000000000000000006 /* PlayerWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PlayerWidget.entitlements; sourceTree = "<group>"; };
 		F59500000000000000000007 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
@@ -193,6 +200,8 @@
 				AC7100000000000000000004 /* AppActionIntents.swift */,
 				AC7100000000000000000005 /* AccessoryPlayerView.swift */,
 				AC7100000000000000000006 /* PlayerControls.swift */,
+				AC7100000000000000000007 /* WorkActivityAttributes.swift */,
+				AC7100000000000000000008 /* WorkLiveActivity.swift */,
 				F59500000000000000000005 /* Info.plist */,
 				F59500000000000000000006 /* PlayerWidget.entitlements */,
 				F59500000000000000000009 /* PlayerWidget.xcconfig */,
@@ -275,6 +284,7 @@
 				AC7100000000000000000001 /* FlutterRequests.swift */,
 				AC7100000000000000000002 /* AppActionsBridge.swift */,
 				AC7100000000000000000003 /* SiriShortcuts.swift */,
+				AC7100000000000000000009 /* WorkActivities.swift */,
 				A0D100000000000000000002 /* AudioOutputView.swift */,
 				A0D100000000000000000004 /* MusicHaptics.swift */,
 				C0CE00000000000000000002 /* ConcertCalendarBridge.swift */,
@@ -538,7 +548,7 @@
 		F59500000000000000000021 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (F59500000000000000000014 /* PlayerWidgetState.swift in Sources */, F59500000000000000000015 /* PlayerControlIntent.swift in Sources */, F59500000000000000000016 /* PlayerWidget.swift in Sources */, AC7100000000000000000015 /* AppActionIntents.swift in Sources */, AC7100000000000000000016 /* AccessoryPlayerView.swift in Sources */, AC7100000000000000000017 /* PlayerControls.swift in Sources */, );
+			files = (F59500000000000000000014 /* PlayerWidgetState.swift in Sources */, F59500000000000000000015 /* PlayerControlIntent.swift in Sources */, F59500000000000000000016 /* PlayerWidget.swift in Sources */, AC7100000000000000000015 /* AppActionIntents.swift in Sources */, AC7100000000000000000016 /* AccessoryPlayerView.swift in Sources */, AC7100000000000000000017 /* PlayerControls.swift in Sources */, AC7100000000000000000019 /* WorkActivityAttributes.swift in Sources */, AC710000000000000000001A /* WorkLiveActivity.swift in Sources */, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		331C807D294A63A400263BE5 /* Sources */ = {
@@ -564,6 +574,8 @@
 				AC7100000000000000000012 /* AppActionsBridge.swift in Sources */,
 				AC7100000000000000000013 /* SiriShortcuts.swift in Sources */,
 				AC7100000000000000000014 /* AppActionIntents.swift in Sources */,
+				AC7100000000000000000018 /* WorkActivityAttributes.swift in Sources */,
+				AC710000000000000000001B /* WorkActivities.swift in Sources */,
 				A0D100000000000000000001 /* AudioOutputView.swift in Sources */,
 				A0D100000000000000000003 /* MusicHaptics.swift in Sources */,
 				C0CE00000000000000000001 /* ConcertCalendarBridge.swift in Sources */,

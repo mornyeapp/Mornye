@@ -18291,5 +18291,9 @@
   "appActionRecognize": "Identify a song",
   "@appActionRecognize": {
     "description": "Action in the menu of the app's icon, in Quick Settings and in Siri: listens to music nearby and names the song"
+  },
+  "liveActivityWaiting": "Open Mornye to go on",
+  "@liveActivityWaiting": {
+    "description": "Live Activity on the iPhone's Lock Screen: iOS put the app to sleep, so downloads, an action on many songs or a transfer wait until the app is opened"
   }
 }

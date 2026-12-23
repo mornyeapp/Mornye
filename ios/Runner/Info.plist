@@ -62,6 +62,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>PlayerWidgetAppGroup</key>
 	<string>$(PLAYER_WIDGET_APP_GROUP)</string>
 	<key>UILaunchStoryboardName</key>

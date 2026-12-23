@@ -1970,12 +1970,14 @@ class PlatformBridge {
 
   /// Keeps user-started work of [kind] alive with the screen off: an Android
   /// foreground service, or an iOS background-task grace period. Returns
-  /// whether the platform accepted it.
+  /// whether the platform accepted it. [labels] name the buttons and states
+  /// of the app's own Live Activity on iOS.
   static Future<bool> startBackgroundWork(
     String kind, {
     required String title,
     String text = '',
     VoidCallback? onCancel,
+    Map<String, String>? labels,
   }) async {
     if (onCancel != null) {
       _ensureBackendEventHandler();
@@ -1986,6 +1988,7 @@ class PlatformBridge {
       'title': title,
       'text': text,
       'cancellable': onCancel != null,
+      'labels': ?labels,
     });
     return started ?? false;
   }
@@ -1998,17 +2001,20 @@ class PlatformBridge {
   }
 
   /// Returns whether the system task still owns this progress.
-  /// [progress] is a percentage, or negative while indeterminate.
+  /// [progress] is a percentage, or negative while indeterminate. [detail]
+  /// stands in for [text] where the percentage has its own place.
   static Future<bool> updateBackgroundWork(
     String kind, {
     required String title,
     String text = '',
+    String? detail,
     int progress = -1,
   }) async =>
       await _channel.invokeMethod<bool>('updateBackgroundWork', {
         'kind': kind,
         'title': title,
         'text': text,
+        'detail': ?detail,
         'progress': progress,
       }) ??
       false;
@@ -2055,15 +2061,18 @@ class PlatformBridge {
       _invokeAs('isDownloadServiceRunning');
 
   /// iOS only: keep in-flight downloads running after backgrounding, briefly
-  /// or, from iOS 26, until they end. Returns whether iOS shows their
-  /// progress itself, under [title].
+  /// or, from iOS 26, until they end. Returns whether a Live Activity shows
+  /// their progress: the system's under [title], or the app's own, which
+  /// shows [activity].
   static Future<bool> beginBackgroundDownloadTask({
     required String title,
+    Map<String, Object?> activity = const {},
   }) async {
     if (!Platform.isIOS) return false;
     try {
       return await _channel.invokeMethod<bool>('beginBackgroundDownloadTask', {
             'title': title,
+            ...activity,
           }) ??
           false;
     } catch (_) {
@@ -2072,26 +2081,41 @@ class PlatformBridge {
   }
 
   /// iOS only: [progress] is a percentage of the whole run. Returns whether
-  /// iOS still shows it.
+  /// a Live Activity still shows it.
   static Future<bool> updateBackgroundDownloadTask({
     required String title,
     required String text,
     required int progress,
+    Map<String, Object?> activity = const {},
   }) async =>
       await _channel.invokeMethod<bool>('updateBackgroundDownloadTask', {
         'title': title,
         'text': text,
         'progress': progress,
+        ...activity,
+      }) ??
+      false;
+
+  /// iOS only: gives the app's own Live Activity the cover of the song.
+  /// Without a [picture] it asks whether there is a place for one.
+  static Future<bool> setBackgroundDownloadCover([Uint8List? picture]) async =>
+      await _channel.invokeMethod<bool>('setBackgroundDownloadCover', {
+        'picture': ?picture,
       }) ??
       false;
 
   /// iOS only: stop the background-time extension; [success] is false for a
-  /// queue that stopped before its end.
-  static Future<void> endBackgroundDownloadTask({bool success = true}) async {
+  /// queue that stopped before its end. While [pausedSongs] wait, the app's
+  /// own Live Activity stays with a Resume.
+  static Future<void> endBackgroundDownloadTask({
+    bool success = true,
+    int pausedSongs = 0,
+  }) async {
     if (!Platform.isIOS) return;
     try {
       await _channel.invokeMethod('endBackgroundDownloadTask', {
         'success': success,
+        'paused_songs': pausedSongs,
       });
     } catch (_) {}
   }

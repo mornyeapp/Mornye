@@ -176,6 +176,7 @@ struct PlayerWidgetContent: View {
 struct MornyeWidgets: WidgetBundle {
     var body: some Widget {
         MornyePlayerWidget()
+        WorkLiveActivity()
         if #available(iOS 18.0, *) {
             PlaybackControl()
             ShuffleLibraryControl()

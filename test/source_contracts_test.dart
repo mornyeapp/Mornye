@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/download_request_payload.dart';
 import 'package:mornye/services/history_database.dart';
+import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 
 void main() {
@@ -102,6 +103,29 @@ void main() {
         contains('resumePendingDownloadsOnForeground();'),
       );
     });
+  });
+
+  test('the Live Activity has only buttons and names Dart knows', () {
+    final view = File(
+      'ios/PlayerWidget/WorkLiveActivity.swift',
+    ).readAsStringSync();
+    final buttons = RegExp(
+      r'\("(\w+)", "[\w.]+"\)',
+    ).allMatches(view).map((match) => match.group(1)).toSet();
+    expect(buttons, {
+      for (final control in DownloadControl.values) control.name,
+    });
+    final names = RegExp(
+      r'labels\["(\w+)"\]',
+    ).allMatches(view).map((match) => match.group(1)!);
+    expect(
+      NotificationService().activityLabels.keys,
+      containsAll(buttons.followedBy(names)),
+    );
+    expect(
+      File('ios/Runner/Info.plist').readAsStringSync(),
+      matches(r'<key>NSSupportsLiveActivities</key>\s*<true/>'),
+    );
   });
 
   test('iOS asks only for app actions Dart knows', () {

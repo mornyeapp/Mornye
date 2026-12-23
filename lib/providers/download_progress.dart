@@ -132,6 +132,30 @@ DownloadRun downloadRun({
   );
 }
 
+/// How fast the running downloads are together and, when no other song waits
+/// behind them and their sizes are known, how long they still take.
+({double speedMBps, Duration? left}) downloadPace(
+  Iterable<DownloadItem> items,
+) {
+  var speed = 0.0;
+  var bytesLeft = 0;
+  var known = true;
+  for (final item in items) {
+    if (item.status == DownloadStatus.queued) known = false;
+    if (item.status != DownloadStatus.downloading) continue;
+    speed += item.speedMBps;
+    if (item.bytesTotal <= 0) known = false;
+    bytesLeft += item.bytesTotal - item.bytesReceived;
+  }
+  final seconds = known && speed > 0 && bytesLeft > 0
+      ? (bytesLeft / (speed * 1024 * 1024)).ceil()
+      : 0;
+  return (
+    speedMBps: speed,
+    left: seconds > 0 ? Duration(seconds: seconds) : null,
+  );
+}
+
 /// Tracks sampling cadence and notification deduplication for one queue run.
 /// Platform calls remain in the orchestrator; this policy is platform-neutral.
 class DownloadProgressTracker {

@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/services/verification_notification.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/string_utils.dart';
@@ -50,30 +51,95 @@ class NotificationService {
   // Kinds whose progress is displayed by the system task itself.
   final Set<String> _serviceNotificationKinds = {};
 
-  // Whether iOS shows the running downloads itself, as a Live Activity.
+  // Whether a Live Activity shows the running downloads on iOS.
   bool _iosShowsDownloads = false;
+  String? _iosDownloadCover;
+
+  /// What the app's own Live Activity calls its buttons and states.
+  @visibleForTesting
+  Map<String, String> get activityLabels => {
+    'pause': _l10n?.actionPause ?? 'Pause',
+    'resume': _l10n?.actionResume ?? 'Resume',
+    'cancel': _l10n?.dialogCancel ?? 'Cancel',
+    'paused': _l10n?.homeDownloadsPaused ?? 'Downloads paused',
+    'waiting': _l10n?.liveActivityWaiting ?? 'Open Mornye to go on',
+  };
+
+  /// What the app's own Live Activity shows of a run of downloads, in place
+  /// of the one text the system's has room for.
+  @visibleForTesting
+  static Map<String, Object?> downloadActivity({
+    required String headline,
+    required ({int done, int total, int percent}) run,
+    String detail = '',
+    String status = '',
+  }) => {
+    'headline': headline,
+    'detail': detail,
+    'short': run.total > 1 ? '${run.done}/${run.total}' : '${run.percent}%',
+    'status': status,
+  };
+
+  /// "2.4 MB/s • 0:42 left", as far as it is known.
+  @visibleForTesting
+  String downloadPaceLabel(double speedMBps, Duration? left) => [
+    if (speedMBps > 0) '${speedMBps.toStringAsFixed(1)} MB/s',
+    if (left != null)
+      _l10n?.spokenTimeLeft(formatClock(left.inSeconds)) ??
+          '${formatClock(left.inSeconds)} left',
+  ].join(' • ');
 
   /// iOS only: keeps a run of [count] downloads going in the background.
   Future<void> beginIosDownloadWork({
     required int count,
     required String trackName,
   }) async {
+    _iosDownloadCover = null;
     _iosShowsDownloads = await PlatformBridge.beginBackgroundDownloadTask(
       title: count > 1
           ? downloadingCountLabel(count)
           : _downloadingTrackLabel(trackName),
+      activity: {
+        ...downloadActivity(
+          headline: count > 1 ? downloadingCountLabel(count) : trackName,
+          run: (done: 0, total: count, percent: 0),
+        ),
+        'labels': activityLabels,
+      },
     );
   }
 
-  Future<void> endIosDownloadWork({bool success = true}) {
+  /// [pausedSongs] wait for a Resume outside the app, or for the app itself.
+  Future<void> endIosDownloadWork({bool success = true, int pausedSongs = 0}) {
     _iosShowsDownloads = false;
-    return PlatformBridge.endBackgroundDownloadTask(success: success);
+    _iosDownloadCover = null;
+    return PlatformBridge.endBackgroundDownloadTask(
+      success: success,
+      pausedSongs: pausedSongs,
+    );
+  }
+
+  /// Gives the Live Activity the cover at [url], where it can show one.
+  Future<void> _showIosDownloadCover(String url) async {
+    if (!_iosShowsDownloads || url == _iosDownloadCover) return;
+    _iosDownloadCover = url;
+    try {
+      if (!await PlatformBridge.setBackgroundDownloadCover() || url.isEmpty) {
+        return;
+      }
+      final artwork = await PlayerWidgetService.readArtwork(Uri.tryParse(url));
+      if (artwork == null || url != _iosDownloadCover) return;
+      await PlatformBridge.setBackgroundDownloadCover(artwork.png);
+    } catch (e) {
+      debugPrint('Download activity cover unavailable: $e');
+    }
   }
 
   Future<bool> _showInIosDownloadWork({
     required String title,
     required String text,
     required int progress,
+    required Map<String, Object?> activity,
   }) async {
     if (!_iosShowsDownloads) return false;
     try {
@@ -82,6 +148,7 @@ class NotificationService {
             title: title,
             text: text,
             progress: progress,
+            activity: activity,
           );
     } catch (e) {
       debugPrint('Download activity could not update: $e');
@@ -102,6 +169,7 @@ class NotificationService {
         kind,
         title: title,
         onCancel: onCancel,
+        labels: Platform.isIOS ? activityLabels : null,
       );
       if (started && (Platform.isAndroid || onCancel != null)) {
         _serviceNotificationKinds.add(kind);
@@ -183,6 +251,7 @@ class NotificationService {
     required String title,
     required String body,
     required int progress,
+    String? detail,
   }) async {
     if (!_serviceNotificationKinds.contains(kind)) return false;
     try {
@@ -190,6 +259,7 @@ class NotificationService {
         kind,
         title: title,
         text: body,
+        detail: detail,
         progress: progress,
       );
     } catch (e) {
@@ -463,18 +533,21 @@ class NotificationService {
 
   /// The active foreground service owns the progress bar. If Android
   /// declines it, replace a local notification with the same run's result.
+  /// [detail] is [body] for a Live Activity, which shows [progress] apart.
   Future<void> showBatchProgress({
     required String kind,
     required int id,
     required String title,
     required String body,
     required int progress,
+    String? detail,
   }) async {
     if (!_showsProgressNotifications) return;
     if (await _showInBackgroundWork(
       kind,
       title: title,
       body: body,
+      detail: detail,
       progress: progress,
     )) {
       return;
@@ -517,15 +590,19 @@ class NotificationService {
       _l10n?.notifDownloadingTrack(trackName) ?? 'Downloading $trackName';
 
   /// With several [downloads] at once, [trackName] is already the whole title
-  /// ([downloadingCountLabel]). [runProgress] is the percentage of every
-  /// queued download together.
+  /// ([downloadingCountLabel]) and [firstTrack] names one of them. [run]
+  /// counts every queued download together.
   Future<void> showDownloadProgress({
     required String trackName,
     required String artistName,
     required int progress,
     required int total,
-    required int runProgress,
+    required ({int done, int total, int percent}) run,
     int downloads = 1,
+    String firstTrack = '',
+    double speedMBps = 0,
+    Duration? timeLeft,
+    String coverUrl = '',
   }) async {
     if (!_showsProgressNotifications) return;
     final percentage = total > 0 ? (progress * 100 ~/ total) : 0;
@@ -534,10 +611,17 @@ class NotificationService {
       title: title,
       text: [
         if (artistName.isNotEmpty) artistName,
-        '$runProgress%',
+        '${run.percent}%',
       ].join(' • '),
-      progress: runProgress,
+      progress: run.percent,
+      activity: downloadActivity(
+        headline: trackName,
+        detail: downloads > 1 ? firstTrack : artistName,
+        run: run,
+        status: downloadPaceLabel(speedMBps, timeLeft),
+      ),
     )) {
+      unawaited(_showIosDownloadCover(coverUrl));
       return;
     }
     if (!_isInitialized) await initialize();
@@ -553,7 +637,7 @@ class NotificationService {
   Future<void> showDownloadFinalizing({
     required String trackName,
     required String artistName,
-    required int runProgress,
+    required ({int done, int total, int percent}) run,
   }) async {
     if (!_showsProgressNotifications) return;
     final title =
@@ -562,7 +646,12 @@ class NotificationService {
     if (await _showInIosDownloadWork(
       title: title,
       text: body,
-      progress: runProgress,
+      progress: run.percent,
+      activity: downloadActivity(
+        headline: trackName,
+        detail: embeddingMetadataLabel,
+        run: run,
+      ),
     )) {
       return;
     }

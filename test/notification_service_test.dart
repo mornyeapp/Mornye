@@ -173,7 +173,7 @@ void main() {
       artistName: '',
       progress: 1,
       total: 4,
-      runProgress: 8,
+      run: (done: 0, total: 12, percent: 8),
       downloads: 3,
     );
     final shown =
@@ -181,6 +181,25 @@ void main() {
             as Map<Object?, Object?>;
     expect(shown['title'], 'Mendownload (3)');
     expect(shown['body'], '25%');
+  });
+
+  test('a Live Activity counts songs, or percent for a single one', () async {
+    final service = NotificationService();
+    service.updateStrings(
+      await AppLocalizations.delegate.load(const Locale('id')),
+    );
+    expect(service.downloadPaceLabel(0, null), isEmpty);
+    expect(
+      service.downloadPaceLabel(2.36, const Duration(seconds: 72)),
+      '2.4 MB/s • Sisa 1:12',
+    );
+    Object? short(int done, int total) => NotificationService.downloadActivity(
+      headline: 'Song',
+      run: (done: done, total: total, percent: 78),
+    )['short'];
+    expect(short(12, 25), '12/25');
+    expect(short(0, 1), '78%');
+    expect(service.activityLabels['waiting'], 'Buka Mornye untuk melanjutkan');
   });
 
   test(

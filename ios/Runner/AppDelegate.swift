@@ -196,6 +196,7 @@ import UniformTypeIdentifiers
         }
         PlayerWidgetBridge.shared.attach(messenger)
         AppActionsBridge.shared.attach(messenger)
+        if #available(iOS 17.0, *) { WorkActivities.shared.takeOver() }
         configureAppIconChannel(messenger)
         let channel = FlutterMethodChannel(
             name: CHANNEL,
@@ -397,7 +398,7 @@ import UniformTypeIdentifiers
 
     private func handleMethodCall(call: FlutterMethodCall, result: @escaping FlutterResult) {
         let osMethods: Set<String> = ["getBackendImplementations", "startWebAuthSession",
-            "beginBackgroundDownloadTask", "updateBackgroundDownloadTask", "endBackgroundDownloadTask",
+            "beginBackgroundDownloadTask", "updateBackgroundDownloadTask", "endBackgroundDownloadTask", "setBackgroundDownloadCover",
             "startBackgroundWork", "updateBackgroundWork", "stopBackgroundWork",
             "pickIosDirectory", "startAccessingIosBookmark", "stopAccessingIosBookmark", "downloadCoverToFile", "releaseMemory", "releaseMemoryUnderPressure",
             "setLibraryCoverCacheDir", "scanLibraryFolderToNDJSONFile", "scanLibraryFolderIncremental",
@@ -446,35 +447,51 @@ import UniformTypeIdentifiers
             // Waiting for applicationDidEnterBackground is too late: iOS may
             // suspend the process before the assertion is granted.
             beginBackgroundDownloadTask()
-            let title = (call.arguments as? [String: Any])?["title"] as? String
-            result(continueDownloads(title: title ?? ""))
+            let args = call.arguments as? [String: Any] ?? [:]
+            result(continueDownloads(title: args["title"] as? String ?? "")
+                || startActivity(WorkKind.downloads, args))
             return
         case "updateBackgroundDownloadTask":
+            let args = call.arguments as? [String: Any] ?? [:]
             #if compiler(>=6.2)
-            if let args = call.arguments as? [String: Any], let task = continuedDownload {
+            if let task = continuedDownload {
                 task.update(percent: args["progress"] as? Int ?? 0, subtitle: args["text"] as? String ?? "",
                             title: args["title"] as? String)
                 result(true)
                 return
             }
             #endif
-            result(false)
+            result(updateActivity(WorkKind.downloads, args))
+            return
+        case "setBackgroundDownloadCover":
+            let args = call.arguments as? [String: Any]
+            let picture = (args?["picture"] as? FlutterStandardTypedData)?.data
+            if #available(iOS 17.0, *) {
+                result(WorkActivities.shared.setCover(picture))
+            } else {
+                result(false)
+            }
             return
         case "endBackgroundDownloadTask":
             downloadsActive = false
+            let args = call.arguments as? [String: Any]
             #if compiler(>=6.2)
-            continuedDownload?.finish(success: (call.arguments as? [String: Any])?["success"] as? Bool ?? true)
+            continuedDownload?.finish(success: args?["success"] as? Bool ?? true)
             continuedDownload = nil
             #endif
-            endBackgroundDownloadTask()
+            finishActivity(WorkKind.downloads, paused: (args?["paused_songs"] as? Int ?? 0) > 0) { [weak self] in
+                if self?.downloadsActive == false { self?.endBackgroundDownloadTask() }
+            }
             result(nil)
             return
         case "startBackgroundWork":
-            let args = call.arguments as? [String: Any]
-            let kind = args?["kind"] as? String ?? ""
+            let args = call.arguments as? [String: Any] ?? [:]
+            let kind = args["kind"] as? String ?? ""
+            // Work with a Cancel reports its progress, so iOS can show it.
+            let shown = kind.hasPrefix("batch_") || kind.hasPrefix("link_transfer_") && args["cancellable"] as? Bool == true
             #if compiler(>=6.2)
-            if #available(iOS 26.0, *), kind.hasPrefix("batch_"),
-               let title = args?["title"] as? String,
+            if #available(iOS 26.0, *), shown,
+               let title = args["title"] as? String,
                let batch = ContinuedWorkTask(title: title, onCancel: { [weak self] in
                    self?.libraryBatches.removeValue(forKey: kind)
                    self?.backendChannel?.invokeMethod("iosBatchExpired", arguments: kind)
@@ -485,18 +502,22 @@ import UniformTypeIdentifiers
             }
             #endif
             beginBackgroundWorkTask(kind: kind)
-            result(!kind.hasPrefix("batch_"))
+            let started = shown && startActivity(kind, args)
+            result(started || !kind.hasPrefix("batch_"))
             return
         case "updateBackgroundWork":
+            let args = call.arguments as? [String: Any] ?? [:]
+            let kind = args["kind"] as? String ?? ""
             #if compiler(>=6.2)
-            if let args = call.arguments as? [String: Any],
-               let kind = args["kind"] as? String, let batch = libraryBatches[kind] {
-                batch.update(percent: args["progress"] as? Int ?? 0, subtitle: args["text"] as? String ?? "")
+            if let batch = libraryBatches[kind] {
+                let percent = args["progress"] as? Int ?? 0
+                let text = args["text"] as? String ?? ""
+                batch.update(percent: percent, subtitle: text.isEmpty ? "\(percent)%" : text)
                 result(true)
                 return
             }
             #endif
-            result(false)
+            result(updateActivity(kind, args))
             return
         case "stopBackgroundWork":
             let args = call.arguments as? [String: Any]
@@ -504,7 +525,7 @@ import UniformTypeIdentifiers
             #if compiler(>=6.2)
             libraryBatches.removeValue(forKey: kind)?.finish(success: args?["success"] as? Bool ?? true)
             #endif
-            endBackgroundWorkTask(kind: kind)
+            finishActivity(kind) { [weak self] in self?.endBackgroundWorkTask(kind: kind) }
             result(nil)
             return
         case "pickIosDirectory":
@@ -607,9 +628,37 @@ import UniformTypeIdentifiers
         downloadBackgroundTask = UIApplication.shared.beginBackgroundTask(
             withName: "MornyeDownloads"
         ) { [weak self] in
-            if self?.downloadsContinue == false { self?.deferDownloads() }
-            self?.endBackgroundDownloadTask()
+            guard let self else { return }
+            guard !self.downloadsContinue else { self.endBackgroundDownloadTask(); return }
+            self.deferDownloads()
+            let expired = self.downloadBackgroundTask
+            self.waitInActivity(WorkKind.downloads) {
+                // The app may have come back and asked for a new one.
+                if self.downloadBackgroundTask == expired { self.endBackgroundDownloadTask() }
+            }
         }
+    }
+
+    // The app's own Live Activity, where iOS shows no progress itself.
+
+    private func startActivity(_ kind: String, _ values: [String: Any]) -> Bool {
+        guard #available(iOS 17.0, *) else { return false }
+        return WorkActivities.shared.start(kind, values)
+    }
+
+    private func updateActivity(_ kind: String, _ values: [String: Any]) -> Bool {
+        guard #available(iOS 17.0, *) else { return false }
+        return WorkActivities.shared.update(kind, values)
+    }
+
+    private func waitInActivity(_ kind: String, then done: @escaping () -> Void) {
+        guard #available(iOS 17.0, *) else { done(); return }
+        WorkActivities.shared.wait(kind, then: done)
+    }
+
+    private func finishActivity(_ kind: String, paused: Bool = false, then done: @escaping () -> Void) {
+        guard #available(iOS 17.0, *) else { done(); return }
+        WorkActivities.shared.finish(kind, paused: paused, then: done)
     }
 
     /// Whether iOS itself keeps the downloads running, past the short grace
@@ -668,7 +717,7 @@ import UniformTypeIdentifiers
             if kind == "library_scan" {
                 try? self?.coreBackend.cancelLibraryScan()
             }
-            self?.endBackgroundWorkTask(kind: kind)
+            self?.waitInActivity(kind) { self?.endBackgroundWorkTask(kind: kind) }
         }
     }
 

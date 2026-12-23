@@ -1,7 +1,7 @@
 import BackgroundTasks
 import Foundation
 
-/// A library batch or a download run that iOS 26 keeps running in the
+/// A library batch, a transfer or a download run that iOS 26 keeps running in the
 /// background and shows as a Live Activity. Flutter owns the loop, so only an
 /// immediate start is accepted: a queued one could come after the work ended.
 final class ContinuedWorkTask {

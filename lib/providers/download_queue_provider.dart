@@ -2035,8 +2035,12 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     }
 
     if (Platform.isIOS) {
+      final waitsOutside =
+          stoppedWhilePaused &&
+          (_pausedFromSystem || _iosBackgroundExecutionExpired);
       await _notificationService.endIosDownloadWork(
         success: !stoppedWhilePaused,
+        pausedSongs: waitsOutside ? state.queuedCount : 0,
       );
     }
 

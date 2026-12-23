@@ -44,6 +44,16 @@ final class AppActionsBridge {
         await requests.send("search", query, timeout: 25)
     }
 
+    /// Presses a button of the downloads page: pause, resume or cancel.
+    func downloads(_ control: String) async -> Bool {
+        await requests.send("downloads", control)
+    }
+
+    /// Stops an action on many songs or a transfer.
+    func cancelWork(_ kind: String) async -> Bool {
+        await requests.send("cancelWork", kind)
+    }
+
     private func showInIconMenu(_ titles: [String: String]) {
         UIApplication.shared.shortcutItems = Self.symbols.compactMap { action, symbol in
             guard let title = titles[action] else { return nil }

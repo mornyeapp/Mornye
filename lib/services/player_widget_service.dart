@@ -54,7 +54,7 @@ class PlayerWidgetService {
     ValueListenable<PlacedLyricLine?>? lyricLine,
     void Function(bool present)? onWidgetPresent,
   }) : _channel = channel,
-       _loadArtwork = loadArtwork ?? _readArtwork,
+       _loadArtwork = loadArtwork ?? readArtwork,
        _lyricLine = lyricLine ?? widgetLyricLine,
        _onWidgetPresent = onWidgetPresent ?? setLyricWidgetPresent;
 
@@ -388,7 +388,8 @@ class PlayerWidgetService {
     _channel.setMethodCallHandler(null);
   }
 
-  static Future<PlayerWidgetArtwork?> _readArtwork(Uri? uri) async {
+  /// The cover at [uri], small enough for a widget or a Live Activity.
+  static Future<PlayerWidgetArtwork?> readArtwork(Uri? uri) async {
     if (uri == null) return null;
     final File file;
     if (uri.scheme == 'http' || uri.scheme == 'https') {
