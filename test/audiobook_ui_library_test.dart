@@ -23,6 +23,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_add_folder.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_view_data.dart';
+import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/audiobooks/audiobooks_view.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
@@ -444,7 +445,8 @@ void main() {
     List<String> order() {
       final positions = {
         for (final title in ['Alpha', 'Bravo', 'Charlie'])
-          title: tester.getTopLeft(find.text(title)),
+          // Under the cover, which spells the title too.
+          title: tester.getTopLeft(find.text(title).last),
       };
       return positions.keys.toList()..sort((a, b) {
         final byRow = positions[a]!.dy.compareTo(positions[b]!.dy);
@@ -493,7 +495,7 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'someone');
     await tester.pumpAndSettle();
-    expect(find.text('Odd one'), findsOneWidget);
+    expect(find.text('Odd one'), findsWidgets);
     expect(find.text('Book 1'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'nothing like it');
@@ -505,7 +507,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
-    expect(find.text('Book 1'), findsOneWidget);
+    expect(find.text('Book 1'), findsWidgets);
     expect(find.byType(TextField), findsNothing);
   });
 
@@ -561,7 +563,7 @@ void main() {
 
     harness.books.publish([book.copyWith(title: 'Revised title')]);
     await tester.pumpAndSettle();
-    expect(find.text('Revised title'), findsOneWidget);
+    expect(find.text('Revised title'), findsWidgets);
     expect(store.batchReads, reads + 1);
 
     harness.books.scan(AudiobookScanProgress.idle);
@@ -893,22 +895,15 @@ void main() {
     expect(second.top, greaterThan(first.top));
     expect(third.top, first.top);
     expect(third.left, greaterThan(first.center.dx));
-    // The neutral placeholder of the other media covers.
-    final colors = Theme.of(tester.element(find.text('3 books'))).colorScheme;
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is ColoredBox &&
-            widget.color == colors.surfaceContainerHighest,
-      ),
-      findsWidgets,
+    // A book without a cover shows its title on a colour, or only a glyph
+    // beside its title in a row.
+    Finder jacket(String title) => find.byWidgetPredicate(
+      (widget) => widget is AudiobookTitleCover && widget.book.title == title,
     );
+    expect(jacket('First'), findsNWidgets(2));
     expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is ColoredBox && widget.color == colors.secondaryContainer,
-      ),
-      findsNothing,
+      find.descendant(of: jacket('First'), matching: find.text('First')),
+      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
   });

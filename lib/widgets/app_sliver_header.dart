@@ -52,6 +52,7 @@ class AppSliverHeader extends StatelessWidget {
     this.desktopToolbar,
     this.markTitle,
     this.headingEnd,
+    this.headingEndFills = false,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -73,6 +74,7 @@ class AppSliverHeader extends StatelessWidget {
        desktopToolbar = null,
        markTitle = null,
        headingEnd = null,
+       headingEndFills = false,
        _showLeading = true;
 
   final String title;
@@ -120,6 +122,9 @@ class AppSliverHeader extends StatelessWidget {
   /// A refreshed Material tab root's controls at the end of the large
   /// title's line. They leave with it, unlike [titleTrailing].
   final Widget? headingEnd;
+
+  /// Gives [headingEnd] the whole line after the title, not just its end.
+  final bool headingEndFills;
 
   final bool _showLeading;
 
@@ -183,6 +188,18 @@ class AppSliverHeader extends StatelessWidget {
     }
     _titleExtentCache[key] = extent;
     return extent;
+  }
+
+  /// The width a Material computer's tab title takes with its margins, up to
+  /// where a filling [headingEnd] starts.
+  static double headingEndStart(BuildContext context, String title) {
+    final tokens = context.tokens;
+    final style = TextStyle(
+      fontSize: tokens.headerExpandedTitleSize,
+      fontWeight: FontWeight.bold,
+    );
+    final width = _titleExtent(context, title, style).width.ceilToDouble();
+    return tokens.gapLg + 8 + width + tokens.gapXl;
   }
 
   /// Height of the title's line, which [titleTrailing] centers on.
@@ -946,6 +963,20 @@ class AppSliverHeader extends StatelessWidget {
       },
     );
 
+    final fadingHeading = Semantics(
+      header: true,
+      namesRoute: switch (theme.platform) {
+        TargetPlatform.iOS || TargetPlatform.macOS => false,
+        _ => true,
+      },
+      child: _FadesUnderRow(
+        row: bar,
+        line: lineHeight,
+        below: tokens.gapLg,
+        child: heading,
+      ),
+    );
+
     Widget fadingHeadingEnd(BuildContext context) {
       final opacity = _FadesUnderRow.opacityOf(
         context,
@@ -980,27 +1011,21 @@ class AppSliverHeader extends StatelessWidget {
             height: headingEnd == null ? null : headingRow,
             child: Row(
               children: [
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Semantics(
-                      header: true,
-                      namesRoute: switch (theme.platform) {
-                        TargetPlatform.iOS || TargetPlatform.macOS => false,
-                        _ => true,
-                      },
-                      child: _FadesUnderRow(
-                        row: bar,
-                        line: lineHeight,
-                        below: tokens.gapLg,
-                        child: heading,
-                      ),
+                if (headingEndFills)
+                  fadingHeading
+                else
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: fadingHeading,
                     ),
                   ),
-                ),
                 if (headingEnd != null) ...[
                   SizedBox(width: tokens.gapXl),
-                  Builder(builder: fadingHeadingEnd),
+                  if (headingEndFills)
+                    Expanded(child: Builder(builder: fadingHeadingEnd))
+                  else
+                    Builder(builder: fadingHeadingEnd),
                 ],
               ],
             ),

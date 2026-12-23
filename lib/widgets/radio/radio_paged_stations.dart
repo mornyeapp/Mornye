@@ -18,6 +18,8 @@ class RadioPagedStations extends ConsumerStatefulWidget {
     required this.query,
     this.emptyTitle,
     this.emptyMessage,
+    this.builder,
+    this.loadingBuilder,
   });
 
   /// The first page; later pages move its offset.
@@ -26,6 +28,18 @@ class RadioPagedStations extends ConsumerStatefulWidget {
   /// Defaults to "No stations here".
   final String? emptyTitle;
   final String? emptyMessage;
+
+  /// Draws the stations another way than as rows. It reports each index it
+  /// builds, so the next page can load.
+  final Widget Function(
+    BuildContext context,
+    List<RadioStation> stations,
+    ValueChanged<int> onReached,
+  )?
+  builder;
+
+  /// The placeholder of the first page, for a [builder].
+  final WidgetBuilder? loadingBuilder;
 
   @override
   ConsumerState<RadioPagedStations> createState() => _RadioPagedStationsState();
@@ -116,7 +130,8 @@ class _RadioPagedStationsState extends ConsumerState<RadioPagedStations> {
       );
     }
     if (pending != null && stations.isEmpty) {
-      return radioStationSkeletonSliver(context, across: true);
+      return widget.loadingBuilder?.call(context) ??
+          radioStationSkeletonSliver(context, across: true);
     }
     if (stations.isEmpty) {
       return SliverFillRemaining(
@@ -131,7 +146,7 @@ class _RadioPagedStationsState extends ConsumerState<RadioPagedStations> {
     return SliverMainAxisGroup(
       slivers: [
         _list(stations, loadMore: !end && pending == null),
-        if (pending != null)
+        if (pending != null && widget.builder == null)
           radioStationSkeletonSliver(context, count: 2, across: true),
       ],
     );
@@ -140,13 +155,19 @@ class _RadioPagedStationsState extends ConsumerState<RadioPagedStations> {
   /// The stations, two to a row on a wide pane.
   Widget _list(List<RadioStation> stations, {required bool loadMore}) {
     final among = List<RadioStation>.unmodifiable(stations);
+    void reached(int index) {
+      if (loadMore && index >= stations.length - 8) _more(_pages);
+    }
+
+    final builder = widget.builder;
+    if (builder != null) return builder(context, among, reached);
     return MediaRowColumns(
       inset: radioPageInset(context),
       count: stations.length,
       across: true,
       itemKey: (index) => ValueKey(stations[index].id),
       itemBuilder: (context, index) {
-        if (loadMore && index >= stations.length - 8) _more(_pages);
+        reached(index);
         return RadioStationTile(station: stations[index], among: among);
       },
     );

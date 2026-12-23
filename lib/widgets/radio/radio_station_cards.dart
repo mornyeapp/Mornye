@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/services/radio/radio_genres.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -11,14 +12,15 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
-import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart'
     show DesktopCoverHover;
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/radio/media_wall.dart' show mediaMarkShade;
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
+import 'package:mornye/widgets/radio/radio_station_logo.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
@@ -153,7 +155,7 @@ class RadioPresetTile extends ConsumerWidget {
       selected: current,
       label: station.name,
       excludeSemantics: true,
-      child: _StationMenuRegion(
+      child: RadioStationMenuRegion(
         menu: menu,
         child: materialRefreshedLayout(context)
             ? _PresetSurface(
@@ -366,7 +368,7 @@ class RadioStationCard extends ConsumerWidget {
     final current = playback.isCurrent;
     final about = station.country.isNotEmpty
         ? station.country
-        : radioTagLabel(station.tags.firstOrNull ?? '');
+        : radioTagLabel(radioStationGenres(station).firstOrNull ?? '');
     final subtitle = about.isEmpty ? context.l10n.libraryLiveRadio : about;
     final radius = _cardRadius(context);
     void menu(Offset position) => showRadioStationMenu(
@@ -381,7 +383,7 @@ class RadioStationCard extends ConsumerWidget {
       selected: current,
       label: '${station.name}, $subtitle',
       excludeSemantics: true,
-      child: _StationMenuRegion(
+      child: RadioStationMenuRegion(
         menu: menu,
         child: PhonePressable(
           builder: (_, pressed) => ShelfTileInk(
@@ -494,100 +496,214 @@ class RadioStationCard extends ConsumerWidget {
   }
 }
 
-/// Stations in three rows that scroll sideways, as the reference app sets
-/// its episode lists on a desktop. A null [stations] draws them loading.
-class RadioStationGrid extends StatelessWidget {
-  const RadioStationGrid({
+/// A row of small logos without names: the stations the listener knows by
+/// sight. A null [stations] draws it loading.
+class RadioLogoRow extends StatelessWidget {
+  const RadioLogoRow({
     super.key,
     required this.storageId,
     required this.stations,
     required this.inset,
+    this.inRecents = false,
   });
 
-  /// Names the grid's saved scroll offset, apart from the page's own.
+  /// Names the row's saved scroll offset, apart from the page's own.
   final String storageId;
   final List<RadioStation>? stations;
   final double inset;
+  final bool inRecents;
+
+  static const double size = 68;
+  static const double _gap = 10;
 
   @override
   Widget build(BuildContext context) {
     final stations = this.stations;
-    return DesktopRowGrid(
-      storageId: 'radio:$storageId',
-      inset: inset,
-      itemCount: stations?.length,
-      itemBuilder: (context, index) => RadioStationGridCell(
-        key: ValueKey(stations![index].id),
-        station: stations[index],
-        among: stations,
+    final padding = EdgeInsets.symmetric(horizontal: inset);
+    if (stations == null) {
+      return SizedBox(
+        height: size,
+        child: ShimmerLoading(
+          child: ListView.separated(
+            physics: const NeverScrollableScrollPhysics(),
+            scrollDirection: Axis.horizontal,
+            padding: padding,
+            itemCount: 6,
+            separatorBuilder: (_, _) => const SizedBox(width: _gap),
+            itemBuilder: (context, _) => SkeletonBox(
+              width: size,
+              height: size,
+              borderRadius: radioLogoRadius(context, size).topLeft.x,
+            ),
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      height: size,
+      child: ListView.separated(
+        key: PageStorageKey('radio-row:$storageId'),
+        scrollDirection: Axis.horizontal,
+        padding: padding,
+        itemCount: stations.length,
+        separatorBuilder: (_, _) => const SizedBox(width: _gap),
+        itemBuilder: (context, index) => RadioLogoTile(
+          key: ValueKey(stations[index].id),
+          station: stations[index],
+          among: stations,
+          size: size,
+          inRecents: inRecents,
+        ),
       ),
     );
   }
 }
 
-/// One station of a [RadioStationGrid]: its icon, its genres over its name,
-/// where it is from and how it streams, and a More button for its menu.
-class RadioStationGridCell extends ConsumerWidget {
-  const RadioStationGridCell({
+/// The corners of a station logo [size] wide on the Radio page.
+BorderRadius radioLogoRadius(BuildContext context, double size) =>
+    BorderRadius.circular(
+      context.isMornye
+          ? (size * 0.1).clamp(8.0, 14.0)
+          : (size * 0.29).clamp(12.0, 26.0),
+    );
+
+/// A station as its logo, with the name under it when [named]. A tap tunes
+/// in with [among] as the queue.
+class RadioLogoTile extends ConsumerWidget {
+  const RadioLogoTile({
     super.key,
     required this.station,
     required this.among,
+    required this.size,
+    this.named = false,
+    this.inRecents = false,
   });
 
   final RadioStation station;
   final List<RadioStation> among;
+  final double size;
+  final bool named;
+  final bool inRecents;
+
+  static const double _nameGap = 6;
+
+  static TextStyle? _nameStyle(BuildContext context) => coverCaptionStyle(
+    context,
+    Theme.of(context).textTheme.bodySmall?.copyWith(
+      fontSize: 13,
+      height: 1.3,
+      fontWeight: context.isMornye ? FontWeight.w400 : FontWeight.w500,
+    ),
+  );
+
+  /// The height of a named tile [size] wide.
+  static double heightOf(BuildContext context, double size) =>
+      size + _nameGap + MediaQuery.textScalerOf(context).scale(13) * 1.3 + 2;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = Theme.of(context).colorScheme;
     final playback = ref.watch(radioStationPlaybackProvider(station.id));
     final current = playback.isCurrent;
-    final genres = station.tags.take(2).map(radioTagLabel).join(', ');
-    final country = station.country.isNotEmpty
-        ? station.country
-        : station.countryCode;
-    final caption = genres.isNotEmpty ? genres : country;
-    final quality = [
-      if (station.codec.isNotEmpty) station.codec,
-      if (station.bitrate > 0) context.l10n.radioBitrate(station.bitrate),
-    ].join(' ');
-    final rest = [
-      if (genres.isNotEmpty && country.isNotEmpty) country,
-      if (quality.isNotEmpty) quality,
-    ];
-    final details = rest.isNotEmpty
-        ? rest.join(' · ')
-        : caption.isEmpty
-        ? RadioStation.streamUri(station.streamUrl)?.host ?? ''
-        : '';
-    return DesktopRowGridCell(
-      art: RadioStationArtwork(
-        station: station,
-        size: DesktopRowGrid.art,
-        borderRadius: BorderRadius.circular(6),
+    final radius = radioLogoRadius(context, size);
+    void menu(Offset position) => showRadioStationMenu(
+      context,
+      ref,
+      station,
+      position: position,
+      inRecents: inRecents,
+    );
+    final logo = Stack(
+      children: [
+        RadioStationArtwork(station: station, size: size, borderRadius: radius),
+        if (current)
+          PositionedDirectional(
+            start: 6,
+            bottom: 6,
+            child: RadioOnAirMark(playing: playback.isPlaying),
+          ),
+      ],
+    );
+    return Semantics(
+      button: true,
+      selected: current,
+      label: '${station.name}, ${radioStationDetails(context, station)}',
+      excludeSemantics: true,
+      child: RadioStationMenuRegion(
+        menu: menu,
+        child: PhonePressable(
+          builder: (_, pressed) => ShelfTileInk(
+            onHighlightChanged: pressed,
+            borderRadius: radius,
+            onTap: () => playOrToggleRadioStation(
+              context,
+              ref,
+              station,
+              among: among,
+              current: current,
+            ),
+            onLongPress: () =>
+                menu(contextMenuOriginOf(context) ?? Offset.zero),
+            child: !named
+                ? logo
+                : SizedBox(
+                    width: size,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        logo,
+                        const SizedBox(height: _nameGap),
+                        Text(
+                          station.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: _nameStyle(context)?.copyWith(
+                            color: current ? colors.primary : colors.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        ),
       ),
-      caption: caption,
-      title: station.name,
-      details: details,
-      current: current,
-      playing: playback.isPlaying,
-      onTap: () => playOrToggleRadioStation(
-        context,
-        ref,
-        station,
-        among: among,
-        current: current,
-      ),
-      onMenu: (position) =>
-          showRadioStationMenu(context, ref, station, position: position),
     );
   }
+}
+
+/// The moving bars on the logo of the station in the player.
+class RadioOnAirMark extends StatelessWidget {
+  const RadioOnAirMark({super.key, required this.playing});
+
+  final bool playing;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: mediaMarkShade,
+      borderRadius: BorderRadius.circular(context.isMornye ? 6 : 10),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(6),
+      child: NowPlayingIndicator(
+        playing: playing,
+        color: Colors.white,
+        size: 13,
+      ),
+    ),
+  );
 }
 
 /// Opens a station's menu on a right-click: on a computer through the shared
 /// region, so Mornye opens it on the press and the menu key works, elsewhere
 /// on the click's release.
-class _StationMenuRegion extends StatelessWidget {
-  const _StationMenuRegion({required this.menu, required this.child});
+class RadioStationMenuRegion extends StatelessWidget {
+  const RadioStationMenuRegion({
+    super.key,
+    required this.menu,
+    required this.child,
+  });
 
   final ValueChanged<Offset> menu;
   final Widget child;

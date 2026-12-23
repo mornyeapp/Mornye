@@ -15444,10 +15444,6 @@
   "@radioYourStationsEmptyMessage": {
     "description": "Message shown while the listener has saved no station, naming how to save one"
   },
-  "radioYourStationsEmptyMenuMessage": "从电台的“更多”菜单中选择“添加到你的电台”即可将其保存在这里，或通过链接添加。",
-  "@radioYourStationsEmptyMenuMessage": {
-    "description": "Message shown on a computer while the listener has saved no station; there a station is saved from its More menu, whose item is named Add to your stations"
-  },
   "radioRecentlyPlayed": "最近播放",
   "@radioRecentlyPlayed": {
     "description": "Heading of the stations the listener played lately"

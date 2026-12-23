@@ -470,8 +470,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a Material computer leads each page with one row: the pills, '
-      'then the search and the buttons at its end', (tester) async {
+  testWidgets('a Material computer leads each page with one row: the title, '
+      'the pills, then the search and the buttons at its end', (tester) async {
     debugDesktopPlatformOverride = true;
     addTearDown(() => debugDesktopPlatformOverride = null);
     const add = Key('add');
@@ -507,9 +507,9 @@ void main() {
     );
     final field = tester.getRect(find.byKey(search));
     final button = tester.getRect(find.byKey(add));
-    // Under the title, the pills from the start and the tools at the end.
-    expect(first.top, greaterThan(title.bottom));
-    expect(first.left, lessThan(title.left));
+    // The pills follow the title; the tools stand at the end.
+    expect(first.center.dy, closeTo(title.center.dy, 2));
+    expect(first.left, greaterThan(title.right));
     expect(field.width, 320);
     expect(field.right, lessThan(button.left));
     expect(button.right, greaterThan(1200 - 80));
@@ -645,8 +645,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a narrow Material computer pane sets the tools under the '
-      'pills', (tester) async {
+  testWidgets('a narrow Material computer pane sets the pills under the '
+      'title and the tools', (tester) async {
     debugDesktopPlatformOverride = true;
     addTearDown(() => debugDesktopPlatformOverride = null);
     const add = Key('add');
@@ -685,15 +685,12 @@ void main() {
       final pillsAt = tester.getRect(pills);
       final addAt = tester.getRect(find.byKey(add));
       final searchAt = tester.getRect(find.byType(TextField));
-      // The tools stand under the pills, never over one.
-      expect(searchAt.top, greaterThanOrEqualTo(pillsAt.bottom));
-      expect(addAt.top, greaterThanOrEqualTo(pillsAt.bottom));
-      // The search starts under the first pill's edge.
-      expect(
-        searchAt.left,
-        tester.getTopLeft(find.byKey(const ValueKey('radio-page-pill-0'))).dx +
-            4,
-      );
+      final titleAt = tester.getRect(find.text('Radio'));
+      // The tools share the title's line, over the pills.
+      expect(searchAt.bottom, lessThanOrEqualTo(pillsAt.top));
+      expect(addAt.center.dy, closeTo(titleAt.center.dy, 2));
+      expect(searchAt.left, greaterThan(titleAt.right));
+      expect(addAt.left, greaterThanOrEqualTo(searchAt.right));
       expect(addAt.right, lessThanOrEqualTo(width));
     }
     // At 615 every pill shows whole (the test font's labels are wide).

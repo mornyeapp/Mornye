@@ -2299,7 +2299,7 @@ _HomeCover _homeStationCover(
   final live = context.l10n.libraryLiveRadio;
   final about = station.country.isNotEmpty
       ? station.country
-      : station.tags.firstOrNull ?? '';
+      : radioStationGenres(station).firstOrNull ?? '';
   void play() =>
       ref.read(radioProvider.notifier).play(station, among: stations);
   return _HomeCover(

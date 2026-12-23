@@ -359,22 +359,21 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
     final cacheWidth = detailHeaderCoverCacheWidth(context);
     // The refreshed look draws the neutral placeholder of the other covers.
     final neutral = materialRefreshedLayout(context);
-    Widget placeholder(double size) => ColoredBox(
-      color: neutral
-          ? colorScheme.surfaceContainerHighest
-          : colorScheme.secondaryContainer,
-      child: Center(
-        child: AppIcon.adaptive(
-          audiobookIcon(mornye: context.isMornye),
-          size: size,
-          color: neutral
-              ? colorScheme.onSurfaceVariant
-              : colorScheme.onSecondaryContainer,
-        ),
-      ),
-    );
     final background = cover == null
-        ? placeholder(80)
+        ? ColoredBox(
+            color: neutral
+                ? colorScheme.surfaceContainerHighest
+                : colorScheme.secondaryContainer,
+            child: Center(
+              child: AppIcon.adaptive(
+                audiobookIcon(mornye: context.isMornye),
+                size: 80,
+                color: neutral
+                    ? colorScheme.onSurfaceVariant
+                    : colorScheme.onSecondaryContainer,
+              ),
+            ),
+          )
         : LocalOrNetworkCoverImage(
             url: cover,
             localCacheWidth: context.isMornye
@@ -420,7 +419,7 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
       paletteSource: cover,
       blurAndScrimBackground: cover != null,
       coverBuilder: (context, size) => cover == null
-          ? placeholder(size * 0.4)
+          ? AudiobookTitleCover(book: book, size: size)
           : Image.file(
               File(cover),
               fit: BoxFit.cover,
@@ -428,7 +427,8 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
               height: size,
               cacheWidth: cacheWidth,
               gaplessPlayback: true,
-              errorBuilder: (_, _, _) => placeholder(size * 0.4),
+              errorBuilder: (_, _, _) =>
+                  AudiobookTitleCover(book: book, size: size),
             ),
       subtitle: book.author.isEmpty
           ? null

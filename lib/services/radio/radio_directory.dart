@@ -496,6 +496,7 @@ class RadioDirectory {
       artUrl: _text(entry['favicon']).trim(),
       country: RadioStation.tidyCountry(_text(entry['country'])),
       countryCode: _text(entry['countrycode']).trim().toUpperCase(),
+      region: RadioStation.tidyName(_text(entry['state'])),
       language: _tidyList(_text(entry['language'])).join(','),
       tags: _tidyList(_text(entry['tags']), lowerCase: true),
       codec: codec.toUpperCase() == 'UNKNOWN' ? '' : codec,

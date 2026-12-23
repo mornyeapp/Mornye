@@ -23,11 +23,10 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_add_folder.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_view_data.dart';
+import 'package:mornye/widgets/audiobooks/audiobook_wall.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
-import 'package:mornye/widgets/desktop/desktop_media_row.dart';
-import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -73,6 +72,9 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
   final _search = TextEditingController();
   String _query = '';
 
+  /// Whether a Material phone shows a long shelf's filter.
+  bool _searchOpen = false;
+
   /// Whether the filter shows over [count] books: on a long shelf, and while
   /// it still narrows one that got shorter.
   bool _searchShown(int count) => count > _searchFrom || _query.isNotEmpty;
@@ -81,6 +83,16 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    setState(() => _query = '');
+  }
+
+  void _toggleSearch() {
+    _clearSearch();
+    setState(() => _searchOpen = !_searchOpen);
   }
 
   void _rescan() => unawaited(ref.read(audiobooksProvider.notifier).rescan());
@@ -252,11 +264,23 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
       body = _bookSlivers(context, inset: inset, gutter: gutter, count: count);
     }
 
-    // A computer's toolbar takes Add, More and a long shelf's filter.
+    // A computer's toolbar takes Add, More and a long shelf's filter. A
+    // Material phone's title line holds More and a button for the filter.
+    final phone = _onPhone(context);
     final tabHeader = radioTabHeader(
       context,
       buttons: !hasFolders
           ? const []
+          : phone
+          ? [
+              if (loaded && _searchShown(count))
+                RadioTabSearchButton(
+                  open: _searchOpen,
+                  label: context.l10n.audiobookSearchHint,
+                  onPressed: _toggleSearch,
+                ),
+              _moreButton(withAdd: true),
+            ]
           : context.isMornye
           ? [
               IconButton(
@@ -278,29 +302,51 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
             ],
       search: loaded && _searchShown(count) ? _searchInput(context) : null,
     );
+    final header = <Widget>[
+      ...tabHeader,
+      if (widget.showHeader)
+        AppSliverHeader.page(
+          title: context.l10n.audiobookTitle,
+          actions: [
+            if (hasFolders)
+              HeaderToolbarGroup(
+                children: [
+                  HeaderCircleButton(
+                    icon: Icons.add,
+                    tooltip: context.l10n.audiobookAddFolder,
+                    onPressed: _add,
+                  ),
+                  _moreButton(withAdd: false),
+                ],
+              ),
+          ],
+        ),
+      AppRefreshIndicator.sliver(enabled: hasFolders),
+    ];
+    if (isDesktopPlatform && loaded && hasFolders && count > 0) {
+      return AudiobookWall(
+        header: [
+          ...header,
+          if (_searchShown(count) && !inRadioTabToolbar(context))
+            _searchSliver(context, gutter),
+        ],
+        status: _StatusLine(inset: radioHeadingInset(context)),
+        found: _query.trim().isEmpty
+            ? null
+            : filterAudiobooks(
+                ref.watch(
+                  audiobooksSortedProvider(ref.watch(audiobookSortProvider)),
+                ),
+                _query,
+              ),
+        onLeaveSearch: _clearSearch,
+      );
+    }
     final scrollView = CustomScrollView(
       key: const PageStorageKey('audiobooks'),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        ...tabHeader,
-        if (widget.showHeader)
-          AppSliverHeader.page(
-            title: context.l10n.audiobookTitle,
-            actions: [
-              if (hasFolders)
-                HeaderToolbarGroup(
-                  children: [
-                    HeaderCircleButton(
-                      icon: Icons.add,
-                      tooltip: context.l10n.audiobookAddFolder,
-                      onPressed: _add,
-                    ),
-                    _moreButton(withAdd: false),
-                  ],
-                ),
-            ],
-          ),
-        AppRefreshIndicator.sliver(enabled: hasFolders),
+        ...header,
         if (!widget.showHeader && hasFolders)
           SliverToBoxAdapter(
             child: materialRefreshedLayout(context)
@@ -322,14 +368,27 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
         const NavBarSliverSpacer(),
       ],
     );
-    return AppRefreshIndicator(
-      notificationPredicate: (notification) =>
-          hasFolders && defaultScrollNotificationPredicate(notification),
-      // The scan line shows the progress; the pull only starts it.
-      onRefresh: () async => _rescan(),
-      child: scrollView,
+    final closesSearch = phone && _searchOpen;
+    return PopScope(
+      canPop: !closesSearch,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && closesSearch) _toggleSearch();
+      },
+      child: AppRefreshIndicator(
+        notificationPredicate: (notification) =>
+            hasFolders && defaultScrollNotificationPredicate(notification),
+        // The scan line shows the progress; the pull only starts it.
+        onRefresh: () async => _rescan(),
+        child: scrollView,
+      ),
     );
   }
+
+  /// Whether the page's tools stand on a Material phone's title line.
+  bool _onPhone(BuildContext context) =>
+      !widget.showHeader &&
+      !isDesktopPlatform &&
+      materialRefreshedLayout(context);
 
   /// The filter of a long shelf, short on a computer.
   Widget _searchInput(BuildContext context) => AppSearchField(
@@ -339,13 +398,34 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
     samplesBackdrop: false,
     compact:
         (context.isMornye && isDesktopPlatform) || inRadioTabToolbar(context),
+    autofocus: _onPhone(context),
     onChanged: (value) => setState(() => _query = value),
-    onClear: () {
-      _search.clear();
-      setState(() => _query = '');
-    },
+    onClear: _clearSearch,
   );
 
+  Widget _searchSliver(BuildContext context, double gutter) =>
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: gutter,
+            vertical: context.tokens.gapSm,
+          ),
+          // A Mornye computer keeps the filter a short field at the start.
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: context.isMornye && isDesktopPlatform
+                    ? 320
+                    : double.infinity,
+              ),
+              child: mediaSearchRowWidth(context, _searchInput(context)),
+            ),
+          ),
+        ),
+      );
+
+  /// The page of a phone, a tablet or a TV.
   List<Widget> _bookSlivers(
     BuildContext context, {
     required double inset,
@@ -362,29 +442,10 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
     final tokens = context.tokens;
     return [
       SliverToBoxAdapter(child: _StatusLine(inset: gutter)),
-      if (_searchShown(count) && !inRadioTabToolbar(context))
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              gutter,
-              tokens.gapSm,
-              gutter,
-              tokens.gapSm,
-            ),
-            // A Mornye computer keeps the filter a short field at the start.
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: context.isMornye && isDesktopPlatform
-                      ? 320
-                      : double.infinity,
-                ),
-                child: mediaSearchRowWidth(context, _searchInput(context)),
-              ),
-            ),
-          ),
-        ),
+      if (_onPhone(context)
+          ? _searchOpen
+          : _searchShown(count) && !inRadioTabToolbar(context))
+        _searchSliver(context, gutter),
       if (shown.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: AudiobookSectionTitle(
@@ -392,38 +453,17 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
             inset: inset,
           ),
         ),
-        if (context.isMornye && isDesktopPlatform)
-          SliverPadding(
-            // On a computer the covers line up with the grid's.
-            padding: EdgeInsetsDirectional.only(
-              start: gutter - DesktopMediaRowLayout.coverMark,
-              end: gutter - 8,
-            ),
-            sliver: SliverList.builder(
-              itemCount: shown.length,
-              itemBuilder: (context, index) => TrackCardSegment.at(
-                key: ValueKey('audiobook-continue:${shown[index].book.id}'),
-                index: index,
-                count: shown.length,
-                child: _ContinueRow(
-                  book: shown[index].book,
-                  progress: shown[index].progress,
-                ),
-              ),
-            ),
-          )
-        else
-          // Two columns from a wide pane, as the Radio tab's other runs.
-          MediaRowColumns(
-            inset: inset,
-            count: shown.length,
-            itemKey: (index) =>
-                ValueKey('audiobook-continue:${shown[index].book.id}'),
-            itemBuilder: (context, index) => _ContinueRow(
-              book: shown[index].book,
-              progress: shown[index].progress,
-            ),
+        // Two columns from a wide pane, as the Radio tab's other runs.
+        MediaRowColumns(
+          inset: inset,
+          count: shown.length,
+          itemKey: (index) =>
+              ValueKey('audiobook-continue:${shown[index].book.id}'),
+          itemBuilder: (context, index) => _ContinueRow(
+            book: shown[index].book,
+            progress: shown[index].progress,
           ),
+        ),
         SliverToBoxAdapter(
           child: AudiobookSectionTitle(
             title: context.l10n.audiobookAllBooks,
@@ -687,46 +727,13 @@ class _ContinueRow extends ConsumerWidget {
     Future<void> tap() => current
         ? ref.read(musicPlayerControllerProvider).togglePlayPause(playing)
         : playBook(ref, book);
-    if (context.isMornye && isDesktopPlatform) {
-      final segment = context
-          .dependOnInheritedWidgetOfExactType<TrackCardSegment>();
-      return DesktopMediaRow(
-        title: book.title,
-        mark: current ? DesktopMediaSpeaker(playing: playing) : null,
-        cover: AudiobookCover(
-          book: book,
-          size: DesktopMediaRowLayout.cover,
-          radius: 0,
-        ),
-        subtitle: book.author.isEmpty ? null : Text(book.author),
-        figure: DesktopMediaProgress(fraction: progress.fraction, label: left),
-        rule: !(segment?.last ?? false),
-        onTap: () => unawaited(tap()),
-        onLongPress: () => menu(contextMenuOriginOf(context) ?? Offset.zero),
-        onMenu: menu,
-      );
-    }
-    final cover = AudiobookCover(
-      book: book,
-      size: mediaRowCoverSize(context),
-      radius: mediaRowCoverRadius(context).topLeft.x,
-    );
     return TrackCard(
       style: mediaRowStyle(context),
-      // A Material computer's pointer finds Play over the cover, as on the
-      // episode rows.
-      leading: materialWideLayout(context) && isDesktopPlatform
-          ? Stack(
-              children: [
-                cover,
-                DesktopCoverHover(
-                  borderRadius: mediaRowCoverRadius(context),
-                  playTooltip: context.l10n.audiobookResume,
-                  onPlay: current ? null : () => unawaited(playBook(ref, book)),
-                ),
-              ],
-            )
-          : cover,
+      leading: AudiobookCover(
+        book: book,
+        size: mediaRowCoverSize(context),
+        radius: mediaRowCoverRadius(context).topLeft.x,
+      ),
       leadingArtwork: true,
       leadingRadius: mediaRowCoverRadius(context),
       title: book.title,
@@ -782,34 +789,16 @@ class _BookTile extends ConsumerWidget {
     final tile = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox.square(
-          dimension: size,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              AudiobookCover(
-                book: book,
-                size: size,
-                radius: audiobookGridRadius(context),
-              ),
-              DesktopCoverHover(
-                borderRadius: BorderRadius.circular(
-                  audiobookGridRadius(context),
-                ),
-                playTooltip: started
-                    ? context.l10n.audiobookResume
-                    : context.l10n.tooltipPlay,
-                onPlay: () => unawaited(playBook(ref, book)),
-              ),
-            ],
-          ),
+        AudiobookCover(
+          book: book,
+          size: size,
+          radius: audiobookGridRadius(context),
         ),
         SizedBox(height: coverCaptionGap(context)),
         Text(
           book.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          // A computer sets 12 pt captions, as under the shelf covers.
           style: coverCaptionStyle(
             context,
             mornye

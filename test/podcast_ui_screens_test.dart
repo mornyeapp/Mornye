@@ -24,7 +24,9 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
     show PodcastEpisodeGridCell, PodcastEpisodeRow;
+import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
+import 'package:mornye/widgets/radio/media_wall.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -265,24 +267,27 @@ void main() {
 
   for (final mornye in [false, true]) {
     group(mornye ? 'Mornye' : 'Material', () {
-      testWidgets('an empty main view points at search', (tester) async {
+      testWidgets('an empty main view starts with the popular shows', (
+        tester,
+      ) async {
         await _pump(tester, _World(), mornye: mornye, home: _mainView());
 
         expect(find.text('Podcasts'), findsWidgets);
-        expect(find.text('Search shows or paste a feed link'), findsOneWidget);
-        // One line of help, not a page of it: the shows to pick come next.
-        // A Material phone boxes it in one row with a short title.
+        // A Material phone's search waits behind its button.
+        expect(
+          find.text('Search shows or paste a feed link'),
+          mornye ? findsOneWidget : findsNothing,
+        );
+        if (!mornye) {
+          expect(
+            findByTooltip('Search shows or paste a feed link'),
+            findsOneWidget,
+          );
+        }
+        // No heading over nothing, and no box that says so.
         expect(find.byType(EmptyState), findsNothing);
-        expect(
-          find.text(
-            'Search above or paste a feed link to find shows to follow.',
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.text('No shows yet'),
-          mornye ? findsNothing : findsOneWidget,
-        );
+        expect(find.text('Your shows'), findsNothing);
+        expect(find.text('No shows yet'), findsNothing);
         expect(find.text('Continue listening'), findsNothing);
         expect(find.text('New episodes'), findsNothing);
         expect(find.text('Browse categories'), findsOneWidget);
@@ -776,12 +781,20 @@ void main() {
   testWidgets('a link in the search field offers to open it', (tester) async {
     await _pump(tester, _World(), mornye: false, home: _mainView());
 
+    await tester.tap(findByTooltip('Search shows or paste a feed link'));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byType(TextField),
       'https://example.com/feeds/show-5.xml',
     );
     await tester.pumpAndSettle();
     expect(find.text('Open this feed'), findsOneWidget);
+
+    // Back closes the field and brings the page back.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Open this feed'), findsNothing);
   });
 
   group('Mornye computer', () {
@@ -910,6 +923,8 @@ void main() {
         ),
       );
       expect(cover, const Size.square(52));
+      await tester.tap(findByTooltip('Search shows or paste a feed link'));
+      await tester.pumpAndSettle();
       expect(
         tester.getSize(find.byType(AppSearchField)).width,
         lessThanOrEqualTo(600),
@@ -966,6 +981,85 @@ void main() {
       expect(index, 1);
     });
   });
+
+  for (final mornye in [false, true]) {
+    group('${mornye ? 'Mornye' : 'Material'} computer wall', () {
+      setUp(() => debugDesktopPlatformOverride = true);
+      tearDown(() => debugDesktopPlatformOverride = null);
+
+      PodcastSearchResult result(int n) => PodcastSearchResult(
+        title: 'Chart $n',
+        author: 'Studio',
+        feedUrl: _feed(n),
+      );
+      Finder inColumn(String label) => find.descendant(
+        of: find.byKey(const ValueKey('media-wall-column')),
+        matching: find.text(label),
+      );
+      int tiles(WidgetTester tester) =>
+          tester.widgetList(find.byType(MediaWallTile)).length;
+
+      testWidgets('opens on the popular shows until one is followed', (
+        tester,
+      ) async {
+        final world = _World(
+          chart: [for (var n = 0; n < 5; n++) result(n)],
+          categoryCharts: {
+            PodcastCategory.values.first.genreId: [result(7), result(8)],
+          },
+        );
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: _mainView(),
+          size: const Size(1200, 900),
+        );
+        expect(world.askedCharts, [null]);
+        expect(tiles(tester), 5);
+        final l10n = tester.element(find.byType(PodcastsView)).l10n;
+        await tester.tap(inColumn(PodcastCategory.values.first.label(l10n)));
+        await tester.pumpAndSettle();
+        expect(tiles(tester), 2);
+        // Nothing followed: the listener's own page says how to.
+        await tester.tap(inColumn('Your shows'));
+        await tester.pumpAndSettle();
+        expect(tiles(tester), 0);
+        expect(find.byType(EmptyState), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('opens on the followed shows and marks new episodes', (
+        tester,
+      ) async {
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [
+              PodcastShowSummary(show: _show(1), newEpisodes: 3),
+              PodcastShowSummary(show: _show(2)),
+            ],
+          ),
+          chart: [for (var n = 0; n < 5; n++) result(n)],
+        );
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: _mainView(),
+          size: const Size(1200, 900),
+        );
+        expect(tiles(tester), 2);
+        expect(find.text('3 new'), findsOneWidget);
+        await tester.tap(inColumn('Popular'));
+        await tester.pumpAndSettle();
+        expect(tiles(tester), 5);
+        await tester.tap(find.byType(MediaWallTile).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(PodcastShowScreen), findsOneWidget);
+      });
+    });
+  }
 
   testWidgets('a phone too narrow for both labels sets Follow as a round '
       'button', (tester) async {

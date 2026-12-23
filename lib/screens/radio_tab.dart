@@ -63,7 +63,8 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   /// control's selection as it passes halfway, before the page settles.
   final _nearest = ValueNotifier<int>(radioTabPage.value.index);
 
-  /// Each page's search and buttons, for a Material computer's toolbar.
+  /// Each page's buttons, and on a computer its search, for the Material
+  /// header.
   final _tools = [
     for (final _ in RadioTabPage.values) ValueNotifier<RadioTabTools?>(null),
   ];
@@ -240,9 +241,20 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                 title: l10n.navRadio,
                 alignToContent: true,
                 // The desktop sidebar's account row already opens the profile.
-                titleTrailing: mornye && !isDesktopPlatform
-                    ? const HomeProfileButton()
-                    : null,
+                titleTrailing: mornye ? const HomeProfileButton() : null,
+                // The shown page's search and More buttons.
+                headingEnd: pager == null
+                    ? null
+                    : ValueListenableBuilder<int>(
+                        valueListenable: _nearest,
+                        builder: (context, page, _) => Padding(
+                          padding: EdgeInsetsDirectional.only(end: inset),
+                          child: RadioTabToolsView(
+                            tools: _tools[page],
+                            page: page,
+                          ),
+                        ),
+                      ),
               ),
               if (materialRefreshedLayout(context))
                 SliverToBoxAdapter(child: _pills(controller, labels, inset))
@@ -278,11 +290,10 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                 ),
             ],
             body: switch (pager) {
-              final pager? => _pages(
-                pager,
-                pages,
-                physics: const ClampingScrollPhysics(),
-              ),
+              final pager? => _pages(pager, [
+                for (final (index, page) in pages.indexed)
+                  RadioTabToolsSlot(tools: _tools[index], child: page),
+              ], physics: const ClampingScrollPhysics()),
               null => TabBarView(
                 controller: controller,
                 // A page swapped in at once would show its loading rows for a

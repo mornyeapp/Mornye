@@ -96,13 +96,16 @@ class _GlideThenBounce extends Simulation {
   ScrollSpringSimulation? _bounce;
   double _bounceAt = double.infinity;
 
+  // Asked for an infinite time, a glide without a bounce says where it rests.
   @override
-  double x(double time) =>
-      time < _bounceAt ? _glide.x(time) : _bounce!.x(time - _bounceAt);
+  double x(double time) => _bounce == null || time < _bounceAt
+      ? _glide.x(time)
+      : _bounce!.x(time - _bounceAt);
 
   @override
-  double dx(double time) =>
-      time < _bounceAt ? _glide.dx(time) : _bounce!.dx(time - _bounceAt);
+  double dx(double time) => _bounce == null || time < _bounceAt
+      ? _glide.dx(time)
+      : _bounce!.dx(time - _bounceAt);
 
   @override
   bool isDone(double time) => _bounce == null

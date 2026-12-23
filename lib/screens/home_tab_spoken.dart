@@ -228,7 +228,7 @@ class _HomeStationsShelf extends ConsumerWidget {
           final station = stations[index];
           final about = station.country.isNotEmpty
               ? station.country
-              : station.tags.firstOrNull ?? '';
+              : radioStationGenres(station).firstOrNull ?? '';
           final subtitle = about.isEmpty ? label : about;
           return _HomeShelfTile(
             size: coverSize,

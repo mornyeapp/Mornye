@@ -13,6 +13,8 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaSectionHeading;
+import 'package:mornye/widgets/radio/radio_station_logo.dart'
+    show nameMarkColor;
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -39,7 +41,7 @@ String audiobookClock(Duration position) {
 IconData audiobookIcon({required bool mornye}) =>
     mornye ? CupertinoIcons.book : Icons.auto_stories_outlined;
 
-/// A book's cover, or the book glyph for a book without one.
+/// A book's cover, or its title on a colour for a book without one.
 class AudiobookCover extends StatelessWidget {
   const AudiobookCover({
     super.key,
@@ -57,38 +59,76 @@ class AudiobookCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    // The refreshed look draws the neutral placeholder of the other covers.
-    final neutral = materialRefreshedLayout(context);
-    Widget glyph(BuildContext context) => ColoredBox(
-      color: neutral
-          ? colorScheme.surfaceContainerHighest
-          : colorScheme.secondaryContainer,
-      child: Center(
-        child: AppIcon.adaptive(
-          audiobookIcon(mornye: context.isMornye),
-          size: math.min(size * 0.42, 72),
-          color: neutral
-              ? colorScheme.onSurfaceVariant
-              : colorScheme.onSecondaryContainer,
-        ),
-      ),
-    );
     final cover = book.coverPath;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius ?? context.tokens.radiusThumb),
       child: SizedBox.square(
         dimension: size,
         child: cover == null
-            ? glyph(context)
+            ? AudiobookTitleCover(book: book, size: size)
             : LocalOrNetworkCoverImage(
                 url: cover,
                 localCacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
                     .round(),
-                placeholder: glyph,
+                placeholder: (_) =>
+                    ColoredBox(color: colorScheme.surfaceContainerHighest),
               ),
       ),
     );
   }
+}
+
+/// The cover of a book that has none: its title on a colour of its own, or
+/// the book glyph where a title has no room.
+class AudiobookTitleCover extends StatelessWidget {
+  const AudiobookTitleCover({super.key, required this.book, this.size});
+
+  final Audiobook book;
+
+  /// The side when the parent does not know it; its own width when null.
+  final double? size;
+
+  /// A smaller cover stands beside the title already.
+  static const _titleFrom = 88.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = this.size ?? constraints.maxWidth;
+      return ColoredBox(
+        color: nameMarkColor(book.id),
+        child: size < _titleFrom
+            ? Center(
+                child: AppIcon.adaptive(
+                  audiobookIcon(mornye: context.isMornye),
+                  size: size * 0.42,
+                  color: Colors.white,
+                ),
+              )
+            : Padding(
+                padding: EdgeInsets.all(size * 0.1),
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      book.title,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: TextScaler.noScaling,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontSize: (size * 0.12).clamp(13.0, 34.0),
+                        height: 1.15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      );
+    },
+  );
 }
 
 /// The thin line that shows how far a book or file is heard.

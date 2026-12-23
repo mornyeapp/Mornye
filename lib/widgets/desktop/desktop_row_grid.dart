@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -10,8 +12,9 @@ import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 
 /// Rows in three lines that scroll sideways, as the reference app sets its
-/// episode lists on a desktop: columns 374pt apart, rows 118pt. A null
-/// [itemCount] draws the cells loading.
+/// episode lists on a desktop: columns 374pt apart, rows 118pt. A few items
+/// take fewer lines, so they fill two columns. A null [itemCount] draws the
+/// cells loading.
 class DesktopRowGrid extends StatelessWidget {
   const DesktopRowGrid({
     super.key,
@@ -21,7 +24,7 @@ class DesktopRowGrid extends StatelessWidget {
     required this.inset,
   });
 
-  static const rows = 3;
+  static const _rows = 3;
   static const art = 102.0;
   static const _rowGap = 16.0;
   static const _width = 348.0;
@@ -36,7 +39,10 @@ class DesktopRowGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = itemCount;
-    const height = rows * art + (rows - 1) * _rowGap;
+    final rows = count == null || count > 4
+        ? _rows
+        : math.max(1, (count / 2).ceil());
+    final height = rows * art + (rows - 1) * _rowGap;
     Widget column(int start, Widget Function(int index) cell) => SizedBox(
       width: _width,
       child: Column(

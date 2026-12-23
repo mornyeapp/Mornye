@@ -17,6 +17,7 @@ class RadioStation {
     this.artUrl = '',
     this.country = '',
     this.countryCode = '',
+    this.region = '',
     this.language = '',
     this.tags = const [],
     this.codec = '',
@@ -58,6 +59,9 @@ class RadioStation {
 
   /// Upper-case ISO 3166-1 code; empty when unknown.
   final String countryCode;
+
+  /// The state or city the directory names; empty when unknown.
+  final String region;
 
   /// The directory's language names, comma separated as it sends them.
   final String language;
@@ -142,6 +146,7 @@ class RadioStation {
     String? name,
     String? streamUrl,
     String? artUrl,
+    String? region,
     String? codec,
     int? bitrate,
     bool? hls,
@@ -153,6 +158,7 @@ class RadioStation {
     artUrl: artUrl ?? this.artUrl,
     country: country,
     countryCode: countryCode,
+    region: region ?? this.region,
     language: language,
     tags: tags,
     codec: codec ?? this.codec,
@@ -190,6 +196,7 @@ class RadioStation {
     if (artUrl.isNotEmpty) 'artUrl': artUrl,
     if (country.isNotEmpty) 'country': country,
     if (countryCode.isNotEmpty) 'countryCode': countryCode,
+    if (region.isNotEmpty) 'region': region,
     if (language.isNotEmpty) 'language': language,
     if (tags.isNotEmpty) 'tags': tags,
     if (codec.isNotEmpty) 'codec': codec,
@@ -230,6 +237,7 @@ class RadioStation {
       // Stations saved earlier hold the formal name.
       country: tidyCountry(text('country')),
       countryCode: text('countryCode'),
+      region: text('region'),
       language: text('language'),
       tags: tags is List
           ? List.unmodifiable(tags.whereType<String>())
