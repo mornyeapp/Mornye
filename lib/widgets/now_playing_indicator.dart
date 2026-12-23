@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
@@ -43,7 +41,7 @@ class NowPlayingIndicator extends StatefulWidget {
 
 class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
-  static final _settleSpring = M3EMotion.spatialDefault.toDescription();
+  static const _settleSpring = Springs.standardDefaultSpatial;
   final _phase = DecorativePhase(const Duration(milliseconds: 2400));
   bool _motionEnabled = false;
   bool _appActive = true;

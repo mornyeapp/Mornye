@@ -6,8 +6,6 @@ import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
@@ -487,9 +485,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
       SpringSimulation(
         context.isMornye
             ? MornyeMotion.standardSpring
-            : MotionPace.spring(
-                M3EMotion.expressiveSpatialDefault.toDescription(),
-              ),
+            : MotionPace.spring(Springs.expressiveDefaultSpatial),
         1,
         0,
         speed.clamp(-20.0, 20.0),

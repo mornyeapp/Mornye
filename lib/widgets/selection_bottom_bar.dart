@@ -5,7 +5,6 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -1459,10 +1458,10 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
     return true;
   }
 
-  /// The style's slow spatial spring, critically damped in both styles.
+  /// The style's slow spatial spring, paced like the rest of the panel.
   SpringDescription get _spring => context.isMornye
       ? MornyeMotion.slowSpring
-      : MotionPace.spring(M3EMotion.expressiveSpatialSlow.toDescription());
+      : MotionPace.spring(Springs.expressiveSlowSpatial);
 
   /// Tucks the actions away or brings them back. A drag hands over its
   /// [velocity] in pixels a second, downward positive; otherwise the

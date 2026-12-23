@@ -51,8 +51,7 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
 
   void _prevPage() => _turnToPage(_currentPage - 1);
 
-  /// A page moves on the slow spatial spring, which stops at the page
-  /// without overshoot; reduced motion shows the page at once.
+  /// Pages follow the slow spatial spring unless reduced motion is on.
   void _turnToPage(int page) {
     if (MediaQuery.disableAnimationsOf(context)) {
       _pageController.jumpToPage(page);
@@ -302,19 +301,22 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
                       ),
                     ),
 
-                    ExpressiveButton(
-                      text: true,
-                      onPressed: _skipTutorial,
-                      style: TextButton.styleFrom(
-                        foregroundColor: colorScheme.onSurfaceVariant,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
+                    Flexible(
+                      child: ExpressiveButton(
+                        text: true,
+                        onPressed: _skipTutorial,
+                        style: TextButton.styleFrom(
+                          foregroundColor: colorScheme.onSurfaceVariant,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
                         ),
-                      ),
-                      child: Text(
-                        l10n.setupSkip,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        child: Text(
+                          l10n.setupSkip,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ),
                   ],

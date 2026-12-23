@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -268,36 +268,30 @@ class _ExpressivePlaybackTransportState
     required VoidCallback? onPressed,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    Widget sized(Widget icon) => IconTheme.merge(
-      data: IconThemeData(size: iconSize),
-      child: icon,
-    );
-    return Tooltip(
-      message: tooltip,
-      excludeFromSemantics: true,
-      // One labeled node instead of a label plus an unnamed tap target.
-      child: MergeSemantics(
-        child: MaterialExpressiveScope(
-          child: M3EIconButton(
-            icon: sized(icon),
-            isSelected: selected,
-            semanticLabel: tooltip,
-            onPressed: onPressed,
-            size: widget.dense || widget.mini
-                ? M3EIconButtonSize.sm
-                : (widget.compact
-                      ? M3EIconButtonSize.md
-                      : M3EIconButtonSize.lg),
-            shape: round
-                ? M3EIconButtonShapeVariant.round
-                : M3EIconButtonShapeVariant.square,
-            variant: M3EIconButtonVariant.filled,
-            matchParentConstraints: true,
-            inflateHitTarget: false,
-            decoration: expressiveFill(scheme, foreground, background),
-          ),
+    return withIconButtonVariant(
+      context,
+      IconButton.filled(
+        icon: icon,
+        iconSize: iconSize,
+        isSelected: selected,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        style: expressiveFill(scheme, foreground, background).copyWith(
+          // The animated slot owns the whole target, including its width.
+          minimumSize: const WidgetStatePropertyAll(Size.zero),
+          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          sizeVariant: widget.dense || widget.mini
+              ? ButtonSizeVariant.small
+              : widget.compact
+              ? ButtonSizeVariant.medium
+              : ButtonSizeVariant.large,
+          shapeVariant: round
+              ? ButtonShapeVariant.round
+              : ButtonShapeVariant.square,
         ),
       ),
+      expressive: materialExpressiveEnabled(context),
     );
   }
 }

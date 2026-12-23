@@ -6,7 +6,6 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
@@ -445,7 +444,7 @@ AppMotionSpec desktopInspectorMotion(BuildContext context) => context.isMornye
 /// Material's [desktopInspectorMotion] spring, for an opening that goes on
 /// from the pane's own velocity.
 SpringDescription _inspectorSpring() =>
-    MotionPace.spring(M3EMotion.expressiveSpatialDefault.toDescription());
+    MotionPace.spring(Springs.expressiveDefaultSpatial);
 
 /// Opens and closes [panel] with motion, keeping the last panel on screen
 /// while it leaves. Beside the content Mornye's pane grows from the trailing

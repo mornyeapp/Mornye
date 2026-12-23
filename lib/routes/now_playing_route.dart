@@ -4,8 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart'
     show Simulation, SpringSimulation, Tolerance;
 import 'package:flutter/services.dart' show PredictiveBackEvent;
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -620,7 +618,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// critically damped: about 430ms.
   static final _exitSpring = SpringDescription.withDampingRatio(
     mass: 1,
-    stiffness: M3EMotion.expressiveSpatialDefault.stiffness,
+    stiffness: Springs.expressiveDefaultSpatial.stiffness,
     ratio: 1,
   );
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/models/theme_settings.dart';
@@ -16,6 +17,13 @@ class AppTheme {
 
   /// Full ROND for the Expressive brand roles of [bundledFontFamily].
   static const double brandRoundness = 100;
+
+  static const _expressive = StyleVariant.material3Expressive;
+
+  static Typography _typography(ColorScheme scheme) => Typography.material2025(
+    platform: defaultTargetPlatform,
+    colorScheme: scheme,
+  );
 
   static ColorScheme _seedScheme(Color? seedColor, Brightness brightness) =>
       ColorScheme.fromSeed(
@@ -46,15 +54,17 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      typography: _typography(scheme),
+      iconButtonTheme: const IconButtonThemeData(variant: _expressive),
       pageTransitionsTheme: materialPageTransitionsTheme,
       hoverColor: _hoverColor(scheme),
       focusColor: _focusColor(scheme),
       appBarTheme: _appBarTheme(scheme, family),
       cardTheme: _cardTheme(scheme),
-      elevatedButtonTheme: _elevatedButtonTheme(scheme),
-      filledButtonTheme: _filledButtonTheme(scheme),
-      outlinedButtonTheme: _outlinedButtonTheme(scheme),
-      textButtonTheme: _textButtonTheme(scheme),
+      elevatedButtonTheme: _elevatedButtonTheme,
+      filledButtonTheme: _filledButtonTheme,
+      outlinedButtonTheme: _outlinedButtonTheme,
+      textButtonTheme: _textButtonTheme,
       floatingActionButtonTheme: _fabTheme(scheme),
       inputDecorationTheme: _inputDecorationTheme(scheme),
       listTileTheme: _listTileTheme(scheme),
@@ -97,16 +107,18 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      typography: _typography(scheme),
+      iconButtonTheme: const IconButtonThemeData(variant: _expressive),
       pageTransitionsTheme: materialPageTransitionsTheme,
       scaffoldBackgroundColor: isAmoled ? Colors.black : null,
       hoverColor: _hoverColor(scheme),
       focusColor: _focusColor(scheme),
       appBarTheme: _appBarTheme(scheme, family, isAmoled: isAmoled),
       cardTheme: _cardTheme(scheme),
-      elevatedButtonTheme: _elevatedButtonTheme(scheme),
-      filledButtonTheme: _filledButtonTheme(scheme),
-      outlinedButtonTheme: _outlinedButtonTheme(scheme),
-      textButtonTheme: _textButtonTheme(scheme),
+      elevatedButtonTheme: _elevatedButtonTheme,
+      filledButtonTheme: _filledButtonTheme,
+      outlinedButtonTheme: _outlinedButtonTheme,
+      textButtonTheme: _textButtonTheme,
       floatingActionButtonTheme: _fabTheme(scheme),
       inputDecorationTheme: _inputDecorationTheme(scheme),
       listTileTheme: _listTileTheme(scheme),
@@ -148,8 +160,15 @@ class AppTheme {
   // Only ROND is set: with no wght entry the engine still takes the weight
   // from fontWeight, so a later copyWith(fontWeight: ...) keeps working.
   // Imported and system fonts get no axes.
-  static TextTheme _expressiveTextTheme(String? family) {
-    final axes = _brandVariations(family);
+  static final _roundedRoles = _headingRoles(
+    _brandVariations(bundledFontFamily),
+  );
+  static final _plainRoles = _headingRoles(null);
+
+  static TextTheme _expressiveTextTheme(String? family) =>
+      family == bundledFontFamily ? _roundedRoles : _plainRoles;
+
+  static TextTheme _headingRoles(List<FontVariation>? axes) {
     // Headings are bold and tight (about -0.02em); body and label roles keep
     // the M3 scale.
     TextStyle heading(double size, {double? height, double? tracking}) =>
@@ -162,7 +181,7 @@ class AppTheme {
         );
     TextStyle title(FontWeight weight) =>
         TextStyle(fontWeight: weight, fontVariations: axes);
-    return TextTheme(
+    final roles = TextTheme(
       displayLarge: heading(57),
       displayMedium: heading(45),
       displaySmall: heading(36),
@@ -172,6 +191,17 @@ class AppTheme {
       titleLarge: heading(20, height: 26, tracking: -0.2),
       titleMedium: title(FontWeight.w600),
       titleSmall: title(FontWeight.w600),
+    );
+    return roles.copyWith(
+      displayLargeEmphasized: roles.displayLarge,
+      displayMediumEmphasized: roles.displayMedium,
+      displaySmallEmphasized: roles.displaySmall,
+      headlineLargeEmphasized: roles.headlineLarge,
+      headlineMediumEmphasized: roles.headlineMedium,
+      headlineSmallEmphasized: roles.headlineSmall,
+      titleLargeEmphasized: roles.titleLarge,
+      titleMediumEmphasized: title(FontWeight.w700),
+      titleSmallEmphasized: title(FontWeight.w700),
     );
   }
 
@@ -224,45 +254,37 @@ class AppTheme {
     surfaceTintColor: Colors.transparent,
   );
 
-  static ElevatedButtonThemeData _elevatedButtonTheme(ColorScheme scheme) =>
-      ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          elevation: 1,
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        ),
-      );
+  static const _buttonPadding = EdgeInsets.symmetric(
+    horizontal: 24,
+    vertical: 12,
+  );
 
-  static FilledButtonThemeData _filledButtonTheme(ColorScheme scheme) =>
-      FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        ),
-      );
+  static final _elevatedButtonTheme = ElevatedButtonThemeData(
+    variant: _expressive,
+    style: ElevatedButton.styleFrom(elevation: 1, padding: _buttonPadding),
+  );
 
-  static OutlinedButtonThemeData _outlinedButtonTheme(ColorScheme scheme) =>
-      OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        ),
-      );
+  static final _filledButtonTheme = FilledButtonThemeData(
+    variant: _expressive,
+    style: FilledButton.styleFrom(padding: _buttonPadding),
+  );
 
-  static TextButtonThemeData _textButtonTheme(ColorScheme scheme) =>
-      TextButtonThemeData(
-        style: TextButton.styleFrom(
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        ),
-      );
+  static final _outlinedButtonTheme = OutlinedButtonThemeData(
+    variant: _expressive,
+    style: OutlinedButton.styleFrom(padding: _buttonPadding),
+  );
+
+  static final _textButtonTheme = TextButtonThemeData(
+    variant: _expressive,
+    style: TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    ),
+  );
 
   static FloatingActionButtonThemeData _fabTheme(ColorScheme scheme) =>
       FloatingActionButtonThemeData(
+        variant: _expressive,
         elevation: 3,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(_tokens.radiusControl),
-        ),
         backgroundColor: scheme.primaryContainer,
         foregroundColor: scheme.onPrimaryContainer,
       );

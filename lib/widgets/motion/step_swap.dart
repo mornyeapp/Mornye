@@ -1,6 +1,4 @@
 import 'package:flutter/rendering.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -112,9 +110,9 @@ class _Run {
 
   // The move barely passes its place; the old child is gone well before
   // it ends and the new one is whole early.
-  static final _move = SpringCurve(M3EMotion.spatialDefault);
-  static final _fadeOut = SpringCurve(M3EMotion.effectsFast);
-  static final _fade = SpringCurve(M3EMotion.effectsDefault);
+  static final _move = SpringCurve.standardDefault;
+  static final _fadeOut = SpringCurve.effectsFast;
+  static final _fade = SpringCurve.effectsDefault;
   static final _inPlaceDelay = _fadeOut.duration * curveTimeFor(_fadeOut, 0.75);
   static final _stepDelay = _fadeOut.duration * curveTimeFor(_fadeOut, 0.25);
 

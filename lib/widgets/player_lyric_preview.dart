@@ -363,9 +363,8 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
       reduceMotion ? Duration.zero : Duration(milliseconds: milliseconds),
       curve,
     );
-    // Size is spatial and stops at its target: an overshoot would move the
-    // cover and title past their place and back. Opacity uses the effects
-    // springs, and a line leaves faster than the next one arrives.
+    // The cover and title move with the preview. A line fades out faster
+    // than the next one fades in.
     final resize = AppMotion.spatialSlow(
       context,
       eased(300, Curves.easeInOutCubic),

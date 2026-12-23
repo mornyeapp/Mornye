@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -11,14 +10,16 @@ import 'package:mornye/theme/page_transitions.dart';
 
 void main() {
   test('spring curves start at rest and settle within their duration', () {
-    for (final spring in [
-      M3EMotion.expressiveSpatialFast,
-      M3EMotion.expressiveSpatialDefault,
-      M3EMotion.expressiveSpatialSlow,
-      M3EMotion.effectsFast,
-      M3EMotion.effectsDefault,
+    for (final curve in [
+      SpringCurve.expressiveFast,
+      SpringCurve.expressiveDefault,
+      SpringCurve.expressiveSlow,
+      SpringCurve.standardFast,
+      SpringCurve.standardDefault,
+      SpringCurve.standardSlow,
+      SpringCurve.effectsFast,
+      SpringCurve.effectsDefault,
     ]) {
-      final curve = SpringCurve(spring);
       expect(curve.transform(0), 0);
       expect(curve.transform(1), 1);
       expect(curve.transform(0.98), closeTo(1, 0.01));
@@ -31,11 +32,9 @@ void main() {
       for (var t = 0.0; t <= 1; t += 0.01) curve.transform(t),
     ].reduce((a, b) => a > b ? a : b);
 
-    expect(
-      peak(SpringCurve(M3EMotion.expressiveSpatialDefault)),
-      greaterThan(1),
-    );
-    expect(peak(SpringCurve(M3EMotion.effectsDefault)), lessThanOrEqualTo(1));
+    expect(peak(SpringCurve.expressiveDefault), greaterThan(1));
+    expect(peak(SpringCurve.expressiveSlow), greaterThan(1));
+    expect(peak(SpringCurve.effectsDefault), lessThanOrEqualTo(1));
   });
 
   test('a leaving child goes the way the spring moves, fastest first', () {
@@ -43,8 +42,8 @@ void main() {
       MornyeMotion.standard,
       MornyeMotion.effects,
       AppMotionSpec(
-        SpringCurve(M3EMotion.effectsDefault).duration,
-        SpringCurve(M3EMotion.effectsDefault),
+        SpringCurve.effectsDefault.duration,
+        SpringCurve.effectsDefault,
       ),
     ]) {
       // A switcher runs the leaving curve from 1 down to 0: a quarter of the

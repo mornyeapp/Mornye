@@ -1,8 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EShapeClipper;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/album_track_time.dart';
@@ -1090,10 +1088,7 @@ void _leadingGlyph(Canvas canvas, _ScreenInk ink, Rect box, _Leading leading) {
   final mark = ink.soft(ink.quiet, 0.75);
   switch (leading) {
     case _Leading.artist:
-      canvas.drawPath(
-        M3EShapeClipper(AppShapes.artist).getClip(box.size).shift(box.topLeft),
-        fill,
-      );
+      canvas.drawPath(AppShapes.artist.pathFor(box), fill);
       canvas.drawCircle(box.center.translate(0, -6), 7, _fill(mark));
       canvas.drawArc(
         Rect.fromCenter(

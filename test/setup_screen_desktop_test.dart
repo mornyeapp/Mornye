@@ -5,14 +5,13 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EExtendedFab;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/setup_screen.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -89,7 +88,7 @@ void main() {
           if (library != null) localLibraryProvider.overrideWith(() => library),
         ],
         child: MaterialApp(
-          theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -110,7 +109,6 @@ void main() {
   ) async {
     await pumpSetup(tester, mornye: true);
     expect(find.byType(FloatingActionButton), findsNothing);
-    expect(find.byType(M3EExtendedFab), findsNothing);
     expect(find.byType(AppProgressIndicator), findsNothing);
     expect(find.text('1/3'), findsNothing);
 
@@ -196,9 +194,10 @@ void main() {
     expect(find.text('1/3'), findsOneWidget);
     expect(find.byType(AppProgressIndicator), findsOneWidget);
     expect(
-      find.byType(FloatingActionButton).evaluate().length +
-          find.byType(M3EExtendedFab).evaluate().length,
-      1,
+      FloatingActionButtonTheme.variantOf(
+        tester.element(find.byType(FloatingActionButton)),
+      ),
+      StyleVariant.material3Expressive,
     );
     expect(find.byType(CupertinoButton), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));

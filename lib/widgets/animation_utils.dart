@@ -7,8 +7,6 @@ import 'package:flutter/rendering.dart'
         PipelineOwner,
         RenderAbstractViewport,
         RenderProxyBox;
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -2461,8 +2459,7 @@ class AnimatedBadge extends StatefulWidget {
 
 class _AnimatedBadgeState extends State<AnimatedBadge>
     with SingleTickerProviderStateMixin {
-  static final _materialSpring = M3EMotion.expressiveSpatialFast
-      .toDescription();
+  static const _materialSpring = Springs.expressiveFastSpatial;
 
   /// The push of each style's spring, by Animation speed: a slower spring
   /// reaches the same height on a gentler push.

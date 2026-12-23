@@ -1100,9 +1100,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         blurStrength > 0 &&
         // Defocused lines are filtered on every frame while their focus eases.
         ref.watch(mornyeLiquidGlassProvider);
-    // Turning pronunciation or translation on resizes every line, so the
-    // lines below move: Material's slow spatial spring stops at the new
-    // size, and Mornye moves them as content, on its standard spring.
+    // Keep row measurements and opacity in sync even during spring overshoot.
     final supplements = AppMotion.spatialSlow(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
@@ -1120,7 +1118,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         curve: supplements.curve,
         builder: (context, visibility, _) => _buildLyrics(
           context,
-          visibility,
+          Offset(visibility.dx.clamp(0, 1), visibility.dy.clamp(0, 1)),
           loading: loading,
           mornye: mornye,
           highContrast: highContrast,

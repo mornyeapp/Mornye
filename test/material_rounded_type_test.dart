@@ -121,6 +121,30 @@ void main() {
       expect(title.fontVariations, _rounded);
     });
 
+    test('expressive roles preserve Google Sans Flex and the brand axes', () {
+      for (final theme in [AppTheme.light(), AppTheme.dark(isAmoled: true)]) {
+        for (final text in [theme.textTheme, theme.primaryTextTheme]) {
+          for (final heading in [
+            text.displayLargeEmphasized,
+            text.headlineSmallEmphasized,
+            text.titleMediumEmphasized,
+          ]) {
+            expect(heading!.fontFamily, AppTheme.bundledFontFamily);
+            expect(heading.fontFamilyFallback, contains('Inter'));
+            expect(heading.fontVariations, _rounded);
+            expect(heading.fontWeight, FontWeight.w700);
+          }
+          expect(text.headlineSmallEmphasized!.fontSize, 26);
+          expect(
+            text.labelLargeEmphasized!.fontFamily,
+            AppTheme.bundledFontFamily,
+          );
+          expect(text.labelLargeEmphasized!.fontVariations, isNull);
+          expect(text.bodyMediumEmphasized!.fontVariations, isNull);
+        }
+      }
+    });
+
     test('system and imported fonts get no axes but the same headings', () {
       for (final theme in [
         AppTheme.light(useSystemFont: true),
@@ -131,6 +155,7 @@ void main() {
         }
         expect(theme.textTheme.headlineSmall!.fontSize, 26);
         expect(theme.textTheme.titleLarge!.fontWeight, FontWeight.w700);
+        expect(theme.textTheme.titleLargeEmphasized!.fontVariations, isNull);
       }
     });
   });

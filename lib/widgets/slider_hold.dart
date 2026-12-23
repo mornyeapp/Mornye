@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -50,8 +48,8 @@ class _SliderHoldInherited extends InheritedWidget {
       held != oldWidget.held;
 }
 
-final _press = M3EMotion.spatialFast.toDescription();
-final _letGo = M3EMotion.spatialSlow.toDescription();
+const _press = Springs.standardFastSpatial;
+const _letGo = Springs.standardSlowSpatial;
 
 /// Springs [hold] to 1 while a control is held and back to 0 after it is
 /// let go, slower out so the release is seen; [still] jumps there.

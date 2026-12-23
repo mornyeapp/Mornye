@@ -6,8 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -97,7 +95,7 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
   /// titles never pass rest and show the neighbour on the other side.
   static final _materialSpring = SpringDescription.withDampingRatio(
     mass: 1,
-    stiffness: M3EMotion.expressiveSpatialDefault.stiffness,
+    stiffness: Springs.expressiveDefaultSpatial.stiffness,
     ratio: 1,
   );
 

@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -183,7 +182,7 @@ class _QueueSwipeState extends State<QueueSwipe>
   /// has no bounce either.
   static final _returnSpring = SpringDescription.withDampingRatio(
     mass: 1,
-    stiffness: M3EMotion.expressiveSpatialFast.stiffness,
+    stiffness: Springs.expressiveFastSpatial.stiffness,
     ratio: 1,
   );
 

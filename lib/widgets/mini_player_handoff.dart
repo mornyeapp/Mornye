@@ -3,7 +3,6 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -49,7 +48,7 @@ class MiniPlayerHandoff extends ChangeNotifier {
 
   /// Material's standard slow spatial spring, about 390 ms: it stops in its
   /// slot, where the expressive one sinks 8 dp past it and creeps back.
-  static final _spring = SpringCurve(M3EMotion.spatialSlow);
+  static final _spring = SpringCurve.standardSlow;
 
   /// How long a cover waits on its card for the mini player at most, and
   /// after a start that played.

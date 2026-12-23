@@ -17,8 +17,6 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoDynamicColor, kCupertinoModalBarrierColor;
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -86,8 +84,8 @@ class _AppSheetHandleState extends State<AppSheetHandle>
     with SingleTickerProviderStateMixin {
   // Follows the finger closely, pops deeper as it arms, and lets go a
   // little slower so the straightening is seen.
-  static final _followSpring = M3EMotion.spatialFast.toDescription();
-  static final _armSpring = M3EMotion.expressiveSpatialFast.toDescription();
+  static const _followSpring = Springs.standardFastSpatial;
+  static const _armSpring = Springs.expressiveFastSpatial;
   static final _releaseSpring = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 200,

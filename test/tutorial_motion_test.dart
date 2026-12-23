@@ -27,7 +27,7 @@ Finder _next(WidgetTester tester) => find.text(
 );
 
 void main() {
-  testWidgets('Next turns the page on a spring that stops at the page', (
+  testWidgets('Next turns the page on the expressive slow spatial spring', (
     tester,
   ) async {
     await tester.pumpWidget(_tutorial());
@@ -45,8 +45,8 @@ void main() {
       highest = highest > _page(tester) ? highest : _page(tester);
     }
     expect(moved, isTrue);
-    // A page never travels past the next one.
-    expect(highest, lessThan(1.001));
+    // The expressive slow spring overshoots slightly before settling.
+    expect(highest, inInclusiveRange(1.01, 1.02));
     await tester.pumpAndSettle();
     expect(_page(tester), 1);
   });

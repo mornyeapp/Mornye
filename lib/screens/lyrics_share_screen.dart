@@ -8,8 +8,6 @@ import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EShapeKind;
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus, XFile;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -1605,7 +1603,7 @@ class LyricsShareCard extends StatelessWidget {
     return Row(
       children: [
         AppShapeClip(
-          kind: M3EShapeKind.cookie4Sided,
+          kind: AppShapes.lyrics,
           fallbackRadius: BorderRadius.circular(10),
           child: SizedBox.square(
             dimension: cover,

@@ -7,8 +7,7 @@ import 'package:material_3_expressive/material_3_expressive.dart'
         M3EButtonGroupAction,
         M3EButtonGroupType,
         M3EButtonSize,
-        M3EButtonStyle,
-        M3EMotion;
+        M3EButtonStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -166,7 +165,7 @@ class _LibraryPillState extends State<LibraryPill>
     with SingleTickerProviderStateMixin, AppChoiceGroupMember<LibraryPill> {
   /// A step past this in one frame is a jump: even a fling moves less.
   static const _jump = 0.5;
-  static final _spring = M3EMotion.effectsDefault.toDescription();
+  static const _spring = Springs.expressiveDefaultEffects;
   static const _tolerance = Tolerance(distance: 0.01, velocity: 0.1);
 
   /// Made on the first jump; a swipe's steps never need it.

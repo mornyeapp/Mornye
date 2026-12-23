@@ -153,9 +153,8 @@ class MaterialPlayerLayout extends StatelessWidget {
                         // Flying to or from a floating card, the cover takes
                         // its resting size on the way, so it fills the slot.
                         final flight = PlayerCoverFlight.toPlayerOf(context);
-                        // The cover is as large as a panel, so it settles
-                        // on the slow spatial spring, which stops at its
-                        // size; reduced motion changes it at once.
+                        // Outside a flight the panel-sized cover follows
+                        // the slow spatial spring.
                         final motion = flight != null
                             ? const AppMotionSpec(Duration.zero, Curves.linear)
                             : AppMotion.spatialSlow(
@@ -201,8 +200,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                         // A track change keeps the old cover until the new
                         // one has a frame. It then fades in on the effects
                         // spring and grows from 0.94 on the slow spatial
-                        // spring, which does not overshoot because the app
-                        // started this motion.
+                        // spring.
                         child: PlayerArtwork(
                           artUri: mediaItem.artUri?.toString(),
                           trackAnimation:
@@ -522,8 +520,7 @@ class MaterialPlayerLayout extends StatelessWidget {
             children: [
               // A skip the app started crossfades in place. When the next
               // title takes another number of lines, the block resizes
-              // once on the slow spatial spring, which stops at its size,
-              // instead of jumping when the old title leaves.
+              // on the slow spatial spring as the old title leaves.
               _resized(
                 titleResize,
                 QueuedTrackCrossfade(

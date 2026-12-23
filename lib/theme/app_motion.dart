@@ -1,7 +1,7 @@
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart' show Ticker, TickerCallback;
 import 'package:flutter/widgets.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_ui/material_ui.dart' show Springs;
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/view_display.dart';
@@ -54,14 +54,26 @@ abstract final class MotionPace {
         );
 }
 
-/// A [Curve] that follows an [M3ESpring] released from rest at 0 toward 1.
+/// A [Curve] that follows a spring released from rest at 0 toward 1.
 ///
 /// [duration] is the spring's settling time, so implicit animations driven by
 /// this curve end exactly when the physical motion does.
 class SpringCurve extends Curve {
-  SpringCurve(M3ESpring spring) : this.of(spring.toDescription());
+  // Share the simulation and its settling-time calculation across controls.
+  // Custom springs and user-adjusted timing are never added to a global cache.
+  static final standardFast = SpringCurve.of(Springs.standardFastSpatial);
+  static final standardDefault = SpringCurve.of(Springs.standardDefaultSpatial);
+  static final standardSlow = SpringCurve.of(Springs.standardSlowSpatial);
+  static final expressiveFast = SpringCurve.of(Springs.expressiveFastSpatial);
+  static final expressiveDefault = SpringCurve.of(
+    Springs.expressiveDefaultSpatial,
+  );
+  static final expressiveSlow = SpringCurve.of(Springs.expressiveSlowSpatial);
+  static final effectsFast = SpringCurve.of(Springs.expressiveFastEffects);
+  static final effectsDefault = SpringCurve.of(
+    Springs.expressiveDefaultEffects,
+  );
 
-  /// The curve of [spring] itself, for a spring that is not an M3E token.
   SpringCurve.of(SpringDescription spring)
     : this._(SpringSimulation(spring, 0, 1, 0));
 
@@ -350,19 +362,17 @@ abstract final class MornyeMotion {
 /// where the fallback has no length: such a site does not animate outside
 /// Material. A site that needs its own Mornye motion passes `mornye`.
 abstract final class AppMotion {
-  static final _spatialFast = SpringCurve(M3EMotion.expressiveSpatialFast);
-  static final _spatialDefault = SpringCurve(
-    M3EMotion.expressiveSpatialDefault,
-  );
-  static final _spatialSlow = SpringCurve(M3EMotion.expressiveSpatialSlow);
+  static final _spatialFast = SpringCurve.expressiveFast;
+  static final _spatialDefault = SpringCurve.expressiveDefault;
+  static final _spatialSlow = SpringCurve.expressiveSlow;
   static final Curve _spatialSlowLeaving = _spatialSlow.flipped;
-  static final _effectsFast = SpringCurve(M3EMotion.effectsFast);
-  static final _effectsDefault = SpringCurve(M3EMotion.effectsDefault);
+  static final _effectsFast = SpringCurve.effectsFast;
+  static final _effectsDefault = SpringCurve.effectsDefault;
 
   static AppMotionSpec _spec(SpringCurve curve) =>
       AppMotionSpec(MotionPace.duration(curve.duration), curve);
 
-  static final _spatialStandard = SpringCurve(M3EMotion.spatialDefault);
+  static final _spatialStandard = SpringCurve.standardDefault;
   static final AppMotionSpec _materialPage = AppMotionSpec(
     _spatialStandard.duration,
     _spatialStandard,
@@ -384,13 +394,13 @@ abstract final class AppMotion {
     return context.isMornye ? MornyeMotion.standard : materialPage;
   }
 
-  static final _grow = M3EMotion.expressiveSpatialDefault.toDescription();
+  static const _grow = Springs.expressiveDefaultSpatial;
   static final _shrink = SpringDescription.withDampingRatio(
     mass: 1,
-    stiffness: M3EMotion.expressiveSpatialFast.stiffness,
+    stiffness: Springs.expressiveFastSpatial.stiffness,
     ratio: 1,
   );
-  static final _return = M3EMotion.spatialDefault.toDescription();
+  static const _return = Springs.standardDefaultSpatial;
 
   /// A Material surface growing out of a smaller one, as the phone player out
   /// of its mini player: the expressive default spatial spring, [spatial]'s.
@@ -470,9 +480,8 @@ abstract final class AppMotion {
     mornye,
   );
 
-  /// Entrance and exit for sheets and popup menus. Both styles use their
-  /// critically damped full-screen spring on entrance so surfaces never
-  /// overshoot their bounds, and dismiss fastest-first on their leaving curve.
+  /// Sheets and popup menus enter on the style's full-screen spring and
+  /// dismiss fastest-first on their leaving curve.
   /// Reduced motion removes the transition.
   static AnimationStyle? surfaceEntrance(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) {

@@ -1,7 +1,5 @@
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, materialRefreshedLayout, settingsGroupColor;
@@ -40,7 +38,7 @@ class ReorderLift extends StatelessWidget {
   final BorderRadius? landed;
   final BorderRadius? lifted;
 
-  static final _spring = SpringCurve(M3EMotion.expressiveSpatialFast);
+  static final _spring = SpringCurve.expressiveFast;
 
   /// How much the row grows when lifted.
   static const double grow = 0.03;

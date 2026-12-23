@@ -142,7 +142,13 @@ void main() {
     );
     expect(find.text('Sensitivity: 50%'), findsOneWidget);
     expect(find.text('Pre-amp: 0 dB (target -18 LUFS)'), findsOneWidget);
-    expect(find.text('Mix duration: 5 s'), findsOneWidget);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(AutoMixSettings)),
+    );
+    expect(
+      find.text('${l10n.autoMixDuration}: ${l10n.spokenSeconds(5)}'),
+      findsOneWidget,
+    );
     expect(find.byType(SliderValueHeader), findsNothing);
   });
 

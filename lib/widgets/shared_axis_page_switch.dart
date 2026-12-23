@@ -1,8 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/physics.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
@@ -117,9 +115,8 @@ class _Unskipped extends Simulation {
 
 class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     with TickerProviderStateMixin {
-  static final _fadeSpring = M3EMotion.effectsDefault.toDescription();
-  static final _slideSpring = M3EMotion.expressiveSpatialDefault
-      .toDescription();
+  static const _fadeSpring = Springs.expressiveDefaultEffects;
+  static const _slideSpring = Springs.expressiveDefaultSpatial;
   static const _fadeTolerance = Tolerance(distance: 0.01, velocity: 0.1);
   static const _slideTolerance = Tolerance(distance: 0.3, velocity: 3);
 

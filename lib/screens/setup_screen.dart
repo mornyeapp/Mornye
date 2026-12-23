@@ -5,7 +5,6 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -774,8 +773,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       await _saveProgress(step: step);
       if (!mounted) return;
       setState(() => _currentStep = step);
-      // A step moves on the slow spatial spring, which stops at the page
-      // without overshoot; reduced motion shows the step at once.
+      // Match the tutorial's slow spatial spring and reduced motion.
       if (MediaQuery.disableAnimationsOf(context)) {
         _pageController?.jumpToPage(step);
       } else {
@@ -845,30 +843,36 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     }
 
     final isLastStep = _currentStep >= _totalSteps - 1;
-    final nextButton = materialExpressiveEnabled(context)
-        ? _buildExpressiveFab(colorScheme)
-        : !isLastStep
+    final expressive = materialExpressiveEnabled(context);
+    final nextButton = !isLastStep
         ? FloatingActionButton.extended(
             onPressed: !_isLoading && _isStepCompleted(_currentStep)
                 ? _nextPage
                 : null,
-            label: Row(
-              children: [
-                Text(context.l10n.setupNext),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward),
-              ],
-            ),
-            icon: const SizedBox.shrink(),
+            label: expressive
+                ? Text(context.l10n.setupNext)
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(context.l10n.setupNext),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.arrow_forward),
+                    ],
+                  ),
+            icon: expressive ? const AppIcon(Icons.arrow_forward) : null,
           )
         : FloatingActionButton.extended(
             onPressed: _isLoading || _selectedDirectory == null
                 ? null
                 : _completeSetup,
-            label: _isLoading
+            label: !expressive && _isLoading
                 ? AppLoadingIndicator(size: 20, color: colorScheme.onPrimary)
                 : Text(context.l10n.setupGetStarted),
-            icon: const Icon(Icons.check),
+            icon: !expressive
+                ? const Icon(Icons.check)
+                : _isLoading
+                ? AppLoadingIndicator(size: 24, color: colorScheme.onPrimary)
+                : const AppIcon(Icons.check),
             backgroundColor: colorScheme.primary,
             foregroundColor: colorScheme.onPrimary,
           );

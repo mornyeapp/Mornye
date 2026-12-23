@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -840,8 +839,8 @@ class DesktopPageTransitionsBuilder extends PageTransitionsBuilder {
 
   static const double _distance = 32;
 
-  static final SpringCurve _slide = SpringCurve(M3EMotion.spatialDefault);
-  static final SpringCurve _fade = SpringCurve(M3EMotion.effectsFast);
+  static final SpringCurve _slide = SpringCurve.standardDefault;
+  static final SpringCurve _fade = SpringCurve.effectsFast;
 
   static final Duration _duration = _slide.duration > _fade.duration
       ? _slide.duration

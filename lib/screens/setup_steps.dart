@@ -238,31 +238,6 @@ extension _SetupScreenSteps on _SetupScreenState {
     if (!_isLoading) unawaited(_requestNearbyDevices());
   }
 
-  /// Expressive FABs keep their icon leading and show loading in its place.
-  Widget _buildExpressiveFab(ColorScheme colorScheme) {
-    final isLastStep = _currentStep >= _totalSteps - 1;
-    return MaterialExpressiveScope(
-      child: isLastStep
-          ? M3EExtendedFab(
-              label: context.l10n.setupGetStarted,
-              icon: _isLoading
-                  ? AppLoadingIndicator(size: 24, color: colorScheme.onPrimary)
-                  : const AppIcon(Icons.check),
-              color: M3EFabColor.primaryFilled,
-              onPressed: _isLoading || _selectedDirectory == null
-                  ? null
-                  : _completeSetup,
-            )
-          : M3EExtendedFab(
-              label: context.l10n.setupNext,
-              icon: const AppIcon(Icons.arrow_forward),
-              onPressed: !_isLoading && _isStepCompleted(_currentStep)
-                  ? _nextPage
-                  : null,
-            ),
-    );
-  }
-
   /// [footInset] balances the header so the content sits at the screen's
   /// centre; a phone's foot button already does.
   Widget _buildWelcomeStep(

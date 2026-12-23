@@ -6,7 +6,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -294,9 +293,9 @@ class _PressTrackerState extends State<PressTracker> {
 
 class _ExpressivePressableState extends State<ExpressivePressable>
     with SingleTickerProviderStateMixin {
-  // In on the expressive buttons' shape spring, out on the press spring.
-  static final _inSpring = M3EMotion.spatialFast.toDescription();
-  static final _outSpring = M3EMotion.expressiveSpatialPress.toDescription();
+  // A quick press with a softer expressive return.
+  static const _inSpring = Springs.standardFastSpatial;
+  static const _outSpring = Springs.expressiveDefaultSpatial;
   // A fiftieth of the press is a fraction of a pixel of scale.
   static const _tolerance = Tolerance(distance: 0.02, velocity: 0.1);
 

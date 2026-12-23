@@ -522,7 +522,7 @@ class DesktopNowPlayingProgress extends InheritedWidget {
 
 /// Opens and closes the full-window Now Playing over [shell]. Material fades
 /// it in on the effects spring while it rises 24dp on the slow spatial
-/// spring, which is critically damped, and exits with a shorter eased fade.
+/// spring and exits with a shorter eased fade.
 /// Mornye slides it, opaque, up from the window's bottom and back down, as
 /// the reference app does. The shell keeps painting until the entrance ends and
 /// Now Playing stays mounted until the exit ends, so either can reverse

@@ -1,5 +1,3 @@
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -50,13 +48,13 @@ class GlyphSwap extends StatefulWidget {
 
 class _GlyphSwapState extends State<GlyphSwap>
     with SingleTickerProviderStateMixin {
-  static final _pop = SpringCurve(M3EMotion.spatialFast);
+  static final _pop = SpringCurve.standardFast;
   static final _love = SpringCurve.of(
     SpringDescription.withDampingRatio(mass: 1, stiffness: 600, ratio: 0.5),
   );
-  static final _fade = SpringCurve(M3EMotion.effectsFast);
-  static final _markPop = SpringCurve(M3EMotion.spatialDefault);
-  static final _markFade = SpringCurve(M3EMotion.effectsDefault);
+  static final _fade = SpringCurve.effectsFast;
+  static final _markPop = SpringCurve.standardDefault;
+  static final _markFade = SpringCurve.effectsDefault;
 
   AnimationController? _controller;
   _Swap? _swap;

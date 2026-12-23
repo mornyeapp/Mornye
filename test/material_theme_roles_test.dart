@@ -57,6 +57,19 @@ BorderRadius? _radiusOf(ShapeBorder? shape) =>
     shape is RoundedRectangleBorder ? shape.borderRadius as BorderRadius : null;
 
 void main() {
+  test('both Material themes opt into the official Expressive controls', () {
+    for (final theme in [AppTheme.light(), AppTheme.dark(isAmoled: true)]) {
+      expect([
+        theme.filledButtonTheme.variant,
+        theme.outlinedButtonTheme.variant,
+        theme.elevatedButtonTheme.variant,
+        theme.textButtonTheme.variant,
+        theme.iconButtonTheme.variant,
+        theme.floatingActionButtonTheme.variant,
+      ], everyElement(StyleVariant.material3Expressive));
+    }
+  });
+
   group('settingsGroupColor', () {
     testWidgets('Material groups keep the 5.2.1 neutral fill', (tester) async {
       for (final theme in [AppTheme.light(), AppTheme.dark()]) {

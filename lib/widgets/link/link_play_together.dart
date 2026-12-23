@@ -201,9 +201,8 @@ class LinkDesktopPlayTogether extends StatelessWidget {
 /// Opens and closes a part of a Link page, such as a group of the Devices
 /// sheet that only shows while Play together runs; [child] is null while it
 /// is closed, and a child of a new key fades over the last. It slides open
-/// on the slow spatial spring, which stops at its size because the rows
-/// below move with it, and fades in on the effects spring; closing is
-/// shorter.
+/// on the slow spatial spring and fades in on the effects spring.
+/// Closing is shorter.
 class LinkTogetherReveal extends StatelessWidget {
   const LinkTogetherReveal({super.key, required this.child});
 

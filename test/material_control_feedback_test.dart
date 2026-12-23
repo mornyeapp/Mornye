@@ -1669,7 +1669,7 @@ void main() {
           ),
         ),
       );
-      final face = find.byType(M3EButton);
+      final face = find.byType(FilledButton);
       final gesture = await _hold(tester, face);
       expect(_give(tester, face), closeTo(_fingerGive(tester, face), 0.1));
       expect(_give(tester, face), greaterThan(6.5));

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
@@ -129,96 +128,78 @@ class AppIconButton extends StatelessWidget {
         child: selected ? selectedIcon : icon,
       );
     }
-    if (!materialExpressiveEnabled(context) || _keepsMaterialLayout) {
-      final plain = switch (variant) {
-        _AppIconButtonVariant.standard => IconButton(
-          icon: icon,
-          selectedIcon: selectedIcon,
-          onPressed: onPressed,
-          tooltip: tooltip,
-          color: color,
-          iconSize: iconSize,
-          isSelected: isSelected,
-          style: style,
-          padding: padding,
-          constraints: constraints,
-          visualDensity: visualDensity,
-        ),
-        _AppIconButtonVariant.filled => IconButton.filled(
-          icon: icon,
-          selectedIcon: selectedIcon,
-          onPressed: onPressed,
-          tooltip: tooltip,
-          color: color,
-          iconSize: iconSize,
-          isSelected: isSelected,
-          style: style,
-          padding: padding,
-          constraints: constraints,
-          visualDensity: visualDensity,
-        ),
-        _AppIconButtonVariant.tonal => IconButton.filledTonal(
-          icon: icon,
-          selectedIcon: selectedIcon,
-          onPressed: onPressed,
-          tooltip: tooltip,
-          color: color,
-          iconSize: iconSize,
-          isSelected: isSelected,
-          style: style,
-          padding: padding,
-          constraints: constraints,
-          visualDensity: visualDensity,
-        ),
-      };
-      // A dense button keeps its layout but still gives under the finger,
-      // as the bar's destinations do.
-      return PhonePressGive(enabled: onPressed != null, child: plain);
-    }
-    final enabledColor = color;
-    final foreground =
-        style?.foregroundColor ??
-        (enabledColor == null
-            ? null
-            : WidgetStateProperty.resolveWith<Color?>(
-                (states) =>
-                    states.contains(WidgetState.disabled) ? null : enabledColor,
-              ));
-    Widget sized(Widget icon) => iconSize == null
-        ? icon
-        : IconTheme.merge(
-            data: IconThemeData(size: iconSize),
-            child: icon,
-          );
-    // M3EIconButton labels an outer node and leaves its inner tap target
-    // unnamed; merge them so screen readers find one labeled button.
-    final button = MergeSemantics(
-      child: MaterialExpressiveScope(
-        child: M3EIconButton(
-          icon: sized(icon),
-          selectedIcon: selectedIcon == null ? null : sized(selectedIcon),
-          semanticLabel: tooltip,
-          onPressed: onPressed,
-          isSelected: isSelected,
-          variant: switch (variant) {
-            _AppIconButtonVariant.standard => M3EIconButtonVariant.standard,
-            _AppIconButtonVariant.filled => M3EIconButtonVariant.filled,
-            _AppIconButtonVariant.tonal => M3EIconButtonVariant.tonal,
-          },
-          decoration: M3EIconButtonDecoration(
-            foregroundColor: foreground,
-            backgroundColor: style?.backgroundColor,
-            overlayColor: style?.overlayColor,
-            side: style?.side,
-          ),
-        ),
+    final expressive =
+        materialExpressiveEnabled(context) && !_keepsMaterialLayout;
+    final button = switch (variant) {
+      _AppIconButtonVariant.standard => IconButton(
+        icon: icon,
+        selectedIcon: selectedIcon,
+        onPressed: onPressed,
+        tooltip: tooltip,
+        color: color,
+        iconSize: iconSize,
+        isSelected: isSelected,
+        style: style,
+        padding: padding,
+        constraints: constraints,
+        visualDensity: visualDensity,
       ),
+      _AppIconButtonVariant.filled => IconButton.filled(
+        icon: icon,
+        selectedIcon: selectedIcon,
+        onPressed: onPressed,
+        tooltip: tooltip,
+        color: color,
+        iconSize: iconSize,
+        isSelected: isSelected,
+        style: style,
+        padding: padding,
+        constraints: constraints,
+        visualDensity: visualDensity,
+      ),
+      _AppIconButtonVariant.tonal => IconButton.filledTonal(
+        icon: icon,
+        selectedIcon: selectedIcon,
+        onPressed: onPressed,
+        tooltip: tooltip,
+        color: color,
+        iconSize: iconSize,
+        isSelected: isSelected,
+        style: style,
+        padding: padding,
+        constraints: constraints,
+        visualDensity: visualDensity,
+      ),
+    };
+    final control = withIconButtonVariant(
+      context,
+      button,
+      expressive: expressive,
     );
-    final message = tooltip;
-    return message == null
-        ? button
-        : Tooltip(message: message, excludeFromSemantics: true, child: button);
+    return expressive
+        ? control
+        : PhonePressGive(enabled: onPressed != null, child: control);
   }
+}
+
+/// Preserve bar colours and only insert a theme when a control differs from
+/// its surroundings, e.g. a compact button in an expressive toolbar.
+Widget withIconButtonVariant(
+  BuildContext context,
+  IconButton button, {
+  required bool expressive,
+}) {
+  final variant = expressive
+      ? StyleVariant.material3Expressive
+      : StyleVariant.material3;
+  if (IconButtonTheme.variantOf(context) == variant) return button;
+  return IconButtonTheme(
+    data: IconButtonThemeData(
+      variant: variant,
+      style: IconButtonTheme.of(context).style,
+    ),
+    child: button,
+  );
 }
 
 /// Gives the plain [AppIconButton]s under it [style] and a tonal container,

@@ -1,6 +1,4 @@
 import 'package:flutter/rendering.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -92,7 +90,7 @@ class RollingCountText extends StatefulWidget {
 class _RollingCountTextState extends State<RollingCountText>
     with SingleTickerProviderStateMixin {
   // Lands quickly: a slow tail leaves the new digits off the baseline.
-  static final _roll = SpringCurve(M3EMotion.spatialFast);
+  static final _roll = SpringCurve.standardFast;
 
   AnimationController? _controller;
   late final _progress = _controller!.drive(CurveTween(curve: _roll));

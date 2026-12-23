@@ -18,8 +18,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/components/progress_indicators/components/m3e_linear_progress_painter.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EIconButton, M3EIconButtonVariant;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -4189,7 +4187,7 @@ void main() {
       // shuffle and repeat share the footer's toolbar with the lyrics toggle.
       final transport = find.descendant(
         of: find.byType(ExpressivePlaybackTransport),
-        matching: find.byType(M3EIconButton),
+        matching: find.byType(IconButton),
       );
       final modes = find.descendant(
         of: find.byType(PlayerPlaybackModeToolbar),
@@ -4793,7 +4791,7 @@ void main() {
 
       final transport = find.descendant(
         of: find.byType(ExpressivePlaybackTransport),
-        matching: find.byType(M3EIconButton),
+        matching: find.byType(IconButton),
       );
       expect(transport, findsNWidgets(3));
       final seek = tester.getRect(find.byType(PlaybackSeekSlider));
@@ -7442,12 +7440,29 @@ void main() {
     // stretched so the group's ends meet the footer's.
     final transport = find.descendant(
       of: find.byType(ExpressivePlaybackTransport),
-      matching: find.byType(M3EIconButton),
+      matching: find.byType(IconButton),
     );
+    expect(transport, findsNWidgets(3));
     expect(
-      tester.widgetList<M3EIconButton>(transport).map((b) => b.variant),
-      everyElement(M3EIconButtonVariant.filled),
+      tester
+          .widgetList<IconButton>(transport)
+          .map((b) => b.style!.shapeVariant),
+      [
+        ButtonShapeVariant.square,
+        ButtonShapeVariant.round,
+        ButtonShapeVariant.square,
+      ],
     );
+    for (final button in transport.evaluate()) {
+      expect(
+        IconButtonTheme.variantOf(button),
+        StyleVariant.material3Expressive,
+      );
+      expect(
+        (button.widget as IconButton).style!.backgroundColor!.resolve({}),
+        isNotNull,
+      );
+    }
     final previous = tester.getRect(transport.first);
     final next = tester.getRect(transport.last);
     expect(previous.left, 28);
@@ -7526,10 +7541,10 @@ void main() {
 
         final sides = find.descendant(
           of: find.byType(ExpressivePlaybackTransport),
-          matching: find.byType(M3EIconButton),
+          matching: find.byType(IconButton),
         );
         (Color, Color) side(Finder button) {
-          final decoration = tester.widget<M3EIconButton>(button).decoration!;
+          final decoration = tester.widget<IconButton>(button).style!;
           return (
             decoration.backgroundColor!.resolve({})!,
             decoration.foregroundColor!.resolve({})!,

@@ -207,9 +207,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final context = _lines[index].key.currentContext;
       if (context == null || !context.mounted) return;
-      // The list moves as content, on a spring that stops at its place
-      // instead of scrolling past it: Material's slow spatial spring is
-      // critically damped, and Mornye's standard one has no bounce.
+      // Follow the same spring as the player's lyric rows.
       final motion = AppMotion.spatialSlow(
         context,
         const AppMotionSpec(Duration.zero, Curves.linear),

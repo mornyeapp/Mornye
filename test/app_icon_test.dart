@@ -1,7 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye_symbols/symbols.dart';
 import 'package:mornye/theme/material_symbols.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -142,23 +141,13 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(M3EIconButton), findsOneWidget);
-    // M3EIconButton builds its own IconButton; no other may be built.
+    expect(find.byType(IconButton), findsOneWidget);
     expect(
-      find.byType(IconButton),
-      findsExactly(
-        tester
-            .widgetList(
-              find.descendant(
-                of: find.byType(M3EIconButton),
-                matching: find.byType(IconButton),
-              ),
-            )
-            .length,
-      ),
+      IconButtonTheme.variantOf(tester.element(find.byType(IconButton))),
+      StyleVariant.material3Expressive,
     );
     expect(_drawnIcon(tester).icon, Symbols.close_rounded);
-    await tester.tap(find.byType(M3EIconButton));
+    await tester.tap(find.byType(IconButton));
     await tester.pumpAndSettle();
     expect(taps, 1);
   });
@@ -174,7 +163,10 @@ void main() {
 
     await tester.pumpWidget(_host(button(padding: EdgeInsets.zero)));
     expect(find.byType(IconButton), findsOneWidget);
-    expect(find.byType(M3EIconButton), findsNothing);
+    expect(
+      IconButtonTheme.variantOf(tester.element(find.byType(IconButton))),
+      StyleVariant.material3,
+    );
 
     // MaterialApp animates theme changes; settle before reading the theme.
     await tester.pumpWidget(_host(button(), mornye: true));

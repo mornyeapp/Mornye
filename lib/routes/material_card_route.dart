@@ -3,8 +3,6 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/physics.dart'
     show Simulation, SpringSimulation, Tolerance;
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -106,7 +104,7 @@ class MaterialCardPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       return _Settled(end);
     }
     return SpringSimulation(
-      MotionPace.spring(M3EMotion.spatialSlow.toDescription()),
+      MotionPace.spring(Springs.standardSlowSpatial),
       controller!.value,
       end,
       0,

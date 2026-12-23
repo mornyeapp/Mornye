@@ -32,6 +32,65 @@ const _destinations = [
 ];
 
 void main() {
+  test('artist and badge clips fit their exact bounds at every size', () {
+    for (final kind in AppShapes.values) {
+      expect(kind.pathFor(Rect.zero).getBounds(), Rect.zero);
+      for (final rect in const [
+        Rect.fromLTWH(10, 5, 40, 40),
+        Rect.fromLTWH(0, 0, 256, 180),
+      ]) {
+        final bounds = kind.pathFor(rect).getBounds();
+        expect(bounds.left, closeTo(rect.left, 0.001));
+        expect(bounds.top, closeTo(rect.top, 0.001));
+        expect(bounds.right, closeTo(rect.right, 0.001));
+        expect(bounds.bottom, closeTo(rect.bottom, 0.001));
+      }
+    }
+  });
+
+  testWidgets('badges morph on a shape change and respect reduced motion', (
+    tester,
+  ) async {
+    Widget badge(AppShapes shape, {bool reduced = false}) => MaterialApp(
+      theme: AppTheme.light(),
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduced),
+        child: Center(
+          child: AppShapeBadge(
+            kind: shape,
+            size: 64,
+            color: Colors.blue,
+            child: const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+    double perimeter() {
+      final clip = tester.widget<ClipPath>(
+        find.descendant(
+          of: find.byType(AppShapeBadge),
+          matching: find.byType(ClipPath),
+        ),
+      );
+      final path = clip.clipper!.getClip(const Size.square(64));
+      return path.computeMetrics().single.length;
+    }
+
+    await tester.pumpWidget(badge(AppShapes.brand));
+    await tester.pumpAndSettle();
+    final initial = perimeter();
+    await tester.pumpWidget(badge(AppShapes.badge));
+    await tester.pump(const Duration(milliseconds: 50));
+    final middle = perimeter();
+    await tester.pumpAndSettle();
+    expect(middle, isNot(closeTo(initial, 0.01)));
+    expect(middle, isNot(closeTo(perimeter(), 0.01)));
+    await tester.pumpWidget(badge(AppShapes.artist, reduced: true));
+    final reduced = perimeter();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(perimeter(), reduced);
+  });
+
   test('the chosen pill takes the dim fixed secondary in light only', () {
     final light = AppTheme.light().colorScheme;
     final chosen = navigationPillColors(light);

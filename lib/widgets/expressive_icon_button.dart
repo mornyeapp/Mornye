@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 
 /// Compact expressive transport/header actions with the same accessible target
@@ -41,57 +41,36 @@ class ExpressiveIconButton extends StatelessWidget {
       foregroundColor,
       backgroundColor,
     );
-    if (!materialExpressiveEnabled(context)) {
-      return IconButton(
+    final expressive = materialExpressiveEnabled(context);
+    final slot = expressive ? ExpressiveButtonGroupSlot.widthOf(context) : null;
+    final style = fill.copyWith(
+      fixedSize: WidgetStatePropertyAll(Size(slot ?? width ?? size, size)),
+      minimumSize: const WidgetStatePropertyAll(Size.zero),
+      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+    );
+    final create = backgroundColor == null ? IconButton.new : IconButton.filled;
+    return withIconButtonVariant(
+      context,
+      create(
         icon: icon,
         iconSize: iconSize,
         tooltip: tooltip,
         onPressed: onPressed,
         isSelected: selected,
-        style: ButtonStyle(
-          minimumSize: WidgetStatePropertyAll(Size(width ?? size, size)),
-          foregroundColor: fill.foregroundColor,
-          backgroundColor: fill.backgroundColor,
-        ),
-      );
-    }
-    return Tooltip(
-      message: tooltip,
-      excludeFromSemantics: true,
-      // One labeled node instead of a label plus an unnamed tap target.
-      child: MergeSemantics(
-        child: MaterialExpressiveScope(
-          child: M3EIconButton(
-            icon: IconTheme.merge(
-              data: IconThemeData(size: iconSize),
-              child: icon,
-            ),
-            semanticLabel: tooltip,
-            onPressed: onPressed,
-            isSelected: selected,
-            // Widens with an expressive button group's squish.
-            visualSize: Size(
-              ExpressiveButtonGroupSlot.widthOf(context) ?? width ?? size,
-              size,
-            ),
-            variant: backgroundColor == null
-                ? M3EIconButtonVariant.standard
-                : M3EIconButtonVariant.filled,
-            decoration: fill,
-          ),
-        ),
+        style: style,
       ),
+      expressive: expressive,
     );
   }
 }
 
 /// Icon button colors that fade like Material's when disabled. Without a
 /// [background] the button stays transparent.
-M3EIconButtonDecoration expressiveFill(
+ButtonStyle expressiveFill(
   ColorScheme scheme,
   Color? foreground,
   Color? background,
-) => M3EIconButtonDecoration(
+) => ButtonStyle(
   foregroundColor: WidgetStateProperty.resolveWith(
     (states) => states.contains(WidgetState.disabled)
         ? scheme.onSurface.withValues(alpha: 0.38)
