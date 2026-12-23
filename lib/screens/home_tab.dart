@@ -258,9 +258,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
   String? _lastSearchQuery;
   String? _activeSearchInput;
   bool _isResettingSearchSurface = false;
-  late final ProviderSubscription<TrackState> _trackStateSub;
-  late final ProviderSubscription<bool> _extensionInitSub;
-  late final ProviderSubscription<bool> _homeFeedExtSub;
+  late ProviderSubscription<TrackState> _trackStateSub;
+  late ProviderSubscription<({bool ready, bool hasFeed})> _feedReadinessSub;
+  late ProviderSubscription<String> _defaultSearchTabSub;
+  bool _feedCheckQueued = false;
+  bool _refreshFeed = false;
 
   Timer? _liveSearchDebounce;
   int _searchGeneration = 0;
@@ -373,21 +375,35 @@ class _HomeTabState extends ConsumerState<HomeTab>
   @override
   void initState() {
     super.initState();
+    if (_showsSearch) _listenForSearch();
+  }
+
+  @override
+  void didUpdateWidget(HomeTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mode == widget.mode) return;
+    if (_showsSearch) {
+      _listenForSearch();
+      if (ShellNavigationService.hasPendingSearchQuery) _focusSearchFromShell();
+    } else {
+      _stopListeningForSearch();
+    }
+  }
+
+  // The shell can keep both pages alive. Only Search needs to initialize
+  // the search provider and follow extension and query changes.
+  void _listenForSearch() {
     _urlController.addListener(_onSearchChanged);
     _searchFocusNode.addListener(_onSearchFocusChanged);
     ShellNavigationService.searchRequests.addListener(_focusSearchFromShell);
 
-    // Run an initial fetch check in case extensions were already initialized
-    // before HomeTab was mounted (e.g. auto-installed during first setup).
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _fetchExploreIfNeeded();
-    });
+    // Extensions may already be ready when Search opens.
+    _scheduleFeedCheck();
 
     _trackStateSub = ref.listenManual<TrackState>(trackProvider, (
       previous,
       next,
     ) {
-      if (!_showsSearch) return;
       _onTrackStateChanged(previous, next);
       if (previous != null &&
           previous.isLoading &&
@@ -397,67 +413,93 @@ class _HomeTabState extends ConsumerState<HomeTab>
       }
     });
 
-    _extensionInitSub = ref.listenManual<bool>(
-      extensionProvider.select((s) => s.isInitialized),
+    _feedReadinessSub = ref.listenManual(
+      extensionProvider.select(
+        (state) => (
+          ready: state.isInitialized,
+          hasFeed: state.extensions.any((e) => e.enabled && e.hasHomeFeed),
+        ),
+      ),
       (previous, next) {
-        if (next == true && previous != true) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _fetchExploreIfNeeded();
-          });
+        final newFeed = next.hasFeed && previous?.hasFeed != true;
+        if (newFeed || (next.ready && previous?.ready != true)) {
+          _scheduleFeedCheck(forceRefresh: newFeed);
         }
       },
     );
 
-    _homeFeedExtSub = ref.listenManual<bool>(
-      extensionProvider.select(
-        (s) => s.extensions.any((e) => e.enabled && e.hasHomeFeed),
-      ),
-      (previous, next) {
-        if (next == true && previous != true) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _showsSearch) {
-              ref
-                  .read(exploreProvider.notifier)
-                  .fetchHomeFeed(forceRefresh: true);
-            }
-          });
-        }
-      },
+    _defaultSearchTabSub = ref.listenManual<String>(
+      settingsProvider.select((s) => s.defaultSearchTab),
+      _onDefaultSearchTabChanged,
     );
   }
 
-  void _fetchExploreIfNeeded() {
-    // Only Search shows the feed; Home never asks for it.
-    if (!_showsSearch) return;
+  void _stopListeningForSearch() {
+    ShellNavigationService.searchRequests.removeListener(_focusSearchFromShell);
+    _liveSearchDebounce?.cancel();
+    _libraryQueryDebounce?.cancel();
+    _trackStateSub.close();
+    _feedReadinessSub.close();
+    _defaultSearchTabSub.close();
+    _urlController.removeListener(_onSearchChanged);
+    _searchFocusNode.removeListener(_onSearchFocusChanged);
+  }
+
+  void _onDefaultSearchTabChanged(String? previous, String next) {
+    if (_searchingLibrary || previous == next) return;
+    final selectedSearchFilter = ref.read(
+      trackProvider.select((s) => s.selectedSearchFilter),
+    );
+    if (selectedSearchFilter != null && selectedSearchFilter.isNotEmpty) return;
+
+    final text = _urlController.text.trim();
+    if (text.length < _minLiveSearchChars || looksLikeUrlOrSpotifyUri(text)) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_showsSearch || _urlController.text.trim() != text) {
+        return;
+      }
+      _lastSearchQuery = null;
+      _performSearch(text);
+    });
+  }
+
+  // Extension discovery and initialization can finish in the same frame.
+  // Keep the refresh request without starting a fetch it would cancel.
+  void _scheduleFeedCheck({bool forceRefresh = false}) {
+    _refreshFeed |= forceRefresh;
+    if (_feedCheckQueued) return;
+    _feedCheckQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _feedCheckQueued = false;
+      final refresh = _refreshFeed;
+      _refreshFeed = false;
+      if (!mounted || !_showsSearch) return;
+      _fetchExploreIfNeeded(forceRefresh: refresh);
+    });
+  }
+
+  void _fetchExploreIfNeeded({required bool forceRefresh}) {
     if (ref.read(settingsProvider).homeFeedProvider ==
         AppSettings.homeFeedProviderOff) {
       ref.read(exploreProvider.notifier).clear();
       return;
     }
 
-    final extState = ref.read(extensionProvider);
+    if (ref.read(homeFeedExtensionProvider) == null) return;
     final exploreState = ref.read(exploreProvider);
-    final hasHomeFeedExtension = extState.extensions.any(
-      (e) => e.enabled && e.hasHomeFeed,
-    );
-    if (hasHomeFeedExtension &&
-        !exploreState.hasContent &&
-        !exploreState.isLoading) {
-      ref.read(exploreProvider.notifier).fetchHomeFeed();
+    if (forceRefresh || (!exploreState.hasContent && !exploreState.isLoading)) {
+      ref
+          .read(exploreProvider.notifier)
+          .fetchHomeFeed(forceRefresh: forceRefresh);
     }
   }
 
   @override
   void dispose() {
-    ShellNavigationService.searchRequests.removeListener(_focusSearchFromShell);
+    if (_showsSearch) _stopListeningForSearch();
     _homeScrollController.dispose();
-    _liveSearchDebounce?.cancel();
-    _libraryQueryDebounce?.cancel();
-    _trackStateSub.close();
-    _extensionInitSub.close();
-    _homeFeedExtSub.close();
-    _urlController.removeListener(_onSearchChanged);
-    _searchFocusNode.removeListener(_onSearchFocusChanged);
     _urlController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -1151,29 +1193,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
             name: ref.watch(userProfileNameProvider),
           )
         : null;
-
-    ref.listen<String>(settingsProvider.select((s) => s.defaultSearchTab), (
-      previous,
-      next,
-    ) {
-      if (!_showsSearch || _searchingLibrary || previous == next) return;
-      final selectedSearchFilter = ref.read(
-        trackProvider.select((s) => s.selectedSearchFilter),
-      );
-      if (selectedSearchFilter != null && selectedSearchFilter.isNotEmpty) {
-        return;
-      }
-
-      final text = _urlController.text.trim();
-      if (text.isEmpty || text.length < _minLiveSearchChars) return;
-      if (looksLikeUrlOrSpotifyUri(text)) return;
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _lastSearchQuery = null;
-        _performSearch(text);
-      });
-    });
 
     if (hasActualResults &&
         isShowingRecentAccess &&

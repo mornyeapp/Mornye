@@ -247,6 +247,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 3));
+      expect(explore._fetches, 1);
       expect(find.text('Recently visited artist'), findsNothing);
       expect(find.byType(ShimmerLoading), findsOneWidget);
 
@@ -452,16 +453,23 @@ void main() {
       await _pumpStartupHome(tester, extensions, explore, mornye: mornye);
       expect(find.byType(ShimmerLoading), findsNothing);
       expect(find.byType(TextField), findsNothing);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeTab)),
+        listen: false,
+      );
+      expect(container.read(trackProvider.exists), isFalse);
+      expect(container.read(exploreProvider.exists), isFalse);
       // Material's shortcut pills, which name themselves only to a reader.
       expect(find.text('Equalizer'), mornye ? findsNothing : findsOneWidget);
 
+      container.read(extensionProvider);
       extensions.update(
         const ExtensionState(extensions: [_feedExtension], isInitialized: true),
       );
-      // Home never reads the feed, so the test creates it.
-      ProviderScope.containerOf(
-        tester.element(find.byType(HomeTab)),
-      ).read(exploreProvider);
+      await tester.pump();
+      expect(container.read(trackProvider.exists), isFalse);
+      expect(container.read(exploreProvider.exists), isFalse);
+      container.read(exploreProvider);
       explore.update(
         const ExploreState(
           sections: [
@@ -483,6 +491,47 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  testWidgets('Search subscribes only while the same page hosts Search', (
+    tester,
+  ) async {
+    final mode = ValueNotifier(HomeTabMode.browse);
+    addTearDown(mode.dispose);
+    final extensions = _StartupExtensions();
+    final explore = _StartupExplore();
+    await _pumpStartupHome(tester, extensions, explore, modeChanges: mode);
+    final page = tester.element(find.byType(HomeTab));
+    final container = ProviderScope.containerOf(page, listen: false);
+    expect(container.read(trackProvider.exists), isFalse);
+
+    mode.value = HomeTabMode.search;
+    await tester.pump();
+    expect(container.read(trackProvider.exists), isTrue);
+    // Discovery and initialization may also arrive in separate updates
+    // before the same frame.
+    extensions.update(const ExtensionState(isInitialized: true));
+    extensions.update(
+      const ExtensionState(extensions: [_feedExtension], isInitialized: true),
+    );
+    await tester.pump();
+    expect(explore._fetches, 1);
+
+    mode.value = HomeTabMode.browse;
+    await tester.pump();
+    extensions.update(const ExtensionState());
+    extensions.update(
+      const ExtensionState(extensions: [_feedExtension], isInitialized: true),
+    );
+    await tester.pump();
+    expect(explore._fetches, 1);
+    mode.value = HomeTabMode.search;
+    await tester.pump();
+    expect(tester.element(find.byType(HomeTab)), same(page));
+    expect(explore._fetches, 2);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
 
   for (final (mornye, result) in [
     for (final mornye in [false, true])
@@ -555,14 +604,24 @@ void main() {
     testWidgets(
       'Search with its feed disabled skips startup loading (Mornye=$mornye)',
       (tester) async {
+        final extensions = _StartupExtensions();
+        final explore = _StartupExplore();
         await _pumpStartupHome(
           tester,
-          _StartupExtensions(),
-          _StartupExplore(),
+          extensions,
+          explore,
           mornye: mornye,
           mode: HomeTabMode.search,
           feedDisabled: true,
         );
+        extensions.update(
+          const ExtensionState(
+            extensions: [_feedExtension],
+            isInitialized: true,
+          ),
+        );
+        await tester.pump();
+        expect(explore._fetches, 0);
         expect(find.text('Recently visited artist'), findsOneWidget);
         expect(find.byType(ShimmerLoading), findsNothing);
         expect(tester.takeException(), isNull);
@@ -2038,6 +2097,7 @@ Future<void> _pumpStartupHome(
   _StartupExplore explore, {
   bool mornye = true,
   HomeTabMode mode = HomeTabMode.browse,
+  ValueNotifier<HomeTabMode>? modeChanges,
   bool feedDisabled = false,
   ValueNotifier<bool>? homeVisible,
   PageController? pages,
@@ -2076,7 +2136,12 @@ Future<void> _pumpStartupHome(
       theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: homeVisible == null
+      home: modeChanges != null
+          ? ValueListenableBuilder(
+              valueListenable: modeChanges,
+              builder: (context, value, _) => HomeTab(mode: value),
+            )
+          : homeVisible == null
           ? HomeTab(mode: mode)
           : ValueListenableBuilder(
               valueListenable: homeVisible,
