@@ -179,6 +179,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Empty log**: The hint shown while the log is empty keeps a margin from the edges of its box.
 - **Choices that blended in**: In the Material style, options you have not picked, filter chips and text fields stand out from the box, sheet or dialog behind them. In the Mornye style, progress lines show their track in boxes too.
 - **Buttons in forms**: In the Material style on a phone, the ListenBrainz, lyrics language and AI translation forms show their buttons across the full width, like the other sheets.
+- **Linux and Windows startup** now recovers from a damaged settings file instead of opening a black window. Mornye keeps the damaged file, loads the default settings and leaves your Library, history and playlists intact. Thanks @odlanyer666.
 
 ## [5.5.5] - 2026-12-19
 

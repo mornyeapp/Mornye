@@ -31,6 +31,7 @@ import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/share_intent_service.dart';
+import 'package:mornye/services/startup_preferences.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/services/app_state_database.dart';
@@ -112,7 +113,7 @@ void main() {
           : WidgetsFlutterBinding.ensureInitialized();
       // The preferences plugin answers without an Activity, so on Android
       // the load overlaps the Activity's creation.
-      final preferences = SharedPreferences.getInstance();
+      final preferences = loadStartupPreferences();
       // Desktop: log files and the unclean-exit marker, awaited before the
       // error hooks below start writing to them.
       final desktopDiagnostics = DesktopDiagnostics.initialize();
