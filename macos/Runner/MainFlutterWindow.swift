@@ -4,6 +4,27 @@ import CoreAudio
 import FlutterMacOS
 import QuartzCore
 
+/// The app's current icon with a thin bar near its lower edge. The Dock takes
+/// a view in place of the icon, so it draws the icon too.
+private final class DockProgressView: NSView {
+  var fraction: CGFloat = 0
+  var color = NSColor.white
+
+  override func draw(_ dirtyRect: NSRect) {
+    NSApp.applicationIconImage?.draw(in: bounds)
+    let height = bounds.height * 0.055
+    let track = NSRect(
+      x: bounds.width * 0.2, y: bounds.height * 0.16,
+      width: bounds.width * 0.6, height: height)
+    NSColor.black.withAlphaComponent(0.6).setFill()
+    NSBezierPath(roundedRect: track, xRadius: height / 2, yRadius: height / 2).fill()
+    var bar = track.insetBy(dx: height * 0.18, dy: height * 0.18)
+    bar.size.width = max(bar.height, bar.width * fraction)
+    color.setFill()
+    NSBezierPath(roundedRect: bar, xRadius: bar.height / 2, yRadius: bar.height / 2).fill()
+  }
+}
+
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// Height of the title bar row the Flutter content leaves for the window
   /// controls. Keep in sync with `desktopTitleBarHeight` in
@@ -73,6 +94,34 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       menu.addItem(item)
     }
     statusItem?.menu = menu
+  }
+
+  private var dockProgress: DockProgressView?
+
+  /// Draws the download run on the Dock icon, or gives the plain icon back.
+  private func setDownloadProgress(_ args: [String: Any]) {
+    let tile = NSApp.dockTile
+    let color: NSColor
+    switch args["state"] as? String {
+    case "running": color = .white
+    case "paused": color = .systemGray
+    case "failing": color = .systemRed
+    default:
+      if dockProgress == nil { return }
+      dockProgress = nil
+      tile.contentView = nil
+      tile.display()
+      return
+    }
+    let view = dockProgress ?? DockProgressView(frame: NSRect(origin: .zero, size: tile.size))
+    let percent = (args["percent"] as? NSNumber)?.doubleValue ?? 0
+    view.fraction = CGFloat(min(max(percent / 100, 0), 1))
+    view.color = color
+    if dockProgress == nil {
+      dockProgress = view
+      tile.contentView = view
+    }
+    tile.display()
   }
 
   /// Labels of the player's controls in the Dock menu, by action. Empty
@@ -415,6 +464,10 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         // The Dock shows it while the app runs; nil brings the app's own back.
         NSApp.applicationIconImage =
           call.arguments as? Bool == true ? NSImage(named: "HolidayIcon") : nil
+        if self.dockProgress != nil { NSApp.dockTile.display() }
+        result(nil)
+      case "setDownloadProgress":
+        self.setDownloadProgress(call.arguments as? [String: Any] ?? [:])
         result(nil)
       case "startDrag":
         if let event = self.currentEvent ?? NSApp.currentEvent {

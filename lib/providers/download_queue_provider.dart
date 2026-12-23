@@ -185,6 +185,10 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
   int _totalQueuedAtStart = 0;
   int _completedInSession = 0;
   int _failedInSession = 0;
+
+  /// What the run has finished so far, kept until the next one starts.
+  ({int completed, int failed}) runResults() =>
+      (completed: _completedInSession, failed: _failedInSession);
   int _queueItemSequence = 0;
   bool _isLoaded = false;
   Completer<void> _queueRestored = Completer<void>();

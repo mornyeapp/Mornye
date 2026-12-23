@@ -561,6 +561,36 @@ static gdouble number_argument(FlValue* arguments, const gchar* key,
   }
 }
 
+// Shows the download run on the launcher icon. Ubuntu's dock, KDE Plasma and
+// others listen for this signal; elsewhere nobody does.
+static void set_download_progress(MyApplication* self, FlValue* arguments) {
+  GDBusConnection* bus =
+      g_application_get_dbus_connection(G_APPLICATION(self));
+  if (bus == nullptr) return;
+  FlValue* state = arguments != nullptr &&
+                           fl_value_get_type(arguments) == FL_VALUE_TYPE_MAP
+                       ? fl_value_lookup_string(arguments, "state")
+                       : nullptr;
+  const gboolean visible =
+      state != nullptr && fl_value_get_type(state) == FL_VALUE_TYPE_STRING &&
+      strcmp(fl_value_get_string(state), "none") != 0;
+  const gdouble progress =
+      visible ? CLAMP(number_argument(arguments, "percent", 0) / 100, 0.0, 1.0)
+              : 0.0;
+  GVariantBuilder properties;
+  g_variant_builder_init(&properties, G_VARIANT_TYPE("a{sv}"));
+  g_variant_builder_add(&properties, "{sv}", "progress",
+                        g_variant_new_double(progress));
+  g_variant_builder_add(&properties, "{sv}", "progress-visible",
+                        g_variant_new_boolean(visible));
+  g_dbus_connection_emit_signal(
+      bus, nullptr, "/com/canonical/unity/launcherentry/mornye",
+      "com.canonical.Unity.LauncherEntry", "Update",
+      g_variant_new("(sa{sv})", "application://" APPLICATION_ID ".desktop",
+                    &properties),
+      nullptr);
+}
+
 static void export_copy_finished(GObject* source, GAsyncResult* result,
                                  gpointer user_data) {
   g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
@@ -679,6 +709,9 @@ static void window_method_call_cb(FlMethodChannel* channel,
   g_autoptr(FlMethodResponse) response = nullptr;
   if (strcmp(method, "setTrayMenu") == 0) {
     set_tray_menu(self, arguments);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (strcmp(method, "setDownloadProgress") == 0) {
+    set_download_progress(self, arguments);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (strcmp(method, "setHotKey") == 0) {
     bool registered = false;

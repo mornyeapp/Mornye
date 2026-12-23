@@ -41,6 +41,7 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/services/desktop_icon_progress.dart';
 import 'package:mornye/services/discord_presence_service.dart';
 import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/notification_service.dart';
@@ -332,11 +333,20 @@ class _MainShellState extends ConsumerState<MainShell>
     unawaited(PlatformBridge.setMetadataLanguage(languageTag));
   }
 
+  ProviderSubscription<void>? _iconProgress;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addObserver(_backSwipe);
+    if (isDesktopPlatform) {
+      // From the container: a widget's own listeners pause under a page.
+      _iconProgress = ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).listen(desktopIconProgressProvider, (_, _) {});
+    }
     usbAudioStatus.addListener(_onUsbAudioStatusChanged);
     void onNavigate() {
       ref.read(previewPlayerProvider.notifier).stop();
@@ -603,6 +613,7 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   void dispose() {
+    _iconProgress?.close();
     WidgetsBinding.instance.removeObserver(this);
     WidgetsBinding.instance.removeObserver(_backSwipe);
     usbAudioStatus.removeListener(_onUsbAudioStatusChanged);

@@ -796,6 +796,17 @@ void FlutterWindow::HandleWindowCall(
     const auto* on = std::get_if<bool>(call.arguments());
     SetHolidayIcon(on != nullptr && *on);
     result->Success();
+  } else if (method == "setDownloadProgress") {
+    const std::string state = StringArgument(call.arguments(), "state");
+    if (taskbar_controls_) {
+      taskbar_controls_->SetProgress(
+          state == "running"   ? TBPF_NORMAL
+          : state == "paused"  ? TBPF_PAUSED
+          : state == "failing" ? TBPF_ERROR
+                               : TBPF_NOPROGRESS,
+          static_cast<int>(NumberArgument(call.arguments(), "percent", 0)));
+    }
+    result->Success();
   } else if (method == "openMiniPlayer") {
     const double width = NumberArgument(call.arguments(), "width", 360);
     const double height = NumberArgument(call.arguments(), "height", 140);

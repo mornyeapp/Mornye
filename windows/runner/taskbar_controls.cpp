@@ -150,17 +150,37 @@ void TaskbarControls::Update(TaskbarPlaybackState state) {
   Publish();
 }
 
-void TaskbarControls::Publish() {
-  if (!ready_) return;
-  if (taskbar_ == nullptr) {
-    if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr,
-                                CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar_))))
-      return;
-    if (FAILED(taskbar_->HrInit())) {
-      ReleaseTaskbar();
-      return;
-    }
+void TaskbarControls::SetProgress(TBPFLAG state, int percent) {
+  progress_state_ = state;
+  progress_percent_ = std::clamp(percent, 0, 100);
+  PublishProgress();
+}
+
+void TaskbarControls::PublishProgress() {
+  if (!Connect()) return;
+  // The value alone would mean the normal state, so the state goes last.
+  if (progress_state_ != TBPF_NOPROGRESS) {
+    taskbar_->SetProgressValue(window_, progress_percent_, 100);
   }
+  taskbar_->SetProgressState(window_, progress_state_);
+}
+
+bool TaskbarControls::Connect() {
+  if (!ready_) return false;
+  if (taskbar_ != nullptr) return true;
+  if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
+                              IID_PPV_ARGS(&taskbar_)))) {
+    return false;
+  }
+  if (FAILED(taskbar_->HrInit())) {
+    ReleaseTaskbar();
+    return false;
+  }
+  return true;
+}
+
+void TaskbarControls::Publish() {
+  if (!Connect()) return;
   if (icons_[0] == nullptr) ResetIcons();
   THUMBBUTTON buttons[] = {
       Button(kPrevious, icons_[kPreviousGlyph], state_.previous_label,
@@ -181,6 +201,7 @@ bool TaskbarControls::HandleMessage(UINT message, WPARAM wparam) {
     ReleaseTaskbar();
     ready_ = true;
     Publish();
+    if (progress_state_ != TBPF_NOPROGRESS) PublishProgress();
     return true;
   }
   if (message == WM_THEMECHANGED || message == WM_SETTINGCHANGE ||
