@@ -1796,6 +1796,9 @@ class DownloadService : Service() {
         } else {
             builder.setProgress(0, 0, false)
         }
+        if (isLiveDownloadStatus(currentStatus)) {
+            builder.asLiveUpdate(if (total > 0) (progress * 100 / total).toInt() else -1)
+        }
 
         return builder.build()
     }

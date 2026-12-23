@@ -25,7 +25,13 @@ import java.util.concurrent.atomic.AtomicInteger
  * Progress updates are coalesced on a dedicated notification thread.
  */
 class BackgroundWorkService : Service() {
-    private data class Work(val title: String, val text: String, val progress: Int, val batch: Boolean)
+    private data class Work(
+        val title: String,
+        val text: String,
+        val progress: Int,
+        val batch: Boolean,
+        val live: Boolean,
+    )
 
     companion object {
         private const val CHANNEL_ID = "background_work"
@@ -48,7 +54,7 @@ class BackgroundWorkService : Service() {
             synchronized(works) {
                 if (instance?.stopping == true) return false
                 works.remove(kind)
-                works[kind] = Work(title, text, -1, kind.startsWith("batch_"))
+                works[kind] = work(kind, title, text, -1)
             }
             val active = instance
             if (active != null && active.inForeground && !active.stopping) {
@@ -72,7 +78,7 @@ class BackgroundWorkService : Service() {
 
         /** [progress] is a percentage, or negative for indeterminate. */
         fun update(kind: String, title: String, text: String, progress: Int): Boolean {
-            val work = Work(title, text, progress.coerceAtMost(100), kind.startsWith("batch_"))
+            val work = work(kind, title, text, progress.coerceAtMost(100))
             synchronized(works) {
                 if (!works.containsKey(kind)) return false
                 if (works[kind] == work && works.keys.lastOrNull() == kind) return true
@@ -95,6 +101,9 @@ class BackgroundWorkService : Service() {
                 active.notificationRefresh.request(immediately = true)
             }
         }
+
+        private fun work(kind: String, title: String, text: String, progress: Int) =
+            Work(title, text, progress, kind.startsWith("batch_"), isLiveWorkKind(kind))
 
         fun isActive(kind: String): Boolean = synchronized(works) { works.containsKey(kind) }
     }
@@ -146,7 +155,7 @@ class BackgroundWorkService : Service() {
         if (stopping) return START_NOT_STICKY
         // startForegroundService requires startForeground even when the work
         // already ended before this command arrived.
-        val current = latestWork() ?: Work("Mornye", "", -1, false)
+        val current = latestWork() ?: Work("Mornye", "", -1, batch = false, live = false)
         if (!inForeground) {
             val notification = buildNotification(current)
             try {
@@ -256,6 +265,7 @@ class BackgroundWorkService : Service() {
         } else {
             builder.setProgress(0, 0, true)
         }
+        if (work.live) builder.asLiveUpdate(work.progress)
         return builder.build()
     }
 }
