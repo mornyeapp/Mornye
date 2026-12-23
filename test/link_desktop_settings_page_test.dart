@@ -147,7 +147,10 @@ void main() {
 
       expect(backend.calls, contains('beginPairing'));
       expect(pin(), findsOneWidget);
-      expect(tester.widget<Text>(pin()).data, '123 456');
+      expect(
+        find.descendant(of: pin(), matching: find.text('123 456')),
+        findsOneWidget,
+      );
       expect(
         find.text('Check that your phone shows security code ab12 cd34.'),
         findsOneWidget,

@@ -17982,14 +17982,42 @@
   "@linkPairUsePin": {
     "description": "Mornye Link pairing: button in the waiting dialog that stops the approval request and asks for the PIN the other device shows instead"
   },
-  "linkPairRequestPending": "Approve the request on {name}. It shows the code {code}; approve only if it matches.",
-  "@linkPairRequestPending": {
-    "description": "Mornye Link pairing: shown while waiting for the other device to approve the pairing request. {name} is that device's name, {code} the short code it shows next to the request",
+  "linkPairCompareAsking": "Asking {name} to pair...",
+  "@linkPairCompareAsking": {
+    "description": "Mornye Link pairing on the phone: shown for a moment until the other device answers. {name} is that device's name",
     "placeholders": {
       "name": {
         "type": "String"
-      },
-      "code": {
+      }
+    }
+  },
+  "linkPairCompareMessage": "Check that {name} shows this code too, then allow this phone there.",
+  "@linkPairCompareMessage": {
+    "description": "Mornye Link pairing on the phone: above a large six-digit code that the other device shows as well. {name} is that device's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPairCompareMatch": "Codes match",
+  "@linkPairCompareMatch": {
+    "description": "Mornye Link pairing on the phone: button that says both devices show the same six-digit code"
+  },
+  "linkPairCompareWaiting": "Now allow this phone on {name}.",
+  "@linkPairCompareWaiting": {
+    "description": "Mornye Link pairing on the phone: shown after the person said that the codes match, while the other device still waits for its own answer. {name} is that device's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPairUncompared": "{name} let this phone in without asking, so no code was compared. Pair only if \"Trust this network\" is turned on there.",
+  "@linkPairUncompared": {
+    "description": "Mornye Link pairing on the phone: question before pairing with a computer that accepted at once. \"Trust this network\" is the title of the computer's setting (linkDesktopTrustNetworkTitle). {name} is the computer's name",
+    "placeholders": {
+      "name": {
         "type": "String"
       }
     }
@@ -18035,17 +18063,14 @@
       }
     }
   },
-  "linkDesktopPairRequestMessage": "{name} at {address} wants to pair with this computer. Allow it only if it is your phone and it shows the code {code}.",
-  "@linkDesktopPairRequestMessage": {
-    "description": "Mornye Link desktop: body of the dialog shown when a phone asks to pair without a PIN. {name} is the phone's name, {address} its IP address on the network, {code} the short code of this computer that the phone shows",
+  "linkDesktopPairCompareMessage": "{name} at {address} wants to pair with this computer. Allow it only if your phone shows this code.",
+  "@linkDesktopPairCompareMessage": {
+    "description": "Mornye Link desktop: above a large six-digit code in the dialog shown when a phone asks to pair without a PIN. {name} is the phone's name, {address} its IP address on the network",
     "placeholders": {
       "name": {
         "type": "String"
       },
       "address": {
-        "type": "String"
-      },
-      "code": {
         "type": "String"
       }
     }

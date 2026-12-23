@@ -45,7 +45,7 @@ pub struct Tuning {
     pub pair_interval: Duration,
     /// How long after `pair/start` its `pair/finish` may come.
     pub pair_session_ttl: Duration,
-    /// How long a `pair/request` waits for an answer.
+    /// How long a phone that asks to pair waits for an answer.
     pub pair_request_ttl: Duration,
     /// How long one `pair/wait` holds the connection at most.
     pub pair_wait: Duration,
@@ -125,7 +125,7 @@ impl State {
             .config
             .features
             .as_ref()
-            .is_some_and(|features| features.iter().any(|f| f == crate::PAIR_REQUEST_FEATURE))
+            .is_some_and(|features| features.iter().any(|f| f == crate::PAIR_COMPARE_FEATURE))
     }
 
     /// `linkPaired` for a device that just paired.

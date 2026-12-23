@@ -576,27 +576,69 @@ void main() {
     },
   );
 
-  test('pair.request saves an approved, fingerprint-pinned host', () async {
+  test('pairing without a PIN waits for the person on this phone', () async {
     final harness = await _started();
     final target = linkTestTarget(
       'a',
-      features: const [LinkHostFeatures.pairRequest],
+      features: const [LinkHostFeatures.pairCompare],
     );
+    final codes = <String>[];
+    final asked = Completer<bool>();
+    final agreed = Completer<bool>();
 
-    final record = await harness.controller.pairWithoutPin(
+    final pairing = harness.controller.pairWithoutPin(
       target,
       cancellation: LinkPairingCancellation(),
+      onCode: codes.add,
+      confirm: ({required compared}) {
+        asked.complete(compared);
+        return agreed.future;
+      },
     );
+    // The host approved, which any device can claim: nothing is saved yet.
+    expect(await asked.future, isTrue);
     await pumpEventQueue();
+    expect(codes, [FakeLinkPairing.code]);
+    expect(harness.state.servers, isEmpty);
+    expect(harness.bridge.connections, isEmpty);
 
+    agreed.complete(true);
+    final record = await pairing;
+    await pumpEventQueue();
     expect(harness.pairing.pins, isEmpty);
     expect(harness.pairing.devices.single.deviceId, isNotEmpty);
-    expect(harness.pairing.requestPending, [true, false]);
     expect(record.fingerprint, target.fingerprint);
     expect(harness.bridge.connections[record.connectionId]?.apiKey, 'key-1');
     expect(harness.state.servers.single.serverId, 'a');
     // Pairing does not pick the player destination.
     expect(harness.state.activeServerId, isNull);
+  });
+
+  test('a host that approved is not kept when the person refuses', () async {
+    final harness = await _started();
+    harness.pairing.requestCompared = false;
+    bool? claimed;
+    await expectLater(
+      harness.controller.pairWithoutPin(
+        linkTestTarget('a', features: const [LinkHostFeatures.pairCompare]),
+        cancellation: LinkPairingCancellation(),
+        confirm: ({required compared}) async {
+          claimed = compared;
+          return false;
+        },
+      ),
+      throwsA(
+        isA<LinkPairingException>().having(
+          (error) => error.error,
+          'error',
+          LinkPairingError.cancelled,
+        ),
+      ),
+    );
+    await pumpEventQueue();
+    expect(claimed, isFalse);
+    expect(harness.state.servers, isEmpty);
+    expect(harness.bridge.connections, isEmpty);
   });
 
   test(
@@ -608,8 +650,9 @@ void main() {
 
       await expectLater(
         harness.controller.pairWithoutPin(
-          linkTestTarget('a', features: const [LinkHostFeatures.pairRequest]),
+          linkTestTarget('a', features: const [LinkHostFeatures.pairCompare]),
           cancellation: LinkPairingCancellation(),
+          confirm: ({required compared}) async => true,
         ),
         throwsA(
           isA<LinkPairingException>().having(
@@ -627,23 +670,29 @@ void main() {
   );
 
   test(
-    'pair.request is rejected unless info explicitly announced it',
+    'pairing without a PIN needs a host that announced the compared code',
     () async {
       final harness = await _started();
 
-      await expectLater(
-        harness.controller.pairWithoutPin(
-          linkTestTarget('a'),
-          cancellation: LinkPairingCancellation(),
-        ),
-        throwsA(
-          isA<LinkPairingException>().having(
-            (error) => error.error,
-            'error',
-            LinkPairingError.incompatible,
+      for (final features in [
+        null,
+        const ['pair.request'],
+      ]) {
+        await expectLater(
+          harness.controller.pairWithoutPin(
+            linkTestTarget('a', features: features),
+            cancellation: LinkPairingCancellation(),
+            confirm: ({required compared}) async => true,
           ),
-        ),
-      );
+          throwsA(
+            isA<LinkPairingException>().having(
+              (error) => error.error,
+              'error',
+              LinkPairingError.incompatible,
+            ),
+          ),
+        );
+      }
       expect(harness.pairing.requestCancellations, isEmpty);
       expect(harness.bridge.calls, isEmpty);
     },

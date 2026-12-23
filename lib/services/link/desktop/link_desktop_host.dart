@@ -748,7 +748,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
               ]
             : const [
                 ...LinkHostFeatures.all,
-                LinkHostFeatures.pairRequest,
+                LinkHostFeatures.pairCompare,
                 LinkQueueControl.hostRemoveMany,
                 ...LinkTransferFeatures.all,
                 LinkHostFeatures.connectDevices,

@@ -57,6 +57,47 @@ void main() {
     ]);
   });
 
+  test('commits to a value and makes the code from both', () async {
+    final calls = <List<Object?>>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add([call.method, jsonDecode(call.arguments as String)]);
+      return jsonEncode(
+        call.method == 'linkPairCommit'
+            ? {'value': 'v1', 'commitment': 'c1'}
+            : {'code': '012345'},
+      );
+    });
+
+    expect(await exchange.commit(deviceId: 'phone-1', fingerprint: 'ab'), (
+      value: 'v1',
+      commitment: 'c1',
+    ));
+    expect(
+      await exchange.code(
+        deviceId: 'phone-1',
+        fingerprint: 'ab',
+        value: 'v1',
+        hostValue: 'v2',
+      ),
+      '012345',
+    );
+    expect(calls, [
+      [
+        'linkPairCommit',
+        {'deviceId': 'phone-1', 'fingerprint': 'ab'},
+      ],
+      [
+        'linkPairCode',
+        {
+          'deviceId': 'phone-1',
+          'fingerprint': 'ab',
+          'value': 'v1',
+          'hostValue': 'v2',
+        },
+      ],
+    ]);
+  });
+
   test('an empty reply is no exchange and no confirmation', () async {
     messenger.setMockMethodCallHandler(channel, (_) async => 'null');
     await expectLater(exchange.confirm('e1', 'm'), throwsFormatException);

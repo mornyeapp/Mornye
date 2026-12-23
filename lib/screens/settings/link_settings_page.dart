@@ -19,7 +19,6 @@ import 'package:mornye/services/link/features/link_auto_keep.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
-import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
 import 'package:mornye/services/link/sync/link_profile_sync.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_runner.dart';
@@ -154,21 +153,22 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final serverName = target.info.name.isNotEmpty
         ? target.info.name
         : name ?? host;
-    final requestPairing =
-        target.info.features?.contains(LinkHostFeatures.pairRequest) == true;
     // A host that takes requests is asked at once; the PIN stays one tap away.
-    if (requestPairing) {
+    if (target.canCompare) {
       final outcome = await showAppDialog<LinkPairRequestOutcome>(
         context: context,
         barrierDismissible: false,
         builder: (_) => LinkPairRequestDialog(
           serverName: serverName,
-          shortFingerprint: target.shortFingerprint,
-          onPair: (cancellation) => _controller.pairWithoutPin(
-            target,
-            cancellation: cancellation,
-            typed: typed,
-          ),
+          onPair:
+              ({required cancellation, required onCode, required confirm}) =>
+                  _controller.pairWithoutPin(
+                    target,
+                    cancellation: cancellation,
+                    onCode: onCode,
+                    confirm: confirm,
+                    typed: typed,
+                  ),
         ),
       );
       if (!mounted || outcome == null) return;

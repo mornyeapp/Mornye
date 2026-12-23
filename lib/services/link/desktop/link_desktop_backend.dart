@@ -228,6 +228,7 @@ class LinkPairRequestAsked extends LinkPairRequestEvent {
     required this.name,
     required this.platform,
     this.address = '',
+    this.code = '',
     this.expiresMs = 0,
   }) : super(requestId);
 
@@ -238,6 +239,7 @@ class LinkPairRequestAsked extends LinkPairRequestEvent {
         name: _string(json['name']),
         platform: _string(json['platform']),
         address: _string(json['address']),
+        code: _string(json['code']),
         expiresMs: _int(json['expiresMs']),
       );
 
@@ -248,11 +250,15 @@ class LinkPairRequestAsked extends LinkPairRequestEvent {
   /// The phone's IP address.
   final String address;
 
+  /// The six digits the phone shows too.
+  final String code;
+
   /// When the request expires unanswered, in Unix milliseconds.
   final int expiresMs;
 }
 
-/// A request expired before anyone answered it (`linkPairRequestEnded`).
+/// A request expired before anyone answered it, or the phone asked again
+/// and shows another code now (`linkPairRequestEnded`).
 class LinkPairRequestEnded extends LinkPairRequestEvent {
   const LinkPairRequestEnded(super.requestId);
 

@@ -19,6 +19,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
+import 'package:mornye/widgets/link/link_pairing_digits.dart';
 import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -525,10 +526,6 @@ class _LinkDesktopPairingDialogState extends State<LinkDesktopPairingDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final pin = widget.window.pin;
-    final spaced = pin.length == 6
-        ? '${pin.substring(0, 3)} ${pin.substring(3)}'
-        : pin;
     final seconds = (_remainingMs / 1000).ceil();
     final countdown =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
@@ -544,19 +541,9 @@ class _LinkDesktopPairingDialogState extends State<LinkDesktopPairingDialog> {
                 : l10n.linkDesktopPairInstructions,
           ),
           SizedBox(height: context.tokens.gapLg),
-          Semantics(
-            label: pin.split('').join(' '),
-            excludeSemantics: true,
-            child: Text(
-              spaced,
-              key: const ValueKey('link-pairing-pin'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.displayMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                letterSpacing: 4,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
+          LinkPairingDigits(
+            widget.window.pin,
+            key: const ValueKey('link-pairing-pin'),
           ),
           SizedBox(height: context.tokens.gapLg),
           Text(

@@ -1149,15 +1149,19 @@ class LinkClientController extends Notifier<LinkClientState> {
     return _savePairingResult(target, result, typed: typed);
   }
 
-  /// Asks an opted-in host to pair this phone after local approval, then
-  /// stores the same pinned connection as PIN pairing.
+  /// Asks an opted-in host's owner to pair this phone, then stores the same
+  /// pinned connection as PIN pairing. [onCode] shows the code to compare.
+  /// Nothing is saved before [confirm] answers true: any device can say that
+  /// it approved, so the person here decides too. `compared` is false when
+  /// the host let this phone in without showing a code.
   Future<LinkServerRecord> pairWithoutPin(
     LinkPairingTarget target, {
     required LinkPairingCancellation cancellation,
+    required Future<bool> Function({required bool compared}) confirm,
+    void Function(String code)? onCode,
     bool? typed,
-    void Function(bool pending)? onPending,
   }) async {
-    if (target.info.features?.contains(LinkHostFeatures.pairRequest) != true) {
+    if (!target.canCompare) {
       throw const LinkPairingException(LinkPairingError.incompatible);
     }
     final result = await ref
@@ -1166,10 +1170,12 @@ class LinkClientController extends Notifier<LinkClientState> {
           target,
           device: await _identity(),
           cancellation: cancellation,
-          onPending: onPending,
+          onCode: onCode,
         );
     // An approval that arrives as the person cancels is not kept.
-    if (cancellation.isCancelled) {
+    if (cancellation.isCancelled ||
+        !await confirm(compared: result.compared) ||
+        cancellation.isCancelled) {
       throw const LinkPairingException(LinkPairingError.cancelled);
     }
     return _savePairingResult(target, result, typed: typed);

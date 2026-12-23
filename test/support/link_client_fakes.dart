@@ -75,6 +75,20 @@ class FakeLinkPairingExchange implements LinkPairingExchange {
   @override
   Future<bool> verify(String id, String confirm) async =>
       confirm == computerConfirm;
+
+  @override
+  Future<({String value, String commitment})> commit({
+    required String deviceId,
+    required String fingerprint,
+  }) async => (value: 'phone value', commitment: 'commitment');
+
+  @override
+  Future<String> code({
+    required String deviceId,
+    required String fingerprint,
+    required String value,
+    required String hostValue,
+  }) async => '$value $hostValue $fingerprint';
 }
 
 class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
@@ -301,7 +315,12 @@ class FakeLinkPairing implements LinkPairingApi {
   final pins = <String>[];
   final devices = <LinkDeviceIdentity>[];
   final requestCancellations = <LinkPairingCancellation>[];
-  final requestPending = <bool>[];
+
+  /// The code a host's owner is asked to compare.
+  static const code = '483920';
+
+  /// Whether that owner was asked; false on a network the host trusts.
+  bool requestCompared = true;
   String key = 'key-1';
   LinkPairingError? probeError;
   LinkPairingError? error;
@@ -310,7 +329,7 @@ class FakeLinkPairing implements LinkPairingApi {
   /// What `pair` throws that is no pairing error, as failing storage does.
   Object? pairFailure;
 
-  /// Holds `pairWithoutPin` after it reports pending, as a host waiting for
+  /// Holds `pairWithoutPin` after it reports the code, as a host waiting for
   /// approval does; a cancellation seen once it is released throws.
   Completer<void>? requestHold;
 
@@ -354,25 +373,23 @@ class FakeLinkPairing implements LinkPairingApi {
     LinkPairingTarget target, {
     required LinkDeviceIdentity device,
     required LinkPairingCancellation cancellation,
-    void Function(bool pending)? onPending,
+    void Function(String code)? onCode,
   }) async {
     devices.add(device);
     requestCancellations.add(cancellation);
-    onPending?.call(true);
-    requestPending.add(true);
+    if (requestCompared) onCode?.call(code);
     if (requestError case final error?) throw LinkPairingException(error);
     if (requestHold case final hold?) await hold.future;
     if (cancellation.isCancelled) {
       throw const LinkPairingException(LinkPairingError.cancelled);
     }
     onRequestApproved?.call(cancellation);
-    onPending?.call(false);
-    requestPending.add(false);
     return LinkPairingResult(
       apiKey: key,
       serverId: target.info.serverId,
       name: target.info.name,
       fingerprint: target.fingerprint,
+      compared: requestCompared,
     );
   }
 }

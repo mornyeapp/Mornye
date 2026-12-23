@@ -1099,8 +1099,10 @@ abstract final class LinkHostFeatures {
   /// announces it itself; a host without it needs an update to pair.
   static const pairExchange = 'pair.pake';
 
-  /// Pairing that asks the host for approval instead of requiring a PIN.
-  static const pairRequest = 'pair.request';
+  /// Pairing that asks the host's owner instead of requiring a PIN, with a
+  /// code to compare on both screens. Before 5.6.0 this was `pair.request`,
+  /// whose code proved nothing.
+  static const pairCompare = 'pair.compare';
 
   static const all = [downloads, open, libraryJobs];
 }

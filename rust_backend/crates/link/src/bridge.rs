@@ -4,12 +4,14 @@
 //! and waits for the app's `linkReply`. The server's other events
 //! (`linkMessage`, `linkClients`, `linkPaired`, `linkPairingEnded`,
 //! `linkPairRequest`, `linkPairRequestEnded`) go to the same [`Emitter`]
-//! unchanged. `linkPairStart`, `linkPairConfirm` and `linkPairVerify` are the
-//! phone's half of pairing with another device's server.
+//! unchanged. `linkPairStart`, `linkPairConfirm` and `linkPairVerify`, and
+//! `linkPairCommit` and `linkPairCode`, are the phone's half of pairing with
+//! another device's server.
 //!
 //! Call every method from a plain thread, not from inside an async task:
 //! starting and stopping the server builds and shuts down its own runtime.
 
+use crate::compare;
 use crate::pair_client::PairClient;
 use crate::{Host, HostError, LinkConfig, LinkServer, Tuning};
 use futures_util::future::BoxFuture;
@@ -175,6 +177,8 @@ impl AppBridge {
             "linkPairStart" => self.pair_start(args),
             "linkPairConfirm" => self.pair_confirm(args),
             "linkPairVerify" => self.pair_verify(args),
+            "linkPairCommit" => pair_commit(args),
+            "linkPairCode" => pair_code(args),
             _ => Err(BridgeError::Invalid(format!("Unknown method: {method}"))),
         }
     }
@@ -378,7 +382,7 @@ impl AppBridge {
 
     /// `linkSetTrustNetwork {"trust": bool, "subnets"?: [string]}`:
     /// `{"subnets"}`, the networks whose new phones now pair through
-    /// `pair/request` without asking. `trust` without `subnets` takes the
+    /// `pair/reveal` without asking. `trust` without `subnets` takes the
     /// private networks this computer is on now; `subnets` restores saved
     /// ones. Works while stopped; the next start keeps it.
     pub fn set_trust_network(&self, args: &Value) -> BridgeResult {
@@ -474,6 +478,36 @@ impl AppBridge {
 
 /// Stops now when nothing else holds the server, else when the last call
 /// using it returns.
+/// `linkPairCommit {"deviceId", "fingerprint"}`: `{"value", "commitment"}`, a
+/// fresh random value and what to send for it with `pair/request`.
+/// `fingerprint` is the certificate this phone saw itself.
+fn pair_commit(args: &Value) -> BridgeResult {
+    let device_id = required(args, "deviceId")?;
+    let fingerprint = required(args, "fingerprint")?.to_ascii_lowercase();
+    let value = crate::store::random_bytes().map_err(BridgeError::Failure)?;
+    let commitment = compare::commitment(device_id, &fingerprint, &value);
+    Ok(json!({
+        "value": compare::encode(&value),
+        "commitment": compare::encode(&commitment),
+    }))
+}
+
+/// `linkPairCode {"deviceId", "fingerprint", "value", "hostValue"}`:
+/// `{"code"}`, the six digits both screens show.
+fn pair_code(args: &Value) -> BridgeResult {
+    let value = |key: &str| {
+        compare::decode(required(args, key)?)
+            .ok_or_else(|| BridgeError::Invalid(format!("{key} is not a pairing value")))
+    };
+    let code = compare::code(
+        required(args, "deviceId")?,
+        &required(args, "fingerprint")?.to_ascii_lowercase(),
+        &value("value")?,
+        &value("hostValue")?,
+    );
+    Ok(json!({"code": code}))
+}
+
 fn stop(server: Arc<LinkServer>) {
     if let Ok(server) = Arc::try_unwrap(server) {
         server.stop();

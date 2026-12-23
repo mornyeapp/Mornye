@@ -600,48 +600,149 @@ void main() {
         },
       );
 
-      String requestCode() {
-        final fingerprint = linkTestFingerprint('b');
-        return '${fingerprint.substring(0, 4)} ${fingerprint.substring(4, 8)}';
-      }
-
       testWidgets(
-        '${mornye ? 'Mornye' : 'Material'}: asks the host at once when it takes requests',
+        '${mornye ? 'Mornye' : 'Material'}: pairs once both people say the codes match',
         (tester) async {
           final harness = await pumpPage(tester, mornye: mornye);
           final hold = harness.pairing.requestHold = Completer<void>();
           harness.pairing.targets['10.0.0.3'] = linkTestTarget(
             'b',
             host: '10.0.0.3',
-            features: const [LinkHostFeatures.pairRequest],
+            features: const [LinkHostFeatures.pairCompare],
           );
           harness.browser.resolve('b', '10.0.0.3');
           await _settle(tester);
 
           await tester.tap(find.text('Desktop b'));
           await _settle(tester);
-          // No method chooser: the waiting dialog opens with the code.
+          // No method chooser: the dialog opens with the code.
           expect(find.byType(LinkPairRequestDialog), findsOneWidget);
           expect(
-            find.text(_l10n.linkPairRequestPending('Desktop b', requestCode())),
+            find.text(_l10n.linkPairCompareMessage('Desktop b')),
             findsOneWidget,
           );
+          expect(find.text('483 920'), findsOneWidget);
           expect(find.text(_l10n.linkPairUsePin), findsOneWidget);
           expect(find.text(_l10n.dialogCancel), findsOneWidget);
 
+          // The computer says it approved: this phone still asks here.
           hold.complete();
           await _settle(tester);
+          expect(find.byType(LinkPairRequestDialog), findsOneWidget);
+          expect(harness.sessions, isEmpty);
 
+          await tester.tap(find.text(_l10n.linkPairCompareMatch));
+          await _settle(tester);
           expect(find.byType(LinkPairRequestDialog), findsNothing);
           expect(harness.pairing.pins, isEmpty);
-          expect(harness.pairing.requestPending, [true, false]);
           expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
           expect(harness.sessions.single.server.serverId, 'b');
         },
       );
 
       testWidgets(
-        '${mornye ? 'Mornye' : 'Material'}: a declined request offers Retry, not the waiting line',
+        '${mornye ? 'Mornye' : 'Material'}: waits for the computer once the codes match here',
+        (tester) async {
+          final harness = await pumpPage(tester, mornye: mornye);
+          final hold = harness.pairing.requestHold = Completer<void>();
+          harness.pairing.targets['10.0.0.3'] = linkTestTarget(
+            'b',
+            host: '10.0.0.3',
+            features: const [LinkHostFeatures.pairCompare],
+          );
+          harness.browser.resolve('b', '10.0.0.3');
+          await _settle(tester);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          await tester.tap(find.text(_l10n.linkPairCompareMatch));
+          await _settle(tester);
+          expect(
+            find.text(_l10n.linkPairCompareWaiting('Desktop b')),
+            findsOneWidget,
+          );
+          expect(find.text('483 920'), findsOneWidget);
+          expect(find.text(_l10n.linkPairCompareMatch), findsNothing);
+          expect(harness.sessions, isEmpty);
+
+          hold.complete();
+          await _settle(tester);
+          expect(find.byType(LinkPairRequestDialog), findsNothing);
+          expect(harness.sessions.single.server.serverId, 'b');
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: the code fits a phone on its side',
+        (tester) async {
+          tester.view.physicalSize = const Size(740, 360);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final hold = Completer<void>();
+          await tester.pumpWidget(
+            _dialogHost(
+              LinkPairRequestDialog(
+                serverName: 'Studio PC',
+                onPair:
+                    ({
+                      required cancellation,
+                      required onCode,
+                      required confirm,
+                    }) {
+                      onCode('483920');
+                      return hold.future;
+                    },
+              ),
+              [],
+              mornye: mornye,
+            ),
+          );
+          await tester.tap(find.text('open'));
+          await _settle(tester);
+          // In sight without scrolling, or someone agrees to a code unseen.
+          // The title takes two lines here, as a long name would.
+          expect(find.text('483 920').hitTestable(), findsOneWidget);
+          expect(find.byKey(const ValueKey('link-pair-agree')), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: a computer that let this phone in unasked needs a yes here',
+        (tester) async {
+          final harness = await pumpPage(tester, mornye: mornye);
+          harness.pairing
+            ..requestCompared = false
+            ..targets['10.0.0.3'] = linkTestTarget(
+              'b',
+              host: '10.0.0.3',
+              features: const [LinkHostFeatures.pairCompare],
+            );
+          harness.browser.resolve('b', '10.0.0.3');
+          await _settle(tester);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          expect(
+            find.text(_l10n.linkPairUncompared('Desktop b')),
+            findsOneWidget,
+          );
+          expect(harness.sessions, isEmpty);
+          await tester.tap(find.text(_l10n.dialogCancel));
+          await _settle(tester);
+          expect(harness.sessions, isEmpty);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          await tester.tap(find.byKey(const ValueKey('link-pair-agree')));
+          await _settle(tester);
+          expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
+          expect(harness.sessions.single.server.serverId, 'b');
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: a declined request offers Retry, not the code',
         (tester) async {
           final harness = await pumpPage(tester, mornye: mornye);
           harness.pairing
@@ -649,7 +750,7 @@ void main() {
             ..targets['10.0.0.3'] = linkTestTarget(
               'b',
               host: '10.0.0.3',
-              features: const [LinkHostFeatures.pairRequest],
+              features: const [LinkHostFeatures.pairCompare],
             );
           harness.browser.resolve('b', '10.0.0.3');
           await _settle(tester);
@@ -657,10 +758,7 @@ void main() {
           await tester.tap(find.text('Desktop b'));
           await _settle(tester);
           expect(find.text(_l10n.linkPairRequestDenied), findsOneWidget);
-          expect(
-            find.text(_l10n.linkPairRequestPending('Desktop b', requestCode())),
-            findsNothing,
-          );
+          expect(find.text('483 920'), findsNothing);
           expect(find.text(_l10n.dialogCancel), findsNothing);
           expect(find.text(_l10n.dialogClose), findsOneWidget);
 
@@ -669,6 +767,8 @@ void main() {
           await tester.tap(find.text(_l10n.dialogRetry));
           await _settle(tester);
           expect(harness.pairing.requestCancellations, hasLength(2));
+          await tester.tap(find.text(_l10n.linkPairCompareMatch));
+          await _settle(tester);
           expect(find.byType(LinkPairRequestDialog), findsNothing);
           expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
         },
@@ -682,7 +782,7 @@ void main() {
           harness.pairing.targets['10.0.0.3'] = linkTestTarget(
             'b',
             host: '10.0.0.3',
-            features: const [LinkHostFeatures.pairRequest],
+            features: const [LinkHostFeatures.pairCompare],
           );
           harness.browser.resolve('b', '10.0.0.3');
           await _settle(tester);
@@ -712,14 +812,15 @@ void main() {
           harness.pairing.targets['10.0.0.3'] = linkTestTarget(
             'b',
             host: '10.0.0.3',
-            features: const [LinkHostFeatures.pairRequest],
+            features: const [LinkHostFeatures.pairCompare],
           );
           harness.browser.resolve('b', '10.0.0.3');
           await _settle(tester);
 
           await tester.tap(find.text('Desktop b'));
           await _settle(tester);
-          expect(find.byType(LinkPairRequestDialog), findsOneWidget);
+          await tester.tap(find.text(_l10n.linkPairCompareMatch));
+          await _settle(tester);
           final cancellation = harness.pairing.requestCancellations.single;
           expect(cancellation.isCancelled, isFalse);
 
@@ -744,7 +845,7 @@ void main() {
       harness.pairing.targets['10.0.0.3'] = linkTestTarget(
         'b',
         host: '10.0.0.3',
-        features: const [LinkHostFeatures.pairRequest],
+        features: const ['pair.request'],
         canPair: false,
       );
       harness.browser.resolve('b', '10.0.0.3');

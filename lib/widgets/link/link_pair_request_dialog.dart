@@ -7,30 +7,28 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/link/link_pairing_digits.dart';
 
 final _log = AppLogger('MornyeLink');
 
 /// "Allow `phone`?": a phone asks to pair without a PIN. Shows the phone's
-/// address, which tells requests apart, and this computer's security code,
-/// which the phone shows too. Pops true for Allow, false for Deny, and null
+/// address, which tells requests apart, and the code to compare with the one
+/// on the phone. Pops true for Allow, false for Deny, and null
 /// when the request ends first ([ended] reports its end, or its `expiresMs`
 /// passes).
 class LinkPairRequestAllowDialog extends StatefulWidget {
   const LinkPairRequestAllowDialog({
     super.key,
     required this.request,
-    required this.code,
     required this.ended,
     this.pairedAs,
   });
 
   final LinkPairRequestAsked request;
-
-  /// This computer's short fingerprint.
-  final String code;
   final Stream<LinkPairRequestEvent> ended;
 
   /// The name of the paired device that has the request's device ID, which
@@ -85,18 +83,26 @@ class _LinkPairRequestAllowDialogState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final name = linkPairRequestName(widget.request);
-    final message = l10n.linkDesktopPairRequestMessage(
-      name,
-      widget.request.address,
-      linkGroupedCode(widget.code),
-    );
+    final gap = SizedBox(height: context.tokens.gapLg);
     final pairedAs = widget.pairedAs;
     return AppAlertDialog(
       title: Text(l10n.linkDesktopPairRequestTitle(name)),
-      content: Text(
-        pairedAs == null
-            ? message
-            : '$message\n\n${l10n.linkDesktopPairRequestReplaces(pairedAs)}',
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.linkDesktopPairCompareMessage(name, widget.request.address),
+            ),
+            gap,
+            LinkPairingDigits(widget.request.code),
+            if (pairedAs != null) ...[
+              gap,
+              Text(l10n.linkDesktopPairRequestReplaces(pairedAs)),
+            ],
+          ],
+        ),
       ),
       actions: [
         AppDialogAction(
@@ -165,7 +171,6 @@ Future<void> _ask(
   // With nowhere to ask, the request expires on the server.
   if (context == null || !context.mounted) return;
   final hostState = ref.read(linkDesktopHostProvider);
-  final code = hostState.server?.shortFingerprint ?? '';
   final paired = hostState.devices
       .where((device) => device.deviceId == request.deviceId)
       .firstOrNull;
@@ -174,7 +179,6 @@ Future<void> _ask(
     barrierDismissible: false,
     builder: (_) => LinkPairRequestAllowDialog(
       request: request,
-      code: code,
       ended: host.pairRequests(),
       pairedAs: paired == null
           ? null

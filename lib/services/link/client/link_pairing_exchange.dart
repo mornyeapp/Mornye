@@ -23,6 +23,22 @@ abstract interface class LinkPairingExchange {
   /// Whether the [confirm] that `pair/finish` answered proves the computer
   /// knows the secret and holds the certificate this phone saw.
   Future<bool> verify(String id, String confirm);
+
+  /// Pairing without a PIN: a fresh random `value`, and the `commitment` to
+  /// it that goes into `pair/request` before the computer's value is known.
+  Future<({String value, String commitment})> commit({
+    required String deviceId,
+    required String fingerprint,
+  });
+
+  /// The six digits both screens show, from this phone's [value] and the
+  /// computer's [hostValue].
+  Future<String> code({
+    required String deviceId,
+    required String fingerprint,
+    required String value,
+    required String hostValue,
+  });
 }
 
 /// [LinkPairingExchange] over the phone's Link channel, whose arguments and
@@ -80,4 +96,35 @@ class ChannelLinkPairingExchange implements LinkPairingExchange {
         'confirm': confirm,
       }))['verified'] ==
       true;
+
+  @override
+  Future<({String value, String commitment})> commit({
+    required String deviceId,
+    required String fingerprint,
+  }) async {
+    final reply = await _call('linkPairCommit', {
+      'deviceId': deviceId,
+      'fingerprint': fingerprint,
+    });
+    return (
+      value: _text(reply, 'value'),
+      commitment: _text(reply, 'commitment'),
+    );
+  }
+
+  @override
+  Future<String> code({
+    required String deviceId,
+    required String fingerprint,
+    required String value,
+    required String hostValue,
+  }) async => _text(
+    await _call('linkPairCode', {
+      'deviceId': deviceId,
+      'fingerprint': fingerprint,
+      'value': value,
+      'hostValue': hostValue,
+    }),
+    'code',
+  );
 }

@@ -12,6 +12,7 @@
 
 pub mod bridge;
 pub mod catalog;
+mod compare;
 pub mod subsonic;
 pub mod types;
 
@@ -53,9 +54,10 @@ pub(crate) const SUBSONIC_PLATFORM: &str = "subsonic";
 /// The feature every server announces: it pairs through `pair/start` and
 /// `pair/finish`. Versions before 5.6.0 do not, and cannot pair with this one.
 pub const PAIR_EXCHANGE_FEATURE: &str = "pair.pake";
-/// The feature that turns on `pair/request` and `pair/wait`: a host answers
-/// them only when it announces it.
-pub const PAIR_REQUEST_FEATURE: &str = "pair.request";
+/// The feature that turns on `pair/request`, `pair/reveal` and `pair/wait`:
+/// a host answers them only when it announces it. Versions before 5.6.0 knew
+/// it as `pair.request`, without a code that is safe to compare.
+pub const PAIR_COMPARE_FEATURE: &str = "pair.compare";
 
 /// A running server. Dropping it stops it, like [`LinkServer::stop`].
 pub struct LinkServer {
@@ -266,7 +268,7 @@ impl LinkServer {
     }
 
     /// "Trust this network": new phones in these subnets (`192.168.1.0/24`)
-    /// pair through `pair/request` without asking; empty turns it off.
+    /// pair through `pair/reveal` without asking; empty turns it off.
     /// Loopback, link-local and public subnets are skipped.
     pub fn set_trusted_networks(&self, subnets: &[String]) {
         let subnets = pair_requests::parse_subnets(subnets.iter().map(String::as_str));

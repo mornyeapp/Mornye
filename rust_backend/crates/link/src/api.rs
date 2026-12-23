@@ -16,6 +16,7 @@
 //! Each authenticated path then asks [`permissions`] what the device may do;
 //! a refusal answers 403 `forbidden` (Subsonic: error 50).
 
+use crate::compare;
 use crate::files::{self, ReceiveError};
 use crate::pair_requests::{RequestError, Status};
 use crate::pairing::PairError;
@@ -62,9 +63,12 @@ pub(crate) async fn route(
         "pair/finish" if request.method() == Method::POST => {
             pair_finish(state, peer, request).await
         }
-        "pair/request" | "pair/wait" if !state.pairs_on_request() => not_found(),
+        "pair/request" | "pair/reveal" | "pair/wait" if !state.pairs_on_request() => not_found(),
         "pair/request" if request.method() == Method::POST => {
             pair_request(state, peer, request).await
+        }
+        "pair/reveal" if request.method() == Method::POST => {
+            pair_reveal(state, peer, request).await
         }
         "pair/wait" if request.method() == Method::POST => pair_wait(state, request).await,
         "ws" if request.method() == Method::GET => {
@@ -76,9 +80,8 @@ pub(crate) async fn route(
                 None => unauthorized(),
             }
         }
-        "info" | "pair" | "pair/start" | "pair/finish" | "pair/request" | "pair/wait" | "ws" => {
-            method_not_allowed()
-        }
+        "info" | "pair" | "pair/start" | "pair/finish" | "pair/request" | "pair/reveal"
+        | "pair/wait" | "ws" => method_not_allowed(),
         _ => forward(state, op, request).await,
     }
 }
@@ -291,14 +294,9 @@ fn introduction(body: &Map<String, Value>, device_id: &str) -> (String, String) 
     )
 }
 
-/// `POST /mornye/v1/pair/request` `{"deviceId","name","platform"}`: pairing
-/// without a PIN. Approved at once (200, with the API key) for a
-/// new phone on a trusted network, within the limits of
-/// [`crate::pair_requests::PairRequests::take_automatic`]; otherwise 202
-/// `{"status":"pending","requestId","expiresMs"}` and the app asks a person
-/// (`linkPairRequest`). The same device asking again from the same address
-/// gets the same request; 429 when another waits from that address or
-/// [`crate::pair_requests::MAX_PENDING`] wait already.
+/// `POST /mornye/v1/pair/request` `{"deviceId","commitment"}`: the start of
+/// pairing without a PIN. Answers `{"requestId","value"}`, this computer's
+/// random value; nobody is asked before `pair/reveal`.
 async fn pair_request(
     state: &Arc<State>,
     peer: IpAddr,
@@ -308,20 +306,63 @@ async fn pair_request(
         Ok(body) => body,
         Err(error) => return error.response(),
     };
-    let device_id = body
-        .get("deviceId")
-        .and_then(Value::as_str)
-        .map_or("", str::trim);
-    if device_id.is_empty() || device_id.len() > MAX_DEVICE_ID {
+    let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or("");
+    let device_id = text("deviceId");
+    if device_id.trim().is_empty() || device_id.len() > MAX_DEVICE_ID {
         return invalid("deviceId is required");
     }
+    let Some(commitment) = compare::decode(text("commitment")) else {
+        return invalid("commitment is required");
+    };
+    match state.pair_requests.start(device_id, commitment, peer) {
+        Ok(asked) => json(
+            200,
+            &object!({
+                "requestId": asked.request_id,
+                "value": compare::encode(&asked.value),
+            }),
+        ),
+        Err(error) => request_refused(error),
+    }
+}
+
+/// `POST /mornye/v1/pair/reveal`
+/// `{"requestId","deviceId","name","platform","value"}`: the value the phone
+/// committed to. A wrong one is refused (403 `bad_reveal`) and never shown.
+/// Approved at once (200, with the API key and `"compared":false`) for a new
+/// phone on a trusted network, within the limits of
+/// [`crate::pair_requests::PairRequests::take_automatic`]; otherwise 202
+/// `{"status":"pending","requestId","expiresMs"}` and the app asks a person
+/// (`linkPairRequest`, with the code to compare). 429 when another device
+/// waits from that address or [`crate::pair_requests::MAX_PENDING`] wait.
+async fn pair_reveal(
+    state: &Arc<State>,
+    peer: IpAddr,
+    request: http::Request<Incoming>,
+) -> HttpResponse {
+    let body = match json_object(request).await {
+        Ok(body) => body,
+        Err(error) => return error.response(),
+    };
+    let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or("");
+    let revealed = match state.pair_requests.reveal(
+        text("requestId"),
+        text("deviceId"),
+        peer,
+        &state.fingerprint,
+        text("value"),
+    ) {
+        Ok(revealed) => revealed,
+        Err(error) => return request_refused(error),
+    };
+    let device_id = &revealed.device_id;
     let (name, platform) = introduction(&body, device_id);
     // A phone already paired is always asked about: pairing replaces its key.
     if !state.store.contains(device_id) && state.pair_requests.take_automatic(peer) {
         match state.store.insert_new(device_id, &name, &platform) {
             Ok(Some(record)) => {
                 state.emit_paired(&record);
-                return paired(state, &record);
+                return paired(state, &record, false);
             }
             Ok(None) => {}
             Err(message) => {
@@ -329,42 +370,37 @@ async fn pair_request(
             }
         }
     }
-    let opened = match state.pair_requests.open(device_id, &name, &platform, peer) {
+    let opened = match state.pair_requests.open(revealed, &name, &platform) {
         Ok(opened) => opened,
-        Err(RequestError::RateLimited) => return json(429, &object!({"error": "rate_limited"})),
-        Err(RequestError::NotFound) => return not_found(),
-        Err(RequestError::Failed(message)) => {
-            return json(500, &object!({"error": "internal", "message": message}));
-        }
+        Err(error) => return request_refused(error),
     };
-    if opened.new {
-        state.shared.host.event(
-            "linkPairRequest",
-            object!({
-                "requestId": opened.request_id,
-                "deviceId": opened.device_id,
-                "name": opened.name,
-                "platform": opened.platform,
-                "address": opened.address.to_string(),
-                "expiresMs": opened.expires_ms,
-            }),
-        );
-        let timer = Arc::clone(state);
-        let request_id = opened.request_id.clone();
-        state.tasks.spawn(async move {
-            tokio::select! {
-                _ = tokio::time::sleep(timer.pair_requests.ttl()) => {
-                    if timer.pair_requests.expire(&request_id) {
-                        timer.shared.host.event(
-                            "linkPairRequestEnded",
-                            object!({"requestId": request_id, "status": "expired"}),
-                        );
-                    }
-                }
-                _ = timer.shutdown.cancelled() => {}
-            }
-        });
+    if let Some(replaced) = &opened.replaced {
+        emit_request_ended(state, replaced);
     }
+    state.shared.host.event(
+        "linkPairRequest",
+        object!({
+            "requestId": opened.request_id,
+            "deviceId": opened.device_id,
+            "name": opened.name,
+            "platform": opened.platform,
+            "address": opened.address.to_string(),
+            "code": opened.code,
+            "expiresMs": opened.expires_ms,
+        }),
+    );
+    let timer = Arc::clone(state);
+    let request_id = opened.request_id.clone();
+    state.tasks.spawn(async move {
+        tokio::select! {
+            _ = tokio::time::sleep(timer.pair_requests.ttl()) => {
+                if timer.pair_requests.expire(&request_id) {
+                    emit_request_ended(&timer, &request_id);
+                }
+            }
+            _ = timer.shutdown.cancelled() => {}
+        }
+    });
     json(
         202,
         &object!({
@@ -375,10 +411,31 @@ async fn pair_request(
     )
 }
 
+/// Closes the question about a request nobody answered in time, or that the
+/// phone asked again.
+fn emit_request_ended(state: &State, request_id: &str) {
+    state.shared.host.event(
+        "linkPairRequestEnded",
+        object!({"requestId": request_id, "status": "expired"}),
+    );
+}
+
+fn request_refused(error: RequestError) -> HttpResponse {
+    match error {
+        RequestError::RateLimited => json(429, &object!({"error": "rate_limited"})),
+        RequestError::BadReveal => json(403, &object!({"error": "bad_reveal"})),
+        RequestError::NotFound => not_found(),
+        RequestError::Failed(message) => {
+            json(500, &object!({"error": "internal", "message": message}))
+        }
+    }
+}
+
 /// `POST /mornye/v1/pair/wait` `{"requestId","deviceId"}`: holds the
 /// connection until the request is answered, or [`crate::Tuning::pair_wait`]
-/// at most, then answers its status: `approved` (with the API key),
-/// `denied`, `expired` or `pending`. 404 for an unknown request.
+/// at most, then answers its status: `approved` (with the API key and
+/// `"compared":true`), `denied`, `expired` or `pending`. 404 for an unknown
+/// request.
 async fn pair_wait(state: &Arc<State>, request: http::Request<Incoming>) -> HttpResponse {
     let body = match json_object(request).await {
         Ok(body) => body,
@@ -390,18 +447,20 @@ async fn pair_wait(state: &Arc<State>, request: http::Request<Incoming>) -> Http
         .wait(text("requestId"), text("deviceId"), state.tuning.pair_wait)
         .await;
     match waited {
-        Ok(Status::Approved(record)) => paired(state, &record),
+        Ok(Status::Approved(record)) => paired(state, &record, true),
         Ok(status) => json(200, &object!({"status": status.name()})),
         Err(_) => not_found(),
     }
 }
 
-/// The reply to an approved pairing without a PIN.
-fn paired(state: &State, record: &DeviceRecord) -> HttpResponse {
+/// The reply to an approved pairing without a PIN. `compared` is false when
+/// no person saw the code on this computer.
+fn paired(state: &State, record: &DeviceRecord, compared: bool) -> HttpResponse {
     json(
         200,
         &object!({
             "status": "approved",
+            "compared": compared,
             "apiKey": record.api_key,
             "serverId": state.shared.server_id,
             "name": state.name(),

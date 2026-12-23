@@ -17202,18 +17202,6 @@
   "@linkPairUsePin": {
     "description": "Mornye Link pairing: button in the waiting dialog that stops the approval request and asks for the PIN the other device shows instead"
   },
-  "linkPairRequestPending": "请在 {name} 上批准请求。它显示的代码为 {code}；仅当代码一致时才批准。",
-  "@linkPairRequestPending": {
-    "description": "Mornye Link pairing: shown while waiting for the other device to approve the pairing request. {name} is that device's name, {code} the short code it shows next to the request",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "code": {
-        "type": "String"
-      }
-    }
-  },
   "linkPairRequestDenied": "另一台设备已拒绝请求。",
   "@linkPairRequestDenied": {
     "description": "Mornye Link pairing: shown when the other device declines the pairing request"
@@ -17251,21 +17239,6 @@
     "description": "Mornye Link desktop: title of the dialog shown when a phone asks to pair without a PIN. {name} is the phone's name",
     "placeholders": {
       "name": {
-        "type": "String"
-      }
-    }
-  },
-  "linkDesktopPairRequestMessage": "{address} 上的 {name} 想要与这台电脑配对。仅当它是你的手机且显示代码 {code} 时才允许。",
-  "@linkDesktopPairRequestMessage": {
-    "description": "Mornye Link desktop: body of the dialog shown when a phone asks to pair without a PIN. {name} is the phone's name, {address} its IP address on the network, {code} the short code of this computer that the phone shows",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "address": {
-        "type": "String"
-      },
-      "code": {
         "type": "String"
       }
     }

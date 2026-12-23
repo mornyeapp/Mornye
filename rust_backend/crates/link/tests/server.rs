@@ -879,20 +879,52 @@ fn pairing_starts_are_rate_limited_per_address() {
     assert_eq!(second.status, 429);
 }
 
-/// A host that announces `pair.request`, with short pairing timers.
+/// A host that announces `pair.compare`, with short pairing timers.
 fn pair_request_fixture(tuning: Tuning) -> Fixture {
     let mut fixture = Fixture::idle(tuning);
-    fixture.features = Some(vec![mornye_link::PAIR_REQUEST_FEATURE.to_owned()]);
+    fixture.features = Some(vec![mornye_link::PAIR_COMPARE_FEATURE.to_owned()]);
     fixture.start(free_port());
     fixture
 }
 
-fn ask(fixture: &Fixture, device_id: &str) -> Response {
-    fixture.post_json(
+/// Asks to pair as a phone named `name` that saw the certificate
+/// `fingerprint`: the answer to `pair/reveal` and the code the phone shows.
+fn ask_as(fixture: &Fixture, device_id: &str, name: &str, fingerprint: &str) -> (Response, String) {
+    let bridge = AppBridge::new(Arc::new(|_, _| {}));
+    let seen = json!({"deviceId": device_id, "fingerprint": fingerprint});
+    let own = call(&bridge, "linkPairCommit", &seen);
+    let started = fixture.post_json(
         "/mornye/v1/pair/request",
         None,
-        &json!({"deviceId": device_id, "name": "Pixel", "platform": "android"}),
-    )
+        &json!({"deviceId": device_id, "commitment": own["commitment"]}),
+    );
+    if started.status != 200 {
+        return (started, String::new());
+    }
+    let started = started.json();
+    let mut shown = seen;
+    shown["value"] = own["value"].clone();
+    shown["hostValue"] = started["value"].clone();
+    let code = call(&bridge, "linkPairCode", &shown)["code"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let revealed = fixture.post_json(
+        "/mornye/v1/pair/reveal",
+        None,
+        &json!({
+            "requestId": started["requestId"],
+            "deviceId": device_id,
+            "name": name,
+            "platform": "android",
+            "value": own["value"],
+        }),
+    );
+    (revealed, code)
+}
+
+fn ask(fixture: &Fixture, device_id: &str) -> Response {
+    ask_as(fixture, device_id, "Pixel", fixture.server().fingerprint()).0
 }
 
 fn wait_for(fixture: &Fixture, request_id: &str, device_id: &str) -> Response {
@@ -912,29 +944,44 @@ fn pair_requests_wait_for_the_desktops_answer() {
     let info = fixture.get("/mornye/v1/info", None).json();
     assert_eq!(
         info["features"],
-        json!(["pair.request", "permissions", "pair.pake"])
+        json!(["pair.compare", "permissions", "pair.pake"])
     );
 
-    let asked = ask(&fixture, "phone-1");
+    let own = fixture.server().fingerprint();
+    let (asked, shown) = ask_as(&fixture, "phone-1", "Pixel", own);
     assert_eq!(asked.status, 202, "{}", asked.text());
     let pending = asked.json();
     assert_eq!(pending["status"], "pending");
-    let request_id = pending["requestId"].as_str().unwrap().to_owned();
+    let first_id = pending["requestId"].as_str().unwrap().to_owned();
     assert!(pending["expiresMs"].as_i64().unwrap() > 0);
     let event = fixture.host.wait_event("linkPairRequest", 1);
-    assert_eq!(event["requestId"], request_id.as_str());
+    assert_eq!(event["requestId"], first_id.as_str());
+    assert_eq!(event["code"], shown.as_str());
     assert_eq!(event["deviceId"], "phone-1");
     assert_eq!(event["name"], "Pixel");
     assert_eq!(event["platform"], "android");
     assert_eq!(event["address"], "127.0.0.1");
     assert_eq!(event["expiresMs"], pending["expiresMs"]);
 
-    // Asking again gets the same request and asks nobody twice.
+    // Asking again closes the first question and asks with the new code.
+    let (again, shown) = ask_as(&fixture, "phone-1", "Pixel", own);
+    let request_id = again.json()["requestId"].as_str().unwrap().to_owned();
+    assert_ne!(request_id, first_id);
     assert_eq!(
-        ask(&fixture, "phone-1").json()["requestId"],
-        request_id.as_str()
+        fixture.host.wait_event("linkPairRequestEnded", 1),
+        json!({"requestId": first_id, "status": "expired"})
     );
-    assert_eq!(fixture.host.events("linkPairRequest").len(), 1);
+    assert_eq!(
+        fixture.host.wait_event("linkPairRequest", 2)["code"],
+        shown.as_str()
+    );
+    assert_eq!(
+        fixture
+            .server()
+            .answer_pair_request(&first_id, true)
+            .unwrap(),
+        json!({"answered": false})
+    );
     // Another device from the same address waits its turn.
     let other = ask(&fixture, "phone-2");
     assert_eq!(other.status, 429);
@@ -970,6 +1017,7 @@ fn pair_requests_wait_for_the_desktops_answer() {
     assert_eq!(approved.status, 200, "{}", approved.text());
     let approved = approved.json();
     assert_eq!(approved["status"], "approved");
+    assert_eq!(approved["compared"], true);
     assert_eq!(approved["serverId"], fixture.server().server_id());
     assert_eq!(approved["name"], "Test Desk");
     assert_eq!(approved["fingerprint"], fixture.server().fingerprint());
@@ -992,9 +1040,12 @@ fn pair_requests_wait_for_the_desktops_answer() {
         json!({"answered": false})
     );
 
-    let invalid = fixture.post_json("/mornye/v1/pair/request", None, &json!({"name": "x"}));
-    assert_eq!(invalid.status, 400);
-    assert_eq!(invalid.json()["error"], "invalid");
+    // Without a commitment, as versions before 5.6.0 asked.
+    for body in [json!({"name": "x"}), json!({"deviceId": "phone-1"})] {
+        let invalid = fixture.post_json("/mornye/v1/pair/request", None, &body);
+        assert_eq!(invalid.status, 400);
+        assert_eq!(invalid.json()["error"], "invalid");
+    }
     let not_json = fixture.request(
         "POST",
         "/mornye/v1/pair/wait",
@@ -1002,7 +1053,59 @@ fn pair_requests_wait_for_the_desktops_answer() {
         Some(("application/json", "[]")),
     );
     assert_eq!(not_json.status, 400);
-    assert_eq!(fixture.get("/mornye/v1/pair/request", None).status, 405);
+    for path in ["/mornye/v1/pair/request", "/mornye/v1/pair/reveal"] {
+        assert_eq!(fixture.get(path, None).status, 405);
+    }
+}
+
+#[test]
+fn a_wrong_reveal_is_never_shown() {
+    let fixture = pair_request_fixture(test_tuning());
+    // What a relay passes on: committed to for the certificate the phone
+    // saw, which is the relay's.
+    let (relayed, _) = ask_as(&fixture, "phone-1", "Pixel", &"ab".repeat(32));
+    assert_eq!(relayed.status, 403);
+    assert_eq!(relayed.json(), json!({"error": "bad_reveal"}));
+
+    let reveal = |request_id: &Value, value: &str| {
+        fixture.post_json(
+            "/mornye/v1/pair/reveal",
+            None,
+            &json!({"requestId": request_id, "deviceId": "phone-1", "value": value}),
+        )
+    };
+    let bridge = AppBridge::new(Arc::new(|_, _| {}));
+    let seen = json!({"deviceId": "phone-1", "fingerprint": fixture.server().fingerprint()});
+    let committed = call(&bridge, "linkPairCommit", &seen);
+    let other = call(&bridge, "linkPairCommit", &seen);
+    let started = fixture
+        .post_json(
+            "/mornye/v1/pair/request",
+            None,
+            &json!({"deviceId": "phone-1", "commitment": committed["commitment"]}),
+        )
+        .json();
+    let wrong = reveal(&started["requestId"], other["value"].as_str().unwrap());
+    assert_eq!(wrong.status, 403);
+    // The right value comes too late.
+    let late = reveal(&started["requestId"], committed["value"].as_str().unwrap());
+    assert_eq!(late.status, 404);
+
+    assert!(fixture.host.events("linkPairRequest").is_empty());
+    assert!(fixture.device("phone-1").is_none());
+}
+
+#[test]
+fn starts_of_pairing_without_a_pin_are_limited() {
+    let fixture = pair_request_fixture(test_tuning());
+    let body = json!({"deviceId": "phone-1", "commitment": "A".repeat(43)});
+    for _ in 0..10 {
+        let started = fixture.post_json("/mornye/v1/pair/request", None, &body);
+        assert_eq!(started.status, 200, "{}", started.text());
+    }
+    let refused = fixture.post_json("/mornye/v1/pair/request", None, &body);
+    assert_eq!(refused.status, 429);
+    assert!(fixture.host.events("linkPairRequest").is_empty());
 }
 
 #[test]
@@ -1092,11 +1195,8 @@ fn a_paired_phone_asking_again_keeps_its_key_until_allowed() {
         .to_owned();
     // Someone else sends the same deviceId: the owner is asked again and the
     // paired phone keeps working meanwhile.
-    let again = fixture.post_json(
-        "/mornye/v1/pair/request",
-        None,
-        &json!({"deviceId": "phone-1", "name": "Not Pixel", "platform": "android"}),
-    );
+    let own = fixture.server().fingerprint();
+    let (again, _) = ask_as(&fixture, "phone-1", "Not Pixel", own);
     assert_eq!(again.status, 202, "{}", again.text());
     assert_eq!(
         fixture.host.wait_event("linkPairRequest", 2)["name"],
