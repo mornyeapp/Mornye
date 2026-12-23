@@ -374,6 +374,12 @@ class LinkClientHarness {
   bool localNetworkAllowed = true;
   bool onWifi = true;
 
+  /// Addresses whose server does not hold the certificate it announces.
+  final impostors = <String>{};
+
+  /// Holds the check of a found address back until it completes.
+  Completer<void>? proof;
+
   List<Override> get overrides => [
     linkClientSupportedProvider.overrideWithValue(supported),
     linkClientEnvironmentProvider.overrideWithValue(
@@ -396,6 +402,10 @@ class LinkClientHarness {
           }
         },
         onLocalNetwork: () async => onWifi,
+        holdsCertificate: (address, _) async {
+          await proof?.future;
+          return !impostors.contains(address);
+        },
         networkChanges: networkChanges,
         updateBackgroundConnection: (name) async {
           backgroundConnections.add(name);

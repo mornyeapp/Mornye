@@ -75,6 +75,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Safer downloads from extensions**: A download extension can now only name the audio format of its file. Before, what it sent could also change what the app's audio converter did.
 - **Links from extension buttons**: A button in an extension's settings now opens secure web pages only, not files or other apps.
 - **Safer extension updates**: The Store refuses a package that belongs to another extension than the one you chose. Extension lists and packages now always come over a secure connection, also when *Network Compatibility Mode* is on.
+- **Phone and computer check each other in Mornye Link**: Your phone now makes sure that it talks to the computer it was paired with each time it loads that computer's songs and covers. It follows the computer to a new address only after the same check.
 - **Audiobooks and episodes play in order**: With shuffle left on for your music, a book or a row of episodes now plays from front to back. Before, its files were mixed up.
 - **Start over and marks that stay**: *Start over* now begins a book at its first minute, and a book or episode you mark as finished or played, or take the mark from, keeps it while it is loaded in the player. A book marked as finished while it plays also pauses.
 - **Next and Previous**: With *Repeat all* on, Next on the last song goes to the first. Previous pressed right after opening the app now starts the song from the beginning, not from where you left off.

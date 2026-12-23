@@ -75,7 +75,7 @@ class NetworkFileDownload {
             client.close();
           }
         case NetworkProtocol.webdav || NetworkProtocol.http:
-          final client = storage._client();
+          final client = storage._client(connection);
           _http = client;
           final response = await storage._request(
             client,
@@ -135,7 +135,7 @@ class NetworkFileDownload {
         total = await smb.readSize().timeout(NetworkStorageService.timeout);
         bytes = smb.read(0, total).timeout(NetworkStorageService.timeout);
       } else {
-        final client = storage._client();
+        final client = storage._client(connection);
         _http = client;
         final subsonic = connection.protocol == NetworkProtocol.subsonic;
         final target = subsonic

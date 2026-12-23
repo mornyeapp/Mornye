@@ -1340,6 +1340,8 @@ class _NetworkConnectionFormState
                 Uri.parse(_address.text.trim()).origin == _trustedOrigin
             ? _trustedCertificate
             : null,
+        onlyTrustedCertificate:
+            widget.connection?.onlyTrustedCertificate ?? false,
       );
       c.validate();
       await widget.service.verify(c);

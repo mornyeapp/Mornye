@@ -42,6 +42,7 @@ class LinkClientEnvironment {
     required this.onLocalNetwork,
     this.networkChanges = const Stream<void>.empty(),
     this.updateBackgroundConnection,
+    this.holdsCertificate = linkHoldsCertificate,
   });
 
   /// The name desktops list this phone under.
@@ -71,6 +72,10 @@ class LinkClientEnvironment {
   /// Holds Android's connected-device foreground service for this computer,
   /// or releases it when [name] is null. Other platforms need no service.
   final Future<void> Function(String? name)? updateBackgroundConnection;
+
+  /// Whether the server at an address proves it has a paired certificate.
+  final Future<bool> Function(String address, String fingerprint)
+  holdsCertificate;
 
   factory LinkClientEnvironment.device() => LinkClientEnvironment(
     deviceName: _deviceName,
@@ -253,6 +258,7 @@ class LinkClientController extends Notifier<LinkClientState> {
   /// [linkKeepConnectedProvider]: the session stays connected in the
   /// background too.
   var _keepConnected = false;
+  final _checkingAddresses = <String>{};
   var _discoveryHolds = 0;
   var _discoveryBlocked = false;
 
@@ -338,8 +344,26 @@ class LinkClientController extends Notifier<LinkClientState> {
       activeServerId: active,
       clearActiveServer: active == null,
     );
+    await _pinConnections();
     if (!_showComputerSongs) await _syncLibrarySources();
     if (!_disposed) await _restartSession();
+  }
+
+  /// Computers paired by earlier versions: their library connection also
+  /// accepted any publicly trusted certificate.
+  Future<void> _pinConnections() async {
+    for (final server in state.servers) {
+      if (_disposed) return;
+      try {
+        final connection = await _library.connection(server.connectionId);
+        if (connection == null || connection.onlyTrustedCertificate) continue;
+        await _library.saveConnection(
+          connection.copyWith(onlyTrustedCertificate: true),
+        );
+      } on Object catch (error) {
+        _log.w('Updating the connection of ${server.name} failed: $error');
+      }
+    }
   }
 
   Future<void> _syncLibrarySources() async {
@@ -708,13 +732,7 @@ class LinkClientController extends Notifier<LinkClientState> {
       // it is gone once the phone leaves this network.
       if (record.address != server.address && !record.typedAddress) {
         unawaited(
-          _serial(
-            () => _move(
-              record.serverId,
-              server.address,
-              fingerprint: server.fingerprint,
-            ),
-          ).catchError(
+          _follow(record.serverId, server).catchError(
             (Object error) =>
                 _log.w('Updating the computer address failed: $error'),
           ),
@@ -723,6 +741,34 @@ class LinkClientController extends Notifier<LinkClientState> {
           record.serverId == state.activeServerId) {
         _session?.reconnectNow();
       }
+    }
+  }
+
+  /// Moves to the address found for a paired computer once the server there
+  /// proves it is that computer: anyone on the network can announce its id.
+  Future<void> _follow(String serverId, LinkDiscoveredServer found) async {
+    final claim = '$serverId ${found.address}';
+    if (!_checkingAddresses.add(claim)) return;
+    try {
+      final proven = await _environment.holdsCertificate(
+        found.address,
+        found.fingerprint,
+      );
+      if (_disposed) return;
+      if (!proven) {
+        _log.w('The address found for a paired computer was not confirmed');
+        return;
+      }
+      await _serial(() async {
+        final record = state.servers
+            .where((s) => s.serverId == serverId)
+            .firstOrNull;
+        // An address typed during the check wins.
+        if (record == null || record.typedAddress) return;
+        await _move(serverId, found.address, fingerprint: found.fingerprint);
+      });
+    } finally {
+      _checkingAddresses.remove(claim);
     }
   }
 
@@ -958,6 +1004,7 @@ class LinkClientController extends Notifier<LinkClientState> {
         subsonicAuth: SubsonicAuth.apiKey,
         apiKey: result.apiKey,
         trustedCertificateSha256: result.fingerprint,
+        onlyTrustedCertificate: true,
         streamWifiKbps: saved?.streamWifiKbps ?? 0,
         streamMobileKbps: saved?.streamMobileKbps ?? 0,
       );

@@ -112,6 +112,7 @@ void main() {
     expect(connection.address, 'https://10.0.0.2:47710');
     expect(connection.name, 'Desktop a');
     expect(connection.trustedCertificateSha256, linkTestFingerprint('a'));
+    expect(connection.onlyTrustedCertificate, isTrue);
     expect(harness.bridge.calls, [
       'save ${a.connectionId}',
       'source ${a.connectionId}',
@@ -681,6 +682,68 @@ void main() {
       harness.state.certificateChanged(harness.state.activeServer!),
       isTrue,
     );
+  });
+
+  test('an announced address is followed only once it is proven', () async {
+    final harness = await _started();
+    final record = await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    // Anyone can repeat the public id and fingerprint of a computer.
+    harness.impostors.add('https://203.0.113.9:47710');
+    harness.browser.resolve('a', '203.0.113.9');
+    await pumpEventQueue();
+    expect(harness.state.servers.single.address, 'https://10.0.0.2:47710');
+    expect(
+      harness.bridge.calls.where((call) => call.startsWith('address ')),
+      isEmpty,
+    );
+
+    harness.browser.resolve('a', '10.0.0.7');
+    await pumpEventQueue();
+    expect(harness.state.servers.single.address, 'https://10.0.0.7:47710');
+    expect(
+      harness.bridge.calls.last,
+      'address ${record.connectionId} https://10.0.0.7:47710',
+    );
+  });
+
+  test('an address typed during the check wins over a found one', () async {
+    final harness = await _started();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final proof = harness.proof = Completer<void>();
+    harness.browser.resolve('a', '10.0.0.7');
+    await pumpEventQueue();
+    final typed = linkTestTarget('a', host: '100.64.0.9', pairing: false);
+    expect(
+      await harness.controller.reconnectPaired(typed, typed: true),
+      isTrue,
+    );
+    proof.complete();
+    await pumpEventQueue();
+    expect(harness.state.servers.single.address, typed.address);
+    expect(harness.state.servers.single.typedAddress, isTrue);
+  });
+
+  test('computers paired by earlier versions get the strict check', () async {
+    final first = await _started();
+    final record = await first.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final earlier = NetworkConnection.fromJson(
+      first.bridge.connections[record.connectionId]!.toJson()
+        ..remove('onlyTrustedCertificate'),
+    );
+    expect(earlier.onlyTrustedCertificate, isFalse);
+
+    final next = LinkClientHarness();
+    addTearDown(next.container.dispose);
+    next.bridge.connections[record.connectionId] = earlier;
+    await next.start();
+    await pumpEventQueue();
+    final updated = next.bridge.connections[record.connectionId]!;
+    expect(updated.onlyTrustedCertificate, isTrue);
+    expect(updated.trustedCertificateSha256, linkTestFingerprint('a'));
+    expect(updated.apiKey, earlier.apiKey);
   });
 
   test('a typed address is not replaced by one discovery finds', () async {

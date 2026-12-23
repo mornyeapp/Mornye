@@ -233,7 +233,7 @@ extension SubsonicStorage on NetworkStorageService {
     if (connection.protocol != NetworkProtocol.subsonic) {
       throw const FormatException('Expected a Subsonic connection');
     }
-    return SubsonicClient._(this, connection, _client());
+    return SubsonicClient._(this, connection, _client(connection));
   }
 
   Future<List<NetworkEntry>> searchSubsonic(

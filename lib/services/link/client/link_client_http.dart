@@ -64,6 +64,21 @@ HttpClient linkPinnedHttpClient(String fingerprint) {
         linkCertificateFingerprint(certificate) == pin;
 }
 
+/// Whether the server at [address] holds the certificate of [fingerprint].
+/// The handshake proves it; a network announcement only claims it.
+Future<bool> linkHoldsCertificate(String address, String fingerprint) async {
+  final client = linkPinnedHttpClient(fingerprint);
+  try {
+    final opening = client.openUrl('GET', Uri.parse(address));
+    (await opening.timeout(linkRequestTimeout)).abort();
+    return true;
+  } on Exception {
+    return false;
+  } finally {
+    client.close(force: true);
+  }
+}
+
 /// An HTTPS client for a public origin on the platform's CA roots. A refused
 /// certificate passes only as the pairing one from [origin]'s host and port.
 HttpClient linkPublicTlsHttpClient({String? pairedFingerprint, Uri? origin}) {

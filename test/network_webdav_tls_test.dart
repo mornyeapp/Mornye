@@ -1,12 +1,124 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/network_certificate.dart';
 import 'package:mornye/services/network_storage_error.dart';
 import 'package:mornye/services/network_storage_service.dart';
 
+/// Makes the platform's own trust accept the fixture, as it would accept any
+/// certificate of a public authority. A context without roots keeps its own.
+class _PlatformTrust extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => context != null
+      ? super.createHttpClient(context)
+      : _TrustingClient(
+          super.createHttpClient(null)
+            ..badCertificateCallback = (_, _, _) => true,
+        );
+}
+
+/// A certificate the platform trusts never reaches the callback.
+class _TrustingClient implements HttpClient {
+  _TrustingClient(this._inner);
+
+  final HttpClient _inner;
+
+  @override
+  set badCertificateCallback(
+    bool Function(X509Certificate, String, int)? callback,
+  ) {}
+
+  @override
+  set connectionTimeout(Duration? value) => _inner.connectionTimeout = value;
+
+  @override
+  set idleTimeout(Duration value) => _inner.idleTimeout = value;
+
+  @override
+  set autoUncompress(bool value) => _inner.autoUncompress = value;
+
+  @override
+  set maxConnectionsPerHost(int? value) => _inner.maxConnectionsPerHost = value;
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) =>
+      _inner.openUrl(method, url);
+
+  @override
+  void close({bool force = false}) => _inner.close(force: force);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  test('a paired connection refuses a publicly trusted certificate', () async {
+    const fixture = 'test/fixtures/link_public_tls';
+    HttpOverrides.global = _PlatformTrust();
+    addTearDown(() => HttpOverrides.global = null);
+    final server = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      SecurityContext()
+        ..useCertificateChain('$fixture/cert.pem')
+        ..usePrivateKey('$fixture/key.pem'),
+    );
+    addTearDown(() => server.close(force: true));
+    final keys = <String?>[];
+    server.listen((request) async {
+      keys.add(request.uri.queryParameters['apiKey']);
+      request.response.write(
+        jsonEncode({
+          'subsonic-response': {'status': 'ok', 'version': '1.16.1'},
+        }),
+      );
+      await request.response.close();
+    }, onError: (Object _) {}); // Expected refusals during the handshake.
+    final service = NetworkStorageService(
+      read: () async => null,
+      write: (_) async {},
+    );
+    addTearDown(service.dispose);
+    NetworkConnection connection(String pin, {required bool only}) =>
+        NetworkConnection(
+          id: 'fixture',
+          name: 'Example',
+          protocol: NetworkProtocol.subsonic,
+          address: 'https://127.0.0.1:${server.port}',
+          subsonicAuth: SubsonicAuth.apiKey,
+          apiKey: 'example-key',
+          trustedCertificateSha256: pin,
+          onlyTrustedCertificate: only,
+        );
+    final pem = await File('$fixture/cert.pem').readAsString();
+    final own = sha256
+        .convert(
+          base64Decode(
+            pem.split('\n').where((line) => !line.startsWith('-')).join(),
+          ),
+        )
+        .toString();
+    final other = '0' * 64;
+
+    final paired = connection(other, only: true);
+    expect(
+      NetworkConnection.fromJson(paired.toJson()).onlyTrustedCertificate,
+      isTrue,
+    );
+    await expectLater(
+      service.verify(paired),
+      throwsA(isA<NetworkCertificateException>()),
+    );
+    expect(keys, isEmpty, reason: 'the key never leaves the device');
+
+    await service.verify(connection(own, only: true));
+    // Other servers keep accepting what the platform trusts.
+    await service.verify(connection(other, only: false));
+    expect(keys.toSet(), {'example-key'});
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   // The native listing fallback needs a binding while TLS must use real I/O.
   HttpOverrides.global = null;

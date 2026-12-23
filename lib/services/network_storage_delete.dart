@@ -104,7 +104,7 @@ extension NetworkStorageDelete on NetworkStorageService {
       }
     }
 
-    final client = _client();
+    final client = _client(connection);
     try {
       final target = networkTarget(connection, path);
       final stat = await _request(

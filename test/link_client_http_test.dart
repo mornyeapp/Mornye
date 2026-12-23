@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/link/client/link_client_http.dart';
 
@@ -25,6 +27,31 @@ class _LateRequest implements HttpClientRequest {
 }
 
 void main() {
+  test('a server proves the certificate it was paired with', () async {
+    final server = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      SecurityContext()
+        ..useCertificateChain('test/fixtures/network_tls/cert.pem')
+        ..usePrivateKey('test/fixtures/network_tls/key.pem'),
+    );
+    addTearDown(() => server.close(force: true));
+    server.listen((_) {}, onError: (Object _) {});
+    final address = 'https://127.0.0.1:${server.port}';
+    final pem = await File('test/fixtures/network_tls/cert.pem').readAsString();
+    final own = sha256
+        .convert(
+          base64Decode(
+            pem.split('\n').where((line) => !line.startsWith('-')).join(),
+          ),
+        )
+        .toString();
+    expect(await linkHoldsCertificate(address, own), isTrue);
+    expect(await linkHoldsCertificate(address, 'aa' * 32), isFalse);
+    await server.close(force: true);
+    expect(await linkHoldsCertificate(address, own), isFalse);
+  });
+
   test('only a refused certificate reads as a changed certificate', () {
     String code(Object error) => linkTransportException(error).code;
 

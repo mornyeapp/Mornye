@@ -107,6 +107,7 @@ class NetworkConnection {
     this.password = '',
     this.domain = '',
     this.trustedCertificateSha256,
+    this.onlyTrustedCertificate = false,
     this.subsonicAuth = SubsonicAuth.saltedToken,
     this.apiKey = '',
     this.smbEncrypt = false,
@@ -128,6 +129,7 @@ class NetworkConnection {
     String? name,
     String? apiKey,
     String? Function()? trustedCertificateSha256,
+    bool? onlyTrustedCertificate,
     int? streamWifiKbps,
     int? streamMobileKbps,
   }) => NetworkConnection(
@@ -141,6 +143,8 @@ class NetworkConnection {
     trustedCertificateSha256: trustedCertificateSha256 != null
         ? trustedCertificateSha256()
         : this.trustedCertificateSha256,
+    onlyTrustedCertificate:
+        onlyTrustedCertificate ?? this.onlyTrustedCertificate,
     subsonicAuth: subsonicAuth,
     apiKey: apiKey ?? this.apiKey,
     smbEncrypt: smbEncrypt,
@@ -153,6 +157,10 @@ class NetworkConnection {
   /// SMB only: require SMB3 encryption for the session.
   final bool smbEncrypt;
   final String? trustedCertificateSha256;
+
+  /// Refuses every certificate but [trustedCertificateSha256], publicly
+  /// trusted ones too: a paired computer keeps the one it was paired with.
+  final bool onlyTrustedCertificate;
   final SubsonicAuth subsonicAuth;
   final String apiKey;
   bool get writable =>
@@ -175,6 +183,7 @@ class NetworkConnection {
     },
     if (trustedCertificateSha256 != null)
       'trustedCertificateSha256': trustedCertificateSha256,
+    if (onlyTrustedCertificate) 'onlyTrustedCertificate': true,
   };
   factory NetworkConnection.fromJson(Map<String, dynamic> json) =>
       NetworkConnection(
@@ -186,6 +195,8 @@ class NetworkConnection {
         password: json['password'] as String? ?? '',
         domain: json['domain'] as String? ?? '',
         trustedCertificateSha256: json['trustedCertificateSha256'] as String?,
+        onlyTrustedCertificate:
+            json['onlyTrustedCertificate'] as bool? ?? false,
         subsonicAuth: SubsonicAuth.values.byName(
           json['subsonicAuth'] as String? ?? 'saltedToken',
         ),
@@ -472,6 +483,7 @@ class NetworkStorageService {
           SubsonicAuth auth,
           String apiKey,
           String? certificate,
+          bool onlyCertificate,
           bool playback,
         }),
         HttpClient
@@ -934,10 +946,20 @@ class NetworkStorageService {
     );
   }
 
-  HttpClient _client() => HttpClient()
-    ..connectionTimeout = timeout
-    ..idleTimeout = timeout
-    ..autoUncompress = false;
+  /// Without the platform's roots every certificate reaches the check in
+  /// [_request], which knows the connection's own.
+  HttpClient _client([NetworkConnection? connection]) =>
+      HttpClient(
+          context:
+              connection != null &&
+                  connection.onlyTrustedCertificate &&
+                  connection.trustedCertificateSha256 != null
+              ? SecurityContext(withTrustedRoots: false)
+              : null,
+        )
+        ..connectionTimeout = timeout
+        ..idleTimeout = timeout
+        ..autoUncompress = false;
 
   HttpClient _readClient(
     NetworkConnection connection, {
@@ -953,11 +975,12 @@ class NetworkStorageService {
       auth: connection.subsonicAuth,
       apiKey: connection.apiKey,
       certificate: connection.trustedCertificateSha256,
+      onlyCertificate: connection.onlyTrustedCertificate,
       playback: playback && connection.protocol == NetworkProtocol.webdav,
     );
     final client =
         _readClients.remove(key) ??
-        (_client()..maxConnectionsPerHost = key.playback ? 2 : 6);
+        (_client(connection)..maxConnectionsPerHost = key.playback ? 2 : 6);
     while (_readClients.length >= 8) {
       _readClients.remove(_readClients.keys.first)!.close();
     }
