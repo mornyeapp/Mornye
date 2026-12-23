@@ -9882,6 +9882,10 @@
   "@trackOptionCopyTrackAndArtist": {
     "description": "Track menu action that copies the track title and artist"
   },
+  "trackOptionCopyTrackInfo": "Salin informasi lagu",
+  "@trackOptionCopyTrackInfo": {
+    "description": "Library menu action to copy the title, artist, album, duration and file name of one song"
+  },
   "metadataCopyValue": "Salin isi",
   "@metadataCopyValue": {
     "description": "Metadata menu action that copies only the selected value"

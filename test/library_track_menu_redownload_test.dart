@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +27,47 @@ UnifiedLibraryItem _local(String name, String path, {String? format}) =>
     );
 
 void main() {
+  test('track information uses translated fields and the saved file name', () {
+    final item = UnifiedLibraryItem.fromDownloadHistory(
+      DownloadHistoryItem(
+        id: 'song',
+        trackName: ' Title ',
+        artistName: 'Artist',
+        albumName: '  ',
+        duration: 3723,
+        filePath: 'content://example/document/audio%3A123',
+        safFileName: 'Song.flac',
+        service: 'example',
+        downloadedAt: DateTime(2026),
+      ),
+    );
+    expect(
+      libraryTrackInfoText(lookupAppLocalizations(const Locale('id')), item),
+      'Judul: Title\nArtis: Artist\nDurasi: 1:02:03\nBerkas: Song.flac',
+    );
+  });
+
+  test('track information omits paths, private URLs and opaque IDs', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    const fields = 'Title: Song\nArtist: Artist\nAlbum: Album';
+    for (final entry in <String, String?>{
+      r'EXISTS:C:\Music\Album\Song.cue#track02': 'Song.cue',
+      'file:///Music/Live%20Song.flac': 'Live Song.flac',
+      'network://nas/Music/A%20B.flac?private=1': 'A B.flac',
+      'content://example/document/primary%3AMusic%2FSong.mp3': 'Song.mp3',
+      'content://example/document/audio%3A123': null,
+      'network://link-phone-0123456789abcdef/opaque.mp3': null,
+      'network://nas/path/%FF': null,
+      'https://example.org/audio?id=123': null,
+    }.entries) {
+      expect(
+        libraryTrackInfoText(l10n, _local('Song', entry.key)),
+        entry.value == null ? fields : '$fields\nFile: ${entry.value}',
+        reason: entry.key,
+      );
+    }
+  });
+
   testWidgets('the desktop library menu offers Re-download and Queue FLAC', (
     tester,
   ) async {
@@ -99,5 +141,37 @@ void main() {
     // a one-song action.
     expect(labels([mp3, flac]), contains('${l10n.queueFlacAction} (1)'));
     expect(labels([mp3, flac]), isNot(contains(l10n.trackRedownload)));
+    expect(labels([mp3, flac]), isNot(contains(l10n.trackOptionCopyTrackInfo)));
+    expect(labels([mp3]), contains(l10n.trackOptionCopyTrackAndArtist));
+    expect(labels([mp3]), contains(l10n.trackOptionCopyTrackInfo));
+
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    var closed = 0;
+    final menu = libraryTrackMenuGroups(
+      menuContext,
+      menuRef,
+      items: [mp3],
+      onDone: () => closed++,
+    );
+    final copy = menu
+        .expand((group) => group)
+        .singleWhere((action) => action.label == l10n.trackOptionCopyTrackInfo);
+    copy.onSelected!();
+    await tester.pumpAndSettle();
+    expect(closed, 1);
+    expect(
+      copied,
+      'Title: Lossy\nArtist: Artist\nAlbum: Album\nFile: lossy.mp3',
+    );
   });
 }
