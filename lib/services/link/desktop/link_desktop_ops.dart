@@ -12,6 +12,7 @@ import 'package:mornye/services/link/desktop/link_player.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_playback_details.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/link/sync/link_sync_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/share_intent_service.dart';
 
@@ -571,7 +572,12 @@ class LinkDesktopOps {
     final parsed = <Track>[];
     for (final json in tracks) {
       try {
-        parsed.add(Track.fromJson(Map<String, dynamic>.from(json as Map)));
+        // Its files are the device's own: a path here would name one of ours.
+        final track = Map<String, dynamic>.from(json as Map);
+        for (final key in const ['coverUrl', 'headerVideoUrl', 'previewUrl']) {
+          track[key] = linkSyncRemoteArtwork(track[key]);
+        }
+        parsed.add(Track.fromJson(track));
       } on Object {
         throw _invalid('Malformed track');
       }

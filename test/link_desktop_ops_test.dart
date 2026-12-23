@@ -850,6 +850,37 @@ void main() {
       expect(queued.quality, 'LOSSLESS');
     });
 
+    test(
+      'POST tracks keeps web covers and drops this computer\'s files',
+      () async {
+        for (final (cover, kept) in [
+          ('https://example.com/cover.jpg', true),
+          ('/etc/passwd', false),
+          ('file:///etc/passwd', false),
+          (r'C:\Example\state.json', false),
+          ('content://example/1', false),
+          ('network://example/1', false),
+          ('http://127.0.0.1:8080/cover', false),
+        ]) {
+          await call(LinkOps.downloads, {
+            'tracks': [
+              {
+                ...track('8').toJson(),
+                'coverUrl': cover,
+                'headerVideoUrl': cover,
+                'previewUrl': cover,
+              },
+            ],
+          });
+          final queued = downloads.queued.last.tracks.single;
+          final expected = kept ? cover : null;
+          expect(queued.coverUrl, expected, reason: cover);
+          expect(queued.headerVideoUrl, expected, reason: cover);
+          expect(queued.previewUrl, expected, reason: cover);
+        }
+      },
+    );
+
     test('POST without url or tracks is invalid', () async {
       await expectLater(call(LinkOps.downloads), throwsA(linkError('invalid')));
       await expectLater(
