@@ -1,7 +1,10 @@
 //! Request routing (contract sections 3, 4 and 6.1):
 //! - `/rest/<method>` and `/rest/<method>.view`, GET or POST with a form body
 //!   merged after the query: Subsonic authentication, then the Subsonic layer;
-//! - `GET /mornye/v1/info` and `POST /mornye/v1/pair`, no authentication;
+//! - `GET /mornye/v1/info`, `POST /mornye/v1/pair/start` and `pair/finish`,
+//!   no authentication;
+//! - `POST /mornye/v1/pair`, how versions before 5.6.0 pair: only tells the
+//!   phone to update;
 //! - `POST /mornye/v1/pair/request` and `pair/wait`, no authentication, when
 //!   the host announces `pair.request` (else 404);
 //! - `GET /mornye/v1/ws`, the WebSocket;
@@ -15,7 +18,8 @@
 
 use crate::files::{self, ReceiveError};
 use crate::pair_requests::{RequestError, Status};
-use crate::pairing::{PAIRED, PairError};
+use crate::pairing::PairError;
+use crate::pake::{Context, Method as PairMethod};
 use crate::permissions::{self, Grant, Need, Permissions, Refusal, Surface};
 use crate::server::{MAX_BODY, State};
 use crate::store::DeviceRecord;
@@ -31,7 +35,7 @@ use std::sync::Arc;
 
 /// The longest accepted `deviceId` in a pairing request.
 const MAX_DEVICE_ID: usize = 200;
-/// `pair/request` keeps this many characters of the name and platform.
+/// Pairing keeps this many characters of a device's name and platform.
 const MAX_NAME: usize = 80;
 const MAX_PLATFORM: usize = 40;
 
@@ -53,7 +57,11 @@ pub(crate) async fn route(
     }
     match op {
         "info" if request.method() == Method::GET => info(state),
-        "pair" if request.method() == Method::POST => pair(state, peer, request).await,
+        "pair" if request.method() == Method::POST => update_to_pair(),
+        "pair/start" if request.method() == Method::POST => pair_start(state, peer, request).await,
+        "pair/finish" if request.method() == Method::POST => {
+            pair_finish(state, peer, request).await
+        }
         "pair/request" | "pair/wait" if !state.pairs_on_request() => not_found(),
         "pair/request" if request.method() == Method::POST => {
             pair_request(state, peer, request).await
@@ -68,7 +76,9 @@ pub(crate) async fn route(
                 None => unauthorized(),
             }
         }
-        "info" | "pair" | "pair/request" | "pair/wait" | "ws" => method_not_allowed(),
+        "info" | "pair" | "pair/start" | "pair/finish" | "pair/request" | "pair/wait" | "ws" => {
+            method_not_allowed()
+        }
         _ => forward(state, op, request).await,
     }
 }
@@ -150,65 +160,139 @@ fn info(state: &State) -> HttpResponse {
     json(200, &info)
 }
 
-/// `POST /mornye/v1/pair` `{"deviceId","name","platform","proof"}`.
-async fn pair(state: &Arc<State>, peer: IpAddr, request: http::Request<Incoming>) -> HttpResponse {
-    let (parts, body) = request.into_parts();
-    let bytes = match read_body(&parts.headers, body).await {
-        Ok(bytes) => bytes,
+/// `POST /mornye/v1/pair`, how versions before 5.6.0 pair: their proof lets
+/// anyone in between find the PIN, so nothing reads it any more. They show
+/// "Update Mornye on both devices" only for a reply that names another
+/// server; every error status reads as "Pairing failed". They save nothing.
+fn update_to_pair() -> HttpResponse {
+    json(
+        200,
+        &object!({
+            "error": "update_required",
+            "message": "Pairing needs the current version of Mornye",
+            "apiKey": "update_required",
+            "serverId": "update_required",
+        }),
+    )
+}
+
+/// `POST /mornye/v1/pair/start` `{"deviceId","method","message"}`: the first
+/// half of pairing with a PIN. Answers `{"session","message"}`.
+async fn pair_start(
+    state: &Arc<State>,
+    peer: IpAddr,
+    request: http::Request<Incoming>,
+) -> HttpResponse {
+    let body = match json_object(request).await {
+        Ok(body) => body,
         Err(error) => return error.response(),
     };
-    let Ok(body) = serde_json::from_slice::<Value>(&bytes) else {
-        return invalid("The body must be a JSON object");
-    };
-    let text = |key: &str| {
-        body.get(key)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-    };
-    let (Some(device_id), Some(proof)) = (text("deviceId"), text("proof")) else {
-        return invalid("deviceId and proof are required");
-    };
-    if device_id.len() > MAX_DEVICE_ID {
-        return invalid("deviceId is too long");
+    let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or("");
+    let device_id = text("deviceId");
+    if device_id.trim().is_empty() || device_id.len() > MAX_DEVICE_ID {
+        return invalid("deviceId is required");
     }
-    let name = text("name").unwrap_or(device_id);
-    let platform = text("platform").unwrap_or("unknown");
-    let (result, ended) = state
-        .pairing
-        .attempt(peer, &state.fingerprint, device_id, proof, || {
-            state.store.upsert(device_id, name, platform, true)
-        });
+    let Some(method) = PairMethod::from_name(text("method")) else {
+        return invalid("Unknown method");
+    };
+    let context = Context {
+        method,
+        device_id: device_id.to_owned(),
+        server_id: state.shared.server_id.clone(),
+        fingerprint: state.fingerprint.clone(),
+    };
+    let (result, ended) = state.pairing.start(peer, &context, text("message"));
     if let Some(reason) = ended {
-        if reason == PAIRED {
-            state.shared.host.event(
-                "linkPaired",
-                object!({"deviceId": device_id, "name": name, "platform": platform}),
-            );
-        }
         state.emit_pairing_ended(reason);
     }
     match result {
-        Ok(record) => json(
+        Ok(started) => json(
+            200,
+            &object!({"session": started.session, "message": started.message}),
+        ),
+        Err(error) => pairing_refused(error),
+    }
+}
+
+/// `POST /mornye/v1/pair/finish` `{"session","name","platform","confirm"}`:
+/// checks the phone's confirmation, stores the device and answers this
+/// computer's own confirmation with the API key.
+async fn pair_finish(
+    state: &Arc<State>,
+    peer: IpAddr,
+    request: http::Request<Incoming>,
+) -> HttpResponse {
+    let body = match json_object(request).await {
+        Ok(body) => body,
+        Err(error) => return error.response(),
+    };
+    let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or("");
+    let (result, ended) =
+        state
+            .pairing
+            .finish(peer, text("session"), text("confirm"), |device_id| {
+                let (name, platform) = introduction(&body, device_id);
+                state.store.upsert(device_id, &name, &platform, true)
+            });
+    if let Ok((record, _)) = &result {
+        state.emit_paired(record);
+    }
+    if let Some(reason) = ended {
+        state.emit_pairing_ended(reason);
+    }
+    match result {
+        Ok((record, confirm)) => json(
             200,
             &object!({
+                "confirm": confirm,
                 "apiKey": record.api_key,
                 "serverId": state.shared.server_id,
                 "name": state.name(),
                 "fingerprint": state.fingerprint,
             }),
         ),
-        Err(PairError::RateLimited) => json(429, &object!({"error": "rate_limited"})),
-        Err(PairError::Closed) => json(403, &object!({"error": "pairing_closed"})),
-        Err(PairError::BadProof) => json(403, &object!({"error": "bad_proof"})),
-        Err(PairError::Failed(message)) => {
+        Err(error) => pairing_refused(error),
+    }
+}
+
+fn pairing_refused(error: PairError) -> HttpResponse {
+    match error {
+        PairError::RateLimited => json(429, &object!({"error": "rate_limited"})),
+        PairError::Closed => json(403, &object!({"error": "pairing_closed"})),
+        PairError::NoSession => json(403, &object!({"error": "session_expired"})),
+        PairError::BadProof => json(403, &object!({"error": "bad_proof"})),
+        PairError::Invalid => invalid("The message is not a pairing message"),
+        PairError::Failed(message) => {
             json(500, &object!({"error": "internal", "message": message}))
         }
     }
 }
 
+/// The name and platform a pairing device gives itself, shortened; its ID
+/// stands in for a missing name.
+fn introduction(body: &Map<String, Value>, device_id: &str) -> (String, String) {
+    let text = |key: &str, limit: usize, fallback: &str| -> String {
+        let text: String = body
+            .get(key)
+            .and_then(Value::as_str)
+            .map_or("", str::trim)
+            .chars()
+            .take(limit)
+            .collect();
+        if text.is_empty() {
+            fallback.to_owned()
+        } else {
+            text
+        }
+    };
+    (
+        text("name", MAX_NAME, device_id),
+        text("platform", MAX_PLATFORM, "unknown"),
+    )
+}
+
 /// `POST /mornye/v1/pair/request` `{"deviceId","name","platform"}`: pairing
-/// without a PIN. Approved at once (200, with the fields of `pair`) for a
+/// without a PIN. Approved at once (200, with the API key) for a
 /// new phone on a trusted network, within the limits of
 /// [`crate::pair_requests::PairRequests::take_automatic`]; otherwise 202
 /// `{"status":"pending","requestId","expiresMs"}` and the app asks a person
@@ -224,28 +308,17 @@ async fn pair_request(
         Ok(body) => body,
         Err(error) => return error.response(),
     };
-    let text = |key: &str, limit: usize| -> String {
-        body.get(key)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .unwrap_or("")
-            .chars()
-            .take(limit)
-            .collect()
-    };
-    let device_id = text("deviceId", MAX_DEVICE_ID + 1);
+    let device_id = body
+        .get("deviceId")
+        .and_then(Value::as_str)
+        .map_or("", str::trim);
     if device_id.is_empty() || device_id.len() > MAX_DEVICE_ID {
         return invalid("deviceId is required");
     }
-    let name = Some(text("name", MAX_NAME))
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| device_id.clone());
-    let platform = Some(text("platform", MAX_PLATFORM))
-        .filter(|platform| !platform.is_empty())
-        .unwrap_or_else(|| "unknown".to_owned());
+    let (name, platform) = introduction(&body, device_id);
     // A phone already paired is always asked about: pairing replaces its key.
-    if !state.store.contains(&device_id) && state.pair_requests.take_automatic(peer) {
-        match state.store.insert_new(&device_id, &name, &platform) {
+    if !state.store.contains(device_id) && state.pair_requests.take_automatic(peer) {
+        match state.store.insert_new(device_id, &name, &platform) {
             Ok(Some(record)) => {
                 state.emit_paired(&record);
                 return paired(state, &record);
@@ -256,7 +329,7 @@ async fn pair_request(
             }
         }
     }
-    let opened = match state.pair_requests.open(&device_id, &name, &platform, peer) {
+    let opened = match state.pair_requests.open(device_id, &name, &platform, peer) {
         Ok(opened) => opened,
         Err(RequestError::RateLimited) => return json(429, &object!({"error": "rate_limited"})),
         Err(RequestError::NotFound) => return not_found(),
@@ -304,7 +377,7 @@ async fn pair_request(
 
 /// `POST /mornye/v1/pair/wait` `{"requestId","deviceId"}`: holds the
 /// connection until the request is answered, or [`crate::Tuning::pair_wait`]
-/// at most, then answers its status: `approved` (with the fields of `pair`),
+/// at most, then answers its status: `approved` (with the API key),
 /// `denied`, `expired` or `pending`. 404 for an unknown request.
 async fn pair_wait(state: &Arc<State>, request: http::Request<Incoming>) -> HttpResponse {
     let body = match json_object(request).await {

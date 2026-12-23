@@ -41,8 +41,10 @@ pub struct Tuning {
     pub request_timeout: Duration,
     /// How long a pairing PIN stays valid.
     pub pairing_ttl: Duration,
-    /// Minimum time between pairing requests from one address (429).
+    /// Minimum time between the `pair/start` of one address (429).
     pub pair_interval: Duration,
+    /// How long after `pair/start` its `pair/finish` may come.
+    pub pair_session_ttl: Duration,
     /// How long a `pair/request` waits for an answer.
     pub pair_request_ttl: Duration,
     /// How long one `pair/wait` holds the connection at most.
@@ -64,6 +66,7 @@ impl Default for Tuning {
             request_timeout: Duration::from_secs(20),
             pairing_ttl: Duration::from_secs(5 * 60),
             pair_interval: Duration::from_secs(1),
+            pair_session_ttl: Duration::from_secs(30),
             pair_request_ttl: Duration::from_secs(2 * 60),
             pair_wait: Duration::from_secs(25),
             ping_interval: Duration::from_secs(20),

@@ -4,11 +4,13 @@
 //! and waits for the app's `linkReply`. The server's other events
 //! (`linkMessage`, `linkClients`, `linkPaired`, `linkPairingEnded`,
 //! `linkPairRequest`, `linkPairRequestEnded`) go to the same [`Emitter`]
-//! unchanged.
+//! unchanged. `linkPairStart`, `linkPairConfirm` and `linkPairVerify` are the
+//! phone's half of pairing with another device's server.
 //!
 //! Call every method from a plain thread, not from inside an async task:
 //! starting and stopping the server builds and shuts down its own runtime.
 
+use crate::pair_client::PairClient;
 use crate::{Host, HostError, LinkConfig, LinkServer, Tuning};
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
@@ -123,6 +125,7 @@ pub struct AppBridge {
     /// The subnets of "Trust this network", kept across restarts of the
     /// server; empty when off.
     trusted_networks: Mutex<Vec<String>>,
+    pair_client: PairClient,
 }
 
 impl AppBridge {
@@ -135,6 +138,7 @@ impl AppBridge {
             }),
             server: Mutex::new(None),
             trusted_networks: Mutex::default(),
+            pair_client: PairClient::default(),
         }
     }
 
@@ -168,6 +172,9 @@ impl AppBridge {
             "linkEmbeddedPictures" => self.embedded_pictures(args),
             "linkSetTrustNetwork" => self.set_trust_network(args),
             "linkAnswerPairRequest" => self.answer_pair_request(args),
+            "linkPairStart" => self.pair_start(args),
+            "linkPairConfirm" => self.pair_confirm(args),
+            "linkPairVerify" => self.pair_verify(args),
             _ => Err(BridgeError::Invalid(format!("Unknown method: {method}"))),
         }
     }
@@ -412,6 +419,42 @@ impl AppBridge {
                 .map_err(BridgeError::Failure),
             None => Ok(json!({"answered": false})),
         }
+    }
+
+    /// `linkPairStart {"method", "secret", "deviceId", "serverId",
+    /// "fingerprint"}`: `{"exchange", "message"}`, the message to send with
+    /// `pair/start`. `fingerprint` is the certificate this phone saw itself.
+    pub fn pair_start(&self, args: &Value) -> BridgeResult {
+        self.pair_client
+            .start(
+                required(args, "method")?,
+                required(args, "secret")?,
+                required(args, "deviceId")?,
+                required(args, "serverId")?,
+                required(args, "fingerprint")?,
+            )
+            .map_err(BridgeError::Failure)?
+            .map(|(exchange, message)| json!({"exchange": exchange, "message": message}))
+            .ok_or_else(|| BridgeError::Invalid("Unknown method".to_owned()))
+    }
+
+    /// `linkPairConfirm {"exchange", "message"}`: `{"confirm"}` for
+    /// `pair/finish`, from the message `pair/start` answered.
+    pub fn pair_confirm(&self, args: &Value) -> BridgeResult {
+        self.pair_client
+            .confirm(required(args, "exchange")?, required(args, "message")?)
+            .map(|confirm| json!({"confirm": confirm}))
+            .ok_or_else(|| BridgeError::Failure("The pairing cannot continue".to_owned()))
+    }
+
+    /// `linkPairVerify {"exchange", "confirm"}`: `{"verified": bool}`,
+    /// whether the confirmation `pair/finish` answered is right.
+    pub fn pair_verify(&self, args: &Value) -> BridgeResult {
+        let verified = self.pair_client.verify(
+            required(args, "exchange")?,
+            text(args, "confirm").unwrap_or(""),
+        );
+        Ok(json!({"verified": verified}))
     }
 
     /// `linkSend {"deviceId"?, "message"}`: `{"delivered": <int>}`.

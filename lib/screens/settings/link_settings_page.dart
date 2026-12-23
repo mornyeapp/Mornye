@@ -147,6 +147,10 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (reconnected) return;
+    if (!target.canPair) {
+      _showMessage(context.l10n.linkErrorHostOutdated);
+      return;
+    }
     final serverName = target.info.name.isNotEmpty
         ? target.info.name
         : name ?? host;

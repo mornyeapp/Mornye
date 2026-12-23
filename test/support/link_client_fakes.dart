@@ -9,6 +9,7 @@ import 'package:mornye/services/link/client/link_client_library.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
+import 'package:mornye/services/link/client/link_pairing_exchange.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
@@ -24,6 +25,7 @@ LinkPairingTarget linkTestTarget(
   bool pairing = true,
   LinkPublicEndpoint? publicEndpoint,
   List<String>? features,
+  bool canPair = true,
 }) => LinkPairingTarget(
   address: 'https://$host:47710',
   info: LinkServerInfo(
@@ -34,9 +36,46 @@ LinkPairingTarget linkTestTarget(
     fingerprint: linkTestFingerprint(serverId),
     pairing: pairing,
     publicEndpoint: publicEndpoint,
-    features: features,
+    features: canPair
+        ? [...?features, LinkHostFeatures.pairExchange]
+        : features,
   ),
 );
+
+/// The phone's half of pairing without its cryptography, which the Rust
+/// tests cover: messages name what they were made from.
+class FakeLinkPairingExchange implements LinkPairingExchange {
+  final started = <Map<String, String>>[];
+
+  /// What a computer that knows the secret answers `pair/finish` with.
+  static const computerConfirm = 'computer confirms';
+
+  @override
+  Future<({String id, String message})> start({
+    required String method,
+    required String secret,
+    required String deviceId,
+    required String serverId,
+    required String fingerprint,
+  }) async {
+    started.add({
+      'method': method,
+      'secret': secret,
+      'deviceId': deviceId,
+      'serverId': serverId,
+      'fingerprint': fingerprint,
+    });
+    return (id: '${started.length}', message: 'phone message');
+  }
+
+  @override
+  Future<String> confirm(String id, String message) async =>
+      'phone confirms $message';
+
+  @override
+  Future<bool> verify(String id, String confirm) async =>
+      confirm == computerConfirm;
+}
 
 class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
   FakeLinkSession(this.server, this.apiKey);

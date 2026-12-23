@@ -16556,6 +16556,10 @@
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
+  "linkErrorHostOutdated": "The other device needs the current version of Mornye to pair. Update it there, then try again.",
+  "@linkErrorHostOutdated": {
+    "description": "Shown when the computer or phone to pair with runs a Mornye version from before the current way of pairing"
+  },
   "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"

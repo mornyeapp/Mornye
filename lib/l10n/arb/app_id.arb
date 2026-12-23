@@ -12254,6 +12254,7 @@
   "linkErrorCertificateTitle": "Perangkat tidak terverifikasi",
   "linkErrorCertificate": "Sertifikat keamanan perangkat tidak cocok dengan yang dilaporkannya. Seseorang di jaringan ini mungkin menyadap koneksi, jadi pemasangan dihentikan.",
   "linkErrorIncompatible": "Perangkat itu menjalankan versi Mornye yang tidak dapat dipasangkan dengan ponsel ini. Perbarui Mornye di kedua perangkat.",
+  "linkErrorHostOutdated": "Perangkat lain perlu Mornye versi terbaru agar bisa dipasangkan. Perbarui di sana, lalu coba lagi.",
   "linkErrorUnreachable": "Perangkat tidak dapat dijangkau. Pastikan Mornye terbuka di sana dan kedua perangkat berada di jaringan yang sama.",
   "linkErrorTimeout": "Perangkat tidak menjawab tepat waktu. Coba lagi.",
   "linkErrorInvalidAddress": "Masukkan alamat dan port yang valid, misalnya 192.168.1.20 dan 47710.",

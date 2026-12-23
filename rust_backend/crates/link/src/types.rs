@@ -111,10 +111,12 @@ impl LinkConfig {
             object["platform"] = Value::from(self.platform.as_str());
         }
         if let Some(features) = &self.features {
-            // The server enforces permissions whatever the app lists.
+            // What the server does itself, whatever the app lists.
             let mut features = features.clone();
-            if !features.iter().any(|f| f == crate::PERMISSIONS_FEATURE) {
-                features.push(crate::PERMISSIONS_FEATURE.to_owned());
+            for own in [crate::PERMISSIONS_FEATURE, crate::PAIR_EXCHANGE_FEATURE] {
+                if !features.iter().any(|f| f == own) {
+                    features.push(own.to_owned());
+                }
             }
             object["features"] = Value::from(features);
         }

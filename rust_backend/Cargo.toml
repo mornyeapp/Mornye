@@ -32,6 +32,10 @@ sha2 = "0.11"
 sha1 = "0.11"
 md-5 = "0.11"
 hmac = "0.13"
+# Mornye Link pairing. 0.4 is the newest release of spake2 that is not a
+# preview; it brings its own older sha2 and hkdf.
+spake2 = "=0.4.0"
+hkdf = "0.13"
 aes-gcm = "=0.11.1"
 aes = { version = "=0.9.4", features = ["zeroize"] }
 blowfish = { version = "=0.10.0", features = ["zeroize"] }

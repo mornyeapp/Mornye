@@ -705,21 +705,6 @@ class LinkCommandResult {
   }
 }
 
-/// The pairing proof: HMAC-SHA256 keyed by the PIN over the certificate
-/// fingerprint the phone observed and its device id. A relay presenting
-/// another certificate cannot produce it.
-String linkPairingProof({
-  required String pin,
-  required String fingerprint,
-  required String deviceId,
-}) {
-  final message = 'mornye-link-pair-v1:${fingerprint.toLowerCase()}:$deviceId';
-  return Hmac(
-    sha256,
-    utf8.encode(pin),
-  ).convert(utf8.encode(message)).toString();
-}
-
 String? _string(Object? value) {
   if (value is! String) return null;
   final trimmed = value.trim();
@@ -1109,6 +1094,10 @@ abstract final class LinkHostFeatures {
   /// The host exposes a multi-device playback target ([LinkOps.devices]).
   /// This is opt-in: hosts must not treat a missing feature list as support.
   static const connectDevices = 'connect.devices';
+
+  /// Pairing with a key exchange (`pair/start`, `pair/finish`). The server
+  /// announces it itself; a host without it needs an update to pair.
+  static const pairExchange = 'pair.pake';
 
   /// Pairing that asks the host for approval instead of requiring a PIN.
   static const pairRequest = 'pair.request';

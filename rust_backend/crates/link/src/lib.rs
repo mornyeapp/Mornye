@@ -19,8 +19,10 @@ mod api;
 mod auth;
 mod files;
 mod mdns;
+mod pair_client;
 mod pair_requests;
 mod pairing;
+mod pake;
 mod permissions;
 mod server;
 mod source;
@@ -48,6 +50,9 @@ use tokio_util::task::TaskTracker;
 const DEFAULT_NAME: &str = "Mornye";
 /// Platform of keys minted for third-party Subsonic apps.
 pub(crate) const SUBSONIC_PLATFORM: &str = "subsonic";
+/// The feature every server announces: it pairs through `pair/start` and
+/// `pair/finish`. Versions before 5.6.0 do not, and cannot pair with this one.
+pub const PAIR_EXCHANGE_FEATURE: &str = "pair.pake";
 /// The feature that turns on `pair/request` and `pair/wait`: a host answers
 /// them only when it announces it.
 pub const PAIR_REQUEST_FEATURE: &str = "pair.request";
@@ -121,7 +126,11 @@ impl LinkServer {
         let state = Arc::new(State {
             shared,
             store,
-            pairing: pairing::Pairing::new(tuning.pairing_ttl, tuning.pair_interval),
+            pairing: pairing::Pairing::new(
+                tuning.pairing_ttl,
+                tuning.pair_interval,
+                tuning.pair_session_ttl,
+            ),
             pair_requests: pair_requests::PairRequests::new(tuning.pair_request_ttl),
             clients: ws::Clients::default(),
             fingerprint: identity.fingerprint,

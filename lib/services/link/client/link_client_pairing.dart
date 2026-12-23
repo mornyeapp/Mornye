@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:mornye/services/link/client/link_client_http.dart';
+import 'package:mornye/services/link/client/link_pairing_exchange.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
 
@@ -37,6 +38,11 @@ class LinkPairingTarget {
   /// The fingerprint seen in the handshake, equal to [LinkServerInfo.fingerprint].
   String get fingerprint => info.fingerprint;
 
+  /// Whether the host pairs the way this version does. Hosts from before
+  /// 5.6.0 do not, and there is no falling back to their way.
+  bool get canPair =>
+      info.features?.contains(LinkHostFeatures.pairExchange) ?? false;
+
   /// The first 8 hex characters, grouped as the desktop shows them next to
   /// its PIN (`ab12 cd34`).
   String get shortFingerprint =>
@@ -65,6 +71,9 @@ enum LinkPairingError {
 
   /// Not a Mornye desktop, or another protocol version.
   incompatible,
+
+  /// The host runs a version that pairs in the old way only.
+  hostOutdated,
   invalidAddress,
 
   /// The desktop answered `bad_proof`: the PIN is wrong.
@@ -99,7 +108,8 @@ abstract interface class LinkPairingApi {
   /// [expectedFingerprint] is the one mDNS advertised, when known.
   Future<LinkPairingTarget> probe(Uri address, {String? expectedFingerprint});
 
-  /// Sends the PIN proof; returns the device's API key.
+  /// Pairs with [pin], which the other device shows; returns the device's
+  /// API key once that device proved it knows the PIN too.
   Future<LinkPairingResult> pair(
     LinkPairingTarget target, {
     required String pin,
@@ -148,17 +158,20 @@ final _pinPattern = RegExp(r'^\d{6}$');
 /// then every request is pinned to it.
 class LinkPairingClient implements LinkPairingApi {
   LinkPairingClient({
+    LinkPairingExchange exchange = const ChannelLinkPairingExchange(),
     Future<void> Function(Uri)? ensureAccess,
     HttpClient Function(Uri target)? firstContactClient,
     HttpClient Function(String fingerprint)? pinnedClient,
     Duration timeout = linkRequestTimeout,
     Duration pairWaitMinInterval = linkPairWaitMinInterval,
-  }) : _ensureAccess = ensureAccess ?? LocalNetworkAccess.instance.ensureAccess,
+  }) : _exchange = exchange,
+       _ensureAccess = ensureAccess ?? LocalNetworkAccess.instance.ensureAccess,
        _firstContactClient = firstContactClient ?? linkFirstContactHttpClient,
        _pinnedClient = pinnedClient ?? linkPinnedHttpClient,
        _timeout = timeout,
        _pairWaitMinInterval = pairWaitMinInterval;
 
+  final LinkPairingExchange _exchange;
   final Future<void> Function(Uri) _ensureAccess;
   final HttpClient Function(Uri target) _firstContactClient;
   final HttpClient Function(String fingerprint) _pinnedClient;
@@ -217,50 +230,78 @@ class LinkPairingClient implements LinkPairingApi {
     if (!_pinPattern.hasMatch(pin)) {
       throw const LinkPairingException(LinkPairingError.badPin);
     }
+    if (!target.canPair) {
+      throw const LinkPairingException(LinkPairingError.hostOutdated);
+    }
     final origin = Uri.parse(target.address);
     final client = _pinnedClient(target.fingerprint);
     try {
       await _ensureAccess(origin);
-      final response = await linkHttpSend(
+      final exchange = await _exchange.start(
+        method: 'pin',
+        secret: pin,
+        deviceId: device.deviceId,
+        serverId: target.info.serverId,
+        fingerprint: target.fingerprint,
+      );
+      final started = await linkHttpSend(
         client,
         'POST',
-        origin.replace(path: '$linkApiPath/pair'),
+        origin.replace(path: '$linkApiPath/pair/start'),
         json: {
           'deviceId': device.deviceId,
-          'name': device.name,
-          'platform': device.platform,
-          'proof': linkPairingProof(
-            pin: pin,
-            fingerprint: target.fingerprint,
-            deviceId: device.deviceId,
-          ),
+          'method': 'pin',
+          'message': exchange.message,
         },
         timeout: _timeout,
       );
-      final observed = response.certificateFingerprint;
-      if (observed != null && observed != target.fingerprint) {
-        throw const LinkPairingException(LinkPairingError.certificateMismatch);
-      }
-      final body = response.body;
-      if (response.statusCode == 429) {
-        throw const LinkPairingException(LinkPairingError.tooManyAttempts);
-      }
-      if (response.statusCode == 403) {
-        throw LinkPairingException(switch (body is Map ? body['error'] : null) {
-          'bad_proof' => LinkPairingError.badPin,
-          'pairing_closed' => LinkPairingError.pairingClosed,
-          _ => LinkPairingError.failed,
-        });
-      }
-      if (!response.ok || body is! Map) {
+      _checkPinnedResponse(started, target);
+      final answer = _exchangeReply(started);
+      final session = answer['session'];
+      final message = answer['message'];
+      if (session is! String || message is! String) {
         throw const LinkPairingException(LinkPairingError.failed);
       }
-      return _pairingResult(body, target);
+      final finished = await linkHttpSend(
+        client,
+        'POST',
+        origin.replace(path: '$linkApiPath/pair/finish'),
+        json: {
+          'session': session,
+          'name': device.name,
+          'platform': device.platform,
+          'confirm': await _exchange.confirm(exchange.id, message),
+        },
+        timeout: _timeout,
+      );
+      _checkPinnedResponse(finished, target);
+      final reply = _exchangeReply(finished);
+      final confirm = reply['confirm'];
+      // Nothing in the reply counts before this: anyone can answer 200.
+      if (confirm is! String || !await _exchange.verify(exchange.id, confirm)) {
+        throw const LinkPairingException(LinkPairingError.certificateMismatch);
+      }
+      return _pairingResult(reply, target);
     } catch (error) {
       throw _classify(error);
     } finally {
       client.close(force: true);
     }
+  }
+
+  /// The body of a `pair/start` or `pair/finish` that went well.
+  static Map<Object?, Object?> _exchangeReply(LinkHttpResponse response) {
+    final body = response.body;
+    if (response.ok && body is Map) return body;
+    throw LinkPairingException(switch ((
+      response.statusCode,
+      body is Map ? body['error'] : null,
+    )) {
+      (429, _) => LinkPairingError.tooManyAttempts,
+      (403, 'bad_proof') => LinkPairingError.badPin,
+      (403, 'pairing_closed') => LinkPairingError.pairingClosed,
+      _ => LinkPairingError.failed,
+    });
   }
 
   @override
@@ -359,8 +400,7 @@ class LinkPairingClient implements LinkPairingApi {
     LinkHttpResponse response,
     LinkPairingTarget target,
   ) {
-    final observed = response.certificateFingerprint;
-    if (observed != null && observed != target.fingerprint) {
+    if (response.certificateFingerprint != target.fingerprint) {
       throw const LinkPairingException(LinkPairingError.certificateMismatch);
     }
   }

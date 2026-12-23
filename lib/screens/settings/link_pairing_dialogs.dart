@@ -57,6 +57,7 @@ String linkPairingErrorMessage(AppLocalizations l10n, LinkPairingError error) =>
       LinkPairingError.cancelled => l10n.linkPairRequestCancelled,
       LinkPairingError.certificateMismatch => l10n.linkErrorCertificate,
       LinkPairingError.incompatible => l10n.linkErrorIncompatible,
+      LinkPairingError.hostOutdated => l10n.linkErrorHostOutdated,
       LinkPairingError.invalidAddress => l10n.linkErrorInvalidAddress,
       LinkPairingError.localNetworkPermission =>
         l10n.networkErrorLocalPermission,

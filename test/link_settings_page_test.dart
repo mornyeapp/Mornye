@@ -737,6 +737,26 @@ void main() {
       );
     }
 
+    testWidgets('a host that pairs in the old way needs an update', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester);
+      harness.pairing.targets['10.0.0.3'] = linkTestTarget(
+        'b',
+        host: '10.0.0.3',
+        features: const [LinkHostFeatures.pairRequest],
+        canPair: false,
+      );
+      harness.browser.resolve('b', '10.0.0.3');
+      await _settle(tester);
+      await tester.tap(find.text('Desktop b'));
+      await _settle(tester);
+      expect(find.text(_l10n.linkErrorHostOutdated), findsOneWidget);
+      expect(find.byType(LinkPairRequestDialog), findsNothing);
+      expect(find.byType(LinkPinDialog), findsNothing);
+      expect(harness.pairing.devices, isEmpty);
+    });
+
     testWidgets('a pairing that cannot be saved says so and can go on', (
       tester,
     ) async {
