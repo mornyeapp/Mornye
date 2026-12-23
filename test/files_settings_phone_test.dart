@@ -538,7 +538,7 @@ void main() {
   });
 
   testWidgets('a tablet opens Folder Organization as a phone does, with '
-      'each drawing beside its rows', (tester) async {
+      'each drawing above its rows', (tester) async {
     debugFilesAndroidSdkOverride = 33;
     await _pump(
       tester,
@@ -546,18 +546,18 @@ void main() {
       size: const Size(1200, 1600),
     );
     expect(find.text(l10n.sectionStorageAccess), findsOneWidget);
-    void beside(Type drawing, String row) => expect(
-      tester.getTopLeft(find.byType(drawing).first).dx,
-      greaterThan(tester.getTopRight(find.text(row)).dx),
+    void above(Type drawing, String row) => expect(
+      tester.getBottomLeft(find.byType(drawing).first).dy,
+      lessThan(tester.getTopLeft(find.text(row)).dy),
       reason: '$drawing',
     );
-    beside(FolderTreePreview, l10n.downloadFilenameFormat);
+    above(FolderTreePreview, l10n.downloadFilenameFormat);
     await tester.tap(
       find.widgetWithText(SettingsCategoryRow, l10n.downloadFolderOrganization),
     );
     await tester.pumpAndSettle();
-    beside(FolderTreePreview, l10n.downloadSeparateSinglesFolder);
-    beside(ArtistFolderPreview, l10n.downloadUseAlbumArtistForFolders);
+    above(FolderTreePreview, l10n.downloadSeparateSinglesFolder);
+    above(ArtistFolderPreview, l10n.downloadUseAlbumArtistForFolders);
     await pageBack(tester);
     await tester.pumpAndSettle();
     expect(find.byType(SettingsCategoryRow), findsOneWidget);
