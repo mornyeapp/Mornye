@@ -16,6 +16,7 @@ import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/notification_service.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_auto_keep.dart';
 import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_download_partials.dart';
@@ -84,19 +85,29 @@ final linkPhonePlayerProvider = Provider<LinkPhonePlayer>(
 );
 
 /// Queue item refs for the paired desktop, remembered for its session.
-final linkTrackRefCacheProvider = Provider<LinkTrackRefCache>(
-  (ref) => LinkTrackRefCache(
+final linkTrackRefCacheProvider = Provider<LinkTrackRefCache>((ref) {
+  final pairedServers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  final servers = {for (final server in pairedServers) server.serverId: server};
+  return LinkTrackRefCache(
     lookup: ref.watch(linkLibraryLookupProvider),
     server: ref.watch(linkPhoneClientProvider)?.server,
-  ),
-);
+    servers: servers,
+  );
+});
 
-final linkTrackResolverProvider = Provider<LinkTrackResolver>(
-  (ref) => LinkTrackResolver(
+final linkTrackResolverProvider = Provider<LinkTrackResolver>((ref) {
+  final pairedServers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  final servers = {for (final server in pairedServers) server.serverId: server};
+  return LinkTrackResolver(
     lookup: ref.watch(linkLibraryLookupProvider),
     server: ref.watch(linkPhoneClientProvider)?.server,
-  ),
-);
+    servers: servers,
+  );
+});
 
 /// Sends this phone's song files to the paired desktop. One instance for the
 /// app, so a new handoff stops the uploads of the one before.
@@ -388,12 +399,24 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
   ref.listen(linkPhoneReceiverProvider, (_, _) {});
   ref.listen(linkPhoneSenderProvider, (_, _) {});
   ref.listen(linkAutoKeepProvider, (_, _) {});
+  ref.listen(linkPhoneOtherSessionsProvider, (_, _) {});
   final client = ref.watch(linkPhoneClientProvider);
   final handoff = ref.watch(linkHandoffProvider);
   final computersLoaded = ref.watch(
     linkComputerPermissionsProvider.select((computers) => computers.loaded),
   );
   if (client == null || handoff == null || !computersLoaded) return null;
+  return _startPhoneSession(ref, handoff, active: true);
+});
+
+/// Every host uses the same permission and queue-lock checks. Only the
+/// destination can switch this phone's player to its desktop player.
+LinkPhoneSession _startPhoneSession(
+  Ref ref,
+  LinkHandoff handoff, {
+  required bool active,
+}) {
+  final client = handoff.client;
   final session = LinkPhoneSession(
     client: client,
     player: handoff.player,
@@ -409,19 +432,23 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
           phoneHost: server.isPhone,
         ),
     queueLocked: () => ref.read(settingsProvider).queueLocked,
-    lyricsTranslations: LinkLyricsTranslations(
-      sharing: ref.watch(lyricsTranslationSharingProvider),
-      send: (message, _) {
-        if (client.connectionState == LinkConnectionState.connected) {
-          client.send(message);
-        }
-      },
-    ),
-    onDesktopPlaybackStarted: () {
-      if (ref.mounted) {
-        ref.read(linkPlaysOnDesktopProvider.notifier).set(true);
-      }
-    },
+    lyricsTranslations: !active
+        ? null
+        : LinkLyricsTranslations(
+            sharing: ref.watch(lyricsTranslationSharingProvider),
+            send: (message, _) {
+              if (client.connectionState == LinkConnectionState.connected) {
+                client.send(message);
+              }
+            },
+          ),
+    onDesktopPlaybackStarted: !active
+        ? null
+        : () {
+            if (ref.mounted) {
+              ref.read(linkPlaysOnDesktopProvider.notifier).set(true);
+            }
+          },
   )..start();
   ref.listen(settingsProvider.select((s) => (s.autoplay, s.autoMix)), (_, _) {
     scheduleMicrotask(() {
@@ -434,4 +461,44 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
   });
   ref.onDispose(session.dispose);
   return session;
+}
+
+/// The phone's side of the session with paired computer [serverId] when it
+/// is not the one [linkPhoneFeaturesProvider] talks to: that computer lists
+/// this phone too, so it hears what the phone plays and may steer it ("Play
+/// on iPhone" there). Without it the phone reports to the active computer
+/// alone, and the other one shows a stale phone that ignores its commands.
+/// Hand-offs it asks for go to that computer, through its own session.
+final linkPhoneOtherSessionProvider = Provider.autoDispose
+    .family<LinkPhoneSession?, String>((ref, serverId) {
+      if (!isLinkPhonePlatform) return null;
+      final client = ref.watch(linkClientForServerProvider(serverId));
+      final active = ref.watch(
+        linkPhoneClientProvider.select(
+          (current) => current?.server.serverId == serverId,
+        ),
+      );
+      final loaded = ref.watch(
+        linkComputerPermissionsProvider.select((s) => s.loaded),
+      );
+      if (client == null || active || !loaded) return null;
+      final handoff = LinkHandoff(
+        client: client,
+        player: ref.watch(linkPhonePlayerProvider),
+        refs: ref.watch(linkTrackRefCacheProvider),
+        resolver: ref.watch(linkTrackResolverProvider),
+        files: ref.watch(linkPhoneFilesProvider),
+        isCharging: PlatformBridge.isCharging,
+      );
+      return _startPhoneSession(ref, handoff, active: false);
+    });
+
+/// Keeps [linkPhoneOtherSessionProvider] running for every paired computer.
+final linkPhoneOtherSessionsProvider = Provider<void>((ref) {
+  final servers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  for (final server in servers) {
+    ref.watch(linkPhoneOtherSessionProvider(server.serverId));
+  }
 });

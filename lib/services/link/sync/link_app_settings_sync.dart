@@ -113,10 +113,10 @@ final linkAppSettingsSyncGroup = LinkSyncGroup(
   ],
 );
 
-/// Runs the app settings group on phones; the app root keeps it alive.
-final linkAppSettingsSyncRunnerProvider =
-    NotifierProvider<LinkPreferenceSyncRunner, void>(
-      () => LinkPreferenceSyncRunner(linkAppSettingsSyncGroup),
+final linkAppSettingsSyncRunnerForServerProvider = NotifierProvider.autoDispose
+    .family<LinkPreferenceSyncRunner, void, String>(
+      (serverId) =>
+          LinkPreferenceSyncRunner(linkAppSettingsSyncGroup, serverId),
     );
 
 /// Registers the app settings exchange on the host's [router] and watches

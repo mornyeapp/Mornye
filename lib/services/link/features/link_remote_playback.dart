@@ -42,6 +42,10 @@ class LinkPlaysOnDesktop extends Notifier<bool> {
     // Whether the desktop played when last heard from on this connection.
     bool? desktopPlaying;
     void heard(LinkPlayerState? desktop) {
+      if (!ref.mounted ||
+          !identical(ref.read(linkPhoneClientProvider), client)) {
+        return;
+      }
       final was = desktopPlaying;
       final now = desktopPlaying =
           desktop != null && desktop.playing && desktop.track != null;
@@ -59,6 +63,7 @@ class LinkPlaysOnDesktop extends Notifier<bool> {
     // keeps the desktop.
     var connection = client.connectionState;
     var connects = 0;
+    ref.onDispose(() => connects++);
     Future<void> readDesktop() async {
       final attempt = ++connects;
       try {

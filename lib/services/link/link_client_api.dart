@@ -18,6 +18,7 @@ class LinkServerRecord {
     this.publicAddress,
     this.suggestedPublicAddress,
     this.publicAddressInvalid = false,
+    this.libraryId,
   });
 
   final String serverId;
@@ -52,6 +53,11 @@ class LinkServerRecord {
   /// disabled until the person edits it.
   final bool publicAddressInvalid;
 
+  /// The id of the library the host serves, the same on every computer
+  /// whose library holds the same files (one NAS folder shared by two
+  /// computers); null for an older host or an empty library.
+  final String? libraryId;
+
   /// Whether the host has the optional ability [feature].
   bool supports(String feature) => features?.contains(feature) ?? true;
 
@@ -67,6 +73,7 @@ class LinkServerRecord {
     Object? publicAddress = _keepPublicAddress,
     Object? suggestedPublicAddress = _keepPublicAddress,
     bool? publicAddressInvalid,
+    Object? libraryId = _keepLibraryId,
   }) => LinkServerRecord(
     serverId: serverId,
     name: name ?? this.name,
@@ -86,6 +93,9 @@ class LinkServerRecord {
         ? this.suggestedPublicAddress
         : suggestedPublicAddress as String?,
     publicAddressInvalid: publicAddressInvalid ?? this.publicAddressInvalid,
+    libraryId: identical(libraryId, _keepLibraryId)
+        ? this.libraryId
+        : libraryId as String?,
   );
 
   /// The same record with what the host announced in [info] or a welcome.
@@ -93,15 +103,18 @@ class LinkServerRecord {
     required String platform,
     required List<String>? features,
     String? suggestedPublicAddress,
+    String? libraryId,
   }) =>
       platform == this.platform &&
           listEquals(features, this.features) &&
-          suggestedPublicAddress == this.suggestedPublicAddress
+          suggestedPublicAddress == this.suggestedPublicAddress &&
+          libraryId == this.libraryId
       ? this
       : copyWith(
           platform: platform,
           features: features,
           suggestedPublicAddress: suggestedPublicAddress,
+          libraryId: libraryId,
         );
 
   Map<String, dynamic> toJson() => {
@@ -116,6 +129,7 @@ class LinkServerRecord {
     'publicAddress': ?publicAddress,
     'suggestedPublicAddress': ?suggestedPublicAddress,
     if (publicAddressInvalid) 'publicAddressInvalid': true,
+    'libraryId': ?libraryId,
   };
 
   static LinkServerRecord? fromJson(Object? json) {
@@ -142,12 +156,14 @@ class LinkServerRecord {
       publicAddress: linkPublicUrl(json['publicAddress']),
       suggestedPublicAddress: linkPublicUrl(json['suggestedPublicAddress']),
       publicAddressInvalid: json['publicAddressInvalid'] == true,
+      libraryId: linkLibraryIdFromJson(json['libraryId']),
     );
   }
 }
 
 const Object _keepFeatures = Object();
 const Object _keepPublicAddress = Object();
+const Object _keepLibraryId = Object();
 
 enum LinkConnectionState { disconnected, connecting, connected }
 

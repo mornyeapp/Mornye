@@ -355,9 +355,12 @@ void main() {
       overrides: [linkPhoneClientProvider.overrideWithValue(pixel.client)],
     );
     addTearDown(phone.dispose);
-    phone.listen(linkConnectDevicesProvider, (_, _) {});
+    final devicesProvider = linkConnectDevicesProvider(
+      pixel.client.server.serverId,
+    );
+    phone.listen(devicesProvider, (_, _) {});
     await flush(tester);
-    var devices = phone.read(linkConnectDevicesProvider);
+    var devices = phone.read(devicesProvider);
     expect(devices.enabled, isTrue);
     expect(devices.loading, isFalse);
     expect(
@@ -378,7 +381,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await pixel.player.pause();
     await tester.pump(const Duration(milliseconds: 300));
-    devices = phone.read(linkConnectDevicesProvider);
+    devices = phone.read(devicesProvider);
     expect(devices.activeId, 'p1');
     expect(devices.devices.first.state?.track?.title, 'Mine');
     phone.dispose();
@@ -397,9 +400,12 @@ void main() {
       overrides: [linkPhoneClientProvider.overrideWithValue(pixel.client)],
     );
     addTearDown(phone.dispose);
-    phone.listen(linkConnectDevicesProvider, (_, _) {});
+    final devicesProvider = linkConnectDevicesProvider(
+      pixel.client.server.serverId,
+    );
+    phone.listen(devicesProvider, (_, _) {});
     await flush(tester);
-    expect(phone.read(linkConnectDevicesProvider).enabled, isFalse);
+    expect(phone.read(devicesProvider).enabled, isFalse);
     expect(pixel.client.asked, isEmpty);
     expect(devicesSentTo('p1'), isEmpty);
     phone.dispose();

@@ -11,11 +11,13 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_library_jobs_host.dart';
 import 'package:mornye/services/link/features/link_library_jobs_client.dart';
 import 'package:mornye/services/link/features/link_library_reconcile.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
+import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -39,6 +41,23 @@ class _Extensions extends ExtensionNotifier {
   ExtensionState build() => const ExtensionState(isInitialized: true);
 }
 
+class _Computers extends LinkClientController {
+  _Computers(this.owner, this.playing);
+  final LinkClientApi owner;
+  final LinkClientApi playing;
+
+  @override
+  LinkClientState build() => LinkClientState(
+    loaded: true,
+    servers: [playing.server, owner.server],
+    activeServerId: playing.server.serverId,
+  );
+
+  @override
+  LinkClientApi? clientFor(String serverId) =>
+      serverId == owner.server.serverId ? owner : playing;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   FlutterSecureStorage.setMockInitialValues({});
@@ -58,9 +77,14 @@ void main() {
     ),
   );
 
-  for (final mornye in [false, true]) {
+  for (final (mornye, anotherPlays) in const [
+    (false, false),
+    (false, true),
+    (true, false),
+    (true, true),
+  ]) {
     testWidgets(
-      'remote conversion sends chosen settings only after confirmation ($mornye)',
+      'remote conversion sends chosen settings to the owner only after confirmation ($mornye, another plays: $anotherPlays)',
       (tester) async {
         final client = FakeLinkClient(
           onGet: (_, _) => {
@@ -76,16 +100,33 @@ void main() {
             succeeded: 1,
           ).toJson(),
         );
+        final other = FakeLinkClient(
+          server: const LinkServerRecord(
+            serverId: 'server-2',
+            connectionId: 'conn-2',
+            name: 'Office PC',
+            address: 'https://192.0.2.11:8443',
+            fingerprint: '12:34',
+          ),
+        );
         final container = ProviderContainer(
           overrides: [
-            linkPhoneClientProvider.overrideWithValue(client),
+            if (anotherPlays)
+              linkClientControllerProvider.overrideWith(
+                () => _Computers(client, other),
+              ),
+            linkPhoneClientProvider.overrideWithValue(
+              anotherPlays ? other : client,
+            ),
             linkLibraryReconcileProvider.overrideWithValue((_, _) async {}),
           ],
         );
         addTearDown(() async {
           container.dispose();
           await client.close();
+          await other.close();
         });
+        expect(hasLinkLibrarySongs(container, [item]), isTrue);
         var accepted = 0;
         await tester.pumpWidget(
           UncontrolledProviderScope(
@@ -153,13 +194,20 @@ void main() {
           'ditherHighPass': false,
         });
         expect(accepted, 1);
+        expect(other.posts, isEmpty);
+        expect(
+          container.read(linkPhoneClientProvider),
+          same(anotherPlays ? other : client),
+        );
         // Ends like a conversion on this phone: progress, then the result.
         expect(find.byType(BatchProgressDialog), findsNothing);
         expect(find.text('Converted 1 of 1 track to FLAC'), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
+  }
 
+  for (final mornye in [false, true]) {
     testWidgets('desktop song menu offers remote file actions ($mornye)', (
       tester,
     ) async {
@@ -247,6 +295,8 @@ void main() {
             linkLibraryReconcileProvider.overrideWithValue((_, _) async {}),
           ],
         );
+        // The app keeps the selected computer's jobs alive after the dialog.
+        container.listen(linkLibraryJobsProvider, (_, _) {});
         addTearDown(() async {
           host.close();
           container.dispose();

@@ -1372,6 +1372,63 @@ void main() {
       expect(desktop.posts.single.body['action'], LinkActions.pause);
     });
 
+    test('a late response cannot take over after changing computers', () async {
+      final reply = Completer<Object?>();
+      final first = FakeLinkClient(onGet: (_, _) => reply.future);
+      final second = FakeLinkClient(
+        onGet: (_, _) => _state(playing: false)['state'],
+      );
+      addTearDown(first.close);
+      addTearDown(second.close);
+      final switching = ProviderContainer(
+        overrides: [
+          linkPhoneClientProvider.overrideWith(
+            (ref) => ref.watch(linkActiveClientProvider),
+          ),
+          musicPlayerRuntimeProvider.overrideWithValue(runtime),
+          linkPhoneOptionsProvider.overrideWith(
+            () => LinkPhoneOptionsNotifier(
+              initial: const LinkPhoneOptions(
+                loaded: true,
+                followDesktop: true,
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(switching.dispose);
+      final destination = switching.read(linkActiveClientProvider.notifier);
+      destination.set(first);
+      switching.listen(linkPlaysOnDesktopProvider, (_, _) {});
+      expect(first.gets, contains(LinkOps.state));
+      destination.set(second);
+      await switching.pump();
+      reply.complete(_state()['state']);
+      await settle();
+      expect(switching.read(linkPlaysOnDesktopProvider), isFalse);
+      second.push(_state());
+      expect(switching.read(linkPlaysOnDesktopProvider), isTrue);
+    });
+
+    test('forgetting the destination resets remote playback mode', () {
+      final switching = ProviderContainer(
+        overrides: [
+          linkPhoneClientProvider.overrideWith(
+            (ref) => ref.watch(linkActiveClientProvider),
+          ),
+          musicPlayerRuntimeProvider.overrideWithValue(runtime),
+        ],
+      );
+      addTearDown(switching.dispose);
+      switching.read(linkActiveClientProvider.notifier).set(client);
+      switching.listen(linkPlaysOnDesktopProvider, (_, _) {});
+      switching.read(linkPlaysOnDesktopProvider.notifier).set(true);
+      expect(switching.read(linkPlaysOnDesktopProvider), isTrue);
+
+      switching.read(linkActiveClientProvider.notifier).set(null);
+      expect(switching.read(linkPlaysOnDesktopProvider), isFalse);
+    });
+
     test('a phone the desktop pauses follows it', () async {
       final desktop = FakeLinkClient(
         onGet: (op, query) => _state(playing: false)['state'],

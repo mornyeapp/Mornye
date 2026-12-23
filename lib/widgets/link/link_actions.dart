@@ -11,6 +11,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
@@ -36,7 +37,7 @@ import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
 export 'package:mornye/services/link/features/link_phone_client.dart'
-    show linkDesktopName, linkPhoneClientProvider;
+    show linkDesktopName, linkPhoneClientProvider, linkServerName;
 
 final _log = AppLogger('LinkActions');
 
@@ -106,9 +107,16 @@ Widget linkDeviceMovingIndicator(BuildContext context) => context.isMornye
       );
 
 /// The name the connected host lists [target] under, else the host's own.
-String linkTargetName(WidgetRef ref, LinkClientApi client, String? target) {
+String linkTargetName(
+  ProviderContainer ref,
+  LinkClientApi client,
+  String? target,
+) {
   if (target != null) {
-    for (final device in ref.read(linkConnectDevicesProvider).devices) {
+    for (final device
+        in ref
+            .read(linkConnectDevicesProvider(client.server.serverId))
+            .devices) {
       if (device.id == target && device.name.isNotEmpty) return device.name;
     }
   }
@@ -121,14 +129,16 @@ String linkTargetName(WidgetRef ref, LinkClientApi client, String? target) {
 /// where requests without a target go.
 Future<void> linkPlayOnDesktop(
   BuildContext context,
-  WidgetRef ref, {
+  ProviderContainer ref, {
   String? target,
 }) async {
   final handoff = ref.read(linkHandoffProvider);
   if (handoff == null) return;
   final playback = ref.read(linkPlaysOnDesktopProvider.notifier);
   final name = linkTargetName(ref, handoff.client, target);
-  final routed = ref.read(linkConnectDevicesProvider).targetId;
+  final routed = ref
+      .read(linkConnectDevicesProvider(handoff.client.server.serverId))
+      .targetId;
   final showsHost = target == null || routed == null || target == routed;
   var sending = false;
   try {
@@ -140,7 +150,12 @@ Future<void> linkPlayOnDesktop(
         _notify(context, context.l10n.linkHandoffSending(name));
       },
     );
-    if (result != null && result.started && showsHost) playback.set(true);
+    if (result != null &&
+        result.started &&
+        showsHost &&
+        identical(ref.read(linkPhoneClientProvider), handoff.client)) {
+      playback.set(true);
+    }
     if (!context.mounted) return;
     if (sending) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final l10n = context.l10n;
@@ -167,7 +182,7 @@ Future<void> linkPlayOnDesktop(
 /// "Continue on this phone": takes over what the desktop plays.
 Future<void> linkContinueOnPhone(
   BuildContext context,
-  WidgetRef ref, {
+  ProviderContainer ref, {
   String? target,
 }) async {
   final handoff = ref.read(linkHandoffProvider);
@@ -176,7 +191,10 @@ Future<void> linkContinueOnPhone(
   final name = linkTargetName(ref, handoff.client, target);
   try {
     final result = await handoff.continueOnPhone(target: target);
-    if (result.started) playback.set(false);
+    if (result.started &&
+        identical(ref.read(linkPhoneClientProvider), handoff.client)) {
+      playback.set(false);
+    }
     if (!context.mounted) return;
     final l10n = context.l10n;
     if (!result.started) {
@@ -192,6 +210,94 @@ Future<void> linkContinueOnPhone(
   } on Object catch (error) {
     if (context.mounted) _failed(context, handoff.client, error, name: name);
   }
+}
+
+/// Moves the music to a paired computer, handing off the phone queue when it
+/// is playing or the destination is empty. A playing desktop's queue goes
+/// through the phone when switching computers. With [target], one of the
+/// devices that computer lists plays instead of its default output.
+Future<void> linkSelectDesktop(
+  BuildContext context,
+  ProviderContainer ref,
+  String serverId, {
+  required bool handoff,
+  String? target,
+}) async {
+  final activeClient = ref.read(linkPhoneClientProvider);
+  final client =
+      ref.read(linkClientForServerProvider(serverId)) ??
+      (activeClient?.server.serverId == serverId ? activeClient : null);
+  if (client == null ||
+      client.connectionState != LinkConnectionState.connected) {
+    return;
+  }
+  bool stillSelected() =>
+      identical(ref.read(linkPhoneClientProvider), client) &&
+      client.connectionState == LinkConnectionState.connected;
+  final controller = ref.read(linkClientControllerProvider.notifier);
+  var shouldHandoff = handoff;
+  try {
+    if (ref.read(linkPlaysOnDesktopProvider) &&
+        ref.read(linkClientControllerProvider).activeServerId != serverId) {
+      final source = ref.read(linkActiveConnectDevicesProvider);
+      final playing = source.devices
+          .where((device) => !device.self && device.id == source.activeId)
+          .firstOrNull;
+      await linkContinueOnPhone(context, ref, target: playing?.id);
+      if (!context.mounted ||
+          !identical(ref.read(linkPhoneClientProvider), activeClient)) {
+        return;
+      }
+      if (ref.read(linkPlaysOnDesktopProvider)) return;
+      shouldHandoff = true;
+    }
+    if (client.connectionState != LinkConnectionState.connected) return;
+    await controller.setActive(serverId);
+    if (!context.mounted || !stillSelected()) return;
+    if (!shouldHandoff && ref.read(localMediaItemProvider).value != null) {
+      LinkPlayerState? destination;
+      try {
+        destination = LinkPlayerState.fromJson(await client.get(LinkOps.state));
+      } on Object {
+        destination = null;
+      }
+      shouldHandoff = destination != null && destination.track == null;
+    }
+  } on Object catch (error) {
+    if (context.mounted) _failed(context, client, error);
+    return;
+  }
+  // The user can select or forget a different computer during the state read.
+  if (!context.mounted || !stillSelected()) return;
+  if (shouldHandoff) {
+    await linkPlayOnDesktop(context, ref, target: target);
+    return;
+  }
+  // The computer already plays: what it plays moves to the chosen device.
+  final devices = ref.read(linkConnectDevicesProvider(serverId));
+  if (target != null && devices.enabled && devices.activeId != target) {
+    if (devices.transferring) return;
+    final name = linkTargetName(ref, client, target);
+    try {
+      final skipped = await ref
+          .read(linkConnectDevicesProvider(serverId).notifier)
+          .transferTo(target);
+      if (!stillSelected()) return;
+      if (skipped > 0 && context.mounted) {
+        _notify(context, context.l10n.linkDeviceMoveSkipped(skipped, name));
+      }
+    } on Object catch (error) {
+      if (context.mounted) _failed(context, client, error, name: name);
+      return;
+    }
+  }
+  ref
+      .read(linkPlaysOnDesktopProvider.notifier)
+      .set(
+        target == null ||
+            devices.targetId == null ||
+            target == devices.targetId,
+      );
 }
 
 /// Sends a `POST downloads` [body] and reports how many tracks the desktop

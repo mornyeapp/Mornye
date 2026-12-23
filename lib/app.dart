@@ -334,6 +334,21 @@ class _AppMediaQuery extends ConsumerWidget {
   }
 }
 
+/// A live subscription for each paired computer, independent of the player.
+/// Forgetting one drops only its subscriptions and their timers.
+final _linkPairedSyncProvider = Provider<void>((ref) {
+  final servers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  for (final server in servers) {
+    final id = server.serverId;
+    ref.listen(linkSyncRunnerForServerProvider(id), (_, _) {});
+    ref.listen(linkSoundSyncRunnerForServerProvider(id), (_, _) {});
+    ref.listen(linkProfileSyncRunnerForServerProvider(id), (_, _) {});
+    ref.listen(linkAppSettingsSyncRunnerForServerProvider(id), (_, _) {});
+  }
+});
+
 class MornyeApp extends ConsumerWidget {
   final bool disableOverscrollEffects;
 
@@ -357,11 +372,7 @@ class MornyeApp extends ConsumerWidget {
     // On phones, keeps the link to a paired computer, its sync and the
     // remote control features running.
     if (ref.read(linkClientSupportedProvider)) {
-      ref.listen(linkClientControllerProvider, (_, _) {});
-      ref.listen(linkSyncRunnerProvider, (_, _) {});
-      ref.listen(linkSoundSyncRunnerProvider, (_, _) {});
-      ref.listen(linkProfileSyncRunnerProvider, (_, _) {});
-      ref.listen(linkAppSettingsSyncRunnerProvider, (_, _) {});
+      ref.listen(_linkPairedSyncProvider, (_, _) {});
       ref.listen(linkPhoneFeaturesProvider, (_, _) {});
       ref.listen(linkTransferOfferNoticesProvider, (_, _) {});
       // Hides a computer's songs while it is not connected.

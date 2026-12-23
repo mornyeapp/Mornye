@@ -181,7 +181,14 @@ class LinkPhoneSession {
   /// Tells a host that lists its devices again what this phone lets it do,
   /// after the person changed it here.
   void announceAllows() {
-    if (!_disposed && _connected && _listsDevices) _announce();
+    if (_disposed || !_connected) return;
+    if (_listsDevices) _announce();
+    if (_sharesPlayer) {
+      _schedule();
+    } else {
+      _debounceTimer?.cancel();
+      _heartbeatTimer?.cancel();
+    }
   }
 
   void dispose() {
@@ -201,15 +208,23 @@ class LinkPhoneSession {
   void _restartHeartbeat() {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
-    if (_disposed || !_connected || !player.snapshot.playing) return;
+    if (_disposed ||
+        !_connected ||
+        !_sharesPlayer ||
+        !player.snapshot.playing) {
+      return;
+    }
     _heartbeatTimer = Timer(heartbeat, pushState);
   }
 
   bool get _connected =>
       client.connectionState == LinkConnectionState.connected;
 
+  bool get _sharesPlayer =>
+      allows?.call(client.server.serverId, LinkPermission.player) ?? true;
+
   void _schedule() {
-    if (_disposed || !_connected) return;
+    if (_disposed || !_connected || !_sharesPlayer) return;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(debounce, pushState);
   }
@@ -278,7 +293,7 @@ class LinkPhoneSession {
 
   /// Sends this phone's player now.
   void pushState() {
-    if (_disposed || !_connected) return;
+    if (_disposed || !_connected || !_sharesPlayer) return;
     _debounceTimer?.cancel();
     final snapshot = player.snapshot;
     final start = linkQueueWindow(snapshot.queue.length, snapshot.index).start;

@@ -35,6 +35,7 @@ enum LinkSessionIssue {
 /// A [LinkClientApi] the client controller can drive.
 abstract interface class LinkSession implements LinkClientApi {
   LinkSessionIssue? get issue;
+  bool matchesApiKey(String apiKey);
 
   /// Connects and keeps reconnecting until [dispose].
   void start();
@@ -279,6 +280,8 @@ class LinkClientSession
 
   LinkServerRecord _server;
   final String _apiKey;
+  @override
+  bool matchesApiKey(String apiKey) => _apiKey == apiKey;
   final LinkDeviceIdentity _device;
   final HttpClient Function(LinkServerRecord server) _createHttpClient;
   final HttpClient Function(Uri origin)? _createPublicHttpClient;
@@ -916,6 +919,7 @@ class LinkClientSession
             : '',
         features: linkHostFeaturesFromJson(reply['features']),
         suggestedPublicAddress: suggestedPublicAddress,
+        libraryId: linkLibraryIdFromJson(reply['libraryId']),
       );
       // An older host says nothing and allows everything.
       _setHostPermissions(linkPermissionsFromJson(reply['permissions']));

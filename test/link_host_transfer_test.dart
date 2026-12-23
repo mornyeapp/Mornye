@@ -62,6 +62,7 @@ void main() {
   late ProviderContainer container;
   final phones = <LinkBridgedPhone>[];
   final lists = <ProviderContainer>[];
+  final devicesProvider = linkConnectDevicesProvider('server-1');
 
   setUp(() {
     debugDesktopPlatformOverride = true;
@@ -162,7 +163,7 @@ void main() {
     final list = ProviderContainer(
       overrides: [linkPhoneClientProvider.overrideWithValue(phone.client)],
     );
-    list.listen(linkConnectDevicesProvider, (_, _) {});
+    list.listen(devicesProvider, (_, _) {});
     lists.add(list);
     return list;
   }
@@ -177,7 +178,7 @@ void main() {
     Object? error;
     var done = false;
     list
-        .read(linkConnectDevicesProvider.notifier)
+        .read(devicesProvider.notifier)
         .transferTo(target)
         .then(
           (_) => done = true,
@@ -269,7 +270,7 @@ void main() {
     final (:pixel, :tablet) = await connect(tester);
     final list = devicesOf(pixel);
     await flush(tester);
-    expect(list.read(linkConnectDevicesProvider).activeId, 'p1');
+    expect(list.read(devicesProvider).activeId, 'p1');
     pixel.player.calls.clear();
 
     // Until the tablet says it started, the Pixel goes on.
@@ -288,7 +289,7 @@ void main() {
     expect(pixel.player.calls, ['pause']);
     expect(pixel.player.snapshot.playing, isFalse);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(list.read(linkConnectDevicesProvider).activeId, 'p2');
+    expect(list.read(devicesProvider).activeId, 'p2');
     expect(hostState().followedPhone, 'p2');
     // Nothing sounded here.
     expect(player.calls, isEmpty);
@@ -326,7 +327,7 @@ void main() {
     );
     final list = devicesOf(pixel);
     await flush(tester);
-    expect(list.read(linkConnectDevicesProvider).activeId, 'server-1');
+    expect(list.read(devicesProvider).activeId, 'server-1');
 
     expect(await transfer(tester, list, 'p2'), isNull);
     expect(tablet.player.calls, contains('playQueue'));
@@ -361,9 +362,7 @@ void main() {
     pixel.player.calls.clear();
     final hold = tablet.player.holdPlayQueue = Completer<void>();
 
-    final moving = list
-        .read(linkConnectDevicesProvider.notifier)
-        .transferTo('p2');
+    final moving = list.read(devicesProvider.notifier).transferTo('p2');
     Object? error;
     moving
         .then(
@@ -374,7 +373,7 @@ void main() {
         )
         .ignore();
     await flush(tester);
-    expect(list.read(linkConnectDevicesProvider).transferringTo, 'p2');
+    expect(list.read(devicesProvider).transferringTo, 'p2');
 
     // A second transfer meanwhile, from another phone, is refused.
     Object? busy;
@@ -394,7 +393,7 @@ void main() {
     await tester.pump(LinkDesktopHost.commandTimeout);
     await flush(tester);
     expect((error! as LinkException).code, LinkDeviceErrors.noAnswer);
-    final devices = list.read(linkConnectDevicesProvider);
+    final devices = list.read(devicesProvider);
     expect(devices.transferringTo, isNull);
     expect(devices.error, isA<LinkException>());
     expect(pixel.player.calls, isEmpty);
@@ -717,11 +716,9 @@ void main() {
     await flush(tester);
     await tester.pump(LinkDesktopHost.stateDelay);
     await flush(tester);
-    expect(list.read(linkConnectDevicesProvider).activeId, 'p1');
+    expect(list.read(devicesProvider).activeId, 'p1');
 
-    final taking = list
-        .read(linkConnectDevicesProvider.notifier)
-        .transferTo('p2');
+    final taking = list.read(devicesProvider.notifier).transferTo('p2');
     await flush(tester);
     // Another move meanwhile waits its turn.
     expect(await moveRefusal(tester, 'server-1'), LinkDeviceErrors.busy);

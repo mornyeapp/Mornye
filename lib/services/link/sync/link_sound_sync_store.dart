@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/automix_options.dart';
@@ -77,6 +78,7 @@ class LinkSoundMemoryStorage implements LinkSoundSyncStorage {
 class LinkSoundExchange {
   const LinkSoundExchange({
     required this.device,
+    required this.revision,
     required this.captured,
     required this.applied,
     required this.items,
@@ -84,6 +86,9 @@ class LinkSoundExchange {
 
   /// This device's sync id.
   final String device;
+
+  /// In-memory version of this snapshot, never sent to another device.
+  final int revision;
 
   /// Local edits found and stamped before merging.
   final int captured;
@@ -131,6 +136,10 @@ class LinkSoundSync {
   final _here = <LinkSoundId>{};
   Future<void>? _loading;
   Future<void> _queue = Future.value();
+  final _revision = ValueNotifier<int>(0);
+
+  /// Lets the other paired computers pick up winning edits from a peer.
+  ValueListenable<int> get changes => _revision;
 
   /// This device's sync id (the `origin` of its own edits).
   Future<String> deviceId() => _locked(() async => _device!);
@@ -142,7 +151,10 @@ class LinkSoundSync {
   /// Records local edits and returns how many were found.
   Future<int> captureLocal() => _locked(() async {
     final captured = await _capture();
-    if (captured > 0) await _save();
+    if (captured > 0) {
+      await _save();
+      _revision.value++;
+    }
     return captured;
   });
 
@@ -166,9 +178,13 @@ class LinkSoundSync {
           await _adopt(winners);
         }
         _pruneTombstones();
-        if (captured > 0 || winners.isNotEmpty) await _save();
+        if (captured > 0 || winners.isNotEmpty) {
+          await _save();
+          _revision.value++;
+        }
         return LinkSoundExchange(
           device: _device!,
+          revision: _revision.value,
           captured: captured,
           applied: winners.length,
           items: _items.values.toList(growable: false),

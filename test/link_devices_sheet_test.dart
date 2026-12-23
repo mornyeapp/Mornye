@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
@@ -52,6 +53,57 @@ class _PlaysOnDesktop extends LinkPlaysOnDesktop {
   bool build() => initial;
 }
 
+class _DeviceController extends LinkClientController {
+  _DeviceController(this.initial, this.clients);
+
+  final LinkClientState initial;
+  final Map<String, LinkClientApi> clients;
+
+  @override
+  LinkClientState build() => initial;
+
+  @override
+  LinkClientApi? clientFor(String serverId) => clients[serverId];
+
+  @override
+  Future<void> setActive(String serverId) async {
+    final client = clients[serverId];
+    if (client == null) return;
+    state = state.copyWith(
+      activeServerId: serverId,
+      connection: client.connectionState,
+    );
+    ref.read(linkActiveClientProvider.notifier).set(client);
+  }
+}
+
+class _RecordingHandoff extends LinkHandoff {
+  _RecordingHandoff(LinkClientApi client, this.calls)
+    : super(
+        client: client,
+        player: FakePhonePlayer(),
+        refs: LinkTrackRefCache(lookup: FakeLibraryLookup()),
+        resolver: LinkTrackResolver(lookup: FakeLibraryLookup()),
+      );
+
+  final List<String> calls;
+
+  @override
+  Future<LinkContinueResult> continueOnPhone({String? target}) async {
+    calls.add('continue:${client.server.serverId}');
+    return const LinkContinueResult(played: 1, skipped: []);
+  }
+
+  @override
+  Future<LinkHandoffResult?> playOnDesktop({
+    void Function(int sent, int total)? onSending,
+    String? target,
+  }) async {
+    calls.add('play:${client.server.serverId}');
+    return const LinkHandoffResult(queue: [], resolved: 1, missing: []);
+  }
+}
+
 /// Play together without the players: records what the sheet asks for.
 class _Together extends LinkPlayTogether {
   _Together({
@@ -92,7 +144,7 @@ const _active = LinkTogetherState(phase: LinkTogetherPhase.active);
 
 /// A `connect.devices` list held as given, without asking the host.
 class _Devices extends LinkConnectDevices {
-  _Devices(this.initial);
+  _Devices(super.serverId, this.initial);
 
   final LinkConnectDevicesState initial;
 
@@ -205,6 +257,8 @@ void main() {
     RemotePlayback? remote,
     Widget? child,
     _Together? together,
+    _DeviceController? controller,
+    Map<String, LinkHandoff>? handoffs,
     LinkConnectDevicesState? devices,
   }) {
     final player = FakePhonePlayer(
@@ -217,7 +271,19 @@ void main() {
     final lookup = FakeLibraryLookup();
     return ProviderScope(
       overrides: [
-        linkPhoneClientProvider.overrideWithValue(client),
+        if (controller == null)
+          linkPhoneClientProvider.overrideWithValue(client),
+        if (controller != null)
+          linkClientControllerProvider.overrideWith(() => controller),
+        if (controller != null)
+          linkPhoneClientProvider.overrideWith((ref) {
+            final activeServerId = ref
+                .watch(linkClientControllerProvider)
+                .activeServerId;
+            return activeServerId == null
+                ? client
+                : controller.clients[activeServerId];
+          }),
         localMediaItemProvider.overrideWith(() => _LocalItem(item)),
         playbackPlayingProvider.overrideWithValue(phonePlaying),
         linkPlaysOnDesktopProvider.overrideWith(
@@ -226,17 +292,25 @@ void main() {
         activeRemotePlaybackProvider.overrideWithValue(remote),
         linkPlayTogetherProvider.overrideWith(() => together ?? _Together()),
         if (devices != null)
-          linkConnectDevicesProvider.overrideWith(() => _Devices(devices)),
-        linkHandoffProvider.overrideWithValue(
-          client == null
-              ? null
-              : LinkHandoff(
-                  client: client,
-                  player: player,
-                  refs: LinkTrackRefCache(lookup: lookup),
-                  resolver: LinkTrackResolver(lookup: lookup),
-                ),
-        ),
+          linkConnectDevicesProvider.overrideWith2(
+            (serverId) => _Devices(serverId, devices),
+          ),
+        if (handoffs == null)
+          linkHandoffProvider.overrideWithValue(
+            client == null
+                ? null
+                : LinkHandoff(
+                    client: client,
+                    player: player,
+                    refs: LinkTrackRefCache(lookup: lookup),
+                    resolver: LinkTrackResolver(lookup: lookup),
+                  ),
+          )
+        else
+          linkHandoffProvider.overrideWith(
+            (ref) =>
+                handoffs[ref.watch(linkPhoneClientProvider)?.server.serverId],
+          ),
       ],
       child: MaterialApp(
         theme: theme,
@@ -299,8 +373,8 @@ void main() {
         // This phone plays, so it is checked and does nothing on a tap.
         expect(row(tester, 'link-device-phone').selected, isTrue);
         expect(row(tester, 'link-device-phone').onTap, isNull);
-        expect(row(tester, 'link-device-desktop').selected, isFalse);
-        expect(row(tester, 'link-device-desktop').onTap, isNotNull);
+        expect(row(tester, 'link-device-desktop-server-1').selected, isFalse);
+        expect(row(tester, 'link-device-desktop-server-1').onTap, isNotNull);
         // The desktop's own player now lives in Now Playing.
         expect(find.text('Desk Song'), findsNothing);
 
@@ -315,6 +389,376 @@ void main() {
         expect(find.text('Artist · Failed'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
+
+      testWidgets('uses the desktop fallback when its name is empty', (
+        tester,
+      ) async {
+        final client = FakeLinkClient(
+          server: linkTestServer.copyWith(name: ''),
+        );
+        await tester.pumpWidget(host(theme: theme, client: client));
+        await open(tester);
+
+        expect(row(tester, 'link-device-desktop-server-1').title, 'Mornye');
+      });
+
+      testWidgets(
+        'shows all paired computers in the player without a default',
+        (tester) async {
+          const office = LinkServerRecord(
+            serverId: 'server-2',
+            name: 'Office PC',
+            connectionId: 'conn-2',
+            address: 'https://192.0.2.11:8443',
+            fingerprint: 'ef:gh',
+          );
+          final studioClient = desktop();
+          final officeClient = FakeLinkClient(
+            server: office,
+            onGet: (op, query) => switch (op) {
+              LinkOps.state => <String, dynamic>{},
+              LinkOps.downloads => _downloads(),
+              _ => null,
+            },
+          );
+          final controller = _DeviceController(
+            const LinkClientState(
+              loaded: true,
+              servers: [linkTestServer, office],
+              connections: {
+                'server-1': LinkConnectionState.connected,
+                'server-2': LinkConnectionState.connected,
+              },
+            ),
+            {'server-1': studioClient, 'server-2': officeClient},
+          );
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              controller: controller,
+              child: const LinkDevicesButton(),
+            ),
+          );
+          await tester.tap(find.byKey(const ValueKey('link-devices-button')));
+          await tester.pump();
+          await pumpFrames(tester, 40);
+
+          expect(find.text('Studio PC'), findsOneWidget);
+          expect(find.text('Office PC'), findsOneWidget);
+          expect(row(tester, 'link-device-desktop-server-1').onTap, isNotNull);
+          expect(row(tester, 'link-device-desktop-server-2').onTap, isNotNull);
+
+          await tester.tap(find.text('Office PC'));
+          await tester.pump();
+          await pumpFrames(tester, 40);
+
+          expect(controller.state.activeServerId, 'server-2');
+          expect(playsOnDesktop(tester), isTrue);
+          expect(find.byType(LinkDevicesSheet), findsNothing);
+        },
+      );
+
+      testWidgets('a disconnected non-active computer cannot be selected', (
+        tester,
+      ) async {
+        const offline = LinkServerRecord(
+          serverId: 'server-2',
+          name: '',
+          connectionId: 'conn-2',
+          address: 'https://192.0.2.11:8443',
+          fingerprint: 'ef:gh',
+        );
+        final studioClient = desktop();
+        final controller = _DeviceController(
+          const LinkClientState(
+            loaded: true,
+            servers: [linkTestServer, offline],
+            activeServerId: 'server-1',
+            connection: LinkConnectionState.connected,
+            connections: {
+              'server-1': LinkConnectionState.connected,
+              'server-2': LinkConnectionState.disconnected,
+            },
+          ),
+          {'server-1': studioClient},
+        );
+        await tester.pumpWidget(
+          host(theme: theme, client: studioClient, controller: controller),
+        );
+        await open(tester);
+
+        expect(row(tester, 'link-device-desktop-server-2').onTap, isNull);
+        expect(row(tester, 'link-device-desktop-server-2').title, 'Mornye');
+      });
+
+      testWidgets(
+        'other computers cannot be selected while Play together is active',
+        (tester) async {
+          const office = LinkServerRecord(
+            serverId: 'server-2',
+            name: 'Office PC',
+            connectionId: 'conn-2',
+            address: 'https://192.0.2.11:8443',
+            fingerprint: 'ef:gh',
+          );
+          final studioClient = desktop();
+          final officeClient = FakeLinkClient(server: office);
+          final controller = _DeviceController(
+            const LinkClientState(
+              loaded: true,
+              servers: [linkTestServer, office],
+              activeServerId: 'server-1',
+              connection: LinkConnectionState.connected,
+              connections: {
+                'server-1': LinkConnectionState.connected,
+                'server-2': LinkConnectionState.connected,
+              },
+            ),
+            {'server-1': studioClient, 'server-2': officeClient},
+          );
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: studioClient,
+              controller: controller,
+              together: _Together(initial: _active),
+            ),
+          );
+          await open(tester);
+
+          expect(row(tester, 'link-device-desktop-server-2').onTap, isNull);
+        },
+      );
+
+      testWidgets(
+        'selecting a computer while the phone is paused preserves its current queue',
+        (tester) async {
+          const office = LinkServerRecord(
+            serverId: 'server-2',
+            name: 'Office PC',
+            connectionId: 'conn-2',
+            address: 'https://192.0.2.11:8443',
+            fingerprint: 'ef:gh',
+          );
+          final studioClient = desktop();
+          final officeClient = FakeLinkClient(
+            server: office,
+            onGet: (op, query) => switch (op) {
+              LinkOps.state => _desktopState(),
+              _ => null,
+            },
+          );
+          final controller = _DeviceController(
+            const LinkClientState(
+              loaded: true,
+              servers: [linkTestServer, office],
+              activeServerId: 'server-1',
+              connection: LinkConnectionState.connected,
+              connections: {
+                'server-1': LinkConnectionState.connected,
+                'server-2': LinkConnectionState.connected,
+              },
+            ),
+            {'server-1': studioClient, 'server-2': officeClient},
+          );
+          final calls = <String>[];
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: studioClient,
+              controller: controller,
+              item: phoneItem,
+              handoffs: {
+                'server-1': _RecordingHandoff(studioClient, calls),
+                'server-2': _RecordingHandoff(officeClient, calls),
+              },
+            ),
+          );
+          await open(tester);
+          await tester.tap(find.text('Office PC'));
+          await tester.pump();
+          await tester.pump();
+
+          expect(controller.state.activeServerId, 'server-2');
+          expect(officeClient.gets, contains(LinkOps.state));
+          expect(calls, isEmpty);
+          expect(playsOnDesktop(tester), isTrue);
+        },
+      );
+
+      for (final switchBack in [false, true]) {
+        testWidgets(
+          switchBack
+              ? 'a late empty player reply cannot move music to the newly selected host'
+              : 'a paused phone hands off when the selected computer has no track',
+          (tester) async {
+            const office = LinkServerRecord(
+              serverId: 'server-2',
+              name: 'Office PC',
+              connectionId: 'conn-2',
+              address: 'https://192.0.2.11:8443',
+              fingerprint: 'ef:gh',
+            );
+            final studioClient = desktop();
+            final pending = Completer<Map<String, dynamic>>();
+            final officeClient = FakeLinkClient(
+              server: office,
+              onGet: (op, query) => switch (op) {
+                LinkOps.state => pending.future,
+                _ => null,
+              },
+            );
+            final controller = _DeviceController(
+              const LinkClientState(
+                loaded: true,
+                servers: [linkTestServer, office],
+                activeServerId: 'server-1',
+                connection: LinkConnectionState.connected,
+                connections: {
+                  'server-1': LinkConnectionState.connected,
+                  'server-2': LinkConnectionState.connected,
+                },
+              ),
+              {'server-1': studioClient, 'server-2': officeClient},
+            );
+            final calls = <String>[];
+            await tester.pumpWidget(
+              host(
+                theme: theme,
+                client: studioClient,
+                controller: controller,
+                item: phoneItem,
+                handoffs: {
+                  'server-1': _RecordingHandoff(studioClient, calls),
+                  'server-2': _RecordingHandoff(officeClient, calls),
+                },
+              ),
+            );
+            await open(tester);
+            await tester.tap(find.text('Office PC'));
+            await tester.pump();
+            await tester.pump();
+
+            expect(controller.state.activeServerId, 'server-2');
+            expect(officeClient.gets, contains(LinkOps.state));
+            if (switchBack) await controller.setActive('server-1');
+            pending.complete({});
+            await tester.pump();
+            await tester.pump();
+            expect(calls, switchBack ? isEmpty : ['play:server-2']);
+            expect(playsOnDesktop(tester), !switchBack);
+          },
+        );
+      }
+
+      testWidgets(
+        'a failed desktop state read still selects the computer without handoff',
+        (tester) async {
+          const office = LinkServerRecord(
+            serverId: 'server-2',
+            name: 'Office PC',
+            connectionId: 'conn-2',
+            address: 'https://192.0.2.11:8443',
+            fingerprint: 'ef:gh',
+          );
+          final studioClient = desktop();
+          final officeClient = FakeLinkClient(
+            server: office,
+            onGet: (op, query) {
+              if (op == LinkOps.state) throw StateError('connection lost');
+              return null;
+            },
+          );
+          final controller = _DeviceController(
+            const LinkClientState(
+              loaded: true,
+              servers: [linkTestServer, office],
+              activeServerId: 'server-1',
+              connection: LinkConnectionState.connected,
+              connections: {
+                'server-1': LinkConnectionState.connected,
+                'server-2': LinkConnectionState.connected,
+              },
+            ),
+            {'server-1': studioClient, 'server-2': officeClient},
+          );
+          final calls = <String>[];
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: studioClient,
+              controller: controller,
+              item: phoneItem,
+              handoffs: {
+                'server-1': _RecordingHandoff(studioClient, calls),
+                'server-2': _RecordingHandoff(officeClient, calls),
+              },
+            ),
+          );
+          await open(tester);
+          await tester.tap(find.text('Office PC'));
+          await tester.pump();
+          await tester.pump();
+
+          expect(controller.state.activeServerId, 'server-2');
+          expect(calls, isEmpty);
+          expect(playsOnDesktop(tester), isTrue);
+        },
+      );
+
+      testWidgets(
+        'continues the current desktop queue before handing off to another',
+        (tester) async {
+          const office = LinkServerRecord(
+            serverId: 'server-2',
+            name: 'Office PC',
+            connectionId: 'conn-2',
+            address: 'https://192.0.2.11:8443',
+            fingerprint: 'ef:gh',
+          );
+          final studioClient = desktop();
+          final officeClient = FakeLinkClient(server: office);
+          final controller = _DeviceController(
+            const LinkClientState(
+              loaded: true,
+              servers: [linkTestServer, office],
+              activeServerId: 'server-1',
+              connection: LinkConnectionState.connected,
+              connections: {
+                'server-1': LinkConnectionState.connected,
+                'server-2': LinkConnectionState.connected,
+              },
+            ),
+            {'server-1': studioClient, 'server-2': officeClient},
+          );
+          final calls = <String>[];
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: studioClient,
+              controller: controller,
+              onDesktop: true,
+              phonePlaying: false,
+              item: phoneItem,
+              handoffs: {
+                'server-1': _RecordingHandoff(studioClient, calls),
+                'server-2': _RecordingHandoff(officeClient, calls),
+              },
+              child: const LinkDevicesButton(),
+            ),
+          );
+          await tester.tap(find.byKey(const ValueKey('link-devices-button')));
+          await tester.pump();
+          await pumpFrames(tester, 40);
+          await tester.tap(find.text('Office PC'));
+          await tester.pump();
+          await tester.pump();
+
+          expect(calls, ['continue:server-1', 'play:server-2']);
+          expect(controller.state.activeServerId, 'server-2');
+          expect(playsOnDesktop(tester), isTrue);
+        },
+      );
 
       testWidgets(
         'connect.devices highlights the phone and hands off locally',
@@ -505,7 +949,7 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.byKey(const ValueKey('link-device-desktop')),
+            find.byKey(const ValueKey('link-device-desktop-server-1')),
             findsOneWidget,
           );
           expect(tester.takeException(), isNull);
@@ -753,6 +1197,78 @@ void main() {
             findsNothing,
           );
           expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'connect.devices lists every host in one list, the phone once',
+        (tester) async {
+          const office = LinkServerRecord(
+            serverId: 'server-2',
+            name: 'Office PC',
+            connectionId: 'conn-2',
+            address: 'https://192.0.2.11:8443',
+            fingerprint: 'ef:gh',
+          );
+          const den = LinkServerRecord(
+            serverId: 'server-3',
+            name: 'Den PC',
+            connectionId: 'conn-3',
+            address: 'https://192.0.2.12:8443',
+            fingerprint: 'ij:kl',
+          );
+          final studioClient = desktop();
+          final officeClient = FakeLinkClient(server: office);
+          final controller = _DeviceController(
+            const LinkClientState(
+              loaded: true,
+              servers: [linkTestServer, office, den],
+              activeServerId: 'server-1',
+              connection: LinkConnectionState.connected,
+              connections: {
+                'server-1': LinkConnectionState.connected,
+                'server-2': LinkConnectionState.connected,
+                'server-3': LinkConnectionState.disconnected,
+              },
+            ),
+            {'server-1': studioClient, 'server-2': officeClient},
+          );
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: studioClient,
+              controller: controller,
+              // Nothing moving, so every row can be picked.
+              devices: _listedDevices.copyWith(transferringTo: () => null),
+            ),
+          );
+          await open(tester);
+
+          // One phone row, taken from the current host's list.
+          expect(find.text('This phone'), findsOneWidget);
+          expect(find.byKey(const ValueKey('link-device-phone')), findsNothing);
+          // Every connected host's devices, each saying whose it is.
+          final studioWindow = row(
+            tester,
+            'link-connect-device-server-1/window-1',
+          );
+          final officeWindow = row(
+            tester,
+            'link-connect-device-server-2/window-1',
+          );
+          expect(studioWindow.subtitle, 'Computer · Studio PC');
+          expect(officeWindow.subtitle, 'Computer · Office PC');
+          // Only the current host's playing device is checked.
+          expect(studioWindow.selected, isTrue);
+          expect(officeWindow.selected, isFalse);
+          expect(officeWindow.onTap, isNotNull);
+          // No host row where its devices are listed; an offline host keeps
+          // its own row.
+          expect(
+            find.byKey(const ValueKey('link-device-desktop-server-1')),
+            findsNothing,
+          );
+          expect(row(tester, 'link-device-desktop-server-3').onTap, isNull);
         },
       );
 
@@ -1138,8 +1654,8 @@ void main() {
         );
         await open(tester);
 
-        expect(row(tester, 'link-device-desktop').selected, isTrue);
-        expect(row(tester, 'link-device-desktop').onTap, isNull);
+        expect(row(tester, 'link-device-desktop-server-1').selected, isTrue);
+        expect(row(tester, 'link-device-desktop-server-1').onTap, isNull);
         await tester.tap(find.text('Studio PC'), warnIfMissed: false);
         await tester.pump();
         expect(client.posts, isEmpty);
@@ -1188,7 +1704,7 @@ void main() {
         await open(tester);
 
         expect(find.text('Not connected'), findsOneWidget);
-        expect(row(tester, 'link-device-desktop').onTap, isNull);
+        expect(row(tester, 'link-device-desktop-server-1').onTap, isNull);
       });
 
       testWidgets('a phone host shows as a phone, without what it lacks', (
@@ -1198,7 +1714,10 @@ void main() {
           host(theme: theme, client: desktop(), item: phoneItem),
         );
         await open(tester);
-        expect(row(tester, 'link-device-desktop').icon, Icons.computer);
+        expect(
+          row(tester, 'link-device-desktop-server-1').icon,
+          Icons.computer,
+        );
         expect(find.text('File changes'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
 
@@ -1214,7 +1733,10 @@ void main() {
           host(theme: theme, client: phone, item: phoneItem),
         );
         await open(tester);
-        expect(row(tester, 'link-device-desktop').icon, Icons.phone_android);
+        expect(
+          row(tester, 'link-device-desktop-server-1').icon,
+          Icons.phone_android,
+        );
         expect(find.text('File changes'), findsNothing);
         expect(find.text('Downloads on Studio PC'), findsNothing);
         expect(phone.gets, isNot(contains(LinkOps.downloads)));
@@ -1423,8 +1945,8 @@ void main() {
         // Neither device alone is checked; either one ends it there.
         expect(row(tester, 'link-device-phone').selected, isFalse);
         expect(row(tester, 'link-device-phone').onTap, isNotNull);
-        expect(row(tester, 'link-device-desktop').selected, isFalse);
-        expect(row(tester, 'link-device-desktop').onTap, isNotNull);
+        expect(row(tester, 'link-device-desktop-server-1').selected, isFalse);
+        expect(row(tester, 'link-device-desktop-server-1').onTap, isNotNull);
         expect(find.text('Phone timing'), findsOneWidget);
         expect(find.text('0 ms'), findsOneWidget);
         expect(find.text('Earlier'), findsOneWidget);
