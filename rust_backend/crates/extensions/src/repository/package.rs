@@ -1,4 +1,5 @@
 use super::{RepositoryError, cause, error, normalize_sha256};
+use crate::package::ExtensionPackage;
 use mornye_core::filename::sanitize_filename;
 use mornye_core::matching::lowercase;
 use mornye_network::url::UrlParts;
@@ -26,11 +27,13 @@ pub fn destination_path(directory: &Path, id: &str, url: &str) -> Result<PathBuf
 }
 
 /// Streams to a private sibling file and publishes only verified bytes. An
-/// interrupted reader, oversized body or checksum mismatch preserves the old
-/// destination. Native callers own the destination directory during this call.
+/// interrupted reader, oversized body, checksum mismatch or package other than
+/// `id` preserves the old destination. Native callers own the destination
+/// directory during this call.
 pub fn write_verified_package(
     mut read: impl FnMut(&mut [u8]) -> Result<usize, String>,
     destination: &Path,
+    id: &str,
     expected: &str,
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<(), RepositoryError> {
@@ -47,6 +50,8 @@ pub fn write_verified_package(
         .to_string_lossy();
     let mut file = tempfile::Builder::new()
         .prefix(&format!(".{name}.download-"))
+        // `ExtensionPackage` reads only files with a package ending.
+        .suffix(".sflx")
         .tempfile_in(directory)
         .map_err(|e| cause("failed to create extension download", e))?;
     let mut hasher = Sha256::new();
@@ -95,6 +100,16 @@ pub fn write_verified_package(
             ));
         }
     }
+    // The installer goes by the name inside the package, so an entry may not
+    // carry another extension's: it would replace that one and its logins.
+    let package = ExtensionPackage::open(file.path()).map_err(|e| error(e.to_string()))?;
+    if package.manifest.name != id {
+        return Err(error(format!(
+            "extension package is not {id}: it contains {}",
+            package.manifest.name
+        )));
+    }
+    drop(package);
     check().map_err(error)?;
     file.persist(destination)
         .map_err(|e| cause("failed to publish extension package", e))?;
