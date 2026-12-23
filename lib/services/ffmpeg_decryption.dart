@@ -16,7 +16,7 @@ abstract final class FFmpegDecryption {
     required String inputPath,
     required DownloadDecryptionDescriptor descriptor,
     bool deleteOriginal = true,
-    Future<FFmpegResult> Function(String)? execute,
+    Future<FFmpegResult> Function(List<String>)? execute,
     Future<void> Function(String)? prepareOutput,
   }) async {
     if (descriptor.normalizedStrategy != 'ffmpeg.mov_key') {
@@ -30,10 +30,9 @@ abstract final class FFmpegDecryption {
     return _decryptMovKeyFile(
       inputPath: inputPath,
       decryptionKey: key,
-      inputFormat: descriptor.inputFormat,
-      outputExtension: descriptor.outputExtension,
+      outputExtension: descriptor.normalizedOutputExtension,
       deleteOriginal: deleteOriginal,
-      execute: execute ?? FFmpegExecution.command,
+      execute: execute ?? FFmpegExecution.arguments,
       prepareOutput: prepareOutput,
     );
   }
@@ -65,11 +64,22 @@ abstract final class FFmpegDecryption {
     return candidates;
   }
 
+  /// What an extension may ask for; anything else falls back to the input.
+  static const _outputExtensions = {
+    '.flac',
+    '.m4a',
+    '.mp4',
+    '.mp3',
+    '.opus',
+    '.ogg',
+    '.aac',
+    '.ac3',
+    '.eac3',
+    '.wav',
+  };
+
   static String _preferredExtension(String inputPath, String? requested) {
-    final extension = (requested ?? '').trim();
-    if (extension.isNotEmpty) {
-      return extension.startsWith('.') ? extension : '.$extension';
-    }
+    if (_outputExtensions.contains(requested)) return requested!;
     for (final ext in ['.mp3', '.opus', '.mp4']) {
       if (inputPath.toLowerCase().endsWith(ext)) return ext;
     }
@@ -128,36 +138,40 @@ abstract final class FFmpegDecryption {
   static Future<String?> _decryptMovKeyFile({
     required String inputPath,
     required String decryptionKey,
-    String? inputFormat,
     String? outputExtension,
     required bool deleteOriginal,
-    required Future<FFmpegResult> Function(String) execute,
+    required Future<FFmpegResult> Function(List<String>) execute,
     Future<void> Function(String)? prepareOutput,
   }) async {
     final preferredExt = _preferredExtension(inputPath, outputExtension);
-    final demuxer = (inputFormat ?? '').trim().isNotEmpty
-        ? inputFormat!.trim()
-        : 'mov';
-    String command(
+    // The key and paths come from an extension: arguments, never one string.
+    List<String> arguments(
       String outputPath, {
       required bool mapAudioOnly,
       required String key,
       bool forceMov = false,
     }) {
-      final map = mapAudioOnly ? '-map 0:a ' : '';
       // Encrypted MOV may have a FLAC suffix; override input detection. Native
       // FLAC output also needs an explicit muxer. MOV permits codecs such as
       // AC-4 that the MP4 muxer rejects while keeping the .mp4 filename.
       final muxer = forceMov
-          ? '-f mov '
+          ? 'mov'
           : outputPath.toLowerCase().endsWith('.flac')
-          ? '-f flac '
+          ? 'flac'
           : outputPath.toLowerCase().endsWith('.m4a')
           // FFmpeg infers the iPod muxer from .m4a. Its codec list rejects
           // E-AC-3, which the standard ISO MP4 muxer can copy unchanged.
-          ? '-f mp4 '
-          : '';
-      return '-v error -xerror -abort_on empty_output -decryption_key "$key" -f $demuxer -i "$inputPath" $map-c copy $muxer"$outputPath" -y';
+          ? 'mp4'
+          : null;
+      return [
+        ...['-v', 'error', '-xerror', '-abort_on', 'empty_output'],
+        ...['-protocol_whitelist', 'file', '-decryption_key', key],
+        ...['-f', 'mov', '-i', inputPath],
+        if (mapAudioOnly) ...['-map', '0:a'],
+        ...['-c', 'copy'],
+        if (muxer != null) ...['-f', muxer],
+        ...[outputPath, '-y'],
+      ];
     }
 
     final candidates = _keyCandidates(decryptionKey);
@@ -181,7 +195,7 @@ abstract final class FFmpegDecryption {
       );
       plan = output;
       final result = await execute(
-        command(
+        arguments(
           output.workingPath,
           mapAudioOnly: extension == '.flac',
           key: key,
@@ -194,9 +208,7 @@ abstract final class FFmpegDecryption {
     }
 
     try {
-      final ac4 = demuxer == 'mov'
-          ? await clearAc4SampleEntry(inputPath)
-          : null;
+      final ac4 = await clearAc4SampleEntry(inputPath);
       for (final key in candidates) {
         _log.d('Executing FFmpeg decrypt command (key length: ${key.length})');
         var packaged = false;

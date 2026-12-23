@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
-import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit_config.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/media_information.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
@@ -21,29 +20,9 @@ final _log = AppLogger('FFmpeg');
 
 /// Shared native execution boundary; feature modules supply their own commands.
 /// Mobile runs FFmpegKit in process; desktop runs the bundled `ffmpeg` and
-/// `ffprobe` executables through [DesktopFFmpegRunner].
+/// `ffprobe` executables through [DesktopFFmpegRunner]. Commands are argument
+/// lists only: names, keys and paths in them may come from an extension.
 abstract final class FFmpegExecution {
-  static Future<FFmpegResult> command(String command) async {
-    if (isDesktopPlatform) {
-      // FFmpegKit's own quoting rules, so commands behave as on mobile.
-      return DesktopFFmpegRunner.shared.run(
-        FFmpegKitConfig.parseArguments(command),
-      );
-    }
-    try {
-      final session = await FFmpegKit.execute(command);
-      final code = await session.getReturnCode();
-      return FFmpegResult(
-        success: ReturnCode.isSuccess(code),
-        returnCode: code?.getValue() ?? -1,
-        output: await session.getOutput() ?? '',
-      );
-    } catch (e) {
-      _log.e('FFmpeg execute error: $e');
-      return FFmpegResult(success: false, returnCode: -1, output: e.toString());
-    }
-  }
-
   static Future<FFmpegResult> arguments(
     List<String> arguments, {
     Future<FFmpegResult> Function(List<String>)? execute,

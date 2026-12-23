@@ -671,6 +671,13 @@ class NativeFinalizationPolicyTest {
                 requested = "",
             ),
         )
+        assertEquals(
+            ".mp3",
+            NativeFinalizationPolicy.resolvePreferredDecryptionExtension(
+                inputPath = "/music/encrypted.mp3",
+                requested = "/../../other.flac",
+            ),
+        )
         assertEquals("3/12", NativeFinalizationPolicy.formatIndexTag(3, 12))
         assertEquals("3", NativeFinalizationPolicy.formatIndexTag(3, 0))
         assertEquals("0", NativeFinalizationPolicy.formatIndexTag(0, 12))

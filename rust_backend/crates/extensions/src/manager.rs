@@ -12,6 +12,7 @@ mod providers;
 mod tests;
 
 pub use downloads::ProviderDownloadRequest;
+pub(crate) use downloads::is_audio_extension;
 pub use metadata::ProviderAvailabilityRequest;
 pub use postprocess::PostProcessInput;
 

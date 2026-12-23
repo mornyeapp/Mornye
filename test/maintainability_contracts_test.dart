@@ -282,7 +282,7 @@ void main() {
       expect(structured!.normalizedStrategy, 'ffmpeg.mov_key');
       expect(structured.normalizedOutputExtension, '.m4a');
       expect(structured.key, 'secret');
-      expect(legacy!.inputFormat, 'mov');
+      expect(legacy!.key, 'legacy');
       expect(legacy.normalizedOutputExtension, '.flac');
     });
 

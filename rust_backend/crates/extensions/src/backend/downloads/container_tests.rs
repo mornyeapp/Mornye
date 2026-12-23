@@ -46,6 +46,11 @@ fn provider_format_fields_and_returned_path_override_the_planned_extension() {
             json!({"file_path":"staged/Track.flac","output_extension":"flac","actual_container":"mp3"}),
             ".mp3",
         ),
+        // An ending that is no audio file never names one.
+        (
+            json!({"file_path":"staged/Track.exe","actual_extension":"exe","output_extension":"mp3\" -y"}),
+            ".flac",
+        ),
         (json!({}), ".flac"),
     ] {
         let response = success(

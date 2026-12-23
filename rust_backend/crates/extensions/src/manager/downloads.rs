@@ -372,6 +372,18 @@ fn failure(kind: &str, message: &str) -> String {
     json!({"success":false,"error_type":kind,"error_message":message}).to_string()
 }
 
+/// Whether an extension's file ending (with or without its dot) names an
+/// audio file. It becomes part of file names and media tool arguments.
+pub(crate) fn is_audio_extension(value: &str) -> bool {
+    [
+        "flac", "m4a", "mp4", "m4b", "mp3", "opus", "ogg", "oga", "aac", "alac", "ac3", "eac3",
+        "ec3", "ac4", "wav", "aiff", "aif", "aifc", "ape", "wv", "wma", "dsf", "dff", "mka",
+        "webm",
+    ]
+    .iter()
+    .any(|known| value.trim_start_matches('.').eq_ignore_ascii_case(known))
+}
+
 fn normalize_decryption(value: &mut Value) {
     const MOV: &str = "ffmpeg.mov_key";
     let legacy = value["decryption_key"]
@@ -413,14 +425,14 @@ fn normalize_decryption(value: &mut Value) {
         {
             info.insert("key".into(), legacy.clone().into());
         }
-        if strategy == MOV
-            && info
-                .get("input_format")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .is_empty()
-        {
+        if strategy == MOV {
+            // The only demuxer that takes a decryption key.
             info.insert("input_format".into(), "mov".into());
+        }
+        if let Some(extension) = info.get_mut("output_extension")
+            && !is_audio_extension(extension.as_str().unwrap_or(""))
+        {
+            *extension = "".into();
         }
         info.retain(|_, value| value != "");
     }
@@ -454,6 +466,26 @@ fn normalize_decryption(value: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decryption_keeps_only_a_known_format_and_file_ending() {
+        for (extension, expected) in [
+            (" .M4A ", Some(".M4A")),
+            ("flac", Some("flac")),
+            ("/../../other.flac", None),
+            ("flac\" -i other", None),
+            ("exe", None),
+        ] {
+            let mut value = json!({"decryption":{
+                "key":"00ff","input_format":"concat -safe 0","output_extension":extension
+            }});
+            normalize_decryption(&mut value);
+            let info = &value["decryption"];
+            assert_eq!(info["input_format"], "mov");
+            assert_eq!(info["output_extension"].as_str(), expected, "{extension}");
+            assert_eq!(value["decryption_key"], "00ff");
+        }
+    }
 
     #[test]
     fn account_download_mode_is_declared_and_selected_by_settings() {
