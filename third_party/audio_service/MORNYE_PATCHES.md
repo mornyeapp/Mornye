@@ -140,6 +140,15 @@ from the upstream package are not vendored.
   `lib/audio_service.dart` adds `AudioService.refreshNowPlayingInfo()`, which
   calls the new `refreshNowPlayingInfo` method in AudioServicePlugin.m;
   `lib/services/music_player_service.dart` in the app calls it.
+- iOS 26: `AudioService.setMovingCover()` offers a local video as the moving
+  cover of one item. AudioServicePlugin.m publishes it under
+  `MPNowPlayingInfoProperty1x1AnimatedArtwork` or `3x4AnimatedArtwork` by the
+  video's shape, only for keys in `supportedAnimatedArtworkKeys`, and leaves
+  it out in Low Power Mode and with Reduce Motion. It is dropped when an item
+  with another id and another `artUri` arrives. A video outside the app's
+  container is copied to the temporary folder first, one at a time, since the
+  system reads it itself. `lib/providers/moving_cover_wiring.dart` in the app
+  calls it.
 - Dart: `_observeQueue` in `lib/audio_service.dart` sends the queue to the
   platform only on Android, the only plugin that reads it. The darwin plugin
   answers `setQueue` with `@{}` and drops it, the web plugin's `setQueue` is

@@ -1364,6 +1364,24 @@ class AudioService {
         .invokeMethod<void>('refreshNowPlayingInfo');
   }
 
+  /// Offers the moving cover of the item with [id], a video file on this
+  /// device, to the iOS 26 Lock Screen; a null [path] takes it away. It also
+  /// stays for a following item with the same [artUri] until that item's own
+  /// call. Not shown in Low Power Mode, with Reduce Motion, or when the system
+  /// has no place for the video's shape. Call only on iOS.
+  static Future<void> setMovingCover({
+    required String id,
+    String? artUri,
+    String? path,
+  }) async {
+    await const MethodChannel('com.ryanheise.audio_service.client.methods')
+        .invokeMethod<void>('setMovingCover', <String, dynamic>{
+      'id': id,
+      'artUri': artUri,
+      'path': path,
+    });
+  }
+
   /// Stops the service.
   static Future<void> _stop() async {
     await _platform.stopService(const StopServiceRequest());

@@ -23,6 +23,7 @@ import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/media_kinds_wiring.dart';
+import 'package:mornye/providers/moving_cover_wiring.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -755,6 +756,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   ProviderSubscription<List<LocalLibrarySource>>? _desktopLibrarySourcesSub;
   ProviderSubscription<Object?>? _stationMovesSub;
   void Function()? _browserStartsUndo;
+  ProviderSubscription<Object?>? _movingCoverSub;
 
   @override
   void initState() {
@@ -789,6 +791,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
       installAppPodcastChapters(ref);
       _stationMovesSub = watchStationMoves(ref);
       _browserStartsUndo = noteBrowserStarts(ref);
+      if (Platform.isIOS) _movingCoverSub = watchMovingCover(ref);
     });
   }
 
@@ -805,6 +808,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     _desktopLibraryWatchSub?.close();
     _stationMovesSub?.close();
     _browserStartsUndo?.call();
+    _movingCoverSub?.close();
     _stopDesktopLibraryWatcher();
     NotificationService().verificationNotifications.setHandler(null);
     super.dispose();
