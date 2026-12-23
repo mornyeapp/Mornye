@@ -164,7 +164,9 @@ class _RowReveal extends StatefulWidget {
 class _RowRevealState extends State<_RowReveal>
     with SingleTickerProviderStateMixin {
   late final _time = AnimationController.unbounded(
-    vsync: this,
+    // The first batch of covers may hold up layout. Keep the rows in step
+    // with the page and its loading fade when the next frame is late.
+    vsync: SteadyStartTicks(this),
     value: widget.start,
     animationBehavior: AnimationBehavior.normal,
   )..animateTo(1, duration: widget.duration);

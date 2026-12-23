@@ -511,7 +511,10 @@ void main() {
       );
       final opacities = itemOpacities(tester).toList();
       expect(opacities.first, greaterThan(0));
-      await tester.pump(const Duration(seconds: 1));
+      final frames = await tester.pumpAndSettle(
+        const Duration(milliseconds: 16),
+      );
+      expect(frames, lessThanOrEqualTo(62));
       expect(itemOpacities(tester), everyElement(1));
     });
 

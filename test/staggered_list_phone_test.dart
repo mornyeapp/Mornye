@@ -53,6 +53,19 @@ void main() {
   double rise(WidgetTester tester, int index) =>
       tester.getTopLeft(find.text('row $index')).dy - index * 60;
 
+  // Advance at the display cadence. One long pump models a missed frame.
+  Future<void> advance(WidgetTester tester, int milliseconds) async {
+    final frame = SteadyStartTicks.frameForRate(
+      tester.view.display.refreshRate,
+    );
+    var remaining = Duration(milliseconds: milliseconds);
+    while (remaining > frame) {
+      await tester.pump(frame);
+      remaining -= frame;
+    }
+    await tester.pump(remaining);
+  }
+
   for (final lateRows in [false, true]) {
     testWidgets('refilling the card cache leaves hidden rows still '
         '(late rows: $lateRows)', (tester) async {
@@ -89,7 +102,7 @@ void main() {
           );
 
       await show(opening: true, loaded: !lateRows);
-      await tester.pump(const Duration(milliseconds: 550));
+      await advance(tester, 550);
       final cached = find.text('row 3', skipOffstage: false);
       expect(cached, findsNothing);
       await show(opening: false, loaded: !lateRows);
@@ -97,7 +110,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
         await show(opening: false, loaded: true);
         expect(opacity(tester, 0), inExclusiveRange(0, 1));
-        await tester.pump(const Duration(milliseconds: 90));
+        await advance(tester, 90);
         // Row 2 starts at 370, so even the partial row must still rise.
         expect(opacity(tester, 2), inExclusiveRange(0, 1));
       } else {
@@ -180,10 +193,38 @@ void main() {
       expect(opacity(tester, 0), closeTo(first, 1e-6));
       expect(rise(tester, 0), closeTo(16 * (1 - moved), 1e-6));
       expect(opacity(tester, 1), 0);
-      await tester.pump(const Duration(milliseconds: 30));
+      await advance(tester, 30);
       expect(opacity(tester, 1), closeTo(first, 1e-6));
       expect(rise(tester, 1), closeTo(16 * (1 - moved), 1e-6));
       await tester.pumpAndSettle();
+    });
+  }
+
+  for (final rate in [60.0, 90.0, 120.0]) {
+    testWidgets('a late layout preserves the row stagger at $rate Hz', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = rate;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final frame = SteadyStartTicks.frameForRate(rate);
+      await pumpRows(tester);
+      await tester.pump(frame);
+      final first = opacity(tester, 0)!;
+      final offset = rise(tester, 0);
+      final next = opacity(tester, 1)!;
+      await tester.pumpWidget(const SizedBox());
+
+      await pumpRows(tester);
+      await tester.pump(const Duration(milliseconds: 85));
+      expect(opacity(tester, 0), closeTo(first, 1e-6));
+      expect(rise(tester, 0), closeTo(offset, 1e-6));
+      expect(opacity(tester, 1), closeTo(next, 1e-6));
+      expect(opacity(tester, 2), 0);
+      await tester.pump(frame);
+      expect(opacity(tester, 0), greaterThan(first));
+      expect(rise(tester, 0), lessThan(offset));
+      await tester.pumpAndSettle();
+      expect(opacity(tester, 11), 1);
     });
   }
 
@@ -194,7 +235,7 @@ void main() {
     // The whole first screen takes part, the last rows starting together.
     expect(opacity(tester, 11), isNotNull);
     expect(opacity(tester, 12), isNull);
-    await tester.pump(const Duration(milliseconds: 160));
+    await advance(tester, 160);
     expect(opacity(tester, 5), closeTo(opacity(tester, 11)!, 1e-6));
     await tester.pump(const Duration(milliseconds: 300));
     for (var i = 0; i < 12; i++) {
@@ -235,7 +276,7 @@ void main() {
     tester.view.display.refreshRate = 120;
     addTearDown(tester.view.display.resetRefreshRate);
     await tester.pumpWidget(row(0));
-    await tester.pump(const Duration(milliseconds: 50));
+    await advance(tester, 50);
     final before = top();
     double alpha() => tester
         .widget<FadeTransition>(
@@ -277,7 +318,7 @@ void main() {
     addTearDown(() => MotionPace.speed = 1);
     MotionPace.speed = 0.5;
     await pumpRows(tester);
-    await tester.pump(const Duration(milliseconds: 460));
+    await advance(tester, 460);
     expect(opacity(tester, 11), lessThan(1));
     await tester.pumpAndSettle();
     expect(opacity(tester, 11), 1);
@@ -286,7 +327,7 @@ void main() {
   testWidgets('a list with its own stagger keeps it', (tester) async {
     await pumpRows(tester, staggerDelay: const Duration(milliseconds: 100));
     expect(opacity(tester, 10), isNull);
-    await tester.pump(const Duration(milliseconds: 460));
+    await advance(tester, 460);
     expect(opacity(tester, 9), lessThan(1));
     await tester.pumpAndSettle();
   });
@@ -297,7 +338,7 @@ void main() {
     await pumpRows(tester, view: const Size(800, 1200));
     // Rows past the phone's twelve rise too, with the last steps together.
     expect(opacity(tester, 13), isNotNull);
-    await tester.pump(const Duration(milliseconds: 200));
+    await advance(tester, 200);
     expect(opacity(tester, 13), opacity(tester, 5));
     await tester.pumpAndSettle();
     expect(opacity(tester, 13), 1);
