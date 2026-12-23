@@ -106,8 +106,8 @@ part 'download_queue_provider_reorganize.dart';
 final _log = AppLogger('DownloadQueue');
 
 final _invalidFolderChars = RegExp(r'[<>:"/\\|?*]');
-final _trimDotsAndSpacesRegex = RegExp(r'^[. ]+|[. ]+$');
-final _trimUnderscoresAndSpacesRegex = RegExp(r'^[_ ]+|[_ ]+$');
+// One set, so trimming one character cannot leave "." or ".." behind.
+final _trimNameEdgesRegex = RegExp(r'^[._ ]+|[._ ]+$');
 final _multiWhitespaceRegex = RegExp(r'\s+');
 final _multiUnderscoreRegex = RegExp(r'_+');
 

@@ -96,6 +96,8 @@ internal object RustCoreBackend : CoreBackend {
 
     private fun directoryAliases(value: String, sources: String, data: String): List<String> {
         require(File(value).isAbsolute) { "Output directories must be absolute" }
+        // Folder names come from song details; a step up would leave the chosen folder.
+        require(".." !in value.split('/')) { "Output directories must not contain '..'" }
         val path = File(value).canonicalPath
         require(path != "/" && listOf(sources, data).none {
             path == it || path.startsWith("$it/") || it.startsWith("$path/")
