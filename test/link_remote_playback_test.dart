@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -19,6 +20,7 @@ import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/remote_playback.dart';
@@ -79,6 +81,8 @@ void main() {
   late LinkRemotePlayback playback;
   final artwork = <String>[];
   final extracted = <String>[];
+  final prefetched = <String>[];
+  Future<void> Function()? readMetadata;
   String? embeddedCover;
   var artworkUnavailable = false;
   var coverVersion = 0;
@@ -118,6 +122,8 @@ void main() {
     lookup = FakeLibraryLookup();
     artwork.clear();
     extracted.clear();
+    prefetched.clear();
+    readMetadata = null;
     embeddedCover = null;
     artworkUnavailable = false;
     coverVersion = 0;
@@ -142,6 +148,10 @@ void main() {
         return embeddedCover;
       },
       tick: const Duration(milliseconds: 10),
+      prefetchMetadata: (source) async {
+        prefetched.add(source);
+        await readMetadata?.call();
+      },
     );
     await Future<void>.delayed(Duration.zero);
   });
@@ -657,6 +667,134 @@ void main() {
     expect(item.artUri!.toFilePath(), covers.indexedFile(desktopCover('s0')));
     expect((await playback.queues.first).first.artUri, item.artUri);
     expect(extracted, ['/music/mine.flac']);
+  });
+
+  group('next song metadata', () {
+    final songs = [for (var i = 0; i < 4; i++) _desktopSong('s$i')];
+    String source(int i) => linkDesktopSongSource(linkTestServer, 's$i');
+    const wait = Duration(seconds: 2);
+
+    void show(
+      int index, {
+      bool playing = true,
+      bool shuffle = false,
+      bool repeat = false,
+    }) {
+      playback.show(
+        LinkPlayerState(
+          track: songs[index],
+          queue: songs,
+          index: index,
+          playing: playing,
+          shuffle: shuffle,
+          repeat: repeat ? LinkRepeatMode.one : LinkRepeatMode.none,
+          updatedMs: 1,
+        ),
+      );
+    }
+
+    Future<void> loadQueue() async {
+      show(0, playing: false);
+      await playback.queues
+          .firstWhere(
+            (rows) =>
+                rows.length == songs.length &&
+                rows.every((row) => row.artUri != null),
+          )
+          .timeout(wait);
+    }
+
+    test(
+      'reads only the next desktop song once during sequential playback',
+      () async {
+        await loadQueue();
+        fakeAsync((time) {
+          show(0, shuffle: true);
+          time.elapse(wait);
+          show(0, repeat: true);
+          time.elapse(wait);
+          show(0);
+          show(0, playing: false);
+          time.elapse(wait);
+          show(3);
+          time.elapse(wait);
+          expect(prefetched, isEmpty);
+          show(1);
+          time.elapse(const Duration(milliseconds: 800));
+          show(0);
+          time.elapse(const Duration(milliseconds: 400));
+          expect(prefetched, isEmpty);
+          time.elapse(wait);
+          show(0);
+          time.elapse(wait);
+          expect(prefetched, [source(1)]);
+        });
+      },
+    );
+
+    test(
+      'skips a song the phone already has and respects catalog access',
+      () async {
+        lookup.tracks.add(
+          LinkLocalTrack(linkLocalMedia('mine', title: 'Song s1')),
+        );
+        await loadQueue();
+        fakeAsync((time) {
+          show(0);
+          time.elapse(wait);
+          show(1);
+          client.setHostPermissions({LinkPermission.player});
+          time.elapse(wait);
+          expect(prefetched, isEmpty);
+          client.setHostPermissions({
+            LinkPermission.player,
+            LinkPermission.catalog,
+          });
+          show(1);
+          time.elapse(wait);
+          expect(prefetched, [source(2)]);
+        });
+      },
+    );
+
+    test('does not start a network read after the connection drops', () async {
+      await loadQueue();
+      fakeAsync((time) {
+        show(0);
+        client.setConnection(LinkConnectionState.disconnected);
+        time.elapse(wait);
+        expect(prefetched, isEmpty);
+        client.setConnection(LinkConnectionState.connected);
+        show(0);
+        time.elapse(wait);
+        expect(prefetched, [source(1)]);
+      });
+    });
+
+    test(
+      'coalesces skips, tolerates a failed read and stops on disposal',
+      () async {
+        await loadQueue();
+        fakeAsync((time) {
+          final pending = Completer<void>();
+          readMetadata = () => pending.future;
+          show(0);
+          time.elapse(wait);
+          show(1);
+          show(2);
+          time.elapse(wait);
+          expect(prefetched, [source(1)]);
+          readMetadata = null;
+          pending.completeError(StateError('offline'));
+          time.elapse(wait);
+          expect(prefetched, [source(1), source(3)]);
+          show(1);
+          playback.dispose();
+          time.elapse(wait);
+          expect(prefetched, [source(1), source(3)]);
+        });
+      },
+    );
   });
 
   test(

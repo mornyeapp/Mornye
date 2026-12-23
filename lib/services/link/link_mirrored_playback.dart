@@ -139,6 +139,10 @@ abstract class LinkMirroredPlayback
   @protected
   Future<PlayableMedia?> resolvePlayable(TrackRef ref);
 
+  /// The next song once its lookup has settled, or null while unknown.
+  @protected
+  void onNextSong(String? source) {}
+
   /// The device's state shown last.
   @protected
   LinkPlayerState? get player => _player;
@@ -263,6 +267,28 @@ abstract class LinkMirroredPlayback
     _drainResolutions();
     _fetchShownCovers();
     _showCurrent();
+    onNextSong(_nextSongSource());
+  }
+
+  String? _nextSongSource() {
+    final player = _player;
+    if (player == null ||
+        !player.playing ||
+        player.track == null ||
+        player.shuffle ||
+        player.repeat == LinkRepeatMode.one ||
+        player.index < 0 ||
+        player.index + 1 >= player.queue.length) {
+      return null;
+    }
+    final next = player.queue[player.index + 1];
+    if (!next.kind.isSong ||
+        !_resolved.contains(next) ||
+        _failed.contains(next)) {
+      return null;
+    }
+    final source = _items[next]?.extras?['source'];
+    return source is String ? source : null;
   }
 
   /// Keep the previous display cover while the new track's lookup or cover

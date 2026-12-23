@@ -207,6 +207,7 @@ final linkRemotePlaybackProvider = Provider<LinkRemotePlayback?>((ref) {
       await local.playAll(items, initialIndex: index);
     },
     covers: runtime.dependencies.coverStore,
+    prefetchMetadata: runtime.dependencies.readNetworkMetadata,
     removesMany: () =>
         client.server.features?.contains(LinkQueueControl.hostRemoveMany) ??
         false,
@@ -275,6 +276,7 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
     required super.covers,
     Future<void> Function(List<PlayableMedia> items, int index)? playHere,
     Future<PlayableMedia?> Function(TrackRef, PlayableMedia?)? details,
+    Future<void> Function(String source)? prefetchMetadata,
     TrackRef? arriving,
     Duration arrivalWait = linkHandoffArrivalWait,
     bool Function()? removesMany,
@@ -288,6 +290,7 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
        _handoff = handoff,
        _playHere = playHere,
        _details = details,
+       _prefetchMetadata = prefetchMetadata,
        _arriving = arriving,
        _removesMany = removesMany {
     if (arriving != null) _arrivalTimer = Timer(arrivalWait, _stopWaiting);
@@ -305,6 +308,58 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
   final Future<void> Function(List<PlayableMedia> items, int index)? _playHere;
   final Future<PlayableMedia?> Function(TrackRef, PlayableMedia?)? _details;
   LinkConnectionState? _connection;
+
+  // Warm the player's lyrics cache only for songs on this desktop. Give
+  // the current song first use of the shared network metadata reader.
+  final Future<void> Function(String source)? _prefetchMetadata;
+  String? _nextSource;
+  String? _prefetched;
+  Timer? _prefetchTimer;
+  bool _readingAhead = false;
+
+  @override
+  void onNextSong(String? source) {
+    if (_nextSource != source) {
+      _prefetchTimer?.cancel();
+      _prefetchTimer = null;
+      _nextSource = source;
+    }
+    if (_prefetchMetadata == null ||
+        source == null ||
+        source == _prefetched ||
+        _readingAhead ||
+        _prefetchTimer != null ||
+        !source.startsWith('network://')) {
+      return;
+    }
+    _prefetchTimer = Timer(
+      const Duration(seconds: 1),
+      () => _readAhead(source),
+    );
+  }
+
+  Future<void> _readAhead(String source) async {
+    _prefetchTimer = null;
+    final client = _handoff.client;
+    if (disposed ||
+        client.connectionState != LinkConnectionState.connected ||
+        linkDesktopSongId(source, client.server) == null) {
+      return;
+    }
+    if (client case LinkHostPermissionsClient(:final hostPermissions?)) {
+      if (!hostPermissions.contains(LinkPermission.catalog)) return;
+    }
+    _readingAhead = true;
+    _prefetched = source;
+    try {
+      await _prefetchMetadata!(source);
+    } on Object {
+      // The player can still read the tags when the song starts.
+    } finally {
+      _readingAhead = false;
+      if (!disposed) onNextSong(_nextSource);
+    }
+  }
 
   /// The song just moved to the desktop. The state the desktop reports until
   /// it names this song is older, so it waits in [_held] and the player keeps
@@ -345,6 +400,7 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
   @override
   void dispose() {
     _arrivalTimer?.cancel();
+    _prefetchTimer?.cancel();
     super.dispose();
   }
 
