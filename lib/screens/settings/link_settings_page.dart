@@ -1,9 +1,12 @@
+import 'dart:io' show Platform;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/dlna_section.dart';
 import 'package:mornye/screens/settings/link_computer_permissions_page.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
 import 'package:mornye/screens/settings/link_phone_host_section.dart';
@@ -710,6 +713,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
           ],
         ),
       ),
+      if (Platform.isAndroid) const SliverToBoxAdapter(child: DlnaSection()),
       const SliverToBoxAdapter(child: LinkPhoneHostSection()),
       const SliverToBoxAdapter(child: SizedBox(height: 32)),
     ];
@@ -868,6 +872,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                 ),
               ),
             ),
+            if (Platform.isAndroid)
+              const SliverToBoxAdapter(child: DlnaSection()),
             const SliverToBoxAdapter(child: LinkPhoneHostSection()),
             const NavBarSliverSpacer(),
           ],

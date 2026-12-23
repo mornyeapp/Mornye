@@ -324,11 +324,19 @@ from the playlist stay on the player.
 <summary><b>Can a DLNA TV browse the music on my phone?</b></summary>
 <br>
 
-You can pick songs in Mornye and play them on a DLNA receiver on the same
-Wi-Fi network. On Android, open **Audio output** in the player and choose
-**Other TVs and speakers**. Playback stays under your control on the phone.
-Mornye does not advertise your Library as a UPnP media server for apps such
-as VLC to browse from the TV.
+Yes. On Android, open **Settings > Mornye on other devices** and turn on
+**DLNA / UPnP media server**. Connect your TV to the same Wi-Fi network,
+open **Local network** in VLC and select **Mornye**. Browse by song, album
+or artist. Mornye sends the original downloads, so the TV needs to support
+their audio format.
+
+Only use this on trusted Wi-Fi. Anyone on the same subnet can browse and
+copy the shared songs without a password. Sharing is off by default and
+stops when you change networks. You can also stop it from the notification
+or the same switch in Settings.
+
+To choose songs from the phone instead, open **Audio output** in the
+player and select **Other TVs and speakers**.
 
 </details>
 

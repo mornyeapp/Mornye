@@ -29,6 +29,24 @@ class SafPublicationMimeTest {
     }
 
     @Test
+    fun dlnaDocumentStreamsRangesAndReleasesHandles() {
+        val song = requireNotNull(findSafChild(context, reset(), "Song.flac"))
+        val files = DlnaDocuments(context)
+        try {
+            val input = files.open(song.uri.toString())
+            val id = input.getValue("id")
+            assertEquals(8L, input.getValue("size"))
+            assertArrayEquals("igi".toByteArray(), files.read(id, 2, 3))
+            assertArrayEquals("or".toByteArray(), files.read(id, 0, 2))
+            assertArrayEquals("al".toByteArray(), files.read(id, 6, 8))
+            files.close(id)
+            assertTrue(runCatching { files.read(id, 0, 1) }.isFailure)
+        } finally {
+            files.closeAll()
+        }
+    }
+
+    @Test
     fun deviceTransferKeepsOtherFilesAndRefreshesOnlyItsPlaylist() {
         val parent = reset()
         val source = File.createTempFile("transfer", ".tmp", context.cacheDir)

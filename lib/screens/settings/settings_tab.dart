@@ -58,8 +58,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/track_card.dart';
 
-/// Whether Link is set up on this device: a device is paired, or this one
-/// is shared. With an external player the Link page is listed only then.
+/// Whether another device is paired or this device is shared.
 final settingsLinkInUseProvider = Provider.autoDispose<bool>((ref) {
   final phone = ref.watch(linkClientSupportedProvider);
   if (!phone && !isDesktopPlatform) return false;
@@ -252,8 +251,11 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     final l10n = context.l10n;
     final settings = ref.read(settingsProvider);
     final builtInPlayer = settings.usesBuiltInPlayer;
-    // A download-focused app lists Link only once it is set up.
-    final linkListed = builtInPlayer || ref.read(settingsLinkInUseProvider);
+    // Android can share downloads with TVs even with an external player.
+    final linkListed =
+        Platform.isAndroid ||
+        builtInPlayer ||
+        ref.read(settingsLinkInUseProvider);
     // Search leaves out the rows only the other style shows.
     final mornye = context.isMornye;
     final holidaySeason = ref.read(holidaySeasonProvider);
@@ -366,8 +368,10 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             icon: Icons.devices,
             iconColor: Colors.deepPurple,
             title: l10n.linkSettingsTitle,
-            subtitle: l10n.linkSettingsSubtitle,
-            keywords: const [
+            subtitle: Platform.isAndroid
+                ? l10n.dlnaLinkSubtitle
+                : l10n.linkSettingsSubtitle,
+            keywords: [
               'computer',
               'desktop',
               'pc',
@@ -376,6 +380,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
               'device',
               'pair',
               'link',
+              if (Platform.isAndroid) ...[
+                l10n.dlnaTitle,
+                'dlna',
+                'upnp',
+                'vlc',
+                'tv',
+              ],
             ],
             pageBuilder: () => const LinkSettingsPage(),
             beta: true,
@@ -748,7 +759,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       settingsProvider.select((s) => s.usesBuiltInPlayer),
     );
     ref.watch(settingsProvider.select((s) => s.showsRadioTab));
-    if (!builtInPlayer) ref.watch(settingsLinkInUseProvider);
+    if (!Platform.isAndroid && !builtInPlayer) {
+      ref.watch(settingsLinkInUseProvider);
+    }
     // Settings keeps the desktop scrollbar: without a wheel, a mouse has no
     // other way to reach the lower categories and rows.
     if (!_supportsListDetail(context)) return _buildList(context);

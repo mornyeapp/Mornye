@@ -322,6 +322,12 @@
             android:stopWithTask="true"
             android:foregroundServiceType="connectedDevice" />
 
+        <service
+            android:name=".DlnaService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="connectedDevice" />
+
         <receiver
             android:name=".DownloadQueueWidgetProvider"
             android:label="@string/download_widget_name"

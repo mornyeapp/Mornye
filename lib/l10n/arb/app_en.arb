@@ -16623,6 +16623,24 @@
       }
     }
   },
+  "dlnaLinkSubtitle": "Connect to a computer or phone, or share downloads with a TV",
+  "@dlnaLinkSubtitle": {"description": "Android Settings subtitle for Mornye on other devices"},
+  "dlnaSection": "TVs and speakers",
+  "@dlnaSection": {"description": "Settings section for sharing downloads with media players on the local network"},
+  "dlnaTitle": "DLNA / UPnP media server",
+  "@dlnaTitle": {"description": "Android switch that lets a TV browse downloads"},
+  "dlnaPrivacy": "Anyone on this Wi-Fi can browse and copy downloaded songs without a password while sharing is on. Use a trusted network.",
+  "@dlnaPrivacy": {"description": "Who can reach the optional media server"},
+  "dlnaActive": "Open Local Network in VLC on your TV and choose Mornye. Sharing stops when you leave this Wi-Fi.",
+  "@dlnaActive": {"description": "How to find a running media server on the TV"},
+  "dlnaNotification": "Sharing downloaded music on this Wi-Fi",
+  "@dlnaNotification": {"description": "Ongoing Android notification while the server runs"},
+  "dlnaWifi": "Connect to Wi-Fi with an IPv4 address and try again.",
+  "@dlnaWifi": {"description": "No supported Wi-Fi network is available"},
+  "dlnaFailed": "Could not share downloads. Check your Wi-Fi connection and try again.",
+  "@dlnaFailed": {"description": "The DLNA server could not start"},
+  "dlnaEmpty": "Download a song to share it with your TV.",
+  "@dlnaEmpty": {"description": "The active server has no local download entries"},
   "linkPhoneHostSection": "Share this phone",
   "@linkPhoneHostSection": {
     "description": "Section header on the phone's Mornye Link page for letting other phones use this phone's songs"
