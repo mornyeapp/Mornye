@@ -111,6 +111,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Installing extensions**: The Store no longer asks you to turn on an extension that is on already, an extension waiting for another install shows that it is busy, and a repository that could not be removed says why.
 - **Extension settings**: A number typed with a decimal comma, such as 1,5, is now kept, text in a number field is refused with a message instead of clearing the setting, and a value that could not be saved says so.
 - **Settings search**: Searching Settings no longer lists options that your device or the chosen style does not have.
+- **A lighter strip in Settings**: In the Material style on computers and tablets, the list of categories no longer stands out as a lighter strip between the navigation and the page. The whole window has one color.
 - **Dates and counts**: "1 day ago", "1 week ago" and "1 error" now read right, the date of a folder's last scan follows your language, and an extension updated late yesterday no longer says "Today".
 - **Pages left in English**: The Donate page, the "Recommended" mark in the download service picker, the AutoMix duration and the messages about a folder iOS cannot use are now translated.
 - **Blanks in translations**: In Portuguese, the exclusive output setting on a Mac shows its name again instead of an empty line, and a few titles in other languages no longer have an extra space or line.

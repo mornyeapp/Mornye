@@ -116,6 +116,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the categories lie on the same colour as the page', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pump(tester, _settings(), size: const Size(1280, 800));
+    final list = tester.widget<Material>(
+      find
+          .descendant(
+            of: find.byKey(_categories),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    final theme = Theme.of(tester.element(find.byKey(_categories)));
+    expect(list.color, theme.colorScheme.surface);
+    expect(list.color, theme.scaffoldBackgroundColor);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a portrait tablet keeps one list in the phone look', (
     tester,
   ) async {

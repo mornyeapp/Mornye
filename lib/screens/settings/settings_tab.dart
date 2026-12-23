@@ -863,10 +863,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                 child: SizedBox(
                   key: const ValueKey('settings-category-list'),
                   width: listWidth,
+                  // One colour with the page beside it, never a strip.
                   child: Material(
-                    color: mornye
-                        ? theme.scaffoldBackgroundColor
-                        : theme.colorScheme.surfaceContainerLow,
+                    color: theme.scaffoldBackgroundColor,
                     child: Builder(builder: _buildCategoryList),
                   ),
                 ),
