@@ -29,6 +29,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Choose what each computer may do on your phone**: On your phone, Mornye Link has a "What Studio may do" row for each paired computer. There you choose whether it may control your phone's player, show and play your phone's songs, delete them, send songs and links to your phone, and sync playlists, history and settings. The switches already on the Mornye Link page still apply. When your phone says no, the computer tells you what is not allowed and where to allow it.
 - **Holiday snow**: From 15 to 31 December, the Material style on phones and tablets lets a light snow fall behind the Home, Library, Radio, Store and Search pages. It settles on the mini player, where a swipe along it brushes it off, and it melts away when you open another page. During those days *Settings > Appearance > Holiday snow* turns it off.
 - **A Christmas app icon**: From 15 to 31 December the app icon wears a Santa hat and stands in the snow. In the Material style on Android it comes with the holiday snow by itself, unless you have chosen another icon, and *Holiday snow* turns both off. On iOS and in the Mornye style, choose it in *Settings > Appearance > App icon*. After 31 December the usual icon returns the next time you open the app. On macOS and Windows the icon changes in the Dock or the taskbar while Mornye is open, and *Settings > Appearance > Christmas app icon* turns it off.
+- **Native DSD on the iFi Uno** is available through Direct USB on Android. Thanks @marunchuan.
 
 ### Improved
 
