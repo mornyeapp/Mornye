@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -50,36 +51,48 @@ class UserProfileStore {
   static int? _stamp(Object? value) =>
       value is num && value.isFinite && value > 0 ? value.toInt() : null;
 
-  Future<UserProfile> read() async {
-    final raw = (await _preferences()).getString(_key);
-    if (raw == null) return const UserProfile();
+  Future<UserProfile> read() async => readStored(await _preferences()).profile;
+
+  /// The name is already in memory at launch. Only a saved avatar needs I/O.
+  /// Backups and sync always use the complete, verified profile.
+  ({String name, FutureOr<UserProfile> profile}) readStored(
+    SharedPreferences preferences,
+  ) {
+    const empty = (name: '', profile: UserProfile());
     try {
+      final raw = preferences.getString(_key);
+      if (raw == null) return empty;
       final data = jsonDecode(raw) as Map<String, dynamic>;
       final name = data['name'] as String? ?? '';
       final photo = data['photo'] as String? ?? '';
       final nameEdited = _stamp(data['nameEdited']);
       final photoEdited = _stamp(data['photoEdited']);
       final stamp = RegExp(r'^avatar-(\d+)\.png$').firstMatch(photo);
-      if (stamp == null) {
-        return UserProfile(
-          name: name,
-          nameEditedMs: nameEdited,
-          photoEditedMs: photoEdited,
-        );
-      }
-      final file = File(p.join((await _directory()).path, photo));
-      return UserProfile(
+      UserProfile resolved(String? path) => UserProfile(
         name: name,
-        photoPath: await file.exists() ? file.path : null,
+        photoPath: path,
         nameEditedMs: nameEdited,
         // A photo saved before edit times were kept is dated by its file.
         photoEditedMs:
-            photoEdited ?? (int.tryParse(stamp.group(1)!) ?? 0) ~/ 1000,
+            photoEdited ??
+            (stamp == null
+                ? null
+                : (int.tryParse(stamp.group(1)!) ?? 0) ~/ 1000),
+      );
+
+      Future<UserProfile> withPhoto() async {
+        final file = File(p.join((await _directory()).path, photo));
+        return resolved(await file.exists() ? file.path : null);
+      }
+
+      return (
+        name: name,
+        profile: stamp == null ? resolved(null) : withPhoto(),
       );
     } on FormatException {
-      return const UserProfile();
+      return empty;
     } on TypeError {
-      return const UserProfile();
+      return empty;
     }
   }
 

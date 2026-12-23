@@ -54,7 +54,6 @@ import 'package:mornye/services/link/together/link_together_controller.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/player_widget_service.dart';
-import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -142,6 +141,11 @@ void main() {
       // Asked after attachment, so an app a media browser started long
       // before it opens still reads the current wallpaper colors.
       final dynamicColors = DynamicColors.request();
+      // Count time spent loading settings and orientation against the
+      // palette's budget. A later answer still reaches the live theme.
+      final launchPalette = dynamicColors.settle(
+        const Duration(milliseconds: 100),
+      );
       // Awaited before runApp, which reports a failure once.
       final orientation = _initializeOrientation()..ignore();
       if (isDesktopPlatform) MediaKitPlaybackDeck.releaseOutputsOnExit();
@@ -240,12 +244,6 @@ void main() {
         bootstrapSettings = loadBootstrapSettings(prefs);
         safValidation = _startSafTreeValidation(bootstrapSettings);
       }
-      // Overlaps the rest of startup; Home greets by name from its first
-      // frame. A slow read leaves it to the provider.
-      final profile = UserProfileStore()
-          .read()
-          .then<UserProfile?>((profile) => profile, onError: (_) => null)
-          .timeout(const Duration(milliseconds: 100), onTimeout: () => null);
       musicPlayerRuntime.configure(bootstrapSettings);
       installMediaKindPlayback();
       if (Platform.isAndroid) {
@@ -269,10 +267,8 @@ void main() {
       // a Material theme with dynamic color uses the answer.
       if (bootstrapTheme.style != AppThemeStyle.mornye &&
           bootstrapTheme.useDynamicColor) {
-        await dynamicColors.settle(const Duration(milliseconds: 100));
+        await launchPalette;
       }
-      UserProfileNotifier.preloaded = await profile;
-
       runApp(
         ProviderScope(
           overrides: [
@@ -288,6 +284,7 @@ void main() {
               !Platform.isAndroid || runtimeProfile.enableBackdropBlur,
             ),
             initialSettingsProvider.overrideWithValue(bootstrapSettings),
+            initialProfilePreferencesProvider.overrideWithValue(prefs),
             initialSafValidationProvider.overrideWithValue(
               initialSafValidation,
             ),
@@ -575,6 +572,15 @@ Future<bool?> _detectInitialSafAccessLoss(
   return !accessible;
 }
 
+Future<void> _cacheRuntimeTier(SharedPreferences prefs, String tier) async {
+  try {
+    await prefs.setString(_runtimeProfileTierKey, tier);
+  } catch (error) {
+    // The tier is already available for this launch.
+    debugPrint('Failed to cache runtime profile: $error');
+  }
+}
+
 Future<_RuntimeProfile> _resolveRuntimeProfile(SharedPreferences prefs) async {
   final cachedTier = prefs.getString(_runtimeProfileTierKey);
   if (cachedTier != null) {
@@ -585,7 +591,7 @@ Future<_RuntimeProfile> _resolveRuntimeProfile(SharedPreferences prefs) async {
   const defaults = _RuntimeProfile.standard();
 
   if (!Platform.isAndroid) {
-    await prefs.setString(_runtimeProfileTierKey, defaults.tier);
+    unawaited(_cacheRuntimeTier(prefs, defaults.tier));
     return defaults;
   }
 
@@ -600,7 +606,7 @@ Future<_RuntimeProfile> _resolveRuntimeProfile(SharedPreferences prefs) async {
         : androidInfo.physicalRamSize >= 6000
         ? const _RuntimeProfile.high()
         : defaults;
-    await prefs.setString(_runtimeProfileTierKey, profile.tier);
+    unawaited(_cacheRuntimeTier(prefs, profile.tier));
     return profile;
   } catch (e) {
     debugPrint('Failed to resolve runtime profile: $e');

@@ -85,9 +85,12 @@ final desktopSidebarPlaylistsProvider = Provider<List<UserPlaylistCollection>>(
 
 /// The profile in the Mornye sidebar's account row and on the Material
 /// rail's Settings, once it has loaded.
-final desktopSidebarProfileProvider = Provider<UserProfile?>(
-  (ref) => ref.watch(userProfileProvider).value,
-);
+final desktopSidebarProfileProvider = Provider<UserProfile?>((ref) {
+  final profile = ref.watch(userProfileProvider).value;
+  if (profile != null) return profile;
+  final name = ref.watch(userProfileNameProvider);
+  return name.isEmpty ? null : UserProfile(name: name);
+});
 
 /// A top-level desktop destination.
 class DesktopDestination {

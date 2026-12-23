@@ -102,7 +102,7 @@ class HomeProfileButton extends ConsumerWidget {
         visualDensity: VisualDensity.standard,
         onPressed: () => ShellNavigationService.requestTab(ShellTab.settings),
         icon: ProfileAvatar(
-          name: profile?.name ?? '',
+          name: profile?.name ?? ref.watch(userProfileNameProvider),
           photoPath: profile?.photoPath,
           size: 44,
         ),

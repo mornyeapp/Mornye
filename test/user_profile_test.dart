@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -128,16 +129,67 @@ void main() {
     },
   );
 
-  test('a profile read before the first frame is there at once', () {
-    UserProfileNotifier.preloaded = const UserProfile(name: 'Listener');
+  test('a profile without a photo is ready on the first frame', () async {
+    await store.save(name: 'Listener');
+    final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(
-      overrides: [userProfileStoreProvider.overrideWithValue(store)],
+      overrides: [
+        userProfileStoreProvider.overrideWithValue(store),
+        initialProfilePreferencesProvider.overrideWithValue(prefs),
+      ],
     );
     addTearDown(container.dispose);
     expect(container.read(userProfileProvider).value?.name, 'Listener');
-    // Taken once: a later rebuild reads the store again.
-    expect(UserProfileNotifier.preloaded, isNull);
+    await store.save(name: 'Updated');
+    container.invalidate(userProfileProvider);
+    expect(container.read(userProfileNameProvider), 'Updated');
   });
+
+  for (final missing in [false, true]) {
+    test(
+      'the greeting does not wait for avatar I/O (missing: $missing)',
+      () async {
+        final saved = await store.save(name: 'Listener', photo: Uint8List(1));
+        if (missing) await File(saved.photoPath!).delete();
+        final directoryReady = Completer<Directory>();
+        var requests = 0;
+        final slow = UserProfileStore(
+          documents: () {
+            requests++;
+            return directoryReady.future;
+          },
+        );
+        final prefs = await SharedPreferences.getInstance();
+        final container = ProviderContainer(
+          overrides: [
+            userProfileStoreProvider.overrideWithValue(slow),
+            initialProfilePreferencesProvider.overrideWithValue(prefs),
+          ],
+        );
+        addTearDown(container.dispose);
+        final greetings = <String>[];
+        container.listen(
+          userProfileNameProvider,
+          (_, name) => greetings.add(name),
+          fireImmediately: true,
+        );
+        expect(greetings, ['Listener']);
+        expect(container.read(userProfileProvider).isLoading, isTrue);
+        expect(container.read(userProfileProvider).hasValue, isFalse);
+        final ready = container.read(userProfileProvider.future);
+        directoryReady.complete(directory);
+        final verified = await ready;
+        expect(verified.photoPath, missing ? isNull : saved.photoPath);
+        expect(verified.photoEditedMs, saved.photoEditedMs);
+        expect(requests, 1);
+        await container.pump();
+        expect(greetings, ['Listener']);
+        await container.read(userProfileProvider.notifier).save(name: '');
+        await container.pump();
+        expect(greetings, ['Listener', '']);
+      },
+    );
+  }
 
   test('stored photo follows relocated documents directory', () async {
     final profile = await store.save(

@@ -1148,9 +1148,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         ? homeGreeting(
             context.l10n,
             hour: ref.watch(greetingHourProvider),
-            name: ref.watch(
-              userProfileProvider.select((p) => p.value?.name ?? ''),
-            ),
+            name: ref.watch(userProfileNameProvider),
           )
         : null;
 

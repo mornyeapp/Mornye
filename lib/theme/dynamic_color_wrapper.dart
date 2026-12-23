@@ -121,6 +121,9 @@ class DynamicColorWrapper extends ConsumerWidget {
     // app, losing its state and briefly mounting a second macOS menu bar.
     return _DynamicColorBuilder(
       colors: ref.watch(initialDynamicColorsProvider),
+      enabled:
+          themeSettings.style == AppThemeStyle.material &&
+          themeSettings.useDynamicColor,
       builder: (lightDynamic, darkDynamic) {
         if (themeSettings.style == AppThemeStyle.mornye) {
           return builder(
@@ -202,9 +205,14 @@ class DynamicColorWrapper extends ConsumerWidget {
 /// Builds with the system's colors. A launch request answered before the
 /// first frame builds it with them, so the theme does not fade into them.
 class _DynamicColorBuilder extends StatefulWidget {
-  const _DynamicColorBuilder({required this.colors, required this.builder});
+  const _DynamicColorBuilder({
+    required this.colors,
+    required this.enabled,
+    required this.builder,
+  });
 
   final DynamicColors? colors;
+  final bool enabled;
   final Widget Function(ColorScheme? lightDynamic, ColorScheme? darkDynamic)
   builder;
 
@@ -224,7 +232,14 @@ class _DynamicColorBuilderState extends State<_DynamicColorBuilder> {
       return;
     }
     colors.future.then<void>((schemes) {
-      if (mounted && schemes != null) setState(() => _schemes = schemes);
+      if (!mounted || schemes == null) return;
+      // Fixed colors need no second app build. Keep the answer for when
+      // the user switches back to the wallpaper palette.
+      if (widget.enabled) {
+        setState(() => _schemes = schemes);
+      } else {
+        _schemes = schemes;
+      }
     }, onError: (Object _) {});
   }
 
