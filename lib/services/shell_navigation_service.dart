@@ -58,7 +58,7 @@ class ShellNavigationService {
   static Object? _chromeOwner;
   static bool _chromeUpdateScheduled = false;
   static int _searchGeneration = 0;
-  static String? _launchSearch;
+  static ({String? query, bool identify})? _launchSearch;
 
   static void setChromeBrightness({
     required Object owner,
@@ -119,14 +119,23 @@ class ShellNavigationService {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// Opens Search at its field. A [query] fills the field and runs it there.
-  static void requestSearch({String? query}) {
+  /// Opens Search at its field. A [query] fills the field and runs it there;
+  /// [identify] listens for a song nearby instead. One made [atLaunch], from
+  /// outside the app, waits for the shell.
+  static void requestSearch({
+    String? query,
+    bool identify = false,
+    bool atLaunch = false,
+  }) {
     // app_links can replay the launch URL before setup or startup finishes.
     if (!requestTab(ShellTab.search)) {
-      if (query != null && query.trim().isNotEmpty) _launchSearch = query;
+      if (atLaunch || (query != null && query.trim().isNotEmpty)) {
+        _launchSearch = (query: query, identify: identify);
+      }
       return;
     }
     _launchSearch = null;
+    _pendingIdentify = false;
     final generation = ++_searchGeneration;
     _pendingSearchQuery = null;
     final owner = _tabSelectionOwner;
@@ -140,6 +149,7 @@ class ShellNavigationService {
       }
       searchTabNavigatorKey.currentState?.popUntil((route) => route.isFirst);
       _pendingSearchQuery = query?.trim();
+      _pendingIdentify = identify;
       searchRequests.value++;
       // Search scrolls to its field and requests focus after layout.
       // Scheduling that frame avoids waiting for another tap to wake it up.
@@ -149,8 +159,17 @@ class ShellNavigationService {
   }
 
   static String? _pendingSearchQuery;
+  static bool _pendingIdentify = false;
 
-  static bool get hasPendingSearchQuery => _pendingSearchQuery != null;
+  static bool get hasPendingSearchQuery =>
+      _pendingSearchQuery != null || _pendingIdentify;
+
+  /// Whether the last [requestSearch] asked to identify a song, told once.
+  static bool takePendingIdentify() {
+    final identify = _pendingIdentify;
+    _pendingIdentify = false;
+    return identify;
+  }
 
   /// The query of the last [requestSearch], given to Search once.
   static String? takePendingSearchQuery() {
@@ -192,9 +211,9 @@ class ShellNavigationService {
     _libraryLinkHandler = libraryLinkHandler;
     if (_launchSearch != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final query = _launchSearch;
-        if (query != null && identical(owner, _tabSelectionOwner)) {
-          requestSearch(query: query);
+        final search = _launchSearch;
+        if (search != null && identical(owner, _tabSelectionOwner)) {
+          requestSearch(query: search.query, identify: search.identify);
         }
       });
       WidgetsBinding.instance.ensureVisualUpdate();
@@ -204,6 +223,7 @@ class ShellNavigationService {
   static void unregisterTabSelectionHandler(Object owner) {
     if (!identical(_tabSelectionOwner, owner)) return;
     _pendingSearchQuery = null;
+    _pendingIdentify = false;
     _tabSelectionOwner = null;
     _tabSelectionHandler = null;
     _libraryLinkHandler = null;
@@ -235,7 +255,10 @@ class ShellNavigationService {
     _currentTab ??= _tabAtCurrentIndex();
     _currentTabIndex = currentTabIndex;
     _tabs = List.unmodifiable(tabs);
-    if (_tabAtCurrentIndex() != ShellTab.search) _pendingSearchQuery = null;
+    if (_tabAtCurrentIndex() != ShellTab.search) {
+      _pendingSearchQuery = null;
+      _pendingIdentify = false;
+    }
     // Every destination change reaches the shell here, whether it came from
     // the sidebar, a shortcut or a link, so history records it here too.
     recordTabVisit(_tabAtCurrentIndex());

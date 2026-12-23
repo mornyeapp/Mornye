@@ -31,10 +31,12 @@ import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/share_intent_service.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/startup_preferences.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/services/app_state_database.dart';
+import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/services/activity_attachment.dart';
@@ -51,6 +53,7 @@ import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_source_presence.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
+import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/player_widget_service.dart';
@@ -335,6 +338,15 @@ void main() {
       // Waits until startup settles, then analyzes how songs sound for
       // Autoplay. Media browsers that start without the app shell skip it.
       musicPlayerRuntime.startSongAnalysis();
+      unawaited(
+        AppActionService.instance.initialize(
+          onAction: _runAppAction,
+          onPlay: (query, extras) async {
+            await restorePersistedPlaybackSession();
+            await (await initMusicPlayer()).playFromSearch(query, extras);
+          },
+        ),
+      );
       if (Platform.isAndroid || Platform.isIOS) {
         unawaited(
           PlayerWidgetService.instance.initialize((command) async {
@@ -363,6 +375,31 @@ void main() {
       unawaited(AppCrashService.recordRuntimeError(error, stack));
     },
   );
+}
+
+Future<bool> _runAppAction(AppAction action) async {
+  switch (action) {
+    case AppAction.search || AppAction.recognize:
+      // Now Playing or another page over the shell would cover Search.
+      AppNavigationService.rootNavigatorKey.currentState?.popUntil(
+        (route) => route.isFirst,
+      );
+      ShellNavigationService.requestSearch(
+        identify: action == AppAction.recognize,
+        atLaunch: true,
+      );
+      return true;
+    case AppAction.shuffle || AppAction.loved:
+      await restorePersistedPlaybackSession();
+      final handler = await initMusicPlayer();
+      final played = await handler.playBrowserItem(
+        action == AppAction.shuffle
+            ? MediaLibraryBrowser.shuffleId
+            : MediaLibraryBrowser.playLovedId,
+      );
+      if (!played) ShellNavigationService.requestTab(ShellTab.library);
+      return played;
+  }
 }
 
 // Opt-in release measurement. The ordinary startup path owns initialization;

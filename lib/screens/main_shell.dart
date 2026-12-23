@@ -42,6 +42,7 @@ import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/discord_presence_service.dart';
+import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/services/update_checker.dart';
@@ -312,6 +313,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _servicesL10n = l10n;
     _servicesLanguageTag = languageTag;
     NotificationService().updateStrings(l10n);
+    unawaited(AppActionService.instance.setTitles(l10n));
     final playback = ref.read(musicPlayerRuntimeProvider);
     playback.updateStrings(
       unknownTitle: l10n.unknownTitle,

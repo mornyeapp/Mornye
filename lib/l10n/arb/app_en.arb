@@ -18283,5 +18283,13 @@
   "appIconHolidayNote": "The Christmas icon stays until 31 December.",
   "@appIconHolidayNote": {
     "description": "Note under the app icon choices while the Christmas icon is on; the usual icon returns by itself afterwards"
+  },
+  "appActionLoved": "Play Loved",
+  "@appActionLoved": {
+    "description": "Action in the menu of the app's icon, in Quick Settings and in Siri: plays the songs marked as loved"
+  },
+  "appActionRecognize": "Identify a song",
+  "@appActionRecognize": {
+    "description": "Action in the menu of the app's icon, in Quick Settings and in Siri: listens to music nearby and names the song"
   }
 }

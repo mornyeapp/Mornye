@@ -4248,11 +4248,18 @@ class MusicPlayerHandler extends BaseAudioHandler
     Map<String, dynamic>? extras,
   ]) async {
     if (MediaLibraryBrowser.isBrowserId(mediaId)) {
-      await _playBrowserQueue(await _runtime.browser.queueFor(mediaId));
+      await playBrowserItem(mediaId);
       return;
     }
     final index = _media.indexWhere((m) => m.id == mediaId);
     if (index >= 0) await _playIndex(index);
+  }
+
+  /// Plays a [MediaLibraryBrowser] item; false when it holds no songs.
+  Future<bool> playBrowserItem(String id) async {
+    final queue = await _runtime.browser.queueFor(id);
+    await _playBrowserQueue(queue);
+    return queue != null;
   }
 
   /// Plays a spoken request. Without words it resumes the queue, or shuffles

@@ -634,6 +634,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
       }
       final query = ShellNavigationService.takePendingSearchQuery();
       if (_homeScrollController.hasClients) _homeScrollController.jumpTo(0);
+      if (ShellNavigationService.takePendingIdentify()) {
+        unawaited(_openMusicRecognition());
+        return;
+      }
       if (query == null) {
         _searchFocusNode.requestFocus();
         return;

@@ -198,6 +198,9 @@ class MediaLibraryBrowser {
   static const artistsId = '$_scheme:artists';
   static const playlistsId = '$_scheme:playlists';
   static const shuffleId = '$_scheme:shuffle';
+
+  /// Every loved song from the first, for a request outside the browser.
+  static const playLovedId = '$_scheme:play-loved';
   static const lovedId = '$_scheme:loved';
   static const libraryId = '$_scheme:library';
   static const radioId = '$_scheme:radio';
@@ -705,6 +708,10 @@ class MediaLibraryBrowser {
       return _spoken.queueFor(uri);
     }
     if (uri.path == 'shuffle') return _shuffled(await librarySongs());
+    if (uri.path == 'play-loved') {
+      final songs = await _lovedSongs();
+      return songs.isEmpty ? null : (items: songs, index: 0, shuffle: false);
+    }
     if (uri.path != 'track') return null;
     final parent = _parse(uri.queryParameters['parent'] ?? '');
     final path = uri.queryParameters['path'] ?? '';
