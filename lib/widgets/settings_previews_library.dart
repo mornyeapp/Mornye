@@ -371,7 +371,14 @@ void _windowLibrary(
   );
 
   canvas.save();
-  canvas.clipRect(Rect.fromLTRB(settingsWindowPage.left, 168, 1280, 720));
+  canvas.clipRect(
+    Rect.fromLTRB(
+      settingsWindowPage.left,
+      168,
+      settingsWindowPage.right,
+      settingsWindowPage.bottom,
+    ),
+  );
   const shiftBy = 1060.0;
   for (var index = 0; index < libraryPreviewPages.length; index++) {
     final shift = (index - page) * shiftBy;
@@ -424,7 +431,7 @@ RRect _windowRow(double top, {required bool first}) {
 /// Songs as boxed rows; row [current] is the song playing, lit.
 void _windowSongs(Canvas canvas, _ScreenInk ink, {int? current}) {
   _windowToolbar(canvas, ink, 3);
-  for (var row = 0; row < 7; row++) {
+  for (var row = 0; row < 8; row++) {
     final top = 236 + row * 71.0;
     final lit = row == current;
     canvas.drawRRect(
@@ -469,7 +476,7 @@ void _windowRowText(Canvas canvas, _ScreenInk ink, double top, int row) {
 /// Artists, genres or folders as boxed rows with their leading shapes.
 void _windowRows(Canvas canvas, _ScreenInk ink, {required _Leading leading}) {
   _windowToolbar(canvas, ink, 2);
-  for (var row = 0; row < 7; row++) {
+  for (var row = 0; row < 8; row++) {
     final top = 236 + row * 71.0;
     canvas.drawRRect(_windowRow(top, first: row == 0), _fill(ink.group));
     _leadingGlyph(
@@ -572,7 +579,7 @@ void _windowDetails(Canvas canvas, _ScreenInk ink) {
   for (final dx in const [200.0, 256.0]) {
     canvas.drawCircle(Offset(x + dx, 252), 24, _fill(ink.group));
   }
-  for (var row = 0; row < 7; row++) {
+  for (var row = 0; row < 9; row++) {
     final top = 332 + row * 53.0;
     canvas.drawRRect(
       RRect.fromRectAndCorners(

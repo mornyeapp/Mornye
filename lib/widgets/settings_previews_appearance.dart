@@ -807,7 +807,7 @@ void _windowLibraryScreen(Canvas canvas, _Ink ink, double grid) {
   );
   const width = settingsWindowRight - settingsWindowLeft;
   _fade(canvas, 1 - grid, () {
-    for (var index = 0; index < 7; index++) {
+    for (var index = 0; index < 8; index++) {
       final row = Rect.fromLTWH(
         settingsWindowLeft,
         240 + index * 70.0,

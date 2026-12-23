@@ -72,17 +72,38 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-/// A computer window's body: the size of a 1280 by 800 window scaled down,
-/// in the colour of the app's navigation.
-PaintPattern _window(ColorScheme scheme) =>
-    paints..something((method, arguments) {
-      if (method != #drawRRect) return false;
-      final rect = (arguments[0] as RRect).outerRect;
-      return rect.width > 150 &&
-          (rect.width / rect.height - 1.6).abs() < 0.01 &&
-          (arguments[1] as Paint).color.toARGB32() ==
-              scheme.surfaceContainer.toARGB32();
-    });
+/// A computer window as the app fills one: the page's colour from edge to
+/// edge, the navigation in a round panel of its own over it, and the
+/// player's island over the foot of the page.
+PaintPattern _window(ColorScheme scheme) {
+  bool box(Symbol method, List<dynamic> arguments, Color color, Size size) {
+    if (method != #drawRRect) return false;
+    final shape = arguments[0] as RRect;
+    return (shape.width / shape.height - size.width / size.height).abs() <
+            0.01 &&
+        (size == settingsWindowSize || shape.outerRect.size == size) &&
+        (arguments[1] as Paint).color.toARGB32() == color.toARGB32();
+  }
+
+  return paints
+    ..something(
+      (method, arguments) =>
+          box(method, arguments, scheme.surface, settingsWindowSize) &&
+          (arguments[0] as RRect).width > 150,
+    )
+    ..something(
+      (method, arguments) =>
+          box(method, arguments, scheme.surfaceContainer, const Size(196, 776)),
+    )
+    ..something(
+      (method, arguments) => box(
+        method,
+        arguments,
+        scheme.surfaceContainerHigh,
+        const Size(460, 64),
+      ),
+    );
+}
 
 void main() {
   tearDown(() => debugDesktopPlatformOverride = null);

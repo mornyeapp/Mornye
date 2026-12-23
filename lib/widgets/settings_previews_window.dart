@@ -8,6 +8,7 @@ class SettingsWindowInk {
   SettingsWindowInk.of(ColorScheme scheme)
     : page = scheme.surface,
       chrome = scheme.surfaceContainer,
+      player = scheme.surfaceContainerHigh,
       fill = scheme.surfaceContainerHighest,
       text = scheme.onSurface,
       quiet = scheme.onSurfaceVariant,
@@ -16,13 +17,15 @@ class SettingsWindowInk {
       accent = scheme.primary,
       frame = scheme.outlineVariant;
 
-  final Color page, chrome, fill, text, quiet, chosen, onChosen, accent, frame;
+  final Color page, chrome, player, fill, text, quiet;
+  final Color chosen, onChosen, accent, frame;
 
   @override
   bool operator ==(Object other) =>
       other is SettingsWindowInk &&
       other.page == page &&
       other.chrome == chrome &&
+      other.player == player &&
       other.fill == fill &&
       other.text == text &&
       other.quiet == quiet &&
@@ -35,6 +38,7 @@ class SettingsWindowInk {
   int get hashCode => Object.hash(
     page,
     chrome,
+    player,
     fill,
     text,
     quiet,
@@ -49,8 +53,11 @@ class SettingsWindowInk {
 /// scale it down whole, so its parts keep the app's proportions.
 const Size settingsWindowSize = Size(1280, 800);
 
-/// The page between the navigation and the player bar, in window points.
-const Rect settingsWindowPage = Rect.fromLTRB(220, 0, 1280, 720);
+/// The page beside the navigation's panel, in window points.
+const Rect settingsWindowPage = Rect.fromLTRB(220, 0, 1280, 800);
+
+/// The player's island, over the foot of the page in its middle.
+const Rect _island = Rect.fromLTWH(520, 718, 460, 64);
 
 /// Where a page's own content starts and ends across the window.
 const double settingsWindowLeft = 236;
@@ -93,9 +100,9 @@ void _text(
 );
 
 /// Paints a small computer window in [bounds] as the Material app fills
-/// one: the navigation down its side with [tab] open, the player bar along
-/// its foot, playing as [playing] nears 1, and [page] painted in window
-/// points between them.
+/// one: the navigation's round panel down its side with [tab] open, [page]
+/// painted in window points beside it, and the player's island over its
+/// foot, playing as [playing] nears 1.
 void paintSettingsWindow(
   Canvas canvas,
   Rect bounds,
@@ -112,7 +119,7 @@ void paintSettingsWindow(
   );
   canvas.save();
   canvas.clipRRect(outer);
-  canvas.drawRRect(outer, _fill(ink.chrome));
+  canvas.drawRRect(outer, _fill(ink.page));
   canvas.translate(bounds.left, bounds.top);
   canvas.scale(scale);
   if (rtl) {
@@ -120,13 +127,12 @@ void paintSettingsWindow(
     canvas.translate(settingsWindowSize.width, 0);
     canvas.scale(-1, 1);
   }
-  canvas.drawRect(settingsWindowPage, _fill(ink.page));
   canvas.save();
   canvas.clipRect(settingsWindowPage);
   page(canvas);
   canvas.restore();
   _navigation(canvas, ink, tab);
-  _playerBar(canvas, ink, playing.clamp(0, 1));
+  _playerIsland(canvas, ink, playing.clamp(0, 1));
   canvas.restore();
   canvas.drawRRect(
     outer.deflate(0.75),
@@ -137,13 +143,17 @@ void paintSettingsWindow(
   );
 }
 
-/// The navigation: its tabs, the playlists under their heading, and the
-/// Repo and Settings at its foot.
+/// The navigation's panel: the app's icon, its tabs, a playlist under its
+/// heading, and the Store and the profile at its foot.
 void _navigation(Canvas canvas, SettingsWindowInk ink, SettingsWindowTab? tab) {
-  // The button that folds the navigation.
-  for (final y in const [22.0, 34.0]) {
-    _text(canvas, Offset(38, y), 18, ink.quiet, thickness: 4);
-  }
+  canvas.drawRRect(
+    RRect.fromLTRBR(12, 12, 208, 788, const Radius.circular(36)),
+    _fill(ink.chrome),
+  );
+  canvas.drawRRect(
+    RRect.fromLTRBR(28, 28, 68, 68, const Radius.circular(12)),
+    _fill(ink.accent),
+  );
   void item(double y, double label, {bool chosen = false}) {
     if (chosen) {
       canvas.drawRRect(
@@ -159,27 +169,37 @@ void _navigation(Canvas canvas, SettingsWindowInk ink, SettingsWindowTab? tab) {
     _text(canvas, Offset(70, y), label, color, thickness: 14);
   }
 
-  item(92, 50, chosen: tab == SettingsWindowTab.home);
-  item(156, 54, chosen: tab == SettingsWindowTab.library);
-  item(220, 52, chosen: tab == SettingsWindowTab.search);
-  _text(canvas, const Offset(38, 282), 50, ink.quiet);
-  item(322, 72);
-  item(612, 34);
-  item(676, 54);
+  item(112, 50, chosen: tab == SettingsWindowTab.home);
+  item(172, 54, chosen: tab == SettingsWindowTab.library);
+  item(232, 52, chosen: tab == SettingsWindowTab.search);
+  _text(canvas, const Offset(44, 294), 50, ink.quiet);
+  item(334, 72);
+  item(692, 34);
+  item(752, 54);
 }
 
-/// The player bar: the song, the transport over its progress, and the
-/// panel buttons at the end.
-void _playerBar(Canvas canvas, SettingsWindowInk ink, double playing) {
+/// The player's island over the foot of the page: the cover, the song and
+/// the transport, with its progress along the lower edge.
+void _playerIsland(Canvas canvas, SettingsWindowInk ink, double playing) {
+  final island = RRect.fromRectAndRadius(_island, const Radius.circular(22));
+  canvas.drawRRect(island, _fill(ink.player));
+  // An edge keeps it apart from the rows it floats over.
   canvas.drawRRect(
-    RRect.fromLTRBR(12, 732, 68, 788, const Radius.circular(10)),
+    island,
+    Paint()
+      ..color = ink.frame
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3,
+  );
+  canvas.drawRRect(
+    RRect.fromLTRBR(530, 728, 574, 772, const Radius.circular(12)),
     _fill(Color.lerp(ink.fill, ink.accent, playing)!),
   );
   // Not playing, then the song's title over its artist.
   if (playing < 0.99) {
     _text(
       canvas,
-      const Offset(84, 760),
+      const Offset(594, 750),
       70,
       ink.quiet.withValues(alpha: 1 - playing),
     );
@@ -187,53 +207,36 @@ void _playerBar(Canvas canvas, SettingsWindowInk ink, double playing) {
   if (playing > 0.01) {
     _text(
       canvas,
-      const Offset(84, 750),
-      120,
+      const Offset(594, 741),
+      130,
       ink.text.withValues(alpha: playing),
       thickness: 14,
     );
     _text(
       canvas,
-      const Offset(84, 770),
+      const Offset(593, 761),
       76,
       ink.quiet.withValues(alpha: playing),
       thickness: 11,
     );
   }
-  for (final (left, width) in const [(552.0, 48.0), (680.0, 48.0)]) {
+  for (final left in const [806.0, 926.0]) {
     canvas.drawRRect(
-      RRect.fromLTRBR(left, 728, left + width, 768, const Radius.circular(14)),
-      _fill(ink.fill, 0.7),
+      RRect.fromLTRBR(left, 728, left + 44, 772, const Radius.circular(14)),
+      _fill(ink.chosen),
     );
   }
   canvas.drawRRect(
-    RRect.fromLTRBR(608, 728, 672, 768, const Radius.circular(20)),
-    _fill(Color.lerp(ink.fill, ink.chosen, playing)!),
-  );
-  for (final x in const [512.0, 768.0]) {
-    canvas.drawCircle(Offset(x, 748), 7, _fill(ink.quiet, 0.7));
-  }
-  _text(
-    canvas,
-    const Offset(446, 784),
-    386,
-    ink.quiet.withValues(alpha: 0.35),
-    thickness: 4,
+    RRect.fromLTRBR(858, 728, 918, 772, const Radius.circular(22)),
+    _fill(Color.lerp(ink.chosen, ink.accent, playing)!),
   );
   if (playing > 0.01) {
-    _text(
-      canvas,
-      const Offset(446, 784),
-      150 * playing,
-      ink.accent,
-      thickness: 4,
+    canvas.save();
+    canvas.clipRRect(island);
+    canvas.drawRect(
+      Rect.fromLTWH(_island.left, _island.bottom - 5, 170 * playing, 5),
+      _fill(ink.accent),
     );
-  }
-  for (var index = 0; index < 5; index++) {
-    final left = 1040.0 + index * 46;
-    canvas.drawRRect(
-      RRect.fromLTRBR(left, 740, left + 44, 780, const Radius.circular(12)),
-      _fill(ink.fill, 0.7),
-    );
+    canvas.restore();
   }
 }
