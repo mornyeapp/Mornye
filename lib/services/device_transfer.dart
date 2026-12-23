@@ -21,6 +21,22 @@ final _log = AppLogger('DeviceTransfer');
 
 enum DeviceFormat { original, mp3, aac, flac }
 
+enum DevicePreset {
+  rockbox,
+  walkman,
+  fiio,
+  other;
+
+  int get nameBytes => this == rockbox ? 60 : 120;
+  String get playlistExtension => this == walkman ? 'm3u' : 'm3u8';
+
+  String? coverName(String album) => switch (this) {
+    rockbox || fiio => 'cover.jpg',
+    walkman => '${p.posix.basename(album)}.jpg',
+    other => null,
+  };
+}
+
 bool transferablePath(String source) =>
     (isContentUri(source) || p.isAbsolute(source)) && !isCueVirtualPath(source);
 
@@ -40,19 +56,23 @@ class DeviceTransferResult {
 class DeviceTransfer {
   const DeviceTransfer({
     required this.folder,
-    required this.rockbox,
+    required this.preset,
     required this.format,
     required this.artistTagMode,
     this.playlist,
   });
 
   final DeviceFolder folder;
-  final bool rockbox;
+  final DevicePreset preset;
   final DeviceFormat format;
   final String artistTagMode;
   final TransferPlaylist? playlist;
 
-  String get _root => folder.isMusicFolder ? '' : 'Music/';
+  String get _musicDir => folder.isMusicFolder ? '' : 'Music/';
+
+  // FiiO reads external playlists from the selected card folder. Stay
+  // within the picked tree even when the person chose Music itself.
+  String get _playlistDir => preset == DevicePreset.fiio ? '' : _musicDir;
 
   // Keep the path short on older players and stable across FAT and SAF.
   String _name(String text) {
@@ -64,7 +84,7 @@ class DeviceTransfer {
     for (final rune in clean.runes) {
       final char = String.fromCharCode(rune);
       bytes += utf8.encode(char).length;
-      if (bytes > (rockbox ? 60 : 120)) break;
+      if (bytes > preset.nameBytes) break;
       result.write(char);
     }
     return result
@@ -127,7 +147,7 @@ class DeviceTransfer {
                   albumName: '',
                   duration: song.duration?.inSeconds ?? 0,
                 ),
-                path: './$path',
+                path: './${p.posix.relative(path, from: _playlistDir)}',
               ),
             );
           }
@@ -146,16 +166,17 @@ class DeviceTransfer {
             final key = sha256.convert(utf8.encode(list.id));
             final header = '#EXTM3U\n#MORNYE:$key\n';
             final content = M3uPlaylistService.buildM3u8Content(entries);
+            final extension = preset.playlistExtension;
             final file = await File(
-              p.join(temp.path, 'list.m3u8'),
+              p.join(temp.path, 'list.$extension'),
             ).writeAsString(content.replaceFirst('#EXTM3U\n', header));
             final saved = await _publish(
               file,
-              _name(list.title),
-              'm3u8',
+              '$_playlistDir${_name(list.title)}',
+              extension,
               header: header,
             );
-            result.playlist = saved.path;
+            result.playlist = p.posix.basename(saved.path);
           } on Object catch (error) {
             _log.w('Could not transfer playlist: $error');
             result.playlistFailed = true;
@@ -180,11 +201,7 @@ class DeviceTransfer {
     for (var number = 1; number <= 999; number++) {
       final suffix = number == 1 ? '' : ' ($number)';
       final path = '$stem$suffix.$extension';
-      final status = await folder.publish(
-        source,
-        '$_root$path',
-        playlistHeader: header,
-      );
+      final status = await folder.publish(source, path, playlistHeader: header);
       if (status != DeviceWrite.conflict) return (path: path, status: status);
     }
     throw const FileSystemException('Too many files with this name');
@@ -201,7 +218,7 @@ class DeviceTransfer {
     try {
       if (cancelled()) return null;
       final album = _album(song);
-      final needsCover = rockbox && !covers.contains(album);
+      final coverName = covers.contains(album) ? null : preset.coverName(album);
       var ext = fileExtension(source.file.path);
       if (ext.isEmpty || ext == 'tmp') {
         ext = song.format?.toLowerCase() ?? '';
@@ -210,7 +227,7 @@ class DeviceTransfer {
       final convert =
           format != DeviceFormat.original &&
           !(format == DeviceFormat.flac && ext == 'flac');
-      final cover = needsCover || convert
+      final cover = coverName != null || convert
           ? await _cover(song, source.file, work)
           : null;
       if (!convert && !RegExp(r'^[a-z0-9]{1,8}$').hasMatch(ext)) {
@@ -222,7 +239,7 @@ class DeviceTransfer {
       if (cancelled()) return null;
       final saved = await _publish(
         audio,
-        '$album/${_title(song)}',
+        '$_musicDir$album/${_title(song)}',
         convert ? fileExtension(audio.path) : ext,
       );
       if (saved.status == DeviceWrite.same) {
@@ -230,7 +247,7 @@ class DeviceTransfer {
       } else {
         result.copied++;
       }
-      if (needsCover && cover != null && !cancelled()) {
+      if (coverName != null && cover != null && !cancelled()) {
         covers.add(album);
         try {
           final output = File(p.join(work.path, 'cover.jpg'));
@@ -241,7 +258,10 @@ class DeviceTransfer {
           )) {
             throw const FileSystemException('Cover conversion failed');
           }
-          final status = await folder.publish(output, '$_root$album/cover.jpg');
+          final status = await folder.publish(
+            output,
+            '$_musicDir$album/$coverName',
+          );
           if (status == DeviceWrite.conflict) result.artworkFailed++;
         } on Object catch (error) {
           _log.w('Could not save album artwork: $error');

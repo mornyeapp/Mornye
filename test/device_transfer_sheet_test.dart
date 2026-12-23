@@ -170,6 +170,14 @@ void main() {
       expect(find.textContaining('GB available'), findsOneWidget);
       expect(start().onPressed, isNotNull);
       await choose('Player');
+      await choose('Sony Walkman NW-A306');
+      expect(find.text('Save M3U playlist'), findsOneWidget);
+      expect(find.text('Original files'), findsOneWidget);
+      await choose('Player');
+      await choose('FiiO X5 II');
+      expect(find.text('Save M3U8 playlist'), findsOneWidget);
+      expect(find.text('Original files'), findsOneWidget);
+      await choose('Player');
       await choose('Other player');
       expect(find.text('Rockbox'), findsNothing);
       await choose('Audio format');

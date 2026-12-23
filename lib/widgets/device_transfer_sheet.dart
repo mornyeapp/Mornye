@@ -231,7 +231,7 @@ class _TransferOptionsState extends State<_TransferOptions> {
   int? _available;
   bool _picking = false;
   String? _error;
-  bool _rockbox = true;
+  DevicePreset _preset = DevicePreset.rockbox;
   bool _savePlaylist = true;
   DeviceFormat _format = DeviceFormat.original;
 
@@ -275,7 +275,20 @@ class _TransferOptionsState extends State<_TransferOptions> {
       DeviceFormat.aac: 'AAC · 256 kbps',
       DeviceFormat.flac: 'FLAC',
     };
-    final player = _rockbox ? 'Rockbox' : l10n.deviceTransferOther;
+    final players = {
+      DevicePreset.rockbox: ('Rockbox', l10n.deviceTransferRockbox),
+      DevicePreset.walkman: (
+        'Sony Walkman NW-A306',
+        l10n.deviceTransferWalkman,
+      ),
+      DevicePreset.fiio: ('FiiO X5 II', l10n.deviceTransferFiio),
+      DevicePreset.other: (
+        l10n.deviceTransferOther,
+        l10n.deviceTransferGeneric,
+      ),
+    };
+    final (player, description) = players[_preset]!;
+    final includePlaylist = widget.playlist != null && _savePlaylist;
     final available = _available;
     return SingleChildScrollView(
       controller: widget.controller,
@@ -310,24 +323,23 @@ class _TransferOptionsState extends State<_TransferOptions> {
                 title: Text(l10n.deviceTransferPreset),
                 subtitle: Text(player),
                 trailing: const RowChevron(size: 24),
-                onTap: () => showAppChoiceSheet<bool>(
+                onTap: () => showAppChoiceSheet<DevicePreset>(
                   context: context,
                   title: l10n.deviceTransferPreset,
-                  selected: _rockbox,
+                  selected: _preset,
                   choices: [
-                    AppChoice(
-                      true,
-                      Icons.music_note_outlined,
-                      'Rockbox',
-                      subtitle: l10n.deviceTransferRockbox,
-                    ),
-                    AppChoice(
-                      false,
-                      Icons.usb_rounded,
-                      l10n.deviceTransferOther,
-                    ),
+                    for (final MapEntry(key: preset, value: (name, hint))
+                        in players.entries)
+                      AppChoice(
+                        preset,
+                        preset == DevicePreset.other
+                            ? Icons.usb_rounded
+                            : Icons.music_note_outlined,
+                        name,
+                        subtitle: hint,
+                      ),
                   ],
-                  onSelected: (value) => setState(() => _rockbox = value),
+                  onSelected: (value) => setState(() => _preset = value),
                 ),
               ),
               AppSheetOption(
@@ -353,7 +365,11 @@ class _TransferOptionsState extends State<_TransferOptions> {
               if (widget.playlist case final list?)
                 AppSheetOption(
                   leading: const AppIcon.adaptive(Icons.queue_music),
-                  title: Text(l10n.deviceTransferPlaylist),
+                  title: Text(
+                    l10n.deviceTransferPlaylist(
+                      _preset.playlistExtension.toUpperCase(),
+                    ),
+                  ),
                   subtitle: Text(
                     list.title,
                     maxLines: 2,
@@ -372,9 +388,9 @@ class _TransferOptionsState extends State<_TransferOptions> {
             child: Text(
               [
                 l10n.deviceTransferLayout,
-                if (_rockbox) l10n.deviceTransferRockbox,
-                if (widget.playlist != null && _savePlaylist)
-                  l10n.deviceTransferRefresh,
+                if (_preset == DevicePreset.rockbox || includePlaylist)
+                  description,
+                if (includePlaylist) l10n.deviceTransferRefresh,
               ].join('\n'),
               style: Theme.of(
                 context,
@@ -393,7 +409,7 @@ class _TransferOptionsState extends State<_TransferOptions> {
                         context,
                         DeviceTransfer(
                           folder: folder,
-                          rockbox: _rockbox,
+                          preset: _preset,
                           format: _format,
                           artistTagMode: widget.artistTagMode,
                           playlist: _savePlaylist ? widget.playlist : null,

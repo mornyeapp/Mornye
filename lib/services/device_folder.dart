@@ -80,7 +80,7 @@ class DeviceFolder {
     }
     final name = parts.removeLast();
     if (playlistHeader != null &&
-        (!name.endsWith('.m3u8') ||
+        (!(name.endsWith('.m3u8') || name.endsWith('.m3u')) ||
             !playlistHeader.startsWith('#EXTM3U\n#MORNYE:'))) {
       throw const FormatException('Invalid playlist');
     }

@@ -58,14 +58,14 @@ void main() {
 
   Future<DeviceTransferResult> send(
     List<PlayableMedia> songs, {
-    bool rockbox = false,
+    DevicePreset preset = DevicePreset.other,
     DeviceFormat format = DeviceFormat.original,
     bool Function()? cancelled,
     void Function(int, String)? progress,
   }) =>
       DeviceTransfer(
         folder: folder,
-        rockbox: rockbox,
+        preset: preset,
         format: format,
         artistTagMode: 'joined',
         playlist: (title: 'Mix', id: 'playlist:1'),
@@ -132,7 +132,7 @@ void main() {
     folder = DeviceFolder(music.path, music.path);
     final result = await send([
       song(first.source, title: '../bad\\name\n#EXTINF: ${'音' * 70}'),
-    ], rockbox: true);
+    ], preset: DevicePreset.rockbox);
     expect(result.copied, 1);
     final lines = await onPlayer('Mix.m3u8').readAsLines();
     expect(lines, hasLength(4));
@@ -144,6 +144,47 @@ void main() {
       expect(await folder.freeBytes(), greaterThan(0));
     }
   });
+
+  test(
+    'Walkman keeps foreign M3U files and updates only its own playlist',
+    () async {
+      final foreign = await onPlayer('Mix.m3u').create(recursive: true);
+      await foreign.writeAsString('existing playlist');
+      final result = await send([first, second], preset: DevicePreset.walkman);
+      expect(result.playlist, 'Mix (2).m3u');
+      final saved = onPlayer(result.playlist!);
+      expect(
+        (await saved.readAsLines()).last,
+        './Band/Album/01 - Day (2).flac',
+      );
+      final repeated = await send([first], preset: DevicePreset.walkman);
+      expect(repeated.playlist, result.playlist);
+      expect((await saved.readAsLines()).last, './Band/Album/01 - Day.flac');
+      expect(await foreign.readAsString(), 'existing playlist');
+      expect(await onPlayer('Mix.m3u8').exists(), isFalse);
+    },
+  );
+
+  test(
+    'FiiO playlist paths start at the chosen folder, even inside Music',
+    () async {
+      for (final folderName in ['', 'Music']) {
+        final directory = p.join(player.path, folderName);
+        folder = DeviceFolder(directory, directory);
+        final result = await send([first], preset: DevicePreset.fiio);
+        expect(result.playlist, 'Mix.m3u8');
+        final playlist = File(p.join(directory, result.playlist!));
+        final path = (await playlist.readAsLines()).last;
+        expect(
+          path,
+          folderName.isEmpty
+              ? './Music/Band/Album/01 - Day.flac'
+              : './Band/Album/01 - Day.flac',
+        );
+        expect(await File(p.join(directory, path)).readAsString(), '1234');
+      }
+    },
+  );
 
   test('refuses traversal, symlinks and a disconnected mount', () async {
     final source = File(first.source);
@@ -289,7 +330,7 @@ void main() {
         final result = await send(
           [song(audio.path)],
           format: format,
-          rockbox: true,
+          preset: DevicePreset.rockbox,
         );
         expect(result.copied, 1, reason: format.name);
         expect(result.artworkFailed, 0);
@@ -321,7 +362,7 @@ void main() {
         final repeated = await send(
           [song(audio.path)],
           format: format,
-          rockbox: true,
+          preset: DevicePreset.rockbox,
         );
         expect(repeated.skipped, 1, reason: format.name);
       }
@@ -330,15 +371,25 @@ void main() {
       final embedded = await onPlayer(
         'Band/Album/01 - Day.flac',
       ).copy(p.join(music.path, 'embedded.flac'));
-      final result = await send([song(embedded.path)], rockbox: true);
+      final result = await send([
+        song(embedded.path),
+      ], preset: DevicePreset.fiio);
       expect(result.skipped, 1);
       expect(await onPlayer('Band/Album/cover.jpg').length(), greaterThan(0));
 
       final existing = onPlayer('Band/Album/cover.jpg');
       await existing.writeAsString('custom artwork');
-      final conflict = await send([song(embedded.path)], rockbox: true);
+      final conflict = await send([
+        song(embedded.path),
+      ], preset: DevicePreset.rockbox);
       expect(conflict.skipped, 1);
       expect(conflict.artworkFailed, 1);
+      expect(await existing.readAsString(), 'custom artwork');
+      final walkman = await send([
+        song(embedded.path),
+      ], preset: DevicePreset.walkman);
+      expect(walkman.artworkFailed, 0);
+      expect(await onPlayer('Band/Album/Album.jpg').length(), greaterThan(0));
       expect(await existing.readAsString(), 'custom artwork');
     },
     skip: Platform.environment['MORNYE_DESKTOP_LIB'] == null,

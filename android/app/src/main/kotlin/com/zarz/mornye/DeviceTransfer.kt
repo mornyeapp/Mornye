@@ -84,7 +84,7 @@ internal fun Context.transferToTree(
             ) {
                 return@withSafNameLock "same"
             }
-            if (!name.endsWith(".m3u8") || playlistHeader == null ||
+            if (!(name.endsWith(".m3u8") || name.endsWith(".m3u")) || playlistHeader == null ||
                 !playlistHeader.startsWith("#EXTM3U\n#MORNYE:") ||
                 contentResolver.openInputStream(existing.uri)?.use {
                     val expected = playlistHeader.toByteArray()
@@ -109,7 +109,7 @@ private fun Context.publishTransfer(
     val extension = name.substringAfterLast('.')
     val mime = when (extension) {
         "jpg" -> "image/jpeg"
-        "m3u8" -> "audio/x-mpegurl"
+        "m3u8", "m3u" -> "audio/x-mpegurl"
         else -> SafDownloadHandler.mimeTypeForExt(extension)
     }
     val id = UUID.randomUUID()
@@ -124,7 +124,7 @@ private fun Context.publishTransfer(
             (output as? FileOutputStream)?.fd?.sync()
         }
         if (previous != null) {
-            check(previous.renameTo(".mornye-$id.previous.m3u8"))
+            check(previous.renameTo(".mornye-$id.previous.$extension"))
             moved = true
         }
         check(staged.renameTo(name) && staged.name == name)

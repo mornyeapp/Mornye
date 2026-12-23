@@ -51,13 +51,15 @@ class SafPublicationMimeTest {
             assertEquals("copied", context.transferToTree(tree, directory, "cover.jpg", source, null))
             assertEquals("image/jpeg", findSafChild(context, album, "cover.jpg")?.type)
 
-            source.writeText(header + "./Band/Album/" + song)
-            val playlist = "Mix.m3u8"
-            assertEquals("copied", context.transferToTree(tree, "", playlist, source, header))
-            source.writeText(header + "Second.flac")
-            assertEquals("conflict", context.transferToTree(tree, "", playlist, source, header + "other"))
-            assertEquals("copied", context.transferToTree(tree, "", playlist, source, header))
-            assertEquals("same", context.transferToTree(tree, "", playlist, source, header))
+            for (playlist in listOf("Mix.m3u8", "Mix.m3u")) {
+                source.writeText(header + "./Music/Band/Album/" + song)
+                assertEquals("copied", context.transferToTree(tree, "", playlist, source, header))
+                assertEquals("audio/x-mpegurl", findSafChild(context, parent, playlist)?.type)
+                source.writeText(header + "Second.flac")
+                assertEquals("conflict", context.transferToTree(tree, "", playlist, source, header + "other"))
+                assertEquals("copied", context.transferToTree(tree, "", playlist, source, header))
+                assertEquals("same", context.transferToTree(tree, "", playlist, source, header))
+            }
         } finally {
             source.delete()
         }

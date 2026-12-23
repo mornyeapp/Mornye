@@ -293,7 +293,7 @@ in the built-in player. It can also point out duplicates.
 </details>
 
 <details>
-<summary><b>Can I copy music to a Rockbox player or an SD card?</b></summary>
+<summary><b>Can I copy music to a portable player or an SD card?</b></summary>
 <br>
 
 On desktop, mount the player or card. On Android, connect it over USB OTG
@@ -301,15 +301,34 @@ or insert the card. Select local songs in Library or open an album or
 playlist, choose **Transfer to device**, then pick a writable folder on the
 player. You can pick its existing `Music` folder directly.
 
-Mornye groups songs by artist and album under `Music`. The **Rockbox**
-preset shortens names and saves a `cover.jpg` when artwork is available.
-Keep the original files or convert the copies to MP3, AAC or FLAC.
+Mornye groups songs by artist and album under `Music`. Keep the original
+format or convert the copies to MP3, AAC or FLAC. The **Player** preset
+controls how Mornye saves playlists and any available artwork.
 
-For a complete album or playlist, enable **Save M3U8 playlist** to keep the
+| Player | Playlist location | Album artwork |
+| --- | --- | --- |
+| Rockbox | M3U8 in `Music` with shorter file and folder names | `cover.jpg` |
+| Sony Walkman NW-A306 | M3U in `Music` | A JPEG named after the album folder |
+| FiiO X5 II | M3U8 in the folder you pick. Choose the card root when available. | `cover.jpg` |
+| Other player | M3U8 in `Music` | No separate image |
+
+For a complete album or playlist, enable the playlist switch to keep the
 playing order. The playlist uses relative paths. Transferring again skips
 identical files at the destination, keeps both copies when contents differ
 and updates the playlist Mornye created for that collection. Songs removed
 from the playlist stay on the player.
+
+</details>
+
+<details>
+<summary><b>Can a DLNA TV browse the music on my phone?</b></summary>
+<br>
+
+You can pick songs in Mornye and play them on a DLNA receiver on the same
+Wi-Fi network. On Android, open **Audio output** in the player and choose
+**Other TVs and speakers**. Playback stays under your control on the phone.
+Mornye does not advertise your Library as a UPnP media server for apps such
+as VLC to browse from the TV.
 
 </details>
 
