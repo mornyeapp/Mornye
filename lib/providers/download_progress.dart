@@ -93,9 +93,17 @@ class DownloadProgressSample {
   }
 }
 
-/// How much of a run is done, in percent: [finished] downloads and what
-/// [items] still has to do. It stays under 100 until the run ends.
+/// How far a run is: [done] of [total] songs, and [percent] of the whole,
+/// which stays under 100 until the run ends.
+typedef DownloadRun = ({int done, int total, int percent});
+
 int downloadRunPercent({
+  required int finished,
+  required Iterable<DownloadItem> items,
+}) => downloadRun(finished: finished, items: items).percent;
+
+/// Counts the [finished] downloads and what [items] still has to do.
+DownloadRun downloadRun({
   required int finished,
   required Iterable<DownloadItem> items,
 }) {
@@ -117,7 +125,11 @@ int downloadRunPercent({
         break;
     }
   }
-  return total == 0 ? 0 : (done * 100 / total).floor().clamp(0, 99);
+  return (
+    done: finished,
+    total: total,
+    percent: total == 0 ? 0 : (done * 100 / total).floor().clamp(0, 99),
+  );
 }
 
 /// Tracks sampling cadence and notification deduplication for one queue run.

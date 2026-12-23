@@ -243,19 +243,54 @@ String linkTransferTitle(AppLocalizations l10n, LinkTransfer transfer) {
       : l10n.linkSendSending(count, title, transfer.peerName);
 }
 
+/// How far [transfer] is, and "3/12 • Song" for the one being copied.
+({int percent, String body}) linkTransferProgress(LinkTransfer transfer) {
+  final index = transfer.status.index;
+  final total = transfer.entries.length;
+  return (
+    percent: (transfer.status.fraction * 100).floor(),
+    body: total > 1 && index < total
+        ? '${index + 1}/$total • ${transfer.entries[index].title}'
+        : '',
+  );
+}
+
 /// Keeps a transfer with the paired desktop running while the app is in the
 /// background (Android's foreground service, an iOS background task). Tests
 /// override it.
 final linkTransferWorkProvider = Provider<LinkTransferWork>((ref) {
   final notifications = NotificationService();
   return (transfer) async {
-    final kind = 'link_transfer_${transfer.id}';
+    final incoming = transfer.direction == LinkTransferDirection.incoming;
+    final kind = 'link_transfer_${incoming ? 'in_' : ''}${transfer.id}';
     final l10n = appLocalizationsFor(ref.read(settingsProvider).locale);
+    final title = linkTransferTitle(l10n, transfer);
     await notifications.beginBackgroundWork(
       kind,
-      title: linkTransferTitle(l10n, transfer),
+      title: title,
+      onCancel: () =>
+          ref.read(linkTransfersProvider.notifier).cancel(transfer.id),
     );
-    return () => notifications.endBackgroundWork(kind);
+    var shown = '';
+    final progress = ref.listen(linkTransfersProvider, (_, _) {
+      final now = ref.read(linkTransfersProvider.notifier).byId(transfer.id);
+      if (now == null || !now.active) return;
+      final (:percent, :body) = linkTransferProgress(now);
+      if (shown == '$percent $body') return;
+      shown = '$percent $body';
+      unawaited(
+        notifications.showWorkProgress(
+          kind,
+          title: title,
+          body: body,
+          progress: percent,
+        ),
+      );
+    });
+    return () {
+      progress.close();
+      return notifications.endBackgroundWork(kind);
+    };
   };
 });
 

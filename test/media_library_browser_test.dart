@@ -528,6 +528,10 @@ void main() {
         ),
       );
 
+      final loved = (await browser.queueFor(MediaLibraryBrowser.playLovedId))!;
+      expect(loved.items.single.title, 'Loved');
+      expect(loved.shuffle, isFalse);
+
       final playlists = await browser.children(MediaLibraryBrowser.playlistsId);
       expect(_titles(playlists), ['Loved', 'Road trip']);
       expect(_titles(await browser.children(playlists.first.id)), ['Loved']);

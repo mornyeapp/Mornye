@@ -62,6 +62,7 @@ internal class AppIconSwitcher(private val context: Context) {
         if (plan.isEmpty) return plan
         try {
             apply(plan)
+            AppShortcuts.refresh(context)
         } catch (error: Exception) {
             android.util.Log.w(TAG, "Could not switch the app icon", error)
         }

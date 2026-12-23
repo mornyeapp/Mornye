@@ -93,6 +93,12 @@
                 <data android:mimeType="application/x-flac" />
             </intent-filter>
 
+            <!-- "Play something" said to the phone's assistant. -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
             <!-- Accept shared text for app-level URL handling. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -312,6 +318,21 @@
             android:foregroundServiceType="dataSync" />
 
         <!-- Library scans and app update downloads with the screen off -->
+        <receiver
+            android:name=".WorkControlReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".RecognizeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_recognize"
+            android:label="@string/tile_recognize"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".BackgroundWorkService"
             android:exported="false"

@@ -1964,8 +1964,9 @@ class PlatformBridge {
     'queue_count': queueCount,
   });
 
-  static Future<void> stopDownloadService() =>
-      _invokeVoid('stopDownloadService');
+  /// Leaves a notice with Resume behind while [pausedSongs] wait.
+  static Future<void> stopDownloadService({int pausedSongs = 0}) =>
+      _invokeVoid('stopDownloadService', {'paused_songs': pausedSongs});
 
   /// Keeps user-started work of [kind] alive with the screen off: an Android
   /// foreground service, or an iOS background-task grace period. Returns
@@ -1976,7 +1977,7 @@ class PlatformBridge {
     String text = '',
     VoidCallback? onCancel,
   }) async {
-    if (Platform.isIOS && onCancel != null) {
+    if (onCancel != null) {
       _ensureBackendEventHandler();
       _backgroundCancellations[kind] = onCancel;
     }
@@ -1984,8 +1985,16 @@ class PlatformBridge {
       'kind': kind,
       'title': title,
       'text': text,
+      'cancellable': onCancel != null,
     });
     return started ?? false;
+  }
+
+  /// Stops the work of [kind] as its own Cancel button does.
+  static bool cancelBackgroundWork(String kind) {
+    final cancel = _backgroundCancellations.remove(kind);
+    cancel?.call();
+    return cancel != null;
   }
 
   /// Returns whether the system task still owns this progress.
@@ -2029,6 +2038,7 @@ class PlatformBridge {
     required int total,
     required int queueCount,
     String status = 'downloading',
+    ({int done, int total, int percent}) run = (done: 0, total: 0, percent: 0),
   }) => _invokeVoid('updateDownloadServiceProgress', {
     'track_name': trackName,
     'artist_name': artistName,
@@ -2036,6 +2046,9 @@ class PlatformBridge {
     'total': total,
     'queue_count': queueCount,
     'status': status,
+    'run_done': run.done,
+    'run_total': run.total,
+    'run_percent': run.percent,
   });
 
   static Future<bool> isDownloadServiceRunning() =>

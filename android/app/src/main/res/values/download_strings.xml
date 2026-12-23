@@ -1,0 +1,28 @@
+<resources>
+    <plurals name="download_notification_songs">
+        <item quantity="one">Downloading %1$d song</item>
+        <item quantity="other">Downloading %1$d songs</item>
+    </plurals>
+    <plurals name="download_notification_waiting">
+        <item quantity="one">%1$d song waiting</item>
+        <item quantity="other">%1$d songs waiting</item>
+    </plurals>
+    <plurals name="download_notification_done">
+        <item quantity="one">%1$d song downloaded</item>
+        <item quantity="other">%1$d songs downloaded</item>
+    </plurals>
+    <string name="download_notification_finished">Downloads finished</string>
+    <string name="download_notification_failed">%1$d downloaded, %2$d failed</string>
+    <string name="download_notification_paused">Downloads paused</string>
+    <string name="download_notification_open">Open Mornye to go on</string>
+    <string name="download_notification_pause">Pause</string>
+    <string name="download_notification_resume">Resume</string>
+    <string name="download_notification_cancel">Cancel</string>
+    <string name="download_notification_preparing">Preparing…</string>
+    <string name="download_notification_finalizing">Writing tags…</string>
+    <string name="download_notification_wifi">Waiting for Wi-Fi…</string>
+    <string name="download_notification_rate_limited">The service asked to slow down, trying again soon…</string>
+    <string name="download_notification_verify">Verification required</string>
+    <string name="download_notification_verify_hint">Open Mornye to verify and go on downloading</string>
+    <string name="tile_recognize">Identify a song</string>
+</resources>

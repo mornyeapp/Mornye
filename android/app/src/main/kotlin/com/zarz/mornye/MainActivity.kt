@@ -1,5 +1,7 @@
 package com.zarz.mornye
 
+import android.app.HandoffActivityData
+import android.app.HandoffActivityDataRequestInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,6 +16,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
@@ -430,7 +433,14 @@ open class MainActivity: DiscordRpcActivity() {
         handleVerificationNotificationIntent(intent)
         handleExtensionOAuthIntent(intent)
         PlayerWidgetBridge.handleIntent(intent)
+        // A restored activity still carries the request it was first opened with.
+        if (savedInstanceState == null) AppActionBridge.handleIntent(intent)
+        Handoff.enable(this)
     }
+
+    @RequiresApi(Build.VERSION_CODES.CINNAMON_BUN)
+    override fun onHandoffActivityDataRequested(info: HandoffActivityDataRequestInfo): HandoffActivityData =
+        Handoff.data(this)
 
     /**
      * Asks Android for the display's highest refresh rate at the resolution
@@ -516,6 +526,7 @@ open class MainActivity: DiscordRpcActivity() {
         handleVerificationNotificationIntent(intent)
         handleExtensionOAuthIntent(intent)
         PlayerWidgetBridge.handleIntent(intent)
+        AppActionBridge.handleIntent(intent)
     }
 
     internal fun reportLibraryScanError(path: String, operation: String, message: String) {
@@ -684,7 +695,7 @@ open class MainActivity: DiscordRpcActivity() {
                         "reEnrichFile" -> handleReEnrichFile(call, result)
                         "startDownloadService" -> handleStartDownloadService(call, result)
                         "stopDownloadService" -> {
-                            DownloadService.stop(this@MainActivity)
+                            DownloadService.stop(this@MainActivity, call.argument<Int>("paused_songs") ?: 0)
                             result.success(null)
                         }
                         "updateDownloadServiceProgress" -> handleUpdateDownloadServiceProgress(call, result)

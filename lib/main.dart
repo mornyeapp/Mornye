@@ -343,7 +343,23 @@ void main() {
           onAction: _runAppAction,
           onPlay: (query, extras) async {
             await restorePersistedPlaybackSession();
-            await (await initMusicPlayer()).playFromSearch(query, extras);
+            final handler = await initMusicPlayer();
+            if (await handler.playSpoken(query, extras)) return true;
+            if (Platform.isAndroid) {
+              query.trim().isEmpty
+                  ? ShellNavigationService.requestTab(ShellTab.library)
+                  : _openSearch(query: query);
+            }
+            return false;
+          },
+          onContinue: (title, artist, position) async {
+            await restorePersistedPlaybackSession();
+            final handler = await initMusicPlayer();
+            if (await handler.continueSong(title, artist, position)) return;
+            ShellNavigationService.requestSearch(
+              query: '$title $artist',
+              atLaunch: true,
+            );
           },
         ),
       );
@@ -377,17 +393,22 @@ void main() {
   );
 }
 
+void _openSearch({String? query, bool identify = false}) {
+  // Now Playing or another page over the shell would cover Search.
+  AppNavigationService.rootNavigatorKey.currentState?.popUntil(
+    (route) => route.isFirst,
+  );
+  ShellNavigationService.requestSearch(
+    query: query,
+    identify: identify,
+    atLaunch: true,
+  );
+}
+
 Future<bool> _runAppAction(AppAction action) async {
   switch (action) {
     case AppAction.search || AppAction.recognize:
-      // Now Playing or another page over the shell would cover Search.
-      AppNavigationService.rootNavigatorKey.currentState?.popUntil(
-        (route) => route.isFirst,
-      );
-      ShellNavigationService.requestSearch(
-        identify: action == AppAction.recognize,
-        atLaunch: true,
-      );
+      _openSearch(identify: action == AppAction.recognize);
       return true;
     case AppAction.shuffle || AppAction.loved:
       await restorePersistedPlaybackSession();

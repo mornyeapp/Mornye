@@ -26,6 +26,7 @@ import 'package:mornye/services/radio/radio_database.dart';
 import 'package:mornye/services/radio/radio_station.dart';
 import 'package:mornye/services/spoken_playables.dart';
 import 'package:mornye/services/track_file_resolver.dart';
+import 'package:mornye/utils/artist_utils.dart' show splitArtistNames;
 import 'package:mornye/utils/file_access.dart' show fileExists;
 import 'package:path/path.dart' as p;
 
@@ -614,6 +615,24 @@ class MediaLibraryBrowser {
       _collectionSongs(
         await collections.loadPlaylistTracks(id, limit: listLimit),
       );
+
+  /// The Library's own copy of a song played on another device.
+  Future<PlayableMedia?> songNamed(String title, String artist) async {
+    final name = title.trim().toLowerCase();
+    if (name.isEmpty) return null;
+    Set<String> credits(String artists) => {
+      for (final credit in splitArtistNames(artists)) credit.toLowerCase(),
+    };
+    final wanted = credits(artist);
+    for (final song in await _searchSongs(title.trim())) {
+      if (song.title.trim().toLowerCase() != name) continue;
+      if (wanted.isEmpty ||
+          credits(song.artist).intersection(wanted).isNotEmpty) {
+        return song;
+      }
+    }
+    return null;
+  }
 
   Future<List<PlayableMedia>> _searchSongs(String query) async {
     final hits = await library.searchLibrary(

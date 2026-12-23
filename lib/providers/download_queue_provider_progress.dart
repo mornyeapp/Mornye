@@ -196,7 +196,9 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
     }
   }
 
-  int get _runProgress => downloadRunPercent(
+  int get _runProgress => _run.percent;
+
+  DownloadRun get _run => downloadRun(
     finished: _completedInSession + _failedInSession,
     items: state.items,
   );
@@ -228,6 +230,7 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
       total: total,
       queueCount: queueCount,
       status: status,
+      run: _run,
     ).catchError((_) {});
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/logger.dart';
 
 /// What can be asked of the app without opening a page first: from its icon,
@@ -27,6 +28,20 @@ enum AppAction {
   };
 }
 
+/// The buttons beside a run of downloads in the system's own progress.
+enum DownloadControl {
+  pause,
+  resume,
+  cancel;
+
+  static DownloadControl? parse(Object? id) {
+    for (final control in values) {
+      if (control.name == id) return control;
+    }
+    return null;
+  }
+}
+
 /// Carries [AppAction]s from the system to the app through
 /// `com.zarz.mornye/app_actions`. The native side keeps what it is asked
 /// before `ready` and shows the titles it is sent, in the app's language.
@@ -40,12 +55,19 @@ class AppActionService {
   final MethodChannel _channel;
   Map<String, String>? _titles;
 
+  /// Set by the download queue; answers whether there was a run to control.
+  bool Function(DownloadControl control)? onDownloads;
+
   /// [onAction] answers whether it found something to do; [onPlay] plays
-  /// what a spoken request names, or goes on playing when it names nothing.
+  /// what a spoken request names, or goes on playing when it names nothing,
+  /// and answers whether it found music;
+  /// [onContinue] goes on with a song another device played.
   Future<void> initialize({
     required Future<bool> Function(AppAction action) onAction,
-    required Future<void> Function(String query, Map<String, dynamic> extras)
+    required Future<bool> Function(String query, Map<String, dynamic> extras)
     onPlay,
+    Future<void> Function(String title, String artist, Duration position)?
+    onContinue,
   }) async {
     _channel.setMethodCallHandler((call) async {
       try {
@@ -59,11 +81,24 @@ class AppActionService {
                 ? arguments.cast<String, dynamic>()
                 : const <String, dynamic>{};
             final extras = request['extras'];
-            await onPlay(
+            return await onPlay(
               request['query']?.toString() ?? '',
               extras is Map ? extras.cast<String, dynamic>() : const {},
             );
+          case 'continue':
+            final song = call.arguments;
+            if (song is! Map || onContinue == null) return false;
+            await onContinue(
+              '${song['title'] ?? ''}',
+              '${song['artist'] ?? ''}',
+              Duration(milliseconds: (song['position'] as num? ?? 0).toInt()),
+            );
             return true;
+          case 'downloads':
+            final control = DownloadControl.parse(call.arguments);
+            return control != null && (onDownloads?.call(control) ?? false);
+          case 'cancelWork':
+            return PlatformBridge.cancelBackgroundWork('${call.arguments}');
         }
       } catch (error) {
         _log.w('${call.method} failed: $error');

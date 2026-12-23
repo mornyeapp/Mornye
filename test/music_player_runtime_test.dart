@@ -5566,7 +5566,7 @@ void main() {
       );
       final handler = await runtime.initialize();
 
-      await handler.playFromSearch('song b');
+      expect(await handler.playSpoken('song b'), isTrue);
       expect(handler.queue.value.map((item) => item.id), ['b']);
       expect(handler.playbackState.value.playing, isTrue);
 

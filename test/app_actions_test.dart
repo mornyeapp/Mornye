@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations_en.dart';
 import 'package:mornye/services/app_actions.dart';
+import 'package:mornye/services/platform_bridge.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -37,7 +38,10 @@ void main() {
         if (action == AppAction.loved) throw StateError('no songs');
         return true;
       },
-      onPlay: (query, extras) async => spoken.add((query, extras)),
+      onPlay: (query, extras) async {
+        spoken.add((query, extras));
+        return query != 'Unknown';
+      },
     );
     expect(sent.single.method, 'ready');
 
@@ -58,6 +62,52 @@ void main() {
     expect(spoken.first.$1, 'Blue');
     expect(spoken.first.$2, {'kind': 'album'});
     expect(spoken.last.$1, isEmpty);
+    expect(await ask('play', {'query': 'Unknown'}), isFalse);
+  });
+
+  test('controls downloads, stops work and goes on with a song', () async {
+    final controls = <DownloadControl>[];
+    final songs = <(String, String, Duration)>[];
+    final service = AppActionService();
+    await service.initialize(
+      onAction: (_) async => true,
+      onPlay: (_, _) async => true,
+      onContinue: (title, artist, position) async =>
+          songs.add((title, artist, position)),
+    );
+    expect(await ask('downloads', 'pause'), isFalse, reason: 'no queue yet');
+    service.onDownloads = (control) {
+      controls.add(control);
+      return control != DownloadControl.resume;
+    };
+    expect(await ask('downloads', 'pause'), isTrue);
+    expect(await ask('downloads', 'resume'), isFalse);
+    expect(await ask('downloads', 'erase'), isFalse);
+    expect(controls, [DownloadControl.pause, DownloadControl.resume]);
+
+    expect(
+      await ask('continue', {
+        'title': 'Song',
+        'artist': 'Artist',
+        'position': 61000,
+      }),
+      isTrue,
+    );
+    expect(songs, [('Song', 'Artist', const Duration(seconds: 61))]);
+
+    const backend = MethodChannel('com.zarz.mornye/backend');
+    messenger.setMockMethodCallHandler(backend, (_) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(backend, null));
+    var stopped = 0;
+    await PlatformBridge.startBackgroundWork(
+      'batch_1',
+      title: 'Work',
+      onCancel: () => stopped++,
+    );
+    expect(await ask('cancelWork', 'batch_2'), isFalse);
+    expect(await ask('cancelWork', 'batch_1'), isTrue);
+    expect(await ask('cancelWork', 'batch_1'), isFalse);
+    expect(stopped, 1);
   });
 
   test('sends the titles once per language', () async {

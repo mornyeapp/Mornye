@@ -20,6 +20,19 @@ DownloadItem _item({DownloadStatus status = DownloadStatus.downloading}) =>
     );
 
 void main() {
+  test('a run counts its finished and waiting songs', () {
+    expect(downloadRun(finished: 0, items: const []), (
+      done: 0,
+      total: 0,
+      percent: 0,
+    ));
+    expect(downloadRun(finished: 3, items: const []), (
+      done: 3,
+      total: 3,
+      percent: 99,
+    ));
+  });
+
   test('a run counts its finished, moving and waiting downloads', () {
     expect(downloadRunPercent(finished: 0, items: const []), 0);
     expect(

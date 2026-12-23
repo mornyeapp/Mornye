@@ -23,6 +23,7 @@ import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/download_verification_retry_guard.dart';
 import 'package:mornye/providers/download_queue_state.dart';
 import 'package:mornye/providers/download_queue_policy.dart';
+import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/download_queue_persistence.dart';
 import 'package:mornye/providers/download_progress.dart';
 import 'package:mornye/services/download_file_finalizer.dart';
@@ -263,7 +264,11 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       }
     });
 
+    AppActionService.instance.onDownloads = _controlFromSystem;
     ref.onDispose(() {
+      if (AppActionService.instance.onDownloads == _controlFromSystem) {
+        AppActionService.instance.onDownloads = null;
+      }
       if (!_queueRestored.isCompleted) _queueRestored.complete();
       _verificationWaitCoordinator.cancelAll();
       _rateLimitBackoff.cancelAll();
@@ -1306,12 +1311,61 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
         PlatformBridge.resumeNativeDownloadWorker().catchError((_) {});
       }
       state = state.copyWith(isPaused: false);
+      _pausedFromSystem = false;
       _persistUserPausedQueue(false);
       _log.i('Queue resumed');
       if (state.queuedCount > 0 && !state.isProcessing) {
         Future.microtask(() => _processQueue());
       }
     }
+  }
+
+  /// Set while the queue waits because of a Pause outside the app, where
+  /// Resume has to stay within reach.
+  bool _pausedFromSystem = false;
+
+  bool _controlFromSystem(DownloadControl control) {
+    switch (control) {
+      case DownloadControl.pause:
+        if (!state.isProcessing || state.isPaused) return state.isPaused;
+        _pausedFromSystem = true;
+        pauseQueue();
+        return true;
+      case DownloadControl.resume:
+        if (state.queuedCount == 0) return false;
+        resumeQueue();
+        return true;
+      case DownloadControl.cancel:
+        return cancelQueue();
+    }
+  }
+
+  /// Stops every running and queued download. The songs stay in the list,
+  /// where each can be tried again. Returns false when there was none.
+  bool cancelQueue() {
+    final ids = [
+      for (final item in state.items)
+        if (item.status == DownloadStatus.queued ||
+            item.status == DownloadStatus.downloading ||
+            item.status == DownloadStatus.finalizing)
+          item.id,
+    ];
+    if (ids.isEmpty) return false;
+    for (final id in ids) {
+      _verificationWaitCoordinator.cancelItem(id);
+      _rateLimitBackoff.cancelItem(id);
+      cancelItem(id);
+    }
+    if (_hasActiveAndroidNativeWorker) {
+      PlatformBridge.cancelNativeDownloadWorker().catchError((_) {});
+    }
+    if (state.isPaused) {
+      state = state.copyWith(isPaused: false);
+      _pausedFromSystem = false;
+      _persistUserPausedQueue(false);
+    }
+    _notificationService.cancelDownloadNotification();
+    return true;
   }
 
   void togglePause() {
@@ -1965,7 +2019,11 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
 
     if (Platform.isAndroid) {
       try {
-        await PlatformBridge.stopDownloadService();
+        await PlatformBridge.stopDownloadService(
+          pausedSongs: stoppedWhilePaused && _pausedFromSystem
+              ? state.queuedCount
+              : 0,
+        );
         _log.d('Foreground service stopped');
       } catch (e) {
         _log.e('Failed to stop foreground service: $e');

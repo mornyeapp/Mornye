@@ -169,6 +169,15 @@ class NotificationService {
             'Downloading ${AppInfo.appName} v$version',
       );
 
+  /// Moves the progress of work already running in the background.
+  Future<void> showWorkProgress(
+    String kind, {
+    required String title,
+    required String body,
+    required int progress,
+  }) =>
+      _showInBackgroundWork(kind, title: title, body: body, progress: progress);
+
   Future<bool> _showInBackgroundWork(
     String kind, {
     required String title,

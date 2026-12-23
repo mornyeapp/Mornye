@@ -292,6 +292,9 @@ class PlayerWidgetService {
       'positionAt': timeline?.at ?? 0,
       'speed': timeline?.speed ?? 0.0,
       'song': song,
+      // The song itself, for another device to go on with.
+      'songTitle': song ? item.title : '',
+      'songArtist': song ? item.artist ?? '' : '',
       'loved': item != null && song && (_isLoved?.call(item) ?? false),
       'shuffle': state.shuffleMode != AudioServiceShuffleMode.none,
       'repeat': state.repeatMode.name,

@@ -4262,17 +4262,33 @@ class MusicPlayerHandler extends BaseAudioHandler
     return queue != null;
   }
 
-  /// Plays a spoken request. Without words it resumes the queue, or shuffles
-  /// the Library when there is none, whatever the setting says.
+  /// Goes on with a song from another device; false when it is not here.
+  Future<bool> continueSong(
+    String title,
+    String artist,
+    Duration position,
+  ) async {
+    final song = await _runtime.browser.songNamed(title, artist);
+    if (song == null) return false;
+    await setQueueAndPlay([song], initialPosition: position);
+    return true;
+  }
+
   @override
-  Future<void> playFromSearch(
-    String query, [
-    Map<String, dynamic>? extras,
-  ]) async {
-    if (query.trim().isEmpty) return _play(spoken: true);
-    await _playBrowserQueue(
-      await _runtime.browser.queueForSearch(query, extras),
-    );
+  Future<void> playFromSearch(String query, [Map<String, dynamic>? extras]) =>
+      playSpoken(query, extras);
+
+  /// Plays a spoken request; false when it finds no music. Without words it
+  /// resumes the queue, or shuffles the Library when there is none, whatever
+  /// the setting says.
+  Future<bool> playSpoken(String query, [Map<String, dynamic>? extras]) async {
+    if (query.trim().isEmpty) {
+      await _play(spoken: true);
+      return _media.isNotEmpty;
+    }
+    final queue = await _runtime.browser.queueForSearch(query, extras);
+    await _playBrowserQueue(queue);
+    return queue != null;
   }
 
   Future<void> _playBrowserQueue(BrowserQueue? queue) async {

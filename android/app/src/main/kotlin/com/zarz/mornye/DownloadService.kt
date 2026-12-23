@@ -55,7 +55,7 @@ class DownloadService : Service() {
         private const val ALERT_CHANNEL_ID = "download_alerts_v1"
         private const val NOTIFICATION_ID = 1001
         private const val WIDGET_PROGRESS_INTERVAL_MS = 1000L
-        private const val DOWNLOAD_RESULT_NOTIFICATION_ID = 1
+        internal const val DOWNLOAD_RESULT_NOTIFICATION_ID = 1
         private const val VERIFICATION_REQUIRED_NOTIFICATION_ID = 4
         private const val WAKELOCK_TAG = "Mornye:DownloadWakeLock"
         private const val WIFI_RETURN_WAKELOCK_TAG = "Mornye:DownloadWifiReturn"
@@ -80,6 +80,9 @@ class DownloadService : Service() {
         const val EXTRA_TOTAL = "total"
         const val EXTRA_QUEUE_COUNT = "queue_count"
         const val EXTRA_STATUS = "status"
+        private const val EXTRA_RUN_DONE = "run_done"
+        private const val EXTRA_RUN_TOTAL = "run_total"
+        private const val EXTRA_RUN_PERCENT = "run_percent"
         const val EXTRA_REQUESTS_JSON = "requests_json"
         const val EXTRA_SETTINGS_JSON = "settings_json"
         const val EXTRA_REQUESTS_PATH = "requests_path"
@@ -102,6 +105,51 @@ class DownloadService : Service() {
 
         fun isServiceRunning(): Boolean = isRunning
 
+        /** Whether the service owns the queue, rather than showing the app's. */
+        @Volatile internal var ownsQueue = false
+            private set
+
+        /** What stays after a Pause outside the app; 0 [songs] when only the app can go on. */
+        internal fun showPaused(context: Context, songs: Int) {
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setContentTitle(context.getString(R.string.download_notification_paused))
+                .setContentText(
+                    if (songs > 0) {
+                        context.resources.getQuantityString(R.plurals.download_notification_waiting, songs, songs)
+                    } else {
+                        context.getString(R.string.download_notification_open)
+                    },
+                )
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentIntent(context.mainActivityContentIntent())
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+            if (songs > 0) builder.addDownloadControls(context, paused = true)
+            context.getSystemService(NotificationManager::class.java)
+                .notify(DOWNLOAD_RESULT_NOTIFICATION_ID, builder.build())
+        }
+
+        private fun NotificationCompat.Builder.addDownloadControls(context: Context, paused: Boolean) {
+            if (paused) {
+                addAction(
+                    0,
+                    context.getString(R.string.download_notification_resume),
+                    context.workControlIntent(WorkControlReceiver.ACTION_RESUME),
+                )
+            } else {
+                addAction(
+                    0,
+                    context.getString(R.string.download_notification_pause),
+                    context.workControlIntent(WorkControlReceiver.ACTION_PAUSE),
+                )
+            }
+            addAction(
+                0,
+                context.getString(R.string.download_notification_cancel),
+                context.workControlIntent(WorkControlReceiver.ACTION_CANCEL),
+            )
+        }
+
         fun start(context: Context, trackName: String = "", artistName: String = "", queueCount: Int = 0) {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_START
@@ -116,14 +164,24 @@ class DownloadService : Service() {
             }
         }
 
-        fun stop(context: Context) {
+        fun stop(context: Context, pausedSongs: Int = 0) {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_STOP
+                putExtra(EXTRA_QUEUE_COUNT, pausedSongs)
             }
             context.startService(intent)
         }
 
-        fun updateProgress(context: Context, trackName: String, artistName: String, progress: Long, total: Long, queueCount: Int, status: String = "downloading") {
+        internal fun updateProgress(
+            context: Context,
+            trackName: String,
+            artistName: String,
+            progress: Long,
+            total: Long,
+            queueCount: Int,
+            status: String,
+            run: RunProgress,
+        ) {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_UPDATE_PROGRESS
                 putExtra(EXTRA_TRACK_NAME, trackName)
@@ -132,6 +190,9 @@ class DownloadService : Service() {
                 putExtra(EXTRA_TOTAL, total)
                 putExtra(EXTRA_QUEUE_COUNT, queueCount)
                 putExtra(EXTRA_STATUS, status)
+                putExtra(EXTRA_RUN_DONE, run.done)
+                putExtra(EXTRA_RUN_TOTAL, run.total)
+                putExtra(EXTRA_RUN_PERCENT, run.percent)
             }
             context.startService(intent)
         }
@@ -368,6 +429,7 @@ class DownloadService : Service() {
     private var currentArtistName = ""
     internal var currentStatus = "preparing"
     internal var queueCount = 0
+    private var appRun = RunProgress(0, 0, 0)
     private var widgetSignature = ""
     private var lastWidgetPushAt = 0L
     private var lastNotificationSignature: String? = null
@@ -444,12 +506,15 @@ class DownloadService : Service() {
                 currentArtistName = intent.getStringExtra(EXTRA_ARTIST_NAME) ?: ""
                 currentStatus = "preparing"
                 queueCount = intent.getIntExtra(EXTRA_QUEUE_COUNT, 0)
+                appRun = RunProgress(0, queueCount, 0)
                 lastProgress = 0L
                 lastTotal = 0L
                 startForegroundService()
             }
             ACTION_STOP -> {
                 stopForegroundService()
+                val paused = intent.getIntExtra(EXTRA_QUEUE_COUNT, 0)
+                if (paused > 0) showPaused(this, paused)
             }
             ACTION_START_NATIVE_QUEUE -> {
                 // Satisfy Android's foreground deadline before file I/O,
@@ -503,6 +568,7 @@ class DownloadService : Service() {
                 }
                 cancelActiveNativeItemForPause()
                 onNativeWorkerStateChanged()
+                updateNotification(0L, 0L)
                 writeNativeWorkerSnapshotAsync(
                     isRunning = nativeWorkerJob?.isActive == true,
                     isPaused = true,
@@ -519,6 +585,7 @@ class DownloadService : Service() {
                 onNativeWorkerStateChanged()
                 releaseWifiReturnGraceWakeLock()
                 val stillPaused = isNativeWorkerPaused()
+                updateNotification(0L, 0L)
                 writeNativeWorkerSnapshotAsync(
                     isRunning = nativeWorkerJob?.isActive == true,
                     isPaused = stillPaused,
@@ -570,6 +637,11 @@ class DownloadService : Service() {
                 val total = intent.getLongExtra(EXTRA_TOTAL, 0)
                 currentStatus = intent.getStringExtra(EXTRA_STATUS) ?: currentStatus
                 queueCount = intent.getIntExtra(EXTRA_QUEUE_COUNT, queueCount)
+                appRun = RunProgress(
+                    done = intent.getIntExtra(EXTRA_RUN_DONE, 0),
+                    total = intent.getIntExtra(EXTRA_RUN_TOTAL, 0),
+                    percent = intent.getIntExtra(EXTRA_RUN_PERCENT, 0),
+                )
                 lastProgress = progress
                 lastTotal = total
                 updateNotification(progress, total)
@@ -761,6 +833,7 @@ class DownloadService : Service() {
         nativeWorkerVerificationPaused = false
         nativeWorkerCancelRequested = false
         nativeWorkerRunActive = true
+        ownsQueue = true
         nativeWorkerSignal.notifyChanged()
         unregisterNativeWorkerNetworkCallback()
         val workerSettings = try {
@@ -1645,6 +1718,7 @@ class DownloadService : Service() {
         nativeWorkerNetworkPaused = false
         nativeWorkerJob = null
         nativeWorkerRunActive = false
+        ownsQueue = false
         isRunning = false
         lastNotificationSignature = null
         widgetSignature = ""
@@ -1695,7 +1769,8 @@ class DownloadService : Service() {
                 "mb:${progressTenthsMb}:${totalTenthsMb}:$percent"
             }
         }
-        val signature = "$currentTrackName|$currentArtistName|$currentStatus|$queueCount|$visibleProgress"
+        val signature = "$currentTrackName|$currentArtistName|$currentStatus|$queueCount|$visibleProgress|" +
+            "${currentRun(progress, total)}|${isQueuePausedByUser()}"
         if (signature == lastNotificationSignature) return
         lastNotificationSignature = signature
 
@@ -1723,10 +1798,10 @@ class DownloadService : Service() {
         lastWidgetPushAt = now
 
         val subtitle = when (currentStatus) {
-            "verification_required" -> "Verification required"
-            "rate_limited" -> "Rate limited, retrying..."
-            "waiting_wifi" -> "Waiting for Wi-Fi..."
-            "finalizing" -> "Finalizing..."
+            "verification_required" -> getString(R.string.download_notification_verify)
+            "rate_limited" -> getString(R.string.download_notification_rate_limited)
+            "waiting_wifi" -> getString(R.string.download_notification_wifi)
+            "finalizing" -> getString(R.string.download_notification_finalizing)
             // The widget shows the queue as its own chip.
             else -> currentArtistName
         }
@@ -1744,28 +1819,50 @@ class DownloadService : Service() {
         }
     }
 
+    /** The whole run, or the one song when it is alone. */
+    private fun currentRun(progress: Long, total: Long): RunProgress {
+        val song = if (total > 0) (progress * 100 / total).toInt().coerceIn(0, 100) else -1
+        if (!nativeWorkerRunActive) return if (appRun.total > 1) appRun else RunProgress(0, 1, song)
+        val counts = nativeWorkerCounts()
+        if (counts.total <= 1) return RunProgress(0, 1, song)
+        val done = counts.completed + counts.failed + counts.skipped
+        val percent = (done * 100 + song.coerceAtLeast(0)) / counts.total
+        return RunProgress(done, counts.total, percent.coerceIn(0, 99))
+    }
+
+    private fun isQueuePausedByUser(): Boolean = nativeWorkerRunActive && isNativeWorkerUserPaused()
+
     private fun buildNotification(progress: Long, total: Long): Notification {
         val pendingIntent = mainActivityContentIntent()
+        val run = currentRun(progress, total)
+        val several = run.total > 1
+        val paused = isQueuePausedByUser()
 
-        val title = if (queueCount > 1) {
-            "Downloading $queueCount tracks"
+        val title = if (paused) {
+            getString(R.string.download_notification_paused)
+        } else if (several) {
+            resources.getQuantityString(R.plurals.download_notification_songs, run.total, run.total)
         } else if (currentTrackName.isNotEmpty()) {
             currentTrackName
         } else {
-            "Downloading..."
+            getString(R.string.download_widget_downloading)
         }
 
-        val text = if (currentStatus == "verification_required") {
-            "Open the app to complete verification"
+        val text = if (paused) {
+            "${run.done}/${run.total}"
+        } else if (currentStatus == "verification_required") {
+            getString(R.string.download_notification_verify)
         } else if (currentStatus == "rate_limited") {
-            "Rate limited, retrying shortly..."
+            getString(R.string.download_notification_rate_limited)
         } else if (currentStatus == "waiting_wifi") {
-            "Waiting for Wi-Fi..."
+            getString(R.string.download_notification_wifi)
+        } else if (several) {
+            listOf("${run.done}/${run.total}", currentTrackName).filter(String::isNotEmpty).joinToString(" • ")
         } else if (currentStatus == "finalizing") {
-            if (currentArtistName.isNotEmpty()) currentArtistName else "Embedding metadata..."
+            currentArtistName.ifEmpty { getString(R.string.download_notification_finalizing) }
         } else if (currentStatus == "preparing" && total <= 0) {
-            "Preparing download..."
-        } else if (currentArtistName.isNotEmpty() && queueCount <= 1) {
+            getString(R.string.download_notification_preparing)
+        } else if (currentArtistName.isNotEmpty()) {
             currentArtistName
         } else if (isPercentOnlyNotificationTotal(total)) {
             val progressPercent = (progress * 100 / total).toInt()
@@ -1776,7 +1873,7 @@ class DownloadService : Service() {
             val totalMB = total / (1024.0 * 1024.0)
             String.format("%.1f / %.1f MB (%d%%)", progressMB, totalMB, progressPercent)
         } else {
-            "Downloading..."
+            getString(R.string.download_widget_downloading)
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -1789,31 +1886,24 @@ class DownloadService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
 
-        if ((currentStatus == "preparing" || currentStatus == "downloading") && total <= 0) {
-            builder.setProgress(0, 0, true)
-        } else if (total > 0) {
-            builder.setProgress(100, (progress * 100 / total).toInt(), false)
+        if (several || run.percent >= 0) {
+            builder.setProgress(100, run.percent, false)
         } else {
-            builder.setProgress(0, 0, false)
+            builder.setProgress(0, 0, isLiveDownloadStatus(currentStatus))
         }
-        if (isLiveDownloadStatus(currentStatus)) {
-            builder.asLiveUpdate(if (total > 0) (progress * 100 / total).toInt() else -1)
-        }
+        if (!paused && isLiveDownloadStatus(currentStatus)) builder.asLiveUpdate(run)
+        builder.addDownloadControls(this, paused)
 
         return builder.build()
     }
 
     private fun showNativeQueueComplete(counts: NativeWorkerCounts) {
         val pendingIntent = mainActivityContentIntent()
-        val title = if (counts.failed > 0) {
-            "Downloads Finished (${counts.completed} done, ${counts.failed} failed)"
-        } else {
-            "All Downloads Complete"
-        }
+        val title = getString(R.string.download_notification_finished)
         val body = if (counts.failed > 0) {
-            "${counts.completed} downloaded, ${counts.failed} failed"
+            getString(R.string.download_notification_failed, counts.completed, counts.failed)
         } else {
-            "${counts.completed} tracks downloaded successfully"
+            resources.getQuantityString(R.plurals.download_notification_done, counts.completed, counts.completed)
         }
         val builder = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
             .setContentTitle(title)
@@ -1850,8 +1940,8 @@ class DownloadService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
-            .setContentTitle("Verification required")
-            .setContentText("Open the app to complete verification and resume downloads")
+            .setContentTitle(getString(R.string.download_notification_verify))
+            .setContentText(getString(R.string.download_notification_verify_hint))
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
@@ -1900,6 +1990,7 @@ class DownloadService : Service() {
         queueCommandDispatcher.close()
         queueCommandExecutor.shutdownNow()
         isRunning = false
+        ownsQueue = false
         releaseWakeLock()
         releaseWifiReturnGraceWakeLock()
         super.onDestroy()
