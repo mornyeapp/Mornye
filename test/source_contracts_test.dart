@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/download_request_payload.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
@@ -101,6 +102,14 @@ void main() {
         contains('resumePendingDownloadsOnForeground();'),
       );
     });
+  });
+
+  test('the iOS icon menu knows every app action', () {
+    final source = File('ios/Runner/AppActionsBridge.swift').readAsStringSync();
+    final ids = RegExp(
+      r'\("(\w+)", "[\w.]+"\)',
+    ).allMatches(source).map((match) => match.group(1));
+    expect(ids, unorderedEquals([for (final a in AppAction.values) a.name]));
   });
 
   group('native worker contracts', () {

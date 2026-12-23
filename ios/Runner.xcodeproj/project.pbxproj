@@ -21,6 +21,8 @@
 		F59500000000000000000011 /* PlayerWidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000001 /* PlayerWidgetState.swift */; };
 		F59500000000000000000012 /* PlayerControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000002 /* PlayerControlIntent.swift */; };
 		F59500000000000000000013 /* PlayerWidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000004 /* PlayerWidgetBridge.swift */; };
+		AC7100000000000000000011 /* FlutterRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000001 /* FlutterRequests.swift */; };
+		AC7100000000000000000012 /* AppActionsBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000002 /* AppActionsBridge.swift */; };
 		F59500000000000000000014 /* PlayerWidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000001 /* PlayerWidgetState.swift */; };
 		F59500000000000000000015 /* PlayerControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000002 /* PlayerControlIntent.swift */; };
 		F59500000000000000000016 /* PlayerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000003 /* PlayerWidget.swift */; };
@@ -108,6 +110,8 @@
 		F59500000000000000000002 /* PlayerControlIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerControlIntent.swift; sourceTree = "<group>"; };
 		F59500000000000000000003 /* PlayerWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerWidget.swift; sourceTree = "<group>"; };
 		F59500000000000000000004 /* PlayerWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerWidgetBridge.swift; sourceTree = "<group>"; };
+		AC7100000000000000000001 /* FlutterRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlutterRequests.swift; sourceTree = "<group>"; };
+		AC7100000000000000000002 /* AppActionsBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppActionsBridge.swift; sourceTree = "<group>"; };
 		F59500000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F59500000000000000000006 /* PlayerWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PlayerWidget.entitlements; sourceTree = "<group>"; };
 		F59500000000000000000007 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
@@ -256,6 +260,8 @@
 				ADB5C9A1F7C54B2287A00012 /* ContinuedWorkTask.swift */,
 				A02700000000000000000004 /* LinkNowPlayingBridge.swift */,
 				F59500000000000000000004 /* PlayerWidgetBridge.swift */,
+				AC7100000000000000000001 /* FlutterRequests.swift */,
+				AC7100000000000000000002 /* AppActionsBridge.swift */,
 				A0D100000000000000000002 /* AudioOutputView.swift */,
 				A0D100000000000000000004 /* MusicHaptics.swift */,
 				C0CE00000000000000000002 /* ConcertCalendarBridge.swift */,
@@ -541,6 +547,8 @@
 				F59500000000000000000011 /* PlayerWidgetState.swift in Sources */,
 				F59500000000000000000012 /* PlayerControlIntent.swift in Sources */,
 				F59500000000000000000013 /* PlayerWidgetBridge.swift in Sources */,
+				AC7100000000000000000011 /* FlutterRequests.swift in Sources */,
+				AC7100000000000000000012 /* AppActionsBridge.swift in Sources */,
 				A0D100000000000000000001 /* AudioOutputView.swift in Sources */,
 				A0D100000000000000000003 /* MusicHaptics.swift in Sources */,
 				C0CE00000000000000000001 /* ConcertCalendarBridge.swift in Sources */,

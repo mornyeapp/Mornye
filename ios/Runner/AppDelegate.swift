@@ -195,6 +195,7 @@ import UniformTypeIdentifiers
             self?.activeWindow?.rootViewController
         }
         PlayerWidgetBridge.shared.attach(messenger)
+        AppActionsBridge.shared.attach(messenger)
         configureAppIconChannel(messenger)
         let channel = FlutterMethodChannel(
             name: CHANNEL,
@@ -1056,6 +1057,19 @@ class SceneDelegate: FlutterSceneDelegate {
             if appDelegate?.handleAudioOpen(url: context.url) != true {
                 _ = appDelegate?.handleExtensionOAuthRedirect(url: context.url)
             }
+        }
+        if let item = connectionOptions.shortcutItem {
+            _ = AppActionsBridge.shared.open(item)
+        }
+    }
+
+    override func windowScene(
+        _ windowScene: UIWindowScene,
+        performActionFor shortcutItem: UIApplicationShortcutItem,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        if !AppActionsBridge.shared.open(shortcutItem, done: completionHandler) {
+            super.windowScene(windowScene, performActionFor: shortcutItem, completionHandler: completionHandler)
         }
     }
 
