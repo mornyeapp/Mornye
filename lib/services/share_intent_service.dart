@@ -93,6 +93,9 @@ class ShareIntentService {
 
   String? _extractMusicUrl(String text) {
     if (text.isEmpty) return null;
+    // Android may also deliver an app link as shared text. Its query must
+    // never be extracted as an independent media URL.
+    if (text.trimLeft().toLowerCase().startsWith('mornye:')) return null;
 
     final uriMatch = _spotifyUriPattern.firstMatch(text);
     if (uriMatch != null) {

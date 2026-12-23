@@ -130,6 +130,12 @@
                 <data android:scheme="https" android:host="music.youtube.com" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mornye" android:host="search" />
+            </intent-filter>
             <!-- Extension OAuth (PKCE) redirect with host-generated one-time state. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -566,26 +566,50 @@ class _HomeTabState extends ConsumerState<HomeTab>
     }
   }
 
+  bool _searchFocusScheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Material may still be fading out the previous tab when the request
+    // arrives. Pick it up when Search mounts or becomes visible again.
+    if (_showsSearch &&
+        TickerMode.valuesOf(context).enabled &&
+        ShellNavigationService.hasPendingSearchQuery) {
+      _focusSearchFromShell();
+    }
+  }
+
   void _focusSearchFromShell() {
-    if (!_showsSearch) return;
+    if (!_showsSearch || _searchFocusScheduled) return;
+    _searchFocusScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final query = ShellNavigationService.takePendingSearchQuery();
+      _searchFocusScheduled = false;
       if (!mounted ||
           !_showsSearch ||
           !TickerMode.getValuesNotifier(context).value.enabled) {
         return;
       }
+      final query = ShellNavigationService.takePendingSearchQuery();
       if (_homeScrollController.hasClients) _homeScrollController.jumpTo(0);
       if (query == null) {
         _searchFocusNode.requestFocus();
         return;
       }
-      _urlController.text = query;
-      // As from the field's own recognition button: the search goes online.
+      // Shell requests are text searches only, even when the input looks
+      // like a URL. Use submit's minimum length, including two-letter names.
+      _libraryQueryDebounce?.cancel();
       if (_searchesLibrary) {
-        _setSearchScope(library: false);
-      } else {
-        _onSearchSubmitted();
+        setState(() {
+          _searchesLibrary = false;
+          _libraryQuery = '';
+        });
+      }
+      _urlController.text = query;
+      _liveSearchDebounce?.cancel();
+      _searchFocusNode.unfocus();
+      if (query.length >= _minSubmitSearchChars) {
+        unawaited(_performSearch(query));
       }
     });
   }

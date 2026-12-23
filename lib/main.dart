@@ -683,7 +683,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   bool _autoScanTriggeredOnLaunch = false;
   StreamSubscription<void>? _verificationNotificationSubscription;
   StreamSubscription<void>? _extensionAuthCallbackSubscription;
-  DesktopDeepLinks? _desktopDeepLinks;
+  DesktopDeepLinks? _deepLinks;
   DesktopLibraryWatcher? _desktopLibraryWatcher;
   ProviderSubscription<bool>? _desktopLibraryWatchSub;
   ProviderSubscription<List<LocalLibrarySource>>? _desktopLibrarySourcesSub;
@@ -707,8 +707,9 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
             (_) => unawaited(_completeExtensionCallback()),
           );
       // After the callback subscription, so a launch URL is not missed.
+      _deepLinks = DesktopDeepLinks(handleCallbacks: isDesktopPlatform)
+        ..start();
       if (isDesktopPlatform) {
-        _desktopDeepLinks = DesktopDeepLinks()..start();
         listenDesktopWindowFullScreen();
         bindDesktopFullScreenLyrics();
         // Starts the Mornye Link server when the owner turned it on.
@@ -734,7 +735,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     _localLibraryWarmupTimer?.cancel();
     _verificationNotificationSubscription?.cancel();
     _extensionAuthCallbackSubscription?.cancel();
-    unawaited(_desktopDeepLinks?.dispose());
+    unawaited(_deepLinks?.dispose());
     _desktopLibraryWatchSub?.close();
     _stationMovesSub?.close();
     _browserStartsUndo?.call();

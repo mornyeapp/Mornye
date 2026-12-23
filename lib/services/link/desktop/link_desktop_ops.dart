@@ -12,7 +12,6 @@ import 'package:mornye/services/link/desktop/link_player.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_playback_details.dart';
 import 'package:mornye/services/link/link_protocol.dart';
-import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/share_intent_service.dart';
 
@@ -34,7 +33,7 @@ bool linkOpenableUrl(String url) {
 Future<void> linkOpenSharedUrl(String url) async {
   final uri = Uri.tryParse(url);
   if (uri != null && DesktopDeepLinks.isAppLink(uri)) {
-    await PlatformBridge.queueExtensionCallbackUrl(url);
+    await DesktopDeepLinks().handle(uri);
     return;
   }
   ShareIntentService().injectUrl(url);

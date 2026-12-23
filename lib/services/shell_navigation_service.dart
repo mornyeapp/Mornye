@@ -58,6 +58,7 @@ class ShellNavigationService {
   static Object? _chromeOwner;
   static bool _chromeUpdateScheduled = false;
   static int _searchGeneration = 0;
+  static String? _launchSearch;
 
   static void setChromeBrightness({
     required Object owner,
@@ -120,9 +121,14 @@ class ShellNavigationService {
 
   /// Opens Search at its field. A [query] fills the field and runs it there.
   static void requestSearch({String? query}) {
-    if (!requestTab(ShellTab.search)) return;
+    // app_links can replay the launch URL before setup or startup finishes.
+    if (!requestTab(ShellTab.search)) {
+      if (query != null && query.trim().isNotEmpty) _launchSearch = query;
+      return;
+    }
+    _launchSearch = null;
     final generation = ++_searchGeneration;
-    _pendingSearchQuery = query?.trim();
+    _pendingSearchQuery = null;
     final owner = _tabSelectionOwner;
     // PageView creates Search lazily. Deliver the request after its navigator
     // and focus listener mount, rather than losing the first tap on another tab.
@@ -133,6 +139,7 @@ class ShellNavigationService {
         return;
       }
       searchTabNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      _pendingSearchQuery = query?.trim();
       searchRequests.value++;
       // Search scrolls to its field and requests focus after layout.
       // Scheduling that frame avoids waiting for another tap to wake it up.
@@ -142,6 +149,8 @@ class ShellNavigationService {
   }
 
   static String? _pendingSearchQuery;
+
+  static bool get hasPendingSearchQuery => _pendingSearchQuery != null;
 
   /// The query of the last [requestSearch], given to Search once.
   static String? takePendingSearchQuery() {
@@ -181,10 +190,20 @@ class ShellNavigationService {
     _tabSelectionOwner = owner;
     _tabSelectionHandler = handler;
     _libraryLinkHandler = libraryLinkHandler;
+    if (_launchSearch != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final query = _launchSearch;
+        if (query != null && identical(owner, _tabSelectionOwner)) {
+          requestSearch(query: query);
+        }
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
   }
 
   static void unregisterTabSelectionHandler(Object owner) {
     if (!identical(_tabSelectionOwner, owner)) return;
+    _pendingSearchQuery = null;
     _tabSelectionOwner = null;
     _tabSelectionHandler = null;
     _libraryLinkHandler = null;
@@ -216,6 +235,7 @@ class ShellNavigationService {
     _currentTab ??= _tabAtCurrentIndex();
     _currentTabIndex = currentTabIndex;
     _tabs = List.unmodifiable(tabs);
+    if (_tabAtCurrentIndex() != ShellTab.search) _pendingSearchQuery = null;
     // Every destination change reaches the shell here, whether it came from
     // the sidebar, a shortcut or a link, so history records it here too.
     recordTabVisit(_tabAtCurrentIndex());

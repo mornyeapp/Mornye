@@ -20,9 +20,11 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
+import 'package:mornye/services/desktop_deep_links.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/music_player_service.dart'
     show PlayableMedia, PlaybackResumePreview;
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/utils/adaptive_layout.dart'
     show searchDesktopRecentHeight;
 import 'package:mornye/utils/desktop_platform.dart';
@@ -1217,6 +1219,69 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a search link waits for the field and submits text once', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final search = _Search();
+    final links = DesktopDeepLinks(
+      queueCallback: (_) => fail('Unexpected auth callback'),
+    );
+    ShellNavigationService.registerTabSelectionHandler(
+      owner: search,
+      handler: (tab) {
+        expect(tab, ShellTab.search);
+        ShellNavigationService.syncState(
+          currentTabIndex: 1,
+          tabs: const [ShellTab.home, ShellTab.search],
+        );
+      },
+    );
+    addTearDown(
+      () => ShellNavigationService.unregisterTabSelectionHandler(search),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          extensionProvider.overrideWith(_Extensions.new),
+          exploreProvider.overrideWith(_Explore.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          recentAccessProvider.overrideWith(_Recent.new),
+          trackProvider.overrideWith(() => search),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const _Tabs(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await links.handle(Uri.parse('mornye://search?q=Artist%20%26%20Title'));
+    await tester.pumpAndSettle();
+    expect(search._requests, 0);
+    await tester.tap(find.text('Open Search'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(search._requests, 1);
+    expect(search._lastQuery, 'Artist & Title');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      search._lastQuery,
+    );
+    expect(find.text('Found artist'), findsOneWidget);
+    await links.handle(Uri.parse('mornye://search?q=Older'));
+    await links.handle(Uri.parse('mornye://search?q=AB'));
+    await tester.pumpAndSettle();
+    expect(search._requests, 2);
+    expect(search._lastQuery, 'AB');
+    expect(ShellNavigationService.hasPendingSearchQuery, isFalse);
+  });
+
   testWidgets('a two-letter search runs again from a filter chip', (
     tester,
   ) async {
@@ -2229,6 +2294,7 @@ class _Search extends TrackNotifier {
   final int resultCount;
   final String itemType;
   int _requests = 0;
+  String? _lastQuery;
 
   @override
   Future<void> customSearch(
@@ -2238,6 +2304,7 @@ class _Search extends TrackNotifier {
     String? selectedFilter,
     bool allowVerificationRetry = true,
   }) async {
+    _lastQuery = query;
     _requests++;
     if (_failFirst && _requests == 1) {
       state = const TrackState(
