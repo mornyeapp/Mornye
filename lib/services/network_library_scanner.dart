@@ -360,30 +360,34 @@ class NetworkLibraryScanner {
                   tags['error']?.toString() ?? 'Network tags unavailable',
                 );
               }
-              final id = 'network_${sha256.convert(utf8.encode(trackSource))}';
-              String? coverPath;
-              final cover = tags['cover_path']?.toString();
-              if (cover != null &&
-                  cover.isNotEmpty &&
-                  await File(cover).exists()) {
-                // Identical embedded artwork shares an immutable file, including
-                // across albums/sources. Cleanup retains all DB cover references.
-                try {
-                  coverPath = await promoteNetworkLibraryCover(
-                    cover,
-                    covers.path,
-                  );
-                } catch (_) {}
+              if (!_hasUnsupportedDsdChannels(tags)) {
+                final id =
+                    'network_${sha256.convert(utf8.encode(trackSource))}';
+                String? coverPath;
+                final cover = tags['cover_path']?.toString();
+                if (cover != null &&
+                    cover.isNotEmpty &&
+                    await File(cover).exists()) {
+                  // Identical embedded artwork shares an immutable file,
+                  // including across albums/sources. Cleanup retains all DB
+                  // cover references.
+                  try {
+                    coverPath = await promoteNetworkLibraryCover(
+                      cover,
+                      covers.path,
+                    );
+                  } catch (_) {}
+                }
+                await checkpoint();
+                final row = networkLibraryRow(trackSource, entry, tags)
+                  ..['id'] = id
+                  ..['coverPath'] = coverPath
+                  ..['networkFileVersion'] =
+                      cover != null && cover.isNotEmpty && coverPath == null
+                      ? null
+                      : _coverVersion(next.candidate.version, coverPath);
+                encodedRow = '${jsonEncode(row)}\n';
               }
-              await checkpoint();
-              final row = networkLibraryRow(trackSource, entry, tags)
-                ..['id'] = id
-                ..['coverPath'] = coverPath
-                ..['networkFileVersion'] =
-                    cover != null && cover.isNotEmpty && coverPath == null
-                    ? null
-                    : _coverVersion(next.candidate.version, coverPath);
-              encodedRow = '${jsonEncode(row)}\n';
             }
           } catch (error) {
             // Cancellation must abort the whole staging operation.
@@ -548,6 +552,13 @@ Future<String?> _promoteCover(String cover, String directory) async {
     if (await staged.exists()) await staged.delete();
   }
 }
+
+/// The DSD player currently accepts one or two channels. Other DSF/DFF files
+/// can be listed by a server, but they cannot become playable library rows.
+bool _hasUnsupportedDsdChannels(Map<String, dynamic> tags) => switch (tags) {
+  {'format': 'dsf' || 'dff', 'channels': num channels} => channels > 2,
+  _ => false,
+};
 
 Map<String, dynamic> networkLibraryRow(
   String source,

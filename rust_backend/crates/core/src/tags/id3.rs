@@ -74,7 +74,7 @@ fn read_inner(
     cover: Option<&mut Option<CoverArt>>,
 ) -> Result<AudioMetadata, String> {
     let mut metadata = match cover {
-        Some(slot) => match v2_with_cover(reader, true) {
+        Some(slot) => match v2_with_cover(reader, true, None) {
             Ok((metadata, artwork)) => {
                 *slot = artwork;
                 metadata
@@ -109,19 +109,25 @@ fn read_inner(
 }
 
 fn v2(reader: &mut (impl Read + Seek)) -> Result<AudioMetadata, String> {
-    v2_with_cover(reader, false).map(|(metadata, _)| metadata)
+    v2_with_cover(reader, false, None).map(|(metadata, _)| metadata)
 }
 
 pub(super) fn cover(reader: &mut (impl Read + Seek)) -> Result<CoverArt, String> {
-    v2_with_cover(reader, true)?
+    v2_with_cover(reader, true, None)?
         .1
         .ok_or_else(|| "no cover art found".into())
 }
 
-fn v2_with_cover(
+/// An embedded tag starts at the current position and must fit its container.
+/// A standalone tag starts at byte zero and may use the full file.
+pub(super) fn v2_with_cover(
     reader: &mut (impl Read + Seek),
     include_cover: bool,
+    chunk_size: Option<u64>,
 ) -> Result<(AudioMetadata, Option<CoverArt>), String> {
+    if chunk_size.is_some_and(|length| length < 10) {
+        return Err("truncated ID3 header".into());
+    }
     let header = bytes(reader, 10)?;
     if &header[..3] != b"ID3" {
         return Err("no ID3v2 header".into());
@@ -132,11 +138,16 @@ fn v2_with_cover(
         return Err("invalid ID3 version or tag size".into());
     }
     let mut size = syncsafe(&header[6..]);
-    let end = seek(reader, SeekFrom::End(0))?;
-    if size > end.saturating_sub(10) {
+    let available = match chunk_size {
+        Some(length) => length,
+        None => seek(reader, SeekFrom::End(0))?,
+    };
+    if size > available.saturating_sub(10) {
         return Err("unexpected EOF".into());
     }
-    seek(reader, SeekFrom::Start(10))?;
+    if chunk_size.is_none() {
+        seek(reader, SeekFrom::Start(10))?;
+    }
     let mut input = Input {
         source: reader,
         remaining: size,

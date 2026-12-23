@@ -247,6 +247,8 @@ class NetworkEntry {
             'aiff',
             'aif',
             'alac',
+            'dsf',
+            'dff',
           }.contains(extension));
 }
 

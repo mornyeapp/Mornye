@@ -853,6 +853,70 @@ mod tests {
         }
     }
     #[test]
+    fn reads_dsf_tail_artwork_without_downloading_the_audio() {
+        let mut cover = vec![0x55; (4 << 20) + 1];
+        cover[..2].copy_from_slice(&[0xff, 0xd8]);
+        let last = cover.len() - 2;
+        cover[last..].copy_from_slice(&[0xff, 0xd9]);
+        // The MP3 writer on an empty source produces just an ID3v2 tag.
+        let mut tag = Vec::new();
+        tags::rewrite_audio_tags(
+            &mut io::Cursor::new([]),
+            &mut tag,
+            "mp3",
+            &BTreeMap::from([("title".into(), "Tail song".into())]),
+            Some(&cover),
+            &|| Ok(()),
+        )
+        .unwrap();
+        let audio = 2_u64 << 20;
+        let offset = 92 + audio;
+        let mut data = Vec::with_capacity(offset as usize + tag.len());
+        data.extend(b"DSD ");
+        data.extend(28_u64.to_le_bytes());
+        data.extend((offset + tag.len() as u64).to_le_bytes());
+        data.extend(offset.to_le_bytes());
+        data.extend(b"fmt ");
+        data.extend(52_u64.to_le_bytes());
+        for field in [1_u32, 0, 2, 2, 2_822_400, 1] {
+            data.extend(field.to_le_bytes());
+        }
+        data.extend((audio * 8 / 2).to_le_bytes());
+        data.extend(4096_u32.to_le_bytes());
+        data.extend(0_u32.to_le_bytes());
+        data.extend(b"data");
+        data.extend((audio + 12).to_le_bytes());
+        data.resize(offset as usize, 0);
+        data.extend_from_slice(&tag);
+        let fixture = Fixture::new(data, true);
+        let cache = tempfile::tempdir().unwrap();
+        let response = crate::data_jobs::run_native_data_job(
+            json!({
+                "operation": "network_metadata", "url": format!("{}.dsf", fixture.url),
+                "display_name": "song.DSF", "cache_directory": cache.path()
+            })
+            .to_string(),
+            vec![],
+            None,
+        )
+        .unwrap();
+        let response: Value = serde_json::from_str(&response).unwrap();
+        let metadata = &response["metadata"];
+        assert_eq!(response["cacheable"], true);
+        assert_eq!(metadata["title"], "Tail song");
+        assert_eq!(metadata["format"], "dsf");
+        assert_eq!(metadata["channels"], 2);
+        assert!(metadata.get("cover_base64").is_none());
+        let path = metadata["cover_path"].as_str().expect("missing DSF cover");
+        assert!(fs::read(path).unwrap() == cover);
+        let transferred = fixture.bytes.load(Ordering::Relaxed);
+        assert!(
+            transferred <= tag.len() + 2 * BLOCK as usize,
+            "{transferred} bytes"
+        );
+    }
+
+    #[test]
     fn large_embedded_covers_keep_their_bytes_and_oversize_keeps_tags() {
         let cache = tempfile::tempdir().unwrap();
         for size in [(4 << 20) + 1, MAX_COVER_BYTES, MAX_COVER_BYTES + 1] {

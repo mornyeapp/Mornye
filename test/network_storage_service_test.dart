@@ -69,6 +69,14 @@ void main() {
     }
   });
 
+  test('DSD files are offered as network audio entries', () {
+    expect(const NetworkEntry('Album/a.dsf', 'a.dsf').audio, isTrue);
+    expect(const NetworkEntry('Album/a.dff', 'a.dff').audio, isTrue);
+    expect(const NetworkEntry('Album/b.DSF', 'b.DSF').audio, isTrue);
+    expect(const NetworkEntry('Album/b.DFF', 'b.DFF').audio, isTrue);
+    expect(const NetworkEntry('Album/a.txt', 'a.txt').audio, isFalse);
+  });
+
   test(
     'single HTTP byte ranges include suffix and reject malformed ranges',
     () {
