@@ -35,6 +35,15 @@ final class AppActionsBridge {
         await requests.send("run", action, timeout: timeout)
     }
 
+    /// Plays what a spoken request names, or goes on playing without words.
+    func play(_ query: String) async -> Bool {
+        await requests.send("play", ["query": query], timeout: 25)
+    }
+
+    func search(_ query: String) async -> Bool {
+        await requests.send("search", query, timeout: 25)
+    }
+
     private func showInIconMenu(_ titles: [String: String]) {
         UIApplication.shared.shortcutItems = Self.symbols.compactMap { action, symbol in
             guard let title = titles[action] else { return nil }

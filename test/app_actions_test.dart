@@ -32,6 +32,7 @@ void main() {
   test('runs known actions and refuses the rest', () async {
     final ran = <AppAction>[];
     final spoken = <(String, Map<String, dynamic>)>[];
+    final searched = <String>[];
     await AppActionService().initialize(
       onAction: (action) async {
         ran.add(action);
@@ -42,6 +43,7 @@ void main() {
         spoken.add((query, extras));
         return query != 'Unknown';
       },
+      onSearch: searched.add,
     );
     expect(sent.single.method, 'ready');
 
@@ -63,6 +65,9 @@ void main() {
     expect(spoken.first.$2, {'kind': 'album'});
     expect(spoken.last.$1, isEmpty);
     expect(await ask('play', {'query': 'Unknown'}), isFalse);
+
+    expect(await ask('search', 'Blue moon'), isTrue);
+    expect(searched, ['Blue moon']);
   });
 
   test('controls downloads, stops work and goes on with a song', () async {

@@ -60,12 +60,13 @@ class AppActionService {
 
   /// [onAction] answers whether it found something to do; [onPlay] plays
   /// what a spoken request names, or goes on playing when it names nothing,
-  /// and answers whether it found music;
+  /// and answers whether it found music; [onSearch] looks for the words;
   /// [onContinue] goes on with a song another device played.
   Future<void> initialize({
     required Future<bool> Function(AppAction action) onAction,
     required Future<bool> Function(String query, Map<String, dynamic> extras)
     onPlay,
+    void Function(String query)? onSearch,
     Future<void> Function(String title, String artist, Duration position)?
     onContinue,
   }) async {
@@ -85,6 +86,9 @@ class AppActionService {
               request['query']?.toString() ?? '',
               extras is Map ? extras.cast<String, dynamic>() : const {},
             );
+          case 'search':
+            onSearch?.call(call.arguments?.toString() ?? '');
+            return onSearch != null;
           case 'continue':
             final song = call.arguments;
             if (song is! Map || onContinue == null) return false;

@@ -361,6 +361,7 @@ void main() {
               atLaunch: true,
             );
           },
+          onSearch: (query) => _openSearch(query: query),
         ),
       );
       if (Platform.isAndroid || Platform.isIOS) {
