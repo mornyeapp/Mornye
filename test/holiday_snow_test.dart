@@ -205,6 +205,19 @@ void main() {
     expect(taps, 1);
   });
 
+  testWidgets('a barely visible flake cannot leave a full bank at launch', (
+    tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(_app(falling: true));
+    // The first flakes reach this ledge during the initial fade.
+    await _run(tester, 0.4);
+    expect(_flakes, paints..circle());
+    expect(_bank, paintsNothing);
+    await _run(tester, 3);
+    expect(_bank, paints..path());
+  });
+
   testWidgets('snow lies on a shape, and a page opened over the tab has '
       'none: there it melts, and it returns with the tab', (tester) async {
     _phone(tester);

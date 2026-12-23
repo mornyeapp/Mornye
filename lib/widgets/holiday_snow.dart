@@ -191,7 +191,8 @@ class _SnowfallState extends State<Snowfall>
       for (final (ledge, edge) in edges) {
         if (at.dx < edge.left || at.dx > edge.right) continue;
         if (at.dy >= edge.top && flake.at(before, size).dy < edge.top) {
-          ledge.land(at.dx - edge.left, flake.depth * _level);
+          // Fade the whole deposit with its flake, including the base depth.
+          ledge.land(at.dx - edge.left, (0.9 + flake.depth * 1.1) * _level);
         }
         // The highest shape in a flake's way is the one it lands on.
         break;
@@ -523,11 +524,11 @@ class _SnowLedgeState extends State<SnowLedge> {
     return box.localToGlobal(Offset.zero, ancestor: field) & box.size;
   }
 
-  /// A flake of [depth] came down [x] from the shape's left edge.
-  void land(double x, double depth) {
+  /// A flake adding [amount] came down [x] from the shape's left edge.
+  void land(double x, double amount) {
     final box = _box;
     if (box == null) return;
-    _drift.land(x, 0.9 + depth * 1.1, box.size.width, widget.radius);
+    _drift.land(x, amount, box.size.width, widget.radius);
   }
 
   /// Lets everything the shape holds fall.
@@ -599,6 +600,9 @@ class _Drift extends ChangeNotifier {
   /// The deepest the snow lies.
   static const double deepest = 7;
 
+  /// A bank has to be this deep before it shows.
+  static const double thin = 0.35;
+
   /// How far a landed flake spreads to each side.
   static const double _spread = 9;
 
@@ -635,6 +639,8 @@ class _Drift extends ChangeNotifier {
   }
 
   void land(double x, double amount, double width, double radius) {
+    // A faint first flake has nothing to paint or sweep off the ledge.
+    if (!_any && amount <= thin) return;
     final count = math.max(0, (width / step).floor());
     if (count != _depths.length || radius != _radius) {
       _depths = Float32List(count);
@@ -727,7 +733,7 @@ class _DriftPainter extends CustomPainter {
     // Each stretch of lying snow is a bank of its own: bare edge stays bare.
     var from = -1;
     for (var i = 0; i <= drift.length; i++) {
-      final lying = i < drift.length && drift.depthAt(i) > _thin;
+      final lying = i < drift.length && drift.depthAt(i) > _Drift.thin;
       if (lying && from < 0) from = i;
       if (lying || from < 0) continue;
       final bank = _bank(from, i);
@@ -736,9 +742,6 @@ class _DriftPainter extends CustomPainter {
       from = -1;
     }
   }
-
-  /// Snow thinner than this does not show.
-  static const double _thin = 0.35;
 
   /// The bank over the readings from [from] up to [to], resting a little
   /// into the edge and ending on it at both sides.
