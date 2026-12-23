@@ -18,6 +18,7 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/utils/album_track_metadata.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -861,7 +862,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
               onNotification: (notification) => notification.depth == 0
                   ? _onAlbumsScroll(notification)
                   : false,
-              child: CustomScrollView(
+              child: CollectionScrollView(
                 controller: _scrollController,
                 slivers: [
                   ..._buildHeader(

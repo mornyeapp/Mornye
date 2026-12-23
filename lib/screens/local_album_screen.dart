@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -40,7 +39,6 @@ import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/confirm_and_delete_tracks.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
-import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
@@ -112,8 +110,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   bool _loadingTracks = false;
   Object? _loadError;
   int _loadGeneration = 0;
-  Animation<double>? _entrance;
-  bool _entranceFinished = false;
   List<UnifiedLibraryItem>? _albumItemsCache;
   List<Track>? _albumTracksCache;
   final _backdrop = CollectionBackdrop();
@@ -145,44 +141,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     super.initState();
     _rebuildTrackCaches();
     _loadTracks();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_entranceFinished) return;
-    // On a card the shelves defer their own cold reads. Only a regular
-    // Mornye push needs a separate listener to wait for its entrance.
-    final Object? route =
-        context.isMornye &&
-            !isDesktopPlatform &&
-            context.getInheritedWidgetOfExactType<CardEntrance>() == null
-        ? ModalRoute.of(context)
-        : null;
-    final animation = route is SteadyStartRoute<dynamic>
-        ? route.entranceAnimation
-        : null;
-    if (animation == null || animation.isCompleted) {
-      _entrance?.removeStatusListener(_onEntranceStatus);
-      _entrance = null;
-      _entranceFinished = true;
-    } else if (!identical(_entrance, animation)) {
-      _entrance?.removeStatusListener(_onEntranceStatus);
-      _entrance = animation..addStatusListener(_onEntranceStatus);
-    }
-  }
-
-  void _onEntranceStatus(AnimationStatus status) {
-    if (status != AnimationStatus.completed) return;
-    _entrance?.removeStatusListener(_onEntranceStatus);
-    _entrance = null;
-    setState(() => _entranceFinished = true);
-  }
-
-  @override
-  void dispose() {
-    _entrance?.removeStatusListener(_onEntranceStatus);
-    super.dispose();
   }
 
   Future<void> _loadTracks() async {
@@ -434,8 +392,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
     slideSelectIds = [for (final track in tracks) track.id];
     pruneSelection(slideSelectIds.toSet());
-    final showRelated =
-        !_loadingTracks && !showsSelectionBar && _entranceFinished;
+    final showRelated = !_loadingTracks && !showsSelectionBar;
 
     final scaffold = CollectionScaffold(
       scrollController: scrollController,

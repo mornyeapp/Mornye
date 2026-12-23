@@ -20,6 +20,7 @@ import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -174,6 +175,31 @@ void main() {
         ),
       );
       return navigator.currentState!;
+    }
+
+    for (final reduced in [false, true]) {
+      testWidgets('a Mornye ${page.name} slide defers fresh suggestions only '
+          'while moving (reduced: $reduced)', (tester) async {
+        if (reduced) {
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+          );
+        }
+        final navigator = await mount(tester, mornye: true);
+        final route = SteadyPageRoute<void>(builder: (_) => page.screen());
+        unawaited(navigator.push(route));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        if (!reduced) expect(route.animation!.status, AnimationStatus.forward);
+        final first = tester.element(find.text(_song.name));
+        final reads = (1, page == _Page.album ? 1 : 0);
+        expect((suggestions, related), reduced ? reads : (0, 0));
+        await tester.pumpAndSettle();
+        expect((suggestions, related), reads);
+        expect(tester.element(find.text(_song.name)), same(first));
+      });
     }
 
     for (final mornye in [false, true]) {

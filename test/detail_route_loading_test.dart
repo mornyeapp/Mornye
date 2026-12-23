@@ -7,13 +7,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/track_provider.dart' show ArtistAlbum;
 import 'package:mornye/routes/material_card_route.dart';
+import 'package:mornye/screens/album_screen.dart';
+import 'package:mornye/screens/artist_screen.dart';
 import 'package:mornye/screens/downloaded_album_screen.dart';
+import 'package:mornye/screens/extension_collection_screens.dart';
 import 'package:mornye/screens/local_album_screen.dart';
+import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/settings_group.dart' show SettingsGroup;
@@ -162,22 +170,141 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a growing album builds visible songs before offscreen songs', (
+  for (final (page, loaded) in const [
+    (
+      ExtensionAlbumScreen(
+        extensionId: 'example',
+        albumId: 'album',
+        albumName: 'Album',
+      ),
+      AlbumScreen,
+    ),
+    (
+      ExtensionPlaylistScreen(
+        extensionId: 'example',
+        playlistId: 'playlist',
+        playlistName: 'Playlist',
+      ),
+      PlaylistScreen,
+    ),
+    (
+      ExtensionArtistScreen(
+        extensionId: 'example',
+        artistId: 'artist',
+        artistName: 'Artist',
+      ),
+      ArtistScreen,
+    ),
+  ]) {
+    testWidgets('$loaded ignores metadata while sliding back', (tester) async {
+      final navigator = await mount(tester);
+      final metadata = Completer<String>();
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async =>
+            call.method == 'getProviderMetadata' ? metadata.future : null,
+      );
+      addTearDown(() async {
+        await PlatformBridge.clearTrackCache();
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      final slide = SteadyPageRoute<void>(builder: (_) => page);
+      unawaited(navigator.currentState!.push(slide));
+      await tester.pump();
+      for (var i = 0; i < 40 && !slide.animation!.isCompleted; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(slide.animation!.isCompleted, isTrue);
+      navigator.currentState!.pop();
+      const song = {'id': 'one', 'name': 'Song', 'artists': 'Artist'};
+      metadata.complete(
+        jsonEncode({
+          'track_list': [song],
+          'top_tracks': [song],
+          'albums': [
+            {'id': 'one', 'name': 'Album'},
+          ],
+        }),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(slide.animation!.status, AnimationStatus.reverse);
+      expect(find.byType(loaded), findsNothing);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a sliding Mornye artist page defers offscreen album covers', (
     tester,
   ) async {
-    final navigator = await mount(
-      tester,
-      theme: ThemeData.dark(useMaterial3: true),
-    );
-    final result = Completer<List<LocalLibraryItem>>();
-    final album = MaterialCardPageRoute<void>(
-      cardBounds: () => const Rect.fromLTWH(12, 450, 160, 160),
-      builder: (_) => LocalAlbumScreen(
-        albumName: 'Album',
-        artistName: 'Artist',
-        loadTracks: () => result.future,
+    final navigator = await mount(tester);
+    tester.view.physicalSize = const Size(430, 900);
+    final route = SteadyPageRoute<void>(
+      builder: (_) => ArtistScreen(
+        artistId: 'example-artist',
+        artistName: 'Example Artist',
+        albums: [
+          for (var i = 0; i < 12; i++)
+            ArtistAlbum(
+              id: 'album-$i',
+              name: 'Album $i',
+              artists: 'Example Artist',
+              releaseDate: '2026',
+              totalTracks: 12,
+              albumType: 'album',
+            ),
+        ],
+        topTracks: const [
+          Track(
+            id: 'song',
+            name: 'Top song',
+            artistName: 'Example Artist',
+            albumName: 'Album',
+            duration: 180,
+          ),
+        ],
       ),
     );
+    unawaited(navigator.currentState!.push(route));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(route.animation!.status, AnimationStatus.forward);
+    final song = tester.element(find.text('Top song'));
+    final covers = find.descendant(
+      of: find.byKey(const ValueKey('artist-albums'), skipOffstage: false),
+      matching: find.byType(Scrollable, skipOffstage: false),
+      skipOffstage: false,
+    );
+    expect(covers, findsNothing);
+    await tester.pumpAndSettle();
+    expect(covers, findsOneWidget);
+    expect(tester.element(find.text('Top song')), same(song));
+    expect(tester.takeException(), isNull);
+  });
+
+  Future<void> checkAlbumCache(
+    WidgetTester tester, {
+    required bool slide,
+  }) async {
+    final navigator = await mount(
+      tester,
+      theme: slide ? null : ThemeData.dark(useMaterial3: true),
+    );
+    final result = Completer<List<LocalLibraryItem>>();
+    Widget build(BuildContext context) => LocalAlbumScreen(
+      albumName: 'Album',
+      artistName: 'Artist',
+      loadTracks: () => result.future,
+    );
+    final album = slide
+        ? SteadyPageRoute<void>(builder: build)
+        : MaterialCardPageRoute<void>(
+            cardBounds: () => const Rect.fromLTWH(12, 450, 160, 160),
+            builder: build,
+          );
     unawaited(navigator.currentState!.push(album));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 75));
@@ -199,7 +326,16 @@ void main() {
     expect(songs, findsNWidgets(cached));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-  });
+  }
+
+  testWidgets(
+    'a growing album builds visible songs before offscreen songs',
+    (tester) => checkAlbumCache(tester, slide: false),
+  );
+  testWidgets(
+    'a sliding Mornye album builds visible songs before offscreen songs',
+    (tester) => checkAlbumCache(tester, slide: true),
+  );
 
   for (final downloaded in [false, true]) {
     testWidgets('Material album keeps its blur until the artwork changes '

@@ -55,6 +55,10 @@ String? _resolveTrackCoverUrl(String? trackCover, String? fallbackCover) {
   return fallbackCover;
 }
 
+// A popped page remains mounted during its exit. Keep its loading view
+// intact, but still accept data under a dialog or a cancellable back swipe.
+bool _popped(BuildContext context) => ModalRoute.isActiveOf(context) == false;
+
 /// Shared loading/error+retry scaffold for extension album/playlist/artist
 /// detail screens.
 class _LoadingOrErrorScaffold extends StatelessWidget {
@@ -652,7 +656,7 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
           widget.albumId,
         ),
       );
-      if (!mounted) return;
+      if (!mounted || _popped(context)) return;
 
       final albumInfo = result['album_info'] as Map<String, dynamic>? ?? result;
       final trackList =
@@ -731,7 +735,7 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _popped(context)) return;
       setState(() {
         _error = context.l10n.snackbarError(context.friendlyError(e));
         _isLoading = false;
@@ -870,7 +874,7 @@ class _ExtensionPlaylistScreenState
           widget.playlistId,
         ),
       );
-      if (!mounted) return;
+      if (!mounted || _popped(context)) return;
 
       final trackList =
           result['track_list'] as List<dynamic>? ??
@@ -898,7 +902,7 @@ class _ExtensionPlaylistScreenState
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _popped(context)) return;
       setState(() {
         _error = context.l10n.snackbarError(context.friendlyError(e));
         _isLoading = false;
@@ -1011,7 +1015,7 @@ class _ExtensionArtistScreenState extends ConsumerState<ExtensionArtistScreen>
           widget.artistId,
         ),
       );
-      if (!mounted) return;
+      if (!mounted || _popped(context)) return;
 
       final artistInfo =
           result['artist_info'] as Map<String, dynamic>? ?? result;
@@ -1058,8 +1062,9 @@ class _ExtensionArtistScreenState extends ConsumerState<ExtensionArtistScreen>
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted || _popped(context)) return;
       final saved = await ArtistSnapshotStore.instance.read(widget.artistName);
-      if (!mounted) return;
+      if (!mounted || _popped(context)) return;
       setState(() {
         if (saved != null && saved.artistId == widget.artistId) {
           _saved = saved;
