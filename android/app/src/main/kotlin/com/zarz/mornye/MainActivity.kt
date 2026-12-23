@@ -601,7 +601,14 @@ open class MainActivity: DiscordRpcActivity() {
         }
 
         channel.setMethodCallHandler { call, result ->
-            scope.launch {
+            // Flutter already calls on Main. Start the two checks that gate
+            // the first frame without posting them behind the first layout.
+            val dispatcher = when {
+                call.method == "ensureInstallMarker" -> Dispatchers.IO
+                call.method == "isAndroidTv" -> Dispatchers.Main.immediate
+                else -> Dispatchers.Main
+            }
+            scope.launch(dispatcher) {
                 try {
                     if (call.method !in nativeBackendMethods && dispatchBackendApplication(call, result)) {
                         return@launch
