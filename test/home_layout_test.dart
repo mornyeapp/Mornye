@@ -339,6 +339,52 @@ void main() {
       expect(find.text('Edit Home'), findsOneWidget);
     });
 
+    testWidgets('Mornye opens the first shelf at full height and animates '
+        'later arrivals', (tester) async {
+      final added = Completer<HomeRecentlyAdded>();
+      final quick = Completer<List<UnifiedLibraryItem>>();
+      await _open(
+        tester,
+        ProviderScope(
+          overrides: [
+            homeRecentlyAddedProvider.overrideWith((ref) => added.future),
+            homeQuickSongsProvider.overrideWith((ref) => quick.future),
+          ],
+          child: _home,
+        ),
+        mornye: true,
+      );
+      expect(find.text('Recently added'), findsNothing);
+      expect(find.text('Nothing here yet'), findsNothing);
+
+      Future<void> pumpUntilShown(String title) async {
+        final heading = find.text(title);
+        for (var i = 0; i < 5 && heading.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(heading, findsOneWidget);
+      }
+
+      added.complete((items: [_song], trackCount: 1));
+      await pumpUntilShown('Recently added');
+      final recent = find.byKey(
+        const PageStorageKey(HomeSection.recentlyAdded),
+      );
+      final firstHeight = tester.getSize(recent).height;
+      await _settle(tester);
+      expect(firstHeight, tester.getSize(recent).height);
+
+      // Quick play arrives above the visible shelf. It should ease it down.
+      final before = _top(tester, 'Recently added');
+      quick.complete([_song]);
+      await pumpUntilShown('Quick play');
+      await tester.pump(const Duration(milliseconds: 80));
+      final moving = _top(tester, 'Recently added');
+      await _settle(tester);
+      expect(moving, greaterThan(before));
+      expect(moving, lessThan(_top(tester, 'Recently added')));
+    });
+
     testWidgets('a phone shows Edit Home once the Library shelves are in, '
         'not waiting for the network', (tester) async {
       final added = Completer<HomeRecentlyAdded>();

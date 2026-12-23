@@ -485,7 +485,7 @@ final _homeShelfMemoProvider = Provider<_HomeShelfMemo>(
 
 /// Everything under the Home header. Sections without content leave no gap
 /// behind.
-class _HomeSections extends ConsumerWidget {
+class _HomeSections extends ConsumerStatefulWidget {
   const _HomeSections({
     required this.inset,
     this.sliverMotion,
@@ -502,7 +502,15 @@ class _HomeSections extends ConsumerWidget {
   final bool expanded;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_HomeSections> createState() => _HomeSectionsState();
+}
+
+class _HomeSectionsState extends ConsumerState<_HomeSections> {
+  bool _hasShownContent = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = widget.inset;
     final l10n = context.l10n;
     final showPlayer = ref.watch(playerUiEnabledProvider);
     // The music card is for songs; spoken items have their own shelf.
@@ -554,7 +562,7 @@ class _HomeSections extends ConsumerWidget {
 
     // From 840dp a tablet sets the player beside the Shortcuts, its pins
     // shown apart.
-    final wideTop = expanded && _homeMaterialWide(context);
+    final wideTop = widget.expanded && _homeMaterialWide(context);
     // On Material phones and narrower tablets the pins sit among the
     // Shortcuts, so the section stays while either is left. A computer has
     // them in its header.
@@ -1113,7 +1121,7 @@ class _HomeSections extends ConsumerWidget {
         ? _homePhoneSectionGap
         : _homePhoneSectionGap - slack;
 
-    final motion = sliverMotion;
+    final motion = widget.sliverMotion;
     if (motion != null) {
       // Where the player shows a loaded song, the card folds with its gap.
       // Keep its slot in the list even while the card is closed.
@@ -1125,6 +1133,9 @@ class _HomeSections extends ConsumerWidget {
       final resumeFirst =
           folds &&
           (first == null || order.indexOf(resume) < order.indexOf(first));
+      // Mount the first Mornye shelves at full height. Once anything is
+      // visible, keep the slots so later arrivals move it smoothly.
+      if (sections.isNotEmpty || footer.isNotEmpty) _hasShownContent = true;
       // When switching players, Downloads takes its full space immediately.
       // Its entrance must not push down against the closing card.
       final slots = playerShows
@@ -1137,6 +1148,8 @@ class _HomeSections extends ConsumerWidget {
                     desktop: covers,
                   ),
             )
+          : mornye && !_hasShownContent
+          ? const <HomeSection>[]
           : order;
       // Keep each section's slot while its height animates and its horizontal
       // scroll offset in PageStorage when it leaves the viewport.
