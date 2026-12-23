@@ -1,10 +1,31 @@
 {
-  "extensionsUnsecuredStorage": "Use unsecured extension storage",
-  "extensionsUnsecuredStorageDescription": "Run extensions without a Linux keyring. The key is saved locally, so anyone with access to your app files can read extension credentials. Off uses the system keyring.",
-  "extensionsStorageKeyringRequired": "Existing extension data needs its original key. Unlock the system keyring once, then enable unsecured storage again. Your data has been preserved.",
+  "libraryLyricsSearchDescription": "Zoek naar songteksten die in je nummers zijn opgeslagen. De eerste zoekopdracht kan even duren; je kunt van filter wisselen om het proces te stoppen.",
+  "libraryLyricsIndexing": "Zoeken naar songteksten voorbereiden: {count} nummers gecontroleerd",
+  "@libraryLyricsIndexing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryLyricsSearchIncomplete": "Sommige nummers konden niet worden gelezen. De resultaten zijn mogelijk onvolledig.",
+  "libraryLyricsRefresh": "Zoekresultaten voor songteksten vernieuwen",
+  "networkErrorListing": "De server heeft gereageerd, maar de lijst met mappen kon niet worden gelezen. Gebruik voor WebDAV het WebDAV-eindpunt. Gebruik voor HTTP een lijst met mappen of een directe audio-URL.",
+  "networkErrorStorage": "De server is bereikt, maar dit apparaat kon de verbinding niet tot stand brengen. Controleer het app-logboek en probeer het opnieuw.",
+  "networkUpload": "Upload naar netwerkopslag",
+  "@networkUpload": {
+    "description": "Library song action that copies songs stored on this device to a NAS or WebDAV folder; also the title of the folder choice sheet"
+  },
+  "networkUploadChooseFolder": "Kies een map",
+  "@networkUploadChooseFolder": {
+    "description": "Subtitle of a network connection in the upload sheet; opens its folders to pick the upload destination"
+  },
+  "extensionsUnsecuredStorage": "Maak gebruik van onbeveiligde opslagruimte voor uitbreidingen",
+  "extensionsUnsecuredStorageDescription": "Extensies uitvoeren zonder een Linux-sleutelhanger. De sleutel wordt lokaal opgeslagen, waardoor iedereen die toegang heeft tot de bestanden van je app de inloggegevens van de extensie kan lezen. Bij de instelling ‘Uit’ wordt de systeem-sleutelhanger gebruikt.",
+  "extensionsStorageKeyringRequired": "Bestaande uitbreidingsgegevens hebben hun oorspronkelijke sleutel nodig. Ontgrendel de systeem sleutelhanger één keer en schakel vervolgens de onbeveiligde opslag weer in. Je gegevens zijn behouden gebleven.",
   "extensionsStorageKeyConflict": "The local and system keyring keys differ. Storage was not changed and both keys were preserved.",
-  "extensionsStorageKeyringUnavailable": "The system keyring is unavailable or locked. Start or unlock it before switching to secure storage. Your local key has been preserved.",
-  "linkFileActionOn": "{action} on {name}",
+  "extensionsStorageKeyringUnavailable": "De sleutels in de lokale en de systeem sleutelhanger verschillen van elkaar. De opslaglocatie is niet gewijzigd en beide sleutels zijn behouden gebleven.",
+  "linkFileActionOn": "{action} op {name}",
   "@linkFileActionOn": {
     "description": "File operation on a named linked computer",
     "placeholders": {
@@ -16,7 +37,7 @@
       }
     }
   },
-  "linkFileActionsDescription": "Changes apply to music files on {name}. Accepted work continues if this phone disconnects.",
+  "linkFileActionsDescription": "De wijzigingen zijn van toepassing op muziekbestanden op {name}. Het werk wordt voortgezet als de verbinding met deze telefoon wordt verbroken.",
   "@linkFileActionsDescription": {
     "placeholders": {
       "name": {
@@ -24,7 +45,7 @@
       }
     }
   },
-  "linkFileDeleteConfirm": "Delete {count} {count, plural, =1{music file} other{music files}} from {name}? This removes the files from that computer's storage.",
+  "linkFileDeleteConfirm": "Wilt u {count} {count, plural, =1{muziekbestand} other {muziekbestanden}} verwijderen uit {name}? Hiermee worden de bestanden van de opslagruimte van die computer verwijderd.",
   "@linkFileDeleteConfirm": {
     "placeholders": {
       "count": {
@@ -35,11 +56,11 @@
       }
     }
   },
-  "linkFileJobs": "File changes",
+  "linkFileJobs": "Bestandswijzigingen",
   "@linkFileJobs": {
     "description": "Title of the list of edits, conversions and deletions the phone started on the linked computer's music files"
   },
-  "linkFileJobsSubtitle": "Edits, conversions and deletions on {name}",
+  "linkFileJobsSubtitle": "Wijzigingen, conversies en verwijderingen in {name}",
   "@linkFileJobsSubtitle": {
     "placeholders": {
       "name": {
@@ -47,11 +68,11 @@
       }
     }
   },
-  "linkFileJobsEmpty": "No file changes yet",
-  "linkFileJobsEmptyMessage": "Edits, conversions and deletions you start on the computer's songs from this phone appear here.",
-  "linkDesktopFileJobsSubtitle": "Changes requested from your phones",
-  "linkDesktopFileJobsEmptyMessage": "Edits, conversions and deletions requested from your phones appear here.",
-  "linkFileJobRequestedBy": "From {name}",
+  "linkFileJobsEmpty": "Er zijn nog geen wijzigingen in de bestanden aangebracht",
+  "linkFileJobsEmptyMessage": "Wijzigingen, conversies en verwijderingen die je vanaf deze telefoon aanbrengt in de nummers op de computer, worden hier weergegeven.",
+  "linkDesktopFileJobsSubtitle": "Wijzigingen die via jullie telefoons zijn aangevraagd",
+  "linkDesktopFileJobsEmptyMessage": "Wijzigingen, conversies en verwijderingen die vanaf uw telefoons zijn aangevraagd, worden hier weergegeven.",
+  "linkFileJobRequestedBy": "Van {name}",
   "@linkFileJobRequestedBy": {
     "placeholders": {
       "name": {
@@ -59,13 +80,13 @@
       }
     }
   },
-  "linkFileJobsView": "View",
+  "linkFileJobsView": "Weergave",
   "@linkFileJobsView": {
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
-  "linkFileJobsUnsupported": "Update Mornye on your computer to manage its music files from this phone.",
-  "linkFileSelectionOneDevice": "Select songs from one linked computer at a time (up to 100 songs).",
-  "linkFileJobProgress": "{finished} of {total} {total, plural, =1{song} other{songs}}",
+  "linkFileJobsUnsupported": "Werk Mornye op je computer bij om de muziekbestanden vanaf deze telefoon te beheren.",
+  "linkFileSelectionOneDevice": "Selecteer telkens nummers van één gekoppelde computer (maximaal 100 nummers).",
+  "linkFileJobProgress": "{finished} van de {total}{total, plural,=1{nummer} other{nummers}}",
   "@linkFileJobProgress": {
     "placeholders": {
       "finished": {
@@ -76,7 +97,7 @@
       }
     }
   },
-  "linkFileJobFailedCount": "{count} failed",
+  "linkFileJobFailedCount": "{count} mislukt",
   "@linkFileJobFailedCount": {
     "placeholders": {
       "count": {
@@ -84,7 +105,7 @@
       }
     }
   },
-  "linkFileJobFinished": "{action} finished on {name}",
+  "linkFileJobFinished": "{action} voltooid op {name}",
   "@linkFileJobFinished": {
     "placeholders": {
       "action": {
@@ -95,29 +116,29 @@
       }
     }
   },
-  "linkFileDeleting": "Deleting...",
-  "linkFileReading": "Reading tags...",
-  "linkFileSavingCover": "Saving cover art...",
-  "linkFileCancelHint": "Stop after the current song",
-  "linkFileJobCancelled": "Stopped",
-  "linkFileJobQueued": "Queued",
-  "linkFileJobCompleted": "Finished",
-  "linkFileChanged": "The file changed since the preview. Preview it again before saving.",
-  "linkFileOperationFailed": "The operation could not be completed. Check the computer's logs for details.",
+  "linkFileDeleting": "Verwijderen...",
+  "linkFileReading": "Lezen van labels...",
+  "linkFileSavingCover": "Albumhoes opslaan...",
+  "linkFileCancelHint": "Stop na het huidige nummer",
+  "linkFileJobCancelled": "Gestopt",
+  "linkFileJobQueued": "In de wachtrij",
+  "linkFileJobCompleted": "Voltooid",
+  "linkFileChanged": "Het bestand is gewijzigd sinds het voorbeeld. Bekijk het voorbeeld nogmaals voordat je het opslaat.",
+  "linkFileOperationFailed": "De bewerking kon niet worden voltooid. Raadpleeg de logbestanden van de computer voor meer informatie.",
   "trackBpm": "BPM",
-  "trackMood": "Mood",
-  "subsonicAddToLibrary": "Add server to Library",
-  "subsonicLibraryAdded": "Server added to Library",
-  "subsonicLibraryDescription": "Sync the server catalogue and artwork to Library. Music stays on your server. Rescan it in Local Library settings to update the catalogue.",
-  "subsonicAuthentication": "Authentication",
-  "subsonicToken": "Salted token",
-  "subsonicPasswordAuth": "Password",
-  "subsonicApiKey": "API key",
-  "subsonicUsername": "Username",
-  "subsonicPassword": "Password",
-  "subsonicSearch": "Search server music...",
-  "subsonicMoreAlbums": "More albums",
-  "subsonicErrorApi": "The server does not support this API version or authentication method. Check the server settings and the selected sign-in method.",
+  "trackMood": "Stemming",
+  "subsonicAddToLibrary": "Server toevoegen aan bibliotheek",
+  "subsonicLibraryAdded": "Server toegevoegd aan de bibliotheek",
+  "subsonicLibraryDescription": "Synchroniseer de servercatalogus en de afbeeldingen met de bibliotheek. De muziek blijft op je server staan. Scan de inhoud opnieuw in de instellingen van de lokale bibliotheek om de catalogus bij te werken.",
+  "subsonicAuthentication": "Authenticatie",
+  "subsonicToken": "Token met salt",
+  "subsonicPasswordAuth": "Wachtwoord",
+  "subsonicApiKey": "API sleutel",
+  "subsonicUsername": "Gebruikersnaam",
+  "subsonicPassword": "Wachtwoord",
+  "subsonicSearch": "Zoek muziek op de server...",
+  "subsonicMoreAlbums": "Meer albums",
+  "subsonicErrorApi": "De server ondersteunt deze API-versie of authenticatiemethode niet. Controleer de serverinstellingen en de geselecteerde aanmeldingsmethode.",
   "networkDownloadDestination": "Netwerk download bestemming",
   "@networkDownloadDestination": {
     "description": "Files settings item that opens network storage to choose a folder for downloaded music"
@@ -310,36 +331,36 @@
   "exclusiveOutputDevice": "Output device",
   "exclusiveOutputDeviceFirst": "First sound card",
   "exclusiveOutputNoDevices": "No ALSA playback devices found",
-  "usbDirect": "Direct USB driver",
+  "usbDirect": "Direct USB-stuurprogramma",
   "usbDirectDescription": "Use exclusive USB audio with Android USB permission. FLAC, WAV, ALAC, DSF/DFF and WavPack DSD stay bit-perfect; AAC, MP3, Opus and Vorbis are decoded by the phone and sent directly. Native DSD requires a recognized compatible DAC. Applies from the next track.",
-  "usbDsdOverPcm": "DSD over PCM (DoP)",
+  "usbDsdOverPcm": "DSD via PCM (DoP)",
   "usbDsdOverPcmDescription": "Enable only if your DAC explicitly supports DoP. Sends DSF/DFF and WavPack DSD inside a PCM carrier when native DSD is unavailable. An incompatible device may play noise; leave off for ordinary USB headsets.",
-  "usbDsdUnsupported": "This DSD format or connected DAC is not supported. Playback stopped.",
-  "usbPermissionDenied": "USB permission was not granted. Using normal playback.",
-  "usbBitPerfectPending": "Waiting for the next track and a compatible USB output.",
-  "usbBitPerfectNoDevice": "No USB DAC connected. Using normal audio output.",
-  "usbBitPerfectFallback": "This device or audio format does not support bit-perfect output. Using normal playback.",
-  "usbBitPerfectRouteChanged": "The USB audio route changed. Playback paused; select a track to reconnect.",
+  "usbDsdUnsupported": "Dit DSD-formaat of de aangesloten DAC wordt niet ondersteund. Het afspelen is gestopt.",
+  "usbPermissionDenied": "USB-toestemming is niet verleend. Normaal afspelen wordt gebruikt.",
+  "usbBitPerfectPending": "Wachten op het volgende nummer en een compatibele USB-uitgang.",
+  "usbBitPerfectNoDevice": "Geen USB-DAC aangesloten. De normale audio-uitgang wordt gebruikt.",
+  "usbBitPerfectFallback": "Dit apparaat of audioformaat ondersteunt geen bit-perfect uitvoer. Normaal afspelen wordt gebruikt.",
+  "usbBitPerfectRouteChanged": "De USB-audioroute is gewijzigd. Het afspelen is gepauzeerd. Kies een nummer om opnieuw te verbinden.",
   "upgradeIntroContinue": "Continue",
-  "cacheMotionArtwork": "Offline motion covers",
+  "cacheMotionArtwork": "Offline bewegende hoezen",
   "cacheMotionArtworkDesc": "Album videos saved with downloads. Removing them keeps your music files and static covers.",
   "nowPlayingVolume": "Volume",
   "@nowPlayingVolume": {
     "description": "System volume control label in the Mornye player"
   },
   "appearanceStyle": "App Style",
-  "appearanceAccentRed": "Red (default)",
-  "appearanceAccentOrange": "Orange",
-  "appearanceAccentGreen": "Green",
-  "appearanceAccentTeal": "Teal",
-  "appearanceAccentBlue": "Blue",
-  "appearanceAccentPurple": "Purple",
-  "appearanceAccentPink": "Pink",
+  "appearanceAccentRed": "Rood (standaard)",
+  "appearanceAccentOrange": "Oranje",
+  "appearanceAccentGreen": "Groen",
+  "appearanceAccentTeal": "Blauwgroen",
+  "appearanceAccentBlue": "Blauw",
+  "appearanceAccentPurple": "Paars",
+  "appearanceAccentPink": "Roze",
   "appearanceGlassClarity": "Glass clarity",
   "appearanceGlassOutlines": "Glass outlines",
   "appearanceGlassOutlinesSubtitle": "Show decorative edges around Mornye glass. Turning this off keeps blur and refraction.",
   "appearanceGlassClaritySubtitle": "Adjust transparency in Mornye menus and navigation. Text contrast is preserved.",
-  "appearanceGlassTinted": "Tinted",
+  "appearanceGlassTinted": "Getint",
   "appearanceGlassClear": "Clear",
   "appearanceGlassClearPerformance": "Very clear glass may use more power and feel less smooth on older devices. Lower clarity if needed.",
   "appearanceGlassClarityBlurOff": "Glass is opaque on this device. Turn on “{setting}” to adjust clarity.",
@@ -360,7 +381,7 @@
       }
     }
   },
-  "appearanceUseSystemFont": "Use system font",
+  "appearanceUseSystemFont": "Systeemlettertype gebruiken",
   "appearanceUseSystemFontSubtitle": "Use your device’s default typeface for app text.",
   "@appearanceStyle": {
     "description": "Appearance section for choosing the app visual style"
@@ -403,15 +424,15 @@
   "@homeRecent": {
     "description": "Section header for recent searches"
   },
-  "searchRecentlySearched": "Recently Searched",
+  "searchRecentlySearched": "Recente zoekopdrachten",
   "@searchRecentlySearched": {
     "description": "Section header for recent searches on the desktop Search page"
   },
-  "searchLibraryPrompt": "Search Your Library",
+  "searchLibraryPrompt": "Doorzoek je bibliotheek",
   "@searchLibraryPrompt": {
     "description": "Shown on the desktop Search page when the Library scope has no search words yet"
   },
-  "searchBrowse": "Browse",
+  "searchBrowse": "Bladeren",
   "@searchBrowse": {
     "description": "Section header for home feed tiles on the desktop Search page"
   },
@@ -429,9 +450,9 @@
   },
   "libraryRecentlyAdded": "Recently Added",
   "libraryDownloads": "Downloads",
-  "libraryNoActiveDownloads": "No active downloads",
-  "librarySearchHint": "Search your library",
-  "libraryEmptyCollection": "Your music will appear here",
+  "libraryNoActiveDownloads": "Geen actieve downloads",
+  "librarySearchHint": "Zoek in je bibliotheek",
+  "libraryEmptyCollection": "Je muziek verschijnt hier",
   "libraryFolders": "Folders",
   "@libraryFolders": {
     "description": "Library view that browses downloaded and scanned songs by the folders their files are in"
@@ -513,7 +534,7 @@
   "@downloadFolderTemplateDescription": {
     "description": "Help for custom download folder templates"
   },
-  "folderOrganizationCustom": "Custom template",
+  "folderOrganizationCustom": "Aangepast sjabloon",
   "@folderOrganizationCustom": {
     "description": "Folder organization mode using a user-defined template"
   },
@@ -521,7 +542,7 @@
   "@folderTemplateInvalid": {
     "description": "Validation error for an invalid folder template"
   },
-  "folderTemplatePreview": "Example folder path",
+  "folderTemplatePreview": "Voorbeeld van een mappad",
   "@folderTemplatePreview": {
     "description": "Label for a sample expanded folder template"
   },
@@ -738,7 +759,7 @@
   "@optionsArtistTagModeSplitVorbisSubtitle": {
     "description": "Subtitle for split Vorbis artist tag mode"
   },
-  "optionsArtistTagModePrimary": "Primary artist only",
+  "optionsArtistTagModePrimary": "Alleen hoofdartiest",
   "@optionsArtistTagModePrimary": {
     "description": "Artist tag mode option that writes only the first credited artist"
   },
@@ -1825,7 +1846,7 @@
   "@updateDontRemind": {
     "description": "Update button - skip this version"
   },
-  "updateViewRelease": "View Release",
+  "updateViewRelease": "Release bekijken",
   "@updateViewRelease": {
     "description": "Update button - open the release page when this install cannot update itself (deb, Flatpak, no matching package)"
   },
@@ -1837,7 +1858,7 @@
   "@updateMacInstallHint": {
     "description": "Update instructions on macOS after the downloaded disk image opens"
   },
-  "updateQuitApp": "Quit Mornye",
+  "updateQuitApp": "Mornye afsluiten",
   "@updateQuitApp": {
     "description": "Update button on macOS - quit the app so the new version can replace it"
   },
@@ -1845,7 +1866,7 @@
   "@updateReadyToRestart": {
     "description": "Update status on Linux after the AppImage was replaced"
   },
-  "updateRestartNow": "Restart Now",
+  "updateRestartNow": "Nu opnieuw opstarten",
   "@updateRestartNow": {
     "description": "Update button on Linux - restart the app after the AppImage was replaced"
   },

@@ -2858,7 +2858,7 @@
   "@appearanceHeroAnimations": {
     "description": "Toggle for shared-element (Hero) transitions"
   },
-  "appearanceHeroAnimationsSubtitle": "打开播放器等页面时，封面会\"嗖\"一下飞过去。",
+  "appearanceHeroAnimationsSubtitle": "打开播放器等页面时，封面会\"嗖\"一下飞过去",
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
@@ -8663,7 +8663,7 @@
   "@homeMixGenreReggae": {
     "description": "Genre name used in a daily mix title such as 'Reggae Mix'"
   },
-  "homeMixGenreAfro": "Afrobeats",
+  "homeMixGenreAfro": "非洲流行",
   "@homeMixGenreAfro": {
     "description": "Genre name used in a daily mix title such as 'Afrobeats Mix'"
   },
@@ -8671,7 +8671,7 @@
   "@homeMixGenreGospel": {
     "description": "Genre name (Christian music) used in a daily mix title such as 'Gospel & Worship Mix'"
   },
-  "homeMixGenreDangdut": "Dangdut",
+  "homeMixGenreDangdut": "当杜特音乐",
   "@homeMixGenreDangdut": {
     "description": "Genre name (Indonesian popular music) used in a daily mix title such as 'Dangdut Mix'"
   },
@@ -8913,8 +8913,8 @@
     }
   },
   "listeningRewindMonthlyArtistsTitle": "月度艺术家",
-  "listeningRewindLoyalTitle": "始终在你身边",
-  "listeningRewindLoyalBody": "{days, plural, =1{有1天陪伴你} other{有 {days} 天陪伴你}}",
+  "listeningRewindLoyalTitle": "一直陪伴你的音乐",
+  "listeningRewindLoyalBody": "{days, plural, =1{陪伴了你 1 天} other{陪伴了你 {days} 天}}",
   "@listeningRewindLoyalBody": {
     "placeholders": {
       "days": {

@@ -84,7 +84,10 @@ void main() {
       AppLocalizations.supportedLocales.toSet(),
       equals(filteredSupportedLocales.toSet()),
     );
-    expect(AppLocalizations.supportedLocales, hasLength(13));
+    expect(
+      AppLocalizations.supportedLocales.map((locale) => locale.toString()),
+      unorderedEquals(filteredLocaleCodes),
+    );
   });
 
   test('all active locales and language fallbacks resolve and inherit en', () {
@@ -112,6 +115,11 @@ void main() {
     expect(id.appearanceInterfaceSize, isNot(en.appearanceInterfaceSize));
     final zh = lookupAppLocalizations(const Locale('zh', 'CN'));
     expect(zh.settingsTitle, isNot(en.settingsTitle));
+    expect(lookupAppLocalizations(const Locale('zh')).localeName, 'zh_CN');
+    expect(
+      lookupAppLocalizations(const Locale('zh', 'TW')).localeName,
+      'zh_TW',
+    );
     final es = lookupAppLocalizations(const Locale('es', 'ES'));
     expect(es.settingsTitle, isNot(en.settingsTitle));
     final pt = lookupAppLocalizations(const Locale('pt', 'PT'));

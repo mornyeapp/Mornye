@@ -10,7 +10,7 @@ import 'dart:io';
 ///    whose generated body is identical to English, letting Dart AOT drop
 ///    thousands of duplicate fallback getters and methods.
 /// 3. Language-only intermediate classes (`es`, `pt`, `zh`) are omitted when
-///    only a country variant (`es_ES`, `pt_PT`, `zh_CN`) is enabled.
+///    only regional variants are enabled. The first variant is the default.
 ///
 /// Usage:
 /// ```sh
@@ -105,7 +105,7 @@ Future<void> generateCompactL10n({required Directory projectRoot}) async {
       if (code.contains('_')) {
         final lang = code.split('_').first;
         if (!activeSet.contains(lang)) {
-          countryOnlyLangs[lang] = code;
+          countryOnlyLangs.putIfAbsent(lang, () => code);
           File(
             '${tempArb.path}/app_$lang.arb',
           ).writeAsStringSync(jsonEncode({'@@locale': lang}));

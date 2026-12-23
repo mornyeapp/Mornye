@@ -1350,7 +1350,7 @@
   "@setupStorageGranted": {
     "description": "Success message for storage permission"
   },
-  "setupStorageRequired": "Butuh Akses Penyimpanan",
+  "setupStorageRequired": "Akses Penyimpanan Diperlukan",
   "@setupStorageRequired": {
     "description": "Title when storage permission needed"
   },
@@ -1503,11 +1503,11 @@
   "@dialogRemoveExtensionMessage": {
     "description": "Dialog message - uninstall confirmation"
   },
-  "dialogUninstallExtension": "Uninstal Ekstensi?",
+  "dialogUninstallExtension": "Hapus Ekstensi?",
   "@dialogUninstallExtension": {
     "description": "Dialog title - uninstall extension"
   },
-  "dialogUninstallExtensionMessage": "Kamu yakin ingin meng-uninstal {extensionName}?",
+  "dialogUninstallExtensionMessage": "Kamu yakin ingin menghapus {extensionName}?",
   "@dialogUninstallExtensionMessage": {
     "description": "Dialog message - uninstall specific extension",
     "placeholders": {
@@ -2184,7 +2184,7 @@
   "@updateRequiredTitle": {
     "description": "Title of the mandatory update dialog shown when the installed version is too old"
   },
-  "updateRequiredNotice": "Versi yang Anda gunakan, {count} sudah tidak didukung. Update untuk terus menggunakan aplikasi.",
+  "updateRequiredNotice": "Versi ini tertinggal {count} rilis dan sudah tidak didukung. Perbarui untuk terus menggunakan aplikasi.",
   "@updateRequiredNotice": {
     "description": "Subtitle of the mandatory update dialog; explains why the dialog cannot be dismissed",
     "placeholders": {
@@ -2205,12 +2205,12 @@
   "@updateDownloading": {
     "description": "Update status - downloading"
   },
-  "updateWhatsNew": "Yang Baru",
+  "updateWhatsNew": "Apa saja yang baru",
   "@updateWhatsNew": {
     "description": "Changelog section title"
   },
   "updateInstall": "Instal",
-  "updateDownloadInstall": "Download & Instal",
+  "updateDownloadInstall": "Unduh & Pasang",
   "@updateDownloadInstall": {
     "description": "Update button - download and install"
   },
@@ -2222,7 +2222,7 @@
   "@updateViewRelease": {
     "description": "Update button - open the release page when this install cannot update itself (deb, Flatpak, no matching package)"
   },
-  "updateStartingInstaller": "Memulai instaler...",
+  "updateStartingInstaller": "Menjalankan instalasi...",
   "@updateStartingInstaller": {
     "description": "Update status on Windows - the downloaded installer is starting and the app will close"
   },
@@ -2234,11 +2234,11 @@
   "@updateQuitApp": {
     "description": "Update button on macOS - quit the app so the new version can replace it"
   },
-  "updateReadyToRestart": "Update diinstal. Restart Mornye untuk menggunakannya.",
+  "updateReadyToRestart": "Pembaruan telah dipasang. Mulai ulang Mornye untuk menggunakannya.",
   "@updateReadyToRestart": {
     "description": "Update status on Linux after the AppImage was replaced"
   },
-  "updateRestartNow": "Restart Sekarang",
+  "updateRestartNow": "Mulai Ulang Sekarang",
   "@updateRestartNow": {
     "description": "Update button on Linux - restart the app after the AppImage was replaced"
   },
@@ -2866,15 +2866,15 @@
   "@extensionCapabilities": {
     "description": "Section header - extension features"
   },
-  "extensionMetadataProvider": "Provider Metadata",
+  "extensionMetadataProvider": "Penyedia Metadata",
   "@extensionMetadataProvider": {
     "description": "Capability - provides metadata"
   },
-  "extensionDownloadProvider": "Provider Download",
+  "extensionDownloadProvider": "Penyedia Download",
   "@extensionDownloadProvider": {
     "description": "Capability - provides downloads"
   },
-  "extensionLyricsProvider": "Provider Lirik",
+  "extensionLyricsProvider": "Penyedia Lirik",
   "@extensionLyricsProvider": {
     "description": "Capability - provides lyrics"
   },
@@ -2902,7 +2902,7 @@
   "@extensionRemoveButton": {
     "description": "Button to uninstall extension"
   },
-  "extensionUpdated": "Diupdate",
+  "extensionUpdated": "Diperbarui",
   "@extensionUpdated": {
     "description": "Extension detail - last update"
   },
@@ -3009,7 +3009,7 @@
   "@extensionsFallbackTitle": {
     "description": "Setting and page title for choosing which download extensions can be used during fallback"
   },
-  "extensionsFallbackSubtitle": "Pilih ekstensi download terinstal mana yang dapat digunakan sebagai cadangan",
+  "extensionsFallbackSubtitle": "Pilih ekstensi unduhan terpasang yang bisa digunakan sebagai cadangan",
   "@extensionsFallbackSubtitle": {
     "description": "Subtitle for download fallback extensions menu"
   },
@@ -3088,7 +3088,7 @@
   "@extensionsNoMetadataProvider": {
     "description": "Empty state - no metadata providers"
   },
-  "extensionsSearchProvider": "Provider Penelusuran",
+  "extensionsSearchProvider": "Penyedia Penelusuran",
   "@extensionsSearchProvider": {
     "description": "Setting - search provider selection"
   },
@@ -3813,7 +3813,7 @@
   "@libraryAutoScanOff": {
     "description": "Auto scan disabled"
   },
-  "libraryAutoScanOnOpen": "Setiap dibuka",
+  "libraryAutoScanOnOpen": "Setiap aplikasi dibuka",
   "@libraryAutoScanOnOpen": {
     "description": "Auto scan when app opens"
   },
@@ -4001,7 +4001,7 @@
   "@libraryFilterAll": {
     "description": "Filter chip - show all library items"
   },
-  "libraryFilterDownloaded": "Didownload",
+  "libraryFilterDownloaded": "Terunduh",
   "@libraryFilterDownloaded": {
     "description": "Filter chip - show only downloaded items"
   },
@@ -4148,7 +4148,7 @@
   "@tutorialWelcomeDesc": {
     "description": "Tutorial welcome page description"
   },
-  "tutorialWelcomeTip1": "Telusuri dengan ekstensi terinstal atau tempelkan link musik yang didukung",
+  "tutorialWelcomeTip1": "Telusuri dengan ekstensi terpasang atau tempelkan link musik yang didukung",
   "@tutorialWelcomeTip1": {
     "description": "Tutorial welcome tip 1"
   },
@@ -4240,7 +4240,7 @@
   "@tutorialReadyMessage": {
     "description": "Tutorial completion message"
   },
-  "libraryForceFullScan": "Paksa Pindai Ulang",
+  "libraryForceFullScan": "Paksa Pindai Ulang Penuh",
   "@libraryForceFullScan": {
     "description": "Button to force a complete rescan of library"
   },
@@ -4595,7 +4595,7 @@
   "@trackReEnrich": {
     "description": "Menu action - re-embed metadata into audio file"
   },
-  "trackReEnrichBatchSubtitle": "Pilih update online atau offline, lalu tinjau setiap perubahan sebelum diubah",
+  "trackReEnrichBatchSubtitle": "Pilih pembaruan online atau manual, lalu tinjau setiap perubahan sebelum disimpan",
   "@trackReEnrichBatchSubtitle": {
     "description": "Subtitle for batch metadata update choices"
   },
@@ -4883,7 +4883,7 @@
   "@trackConvertKeepOriginalDescription": {
     "description": "Description for preserving the source file during conversion"
   },
-  "trackConvertConfirmTitle": "Konfirmasi Perubahan",
+  "trackConvertConfirmTitle": "Konfirmasi Konversi",
   "@trackConvertConfirmTitle": {
     "description": "Confirmation dialog title"
   },
@@ -5481,7 +5481,7 @@
       }
     }
   },
-  "lyricsProvidersAtLeastOne": "Setidaknya ada satu provider yang hidup",
+  "lyricsProvidersAtLeastOne": "Setidaknya satu penyedia harus tetap aktif",
   "@lyricsProvidersAtLeastOne": {
     "description": "Snackbar when user tries to disable the last enabled provider"
   },
@@ -5621,7 +5621,7 @@
   "@backupInvalidFile": {
     "description": "Snackbar when the chosen file is not a valid backup"
   },
-  "backupRestoreRestartHint": "Restart aplikasi untuk memastikan setiap perubahan diterapkan.",
+  "backupRestoreRestartHint": "Mulai ulang aplikasi untuk memastikan setiap perubahan diterapkan.",
   "@backupRestoreRestartHint": {
     "description": "Hint shown after restoring that an app restart is recommended"
   },
@@ -5797,7 +5797,7 @@
   "@noTracksFoundForAlbum": {
     "description": "Empty state message when an album has no tracks"
   },
-  "downloadLocationSubtitle": "Pilih lokasi penyimpanan hasil download",
+  "downloadLocationSubtitle": "Pilih lokasi penyimpanan hasil unduhan",
   "@downloadLocationSubtitle": {
     "description": "Subtitle shown in the download location picker sheet"
   },
@@ -6126,7 +6126,7 @@
   "@lyricsPickerNeedsTitle": {
     "description": "Snackbar when searching lyrics without a title or artist"
   },
-  "lyricsPickerNoProviders": "Tak ada provider lirik yang hidup. Hidupkan beberapa di Setelan > Lirik.",
+  "lyricsPickerNoProviders": "Tidak ada penyedia lirik yang aktif. Aktifkan penyedia di Setelan > Lirik.",
   "@lyricsPickerNoProviders": {
     "description": "Shown in the lyrics picker when no provider is enabled"
   },
@@ -7199,11 +7199,11 @@
       }
     }
   },
-  "notifUpdateReady": "Update Siap",
+  "notifUpdateReady": "Pembaruan Siap",
   "@notifUpdateReady": {
     "description": "Notification title when app update download is complete"
   },
-  "notifUpdateReadyBody": "Mornye v{version} didownload. Ketuk untuk instal.",
+  "notifUpdateReadyBody": "Mornye v{version} telah diunduh. Ketuk untuk memasang.",
   "@notifUpdateReadyBody": {
     "description": "Notification body when app update is ready to install",
     "placeholders": {
@@ -7212,7 +7212,7 @@
       }
     }
   },
-  "notifUpdateFailed": "Update Gagal",
+  "notifUpdateFailed": "Pembaruan Gagal",
   "@notifUpdateFailed": {
     "description": "Notification title when app update download fails"
   },
@@ -8205,7 +8205,7 @@
   "@settingsMetadata": {
     "description": "Settings menu item - metadata settings"
   },
-  "settingsMetadataSubtitle": "Foto cover, tag, ReplayGain, provider",
+  "settingsMetadataSubtitle": "Foto cover, tag, ReplayGain, penyedia",
   "@settingsMetadataSubtitle": {
     "description": "Subtitle for metadata settings"
   },
@@ -8233,11 +8233,11 @@
   "@sectionDuplicates": {
     "description": "Settings section header for deduplication"
   },
-  "sectionLyricsProviderOptions": "Opsi Provider",
+  "sectionLyricsProviderOptions": "Opsi Penyedia",
   "@sectionLyricsProviderOptions": {
     "description": "Settings section header for per-provider lyrics options"
   },
-  "metadataProvidersTitle": "Prioritas Provider Metadata",
+  "metadataProvidersTitle": "Prioritas Penyedia Metadata",
   "@metadataProvidersTitle": {
     "description": "Settings item title for metadata provider order"
   },
@@ -8485,7 +8485,7 @@
       }
     }
   },
-  "storeRequiresVersion": "Harus v{version}+",
+  "storeRequiresVersion": "Butuh v{version}+",
   "@storeRequiresVersion": {
     "description": "Store compatibility badge for minimum app version",
     "placeholders": {
@@ -8516,7 +8516,7 @@
       }
     }
   },
-  "libraryScanCancelled": "Pindai dibatalkan",
+  "libraryScanCancelled": "Pemindaian dibatalkan",
   "@libraryScanCancelled": {
     "description": "Library scan status when a scan was cancelled"
   },
@@ -9746,7 +9746,7 @@
   "@extensionVerificationBrowserExternal": {
     "description": "Chip label for external browser verification mode"
   },
-  "extensionVerificationBrowserInApp": "Aplikasi",
+  "extensionVerificationBrowserInApp": "Dalam Aplikasi",
   "@extensionVerificationBrowserInApp": {
     "description": "Chip label for in-app browser verification mode"
   },
@@ -9763,7 +9763,7 @@
   "@extensionVerificationHelpTitleManual": {
     "description": "Dialog title when automatic browser launch for verification fails"
   },
-  "extensionVerificationHelpTitleWaiting": "Menunggu verifikasi",
+  "extensionVerificationHelpTitleWaiting": "Masih menunggu verifikasi",
   "@extensionVerificationHelpTitleWaiting": {
     "description": "Dialog title when verification is taking longer than expected"
   },
@@ -11262,7 +11262,7 @@
   "equalizerHeadroomDescription": "Kurangi penguatan input untuk memberi ruang pada frekuensi yang dinaikkan.",
   "equalizerLimiter": "Limiter puncak",
   "equalizerLimiterDescription": "Jaga puncak di bawah −0,5 dBFS untuk mengurangi clipping.",
-  "equalizerCompressor": "Compressor",
+  "equalizerCompressor": "Kompresor",
   "equalizerCompressorDescription": "Kurangi selisih antara bagian yang pelan dan keras.",
   "equalizerThreshold": "Threshold",
   "equalizerRatio": "Rasio",
@@ -12125,7 +12125,7 @@
   "linkDesktopContinueOnPhone": "Lanjutkan di ponsel",
   "linkDesktopOpenOnPhone": "Buka link di ponsel",
   "linkDesktopOpenLinkTitle": "Buka link di {name}",
-  "linkDesktopOpenLinkLabel": "Link",
+  "linkDesktopOpenLinkLabel": "Tautan",
   "linkDesktopOpen": "Buka",
   "linkDesktopSentToPhone": "Terkirim ke {name}",
   "linkDesktopNotDelivered": "Ponsel tidak menerimanya",
@@ -12813,7 +12813,7 @@
   "lyricsAiBaseUrl": "URL Server",
   "lyricsAiBaseUrlInvalid": "Masukkan URL yang diawali http:// atau https://",
   "lyricsAiNotSet": "Belum diatur",
-  "lyricsAiApiKey": "API Key",
+  "lyricsAiApiKey": "Kunci API",
   "lyricsAiApiKeyOptional": "Opsional untuk server lokal",
   "lyricsAiApiKeySaved": "Tersimpan, berakhiran {suffix}",
   "lyricsAiApiKeyDescription": "Disimpan di penyimpanan aman perangkat ini dan hanya dikirim ke {provider}.",

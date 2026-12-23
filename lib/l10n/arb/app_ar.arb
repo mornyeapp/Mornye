@@ -310,36 +310,36 @@
   "exclusiveOutputDevice": "Output device",
   "exclusiveOutputDeviceFirst": "First sound card",
   "exclusiveOutputNoDevices": "No ALSA playback devices found",
-  "usbDirect": "Direct USB driver",
+  "usbDirect": "برنامج تشغيل USB المباشر",
   "usbDirectDescription": "Use exclusive USB audio with Android USB permission. FLAC, WAV, ALAC, DSF/DFF and WavPack DSD stay bit-perfect; AAC, MP3, Opus and Vorbis are decoded by the phone and sent directly. Native DSD requires a recognized compatible DAC. Applies from the next track.",
-  "usbDsdOverPcm": "DSD over PCM (DoP)",
+  "usbDsdOverPcm": "DSD عبر PCM ‏(DoP)",
   "usbDsdOverPcmDescription": "Enable only if your DAC explicitly supports DoP. Sends DSF/DFF and WavPack DSD inside a PCM carrier when native DSD is unavailable. An incompatible device may play noise; leave off for ordinary USB headsets.",
-  "usbDsdUnsupported": "This DSD format or connected DAC is not supported. Playback stopped.",
-  "usbPermissionDenied": "USB permission was not granted. Using normal playback.",
-  "usbBitPerfectPending": "Waiting for the next track and a compatible USB output.",
-  "usbBitPerfectNoDevice": "No USB DAC connected. Using normal audio output.",
-  "usbBitPerfectFallback": "This device or audio format does not support bit-perfect output. Using normal playback.",
-  "usbBitPerfectRouteChanged": "The USB audio route changed. Playback paused; select a track to reconnect.",
+  "usbDsdUnsupported": "تنسيق DSD هذا أو محوّل DAC المتصل غير مدعوم. تم إيقاف التشغيل.",
+  "usbPermissionDenied": "لم يُمنح إذن USB. يُستخدم التشغيل العادي.",
+  "usbBitPerfectPending": "في انتظار المقطع التالي ومخرج USB متوافق.",
+  "usbBitPerfectNoDevice": "لا يوجد DAC متصل عبر USB. يُستخدم إخراج الصوت العادي.",
+  "usbBitPerfectFallback": "هذا الجهاز أو تنسيق الصوت لا يدعم إخراج الصوت المطابق للأصل (bit-perfect). يُستخدم التشغيل العادي.",
+  "usbBitPerfectRouteChanged": "تغيّر مسار صوت USB. تم إيقاف التشغيل مؤقتًا؛ اختر مقطعًا لإعادة الاتصال.",
   "upgradeIntroContinue": "Continue",
-  "cacheMotionArtwork": "Offline motion covers",
+  "cacheMotionArtwork": "أغلفة متحركة دون اتصال",
   "cacheMotionArtworkDesc": "Album videos saved with downloads. Removing them keeps your music files and static covers.",
-  "nowPlayingVolume": "Volume",
+  "nowPlayingVolume": "مستوى الصوت",
   "@nowPlayingVolume": {
     "description": "System volume control label in the Mornye player"
   },
   "appearanceStyle": "App Style",
-  "appearanceAccentRed": "Red (default)",
-  "appearanceAccentOrange": "Orange",
-  "appearanceAccentGreen": "Green",
-  "appearanceAccentTeal": "Teal",
-  "appearanceAccentBlue": "Blue",
-  "appearanceAccentPurple": "Purple",
-  "appearanceAccentPink": "Pink",
+  "appearanceAccentRed": "أحمر (افتراضي)",
+  "appearanceAccentOrange": "برتقالي",
+  "appearanceAccentGreen": "أخضر",
+  "appearanceAccentTeal": "أزرق مخضر",
+  "appearanceAccentBlue": "أزرق",
+  "appearanceAccentPurple": "بنفسجي",
+  "appearanceAccentPink": "وردي",
   "appearanceGlassClarity": "Glass clarity",
   "appearanceGlassOutlines": "Glass outlines",
   "appearanceGlassOutlinesSubtitle": "Show decorative edges around Mornye glass. Turning this off keeps blur and refraction.",
   "appearanceGlassClaritySubtitle": "Adjust transparency in Mornye menus and navigation. Text contrast is preserved.",
-  "appearanceGlassTinted": "Tinted",
+  "appearanceGlassTinted": "ملوّن",
   "appearanceGlassClear": "محو",
   "appearanceGlassClearPerformance": "Very clear glass may use more power and feel less smooth on older devices. Lower clarity if needed.",
   "appearanceGlassClarityBlurOff": "Glass is opaque on this device. Turn on “{setting}” to adjust clarity.",
@@ -360,7 +360,7 @@
       }
     }
   },
-  "appearanceUseSystemFont": "Use system font",
+  "appearanceUseSystemFont": "استخدام خط النظام",
   "appearanceUseSystemFontSubtitle": "Use your device’s default typeface for app text.",
   "@appearanceStyle": {
     "description": "Appearance section for choosing the app visual style"
@@ -403,15 +403,15 @@
   "@homeRecent": {
     "description": "Section header for recent searches"
   },
-  "searchRecentlySearched": "Recently Searched",
+  "searchRecentlySearched": "عمليات البحث الأخيرة",
   "@searchRecentlySearched": {
     "description": "Section header for recent searches on the desktop Search page"
   },
-  "searchLibraryPrompt": "Search Your Library",
+  "searchLibraryPrompt": "ابحث في مكتبتك",
   "@searchLibraryPrompt": {
     "description": "Shown on the desktop Search page when the Library scope has no search words yet"
   },
-  "searchBrowse": "Browse",
+  "searchBrowse": "تصفح",
   "@searchBrowse": {
     "description": "Section header for home feed tiles on the desktop Search page"
   },
@@ -429,9 +429,9 @@
   },
   "libraryRecentlyAdded": "Recently Added",
   "libraryDownloads": "Downloads",
-  "libraryNoActiveDownloads": "No active downloads",
-  "librarySearchHint": "Search your library",
-  "libraryEmptyCollection": "Your music will appear here",
+  "libraryNoActiveDownloads": "لا توجد تنزيلات نشطة",
+  "librarySearchHint": "ابحث في مكتبتك",
+  "libraryEmptyCollection": "ستظهر موسيقاك هنا",
   "libraryFolders": "Folders",
   "@libraryFolders": {
     "description": "Library view that browses downloaded and scanned songs by the folders their files are in"
@@ -513,7 +513,7 @@
   "@downloadFolderTemplateDescription": {
     "description": "Help for custom download folder templates"
   },
-  "folderOrganizationCustom": "Custom template",
+  "folderOrganizationCustom": "قالب مخصص",
   "@folderOrganizationCustom": {
     "description": "Folder organization mode using a user-defined template"
   },
@@ -521,7 +521,7 @@
   "@folderTemplateInvalid": {
     "description": "Validation error for an invalid folder template"
   },
-  "folderTemplatePreview": "Example folder path",
+  "folderTemplatePreview": "مثال على مسار مجلد",
   "@folderTemplatePreview": {
     "description": "Label for a sample expanded folder template"
   },
@@ -738,7 +738,7 @@
   "@optionsArtistTagModeSplitVorbisSubtitle": {
     "description": "Subtitle for split Vorbis artist tag mode"
   },
-  "optionsArtistTagModePrimary": "Primary artist only",
+  "optionsArtistTagModePrimary": "الفنان الرئيسي فقط",
   "@optionsArtistTagModePrimary": {
     "description": "Artist tag mode option that writes only the first credited artist"
   },
@@ -1825,7 +1825,7 @@
   "@updateDontRemind": {
     "description": "Update button - skip this version"
   },
-  "updateViewRelease": "View Release",
+  "updateViewRelease": "عرض الإصدار",
   "@updateViewRelease": {
     "description": "Update button - open the release page when this install cannot update itself (deb, Flatpak, no matching package)"
   },
@@ -1837,7 +1837,7 @@
   "@updateMacInstallHint": {
     "description": "Update instructions on macOS after the downloaded disk image opens"
   },
-  "updateQuitApp": "Quit Mornye",
+  "updateQuitApp": "إنهاء Mornye",
   "@updateQuitApp": {
     "description": "Update button on macOS - quit the app so the new version can replace it"
   },
@@ -1845,7 +1845,7 @@
   "@updateReadyToRestart": {
     "description": "Update status on Linux after the AppImage was replaced"
   },
-  "updateRestartNow": "Restart Now",
+  "updateRestartNow": "إعادة التشغيل الآن",
   "@updateRestartNow": {
     "description": "Update button on Linux - restart the app after the AppImage was replaced"
   },
