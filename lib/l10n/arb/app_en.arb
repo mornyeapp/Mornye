@@ -15728,6 +15728,14 @@
       }
     }
   },
+  "linkDesktopPairScan": "Or tap \"Scan code\" in Mornye Link on the phone you want to pair.",
+  "@linkDesktopPairScan": {
+    "description": "Line above the QR code in the pairing dialog. \"Scan code\" is the title of the row on the phone (linkScanCode)"
+  },
+  "linkDesktopPairQrLabel": "Pairing code to scan",
+  "@linkDesktopPairQrLabel": {
+    "description": "Screen reader label of the QR code in the pairing dialog"
+  },
   "linkDesktopPairExpires": "The code expires in {time}",
   "@linkDesktopPairExpires": {
     "description": "Countdown in the pairing dialog, as minutes and seconds",
@@ -16559,6 +16567,34 @@
   "linkErrorHostOutdated": "The other device needs the current version of Mornye to pair. Update it there, then try again.",
   "@linkErrorHostOutdated": {
     "description": "Shown when the computer or phone to pair with runs a Mornye version from before the current way of pairing"
+  },
+  "linkErrorCodeExpired": "This code is no longer valid. Show a new one on the other device and scan it.",
+  "@linkErrorCodeExpired": {
+    "description": "Shown when the scanned pairing code belongs to a pairing dialog that was closed, used or replaced"
+  },
+  "linkScanCode": "Scan code",
+  "@linkScanCode": {
+    "description": "Mornye Link on the phone: opens the camera to scan the QR code of a computer's or phone's pairing dialog. Quoted in linkDesktopPairScan"
+  },
+  "linkScanCodeSubtitle": "Pair with the code the other device shows",
+  "@linkScanCodeSubtitle": {
+    "description": "Subtitle of the Scan code row"
+  },
+  "linkScanHint": "Point the camera at the code Mornye shows on the other device",
+  "@linkScanHint": {
+    "description": "Text over the camera picture while scanning a pairing code on an iPhone or iPad"
+  },
+  "linkScanUnknown": "This is not a pairing code, or it comes from another version of Mornye.",
+  "@linkScanUnknown": {
+    "description": "Shown when the scanned QR code is something else"
+  },
+  "linkScanPermission": "Mornye may not use the camera. Allow it in the system settings, or pair with the PIN.",
+  "@linkScanPermission": {
+    "description": "Shown when the camera permission was refused"
+  },
+  "linkScanFailed": "The scanner did not open. Try again, or pair with the PIN.",
+  "@linkScanFailed": {
+    "description": "Shown when the camera or the system's code scanner could not start"
   },
   "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
   "@linkErrorUnreachable": {

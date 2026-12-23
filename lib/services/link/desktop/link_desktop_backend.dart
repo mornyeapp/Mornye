@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/link/desktop/link_phone_host_backend.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -141,6 +142,9 @@ class LinkPairingWindow {
     required this.pin,
     required this.expiresMs,
     required this.fingerprint,
+    this.secret = '',
+    this.serverId = '',
+    this.addresses = const [],
   });
 
   factory LinkPairingWindow.fromJson(Map<String, dynamic> json) =>
@@ -148,6 +152,9 @@ class LinkPairingWindow {
         pin: _string(json['pin']),
         expiresMs: _int(json['expiresMs']),
         fingerprint: _string(json['fingerprint']).toLowerCase(),
+        secret: _string(json['secret']),
+        serverId: _string(json['serverId']),
+        addresses: _strings(json['addresses']),
       );
 
   final String pin;
@@ -155,6 +162,27 @@ class LinkPairingWindow {
   /// When the window closes, in Unix milliseconds.
   final int expiresMs;
   final String fingerprint;
+
+  /// The secret of the code to scan, longer than the PIN.
+  final String secret;
+  final String serverId;
+
+  /// Where phones reach the server, as `https://<ip>:<port>`.
+  final List<String> addresses;
+
+  /// The text of the code to scan, or null without what it needs, such as an
+  /// address on the network.
+  String? get scanText {
+    final uris = [for (final address in addresses) ?Uri.tryParse(address)];
+    if (uris.isEmpty) return null;
+    return LinkPairingCode(
+      fingerprint: fingerprint,
+      secret: secret,
+      serverId: serverId,
+      port: uris.first.port,
+      hosts: [for (final uri in uris.take(LinkPairingCode.maxHosts)) uri.host],
+    ).encode();
+  }
 }
 
 /// A key minted for a third-party Subsonic app.

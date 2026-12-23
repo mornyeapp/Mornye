@@ -17,12 +17,15 @@ const VERSION: &str = "mornye-link-pair-v2";
 pub(crate) enum Method {
     /// The six digits a person types.
     Pin,
+    /// The random secret inside a code the phone scanned.
+    Qr,
 }
 
 impl Method {
     pub(crate) fn from_name(name: &str) -> Option<Self> {
         match name {
             "pin" => Some(Self::Pin),
+            "qr" => Some(Self::Qr),
             _ => None,
         }
     }
@@ -30,6 +33,7 @@ impl Method {
     fn name(self) -> &'static str {
         match self {
             Self::Pin => "pin",
+            Self::Qr => "qr",
         }
     }
 }
@@ -253,6 +257,13 @@ mod tests {
         fails(
             Context {
                 server_id: "server-2".to_owned(),
+                ..context()
+            },
+            "123456",
+        );
+        fails(
+            Context {
+                method: Method::Qr,
                 ..context()
             },
             "123456",

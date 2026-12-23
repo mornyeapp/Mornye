@@ -107,6 +107,8 @@
 	
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to your music servers and network storage, and cast to speakers and TVs, to browse and play your music.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the code on your computer or another phone to pair it with this device.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Listen to music playing nearby to identify the song. Only a sound fingerprint leaves your device.</string>
 	<key>NSBonjourServices</key>

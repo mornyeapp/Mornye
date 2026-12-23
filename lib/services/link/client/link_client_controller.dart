@@ -16,6 +16,7 @@ import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
@@ -1145,8 +1146,66 @@ class LinkClientController extends Notifier<LinkClientState> {
   }) async {
     final result = await ref
         .read(linkPairingApiProvider)
-        .pair(target, pin: pin, device: await _identity());
+        .pair(target, secret: pin, device: await _identity());
     return _savePairingResult(target, result, typed: typed);
+  }
+
+  /// Pairs with the device whose [code] was scanned, as PIN pairing does.
+  /// Only the certificate and the device that the code names are accepted.
+  Future<LinkServerRecord> pairWithCode(LinkPairingCode code) async {
+    final target = await _probeCode(code);
+    final result = await ref
+        .read(linkPairingApiProvider)
+        .pair(
+          target,
+          secret: code.secret,
+          method: LinkPairingMethod.qr,
+          device: await _identity(),
+        );
+    return _savePairingResult(target, result, typed: false);
+  }
+
+  /// Tries every address of [code] at once and takes the first that answers
+  /// as the right device. Another device at one of them does no harm.
+  Future<LinkPairingTarget> _probeCode(LinkPairingCode code) {
+    final found = Completer<LinkPairingTarget>();
+    final errors = <LinkPairingError>{};
+    var left = code.hosts.length;
+    Future<void> attempt(String host) async {
+      try {
+        final target = await probe(
+          host,
+          code.port,
+          expectedFingerprint: code.fingerprint,
+        );
+        if (target.info.serverId != code.serverId) {
+          errors.add(LinkPairingError.certificateMismatch);
+        } else if (!found.isCompleted) {
+          found.complete(target);
+        }
+      } on LinkPairingException catch (error) {
+        errors.add(error.error);
+      } on Object {
+        errors.add(LinkPairingError.failed);
+      }
+      if (--left > 0 || found.isCompleted) return;
+      // What the person can act on goes first.
+      const order = [
+        LinkPairingError.localNetworkPermission,
+        LinkPairingError.certificateMismatch,
+        LinkPairingError.incompatible,
+        LinkPairingError.timeout,
+        LinkPairingError.unreachable,
+      ];
+      found.completeError(
+        LinkPairingException(
+          order.where(errors.contains).firstOrNull ?? LinkPairingError.failed,
+        ),
+      );
+    }
+
+    code.hosts.forEach(attempt);
+    return found.future;
   }
 
   /// Asks an opted-in host's owner to pair this phone, then stores the same

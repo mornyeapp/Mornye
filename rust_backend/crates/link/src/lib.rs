@@ -233,7 +233,8 @@ impl LinkServer {
         Ok(json!({"songs": songs, "version": version}))
     }
 
-    /// Opens a pairing window: `{"pin","expiresMs","fingerprint"}`.
+    /// Opens a pairing window: `{"pin","secret","expiresMs","fingerprint",
+    /// "serverId","addresses"}`, everything the code to scan needs.
     /// `linkPairingEnded {"reason":"expired"}` follows if nobody pairs.
     pub fn begin_pairing(&self) -> Result<Value, String> {
         let opened = self.state.pairing.begin()?;
@@ -254,8 +255,11 @@ impl LinkServer {
         }
         Ok(json!({
             "pin": opened.pin,
+            "secret": opened.secret,
             "expiresMs": opened.expires_ms,
             "fingerprint": self.state.fingerprint,
+            "serverId": self.state.shared.server_id,
+            "addresses": self.state.addresses(),
         }))
     }
 

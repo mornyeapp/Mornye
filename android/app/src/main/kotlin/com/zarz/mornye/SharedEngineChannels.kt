@@ -26,6 +26,7 @@ internal object SharedEngineChannels {
         engine.plugins.add(Media3PlayerPlugin())
         engine.plugins.add(MusicHapticsPlugin())
         engine.plugins.add(LockScreenStatePlugin())
+        engine.plugins.add(CodeScannerPlugin())
         PlayerWidgetBridge.attach(context, engine)
         AppActionBridge.attach(context, engine)
         registerPlaybackBackend(context, MethodChannel(engine.dartExecutor.binaryMessenger, BACKEND_CHANNEL))

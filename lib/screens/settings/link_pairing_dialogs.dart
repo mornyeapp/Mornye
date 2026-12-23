@@ -53,6 +53,7 @@ String linkPairingErrorMessage(AppLocalizations l10n, LinkPairingError error) =>
     switch (error) {
       LinkPairingError.badPin => l10n.linkErrorBadPin,
       LinkPairingError.pairingClosed => l10n.linkErrorPairingClosed,
+      LinkPairingError.codeExpired => l10n.linkErrorCodeExpired,
       LinkPairingError.tooManyAttempts => l10n.linkErrorTooManyAttempts,
       LinkPairingError.requestDenied => l10n.linkPairRequestDenied,
       LinkPairingError.requestExpired => l10n.linkPairRequestExpired,

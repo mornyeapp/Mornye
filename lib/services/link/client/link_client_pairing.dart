@@ -73,6 +73,10 @@ class LinkPairingResult {
   final bool compared;
 }
 
+/// Where the secret of [LinkPairingApi.pair] comes from; the names are the
+/// `method` of `pair/start`.
+enum LinkPairingMethod { pin, qr }
+
 enum LinkPairingError {
   /// The certificate in the handshake differs from the fingerprint the
   /// desktop (or its mDNS record) claims: possibly someone in between.
@@ -90,6 +94,9 @@ enum LinkPairingError {
 
   /// The desktop answered `pairing_closed`: no pairing window is open.
   pairingClosed,
+
+  /// The scanned code belongs to a pairing window that is over.
+  codeExpired,
 
   /// The desktop answered 429.
   tooManyAttempts,
@@ -117,12 +124,14 @@ abstract interface class LinkPairingApi {
   /// [expectedFingerprint] is the one mDNS advertised, when known.
   Future<LinkPairingTarget> probe(Uri address, {String? expectedFingerprint});
 
-  /// Pairs with [pin], which the other device shows; returns the device's
-  /// API key once that device proved it knows the PIN too.
+  /// Pairs with [secret], the PIN the other device shows or the secret of
+  /// its scanned code; returns the device's API key once that device proved
+  /// it knows the secret too.
   Future<LinkPairingResult> pair(
     LinkPairingTarget target, {
-    required String pin,
+    required String secret,
     required LinkDeviceIdentity device,
+    LinkPairingMethod method = LinkPairingMethod.pin,
   });
 
   /// Asks the host's owner to pair this device without a PIN. [onCode] gets
@@ -235,10 +244,12 @@ class LinkPairingClient implements LinkPairingApi {
   @override
   Future<LinkPairingResult> pair(
     LinkPairingTarget target, {
-    required String pin,
+    required String secret,
     required LinkDeviceIdentity device,
+    LinkPairingMethod method = LinkPairingMethod.pin,
   }) async {
-    if (!_pinPattern.hasMatch(pin)) {
+    final scanned = method == LinkPairingMethod.qr;
+    if (!scanned && !_pinPattern.hasMatch(secret)) {
       throw const LinkPairingException(LinkPairingError.badPin);
     }
     if (!target.canPair) {
@@ -249,8 +260,8 @@ class LinkPairingClient implements LinkPairingApi {
     try {
       await _ensureAccess(origin);
       final exchange = await _exchange.start(
-        method: 'pin',
-        secret: pin,
+        method: method.name,
+        secret: secret,
         deviceId: device.deviceId,
         serverId: target.info.serverId,
         fingerprint: target.fingerprint,
@@ -261,13 +272,13 @@ class LinkPairingClient implements LinkPairingApi {
         origin.replace(path: '$linkApiPath/pair/start'),
         json: {
           'deviceId': device.deviceId,
-          'method': 'pin',
+          'method': method.name,
           'message': exchange.message,
         },
         timeout: _timeout,
       );
       _checkPinnedResponse(started, target);
-      final answer = _exchangeReply(started);
+      final answer = _exchangeReply(started, scanned: scanned);
       final session = answer['session'];
       final message = answer['message'];
       if (session is! String || message is! String) {
@@ -286,7 +297,7 @@ class LinkPairingClient implements LinkPairingApi {
         timeout: _timeout,
       );
       _checkPinnedResponse(finished, target);
-      final reply = _exchangeReply(finished);
+      final reply = _exchangeReply(finished, scanned: scanned);
       final confirm = reply['confirm'];
       // Nothing in the reply counts before this: anyone can answer 200.
       if (confirm is! String || !await _exchange.verify(exchange.id, confirm)) {
@@ -301,7 +312,10 @@ class LinkPairingClient implements LinkPairingApi {
   }
 
   /// The body of a pairing request that went well.
-  static Map<Object?, Object?> _exchangeReply(LinkHttpResponse response) {
+  static Map<Object?, Object?> _exchangeReply(
+    LinkHttpResponse response, {
+    bool scanned = false,
+  }) {
     final body = response.body;
     if (response.ok && body is Map) return body;
     throw LinkPairingException(switch ((
@@ -309,6 +323,9 @@ class LinkPairingClient implements LinkPairingApi {
       body is Map ? body['error'] : null,
     )) {
       (429, _) => LinkPairingError.tooManyAttempts,
+      // A scanned secret is never mistyped: its window is over.
+      (403, 'bad_proof' || 'pairing_closed') when scanned =>
+        LinkPairingError.codeExpired,
       (403, 'bad_proof') => LinkPairingError.badPin,
       (403, 'pairing_closed') => LinkPairingError.pairingClosed,
       // The host saw another commitment, or holds another certificate.

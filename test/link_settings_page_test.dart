@@ -11,6 +11,7 @@ import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
 import 'package:mornye/screens/settings/link_phone_host_section.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
+import 'package:mornye/services/code_scanner.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
@@ -20,6 +21,7 @@ import 'package:mornye/services/link/features/link_metadata_update.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
@@ -44,6 +46,21 @@ Widget _app(Widget home, {bool mornye = false}) => MaterialApp(
   theme: mornye ? MornyeTheme.build(Brightness.light) : null,
   home: home,
 );
+
+class _Scanner implements CodeScanner {
+  /// What the next scans answer: a text, null, or an error to throw.
+  final answers = <Object?>[];
+
+  @override
+  Future<bool> isAvailable() async => true;
+
+  @override
+  Future<String?> scan({required String hint, required String close}) async {
+    final answer = answers.removeAt(0);
+    if (answer is Exception) throw answer;
+    return answer as String?;
+  }
+}
 
 /// Opens [dialog] from a button and keeps what it popped in [results]. The
 /// Mornye dialog chrome reads providers, hence the scope.
@@ -350,13 +367,17 @@ void main() {
       bool mornye = false,
       bool localNetworkAllowed = true,
       bool onWifi = true,
+      CodeScanner? scanner,
     }) async {
       final harness = LinkClientHarness()
         ..localNetworkAllowed = localNetworkAllowed
         ..onWifi = onWifi;
       await tester.pumpWidget(
         ProviderScope(
-          overrides: harness.overrides,
+          overrides: [
+            ...harness.overrides,
+            if (scanner != null) codeScannerProvider.overrideWithValue(scanner),
+          ],
           child: _app(const LinkSettingsPage(), mornye: mornye),
         ),
       );
@@ -1101,6 +1122,98 @@ void main() {
         },
       );
     }
+
+    for (final mornye in [false, true]) {
+      final style = mornye ? 'Mornye' : 'Material';
+      final scan = find.byKey(const ValueKey('link-scan-code'));
+
+      Future<void> tapScan(WidgetTester tester) async {
+        await tester.scrollUntilVisible(scan, 300);
+        await tester.ensureVisible(scan);
+        await tester.pump();
+        await tester.tap(scan);
+        await _settle(tester);
+      }
+
+      testWidgets('$style: a scanned code pairs without the PIN dialog', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final scanner = _Scanner();
+        final harness = await pumpPage(
+          tester,
+          mornye: mornye,
+          scanner: scanner,
+        );
+        harness.pairing.targets['192.168.18.5'] = linkTestTarget(
+          'a',
+          host: '192.168.18.5',
+        );
+        scanner.answers.add(
+          LinkPairingCode(
+            fingerprint: linkTestFingerprint('a'),
+            secret: '0f' * 16,
+            serverId: 'a',
+            port: 47710,
+            hosts: const ['192.168.18.5'],
+          ).encode(),
+        );
+        await tapScan(tester);
+        expect(find.byType(LinkPinDialog), findsNothing);
+        expect(harness.pairing.methods, [LinkPairingMethod.qr]);
+        expect(harness.sessions.single.server.serverId, 'a');
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      });
+
+      testWidgets('$style: a scan that gives no code pairs nothing', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final scanner = _Scanner();
+        final harness = await pumpPage(
+          tester,
+          mornye: mornye,
+          scanner: scanner,
+        );
+        for (final (answer, message) in [
+          (null, null),
+          ('https://example.com', _l10n.linkScanUnknown),
+          (
+            const CodeScannerException(CodeScannerError.permission),
+            _l10n.linkScanPermission,
+          ),
+          (
+            const CodeScannerException(CodeScannerError.failed),
+            _l10n.linkScanFailed,
+          ),
+        ]) {
+          scanner.answers.add(answer);
+          await tapScan(tester);
+          if (message != null) expect(find.text(message), findsOneWidget);
+          // Let the message time out before the next one.
+          await tester.pump(const Duration(seconds: 6));
+          await _settle(tester);
+        }
+        expect(harness.pairing.probes, isEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      });
+    }
+
+    testWidgets('offers no scan where the device cannot', (tester) async {
+      await pumpPage(tester);
+      await tester.scrollUntilVisible(find.text(_l10n.linkAddManually), 300);
+      expect(find.byKey(const ValueKey('link-scan-code')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
 
     testWidgets('says when a paired computer was forgotten', (tester) async {
       await pumpPage(tester);

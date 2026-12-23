@@ -390,7 +390,8 @@ class PlatformBridge {
   static Future<Map<String, dynamic>> linkSetCatalog(String path) async =>
       _linkMap(await _channel.invokeMethod('linkSetCatalog', {'path': path}));
 
-  /// Opens a pairing window: `pin`, `expiresMs` and `fingerprint`.
+  /// Opens a pairing window: `pin`, `expiresMs`, `fingerprint`, and for the
+  /// code to scan `secret`, `serverId` and `addresses`.
   static Future<Map<String, dynamic>> linkBeginPairing() async =>
       _linkMap(await _channel.invokeMethod('linkBeginPairing'));
 

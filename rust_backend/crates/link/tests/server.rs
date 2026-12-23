@@ -360,6 +360,10 @@ impl Fixture {
     /// saw the certificate `fingerprint`: the phone and the last answer.
     fn try_pair(&self, pin: &str, device_id: &str, fingerprint: &str) -> (Phone, Response) {
         let phone = Phone::start(pin, device_id, self.server().server_id(), fingerprint);
+        self.run_pairing(phone, device_id)
+    }
+
+    fn run_pairing(&self, phone: Phone, device_id: &str) -> (Phone, Response) {
         let started = self.start_pairing(&phone, device_id);
         if started.status != 200 {
             return (phone, started);
@@ -372,7 +376,7 @@ impl Fixture {
         self.post_json(
             "/mornye/v1/pair/start",
             None,
-            &json!({"deviceId": device_id, "method": "pin", "message": phone.message}),
+            &json!({"deviceId": device_id, "method": phone.method, "message": phone.message}),
         )
     }
 
@@ -465,6 +469,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// The phone's half of pairing, through the calls the app makes.
 struct Phone {
+    method: &'static str,
     bridge: AppBridge,
     exchange: String,
     message: String,
@@ -472,13 +477,23 @@ struct Phone {
 
 impl Phone {
     fn start(pin: &str, device_id: &str, server_id: &str, fingerprint: &str) -> Self {
+        Self::start_with("pin", pin, device_id, server_id, fingerprint)
+    }
+
+    fn start_with(
+        method: &'static str,
+        secret: &str,
+        device_id: &str,
+        server_id: &str,
+        fingerprint: &str,
+    ) -> Self {
         let bridge = AppBridge::new(Arc::new(|_, _| {}));
         let started = call(
             &bridge,
             "linkPairStart",
             &json!({
-                "method": "pin",
-                "secret": pin,
+                "method": method,
+                "secret": secret,
                 "deviceId": device_id,
                 "serverId": server_id,
                 "fingerprint": fingerprint,
@@ -487,6 +502,7 @@ impl Phone {
         let text = |key: &str| started[key].as_str().unwrap().to_owned();
         let (exchange, message) = (text("exchange"), text("message"));
         Self {
+            method,
             bridge,
             exchange,
             message,
@@ -746,6 +762,36 @@ fn pairing_with_the_shown_pin_stores_the_device() {
     for path in ["/mornye/v1/pair/start", "/mornye/v1/pair/finish"] {
         assert_eq!(fixture.get(path, None).status, 405);
     }
+}
+
+#[test]
+fn a_scanned_code_pairs_with_its_window_only() {
+    let fixture = Fixture::new();
+    let earlier = fixture.server().begin_pairing().unwrap();
+    let window = fixture.server().begin_pairing().unwrap();
+    // Everything the code holds.
+    let text = |key: &str| window[key].as_str().unwrap();
+    assert_eq!(text("serverId"), fixture.server().server_id());
+    let address = format!("https://127.0.0.1:{}", fixture.server().port());
+    assert_eq!(window["addresses"], json!([address]));
+
+    let scan = |secret: &Value| {
+        let secret = secret.as_str().unwrap();
+        let phone = Phone::start_with(
+            "qr",
+            secret,
+            "phone-1",
+            text("serverId"),
+            text("fingerprint"),
+        );
+        fixture.run_pairing(phone, "phone-1")
+    };
+    let (_, old) = scan(&earlier["secret"]);
+    assert_eq!(old.json(), json!({"error": "bad_proof"}));
+    let (phone, paired) = scan(&window["secret"]);
+    assert_eq!(paired.status, 200, "{}", paired.text());
+    assert!(phone.verify(&paired.json()));
+    assert!(fixture.device("phone-1").is_some());
 }
 
 #[test]

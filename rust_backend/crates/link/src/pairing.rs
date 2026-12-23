@@ -1,11 +1,12 @@
 //! The pairing window (contract section 3). The computer shows a 6-digit PIN
-//! and the phone runs one [`pake`] exchange with it: `pair/start` swaps the
+//! to type and a code to scan with a longer secret, and the phone runs one
+//! [`pake`] exchange with either: `pair/start` swaps the
 //! two messages, `pair/finish` the two confirmations. Someone in between
 //! shows the phone another certificate, so neither confirmation fits. Only a
 //! finished exchange tests a PIN, and five wrong ones end the window.
 
 use crate::auth::hex;
-use crate::pake::{self, Confirmations, Context};
+use crate::pake::{self, Confirmations, Context, Method};
 use crate::store::{now_ms, random_bytes};
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -44,6 +45,8 @@ pub(crate) enum PairError {
 /// An open window, as `linkBeginPairing` reports it.
 pub(crate) struct Opened {
     pub(crate) pin: String,
+    /// 128 random bits for the code to scan.
+    pub(crate) secret: String,
     pub(crate) expires_ms: i64,
     pub(crate) generation: u64,
 }
@@ -65,6 +68,7 @@ struct Session {
 
 struct Window {
     pin: String,
+    secret: String,
     expires_at: Instant,
     attempts: u32,
     generation: u64,
@@ -115,11 +119,13 @@ impl Pairing {
     /// Opens a new window with a fresh PIN, replacing any open one.
     pub(crate) fn begin(&self) -> Result<Opened, String> {
         let pin = new_pin()?;
+        let secret = hex(&random_bytes::<16>()?);
         let mut state = self.state.lock().expect("link pairing");
         state.generation += 1;
         let generation = state.generation;
         state.window = Some(Window {
             pin: pin.clone(),
+            secret: secret.clone(),
             expires_at: Instant::now() + self.ttl,
             attempts: 0,
             generation,
@@ -127,6 +133,7 @@ impl Pairing {
         });
         Ok(Opened {
             pin,
+            secret,
             expires_ms: now_ms() + self.ttl.as_millis() as i64,
             generation,
         })
@@ -202,7 +209,11 @@ impl Pairing {
         if window.sessions.len() >= MAX_SESSIONS {
             return (Err(PairError::RateLimited), None);
         }
-        let Some((message, confirmations)) = pake::answer(context, &window.pin, message) else {
+        let secret = match context.method {
+            Method::Pin => &window.pin,
+            Method::Qr => &window.secret,
+        };
+        let Some((message, confirmations)) = pake::answer(context, secret, message) else {
             return (Err(PairError::Invalid), None);
         };
         let session = match random_bytes::<16>() {
@@ -279,7 +290,7 @@ fn new_pin() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pake::{Method, Phone};
+    use crate::pake::Phone;
     use std::net::Ipv4Addr;
 
     const PEER: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -354,6 +365,29 @@ mod tests {
         assert_eq!(pair(&pairing, &opened.pin), (Ok(()), Some(PAIRED)));
         assert!(!pairing.is_open());
         assert_eq!(pair(&pairing, &opened.pin).0, Err(PairError::Closed));
+    }
+
+    #[test]
+    fn a_scanned_secret_pairs_like_the_pin() {
+        let scanned = || Context {
+            method: Method::Qr,
+            ..context()
+        };
+        let pairing = Pairing::new(MINUTE, Duration::ZERO, MINUTE);
+        let opened = pairing.begin().unwrap();
+        assert_eq!(opened.secret.len(), 32);
+        let run = |secret: &str| {
+            let (phone, message) = Phone::start(scanned(), secret);
+            let started = pairing.start(PEER, &scanned(), &message).0.unwrap();
+            let phone = phone.finish(&started.message).unwrap();
+            finish(&pairing, PEER, &started.session, &phone)
+        };
+        // The PIN does not stand for the secret, nor an earlier window's.
+        assert_eq!(run(&opened.pin), (Err(PairError::BadProof), None));
+        let next = pairing.begin().unwrap();
+        assert_ne!(next.secret, opened.secret);
+        assert_eq!(run(&opened.secret), (Err(PairError::BadProof), None));
+        assert_eq!(run(&next.secret), (Ok(()), Some(PAIRED)));
     }
 
     #[test]

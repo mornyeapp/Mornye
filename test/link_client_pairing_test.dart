@@ -209,7 +209,11 @@ void main() {
         '${fingerprint.substring(0, 4)} ${fingerprint.substring(4, 8)}',
       );
 
-      final result = await client.pair(target, pin: '123456', device: _device);
+      final result = await client.pair(
+        target,
+        secret: '123456',
+        device: _device,
+      );
       expect(result.apiKey, 'key-1');
       expect(result.serverId, 'server-1');
       expect(result.name, 'Studio PC');
@@ -259,7 +263,7 @@ void main() {
           Uri.parse('https://127.0.0.1:${server.port}'),
         );
         await expectLater(
-          client.pair(target, pin: '123456', device: _device),
+          client.pair(target, secret: '123456', device: _device),
           throwsA(
             isA<LinkPairingException>().having(
               (e) => e.error,
@@ -286,7 +290,7 @@ void main() {
       );
       expect(target.canPair, isFalse);
       await expectLater(
-        client.pair(target, pin: '123456', device: _device),
+        client.pair(target, secret: '123456', device: _device),
         throwsA(
           isA<LinkPairingException>().having(
             (e) => e.error,
@@ -380,7 +384,7 @@ void main() {
             Uri.parse('https://127.0.0.1:${server.port}'),
           );
           await expectLater(
-            client.pair(target, pin: '000000', device: _device),
+            client.pair(target, secret: '000000', device: _device),
             throwsA(
               isA<LinkPairingException>().having(
                 (e) => e.error,
@@ -390,6 +394,80 @@ void main() {
             ),
           );
         }
+      });
+    }
+
+    test('a scanned secret goes through the same exchange', () async {
+      final sent = <Map<String, dynamic>>[];
+      final exchange = FakeLinkPairingExchange();
+      final server = await _desktop(
+        claimedFingerprint: fingerprint,
+        onPairStart: (request, body) async {
+          sent.add(body);
+          await _answerStart(request, body);
+        },
+        onPairFinish: (request, _) async => request.response.write(
+          jsonEncode({
+            'confirm': FakeLinkPairingExchange.computerConfirm,
+            'apiKey': 'key-1',
+            'serverId': 'server-1',
+            'name': 'Studio PC',
+            'fingerprint': fingerprint,
+          }),
+        ),
+      );
+      addTearDown(() => server.close(force: true));
+      final client = LinkPairingClient(exchange: exchange);
+      final target = await client.probe(
+        Uri.parse('https://127.0.0.1:${server.port}'),
+        expectedFingerprint: fingerprint,
+      );
+      final secret = '0f' * 16;
+      final result = await client.pair(
+        target,
+        secret: secret,
+        method: LinkPairingMethod.qr,
+        device: _device,
+      );
+      expect(result.apiKey, 'key-1');
+      expect(exchange.started.single['method'], 'qr');
+      expect(exchange.started.single['secret'], secret);
+      expect(sent.single, {
+        'deviceId': 'phone-1',
+        'method': 'qr',
+        'message': 'phone message',
+      });
+    });
+
+    for (final reason in ['bad_proof', 'pairing_closed']) {
+      test('$reason for a scanned code asks for a new one', () async {
+        final server = await _desktop(
+          claimedFingerprint: fingerprint,
+          onPairFinish: (request, _) async {
+            request.response.statusCode = 403;
+            request.response.write(jsonEncode({'error': reason}));
+          },
+        );
+        addTearDown(() => server.close(force: true));
+        final client = LinkPairingClient(exchange: FakeLinkPairingExchange());
+        final target = await client.probe(
+          Uri.parse('https://127.0.0.1:${server.port}'),
+        );
+        await expectLater(
+          client.pair(
+            target,
+            secret: '0f' * 16,
+            method: LinkPairingMethod.qr,
+            device: _device,
+          ),
+          throwsA(
+            isA<LinkPairingException>().having(
+              (e) => e.error,
+              'error',
+              LinkPairingError.codeExpired,
+            ),
+          ),
+        );
       });
     }
 
@@ -411,7 +489,7 @@ void main() {
       await expectLater(
         LinkPairingClient(
           exchange: FakeLinkPairingExchange(),
-        ).pair(target, pin: '123456', device: _device),
+        ).pair(target, secret: '123456', device: _device),
         throwsA(
           isA<LinkPairingException>().having(
             (e) => e.error,
@@ -435,7 +513,7 @@ void main() {
         ),
       );
       await expectLater(
-        LinkPairingClient().pair(target, pin: '12a456', device: _device),
+        LinkPairingClient().pair(target, secret: '12a456', device: _device),
         throwsA(
           isA<LinkPairingException>().having(
             (e) => e.error,

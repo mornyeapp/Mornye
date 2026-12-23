@@ -8,10 +8,12 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/beta_badge.dart';
+import 'package:mornye/widgets/link/link_pairing_qr.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -151,6 +153,15 @@ void main() {
         find.descendant(of: pin(), matching: find.text('123 456')),
         findsOneWidget,
       );
+      final code = tester.widget<LinkPairingQr>(find.byType(LinkPairingQr));
+      expect(LinkPairingCode.parse(code.text)!.secret, '0f' * 16);
+      expect(find.bySemanticsLabel('Pairing code to scan'), findsOneWidget);
+      // A low window scrolls it instead of cutting it off.
+      tester.view.physicalSize = const Size(1200, 400);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(1200, 2400);
+      await settle(tester);
       expect(
         find.text('Check that your phone shows security code ab12 cd34.'),
         findsOneWidget,
@@ -254,6 +265,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('link-pair')));
     await settle(tester);
     expect(pin(), findsOneWidget);
+    // Without an address on the network only the PIN is left.
+    expect(find.byType(LinkPairingQr), findsNothing);
     // The countdown reads the wall clock; let it pass the expiry.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 2600)),

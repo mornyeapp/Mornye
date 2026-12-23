@@ -312,7 +312,10 @@ class FakeLinkPairing implements LinkPairingApi {
   /// Desktops [probe] finds, by host.
   final targets = <String, LinkPairingTarget>{};
   final probes = <({Uri address, String? expectedFingerprint})>[];
+
+  /// The secrets given to [pair], and where they came from.
   final pins = <String>[];
+  final methods = <LinkPairingMethod>[];
   final devices = <LinkDeviceIdentity>[];
   final requestCancellations = <LinkPairingCancellation>[];
 
@@ -353,10 +356,12 @@ class FakeLinkPairing implements LinkPairingApi {
   @override
   Future<LinkPairingResult> pair(
     LinkPairingTarget target, {
-    required String pin,
+    required String secret,
     required LinkDeviceIdentity device,
+    LinkPairingMethod method = LinkPairingMethod.pin,
   }) async {
-    pins.add(pin);
+    pins.add(secret);
+    methods.add(method);
     devices.add(device);
     if (error case final error?) throw LinkPairingException(error);
     if (pairFailure case final failure?) throw failure;

@@ -10,6 +10,7 @@ import 'package:mornye/screens/settings/dlna_section.dart';
 import 'package:mornye/screens/settings/link_computer_permissions_page.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
 import 'package:mornye/screens/settings/link_phone_host_section.dart';
+import 'package:mornye/services/code_scanner.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/client/link_client_discovery.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
@@ -19,10 +20,12 @@ import 'package:mornye/services/link/features/link_auto_keep.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
 import 'package:mornye/services/link/sync/link_profile_sync.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_runner.dart';
 import 'package:mornye/services/local_network_access.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_action_button.dart';
@@ -222,6 +225,46 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     if (found != null && !record.typedAddress) return _pairDiscovered(found);
     final address = Uri.parse(record.address);
     return _pair(address.host, address.port, name: record.name);
+  }
+
+  /// Reads the code on the other device's pairing dialog and pairs with it.
+  Future<void> _scanCode() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final text = await ref
+          .read(codeScannerProvider)
+          .scan(
+            hint: context.l10n.linkScanHint,
+            close: context.l10n.dialogClose,
+          );
+      if (text == null) return;
+      final code = LinkPairingCode.parse(text);
+      if (code == null) {
+        if (mounted) _showMessage(context.l10n.linkScanUnknown);
+        return;
+      }
+      final record = await _controller.pairWithCode(code);
+      if (mounted) _showPaired(record.name);
+    } on CodeScannerException catch (error) {
+      if (!mounted) return;
+      _showMessage(switch (error.error) {
+        CodeScannerError.permission => context.l10n.linkScanPermission,
+        CodeScannerError.failed => context.l10n.linkScanFailed,
+      });
+    } on LinkPairingException catch (error) {
+      if (!mounted) return;
+      if (error.error == LinkPairingError.certificateMismatch) {
+        await _showCertificateWarning();
+      } else {
+        _showMessage(linkPairingErrorMessage(context.l10n, error.error));
+      }
+    } on Object {
+      // Saving the connection failed, such as locked secure storage.
+      if (mounted) _showMessage(context.l10n.linkErrorFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _addManually() async {
@@ -572,6 +615,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         if (server.serverId != ownServerId) server,
     ];
     final searching = state.discovery == LinkDiscoveryStatus.searching;
+    final canScan = ref.watch(codeScannerAvailableProvider).value ?? false;
     return [
       for (final (i, server) in unpaired.indexed)
         SettingsItem(
@@ -598,7 +642,15 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                 )
               : null,
         ),
-      // A phone ends the run with it, like Pair a phone below.
+      // A phone ends the run with these, like Pair a phone below.
+      if (phoneRows && canScan)
+        SettingsItem(
+          key: const ValueKey('link-scan-code'),
+          icon: Icons.qr_code_scanner,
+          title: l10n.linkScanCode,
+          subtitle: l10n.linkScanCodeSubtitle,
+          onTap: _busy ? null : _scanCode,
+        ),
       if (phoneRows)
         SettingsItem(
           key: const ValueKey('link-add-manually'),
@@ -792,6 +844,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         ),
       );
     }
+    final canScan = ref.watch(codeScannerAvailableProvider).value ?? false;
     // Comparing reads the host's songs, so only while it is connected.
     final metadataUpdate =
         state.connection == LinkConnectionState.connected &&
@@ -858,11 +911,27 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
               child: _LinkInset(
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: AppActionButton(
-                    onPressed: _busy ? null : _addManually,
-                    icon: const Icon(Icons.add),
-                    label: Text(l10n.linkAddManually),
-                    tonal: true,
+                  child: Wrap(
+                    spacing: context.tokens.gapMd,
+                    runSpacing: context.tokens.gapSm,
+                    children: [
+                      if (canScan)
+                        AppActionButton(
+                          key: const ValueKey('link-scan-code'),
+                          onPressed: _busy ? null : _scanCode,
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: Text(l10n.linkScanCode),
+                          tonal: true,
+                        ),
+                      AppActionButton(
+                        onPressed: _busy ? null : _addManually,
+                        icon: const Icon(Icons.add),
+                        label: Text(l10n.linkAddManually),
+                        tonal: true,
+                        // One button leads, the easier way to pair.
+                        outlined: canScan,
+                      ),
+                    ],
                   ),
                 ),
               ),

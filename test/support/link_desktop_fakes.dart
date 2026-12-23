@@ -65,6 +65,9 @@ class FakeLinkBackend implements LinkDesktopBackend {
     pin: '123456',
     expiresMs: DateTime.now().millisecondsSinceEpoch + 300000,
     fingerprint: fakeFingerprint,
+    secret: '0f' * 16,
+    serverId: 'server-1',
+    addresses: const ['https://192.168.18.5:47710'],
   );
 
   final _requests = StreamController<LinkRequestEvent>.broadcast();

@@ -10,6 +10,7 @@ import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/network_storage_service.dart';
@@ -1779,6 +1780,69 @@ void main() {
       expect(harness.state.unpaired.single.host, '192.168.18.5');
     },
   );
+
+  group('a scanned code', () {
+    final code = LinkPairingCode(
+      fingerprint: linkTestFingerprint('a'),
+      secret: '0f' * 16,
+      serverId: 'a',
+      port: 47710,
+      hosts: const ['10.0.0.8', '10.0.0.9', '192.168.18.5'],
+    );
+
+    test('pairs with the device it names, at any of its addresses', () async {
+      final harness = await _started();
+      // Another device took one of the addresses, and one is gone.
+      harness.pairing.targets['10.0.0.9'] = linkTestTarget('b');
+      harness.pairing.targets['192.168.18.5'] = linkTestTarget(
+        'a',
+        host: '192.168.18.5',
+      );
+      final record = await harness.controller.pairWithCode(code);
+      expect(record.serverId, 'a');
+      expect(record.address, 'https://192.168.18.5:47710');
+      expect(record.typedAddress, isFalse);
+      expect(harness.pairing.pins, [code.secret]);
+      expect(harness.pairing.methods, [LinkPairingMethod.qr]);
+      expect(
+        harness.pairing.probes.map((probe) => probe.address.host),
+        code.hosts,
+      );
+      for (final probe in harness.pairing.probes) {
+        expect(probe.address.port, 47710);
+        expect(probe.expectedFingerprint, code.fingerprint);
+      }
+    });
+
+    Future<void> refused(
+      LinkClientHarness harness,
+      LinkPairingError error,
+    ) async {
+      await expectLater(
+        harness.controller.pairWithCode(code),
+        throwsA(
+          isA<LinkPairingException>().having((e) => e.error, 'error', error),
+        ),
+      );
+      expect(harness.state.servers, isEmpty);
+    }
+
+    test('stores nothing when no address answers as that device', () async {
+      final harness = await _started();
+      await refused(harness, LinkPairingError.unreachable);
+      // Someone answers, but not that device: worth a warning.
+      harness.pairing.targets['10.0.0.9'] = linkTestTarget('b');
+      await refused(harness, LinkPairingError.certificateMismatch);
+      expect(harness.pairing.pins, isEmpty);
+    });
+
+    test('stores nothing when its window is over', () async {
+      final harness = await _started();
+      harness.pairing.targets['10.0.0.8'] = linkTestTarget('a');
+      harness.pairing.error = LinkPairingError.codeExpired;
+      await refused(harness, LinkPairingError.codeExpired);
+    });
+  });
 
   test('disposing closes the session and discovery', () async {
     final harness = LinkClientHarness();

@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 abstract interface class LinkPairingExchange {
   /// Starts pairing [deviceId] with the computer [serverId]. [fingerprint]
   /// is the certificate this phone saw itself, [method] says what [secret]
-  /// is (`pin`). The answer's `message` goes into `pair/start`.
+  /// is (`pin` or `qr`). The answer's `message` goes into `pair/start`.
   Future<({String id, String message})> start({
     required String method,
     required String secret,

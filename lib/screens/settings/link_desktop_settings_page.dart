@@ -20,6 +20,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
 import 'package:mornye/widgets/link/link_pairing_digits.dart';
+import 'package:mornye/widgets/link/link_pairing_qr.dart';
 import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -440,7 +441,7 @@ void _toast(BuildContext context, String message) =>
 void _toastError(BuildContext context, Object error) =>
     _toast(context, context.l10n.snackbarError(context.friendlyError(error)));
 
-/// Shows the pairing PIN, the security code and a countdown until a phone
+/// Shows the pairing PIN, a code to scan instead and a countdown until a phone
 /// pairs or the window closes. Pops the [LinkPairingEvent] that ended it,
 /// or null when the owner cancels.
 class LinkDesktopPairingDialog extends StatefulWidget {
@@ -526,42 +527,55 @@ class _LinkDesktopPairingDialogState extends State<LinkDesktopPairingDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final scanText = widget.window.scanText;
     final seconds = (_remainingMs / 1000).ceil();
     final countdown =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
     return AppAlertDialog(
       title: Text(l10n.linkDesktopPairPhone),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.phone
-                ? l10n.linkPhoneHostPairInstructions
-                : l10n.linkDesktopPairInstructions,
-          ),
-          SizedBox(height: context.tokens.gapLg),
-          LinkPairingDigits(
-            widget.window.pin,
-            key: const ValueKey('link-pairing-pin'),
-          ),
-          SizedBox(height: context.tokens.gapLg),
-          Text(
-            (widget.phone
-                ? l10n.linkPhoneHostPairCheckCode
-                : l10n.linkDesktopPairCheckCode)(
-              linkGroupedCode(linkShortFingerprint(widget.window.fingerprint)),
+      // Taller than a phone on its side, or with large text.
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.phone
+                  ? l10n.linkPhoneHostPairInstructions
+                  : l10n.linkDesktopPairInstructions,
             ),
-          ),
-          SizedBox(height: context.tokens.gapSm),
-          Text(
-            l10n.linkDesktopPairExpires(countdown),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
+            SizedBox(height: context.tokens.gapLg),
+            LinkPairingDigits(
+              widget.window.pin,
+              key: const ValueKey('link-pairing-pin'),
             ),
-          ),
-        ],
+            SizedBox(height: context.tokens.gapLg),
+            Text(
+              (widget.phone
+                  ? l10n.linkPhoneHostPairCheckCode
+                  : l10n.linkDesktopPairCheckCode)(
+                linkGroupedCode(
+                  linkShortFingerprint(widget.window.fingerprint),
+                ),
+              ),
+            ),
+            if (scanText != null) ...[
+              SizedBox(height: context.tokens.gapLg),
+              Text(l10n.linkDesktopPairScan),
+              SizedBox(height: context.tokens.gapMd),
+              LinkPairingQr(scanText, key: const ValueKey('link-pairing-qr')),
+              SizedBox(height: context.tokens.gapSm),
+            ],
+            SizedBox(height: context.tokens.gapSm),
+            Text(
+              l10n.linkDesktopPairExpires(countdown),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
       ),
       actions: [
         AppDialogAction(
