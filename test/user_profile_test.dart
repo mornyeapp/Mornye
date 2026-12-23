@@ -555,6 +555,41 @@ void main() {
     });
   }
 
+  testWidgets('the profile initial stays until the first decoded photo', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final photo = File(p.join(directory.path, 'avatar-1.png'));
+    final provider = ResizeImage.resizeIfNeeded(40, null, FileImage(photo));
+    final key = await provider.obtainKey(ImageConfiguration.empty);
+    final cache = PaintingBinding.instance.imageCache;
+    final ready = Completer<ImageInfo>();
+    cache.putIfAbsent(key, () => OneFrameImageStreamCompleter(ready.future));
+    addTearDown(() => cache.evict(key));
+    Widget avatar(String? path) => MaterialApp(
+      home: Center(
+        child: ProfileAvatar(name: 'Listener', photoPath: path),
+      ),
+    );
+    await tester.pumpWidget(avatar(null));
+    final before = tester.getRect(find.byType(ClipOval));
+    expect(find.text('L'), findsOneWidget);
+    await tester.pumpWidget(avatar(photo.path));
+    expect(find.text('L'), findsOneWidget);
+    expect(tester.getRect(find.byType(ClipOval)), before);
+
+    final image = (await tester.runAsync(
+      () => createTestImage(width: 40, height: 40),
+    ))!;
+    ready.complete(ImageInfo(image: image));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('L'), findsNothing);
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
+    expect(tester.getRect(find.byType(ClipOval)), before);
+  });
+
   testWidgets('Home avatar opens Settings and reflects the saved name', (
     tester,
   ) async {
