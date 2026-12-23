@@ -22,13 +22,17 @@ const double _rowExtent = _rowHeight + 2;
 const double _glyphLabelStart = 56;
 const double _pictureLabelStart = 64;
 
+/// The room of a label that starts at [start], in the expanded rail.
+double _labelWidth(double start) =>
+    desktopSidebarWidth - (_panelMargin + _rowInset) * 2 - start - 16;
+
 /// What the rail's width asks of its rows: [labelled] rows carry their
 /// label, which [labels] fades while the rail widens and narrows.
 typedef _RailState = ({bool extended, bool labelled, Animation<double> labels});
 
 /// The Material computer's navigation: one round panel that floats beside
-/// the page as the player floats over it. It holds the app's icon, the
-/// destinations, the user's playlists as covers when [onOpenLibraryLink]
+/// the page as the player floats over it. It holds the app's icon and name,
+/// the destinations, the user's playlists as covers when [onOpenLibraryLink]
 /// opens them, and the Store and Settings at the bottom.
 ///
 /// Collapsed it shows icons and covers alone, named by tooltips; expanded to
@@ -151,6 +155,37 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
     ),
   );
 
+  /// The app's icon, and its name over the rows' labels while they show.
+  Widget _header(BuildContext context, _RailState rail) => SizedBox(
+    height: _menuHeight,
+    child: Stack(
+      children: [
+        PositionedDirectional(start: 0, child: _menu(context)),
+        if (rail.labelled)
+          PositionedDirectional(
+            start: _rowInset + _pictureLabelStart,
+            top: 0,
+            bottom: 0,
+            // Laid out once for the expanded rail, as the labels are.
+            width: _labelWidth(_pictureLabelStart),
+            child: FadeTransition(
+              opacity: rail.labels,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  AppInfo.appName,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
   Widget _destination(
     DesktopDestination destination,
     _RailState rail, {
@@ -244,6 +279,7 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
             // Every row is built here once; only the width moves.
             final contents = _contents(
               room.maxHeight - _panelMargin * 2,
+              header: _header(context, rail),
               primary: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -304,6 +340,7 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
   /// scroll with them.
   Widget _contents(
     double height, {
+    required Widget header,
     required Widget primary,
     required double primaryHeight,
     required Widget? playlists,
@@ -322,10 +359,7 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
         if (widget.onToggleExtended == null)
           const SizedBox(height: end)
         else
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _menu(context),
-          ),
+          header,
         if (fits) primary,
         Expanded(
           child: fits && playlists == null
@@ -767,11 +801,7 @@ class _RailRow extends StatelessWidget {
                             bottom: 0,
                             // Laid out once for the expanded rail, which
                             // uncovers it.
-                            width:
-                                desktopSidebarWidth -
-                                (_panelMargin + _rowInset) * 2 -
-                                labelStart -
-                                16,
+                            width: _labelWidth(labelStart),
                             child: ExcludeSemantics(
                               child: FadeTransition(
                                 opacity: rail.labels,

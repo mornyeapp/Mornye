@@ -143,8 +143,8 @@ void paintSettingsWindow(
   );
 }
 
-/// The navigation's panel: the app's icon, its tabs, a playlist under its
-/// heading, and the Store and the profile at its foot.
+/// The navigation's panel: the app's icon and name, its tabs, a playlist
+/// under its heading, and the Store and the profile at its foot.
 void _navigation(Canvas canvas, SettingsWindowInk ink, SettingsWindowTab? tab) {
   canvas.drawRRect(
     RRect.fromLTRBR(12, 12, 208, 788, const Radius.circular(36)),
@@ -154,6 +154,7 @@ void _navigation(Canvas canvas, SettingsWindowInk ink, SettingsWindowTab? tab) {
     RRect.fromLTRBR(28, 28, 68, 68, const Radius.circular(12)),
     _fill(ink.accent),
   );
+  _text(canvas, const Offset(84, 48), 74, ink.text, thickness: 18);
   void item(double y, double label, {bool chosen = false}) {
     if (chosen) {
       canvas.drawRRect(
