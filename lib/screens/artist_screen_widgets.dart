@@ -782,7 +782,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
           ).format(released);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TvTapTarget(
         behavior: HitTestBehavior.opaque,
         onTap: () => _navigateToAlbum(album),
         child: Row(
@@ -1687,11 +1687,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
       // A phone's tile gives under a press, as Home's shelf tiles do.
       child: PhonePressable(
         builder: (context, pressed) => pressed == null
-            ? GestureDetector(
-                onTap: onTap,
-                onLongPress: onLongPress,
-                child: tile,
-              )
+            ? TvTapTarget(onTap: onTap, onLongPress: onLongPress, child: tile)
             : ShelfTileInk(
                 onTap: onTap,
                 onLongPress: onLongPress,

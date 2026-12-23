@@ -899,7 +899,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
               excludeSemantics: true,
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
-                child: GestureDetector(
+                child: TvTapTarget(
                   behavior: HitTestBehavior.opaque,
                   onTap: onShowAll,
                   child: Row(

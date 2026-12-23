@@ -180,6 +180,24 @@ class _RewindStoryState extends State<_RewindStory>
     }
   }
 
+  /// Left and Right on a remote turn the slides, as a tap on either side.
+  KeyEventResult _onRemoteKey(FocusNode node, KeyEvent event) {
+    final side = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowLeft => -1,
+      LogicalKeyboardKey.arrowRight => 1,
+      _ => 0,
+    };
+    if (side == 0) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) {
+      _go(
+        Directionality.of(context) == TextDirection.rtl
+            ? _index - side
+            : _index + side,
+      );
+    }
+    return KeyEventResult.handled;
+  }
+
   /// Offers the summary card, with the visible slide as the alternative.
   Future<void> _chooseShare() async {
     final shareSlide = await showAppModalBottomSheet<bool>(
@@ -450,7 +468,14 @@ class _RewindStoryState extends State<_RewindStory>
       layer: 3,
       ownTitleBarOnly: true,
       color: palette.background,
-      child: story,
+      child: isAndroidTv
+          ? Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: _onRemoteKey,
+              child: story,
+            )
+          : story,
     );
   }
 }

@@ -46,6 +46,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/custom_font_setting.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 
 part 'appearance_settings_page_widgets.dart';
 

@@ -15,6 +15,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
     show DesktopSheetButtons;
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, materialRefreshedLayout, settingsGroupColor;
 import 'package:mornye/utils/adaptive_layout.dart'
@@ -366,7 +367,7 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
             ? Rect.fromLTRB(0, lastTop, side(fadeStart), height)
             : Rect.fromLTRB(fadeStart, lastTop, width, height);
         void open() => _showFullDescription(context, text);
-        return GestureDetector(
+        return TvTapTarget(
           behavior: HitTestBehavior.opaque,
           onTap: open,
           child: SizedBox(

@@ -24,6 +24,7 @@ import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/song_action_sheet.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 
 class DownloadServicePicker extends ConsumerStatefulWidget {
   final String? trackName;
@@ -1049,7 +1050,7 @@ class _ServiceChip extends StatelessWidget {
         ],
       ),
     );
-    return GestureDetector(
+    return TvTapTarget(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: ConstrainedBox(

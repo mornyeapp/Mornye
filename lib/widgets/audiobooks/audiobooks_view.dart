@@ -46,6 +46,7 @@ import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/track_card.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 
 /// Audiobooks: the books found in the listener's audiobook folders.
 ///
@@ -853,7 +854,7 @@ class _BookTile extends ConsumerWidget {
                   child: tile,
                 ),
               )
-            : GestureDetector(
+            : TvTapTarget(
                 behavior: HitTestBehavior.opaque,
                 onTap: open,
                 child: tile,

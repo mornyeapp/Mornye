@@ -166,6 +166,7 @@ import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/row_action_reveal.dart';
 import 'package:mornye/widgets/desktop/selection_bar_room.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 
 part 'queue_tab_helpers.dart';
 part 'queue_tab_widgets.dart';

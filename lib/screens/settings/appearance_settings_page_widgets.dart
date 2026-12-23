@@ -740,7 +740,7 @@ class _ColorPalettePicker extends StatelessWidget {
               label: context.l10n.appearanceSelectAccentColor(colorHex),
               // A swatch gives under the finger, as the icon tiles do.
               child: PhonePressGive(
-                child: GestureDetector(
+                child: TvTapTarget(
                   onTap: () => onColorSelected(color),
                   child: _ColorPaletteItem(
                     color: color,

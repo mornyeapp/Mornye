@@ -18,12 +18,15 @@ import 'package:mornye/screens/extension_collection_screens.dart'
     show ExtensionArtistScreen, ExtensionAlbumScreen;
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/tv_focus_traversal.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 
 final _log = AppLogger('ClickableMetadata');
 
@@ -813,6 +816,24 @@ class _ClickableArtistNameState extends State<ClickableArtistName> {
 
   @override
   Widget build(BuildContext context) {
+    final name = _name(context);
+    // A remote selects a name of its own, as in a page header. The names in
+    // a row stay with the row, whose menu opens the artist.
+    if (!isAndroidTv || _artistTargets.isEmpty || tvInsideItem(context)) {
+      return name;
+    }
+    return TvFocusable(
+      onPressed: () => navigateToArtistCredits(
+        context,
+        artistNames: widget.artistName,
+        artistIds: widget.artistId,
+        extensionId: widget.extensionId,
+      ),
+      child: name,
+    );
+  }
+
+  Widget _name(BuildContext context) {
     if (_artistTargets.isEmpty) {
       return Text(
         widget.artistName,

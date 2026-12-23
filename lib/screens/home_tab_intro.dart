@@ -1501,7 +1501,7 @@ class _HomeSection extends StatelessWidget {
                 ? heading
                 : Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: GestureDetector(
+                    child: TvTapTarget(
                       behavior: HitTestBehavior.opaque,
                       onTap: onShowAll,
                       child: MouseRegion(

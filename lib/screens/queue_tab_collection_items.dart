@@ -717,7 +717,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       excludeSemantics: true,
       onTap: onTap,
       onLongPress: onLongPress,
-      child: GestureDetector(
+      child: TvTapTarget(
         onTap: onTap,
         onLongPress: onLongPress,
         child: Column(
@@ -1089,7 +1089,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 button: true,
                 checked: isSelected,
                 label: playlist.name,
-                child: GestureDetector(
+                child: TvTapTarget(
                   onTap: () => _togglePlaylistSelection(playlist.id),
                   behavior: HitTestBehavior.opaque,
                   child: ConstrainedBox(

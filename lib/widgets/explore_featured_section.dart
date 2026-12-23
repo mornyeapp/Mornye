@@ -5,6 +5,7 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -122,7 +123,7 @@ class ExploreFeaturedSection extends StatelessWidget {
                         builder: (itemContext) => Semantics(
                           button: true,
                           child: PhonePressGive(
-                            child: GestureDetector(
+                            child: TvTapTarget(
                               behavior: HitTestBehavior.opaque,
                               onTap: () => onItemTap(
                                 item,

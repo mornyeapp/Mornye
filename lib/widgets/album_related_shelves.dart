@@ -36,6 +36,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/track_card.dart' show connectedRunTitleInset;
+import 'package:mornye/widgets/tv_navigation.dart';
 
 /// "More by" shelf under a catalog album's songs: the artist's other albums
 /// from the album's metadata provider, read only once the shelf is built
@@ -600,7 +601,7 @@ class _ShelfHeading extends StatelessWidget {
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
+          child: TvTapTarget(
             behavior: HitTestBehavior.opaque,
             onTap: onShowAll,
             child: ConstrainedBox(
@@ -700,7 +701,7 @@ class _ShelfCard extends StatelessWidget {
         child: context.isMornye
             ? MouseRegion(
                 cursor: SystemMouseCursors.click,
-                child: GestureDetector(
+                child: TvTapTarget(
                   behavior: HitTestBehavior.opaque,
                   onTap: item.onTap,
                   child: body,

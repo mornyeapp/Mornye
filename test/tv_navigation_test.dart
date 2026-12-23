@@ -9,7 +9,9 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
@@ -154,7 +156,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('remote enters a touch tile, opens its menu and activates once', (
+  testWidgets('remote enters a touch tile, presses it or opens its menu', (
     tester,
   ) async {
     var taps = 0;
@@ -172,13 +174,313 @@ void main() {
     );
     await key(tester, LogicalKeyboardKey.arrowDown);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+    expect(taps, 0);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect((taps, menus), (1, 0));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
+    expect((taps, menus), (1, 1));
     await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
     await tester.pump();
-    expect(taps, 1);
+    expect((taps, menus), (1, 1));
     await key(tester, LogicalKeyboardKey.contextMenu);
-    expect(menus, 1);
+    expect((taps, menus), (1, 2));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a held OK does what a long press does on rows and regions', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    await pumpTv(
+      tester,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => calls.add('row'),
+            onLongPress: () => calls.add('row menu'),
+            child: const SizedBox(height: 60, child: Text('Row')),
+          ),
+          DesktopContextMenuRegion(
+            onContextMenu: (_) => calls.add('region menu'),
+            child: InkWell(
+              onTap: () => calls.add('region'),
+              child: const SizedBox(height: 60, child: Text('Region')),
+            ),
+          ),
+          TextButton(
+            onPressed: () => calls.add('button'),
+            child: const Text('Button'),
+          ),
+        ],
+      ),
+    );
+    Future<void> hold() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+      for (var i = 0; i < 5; i++) {
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+    }
+
+    for (var i = 0; i < 3; i++) {
+      if (i != 0) await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.select);
+      await hold();
+      await key(tester, LogicalKeyboardKey.contextMenu);
+    }
+    expect(calls, [
+      'row', 'row menu', 'row menu', //
+      'region', 'region menu', 'region menu', //
+      // A button has no menu: holding presses it once, not repeatedly.
+      'button', 'button',
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final press in [
+    LogicalKeyboardKey.select,
+    LogicalKeyboardKey.gameButtonA,
+  ]) {
+    testWidgets('a held ${press.keyLabel} leaves the opened menu open', (
+      tester,
+    ) async {
+      var chosen = 0;
+      await pumpTv(
+        tester,
+        Builder(
+          builder: (context) => InkWell(
+            onTap: () {},
+            onLongPress: () => showContextMenu(
+              context,
+              position: const Offset(200, 100),
+              groups: [
+                [
+                  ContextMenuAction(
+                    icon: Icons.album,
+                    label: 'First',
+                    onSelected: () => chosen++,
+                  ),
+                ],
+              ],
+            ),
+            child: const SizedBox(width: 160, height: 60, child: Text('Row')),
+          ),
+        ),
+      );
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyDownEvent(press);
+      for (var i = 0; i < 10; i++) {
+        await tester.sendKeyRepeatEvent(press);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.sendKeyUpEvent(press);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('First'), findsOneWidget);
+      expect(chosen, 0);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, press);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(chosen, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    for (final text in ['', 'abc']) {
+      testWidgets('arrows leave a text field, Mornye: $mornye "$text"', (
+        tester,
+      ) async {
+        final controller = TextEditingController(text: text);
+        final nodes = {
+          for (final name in ['up', 'left', 'field', 'right', 'down'])
+            name: FocusNode(debugLabel: name),
+        };
+        addTearDown(controller.dispose);
+        for (final node in nodes.values) {
+          addTearDown(node.dispose);
+        }
+        Widget button(String name) => TextButton(
+          focusNode: nodes[name],
+          onPressed: () {},
+          child: Text(name),
+        );
+        await pumpTv(
+          tester,
+          Column(
+            children: [
+              button('up'),
+              Row(
+                children: [
+                  button('left'),
+                  Expanded(
+                    child: TextField(
+                      focusNode: nodes['field'],
+                      controller: controller,
+                    ),
+                  ),
+                  button('right'),
+                ],
+              ),
+              button('down'),
+            ],
+          ),
+          mornye: mornye,
+        );
+        String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
+        for (final (arrow, name, caret) in [
+          (LogicalKeyboardKey.arrowUp, 'up', 1),
+          (LogicalKeyboardKey.arrowDown, 'down', 1),
+          (LogicalKeyboardKey.arrowLeft, 'left', 0),
+          (LogicalKeyboardKey.arrowRight, 'right', text.length),
+        ]) {
+          nodes['field']!.requestFocus();
+          await tester.pump();
+          controller.selection = TextSelection.collapsed(
+            offset: caret.clamp(0, text.length),
+          );
+          await tester.pump();
+          await key(tester, arrow);
+          expect(focused(), name, reason: arrow.keyLabel);
+        }
+        if (text.isEmpty) return;
+        // Inside the text the arrows move the caret, and a held one stops
+        // at its end.
+        nodes['field']!.requestFocus();
+        await tester.pump();
+        controller.selection = const TextSelection.collapsed(offset: 1);
+        await key(tester, LogicalKeyboardKey.arrowRight);
+        expect(controller.selection.extentOffset, 2);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+        for (var i = 0; i < 5; i++) {
+          await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+        }
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        expect(focused(), 'field');
+        expect(controller.selection.extentOffset, 3);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('a long text is walked line by line before it is left', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'one\ntwo\nthree');
+    final field = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(field.dispose);
+    await pumpTv(
+      tester,
+      Column(
+        children: [
+          TextField(focusNode: field, controller: controller, maxLines: null),
+          TextButton(onPressed: () {}, child: const Text('Save')),
+        ],
+      ),
+    );
+    field.requestFocus();
+    await tester.pump();
+    controller.selection = const TextSelection.collapsed(offset: 0);
+    await tester.pump();
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(field.hasPrimaryFocus, isTrue);
+    expect(controller.selection.extentOffset, 8);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(field.hasPrimaryFocus, isFalse);
+  });
+
+  testWidgets('the keyboard opens on OK, not while passing a field', (
+    tester,
+  ) async {
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    await pumpTv(
+      tester,
+      Column(
+        children: [
+          TextButton(onPressed: () {}, child: const Text('Above')),
+          TextField(focusNode: field),
+        ],
+      ),
+    );
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(field.hasPrimaryFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  testWidgets('focus leaves a page for the menu and skips a covered page', (
+    tester,
+  ) async {
+    final pages = GlobalKey<NavigatorState>();
+    final nodes = <String, FocusNode>{};
+    Widget button(String name) => TextButton(
+      focusNode: nodes[name] ??= FocusNode(debugLabel: name),
+      onPressed: () {},
+      child: Text(name),
+    );
+    addTearDown(() {
+      for (final node in nodes.values) {
+        node.dispose();
+      }
+    });
+    Route<void> page(Alignment alignment, String name) => PageRouteBuilder(
+      pageBuilder: (_, _, _) =>
+          Align(alignment: alignment, child: button(name)),
+    );
+    await pumpTv(
+      tester,
+      Row(
+        children: [
+          SizedBox(width: 160, child: button('menu')),
+          Expanded(
+            child: Navigator(
+              key: pages,
+              routeDirectionalTraversalEdgeBehavior:
+                  TraversalEdgeBehavior.parentScope,
+              onGenerateInitialRoutes: (_, _) => [
+                page(Alignment.center, 'covered'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    pages.currentState!.push(page(Alignment.topRight, 'top'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
+    nodes['top']!.requestFocus();
+    await tester.pump();
+    await key(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focused(), 'menu');
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(focused(), 'top');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('an artist is a stop of its own only outside a row', (
+    tester,
+  ) async {
+    const artist = ClickableArtistName(artistName: 'Artist');
+    await pumpTv(
+      tester,
+      Column(
+        children: [
+          artist,
+          InkWell(onTap: () {}, child: artist),
+        ],
+      ),
+    );
+    expect(find.byType(TvFocusable), findsOneWidget);
   });
 
   testWidgets('nested button keeps its action instead of activating its tile', (

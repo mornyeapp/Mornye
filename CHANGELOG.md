@@ -86,6 +86,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **An update kept downloading after Cancel**: On a tablet or a computer, closing the update prompt during a download now stops the download. Before, it went on unseen, and on Android the installer opened anyway.
+- **Getting around with a TV remote**: On Android TV, the arrows now leave a text field, and the keyboard opens when you press OK on it. Hold OK on a song, album or playlist for what a long press does on a phone. Album covers, folders, artist names and section titles that only answered a touch can be selected, and Left leads back to the side menu.
 - **Artists and album details in the Library**: Artists are grouped by album artist again, and *Artist grouping* in Settings lets you choose the track artist or every credited artist instead. An album shows the right number of songs and minutes, and one whose songs differ in quality says *Mixed quality* and lists them when tapped.
 - **Seeking in E-AC-3 and AC-4 files**: On Android, seeking works again in local songs in these two formats.
 - **Missing cover on the lock screen**: Some downloaded songs had no cover in the notification and on the lock screen, although the app showed one. They have it now.

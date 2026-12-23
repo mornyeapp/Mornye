@@ -66,6 +66,7 @@ import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 
 /// One Library folder: its path and counts, Play and Shuffle over every
 /// song under it, the folders inside it, then its own songs. Without
@@ -1177,7 +1178,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
                   ),
                 ),
               )
-            : GestureDetector(
+            : TvTapTarget(
                 behavior: HitTestBehavior.opaque,
                 onTap: open,
                 child: tile,

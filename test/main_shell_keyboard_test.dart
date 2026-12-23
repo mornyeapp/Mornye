@@ -355,6 +355,61 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       },
     );
+
+    testWidgets('a remote gets back to the TV menu from every tab, '
+        'Mornye: $mornye', (tester) async {
+      await pumpShell(tester, tv: true, mornye: mornye, search: true);
+      await tester.pump(const Duration(milliseconds: 200));
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      FocusNode? focused() => FocusManager.instance.primaryFocus;
+      bool onMenu() =>
+          focused()?.debugLabel?.startsWith('TV destination') ?? false;
+      final count = tester
+          .widget<TvShell>(find.byType(TvShell))
+          .destinations
+          .length;
+      var fields = 0;
+      for (var tab = 0; tab < count; tab++) {
+        String target() => 'TV destination $tab';
+        final above = int.parse(focused()!.debugLabel!.split(' ').last) > tab;
+        while (focused()?.debugLabel != target()) {
+          expect(onMenu(), isTrue);
+          await press(
+            above ? LogicalKeyboardKey.arrowUp : LogicalKeyboardKey.arrowDown,
+          );
+        }
+        await press(LogicalKeyboardKey.select);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(focused()?.debugLabel, target());
+        await press(LogicalKeyboardKey.arrowRight);
+        expect(onMenu(), isFalse, reason: 'tab $tab has nothing to select');
+        for (var down = 0; down < 6 && !onMenu(); down++) {
+          await press(LogicalKeyboardKey.arrowDown);
+        }
+        final input = find.byType(EditableText).hitTestable();
+        if (input.evaluate().isNotEmpty) {
+          fields++;
+          final field = tester.widget<EditableText>(input.first).focusNode;
+          field.requestFocus();
+          await tester.pump();
+          expect(field.hasPrimaryFocus, isTrue);
+          await press(LogicalKeyboardKey.arrowDown);
+          expect(field.hasPrimaryFocus, isFalse, reason: 'field in tab $tab');
+        }
+        for (var left = 0; left < 12 && !onMenu(); left++) {
+          await press(LogicalKeyboardKey.arrowLeft);
+        }
+        expect(onMenu(), isTrue, reason: 'tab $tab at ${focused()?.rect}');
+      }
+      expect(fields, greaterThan(0));
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 1));
+    });
   }
 }
 

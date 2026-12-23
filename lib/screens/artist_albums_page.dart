@@ -127,7 +127,7 @@ class _AlbumShelfChevronHeading extends StatelessWidget {
     excludeSemantics: true,
     child: MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TvTapTarget(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
@@ -201,7 +201,7 @@ class _ArtistAlbumCell extends StatelessWidget {
         // A phone's cell gives under a press, as Home's shelf tiles do.
         child: PhonePressable(
           builder: (context, pressed) => pressed == null
-              ? GestureDetector(
+              ? TvTapTarget(
                   behavior: HitTestBehavior.opaque,
                   onTap: onTap,
                   child: body,

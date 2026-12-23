@@ -20,6 +20,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/track_card.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 
 /// The start inset of a Live radio heading, in line with the row titles. The
 /// refreshed Material look sets it at the large title's 24, as Home does.
@@ -383,7 +384,7 @@ class RadioSectionHeading extends StatelessWidget {
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
+          child: TvTapTarget(
             behavior: HitTestBehavior.opaque,
             onTap: onShowAll,
             child: ConstrainedBox(

@@ -1590,7 +1590,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ],
           ],
         ),
-        child: GestureDetector(
+        child: TvTapTarget(
           // A phone's or tablet's cell takes the tap in its own ink.
           onTap: _touchLibrary(context) ? null : onTap,
           child: _touchLibrary(context)
