@@ -329,8 +329,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     final mediaItem = ref.watch(currentMediaItemProvider).value;
     if (context.isMornye) {
       final player = _buildPlayer(context, mediaItem);
-      if (!desktopNativeTitleBarColored) return player;
-      // A native title bar takes the color the page's gradient starts on.
+      if (!desktopTitleBarColorFollowed) return player;
+      // The top of the window takes the color the page's gradient starts on.
       return CoverSourceColorBuilder(
         imageSource: mediaItem?.artUri?.toString(),
         builder: (context, sourceColor) => DesktopTitleBarColor(

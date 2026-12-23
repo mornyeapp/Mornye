@@ -15,7 +15,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart';
 /// Windows sends the pointer over them to the window itself, which is what
 /// opens its layouts under the maximize button, so the runner clicks them
 /// and reports hover and press ([desktopWindowButtonState]). They take
-/// Flutter's own clicks too, for screen readers.
+/// Flutter's own clicks too, for Linux and for screen readers.
 class DesktopWindowButtons extends StatefulWidget {
   const DesktopWindowButtons({super.key});
 
@@ -27,6 +27,7 @@ class _DesktopWindowButtonsState extends State<DesktopWindowButtons> {
   static final _listenable = Listenable.merge([
     desktopWindowActive,
     desktopWindowButtonState,
+    desktopWindowButtonsShown,
     desktopWindowContrast,
     desktopWindowMaximized,
     DesktopTitleBarColor.dark,
@@ -63,7 +64,7 @@ class _DesktopWindowButtonsState extends State<DesktopWindowButtons> {
         textDirection: TextDirection.ltr,
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final button in DesktopWindowButton.values)
+          for (final button in desktopWindowButtonsShown.value)
             _WindowButton(
               key: ValueKey('desktop-window-${button.name}'),
               button: button,

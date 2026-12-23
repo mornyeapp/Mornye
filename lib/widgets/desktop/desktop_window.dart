@@ -16,7 +16,7 @@ bool? debugDesktopTitleBarInContentOverride;
 /// Whether the window content reaches under a transparent title bar, with
 /// the window controls over the top of the sidebar. The macOS
 /// window does this (`macos/Runner/MainFlutterWindow.swift`). For Windows
-/// see [desktopHasOwnTitleBar]; Linux keeps its native frame.
+/// and Linux see [desktopHasOwnTitleBar].
 bool get desktopTitleBarInContent =>
     debugDesktopTitleBarInContentOverride ??
     (isDesktopPlatform &&
@@ -27,11 +27,13 @@ bool get desktopTitleBarInContent =>
 /// ([desktopHasOwnTitleBar]). Widgets for that sit in the tree only there,
 /// and stay in it when the frame changes, so no page loses its state.
 bool get desktopOwnTitleBarPlatform =>
-    defaultTargetPlatform == TargetPlatform.windows;
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.linux;
 
-/// Whether the window's frame has no title bar of its own. Only the Windows
-/// runner says so (`windows/runner/flutter_window.cpp`), and only while it
-/// is true; without its word the window keeps its native title bar.
+/// Whether the window's frame has no title bar of its own. The runner says
+/// so (`windows/runner/flutter_window.cpp`, `linux/runner/my_application.cc`)
+/// and only while it is true; without its word the window keeps its native
+/// title bar.
 final desktopOwnTitleBar = ValueNotifier<bool>(false);
 
 /// Whether the page reaches the top edge of the window and the app draws
@@ -54,6 +56,7 @@ class DesktopWindowModeScope extends InheritedNotifier<Listenable> {
   static final Listenable _frame = Listenable.merge([
     desktopWindowMode,
     desktopOwnTitleBar,
+    desktopWindowButtonsShown,
   ]);
 
   @override
@@ -77,12 +80,21 @@ bool desktopOwnTitleBarFor(BuildContext context) {
 /// The window buttons the app draws, in their order from the left.
 enum DesktopWindowButton { minimize, maximize, close }
 
+/// The window buttons to draw: all on Windows, those of the desktop's own
+/// windows on Linux.
+final desktopWindowButtonsShown = ValueNotifier<List<DesktopWindowButton>>(
+  DesktopWindowButton.values,
+);
+
 /// Width of one window button, that of a Windows caption button.
 const double desktopWindowButtonWidth = 46;
 
-/// Width the page's top row keeps free at its right: the three buttons and
-/// 8 px before them.
-const double desktopWindowButtonsRoom = desktopWindowButtonWidth * 3 + 8;
+/// Width the page's top row keeps free at its right: the buttons and 8 px
+/// before them.
+double get desktopWindowButtonsRoom {
+  final count = desktopWindowButtonsShown.value.length;
+  return count == 0 ? 0 : desktopWindowButtonWidth * count + 8;
+}
 
 /// Height of the window buttons: the page's own top row, which is Material's
 /// toolbar or Mornye's.
@@ -216,6 +228,14 @@ void _receiveWindowFrame(Object? value) {
   desktopWindowMaximized.value = value['maximized'] == true;
   desktopWindowContrast.value = DesktopWindowContrast._parse(value['contrast']);
   desktopWindowSnapLayouts = value['snapLayouts'] == true;
+  final names = value['buttons'];
+  final buttons = [
+    for (final button in DesktopWindowButton.values)
+      if (names is! List || names.contains(button.name)) button,
+  ];
+  if (!listEquals(buttons, desktopWindowButtonsShown.value)) {
+    desktopWindowButtonsShown.value = buttons;
+  }
   desktopOwnTitleBar.value = value['ownTitleBar'] == true;
 }
 
@@ -229,7 +249,7 @@ void _receiveWindowButtons(Object? value) {
   );
 }
 
-/// Asks the Windows runner which frame the window has. Called before the
+/// Asks the runner which frame the window has. Called before the
 /// first frame, so the first page already leaves room for the buttons.
 Future<void> loadDesktopWindowFrame() async {
   if (!isDesktopPlatform || !desktopOwnTitleBarPlatform) return;
@@ -244,12 +264,16 @@ Future<void> loadDesktopWindowFrame() async {
   }
 }
 
-/// Tells the runner how large each window button is drawn, in the window's
-/// logical pixels. It finds them from the window's top right corner.
-Future<void> setDesktopWindowButtons(Size button) => _invokeWindow(
-  'setWindowButtons',
-  {'width': button.width, 'height': button.height},
-);
+/// Tells the Windows runner, which takes the pointer over the window
+/// buttons, how large each is drawn, in the window's logical pixels. It
+/// finds them from the window's top right corner.
+Future<void> setDesktopWindowButtons(Size button) async {
+  if (defaultTargetPlatform != TargetPlatform.windows) return;
+  await _invokeWindow('setWindowButtons', {
+    'width': button.width,
+    'height': button.height,
+  });
+}
 
 /// Opens the window's system menu at the pointer.
 Future<void> showDesktopSystemMenu() => _invokeWindow('showSystemMenu');
@@ -448,6 +472,11 @@ bool get desktopNativeTitleBarColored =>
     debugDesktopNativeTitleBarColoredOverride ??
     (isDesktopPlatform && Platform.isWindows);
 
+/// Whether something at the window's top follows the color under it: the
+/// native title bar, or the window buttons the app draws.
+bool get desktopTitleBarColorFollowed =>
+    desktopNativeTitleBarColored || desktopOwnTitleBarPlatform;
+
 /// Gives the native title bar the color of what shows under it, so the
 /// window reads as one piece. The highest [layer] mounted wins, then the
 /// newest: the shell covers the app's page color and Now Playing covers the
@@ -486,7 +515,7 @@ class DesktopTitleBarColor extends StatefulWidget {
   }
 
   static void _changed() {
-    if (!desktopNativeTitleBarColored || _scheduled) return;
+    if (!desktopTitleBarColorFollowed || _scheduled) return;
     _scheduled = true;
     // After the frame, so a page swap sends only the color it ends on.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -505,6 +534,7 @@ class DesktopTitleBarColor extends StatefulWidget {
       // A dark bar takes the light title and caption buttons.
       final dark = (luminance + 0.05) * (luminance + 0.05) <= 0.15;
       DesktopTitleBarColor.dark.value = dark;
+      if (!desktopNativeTitleBarColored) return;
       unawaited(
         _invokeWindow('setTitleBarColor', {'color': rgb, 'dark': dark}),
       );

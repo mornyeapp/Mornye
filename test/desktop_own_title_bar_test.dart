@@ -64,6 +64,11 @@ final _l10n = lookupAppLocalizations(const Locale('en'));
 final _calls = <MethodCall>[];
 
 const _windows = TargetPlatformVariant({TargetPlatform.windows});
+const _linux = TargetPlatformVariant({TargetPlatform.linux});
+const _both = TargetPlatformVariant({
+  TargetPlatform.windows,
+  TargetPlatform.linux,
+});
 
 final _buttons = find.byType(DesktopWindowButtons);
 Finder _button(String name) => find.byKey(ValueKey('desktop-window-$name'));
@@ -410,7 +415,7 @@ void main() {
       await _settle(tester);
       expect(_buttons, findsNothing);
       expect(tester.getRect(field), native);
-    }, variant: _windows);
+    }, variant: _both);
 
     testWidgets('$style shows no window buttons in full screen, borderless '
         'or the mini player', (tester) async {
@@ -433,7 +438,7 @@ void main() {
       await _settle(tester);
       expect(_buttons, findsOneWidget);
       expect(tester.state(find.byType(MainShell)), same(shell));
-    }, variant: _windows);
+    }, variant: _both);
 
     testWidgets('$style Now Playing and its panels keep clear of the window '
         'buttons', (tester) async {
@@ -463,7 +468,7 @@ void main() {
       expect(_button('close').hitTestable(), findsOneWidget);
       expect(_underButtons(tester), isEmpty);
       expect(tester.takeException(), isNull);
-    }, variant: _windows);
+    }, variant: _both);
 
     testWidgets('$style albums and dialogs keep clear of the window buttons', (
       tester,
@@ -590,29 +595,74 @@ void main() {
           ], reason: '$y at $interfaceSize');
         }
       }
-    }, variant: _windows);
+    }, variant: _both);
 
-    testWidgets(
-      '$style keeps the native title bar pages on macOS and Linux',
-      (tester) async {
-        // Even if a runner answered as the Windows one does.
-        await _pumpApp(tester, mornye: mornye);
-        expect(_buttons, findsNothing);
-        expect(find.byType(DesktopTopRowGestures), findsNothing);
-        expect(
-          MediaQuery.paddingOf(tester.element(find.byType(MainShell))).top,
-          0,
-        );
-        expect(
-          _calls.map((call) => call.method),
-          isNot(contains('setWindowButtons')),
-        );
-      },
-      variant: const TargetPlatformVariant({
-        TargetPlatform.macOS,
-        TargetPlatform.linux,
-      }),
-    );
+    testWidgets('$style keeps the native title bar pages on macOS', (
+      tester,
+    ) async {
+      // Even if a runner answered as the Windows one does.
+      await _pumpApp(tester, mornye: mornye);
+      expect(_buttons, findsNothing);
+      expect(find.byType(DesktopTopRowGestures), findsNothing);
+      expect(
+        MediaQuery.paddingOf(tester.element(find.byType(MainShell))).top,
+        0,
+      );
+      expect(
+        _calls.map((call) => call.method),
+        isNot(contains('setWindowButtons')),
+      );
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
+    testWidgets('$style draws the buttons a Linux desktop shows', (
+      tester,
+    ) async {
+      debugDesktopNativeTitleBarColoredOverride = null;
+      await _pumpApp(tester, mornye: mornye);
+      expect(tester.getRect(_buttons), Rect.fromLTRB(1280 - 138, 0, 1280, row));
+      for (final tab in ShellTab.values) {
+        await _open(tester, tab);
+        expect(_underButtons(tester), isEmpty, reason: '${tab.name} page');
+      }
+      // The runner has no bar to color and leaves the pointer to the page.
+      expect(
+        _calls.map((call) => call.method),
+        isNot(
+          anyOf(contains('setWindowButtons'), contains('setTitleBarColor')),
+        ),
+      );
+      expect(DesktopTitleBarColor.dark.value, isTrue);
+
+      for (final (name, method) in [
+        ('minimize', 'minimizeWindow'),
+        ('maximize', 'zoomWindow'),
+        ('close', 'closeWindow'),
+      ]) {
+        await tester.tap(_button(name));
+        await tester.pump();
+        expect(_calls.last.method, method);
+      }
+
+      // GNOME shows only close; the page takes the room of the others.
+      await _open(tester, ShellTab.library);
+      final field = find.byType(AppSearchField).hitTestable();
+      final three = tester.getRect(field).right;
+      await _runner('windowFrameChanged', {
+        ..._frame(),
+        'buttons': ['close'],
+      });
+      await _settle(tester);
+      expect(tester.getRect(_buttons), Rect.fromLTRB(1280 - 46, 0, 1280, row));
+      expect(_button('minimize'), findsNothing);
+      expect(tester.getRect(field).right, three + 92);
+      expect(_underButtons(tester), isEmpty);
+
+      await _runner('windowFrameChanged', {..._frame(), 'buttons': <String>[]});
+      await _settle(tester);
+      expect(_button('close'), findsNothing);
+      expect(tester.getRect(field).right, greaterThan(three + 92));
+      expect(tester.takeException(), isNull);
+    }, variant: _linux);
   }
 
   testWidgets('a narrow Mornye Search gives its row to the field and sets the '
@@ -778,7 +828,7 @@ void main() {
     desktopInspectorPanel.value = null;
     await _settle(tester);
     expect(DesktopTitleBarColor.dark.value, isFalse);
-  }, variant: _windows);
+  }, variant: _both);
 
   testWidgets('the window buttons follow the pointer the runner reports', (
     tester,
