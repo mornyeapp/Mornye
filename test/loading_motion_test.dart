@@ -6,6 +6,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 
@@ -77,6 +78,29 @@ void main() {
       });
     }
 
+    for (final hz in [60.0, 120.0]) {
+      testWidgets('a slow first layout keeps the fade in step at $hz Hz', (
+        tester,
+      ) async {
+        tester.view.display.refreshRate = hz;
+        addTearDown(tester.view.display.resetRefreshRate);
+        await tester.pumpWidget(_page(loading: true));
+        await tester.pumpWidget(_page(loading: false));
+        final first = _sliverOpacity(tester);
+        final frame = SteadyStartTicks.frameForRate(hz);
+        await tester.pump(frame);
+        final second = _sliverOpacity(tester);
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(_page(loading: true));
+        await tester.pumpWidget(_page(loading: false));
+        await tester.pump(const Duration(milliseconds: 85));
+        expect(second, greaterThan(first));
+        expect(_sliverOpacity(tester), closeTo(second, 1e-5));
+        await tester.pumpAndSettle();
+        expect(_sliverOpacity(tester), 1);
+      });
+    }
+
     testWidgets('fades loaded content in once over the skeleton', (
       tester,
     ) async {
@@ -88,7 +112,9 @@ void main() {
       expect(first, greaterThan(0));
       expect(first, lessThan(1));
 
-      await tester.pump(const Duration(milliseconds: 50));
+      for (var frame = 0; frame < 3; frame++) {
+        await tester.pump(const Duration(milliseconds: 17));
+      }
       final mid = _sliverOpacity(tester);
       expect(mid, greaterThan(first));
       expect(mid, lessThan(1));
@@ -167,12 +193,57 @@ void main() {
       await tester.tap(find.text('loaded'), warnIfMissed: false);
       expect(taps, 1);
 
-      await tester.pump(const Duration(milliseconds: 50));
+      for (var frame = 0; frame < 3; frame++) {
+        await tester.pump(const Duration(milliseconds: 17));
+      }
       // It leaves as the content arrives, so nothing is left to drop.
       expect(opacityOf('skeleton'), inExclusiveRange(0, 0.6));
       await tester.pumpAndSettle();
       expect(find.text('skeleton'), findsNothing);
       expect(opacityOf('loaded'), 1);
+    });
+
+    testWidgets('only the incoming cover can fly during a dissolve', (
+      tester,
+    ) async {
+      final label = ValueNotifier('loading');
+      addTearDown(label.dispose);
+      HeroMode mode(String label) => tester.widget<HeroMode>(
+        find
+            .ancestor(of: find.text(label), matching: find.byType(HeroMode))
+            .first,
+      );
+
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<String>(
+            valueListenable: label,
+            builder: (context, value, _) => SkeletonCrossfade(
+              child: Hero(
+                key: ValueKey(value),
+                tag: 'cover',
+                child: Text(value),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(mode('loading').enabled, isTrue);
+      label.value = 'loaded';
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final outgoing = mode('loading');
+      final incoming = mode('loaded');
+      expect(outgoing.enabled, isFalse);
+      expect(incoming.enabled, isTrue);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(mode('loading'), same(outgoing));
+        expect(mode('loaded'), same(incoming));
+      }
+      await tester.pumpAndSettle();
+      expect(mode('loaded').enabled, isTrue);
+      expect(find.text('loading'), findsNothing);
     });
 
     testWidgets('Material dissolves a loaded screen over its loading one, '
@@ -292,6 +363,47 @@ void main() {
       expect(find.text('spinner'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(opacityOf(tester, 'empty'), 1);
+      expect(find.text('spinner'), findsNothing);
+    });
+
+    testWidgets('an invisible loading mark schedules no animation frames', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          const CustomScrollView(
+            slivers: [
+              LoadedSliverFadeIn(
+                loading: true,
+                loadingDelay: loadingMarkDelay,
+                sliver: SliverToBoxAdapter(child: AppLoadingIndicator()),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.binding.transientCallbackCount, 0);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a partially visible spinner never flashes at full opacity', (
+      tester,
+    ) async {
+      await tester.pumpWidget(states(loading: true, empty: false, delay: true));
+      await tester.pump(loadingMarkDelay);
+      await tester.pump(const Duration(milliseconds: 16));
+      final before = opacityOf(tester, 'spinner');
+      expect(before, inExclusiveRange(0, 0.5));
+      await tester.pumpWidget(
+        states(loading: false, empty: false, delay: true),
+      );
+      expect(opacityOf(tester, 'spinner'), inInclusiveRange(0, before));
+      expect(opacityOf(tester, 'rows'), greaterThan(0));
+      await tester.pumpAndSettle();
       expect(find.text('spinner'), findsNothing);
     });
 

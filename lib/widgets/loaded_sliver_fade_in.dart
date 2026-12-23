@@ -77,8 +77,12 @@ class LoadedSliverFadeIn extends StatefulWidget {
 
 class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, value: 1)
-    ..addStatusListener(_settled);
+  // The first real rows can be expensive to lay out. Give them the same
+  // protection from a late first frame as the page they are arriving on.
+  late final _controller = AnimationController(
+    vsync: SteadyStartTicks(this),
+    value: 1,
+  )..addStatusListener(_settled);
   late Animation<double> _opacity = _controller;
 
   /// A Material skeleton, kept under the content while it fades in.
@@ -121,6 +125,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
       if (!mounted) return;
       if (MediaQuery.disableAnimationsOf(context)) {
         _controller.value = 1;
+        setState(() {});
         return;
       }
       final motion = AppMotion.effects(context, LoadedSliverFadeIn._fallback);
@@ -138,8 +143,9 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     final disabled = oldWidget.enabled && !widget.enabled;
     if (oldWidget.loading == widget.loading && !disabled) return;
     _skeleton = null;
-    // A skeleton still held back was never seen: nothing to fade from.
-    final unseen = _reveal != null;
+    // The result may arrive while the mark itself is still fading in.
+    // Let it leave from its visible opacity, including zero.
+    final visible = _opacity.value;
     _reveal?.cancel();
     _reveal = null;
     if (widget.loading ||
@@ -152,11 +158,11 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     final motion = AppMotion.effects(context, LoadedSliverFadeIn._fallback);
     _controller.duration = motion.duration;
     _opacity = _controller.drive(CurveTween(curve: motion.curve));
-    if (materialRefreshedLayout(context) && !unseen) {
+    if (materialRefreshedLayout(context) && visible > 0) {
       // The rows fade in over their skeleton, which leaves as 1 - c * c, so
       // the run fills both draw dim by at most 15% instead of blinking out.
-      _skeleton = oldWidget.sliver;
-      _skeletonOpacity = _opacity.drive(_Leaving());
+      _skeleton = _loadingSliver(oldWidget);
+      _skeletonOpacity = _opacity.drive(_Leaving(visible));
     }
     // Without an underlay, starting at zero would draw an empty frame.
     _controller.forward(
@@ -172,6 +178,13 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     _controller.dispose();
     super.dispose();
   }
+
+  // A transparent progress indicator still asks for a frame on every tick.
+  // Keep its layout and state while the short anti-flash delay is running.
+  Widget _loadingSliver(LoadedSliverFadeIn page) =>
+      page.loadingDelay == Duration.zero
+      ? page.sliver
+      : TickerMode(enabled: _reveal == null, child: page.sliver);
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +205,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
         SliverFadeTransition(
           key: widget.loading ? _skeletonKey : _contentKey,
           opacity: _opacity,
-          sliver: widget.sliver,
+          sliver: widget.loading ? _loadingSliver(widget) : widget.sliver,
         ),
       ],
     );
@@ -200,8 +213,12 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
 }
 
 class _Leaving extends Animatable<double> {
+  _Leaving(this.start);
+
+  final double start;
+
   @override
-  double transform(double t) => 1 - t * t;
+  double transform(double t) => start * (1 - t * t);
 }
 
 /// Lays out its last sliver child and takes its size, scrolling and hits

@@ -314,6 +314,9 @@ class ShimmerLoading extends StatefulWidget {
 class _ShimmerLoadingState extends State<ShimmerLoading>
     with WidgetsBindingObserver {
   final _phase = DecorativePhase(const Duration(milliseconds: 1200));
+  // Keep the inherited paint stable when TickerMode pauses or resumes the
+  // sweep. A new Paint would invalidate every box in the run.
+  late final _ink = Paint();
   bool _motionAllowed = false;
 
   @override
@@ -384,13 +387,12 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
     }
 
     if (widget._boxesOnly && surface.a == 1) {
-      final sweep = _BoxSweep(_phase, shader);
       return RepaintBoundary(
         child: CustomPaint(
-          painter: sweep,
+          painter: _BoxSweep(_phase, shader, _ink),
           child: _SkeletonSurface(
             color: surface,
-            ink: sweep.ink,
+            ink: _ink,
             child: widget.child,
           ),
         ),
@@ -414,10 +416,10 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
 /// The boundary gives the run its own origin. Set the gradient once before
 /// the boxes paint at their laid-out offsets, without masking the whole list.
 class _BoxSweep extends CustomPainter {
-  _BoxSweep(Listenable phase, this.shader) : super(repaint: phase);
+  _BoxSweep(Listenable phase, this.shader, this.ink) : super(repaint: phase);
 
   final ShaderCallback shader;
-  final ink = Paint();
+  final Paint ink;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -541,21 +543,10 @@ class TrackListSkeleton extends StatelessWidget {
       return _DesktopTrackListSkeleton(itemCount: itemCount, showArtwork: true);
     }
     if (context.isMornye) {
-      return ShimmerLoading(
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              if (showCoverHeader)
-                const _CollectionHeaderSkeleton(showSubtitle: false),
-              for (var index = 0; index < itemCount; index++)
-                _MornyeTrackSkeleton(
-                  numbered: false,
-                  index: index,
-                  showPreview: true,
-                ),
-            ],
-          ),
-        ),
+      return _MornyeTrackSkeletonRun(
+        itemCount: itemCount,
+        numbered: false,
+        showCoverHeader: showCoverHeader,
       );
     }
     // The loaded rows' compact cover, on a phone too.
@@ -760,20 +751,10 @@ class AlbumTrackListSkeleton extends StatelessWidget {
       );
     }
     if (context.isMornye) {
-      return ShimmerLoading(
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              if (showCoverHeader) const _CollectionHeaderSkeleton(),
-              for (var index = 0; index < itemCount; index++)
-                _MornyeTrackSkeleton(
-                  numbered: true,
-                  index: index,
-                  showPreview: true,
-                ),
-            ],
-          ),
-        ),
+      return _MornyeTrackSkeletonRun(
+        itemCount: itemCount,
+        numbered: true,
+        showCoverHeader: showCoverHeader,
       );
     }
     return _MaterialTrackSkeletonRun(
@@ -1056,7 +1037,7 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
 /// compact primary action between two circular controls. Material loading
 /// screens show the real [AlbumDetailHeader] instead.
 class _CollectionHeaderSkeleton extends StatelessWidget {
-  const _CollectionHeaderSkeleton({this.showSubtitle = true});
+  const _CollectionHeaderSkeleton({required this.showSubtitle});
 
   final bool showSubtitle;
 
@@ -1570,6 +1551,46 @@ class _ArtistAlbumShelfSkeleton extends StatelessWidget {
   }
 }
 
+class _MornyeTrackSkeletonRun extends StatelessWidget {
+  const _MornyeTrackSkeletonRun({
+    required this.itemCount,
+    required this.numbered,
+    required this.showCoverHeader,
+  });
+
+  final int itemCount;
+  final bool numbered;
+  final bool showCoverHeader;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = Column(
+      children: [
+        if (showCoverHeader) _CollectionHeaderSkeleton(showSubtitle: numbered),
+        for (var index = 0; index < itemCount; index++)
+          _MornyeTrackSkeleton(
+            numbered: numbered,
+            index: index,
+            showPreview: true,
+          ),
+      ],
+    );
+    // Keep the cover's fade and translucent rules in the mask. Bound the
+    // number of rows painted on each tick as on a Material phone.
+    if (showCoverHeader ||
+        itemCount > 10 ||
+        Divider.createBorderSide(context).color.a != 1) {
+      return ShimmerLoading(child: SingleChildScrollView(child: rows));
+    }
+    return SingleChildScrollView(
+      child: ShimmerLoading._boxes(
+        surface: Theme.of(context).colorScheme.surface,
+        child: rows,
+      ),
+    );
+  }
+}
+
 class _MornyeTrackSkeleton extends StatelessWidget {
   const _MornyeTrackSkeleton({
     required this.numbered,
@@ -1637,7 +1658,16 @@ class _MornyeTrackSkeleton extends StatelessWidget {
             start: numbered ? 64 : 80,
             end: 20,
           ),
-          child: const Divider(height: 1, thickness: 0.5),
+          child: _SkeletonSurface.maybeOf(context)?.ink == null
+              ? const Divider(height: 1, thickness: 0.5)
+              : const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 0.25),
+                  child: SkeletonBox(
+                    width: double.infinity,
+                    height: 0.5,
+                    borderRadius: 0,
+                  ),
+                ),
         ),
       ],
     );
@@ -2310,25 +2340,34 @@ class SkeletonCrossfade extends StatelessWidget {
       duration: fade.duration,
       switchInCurve: fade.curve,
       switchOutCurve: fade.leaving,
-      // Loading and loaded screens may carry the same Hero tag (both render
-      // the header cover); mute the outgoing child's heroes so a pop during
-      // the fade doesn't find duplicate tags.
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: phone ? _WholeWhileLeaving(animation) : animation,
-        child: AnimatedBuilder(
-          animation: animation,
-          child: child,
-          builder: (context, child) => HeroMode(
-            enabled:
-                animation.status == AnimationStatus.forward ||
-                animation.status == AnimationStatus.completed,
-            child: child!,
-          ),
-        ),
-      ),
+      transitionBuilder: phone ? _dissolve : _crossfade,
       child: child,
     );
   }
+
+  static Widget _dissolve(Widget child, Animation<double> animation) =>
+      FadeTransition(
+        opacity: _WholeWhileLeaving(animation),
+        child: _CoverHeroMode(animation: animation, child: child),
+      );
+
+  static Widget _crossfade(Widget child, Animation<double> animation) =>
+      FadeTransition(
+        opacity: animation,
+        child: _CoverHeroMode(animation: animation, child: child),
+      );
+}
+
+/// Both screens may carry the same cover tag. Only the incoming one takes
+/// part in a pop. This changes with direction, never on an opacity tick.
+class _CoverHeroMode extends StatusTransitionWidget {
+  const _CoverHeroMode({required super.animation, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      HeroMode(enabled: animation.status.isForwardOrCompleted, child: child);
 }
 
 /// [parent], except that a child on its way out stays whole.

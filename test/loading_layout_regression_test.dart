@@ -110,17 +110,70 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  for (final (skeleton, direction) in const [
-    (AlbumTrackListSkeleton(itemCount: 3), TextDirection.ltr),
-    (TrackListSkeleton(itemCount: 3), TextDirection.rtl),
+  testWidgets('Mornye song placeholders pause without moving the rows', (
+    tester,
+  ) async {
+    final theme = MornyeTheme.build(Brightness.light);
+    Widget app({bool visible = true, bool reduced = false}) => MaterialApp(
+      theme: theme,
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduced),
+        child: TickerMode(
+          enabled: visible,
+          child: const Scaffold(body: AlbumTrackListSkeleton()),
+        ),
+      ),
+    );
+    final numbers = find.byWidgetPredicate(
+      (widget) =>
+          widget is SkeletonBox && widget.width == 14 && widget.height == 16,
+    );
+    await tester.pumpWidget(app());
+    expect(numbers, findsNWidgets(10));
+    expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    final last = tester.getRect(numbers.last);
+    final boxes = find.descendant(
+      of: find.byType(SkeletonBox),
+      matching: find.byType(DecoratedBox),
+    );
+    final original = tester.widgetList<DecoratedBox>(boxes).toList();
+    expect(original, isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.widgetList(boxes), orderedEquals(original));
+
+    await tester.pumpWidget(app(visible: false));
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(tester.widgetList(boxes), orderedEquals(original));
+    await tester.pumpWidget(app());
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    expect(tester.widgetList(boxes), orderedEquals(original));
+    await tester.pumpWidget(app(reduced: true));
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(
+      tester.widget<DecoratedBox>(boxes.first).decoration,
+      isA<BoxDecoration>(),
+    );
+    expect(tester.getRect(numbers.last), last);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final (skeleton, direction, mornye) in const [
+    (AlbumTrackListSkeleton(itemCount: 3), TextDirection.ltr, false),
+    (TrackListSkeleton(itemCount: 3), TextDirection.rtl, false),
+    (AlbumTrackListSkeleton(itemCount: 3), TextDirection.ltr, true),
+    (TrackListSkeleton(itemCount: 3), TextDirection.rtl, true),
   ]) {
-    testWidgets('${skeleton.runtimeType} sweep matches the mask as it moves', (
-      tester,
-    ) async {
+    final style = mornye ? 'Mornye' : 'Material';
+    final name = '$style ${skeleton.runtimeType}';
+    testWidgets('$name sweep matches the mask as it moves', (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final theme = direction == TextDirection.ltr
+      final light = direction == TextDirection.ltr;
+      final theme = mornye
+          ? MornyeTheme.build(light ? Brightness.light : Brightness.dark)
+          : light
           ? AppTheme.light()
           : AppTheme.dark();
       Widget app(Widget child) => MaterialApp(
@@ -137,9 +190,16 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       const direct = ValueKey('direct');
       const masked = ValueKey('masked');
+      // Mornye's round preview buttons have antialiased edges. Compare
+      // them on the same surface as the collection page.
       Widget sample(Key key, Widget child) => RepaintBoundary(
         key: key,
-        child: SizedBox.fromSize(size: size, child: child),
+        child: SizedBox.fromSize(
+          size: size,
+          child: mornye
+              ? ColoredBox(color: theme.colorScheme.surface, child: child)
+              : child,
+        ),
       );
       await tester.pumpWidget(
         app(
