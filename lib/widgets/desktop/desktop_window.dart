@@ -130,6 +130,11 @@ Future<void> Function(String)? onDesktopTrayAction;
 Future<void> setDesktopTrayMenu(Map<String, Object> menu) =>
     _invokeWindow('setTrayMenu', menu);
 
+/// The player's controls in the macOS Dock menu, answered like the menu bar
+/// item's through [onDesktopTrayAction].
+Future<void> setDesktopDockMenu(Map<String, String> controls) =>
+    _invokeWindow('setDockMenu', controls);
+
 /// A negative scan code removes just this registration.
 Future<bool> setDesktopHotKey(int id, int code, int modifiers) async {
   try {

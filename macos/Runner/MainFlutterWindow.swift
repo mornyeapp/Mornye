@@ -75,6 +75,21 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     statusItem?.menu = menu
   }
 
+  /// Labels of the player's controls in the Dock menu, by action. Empty
+  /// while nothing is loaded.
+  private var dockPlayback: [String: String] = [:]
+
+  func addDockPlayback(to menu: NSMenu) {
+    for key in ["previous", "playPause", "next"] {
+      guard let label = dockPlayback[key] else { continue }
+      let item = NSMenuItem(
+        title: label, action: #selector(handleTrayAction(_:)), keyEquivalent: "")
+      item.target = self
+      item.representedObject = key
+      menu.addItem(item)
+    }
+  }
+
   @objc private func handleTrayAction(_ item: NSMenuItem) {
     guard let action = item.representedObject as? String else { return }
     if action == "quit" {
@@ -187,6 +202,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     }
     registerWindowChannel(flutterViewController.engine.binaryMessenger)
     (NSApp.delegate as? AppDelegate)?.installAudioOpenChannel(flutterViewController.engine.binaryMessenger)
+    (NSApp.delegate as? AppDelegate)?.installAppActionChannel(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
 
@@ -389,6 +405,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       switch call.method {
       case "setTrayMenu":
         self.setTrayMenu(call.arguments as? [String: Any] ?? [:])
+        result(nil)
+      case "setDockMenu":
+        self.dockPlayback = call.arguments as? [String: String] ?? [:]
         result(nil)
       case "setHotKey":
         result(self.setHotKey(call.arguments))

@@ -12,3 +12,20 @@ StartupWMClass=com.zarz.mornye
 Categories=AudioVideo;Audio;Player;Music;
 Keywords=music;player;audio;flac;library;
 MimeType=x-scheme-handler/mornye;audio/mpeg;audio/flac;audio/x-flac;audio/ogg;audio/opus;application/ogg;audio/x-wav;audio/wav;audio/aac;audio/mp4;audio/x-aiff;
+Actions=shuffle;loved;recognize;search;
+
+[Desktop Action shuffle]
+Name=Shuffle library
+Exec=mornye --action=shuffle
+
+[Desktop Action loved]
+Name=Play Loved
+Exec=mornye --action=loved
+
+[Desktop Action recognize]
+Name=Identify a song
+Exec=mornye --action=recognize
+
+[Desktop Action search]
+Name=Search
+Exec=mornye --action=search

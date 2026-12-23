@@ -112,7 +112,15 @@ install_tree() {
     done
   fi
 
-  install -Dm644 "$PACKAGING_DIR/$APP_ID.desktop" "$share/applications/$APP_ID.desktop"
+  mkdir -p "$share/applications"
+  # Names the actions of the launcher icon in the app's languages.
+  awk -f "$PACKAGING_DIR/translate_desktop_entry.awk" \
+    "$PROJECT_DIR"/lib/l10n/arb/app_*.arb "$PACKAGING_DIR/$APP_ID.desktop" \
+    > "$share/applications/$APP_ID.desktop"
+  chmod 644 "$share/applications/$APP_ID.desktop"
+  if command -v desktop-file-validate >/dev/null 2>&1; then
+    desktop-file-validate "$share/applications/$APP_ID.desktop"
+  fi
   mkdir -p "$share/metainfo"
   awk -v version="$UPSTREAM_VERSION" -v date="$release_date" '
     /<\/component>/ {

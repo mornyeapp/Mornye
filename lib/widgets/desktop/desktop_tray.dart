@@ -50,6 +50,24 @@ final desktopTrayProvider = Provider.autoDispose<DesktopTrayState?>((ref) {
   );
 });
 
+/// Whether the player plays, null while nothing is loaded.
+final desktopDockPlayingProvider = Provider.autoDispose<bool?>((ref) {
+  final loaded = ref.watch(
+    currentMediaItemProvider.select((item) => item.value != null),
+  );
+  return loaded ? ref.watch(playbackPlayingProvider) : null;
+});
+
+/// The player's controls above the app's actions in the macOS Dock menu.
+Map<String, String> desktopDockMenu(bool? playing, AppLocalizations l10n) =>
+    playing == null
+    ? const {}
+    : {
+        'previous': l10n.nowPlayingPreviousTrack,
+        'playPause': playing ? l10n.actionPause : l10n.tooltipPlay,
+        'next': l10n.nowPlayingNextTrack,
+      };
+
 /// The runner keeps the icon until the option is disabled, even when the
 /// last song ends while hidden. The close policy applies at the next close.
 Map<String, Object> desktopTrayMenu(
@@ -93,12 +111,23 @@ class DesktopTray extends ConsumerStatefulWidget {
 class _DesktopTrayState extends ConsumerState<DesktopTray> {
   late AppLocalizations _l10n;
   Map<String, Object> _last = const {};
+  Map<String, String> _dock = const {};
+
+  /// Windows has these buttons on the taskbar preview, Linux in its own
+  /// media controls.
+  final _hasDock = defaultTargetPlatform == TargetPlatform.macOS;
 
   @override
   void initState() {
     super.initState();
     onDesktopTrayAction = _perform;
     ref.listenManual(desktopTrayProvider, (_, next) => _update(next));
+    if (_hasDock) {
+      ref.listenManual(
+        desktopDockPlayingProvider,
+        (_, next) => _updateDock(next),
+      );
+    }
   }
 
   @override
@@ -106,6 +135,14 @@ class _DesktopTrayState extends ConsumerState<DesktopTray> {
     super.didChangeDependencies();
     _l10n = context.l10n;
     _update(ref.read(desktopTrayProvider));
+    if (_hasDock) _updateDock(ref.read(desktopDockPlayingProvider));
+  }
+
+  void _updateDock(bool? playing) {
+    final menu = desktopDockMenu(playing, _l10n);
+    if (mapEquals(_dock, menu)) return;
+    _dock = menu;
+    unawaited(setDesktopDockMenu(menu));
   }
 
   void _update(DesktopTrayState? state) {
@@ -116,7 +153,7 @@ class _DesktopTrayState extends ConsumerState<DesktopTray> {
   }
 
   Future<void> _perform(String action) async {
-    if (!_last.containsKey(action)) return;
+    if (!_last.containsKey(action) && !_dock.containsKey(action)) return;
     if (action == 'downloads') {
       if (desktopMiniPlayerOpen.value) await setDesktopMiniPlayer(open: false);
       if (mounted) showDesktopDownloads();
@@ -140,6 +177,7 @@ class _DesktopTrayState extends ConsumerState<DesktopTray> {
     if (onDesktopTrayAction == _perform) {
       onDesktopTrayAction = null;
       if (_last.isNotEmpty) unawaited(setDesktopTrayMenu(const {}));
+      if (_dock.isNotEmpty) unawaited(setDesktopDockMenu(const {}));
     }
     super.dispose();
   }

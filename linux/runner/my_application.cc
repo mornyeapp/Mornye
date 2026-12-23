@@ -39,6 +39,10 @@ struct _MyApplication {
   FlMethodChannel* audio_channel;
   FlValue* pending_audio;
   gboolean audio_ready;
+  // Runs what the desktop entry's actions ask for.
+  FlMethodChannel* app_action_channel;
+  gboolean app_actions_ready;
+  gchar* pending_app_action;
   GtkWidget* header_bar;
   // The page reaches the window's top edge and draws the window buttons
   // (lib/widgets/desktop/desktop_window_buttons.dart).
@@ -182,6 +186,75 @@ static void audio_method_call_cb(FlMethodChannel* /*channel*/,
   fl_method_call_respond_success(call, self->pending_audio, nullptr);
   g_clear_pointer(&self->pending_audio, fl_value_unref);
   self->pending_audio = fl_value_new_list();
+}
+
+// Ids of AppAction (lib/services/app_actions.dart), as the desktop entry
+// passes them.
+static constexpr const gchar* kAppActions[] = {"shuffle", "loved", "recognize",
+                                               "search"};
+static constexpr gchar kActionPrefix[] = "--action=";
+
+// The action a command line asks for, null for none. It has to be the only
+// argument: a web link is the first one, whatever it carries.
+static const gchar* app_action_argument(gchar** arguments, gint count) {
+  if (count != 2 || !g_str_has_prefix(arguments[1], kActionPrefix)) {
+    return nullptr;
+  }
+  const gchar* id = arguments[1] + strlen(kActionPrefix);
+  for (const gchar* action : kAppActions) {
+    if (strcmp(id, action) == 0) return action;
+  }
+  return nullptr;
+}
+
+static void app_action_finished(GObject* channel, GAsyncResult* result,
+                                gpointer user_data) {
+  g_autoptr(MyApplication) self = MY_APPLICATION(user_data);
+  g_autoptr(FlMethodResponse) response = fl_method_channel_invoke_method_finish(
+      FL_METHOD_CHANNEL(channel), result, nullptr);
+  if (response == nullptr) return;
+  FlValue* ran = fl_method_response_get_result(response, nullptr);
+  // Nothing to play: the page that opened instead says so.
+  if (ran != nullptr && fl_value_get_type(ran) == FL_VALUE_TYPE_BOOL &&
+      !fl_value_get_bool(ran)) {
+    restore_tray_window(self);
+  }
+}
+
+// Search and Identify open a page, so they bring the window back. The others
+// play behind it.
+static void run_app_action(MyApplication* self, const gchar* action) {
+  if (!self->app_actions_ready) {
+    g_free(self->pending_app_action);
+    self->pending_app_action = g_strdup(action);
+    return;
+  }
+  if (strcmp(action, "search") == 0 || strcmp(action, "recognize") == 0) {
+    restore_tray_window(self);
+  } else {
+    // No window answers the launch, so end the desktop's busy pointer.
+    gdk_notify_startup_complete();
+  }
+  g_autoptr(FlValue) id = fl_value_new_string(action);
+  fl_method_channel_invoke_method(self->app_action_channel, "run", id, nullptr,
+                                  app_action_finished, g_object_ref(self));
+}
+
+static void app_action_method_call_cb(FlMethodChannel* /*channel*/,
+                                      FlMethodCall* call, gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* method = fl_method_call_get_name(call);
+  if (strcmp(method, "ready") == 0) {
+    fl_method_call_respond_success(call, nullptr, nullptr);
+    self->app_actions_ready = TRUE;
+    g_autofree gchar* pending = g_steal_pointer(&self->pending_app_action);
+    if (pending != nullptr) run_app_action(self, pending);
+  } else if (strcmp(method, "titles") == 0) {
+    // The desktop reads the titles from the installed desktop entry.
+    fl_method_call_respond_success(call, nullptr, nullptr);
+  } else {
+    fl_method_call_respond_not_implemented(call, nullptr);
+  }
 }
 
 static const gchar* window_mode(MyApplication* self) {
@@ -891,6 +964,11 @@ static void my_application_activate(GApplication* application) {
       "com.zarz.mornye/open_audio", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(
       self->audio_channel, audio_method_call_cb, self, nullptr);
+  self->app_action_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "com.zarz.mornye/app_actions", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->app_action_channel, app_action_method_call_cb, self, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -924,11 +1002,16 @@ static gboolean my_application_local_command_line(GApplication* application,
 
 static gint my_application_command_line(GApplication* application,
                                         GApplicationCommandLine* command_line) {
-  g_application_activate(application);
   MyApplication* self = MY_APPLICATION(application);
   gint count = 0;
   g_auto(GStrv) args =
       g_application_command_line_get_arguments(command_line, &count);
+  const gchar* action = app_action_argument(args, count);
+  if (action != nullptr && self->window != nullptr) {
+    run_app_action(self, action);
+    return 0;
+  }
+  g_application_activate(application);
   g_autoptr(FlValue) files = fl_value_new_list();
   for (gint i = 1; i < count; ++i) {
     if (args[i][0] == '-') continue;
@@ -974,6 +1057,8 @@ static void my_application_dispose(GObject* object) {
   g_clear_pointer(&self->tray_icon, g_free);
   g_clear_object(&self->window_channel);
   g_clear_object(&self->audio_channel);
+  g_clear_object(&self->app_action_channel);
+  g_clear_pointer(&self->pending_app_action, g_free);
   g_clear_pointer(&self->pending_audio, fl_value_unref);
   self->window = nullptr;
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);

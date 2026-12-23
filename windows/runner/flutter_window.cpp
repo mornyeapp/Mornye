@@ -2,6 +2,7 @@
 
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
@@ -10,10 +11,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <optional>
 #include <string>
 #include <variant>
 
+#include "app_actions.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
 #include "utils.h"
@@ -384,6 +387,35 @@ bool FlutterWindow::OnCreate() {
         taskbar_controls_->Update(std::move(state));
         result->Success();
       });
+  app_action_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "com.zarz.mornye/app_actions",
+          &flutter::StandardMethodCodec::GetInstance());
+  app_action_channel_->SetMethodCallHandler(
+      [this](const auto& call, auto result) {
+        if (call.method_name() == "ready") {
+          result->Success();
+          app_actions_ready_ = true;
+          const std::string pending = std::move(pending_app_action_);
+          pending_app_action_.clear();
+          if (!pending.empty()) RunAppAction(pending);
+        } else if (call.method_name() == "titles") {
+          result->Success();
+          std::map<std::string, std::wstring> titles;
+          const auto* map =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (map == nullptr) return;
+          for (const auto& entry : *map) {
+            const auto* id = std::get_if<std::string>(&entry.first);
+            if (id == nullptr) continue;
+            titles[*id] = TaskbarLabel(call.arguments(), id->c_str());
+          }
+          PublishJumpList(titles);
+        } else {
+          result->NotImplemented();
+        }
+      });
   SetChildContent(view);
   LogAccessibility(L"SetChildContent returned");
 
@@ -426,12 +458,34 @@ void FlutterWindow::OpenAudioFiles(const std::vector<std::string>& paths) {
   }
 }
 
+void FlutterWindow::RunAppAction(const std::string& action) {
+  if (!IsAppAction(action)) return;
+  if (!app_actions_ready_ || !app_action_channel_) {
+    // The window is about to show itself.
+    pending_app_action_ = action;
+    return;
+  }
+  if (AppActionOpensPage(action)) RestoreTrayWindow(GetHandle());
+  app_action_channel_->InvokeMethod(
+      "run", std::make_unique<flutter::EncodableValue>(action),
+      std::make_unique<flutter::MethodResultFunctions<flutter::EncodableValue>>(
+          [this](const flutter::EncodableValue* ran) {
+            // Nothing to play: the page that opened instead says so.
+            const auto* played = std::get_if<bool>(ran);
+            if (played != nullptr && !*played && GetHandle() != nullptr) {
+              RestoreTrayWindow(GetHandle());
+            }
+          },
+          nullptr, nullptr));
+}
+
 void FlutterWindow::OnDestroy() {
   for (int id : hot_keys_) UnregisterHotKey(GetHandle(), id);
   hot_keys_.clear();
   dolby_media_players_ = nullptr;
   taskbar_controls_ = nullptr;
   taskbar_channel_ = nullptr;
+  app_action_channel_ = nullptr;
   audio_channel_ = nullptr;
   window_channel_ = nullptr;
   if (flutter_controller_) {
@@ -542,6 +596,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
   if (message == WM_COPYDATA && lparam != 0) {
     const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+    if (data->dwData == kAppActionMessage) {
+      if (data->lpData == nullptr || data->cbData > 32) return FALSE;
+      const std::string action(static_cast<const char*>(data->lpData),
+                               data->cbData);
+      if (!IsAppAction(action)) return FALSE;
+      RunAppAction(action);
+      return TRUE;
+    }
     if (data->dwData == kOpenAudioMessage) {
       if (data->lpData == nullptr || data->cbData < sizeof(wchar_t) ||
           data->cbData > 65536 || data->cbData % sizeof(wchar_t) != 0) {

@@ -43,6 +43,13 @@ class _Player implements MusicPlayerController {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Playing extends Notifier<bool?> {
+  @override
+  bool? build() => null;
+
+  void set(bool? playing) => state = playing;
+}
+
 DesktopTrayState _state({
   DesktopCloseBehavior behavior = DesktopCloseBehavior.whileActive,
   bool playing = false,
@@ -130,6 +137,78 @@ void main() {
     final long = desktopTrayMenu(_state(title: '🎵' * 150), l10n);
     expect(long['title'], '🎵' * 120);
   });
+
+  testWidgets('the Dock menu controls the player without the menu bar item', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.zarz.mornye/window');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final sent = <MethodCall>[];
+    final player = _Player();
+    debugDesktopPlatformOverride = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      sent.add(call);
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      channel.setMethodCallHandler(null);
+      debugDesktopPlatformOverride = null;
+    });
+    listenDesktopWindowFullScreen();
+    final playing = NotifierProvider<_Playing, bool?>(_Playing.new);
+    final container = ProviderContainer(
+      overrides: [
+        desktopTrayProvider.overrideWithValue(null),
+        desktopDockPlayingProvider.overrideWith((ref) => ref.watch(playing)),
+        musicPlayerControllerProvider.overrideWithValue(player),
+        playbackPlayingProvider.overrideWithValue(true),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: DesktopTray(child: SizedBox()),
+        ),
+      ),
+    );
+    Iterable<Object?> menus() => sent
+        .where((call) => call.method == 'setDockMenu')
+        .map((call) => call.arguments);
+    Future<void> press(String action) => messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall('trayAction', action),
+      ),
+      null,
+    );
+
+    // With nothing loaded there is nothing to control.
+    await press('next');
+    expect(menus(), isEmpty);
+    expect(player.calls, isEmpty);
+
+    container.read(playing.notifier).set(true);
+    await tester.pump();
+    expect(menus().last, {
+      'previous': l10n.nowPlayingPreviousTrack,
+      'playPause': l10n.actionPause,
+      'next': l10n.nowPlayingNextTrack,
+    });
+    for (final action in ['previous', 'playPause', 'next', 'stop']) {
+      await press(action);
+    }
+    expect(player.calls, ['previous', 'pause', 'next']);
+
+    container.read(playing.notifier).set(null);
+    await tester.pump();
+    expect(menus().last, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('native menu controls the current player and opens Downloads', (
     tester,

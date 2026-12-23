@@ -24,6 +24,9 @@ class FlutterWindow : public Win32Window {
   virtual ~FlutterWindow();
   static constexpr ULONG_PTR kOpenAudioMessage = 0x4D415544;
   void OpenAudioFiles(const std::vector<std::string>& paths);
+  static constexpr ULONG_PTR kAppActionMessage = 0x4D414354;
+  // Runs an action of the Jump List, or keeps it until the app is ready.
+  void RunAppAction(const std::string& action);
 
  protected:
   bool OnCreate() override;
@@ -94,6 +97,10 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> audio_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> taskbar_channel_;
   std::unique_ptr<TaskbarControls> taskbar_controls_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      app_action_channel_;
+  bool app_actions_ready_ = false;
+  std::string pending_app_action_;
   // Windows media engine players for Dolby songs
   // (lib/services/windows_media_playback_deck.dart).
   std::unique_ptr<DolbyMediaPlayers> dolby_media_players_;
