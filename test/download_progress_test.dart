@@ -20,6 +20,30 @@ DownloadItem _item({DownloadStatus status = DownloadStatus.downloading}) =>
     );
 
 void main() {
+  test('a run counts its finished, moving and waiting downloads', () {
+    expect(downloadRunPercent(finished: 0, items: const []), 0);
+    expect(
+      downloadRunPercent(
+        finished: 1,
+        items: [
+          _item(status: DownloadStatus.completed),
+          _item().copyWith(progress: .5),
+          _item(status: DownloadStatus.queued),
+          _item(status: DownloadStatus.queued),
+        ],
+      ),
+      37,
+    );
+    // The run ends when iOS is told so, not when the last file arrives.
+    expect(
+      downloadRunPercent(
+        finished: 3,
+        items: [_item(status: DownloadStatus.finalizing)],
+      ),
+      99,
+    );
+  });
+
   test(
     'preparation resets transfer values while finalization preserves them',
     () {

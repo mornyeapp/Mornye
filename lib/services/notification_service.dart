@@ -50,6 +50,45 @@ class NotificationService {
   // Kinds whose progress is displayed by the system task itself.
   final Set<String> _serviceNotificationKinds = {};
 
+  // Whether iOS shows the running downloads itself, as a Live Activity.
+  bool _iosShowsDownloads = false;
+
+  /// iOS only: keeps a run of [count] downloads going in the background.
+  Future<void> beginIosDownloadWork({
+    required int count,
+    required String trackName,
+  }) async {
+    _iosShowsDownloads = await PlatformBridge.beginBackgroundDownloadTask(
+      title: count > 1
+          ? downloadingCountLabel(count)
+          : _downloadingTrackLabel(trackName),
+    );
+  }
+
+  Future<void> endIosDownloadWork({bool success = true}) {
+    _iosShowsDownloads = false;
+    return PlatformBridge.endBackgroundDownloadTask(success: success);
+  }
+
+  Future<bool> _showInIosDownloadWork({
+    required String title,
+    required String text,
+    required int progress,
+  }) async {
+    if (!_iosShowsDownloads) return false;
+    try {
+      return _iosShowsDownloads =
+          await PlatformBridge.updateBackgroundDownloadTask(
+            title: title,
+            text: text,
+            progress: progress,
+          );
+    } catch (e) {
+      debugPrint('Download activity could not update: $e');
+      return false;
+    }
+  }
+
   /// Keeps user-started work running when the screen turns off (Android
   /// foreground service, iOS background task). Pair with [endBackgroundWork].
   Future<void> beginBackgroundWork(
@@ -465,25 +504,38 @@ class NotificationService {
   String downloadingCountLabel(int count) =>
       _l10n?.queueDownloadingCount(count) ?? 'Downloading ($count)';
 
+  String _downloadingTrackLabel(String trackName) =>
+      _l10n?.notifDownloadingTrack(trackName) ?? 'Downloading $trackName';
+
   /// With several [downloads] at once, [trackName] is already the whole title
-  /// ([downloadingCountLabel]).
+  /// ([downloadingCountLabel]). [runProgress] is the percentage of every
+  /// queued download together.
   Future<void> showDownloadProgress({
     required String trackName,
     required String artistName,
     required int progress,
     required int total,
+    required int runProgress,
     int downloads = 1,
   }) async {
     if (!_showsProgressNotifications) return;
-    if (!_isInitialized) await initialize();
-
     final percentage = total > 0 ? (progress * 100 ~/ total) : 0;
+    final title = downloads > 1 ? trackName : _downloadingTrackLabel(trackName);
+    if (await _showInIosDownloadWork(
+      title: title,
+      text: [
+        if (artistName.isNotEmpty) artistName,
+        '$runProgress%',
+      ].join(' • '),
+      progress: runProgress,
+    )) {
+      return;
+    }
+    if (!_isInitialized) await initialize();
 
     await _showSafely(
       id: downloadProgressId,
-      title: downloads > 1
-          ? trackName
-          : _l10n?.notifDownloadingTrack(trackName) ?? 'Downloading $trackName',
+      title: title,
       body: [if (artistName.isNotEmpty) artistName, '$percentage%'].join(' • '),
       details: _details(progress: percentage),
     );
@@ -492,15 +544,25 @@ class NotificationService {
   Future<void> showDownloadFinalizing({
     required String trackName,
     required String artistName,
+    required int runProgress,
   }) async {
     if (!_showsProgressNotifications) return;
+    final title =
+        _l10n?.notifFinalizingTrack(trackName) ?? 'Finalizing $trackName';
+    final body = '$artistName • $embeddingMetadataLabel';
+    if (await _showInIosDownloadWork(
+      title: title,
+      text: body,
+      progress: runProgress,
+    )) {
+      return;
+    }
     if (!_isInitialized) await initialize();
 
     await _showSafely(
       id: downloadProgressId,
-      title: _l10n?.notifFinalizingTrack(trackName) ?? 'Finalizing $trackName',
-      body:
-          '$artistName • ${_l10n?.notifEmbeddingMetadata ?? 'Embedding metadata...'}',
+      title: title,
+      body: body,
       details: _details(progress: 100),
     );
   }

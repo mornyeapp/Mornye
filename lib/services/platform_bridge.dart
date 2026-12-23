@@ -2041,19 +2041,45 @@ class PlatformBridge {
   static Future<bool> isDownloadServiceRunning() =>
       _invokeAs('isDownloadServiceRunning');
 
-  /// iOS only: keep in-flight downloads running briefly after backgrounding.
-  static Future<void> beginBackgroundDownloadTask() async {
-    if (!Platform.isIOS) return;
+  /// iOS only: keep in-flight downloads running after backgrounding, briefly
+  /// or, from iOS 26, until they end. Returns whether iOS shows their
+  /// progress itself, under [title].
+  static Future<bool> beginBackgroundDownloadTask({
+    required String title,
+  }) async {
+    if (!Platform.isIOS) return false;
     try {
-      await _channel.invokeMethod('beginBackgroundDownloadTask');
-    } catch (_) {}
+      return await _channel.invokeMethod<bool>('beginBackgroundDownloadTask', {
+            'title': title,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
   }
 
-  /// iOS only: stop the background-time extension (queue finished or paused).
-  static Future<void> endBackgroundDownloadTask() async {
+  /// iOS only: [progress] is a percentage of the whole run. Returns whether
+  /// iOS still shows it.
+  static Future<bool> updateBackgroundDownloadTask({
+    required String title,
+    required String text,
+    required int progress,
+  }) async =>
+      await _channel.invokeMethod<bool>('updateBackgroundDownloadTask', {
+        'title': title,
+        'text': text,
+        'progress': progress,
+      }) ??
+      false;
+
+  /// iOS only: stop the background-time extension; [success] is false for a
+  /// queue that stopped before its end.
+  static Future<void> endBackgroundDownloadTask({bool success = true}) async {
     if (!Platform.isIOS) return;
     try {
-      await _channel.invokeMethod('endBackgroundDownloadTask');
+      await _channel.invokeMethod('endBackgroundDownloadTask', {
+        'success': success,
+      });
     } catch (_) {}
   }
 

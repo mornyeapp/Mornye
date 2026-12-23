@@ -34,29 +34,50 @@ void main() {
 
     test('acquires background time before starting long-running work', () {
       final beginCase = RegExp(
-        r'case "beginBackgroundDownloadTask":[\s\S]*?result\(nil\)',
+        r'case "beginBackgroundDownloadTask":[\s\S]*?result\(continueDownloads',
       ).firstMatch(appDelegateSource);
       expect(beginCase, isNotNull);
       expect(
         beginCase!.group(0)!.indexOf('beginBackgroundDownloadTask()'),
-        lessThan(beginCase.group(0)!.indexOf('result(nil)')),
+        lessThan(beginCase.group(0)!.indexOf('result(continueDownloads')),
       );
+    });
+
+    test('every method iOS answers itself stays out of the backend', () {
+      Set<String> names(RegExp section, RegExp name) => {
+        for (final match in name.allMatches(
+          section.firstMatch(appDelegateSource)!.group(0)!,
+        ))
+          match.group(1)!,
+      };
+      final kept = names(
+        RegExp(r'let osMethods: Set<String> = \[[\s\S]*?\]'),
+        RegExp(r'"(\w+)"'),
+      );
+      final answered = names(
+        RegExp(
+          r'case "beginBackgroundDownloadTask":[\s\S]*?\n        default:',
+        ),
+        RegExp(r'\n        case "(\w+)":'),
+      );
+      expect(answered, contains('updateBackgroundDownloadTask'));
+      expect(kept, containsAll(answered));
     });
 
     test('expiration safely defers and foreground resumes the queue', () {
       expect(appDelegateSource, contains('iosBackgroundDownloadExpired'));
       final expirationHandler = RegExp(
-        r'if self\?\.downloadsActive == true \{[\s\S]*?\n\s*\}',
+        r'func deferDownloads\(\) \{[\s\S]*?\n    \}',
       ).firstMatch(appDelegateSource);
       expect(expirationHandler, isNotNull);
       expect(
         expirationHandler!.group(0)!,
-        contains('self?.coreBackend.cancelActiveDownloads()'),
+        contains('try? coreBackend.cancelActiveDownloads()'),
       );
       expect(
         expirationHandler
             .group(0)!
-            .indexOf('self?.coreBackend.cancelActiveDownloads()'),
+            .indexOf('try? coreBackend.cancelActiveDownloads()'),
         lessThan(
           expirationHandler.group(0)!.indexOf('iosBackgroundDownloadExpired'),
         ),

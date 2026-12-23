@@ -1,16 +1,20 @@
 import BackgroundTasks
 import Foundation
 
-/// Flutter already owns the file loop. Only accept an immediate continuation:
-/// a queued launch after that loop has ended would have no work to perform.
-final class LibraryBatchTask {
+/// A library batch or a download run that iOS 26 keeps running in the
+/// background and shows as a Live Activity. Flutter owns the loop, so only an
+/// immediate start is accepted: a queued one could come after the work ended.
+final class ContinuedWorkTask {
     #if compiler(>=6.2)
     private let identifier: String
-    private let title: String
+    private var title: String
     private var subtitle = "0%"
     private var percent = 0
     private var active: BGTask?
     private var finished = false
+
+    /// Whether iOS has started the task and keeps the app awake for it.
+    var isRunning: Bool { active != nil }
 
     @available(iOS 26.0, *)
     init?(title: String, onCancel: @escaping () -> Void) {
@@ -44,13 +48,14 @@ final class LibraryBatchTask {
         }
     }
 
-    func update(percent: Int, subtitle: String) {
+    func update(percent: Int, subtitle: String, title: String? = nil) {
         guard !finished else { return }
+        self.title = title ?? self.title
         self.percent = min(99, max(0, percent))
         self.subtitle = subtitle
         if #available(iOS 26.0, *), let job = active as? BGContinuedProcessingTask {
             job.progress.completedUnitCount = Int64(self.percent)
-            job.updateTitle(title, subtitle: subtitle)
+            job.updateTitle(self.title, subtitle: subtitle)
         }
     }
 

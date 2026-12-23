@@ -93,6 +93,33 @@ class DownloadProgressSample {
   }
 }
 
+/// How much of a run is done, in percent: [finished] downloads and what
+/// [items] still has to do. It stays under 100 until the run ends.
+int downloadRunPercent({
+  required int finished,
+  required Iterable<DownloadItem> items,
+}) {
+  var total = finished;
+  var done = finished.toDouble();
+  for (final item in items) {
+    switch (item.status) {
+      case DownloadStatus.queued:
+        total++;
+      case DownloadStatus.downloading:
+        total++;
+        done += item.progress.clamp(0.0, 1.0);
+      case DownloadStatus.finalizing:
+        total++;
+        done += 1;
+      case DownloadStatus.completed ||
+          DownloadStatus.failed ||
+          DownloadStatus.skipped:
+        break;
+    }
+  }
+  return total == 0 ? 0 : (done * 100 / total).floor().clamp(0, 99);
+}
+
 /// Tracks sampling cadence and notification deduplication for one queue run.
 /// Platform calls remain in the orchestrator; this policy is platform-neutral.
 class DownloadProgressTracker {

@@ -173,6 +173,7 @@ void main() {
       artistName: '',
       progress: 1,
       total: 4,
+      runProgress: 8,
       downloads: 3,
     );
     final shown =

@@ -93,7 +93,8 @@ import UniformTypeIdentifiers
     /// Library scans and similar user-started work, by kind. Separate from
     /// downloads so ending one never drops the other's assertion.
     private var backgroundWorkTasks: [String: UIBackgroundTaskIdentifier] = [:]
-    private var libraryBatches: [String: LibraryBatchTask] = [:]
+    private var libraryBatches: [String: ContinuedWorkTask] = [:]
+    private var continuedDownload: ContinuedWorkTask?
 
     /// Strong reference to the in-flight ASWebAuthenticationSession; the
     /// session is deallocated (and its sheet dismissed) without it.
@@ -394,7 +395,8 @@ import UniformTypeIdentifiers
     }
 
     private func handleMethodCall(call: FlutterMethodCall, result: @escaping FlutterResult) {
-        let osMethods: Set<String> = ["getBackendImplementations", "startWebAuthSession", "beginBackgroundDownloadTask", "endBackgroundDownloadTask",
+        let osMethods: Set<String> = ["getBackendImplementations", "startWebAuthSession",
+            "beginBackgroundDownloadTask", "updateBackgroundDownloadTask", "endBackgroundDownloadTask",
             "startBackgroundWork", "updateBackgroundWork", "stopBackgroundWork",
             "pickIosDirectory", "startAccessingIosBookmark", "stopAccessingIosBookmark", "downloadCoverToFile", "releaseMemory", "releaseMemoryUnderPressure",
             "setLibraryCoverCacheDir", "scanLibraryFolderToNDJSONFile", "scanLibraryFolderIncremental",
@@ -443,10 +445,26 @@ import UniformTypeIdentifiers
             // Waiting for applicationDidEnterBackground is too late: iOS may
             // suspend the process before the assertion is granted.
             beginBackgroundDownloadTask()
-            result(nil)
+            let title = (call.arguments as? [String: Any])?["title"] as? String
+            result(continueDownloads(title: title ?? ""))
+            return
+        case "updateBackgroundDownloadTask":
+            #if compiler(>=6.2)
+            if let args = call.arguments as? [String: Any], let task = continuedDownload {
+                task.update(percent: args["progress"] as? Int ?? 0, subtitle: args["text"] as? String ?? "",
+                            title: args["title"] as? String)
+                result(true)
+                return
+            }
+            #endif
+            result(false)
             return
         case "endBackgroundDownloadTask":
             downloadsActive = false
+            #if compiler(>=6.2)
+            continuedDownload?.finish(success: (call.arguments as? [String: Any])?["success"] as? Bool ?? true)
+            continuedDownload = nil
+            #endif
             endBackgroundDownloadTask()
             result(nil)
             return
@@ -456,7 +474,7 @@ import UniformTypeIdentifiers
             #if compiler(>=6.2)
             if #available(iOS 26.0, *), kind.hasPrefix("batch_"),
                let title = args?["title"] as? String,
-               let batch = LibraryBatchTask(title: title, onCancel: { [weak self] in
+               let batch = ContinuedWorkTask(title: title, onCancel: { [weak self] in
                    self?.libraryBatches.removeValue(forKey: kind)
                    self?.backendChannel?.invokeMethod("iosBatchExpired", arguments: kind)
                }) {
@@ -588,19 +606,46 @@ import UniformTypeIdentifiers
         downloadBackgroundTask = UIApplication.shared.beginBackgroundTask(
             withName: "MornyeDownloads"
         ) { [weak self] in
-            if self?.downloadsActive == true {
-                NSLog("Mornye: download background task expired")
-                // Flutter channel delivery is asynchronous and iOS may suspend
-                // us immediately after this callback. Cancel live requests
-                // synchronously first; Dart then persists/requeues the items.
-                let cancelledItemIDs = (try? self?.coreBackend.cancelActiveDownloads()) ?? "[]"
-                self?.backendChannel?.invokeMethod(
-                    "iosBackgroundDownloadExpired",
-                    arguments: cancelledItemIDs
-                )
-            }
+            if self?.downloadsContinue == false { self?.deferDownloads() }
             self?.endBackgroundDownloadTask()
         }
+    }
+
+    /// Whether iOS itself keeps the downloads running, past the short grace
+    /// period of a background task.
+    private var downloadsContinue: Bool {
+        #if compiler(>=6.2)
+        return continuedDownload?.isRunning == true
+        #else
+        return false
+        #endif
+    }
+
+    /// Asks iOS 26 to keep the downloads running in the background, with
+    /// their progress as a Live Activity. Returns whether it accepted.
+    private func continueDownloads(title: String) -> Bool {
+        #if compiler(>=6.2)
+        guard #available(iOS 26.0, *), !title.isEmpty else { return false }
+        continuedDownload?.finish(success: false)
+        continuedDownload = ContinuedWorkTask(title: title, onCancel: { [weak self] in
+            self?.continuedDownload = nil
+            // In front the downloads need no such task and go on.
+            if UIApplication.shared.applicationState == .background { self?.deferDownloads() }
+        })
+        return continuedDownload != nil
+        #else
+        return false
+        #endif
+    }
+
+    private func deferDownloads() {
+        guard downloadsActive else { return }
+        NSLog("Mornye: background time for downloads expired")
+        // Flutter channel delivery is asynchronous and iOS may suspend
+        // us immediately after this callback. Cancel live requests
+        // synchronously first; Dart then persists/requeues the items.
+        let cancelledItemIDs = (try? coreBackend.cancelActiveDownloads()) ?? "[]"
+        backendChannel?.invokeMethod("iosBackgroundDownloadExpired", arguments: cancelledItemIDs)
     }
 
     private func endBackgroundDownloadTask() {

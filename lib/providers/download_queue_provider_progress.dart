@@ -118,6 +118,7 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
         _notificationService.showDownloadFinalizing(
           trackName: finalizingTrackName,
           artistName: safeArtistName,
+          runProgress: _runProgress,
         );
       }
       return;
@@ -176,6 +177,7 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
             artistName: artistName,
             progress: notifProgress,
             total: safeNotifTotal,
+            runProgress: _runProgress,
             downloads: downloadingCount,
           );
         }
@@ -193,6 +195,11 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
       }
     }
   }
+
+  int get _runProgress => downloadRunPercent(
+    finished: _completedInSession + _failedInSession,
+    items: state.items,
+  );
 
   void _maybeUpdateAndroidDownloadService({
     required String trackName,
