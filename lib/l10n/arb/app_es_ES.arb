@@ -10484,5 +10484,35 @@
         "type": "String"
       }
     }
-  }
+  },
+  "homeNothingYetTitle": "Aún no hay nada aquí",
+  "homeNothingYetMessage": "Aquí aparecerán las canciones que añadas a tu Biblioteca o reproduzcas.",
+  "homeFindMusic": "Buscar música",
+  "homeSectionSpokenContinue": "Continúa donde lo dejaste",
+  "homeSectionNewEpisodes": "Nuevos episodios",
+  "homeSectionStations": "Tus emisoras",
+  "trackShareFailed": "No se pudo compartir esta canción",
+  "searchGetExtensions": "Obtener extensiones",
+  "searchFeedLoadFailed": "No se pudo cargar el contenido",
+  "queueFailedCount": "{count, plural, =1{1 con error} other{{count} con errores}}",
+  "searchPasteEmpty": "No hay nada que pegar. Copia primero un enlace o el nombre de una canción.",
+  "setupNotificationSkipped": "Las notificaciones están desactivadas. Puedes activarlas más tarde en los ajustes del sistema.",
+  "setupNoFolderUseDefault": "No has seleccionado ninguna carpeta. ¿Usar la carpeta predeterminada de abajo?",
+  "setupNoFolderPicked": "No se seleccionó ninguna carpeta",
+  "trackRedownload": "Volver a descargar",
+  "playlistImportReading": "Leyendo el archivo de la lista de reproducción...",
+  "hiResBatchAction": "Autenticidad",
+  "libraryArtistPage": "Página del artista",
+  "linkPlayTogether": "Reproducir juntos",
+  "homeRecommendedForYou": "Recomendado para ti",
+  "homeHiResInYourLibrary": "Hi-Res en tu Biblioteca",
+  "homeLinkConnectedTo": "Conectado a {name}",
+  "homeLinkConnectedDevices": "{count, plural, =1{Conectado a 1 dispositivo} other{Conectado a {count} dispositivos}}",
+  "homeFromYourLibrary": "De tu Biblioteca",
+  "homeQuickPlay": "Reproducción rápida",
+  "homeEdit": "Editar Inicio",
+  "homeAllHiddenTitle": "Inicio está vacío",
+  "homeAllHiddenMessage": "Las secciones con contenido para mostrar están desactivadas.",
+  "homeNothingYetMessageNoPlayer": "Aquí aparecerán las canciones que añadas a tu Biblioteca.",
+  "homeContinueListeningGone": "Las canciones de tu última sesión ya no están disponibles."
 }
