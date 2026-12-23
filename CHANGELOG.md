@@ -79,6 +79,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **An update kept downloading after Cancel**: On a tablet or a computer, closing the update prompt during a download now stops the download. Before, it went on unseen, and on Android the installer opened anyway.
 - **Artists and album details in the Library**: Artists are grouped by album artist again, and *Artist grouping* in Settings lets you choose the track artist or every credited artist instead. An album shows the right number of songs and minutes, and one whose songs differ in quality says *Mixed quality* and lists them when tapped.
 - **Seeking in E-AC-3 and AC-4 files**: On Android, seeking works again in local songs in these two formats.
+- **Missing cover on the lock screen**: Some downloaded songs had no cover in the notification and on the lock screen, although the app showed one. They have it now.
 - **Safer downloads from extensions**: A download extension can now only name the audio format of its file. Before, what it sent could also change what the app's audio converter did.
 - **Links from extension buttons**: A button in an extension's settings now opens secure web pages only, not files or other apps.
 - **Safer extension updates**: The Store refuses a package that belongs to another extension than the one you chose. Extension lists and packages now always come over a secure connection, also when *Network Compatibility Mode* is on.

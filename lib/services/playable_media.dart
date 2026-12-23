@@ -322,7 +322,9 @@ PlayableMedia playableFromQueueRow(Map<String, Object?> row) {
     discNumber: (row['disc_number'] as num?)?.toInt(),
     artUri: local
         ? normalizeArtUri(row['cover_path'] as String? ?? '')
-        : normalizeCoverReference(row['cover_url'] as String?),
+        : normalizeArtUri(
+            normalizeCoverReference(row['cover_url'] as String?) ?? '',
+          ),
     duration: seconds > 0 ? Duration(seconds: seconds) : null,
     bitDepth: (row['bit_depth'] as num?)?.toInt(),
     sampleRate: (row['sample_rate'] as num?)?.toInt(),
@@ -344,9 +346,7 @@ PlayableMedia playableFromHistory(DownloadHistoryItem item) {
     albumArtist: item.albumArtist,
     trackNumber: item.trackNumber,
     discNumber: item.discNumber,
-    artUri: (item.coverUrl != null && item.coverUrl!.trim().isNotEmpty)
-        ? item.coverUrl
-        : null,
+    artUri: normalizeArtUri(normalizeStoredCoverReference(item.coverUrl) ?? ''),
     duration: (item.duration != null && item.duration! > 0)
         ? Duration(seconds: item.duration!)
         : null,
