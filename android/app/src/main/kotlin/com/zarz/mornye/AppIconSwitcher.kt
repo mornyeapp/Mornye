@@ -43,7 +43,7 @@ internal class AppIconSwitcher(private val context: Context) {
     fun pending(): Boolean = enabledAliases() != setOf(AppIcons.aliasOf(desired()))
 
     /** Aliases this app's tasks were started from, including tasks kept in Recents. */
-    fun taskBases(): Set<String> = try {
+    private fun taskBases(): Set<String> = try {
         context.getSystemService(ActivityManager::class.java).appTasks.mapNotNullTo(mutableSetOf()) {
             try {
                 it.taskInfo?.baseIntent?.component?.className
@@ -56,11 +56,10 @@ internal class AppIconSwitcher(private val context: Context) {
         AppIcons.aliases.values.toSet()
     }
 
-    /** Applies what can change without removing a task started from a [held] alias. */
-    fun reconcile(held: Set<String>, beforeTaskRemoval: () -> Unit = {}): AppIcons.Plan {
-        val plan = AppIcons.plan(enabledAliases(), desired(), held)
+    /** Protect running tasks unless the person has left the app. */
+    fun reconcile(beforeTaskRemoval: (() -> Unit)? = null): AppIcons.Plan {
+        val plan = AppIcons.planForTasks(enabledAliases(), desired(), ::taskBases, beforeTaskRemoval)
         if (plan.isEmpty) return plan
-        if (plan.disable.any { it in taskBases() }) beforeTaskRemoval()
         try {
             apply(plan)
         } catch (error: Exception) {
@@ -124,7 +123,7 @@ internal fun MainActivity.registerAppIconChannel(messenger: BinaryMessenger) {
                     } else {
                         switcher.choose(call.arguments as? String ?: AppIcons.BRAND)
                         // At once only where no task depends on the old entry.
-                        switcher.reconcile(held = switcher.taskBases())
+                        switcher.reconcile()
                         result.success(appIconState(switcher))
                     }
                 }
@@ -144,7 +143,7 @@ private fun appIconState(switcher: AppIconSwitcher): Map<String, Any> = mapOf(
 internal fun MainActivity.repairAppIcon() {
     try {
         val switcher = AppIconSwitcher(applicationContext)
-        switcher.reconcile(held = switcher.taskBases())
+        switcher.reconcile()
     } catch (error: Exception) {
         android.util.Log.w("AppIconSwitcher", "Could not check the app icon", error)
     }
@@ -156,7 +155,7 @@ internal fun MainActivity.applyAppIconAfterLeaving() {
     try {
         val switcher = AppIconSwitcher(applicationContext)
         if (!switcher.pending() || !leftTheApp()) return
-        switcher.reconcile(held = emptySet()) {
+        switcher.reconcile {
             // The task removal that follows is not the person clearing Recents.
             appIconChannel?.invokeMethod("taskRemovalAhead", null)
         }

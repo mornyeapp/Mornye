@@ -32,6 +32,25 @@ internal object AppIcons {
     }
 
     /**
+     * Query Android's tasks only when a launcher entry might be disabled.
+     * While the app is open every task is protected. On leaving, the caller
+     * supplies a callback to announce an impending task removal.
+     */
+    fun planForTasks(
+        enabled: Set<String>,
+        desired: String?,
+        taskBases: () -> Set<String>,
+        beforeTaskRemoval: (() -> Unit)? = null,
+    ): Plan {
+        val changes = plan(enabled, desired)
+        if (changes.disable.isEmpty()) return changes
+        val held = taskBases()
+        if (beforeTaskRemoval == null) return plan(enabled, desired, held)
+        if (changes.disable.any { it in held }) beforeTaskRemoval()
+        return changes
+    }
+
+    /**
      * The changes that make [desired] the only launcher entry. Aliases in [held] would close
      * their task, so they and the new entry wait; with none enabled, the chosen one comes back.
      */

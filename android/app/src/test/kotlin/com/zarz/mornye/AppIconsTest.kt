@@ -14,6 +14,36 @@ class AppIconsTest {
     private val blue = "com.zarz.mornye.AppIconBlue"
 
     @Test
+    fun ordinaryLaunchAndRepairWithoutAnIconSkipTheTaskQuery() {
+        val unexpected = { error("Unnecessary task query") }
+        assertTrue(AppIcons.planForTasks(setOf(brand), null, unexpected).isEmpty)
+        assertTrue(AppIcons.planForTasks(setOf(green), "green", unexpected).isEmpty)
+        assertEquals(setOf(blue), AppIcons.planForTasks(emptySet(), "blue", unexpected).enable)
+    }
+
+    @Test
+    fun switchingConsultsTasksOnceAndWarnsOnlyWhenLeavingWithAHeldAlias() {
+        var queries = 0
+        var removals = 0
+        val tasks = {
+            queries++
+            setOf(brand)
+        }
+        val enabled = setOf(brand, blue)
+        val open = AppIcons.planForTasks(enabled, "green", tasks)
+        assertEquals(setOf(blue), open.disable)
+        assertTrue(open.enable.isEmpty())
+        assertEquals(1, queries)
+        val leaving = AppIcons.planForTasks(enabled, "green", tasks) { removals++ }
+        assertEquals(enabled, leaving.disable)
+        assertEquals(setOf(green), leaving.enable)
+        assertEquals(2, queries)
+        assertEquals(1, removals)
+        AppIcons.planForTasks(setOf(blue), "green", tasks) { removals++ }
+        assertEquals(1, removals)
+    }
+
+    @Test
     fun brandKeepsTheOldLauncherName() {
         assertEquals(9, AppIcons.aliases.size)
         assertEquals(brand, AppIcons.aliasOf(AppIcons.BRAND))
