@@ -164,6 +164,41 @@ void main() {
     ('dark', AppTheme.dark()),
     ('light', AppTheme.light()),
   ]) {
+    testWidgets('a field has the box of the choices above it ($name)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpEditor(tester, theme: theme);
+      final box = find
+          .ancestor(
+            of: find.text('Auto-fill from online'),
+            matching: find.byType(Material),
+          )
+          .first;
+      final choice = tester.widget<Material>(box);
+      final field = find.ancestor(
+        of: _titleField,
+        matching: find.byType(InputDecorator),
+      );
+      final decoration = tester.widget<InputDecorator>(field).decoration;
+      final border = decoration.enabledBorder! as OutlineInputBorder;
+      expect(decoration.fillColor, choice.color);
+      expect(border.borderRadius, choice.borderRadius);
+      expect(border.borderSide, BorderSide.none);
+      final rect = tester.getRect(field);
+      final choiceRect = tester.getRect(box);
+      expect(rect.size, choiceRect.size);
+      expect(rect.left, choiceRect.left);
+      // Its text starts where the choice's and its own label do.
+      final start = tester.getRect(find.text('Auto-fill from online')).left;
+      expect(tester.getRect(_titleField).left, start);
+      expect(tester.getRect(find.text('Title')).left, start);
+      final node = tester.getSemantics(_titleField);
+      expect(node.label, 'Title');
+      expect(node.flagsCollection.isTextField, isTrue);
+      semantics.dispose();
+    });
+
     testWidgets('auto-fill opens from the box a choice has ($name)', (
       tester,
     ) async {

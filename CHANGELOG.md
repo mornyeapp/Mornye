@@ -179,6 +179,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Paired phones shown as computers**: Network storage and Local Library draw a phone paired with Mornye Link as a phone, and the buttons at the top of Network storage look like those of other pages in the Material style.
 - **Empty log**: The hint shown while the log is empty keeps a margin from the edges of its box.
 - **Choices that blended in**: In the Material style, options you have not picked, filter chips and text fields stand out from the box, sheet or dialog behind them. In the Mornye style, progress lines show their track in boxes too.
+- **Fields in the metadata editor**: In the Material style, the title, artist, album and other fields are rounded boxes like the choices above them, with their names on top.
 - **Buttons in forms**: In the Material style on a phone, the ListenBrainz, lyrics language and AI translation forms show their buttons across the full width, like the other sheets.
 - **Linux and Windows startup** now recovers from a damaged settings file instead of opening a black window. Mornye keeps the damaged file, loads the default settings and leaves your Library, history and playlists intact. Thanks @odlanyer666.
 

@@ -1,14 +1,16 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// Width of the label column of the editor's fields in the desktop info
 /// layout.
 const double metadataEditorLabelWidth = 110;
+
+/// Corners of the editor's fields and choices.
+const double metadataEditorBoxRadius = 14;
 
 Color metadataEditorFieldFill(BuildContext context, ColorScheme cs) {
   if (context.isMornye) return Colors.transparent;
@@ -51,7 +53,6 @@ class MetadataTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = colorScheme;
-    final radius = BorderRadius.circular(14);
     if (desktopInfoLayout(context)) {
       // A right-aligned label beside a thin-rimmed field.
       return Padding(
@@ -93,82 +94,80 @@ class MetadataTextField extends StatelessWidget {
         ),
       );
     }
-    if (materialExpressiveEnabled(context)) {
-      // The expressive field floats its own label.
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: AppTextField(
-          controller: controller,
-          label: label,
-          hint: hint,
-          keyboardType: keyboard,
-          inputFormatters: inputFormatters,
-          maxLines: maxLines,
-        ),
-      );
-    }
+    final theme = Theme.of(context);
+    final mornye = context.isMornye;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6),
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.1,
+            // A phone lines the label up with the text in the box.
+            padding: EdgeInsetsDirectional.only(
+              start: materialPhoneLayout(context) ? 16 : 4,
+              bottom: 6,
+            ),
+            child: ExcludeSemantics(
+              child: Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.1,
+                ),
               ),
             ),
           ),
-          if (context.isMornye) ...[
-            CupertinoTextField(
-              controller: controller,
-              keyboardType: keyboard,
-              inputFormatters: inputFormatters,
-              maxLines: maxLines,
-              placeholder: hint,
-              cursorColor: cs.primary,
-              style: Theme.of(context).textTheme.bodyLarge,
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
-              decoration: null,
-            ),
-            const Divider(height: 0.5),
-          ] else
-            TextField(
-              controller: controller,
-              keyboardType: keyboard,
-              inputFormatters: inputFormatters,
-              maxLines: maxLines,
-              cursorColor: cs.primary,
-              style: Theme.of(context).textTheme.bodyLarge,
-              decoration: InputDecoration(
-                hintText: hint,
-                filled: true,
-                fillColor: metadataEditorFieldFill(context, cs),
-                isDense: true,
-                border: OutlineInputBorder(
-                  borderRadius: radius,
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: radius,
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: radius,
-                  borderSide: BorderSide(color: cs.primary, width: 1.5),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 15,
-                ),
-              ),
-            ),
+          Semantics(
+            label: label,
+            child: mornye
+                ? CupertinoTextField(
+                    controller: controller,
+                    keyboardType: keyboard,
+                    inputFormatters: inputFormatters,
+                    maxLines: maxLines,
+                    placeholder: hint,
+                    cursorColor: cs.primary,
+                    style: theme.textTheme.bodyLarge,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 14,
+                    ),
+                    decoration: null,
+                  )
+                : TextField(
+                    controller: controller,
+                    keyboardType: keyboard,
+                    inputFormatters: inputFormatters,
+                    minLines: 1,
+                    maxLines: maxLines,
+                    cursorColor: cs.primary,
+                    style: theme.textTheme.bodyLarge,
+                    decoration: _boxDecoration(context),
+                  ),
+          ),
+          if (mornye) const Divider(height: 0.5),
         ],
       ),
+    );
+  }
+
+  /// The box of a choice, outlined while it has focus.
+  InputDecoration _boxDecoration(BuildContext context) {
+    OutlineInputBorder box(BorderSide side) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(metadataEditorBoxRadius),
+      borderSide: side,
+    );
+    return InputDecoration(
+      hintText: hint,
+      filled: true,
+      fillColor: metadataEditorFieldFill(context, colorScheme),
+      isDense: true,
+      border: box(BorderSide.none),
+      enabledBorder: box(BorderSide.none),
+      focusedBorder: box(BorderSide(color: colorScheme.primary, width: 1.5)),
+      // Material adds 4 on each side of a filled field.
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
     );
   }
 }

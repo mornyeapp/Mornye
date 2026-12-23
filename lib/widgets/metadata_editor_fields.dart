@@ -152,7 +152,7 @@ class MetadataEditorSwitchField extends StatelessWidget {
         children: [
           Material(
             color: metadataEditorFieldFill(context, cs),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(metadataEditorBoxRadius),
             clipBehavior: Clip.antiAlias,
             child: AppSwitchListTile(
               adaptive: true,
@@ -357,7 +357,7 @@ class _OpenerBox extends StatelessWidget {
     );
     return Material(
       color: metadataEditorFieldFill(context, cs),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(metadataEditorBoxRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -624,7 +624,7 @@ class MetadataEditorSectionCard extends StatelessWidget {
             ),
           )
         : Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(inset, 0, inset, 8),
+            padding: const EdgeInsetsDirectional.fromSTEB(inset, 0, inset, 12),
             child: Semantics(header: true, child: label),
           );
     final column = Column(
