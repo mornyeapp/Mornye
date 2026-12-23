@@ -63,6 +63,7 @@ AppearanceSettingsSection? appearanceSectionFor(
   return <String, AppearanceSettingsSection>{
     l10n.sectionLayout: layout,
     l10n.desktopWindowMode: layout,
+    l10n.desktopCloseBehavior: layout,
     l10n.desktopTitleBarAutoHide: layout,
     l10n.appearanceInterfaceSize: layout,
     l10n.appearanceHideStatusBar: layout,
@@ -190,6 +191,7 @@ class AppearanceSettingsPage extends ConsumerWidget {
                   children: [
                     DesktopWindowModeSetting(),
                     _BorderlessTitleBarSetting(),
+                    _DesktopCloseSetting(),
                   ],
                 ),
               ),
@@ -676,6 +678,7 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
             if (isDesktopPlatform) ...[
               const DesktopWindowModeSetting(),
               const _BorderlessTitleBarSetting(),
+              const _DesktopCloseSetting(),
             ],
             const _InterfaceSizeSlider(short: true),
             if (!isDesktopPlatform)

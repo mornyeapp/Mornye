@@ -223,6 +223,20 @@ class SettingsSearchCatalog {
                keywords: const ['fullscreen', 'borderless', 'F11'],
              ),
              SettingsSearchEntry(
+               icon: Icons.close_fullscreen,
+               title: l10n.desktopCloseBehavior,
+               subtitle: l10n.desktopCloseHint,
+               keywords: [
+                 l10n.desktopCloseWhileActive,
+                 l10n.desktopCloseAlways,
+                 l10n.updateQuitApp,
+                 'system tray',
+                 'background',
+                 'minimize',
+                 'menu bar',
+               ],
+             ),
+             SettingsSearchEntry(
                icon: Icons.vertical_align_top,
                title: l10n.desktopTitleBarAutoHide,
                subtitle: l10n.desktopTitleBarAutoHideHint,

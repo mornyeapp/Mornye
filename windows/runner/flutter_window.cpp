@@ -31,6 +31,13 @@ constexpr int kMiniPlayerScreenInset = 16;
 constexpr UINT_PTR kStartupRedrawTimer = 0x4D52;
 constexpr UINT kStartupRedrawIntervalMs = 250;
 constexpr int kStartupRedraws = 8;
+constexpr UINT kTrayMessage = WM_APP + 0x0D49;
+const UINT kTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+
+void RestoreTrayWindow(HWND window) {
+  ShowWindow(window, IsIconic(window) ? SW_RESTORE : SW_SHOW);
+  SetForegroundWindow(window);
+}
 
 // DWM window attributes, by number so older SDKs build. The two colors need
 // Windows 11; earlier systems refuse them and keep their own caption.
@@ -434,10 +441,91 @@ void FlutterWindow::OnDestroy() {
   Win32Window::OnDestroy();
 }
 
+void FlutterWindow::AddTrayIcon(HWND window) {
+  NOTIFYICONDATAW icon = {};
+  icon.cbSize = sizeof(icon);
+  icon.hWnd = window;
+  icon.uID = 1;
+  icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+  icon.uCallbackMessage = kTrayMessage;
+  icon.hIcon =
+      LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
+  wcscpy_s(icon.szTip, L"Mornye");
+  tray_visible_ = Shell_NotifyIconW(NIM_ADD, &icon) != FALSE;
+}
+
+void FlutterWindow::RemoveTrayIcon(HWND window) {
+  if (!tray_visible_) return;
+  NOTIFYICONDATAW icon = {};
+  icon.cbSize = sizeof(icon);
+  icon.hWnd = window;
+  icon.uID = 1;
+  Shell_NotifyIconW(NIM_DELETE, &icon);
+  tray_visible_ = false;
+}
+
+void FlutterWindow::ShowTrayMenu(HWND window) {
+  HMENU menu = CreatePopupMenu();
+  if (!menu) return;
+  static constexpr const char* keys[] = {"show", "title", "previous", "playPause",
+                                         "next", "stop", "downloads", "quit"};
+  for (size_t i = 0; i < ARRAYSIZE(keys); ++i) {
+    const std::string key = keys[i];
+    auto label = TaskbarLabel(&*tray_menu_, keys[i]);
+    if (label.empty()) continue;
+    // Track names and translations may contain literal ampersands.
+    for (auto pos = label.find(L'&'); pos != std::wstring::npos;
+         pos = label.find(L'&', pos + 2)) {
+      label.insert(pos, 1, L'&');
+    }
+    if (key == "title" || key == "downloads" || key == "quit") {
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
+    AppendMenuW(menu, key == "title" ? MF_GRAYED : MF_STRING, i + 1,
+                label.c_str());
+  }
+  POINT point = {};
+  GetCursorPos(&point);
+  SetForegroundWindow(window);
+  const int command = TrackPopupMenu(
+      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, point.x, point.y,
+      0, window, nullptr);
+  DestroyMenu(menu);
+  PostMessageW(window, WM_NULL, 0, 0);
+  if (command <= 0 || static_cast<size_t>(command) > ARRAYSIZE(keys)) return;
+  const std::string action = keys[command - 1];
+  if (action == "quit") {
+    tray_quitting_ = true;
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    return;
+  }
+  if (action == "show" || action == "downloads") RestoreTrayWindow(window);
+  if (action != "show" && window_channel_) {
+    window_channel_->InvokeMethod(
+        "trayAction", std::make_unique<flutter::EncodableValue>(action));
+  }
+}
+
 LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_CLOSE && !tray_quitting_ && tray_menu_ &&
+      BoolArgument(&*tray_menu_, "hide")) {
+    ShowWindow(hwnd, tray_visible_ ? SW_HIDE : SW_MINIMIZE);
+    return 0;
+  }
+  if (message == WM_DESTROY) RemoveTrayIcon(hwnd);
+  if (kTaskbarCreated && message == kTaskbarCreated && tray_menu_) {
+    // Explorer lost the notification icons. Never leave a window unreachable.
+    AddTrayIcon(hwnd);
+    if (!tray_visible_ && !IsWindowVisible(hwnd)) RestoreTrayWindow(hwnd);
+  }
+  if (message == kTrayMessage && tray_menu_) {
+    if (lparam == WM_LBUTTONUP) RestoreTrayWindow(hwnd);
+    if (lparam == WM_RBUTTONUP) ShowTrayMenu(hwnd);
+    return 0;
+  }
   if (message == WM_HOTKEY && window_channel_ &&
       hot_keys_.count(static_cast<int>(wparam))) {
     window_channel_->InvokeMethod("hotKey", std::make_unique<flutter::EncodableValue>(
@@ -617,7 +705,19 @@ void FlutterWindow::HandleWindowCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const std::string& method = call.method_name();
-  if (method == "setHotKey") {
+  if (method == "setTrayMenu") {
+    if (TaskbarLabel(call.arguments(), "show").empty()) {
+      if (tray_menu_ && !IsWindowVisible(GetHandle())) {
+        RestoreTrayWindow(GetHandle());
+      }
+      tray_menu_.reset();
+      RemoveTrayIcon(GetHandle());
+    } else {
+      tray_menu_ = *call.arguments();
+      if (!tray_visible_) AddTrayIcon(GetHandle());
+    }
+    result->Success();
+  } else if (method == "setHotKey") {
     const int id = static_cast<int>(NumberArgument(call.arguments(), "id", -1));
     const int scan = static_cast<int>(NumberArgument(call.arguments(), "code", -1));
     const UINT modifiers =

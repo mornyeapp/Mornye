@@ -13,6 +13,8 @@ enum StartupTab { home, search, library, radio }
 
 enum BorderlessTitleBarAutoHide { never, nowPlaying, always }
 
+enum DesktopCloseBehavior { quit, whileActive, always }
+
 enum LockScreenLyricsPreference { original, romanization, translation }
 
 /// A saved Home layout, or the shipped one when there is none to read.
@@ -570,6 +572,9 @@ class AppSettings {
   @JsonKey(unknownEnumValue: BorderlessTitleBarAutoHide.nowPlaying)
   final BorderlessTitleBarAutoHide borderlessTitleBarAutoHide;
 
+  @JsonKey(unknownEnumValue: DesktopCloseBehavior.quit)
+  final DesktopCloseBehavior desktopCloseBehavior;
+
   /// Interface size: scales the whole app, on top of the automatic tablet
   /// and TV scale. 1 is the normal size.
   @JsonKey(fromJson: interfaceScaleFromJson)
@@ -895,6 +900,7 @@ class AppSettings {
     this.seasonalDecoration = true,
     this.desktopSongsTable = true,
     this.borderlessTitleBarAutoHide = BorderlessTitleBarAutoHide.nowPlaying,
+    this.desktopCloseBehavior = DesktopCloseBehavior.quit,
     this.interfaceScale = 1,
     this.animationSpeed = 1,
     this.extensionVerificationBrowserMode = 'in_app_first',
@@ -1153,6 +1159,7 @@ class AppSettings {
     bool? seasonalDecoration,
     bool? desktopSongsTable,
     BorderlessTitleBarAutoHide? borderlessTitleBarAutoHide,
+    DesktopCloseBehavior? desktopCloseBehavior,
     double? interfaceScale,
     double? animationSpeed,
     String? extensionVerificationBrowserMode,
@@ -1408,6 +1415,7 @@ class AppSettings {
       desktopSongsTable: desktopSongsTable ?? this.desktopSongsTable,
       borderlessTitleBarAutoHide:
           borderlessTitleBarAutoHide ?? this.borderlessTitleBarAutoHide,
+      desktopCloseBehavior: desktopCloseBehavior ?? this.desktopCloseBehavior,
       interfaceScale: interfaceScale ?? this.interfaceScale,
       animationSpeed: animationSpeed ?? this.animationSpeed,
       extensionVerificationBrowserMode:

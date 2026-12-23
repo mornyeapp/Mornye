@@ -599,6 +599,11 @@ class MusicPlayerController {
   Future<void> previous() async =>
       remote?.previous() ?? _handler?.skipToPrevious();
 
+  /// Stop local playback without losing the queue saved for Resume.
+  Future<void> stopForResume() async {
+    if (remote == null) await _handler?.stop(keepResume: true);
+  }
+
   /// Hides a paused player, retaining its queue and position for Home's Resume.
   Future<void> dismiss() async {
     if (remote != null) return;

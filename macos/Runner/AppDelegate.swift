@@ -28,11 +28,34 @@ class AppDelegate: FlutterAppDelegate {
         if pendingAudio.count >= 32 { pendingAudio.removeFirst() }
         pendingAudio.append(files)
       }
-      application.activate(ignoringOtherApps: true)
-      application.windows.first?.makeKeyAndOrderFront(nil)
+      if let window = hiddenMainWindow {
+        window.restoreFromMenuBar()
+      } else {
+        application.activate(ignoringOtherApps: true)
+        application.windows.first?.makeKeyAndOrderFront(nil)
+      }
     }
     let links = urls.filter { !$0.isFileURL }
-    if !links.isEmpty { super.application(application, open: links) }
+    if !links.isEmpty {
+      if links.contains(where: { $0.scheme == "mornye" }) {
+        hiddenMainWindow?.restoreFromMenuBar()
+      }
+      super.application(application, open: links)
+    }
+  }
+
+  private var hiddenMainWindow: MainFlutterWindow? {
+    NSApp.windows.compactMap { $0 as? MainFlutterWindow }.first { $0.hiddenInMenuBar }
+  }
+
+  override func applicationShouldHandleReopen(
+    _ sender: NSApplication, hasVisibleWindows flag: Bool
+  ) -> Bool {
+    if let window = hiddenMainWindow {
+      window.restoreFromMenuBar()
+      return false
+    }
+    return true
   }
 
   override func applicationWillFinishLaunching(_ notification: Notification) {

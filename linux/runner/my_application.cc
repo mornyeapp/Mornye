@@ -1,5 +1,6 @@
 #include "my_application.h"
 
+#include <dlfcn.h>
 #include <flutter_linux/flutter_linux.h>
 #include <math.h>
 #include <stdlib.h>
@@ -29,6 +30,11 @@ struct _MyApplication {
   GtkWindow* window;
   // Answers lib/widgets/desktop/desktop_window.dart.
   FlMethodChannel* window_channel;
+  GObject* indicator;
+  gchar* tray_icon;
+  gboolean tray_connected;
+  gboolean hide_on_close;
+  gboolean tray_hidden;
   GHashTable* hot_keys;
   FlMethodChannel* audio_channel;
   FlValue* pending_audio;
@@ -54,6 +60,116 @@ struct _MyApplication {
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+// Keep the indicator optional on desktops without a notification area.
+// GTK types registered by the library stay alive for the process lifetime.
+struct IndicatorApi {
+  GObject* (*create)(const gchar*, const gchar*, int);
+  void (*set_menu)(GObject*, GtkMenu*);
+  void (*set_status)(GObject*, int);
+};
+
+static IndicatorApi load_indicator() {
+  void* library = dlopen("libayatana-appindicator3.so.1", RTLD_NOW | RTLD_LOCAL);
+  if (!library) {
+    library = dlopen("libappindicator3.so.1", RTLD_NOW | RTLD_LOCAL);
+  }
+  if (!library) return {};
+  return {
+      reinterpret_cast<decltype(IndicatorApi::create)>(
+          dlsym(library, "app_indicator_new")),
+      reinterpret_cast<decltype(IndicatorApi::set_menu)>(
+          dlsym(library, "app_indicator_set_menu")),
+      reinterpret_cast<decltype(IndicatorApi::set_status)>(
+          dlsym(library, "app_indicator_set_status")),
+  };
+}
+
+static void restore_tray_window(MyApplication* self) {
+  self->tray_hidden = FALSE;
+  if (self->window) gtk_window_present(self->window);
+}
+
+static gboolean tray_close_cb(GtkWidget*, GdkEvent*, gpointer data) {
+  auto* self = MY_APPLICATION(data);
+  if (!self->hide_on_close) return FALSE;
+  if (self->tray_connected) {
+    self->tray_hidden = TRUE;
+    gtk_widget_hide(GTK_WIDGET(self->window));
+  } else {
+    gtk_window_iconify(self->window);
+  }
+  return TRUE;
+}
+
+static void tray_connection_cb(GObject*, gboolean connected, gpointer data) {
+  auto* self = MY_APPLICATION(data);
+  self->tray_connected = connected;
+  if (!connected && self->tray_hidden) restore_tray_window(self);
+}
+
+static void tray_action_cb(GtkMenuItem* item, gpointer data) {
+  auto* self = MY_APPLICATION(data);
+  const auto* key = static_cast<const gchar*>(
+      g_object_get_data(G_OBJECT(item), "action"));
+  if (!key || !self->window) return;
+  if (strcmp(key, "quit") == 0) {
+    self->hide_on_close = FALSE;
+    gtk_window_close(self->window);
+    return;
+  }
+  if (strcmp(key, "show") == 0 || strcmp(key, "downloads") == 0) {
+    restore_tray_window(self);
+    if (strcmp(key, "show") == 0) return;
+  }
+  g_autoptr(FlValue) action = fl_value_new_string(key);
+  fl_method_channel_invoke_method(self->window_channel, "trayAction", action,
+                                  nullptr, nullptr, nullptr);
+}
+
+static void set_tray_menu(MyApplication* self, FlValue* args) {
+  if (!args || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) return;
+  FlValue* hide = fl_value_lookup_string(args, "hide");
+  self->hide_on_close = hide && fl_value_get_type(hide) == FL_VALUE_TYPE_BOOL &&
+                        fl_value_get_bool(hide);
+  static const IndicatorApi api = load_indicator();
+  if (!api.create || !api.set_menu || !api.set_status) return;
+  if (!fl_value_lookup_string(args, "show")) {
+    if (self->tray_hidden) restore_tray_window(self);
+    if (self->indicator) api.set_status(self->indicator, 0);  // Passive.
+    return;
+  }
+  if (!self->indicator) {
+    self->indicator = api.create("mornye", self->tray_icon ? self->tray_icon
+                                                           : "mornye", 0);
+    if (!self->indicator) return;
+    g_signal_connect(self->indicator, "connection-changed",
+                     G_CALLBACK(tray_connection_cb), self);
+  }
+  GtkWidget* menu = gtk_menu_new();
+  const gchar* keys[] = {"show", "title", "previous", "playPause",
+                         "next", "stop", "downloads", "quit"};
+  for (const auto* key : keys) {
+    FlValue* value = fl_value_lookup_string(args, key);
+    if (!value || fl_value_get_type(value) != FL_VALUE_TYPE_STRING) continue;
+    const bool title = strcmp(key, "title") == 0;
+    if (title || strcmp(key, "downloads") == 0 || strcmp(key, "quit") == 0) {
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    }
+    GtkWidget* item = gtk_menu_item_new_with_label(fl_value_get_string(value));
+    if (title) {
+      gtk_widget_set_sensitive(item, FALSE);
+    } else {
+      g_object_set_data_full(G_OBJECT(item), "action", g_strdup(key), g_free);
+      g_signal_connect_object(item, "activate", G_CALLBACK(tray_action_cb),
+                              self, GConnectFlags(0));
+    }
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+  }
+  gtk_widget_show_all(menu);
+  api.set_menu(self->indicator, GTK_MENU(menu));  // Sinks the floating ref.
+  api.set_status(self->indicator, 1);  // Active.
+}
 
 static void audio_method_call_cb(FlMethodChannel* /*channel*/,
                                 FlMethodCall* call, gpointer user_data) {
@@ -488,7 +604,10 @@ static void window_method_call_cb(FlMethodChannel* channel,
   const gchar* method = fl_method_call_get_name(method_call);
   FlValue* arguments = fl_method_call_get_args(method_call);
   g_autoptr(FlMethodResponse) response = nullptr;
-  if (strcmp(method, "setHotKey") == 0) {
+  if (strcmp(method, "setTrayMenu") == 0) {
+    set_tray_menu(self, arguments);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (strcmp(method, "setHotKey") == 0) {
     bool registered = false;
 #if defined(GDK_WINDOWING_X11) && defined(MORNYE_X11_HOTKEYS)
     registered = set_hot_key(self, number_argument(arguments, "id", -1),
@@ -670,6 +789,7 @@ static void my_application_activate(GApplication* application) {
   // Single instance: a second launch activates the running window.
   GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
   if (windows != nullptr) {
+    self->tray_hidden = FALSE;
     gtk_window_present(GTK_WINDOW(windows->data));
     return;
   }
@@ -678,6 +798,10 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  self->window = window;
+  // FlView installs a delete-event handler at realization which asks the
+  // engine to exit and stops propagation. Decide whether to hide first.
+  g_signal_connect(window, "delete-event", G_CALLBACK(tray_close_cb), self);
 
   // Without an own title bar, use a header bar when running in GNOME as this
   // is the common style used by applications and is the setup most users will
@@ -718,6 +842,7 @@ static void my_application_activate(GApplication* application) {
     g_autofree gchar* icon_path =
         g_build_filename(bundle_dir, "data", "mornye.png", nullptr);
     gtk_window_set_icon_from_file(window, icon_path, nullptr);
+    self->tray_icon = g_steal_pointer(&icon_path);
   }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
@@ -749,7 +874,6 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
-  self->window = window;
   g_signal_connect(window, "window-state-event", G_CALLBACK(window_state_cb),
                    self);
   g_signal_connect_object(gtk_widget_get_settings(GTK_WIDGET(window)),
@@ -843,6 +967,11 @@ static void my_application_dispose(GObject* object) {
     g_clear_pointer(&self->hot_keys, g_hash_table_unref);
   }
 #endif
+  if (self->indicator) {
+    g_signal_handlers_disconnect_by_data(self->indicator, self);
+    g_clear_object(&self->indicator);
+  }
+  g_clear_pointer(&self->tray_icon, g_free);
   g_clear_object(&self->window_channel);
   g_clear_object(&self->audio_channel);
   g_clear_pointer(&self->pending_audio, fl_value_unref);

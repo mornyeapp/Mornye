@@ -904,6 +904,37 @@ class _BorderlessTitleBarSetting extends ConsumerWidget {
       onSelected: ref
           .read(settingsProvider.notifier)
           .setBorderlessTitleBarAutoHide,
+    );
+  }
+}
+
+class _DesktopCloseSetting extends ConsumerWidget {
+  const _DesktopCloseSetting();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return SettingsChoiceItem<DesktopCloseBehavior>(
+      icon: Icons.close_fullscreen,
+      title: l10n.desktopCloseBehavior,
+      description: l10n.desktopCloseHint,
+      selected: ref.watch(
+        settingsProvider.select((s) => s.desktopCloseBehavior),
+      ),
+      choices: [
+        AppChoice(DesktopCloseBehavior.quit, Icons.close, l10n.updateQuitApp),
+        AppChoice(
+          DesktopCloseBehavior.whileActive,
+          Icons.play_circle_outline,
+          l10n.desktopCloseWhileActive,
+        ),
+        AppChoice(
+          DesktopCloseBehavior.always,
+          Icons.minimize,
+          l10n.desktopCloseAlways,
+        ),
+      ],
+      onSelected: ref.read(settingsProvider.notifier).setDesktopCloseBehavior,
       showDivider: false,
     );
   }

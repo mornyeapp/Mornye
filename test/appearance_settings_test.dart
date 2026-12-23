@@ -158,6 +158,26 @@ void main() {
   Future<void> openTextAndMotion(WidgetTester tester) =>
       openPart(tester, 'Text and motion');
 
+  test('closing the desktop window quits by default and keeps the choice', () {
+    expect(
+      AppSettings.fromJson({}).desktopCloseBehavior,
+      DesktopCloseBehavior.quit,
+    );
+    expect(
+      AppSettings.fromJson({
+        'desktopCloseBehavior': 'unknown',
+      }).desktopCloseBehavior,
+      DesktopCloseBehavior.quit,
+    );
+    for (final choice in DesktopCloseBehavior.values) {
+      final settings = AppSettings().copyWith(desktopCloseBehavior: choice);
+      expect(
+        AppSettings.fromJson(settings.toJson()).desktopCloseBehavior,
+        choice,
+      );
+    }
+  });
+
   test(
     'old and unknown borderless title bar settings default to Now Playing',
     () {
@@ -225,7 +245,31 @@ void main() {
         loadBootstrapSettings(prefs).borderlessTitleBarAutoHide,
         BorderlessTitleBarAutoHide.always,
       );
+      final close = SettingsSearchCatalog(l10n).appearance.singleWhere(
+        (entry) => entry.matches(SettingsSearchQuery('system tray')),
+      );
+      expect(close.title, l10n.desktopCloseBehavior);
+      expect(
+        appearanceSectionFor(l10n, close.targetLabel),
+        AppearanceSettingsSection.layout,
+      );
+      await tester.ensureVisible(find.text(l10n.updateQuitApp));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.updateQuitApp));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.desktopCloseWhileActive));
+      await tester.pumpAndSettle();
+      expect(
+        loadBootstrapSettings(prefs).desktopCloseBehavior,
+        DesktopCloseBehavior.whileActive,
+      );
       debugDesktopPlatformOverride = false;
+      expect(
+        SettingsSearchCatalog(
+          l10n,
+        ).appearance.any((entry) => entry.title == l10n.desktopCloseBehavior),
+        isFalse,
+      );
       expect(
         SettingsSearchCatalog(l10n).appearance.any(
           (entry) => entry.title == l10n.desktopTitleBarAutoHide,

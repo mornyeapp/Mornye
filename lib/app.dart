@@ -41,6 +41,7 @@ import 'package:mornye/widgets/desktop/desktop_top_row.dart'
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopOwnTitleBarPlatform;
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
+import 'package:mornye/widgets/desktop/desktop_tray.dart';
 import 'package:mornye/widgets/desktop/keyboard_focus_ring.dart';
 import 'package:mornye/widgets/desktop/library_drop_target.dart';
 import 'package:mornye/widgets/holiday_snow.dart';
@@ -282,7 +283,9 @@ Widget buildAppContent(
   // wrapper: remounting it would mount a second macOS menu bar before the
   // first is gone.
   if (isDesktopPlatform) {
-    appContent = KeyboardFocusRing(child: DesktopShortcuts(child: appContent));
+    appContent = DesktopTray(
+      child: KeyboardFocusRing(child: DesktopShortcuts(child: appContent)),
+    );
   }
   if (isAndroidTv) {
     appContent = ColoredBox(

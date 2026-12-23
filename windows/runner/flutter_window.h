@@ -51,6 +51,10 @@ class FlutterWindow : public Win32Window {
   // The holiday icon on the window and in the taskbar, or the usual one.
   void SetHolidayIcon(bool on);
 
+  void AddTrayIcon(HWND window);
+  void RemoveTrayIcon(HWND window);
+  void ShowTrayMenu(HWND window);
+
   bool SetWindowMode(const std::string& mode);
   void NotifyWindowMode();
   void FitFullScreen();
@@ -96,6 +100,9 @@ class FlutterWindow : public Win32Window {
   flutter::EncodableList pending_audio_;
   bool audio_ready_ = false;
   std::set<int> hot_keys_;
+  std::optional<flutter::EncodableValue> tray_menu_;
+  bool tray_visible_ = false;
+  bool tray_quitting_ = false;
 
   int startup_redraws_left_ = 0;
 

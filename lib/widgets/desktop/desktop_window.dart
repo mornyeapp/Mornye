@@ -125,6 +125,10 @@ double desktopWindowControlsWidthFor(BuildContext context) =>
 const _windowChannel = MethodChannel('com.zarz.mornye/window');
 
 void Function(int)? onDesktopHotKey;
+Future<void> Function(String)? onDesktopTrayAction;
+
+Future<void> setDesktopTrayMenu(Map<String, Object> menu) =>
+    _invokeWindow('setTrayMenu', menu);
 
 /// A negative scan code removes just this registration.
 Future<bool> setDesktopHotKey(int id, int code, int modifiers) async {
@@ -292,6 +296,8 @@ void listenDesktopWindowFullScreen() {
   _windowChannel.setMethodCallHandler((call) async {
     if (call.method == 'hotKey' && call.arguments is int) {
       onDesktopHotKey?.call(call.arguments as int);
+    } else if (call.method == 'trayAction' && call.arguments is String) {
+      await onDesktopTrayAction?.call(call.arguments as String);
     } else if (call.method == 'windowFrameChanged') {
       _receiveWindowFrame(call.arguments);
     } else if (call.method == 'windowButtonsChanged') {

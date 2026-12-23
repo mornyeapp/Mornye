@@ -246,7 +246,7 @@ Architecture: $DEB_ARCH
 Maintainer: zarzet <42882290+zarzet@users.noreply.github.com>
 Installed-Size: $installed_size
 Depends: $depends
-Recommends: gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, xdg-utils, xdg-desktop-portal, pulseaudio-utils
+Recommends: gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, xdg-utils, xdg-desktop-portal, pulseaudio-utils, libayatana-appindicator3-1 | libappindicator3-1
 Section: sound
 Priority: optional
 Homepage: https://github.com/mornyeapp/Mornye

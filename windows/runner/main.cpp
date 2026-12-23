@@ -36,7 +36,11 @@ void ForwardAudioToInstance() {
   DWORD_PTR response = 0;
   ::SendMessageTimeoutW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data),
                         SMTO_ABORTIFHUNG, 5000, &response);
-  if (::IsIconic(window)) ::ShowWindow(window, SW_RESTORE);
+  if (::IsIconic(window)) {
+    ::ShowWindow(window, SW_RESTORE);
+  } else if (!::IsWindowVisible(window)) {
+    ::ShowWindow(window, SW_SHOW);
+  }
   ::SetForegroundWindow(window);
 }
 

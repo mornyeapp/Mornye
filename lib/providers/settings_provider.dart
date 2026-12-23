@@ -1380,6 +1380,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setBorderlessTitleBarAutoHide(BorderlessTitleBarAutoHide value) =>
       _commit(state.copyWith(borderlessTitleBarAutoHide: value));
 
+  void setDesktopCloseBehavior(DesktopCloseBehavior value) =>
+      _commit(state.copyWith(desktopCloseBehavior: value));
+
   void setInterfaceScale(double scale) =>
       _commit(state.copyWith(interfaceScale: interfaceScaleFromJson(scale)));
 

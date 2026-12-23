@@ -4,7 +4,7 @@ import CoreAudio
 import FlutterMacOS
 import QuartzCore
 
-class MainFlutterWindow: NSWindow {
+class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// Height of the title bar row the Flutter content leaves for the window
   /// controls. Keep in sync with `desktopTitleBarHeight` in
   /// lib/widgets/desktop/desktop_window.dart.
@@ -14,12 +14,77 @@ class MainFlutterWindow: NSWindow {
   private static let windowControlsInset: CGFloat = 20
 
   private var windowChannel: FlutterMethodChannel?
+  private var statusItem: NSStatusItem?
+  private var hideOnClose = false
+  private(set) var hiddenInMenuBar = false
   private var hotKeys: [UInt32: EventHotKeyRef] = [:]
   private var hotKeyHandler: EventHandlerRef?
 
   deinit {
     for key in hotKeys.values { UnregisterEventHotKey(key) }
     if let hotKeyHandler { RemoveEventHandler(hotKeyHandler) }
+  }
+
+  // AppKit's traffic light and performClose (including Cmd-W and the
+  // borderless Flutter button) both consult the window delegate.
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    guard hideOnClose, statusItem != nil, attachedSheet == nil else { return true }
+    stopWindowResize()
+    hiddenInMenuBar = true
+    orderOut(nil)
+    return false
+  }
+
+  func restoreFromMenuBar() {
+    hiddenInMenuBar = false
+    if isMiniaturized { deminiaturize(nil) }
+    makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  private func setTrayMenu(_ args: [String: Any]) {
+    hideOnClose = args["hide"] as? Bool == true
+    guard let show = args["show"] as? String else {
+      if hiddenInMenuBar { restoreFromMenuBar() }
+      if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+      statusItem = nil
+      if delegate === self { delegate = nil }
+      return
+    }
+    if statusItem == nil {
+      delegate = self
+      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+      item.button?.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: show)
+      item.button?.toolTip = "Mornye"
+      statusItem = item
+    }
+    let menu = NSMenu()
+    for key in ["show", "title", "previous", "playPause", "next", "stop", "downloads", "quit"] {
+      guard let label = args[key] as? String else { continue }
+      if key == "title" || key == "downloads" || key == "quit" {
+        menu.addItem(.separator())
+      }
+      let item = NSMenuItem(title: label, action: nil, keyEquivalent: "")
+      if key != "title" {
+        item.target = self
+        item.action = #selector(handleTrayAction(_:))
+        item.representedObject = key
+      }
+      menu.addItem(item)
+    }
+    statusItem?.menu = menu
+  }
+
+  @objc private func handleTrayAction(_ item: NSMenuItem) {
+    guard let action = item.representedObject as? String else { return }
+    if action == "quit" {
+      NSApp.terminate(nil)
+      return
+    }
+    if action == "show" || action == "downloads" { restoreFromMenuBar() }
+    if action != "show" {
+      windowChannel?.invokeMethod("trayAction", arguments: action)
+    }
   }
 
   private func setHotKey(_ arguments: Any?) -> Bool {
@@ -322,6 +387,9 @@ class MainFlutterWindow: NSWindow {
         return
       }
       switch call.method {
+      case "setTrayMenu":
+        self.setTrayMenu(call.arguments as? [String: Any] ?? [:])
+        result(nil)
       case "setHotKey":
         result(self.setHotKey(call.arguments))
       case "setHolidayIcon":
