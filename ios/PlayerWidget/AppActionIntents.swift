@@ -18,18 +18,32 @@ struct ShuffleLibraryIntent: AudioStartingIntent {
 @available(iOS 17.0, *)
 extension ShuffleLibraryIntent: AudioPlaybackIntent {}
 
-@available(iOS 16.0, *)
-struct IdentifySongIntent: AppIntent {
-    static let title: LocalizedStringResource = "Identify a Song"
-    static let description: IntentDescription? = IntentDescription("Opens the app and listens for the song playing nearby.")
-    static let openAppWhenRun = true
+/// A control can open the app only through an OpenIntent.
+@available(iOS 18.0, *)
+struct OpenAppActionIntent: OpenIntent {
+    static let title: LocalizedStringResource = "Open in Mornye"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Action") var target: OpenAppAction
+
+    init() {}
+    init(_ target: OpenAppAction) { self.target = target }
 
     func perform() async throws -> some IntentResult {
         #if !PLAYER_WIDGET_EXTENSION
-        _ = await AppActionsBridge.shared.run("recognize")
+        _ = await AppActionsBridge.shared.run(target.rawValue)
         #endif
         return .result()
     }
+}
+
+/// The raw values are ids of lib/services/app_actions.dart.
+@available(iOS 18.0, *)
+enum OpenAppAction: String, AppEnum {
+    case identify = "recognize"
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Action"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [.identify: "Identify a Song"]
 }
 
 /// What Siri says when an action did not start any music.

@@ -48,6 +48,18 @@ struct PlayLovedIntent: AudioStartingIntent {
 extension PlayLovedIntent: AudioPlaybackIntent {}
 
 @available(iOS 16.0, *)
+struct IdentifySongIntent: AppIntent {
+    static let title: LocalizedStringResource = "Identify a Song"
+    static let description: IntentDescription? = IntentDescription("Opens the app and listens for the song playing nearby.")
+    static let openAppWhenRun = true
+
+    func perform() async throws -> some IntentResult {
+        _ = await AppActionsBridge.shared.run("recognize")
+        return .result()
+    }
+}
+
+@available(iOS 16.0, *)
 struct SearchMusicIntent: AppIntent {
     static let title: LocalizedStringResource = "Search Music"
     static let description: IntentDescription? = IntentDescription("Opens the app and searches for the words you give.")

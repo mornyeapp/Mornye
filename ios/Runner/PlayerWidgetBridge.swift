@@ -49,9 +49,12 @@ final class PlayerWidgetBridge {
                 let presentation = hasWidgets ? values : values.filter { $0.key != "artwork" }
                 self.writer.async {
                     do {
-                        let changed = try Self.write(presentation)
+                        let (changed, playingChanged) = try Self.write(presentation)
                         if hasWidgets && changed {
                             WidgetCenter.shared.reloadTimelines(ofKind: PlayerWidgetState.kind)
+                        }
+                        if #available(iOS 18.0, *), playingChanged {
+                            ControlCenter.shared.reloadControls(ofKind: PlayerWidgetState.playbackControlKind)
                         }
                         DispatchQueue.main.async { result(nil) }
                     } catch {
@@ -90,7 +93,7 @@ final class PlayerWidgetBridge {
         return await requests.send("command", command)
     }
 
-    nonisolated private static func write(_ values: [String: Any]) throws -> Bool {
+    nonisolated private static func write(_ values: [String: Any]) throws -> (changed: Bool, playingChanged: Bool) {
         guard let directory = PlayerWidgetState.container else {
             throw NSError(domain: "PlayerWidget", code: 1, userInfo: [NSLocalizedDescriptionKey: "Widget App Group is unavailable"])
         }
@@ -119,7 +122,7 @@ final class PlayerWidgetBridge {
         }
         let encoded = try JSONEncoder().encode(state)
         if !wroteArtwork, let last = cachedEncoded, last == encoded {
-            return false
+            return (false, false)
         }
         try encoded.write(to: directory.appendingPathComponent("player.json"), options: .atomic)
         cachedState = state
@@ -132,6 +135,6 @@ final class PlayerWidgetBridge {
                 }
             }
         }
-        return true
+        return (true, state.playing != previous.playing)
     }
 }

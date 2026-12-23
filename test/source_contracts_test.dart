@@ -104,12 +104,24 @@ void main() {
     });
   });
 
-  test('the iOS icon menu knows every app action', () {
+  test('iOS asks only for app actions Dart knows', () {
     final source = File('ios/Runner/AppActionsBridge.swift').readAsStringSync();
     final ids = RegExp(
       r'\("(\w+)", "[\w.]+"\)',
     ).allMatches(source).map((match) => match.group(1));
     expect(ids, unorderedEquals([for (final a in AppAction.values) a.name]));
+    final intents = [
+      for (final path in [
+        'ios/Runner/SiriShortcuts.swift',
+        'ios/PlayerWidget/AppActionIntents.swift',
+      ])
+        File(path).readAsStringSync(),
+    ].join();
+    final asked = RegExp(
+      r'\.run\("(\w+)"\)|case \w+ = "(\w+)"',
+    ).allMatches(intents).map((match) => match.group(1) ?? match.group(2));
+    expect(asked, hasLength(4));
+    expect(asked.map(AppAction.parse), everyElement(isNotNull));
   });
 
   group('native worker contracts', () {
