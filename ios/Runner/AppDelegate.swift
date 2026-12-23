@@ -197,6 +197,7 @@ import UniformTypeIdentifiers
         }
         PlayerWidgetBridge.shared.attach(messenger)
         AppActionsBridge.shared.attach(messenger)
+        SpotlightIndex.shared.attach(messenger)
         if #available(iOS 17.0, *) { WorkActivities.shared.takeOver() }
         configureAppIconChannel(messenger)
         let channel = FlutterMethodChannel(
@@ -1111,6 +1112,17 @@ class SceneDelegate: FlutterSceneDelegate {
         }
         if let item = connectionOptions.shortcutItem {
             _ = AppActionsBridge.shared.open(item)
+        }
+        if let id = connectionOptions.userActivities.lazy.compactMap(SpotlightIndex.identifier).first {
+            AppActionsBridge.shared.open(id)
+        }
+    }
+
+    override func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        if let id = SpotlightIndex.identifier(userActivity) {
+            AppActionsBridge.shared.open(id)
+        } else {
+            super.scene(scene, continue: userActivity)
         }
     }
 

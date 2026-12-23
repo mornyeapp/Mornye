@@ -191,6 +191,46 @@ void main() {
     },
   );
 
+  test('the system search lists the songs the Library shows, and its stamp '
+      'follows what comes and goes', () async {
+    await addLocal('l3', 3, coverPath: '/covers/l3.jpg');
+    Future<List<Map<String, Object?>>> songs(String source, {String? after}) =>
+        store.systemSearchSongs(source: source, afterId: after, limit: 2);
+    List<Object?> ids(List<Map<String, Object?>> rows) => [
+      for (final row in rows) row['id'],
+    ];
+    expect(ids(await songs('downloaded')), ['h1', 'h2']);
+    expect(ids(await songs('downloaded', after: 'h2')), ['single']);
+    // Not the scanned copy of a download, nor a folder that is away.
+    expect(ids(await songs('local')), ['l1', 'l2']);
+    final last = await songs('local', after: 'l2');
+    expect(last.single, {
+      'source': 'local',
+      'id': 'l3',
+      'track_name': 'Song',
+      'artist_name': 'Artist',
+      'album_name': 'Local',
+      'duration': null,
+      'cover': '/covers/l3.jpg',
+    });
+
+    Future<String> stamp({bool local = true}) =>
+        store.songsStamp(includeLocal: local);
+    final downloads = await stamp(local: false);
+    var before = await stamp();
+    expect(await stamp(), before);
+    await db.delete('library', where: "id = 'l3'");
+    expect(await stamp(), isNot(before));
+    before = await stamp();
+    await db.update('library_sources', {
+      'available': 1,
+    }, where: "id = 'offline'");
+    expect(await stamp(), isNot(before));
+    expect(await stamp(local: false), downloads);
+    await db.delete('history_db.history', where: "id = 'single'");
+    expect(await stamp(local: false), isNot(downloads));
+  });
+
   test(
     'offline originals stay indexed, one row plays locally, removal reveals server',
     () async {

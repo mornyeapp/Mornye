@@ -61,7 +61,8 @@ class AppActionService {
   /// [onAction] answers whether it found something to do; [onPlay] plays
   /// what a spoken request names, or goes on playing when it names nothing,
   /// and answers whether it found music; [onSearch] looks for the words;
-  /// [onContinue] goes on with a song another device played.
+  /// [onContinue] goes on with a song another device played; [onOpen] plays
+  /// or shows what a result of the system's search names by its id.
   Future<void> initialize({
     required Future<bool> Function(AppAction action) onAction,
     required Future<bool> Function(String query, Map<String, dynamic> extras)
@@ -69,6 +70,7 @@ class AppActionService {
     void Function(String query)? onSearch,
     Future<void> Function(String title, String artist, Duration position)?
     onContinue,
+    Future<bool> Function(String id)? onOpen,
   }) async {
     _channel.setMethodCallHandler((call) async {
       try {
@@ -89,6 +91,8 @@ class AppActionService {
           case 'search':
             onSearch?.call(call.arguments?.toString() ?? '');
             return onSearch != null;
+          case 'open':
+            return await onOpen?.call('${call.arguments}') ?? false;
           case 'continue':
             final song = call.arguments;
             if (song is! Map || onContinue == null) return false;

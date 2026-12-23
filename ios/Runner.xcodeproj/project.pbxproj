@@ -23,6 +23,7 @@
 		F59500000000000000000012 /* PlayerControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000002 /* PlayerControlIntent.swift */; };
 		F59500000000000000000013 /* PlayerWidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59500000000000000000004 /* PlayerWidgetBridge.swift */; };
 		AC7100000000000000000011 /* FlutterRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000001 /* FlutterRequests.swift */; };
+		AC71000000000000000000D2 /* SpotlightIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC71000000000000000000D1 /* SpotlightIndex.swift */; };
 		AC7100000000000000000012 /* AppActionsBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000002 /* AppActionsBridge.swift */; };
 		AC7100000000000000000013 /* SiriShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000003 /* SiriShortcuts.swift */; };
 		AC7100000000000000000014 /* AppActionIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7100000000000000000004 /* AppActionIntents.swift */; };
@@ -122,6 +123,7 @@
 		F59500000000000000000003 /* PlayerWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerWidget.swift; sourceTree = "<group>"; };
 		F59500000000000000000004 /* PlayerWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerWidgetBridge.swift; sourceTree = "<group>"; };
 		AC7100000000000000000001 /* FlutterRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlutterRequests.swift; sourceTree = "<group>"; };
+		AC71000000000000000000D1 /* SpotlightIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightIndex.swift; sourceTree = "<group>"; };
 		AC7100000000000000000002 /* AppActionsBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppActionsBridge.swift; sourceTree = "<group>"; };
 		AC7100000000000000000003 /* SiriShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriShortcuts.swift; sourceTree = "<group>"; };
 		AC7100000000000000000004 /* AppActionIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppActionIntents.swift; sourceTree = "<group>"; };
@@ -285,6 +287,7 @@
 				F59500000000000000000004 /* PlayerWidgetBridge.swift */,
 				AC7100000000000000000001 /* FlutterRequests.swift */,
 				AC7100000000000000000002 /* AppActionsBridge.swift */,
+				AC71000000000000000000D1 /* SpotlightIndex.swift */,
 				AC7100000000000000000003 /* SiriShortcuts.swift */,
 				AC7100000000000000000009 /* WorkActivities.swift */,
 				A0D100000000000000000002 /* AudioOutputView.swift */,
@@ -575,6 +578,7 @@
 				F59500000000000000000013 /* PlayerWidgetBridge.swift in Sources */,
 				AC7100000000000000000011 /* FlutterRequests.swift in Sources */,
 				AC7100000000000000000012 /* AppActionsBridge.swift in Sources */,
+				AC71000000000000000000D2 /* SpotlightIndex.swift in Sources */,
 				AC7100000000000000000013 /* SiriShortcuts.swift in Sources */,
 				AC7100000000000000000014 /* AppActionIntents.swift in Sources */,
 				AC7100000000000000000018 /* WorkActivityAttributes.swift in Sources */,

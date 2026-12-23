@@ -630,6 +630,43 @@ class LibraryQueueStore {
     return _db.rawQuery('$sql ORDER BY song.id LIMIT ?', [?afterId, limit]);
   }
 
+  /// One page of what the system's search shows of songs, over the same set
+  /// and in the same order as [mixSongs].
+  Future<List<Map<String, Object?>>> systemSearchSongs({
+    required String source,
+    String? afterId,
+    required int limit,
+  }) {
+    final local = source == 'local';
+    return _db.rawQuery(
+      '''
+      SELECT '$source' AS source, song.id, song.track_name, song.artist_name,
+        song.album_name, song.duration,
+        ${local ? 'song.cover_path' : 'song.cover_url'} AS cover
+      FROM ${local ? LibrarySchema.visibleView : 'history_db.history'} song
+      WHERE COALESCE(song.file_path, '') != ''
+        ${local ? 'AND ${_notShadowedByHistory('song')}' : ''}
+        ${afterId == null ? '' : 'AND song.id > ?'}
+      ORDER BY song.id LIMIT ?
+      ''',
+      [?afterId, limit],
+    );
+  }
+
+  /// Changes when songs were added, removed or written anew, without reading
+  /// them: the row counts and the sums of their row numbers.
+  Future<String> songsStamp({required bool includeLocal}) async {
+    final rows = await _db.rawQuery('''
+      SELECT COUNT(*) AS songs, COALESCE(SUM(rowid), 0) AS numbers
+      FROM history_db.history
+      ${includeLocal ? '''
+      UNION ALL SELECT COUNT(*), 0 FROM ${LibrarySchema.visibleView}
+      UNION ALL SELECT 0, COALESCE(SUM(rowid), 0) FROM library
+      ''' : ''}
+    ''');
+    return [for (final row in rows) '${row['songs']}:${row['numbers']}'].join();
+  }
+
   Future<QueueLibraryCounts> counts(QueueLibraryDbQuery request) async {
     await _resolveAlbumArtistOwners(request);
     if (_combinesAlbums(request)) {

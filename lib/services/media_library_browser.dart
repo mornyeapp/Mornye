@@ -16,6 +16,7 @@ import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
@@ -28,6 +29,7 @@ import 'package:mornye/services/spoken_playables.dart';
 import 'package:mornye/services/track_file_resolver.dart';
 import 'package:mornye/utils/artist_utils.dart' show splitArtistNames;
 import 'package:mornye/utils/file_access.dart' show fileExists;
+import 'package:mornye/utils/library_artist_name.dart' show libraryArtistKey;
 import 'package:path/path.dart' as p;
 
 part 'media_library_browser_spoken.dart';
@@ -230,6 +232,50 @@ class MediaLibraryBrowser {
     path: path,
     queryParameters: query.isEmpty ? null : query,
   ).toString();
+
+  /// The id of one song, album, artist or playlist for a search outside the
+  /// app. It holds what [found] and [queueFor] need, and the title to search
+  /// for once the item is gone.
+  static String searchId(LibrarySearchHit hit) => switch (hit.kind) {
+    LibrarySearchKind.songs => _id('song', {
+      'source': hit.source,
+      'id': hit.id,
+      'name': hit.title,
+    }),
+    LibrarySearchKind.albums => _id('album', {
+      'source': hit.source,
+      'key': hit.id,
+      'name': hit.title,
+      'artist': hit.artist,
+    }),
+    LibrarySearchKind.artists => _id('artist', {'name': hit.title}),
+    LibrarySearchKind.playlists => _id('playlist', {
+      'id': hit.id,
+      'name': hit.title,
+    }),
+  };
+
+  /// What a [searchId] names, whether or not the Library still has it.
+  static LibrarySearchHit? parseSearchId(String id) {
+    final uri = _parse(id);
+    final kind = switch (uri?.path) {
+      'song' => LibrarySearchKind.songs,
+      'album' => LibrarySearchKind.albums,
+      'artist' => LibrarySearchKind.artists,
+      'playlist' => LibrarySearchKind.playlists,
+      _ => null,
+    };
+    if (uri == null || kind == null) return null;
+    final query = uri.queryParameters;
+    final title = query['name'] ?? '';
+    return LibrarySearchHit(
+      kind: kind,
+      id: query[kind == LibrarySearchKind.albums ? 'key' : 'id'] ?? title,
+      title: title,
+      artist: query['artist'] ?? '',
+      source: query['source'] ?? '',
+    );
+  }
 
   static Uri? _parse(String id) {
     final uri = Uri.tryParse(id);
@@ -717,6 +763,65 @@ class MediaLibraryBrowser {
     ];
   }
 
+  /// The album, artist or playlist a [searchId] names, with an album's
+  /// cover; null once the Library no longer has it.
+  Future<LibrarySearchHit?> found(String id) async {
+    final hit = parseSearchId(id);
+    switch (hit?.kind) {
+      case LibrarySearchKind.albums:
+        final local = hit!.source == 'local';
+        if (local && !includeLocal()) return null;
+        final rows = local
+            ? await library.getQueueLocalAlbumTracksByKey(hit.id)
+            : await history.getAlbumTracks(hit.title, hit.artist);
+        if (rows.isEmpty) return null;
+        return LibrarySearchHit(
+          kind: hit.kind,
+          id: hit.id,
+          title: hit.title,
+          artist: hit.artist,
+          source: hit.source,
+          cover: [
+            for (final row in rows) ?row[local ? 'coverPath' : 'coverUrl'],
+          ].whereType<String>().firstOrNull,
+          trackCount: rows.length,
+        );
+      case LibrarySearchKind.artists:
+        final key = libraryArtistKey(hit!.title);
+        final artists = await library.getQueueArtistPage(
+          QueueLibraryDbQuery(
+            searchQuery: hit.title,
+            limit: listLimit,
+            includeLocal: includeLocal(),
+            artistGrouping: LibraryArtistGrouping.album,
+          ),
+        );
+        return artists.any((row) => row['artist_key'] == key) ? hit : null;
+      case LibrarySearchKind.playlists:
+        final playlists = await collections.loadPlaylistSummaries();
+        return playlists.any((row) => row.id == hit!.id) ? hit : null;
+      case LibrarySearchKind.songs || null:
+        return null;
+    }
+  }
+
+  /// One song by its row, or null when it is gone or cannot be played.
+  Future<PlayableMedia?> _song(String source, String id) async {
+    if (source == 'local') {
+      if (!includeLocal()) return null;
+      final row = await library.getById(id);
+      if (row == null) return null;
+      return _playable([
+        playableFromLocal(LocalLibraryItem.fromJson(row)),
+      ]).firstOrNull;
+    }
+    final row = await history.getById(id);
+    if (row == null) return null;
+    return _playable([
+      playableFromHistory(DownloadHistoryItem.fromJson(row)),
+    ]).firstOrNull;
+  }
+
   /// The queue a browser item plays: the songs of the folder a song was
   /// chosen from, starting at that song, the whole Library shuffled, or a
   /// station, episode or audiobook as the app's own pages play it.
@@ -730,6 +835,11 @@ class MediaLibraryBrowser {
     if (uri.path == 'play-loved') {
       final songs = await _lovedSongs();
       return songs.isEmpty ? null : (items: songs, index: 0, shuffle: false);
+    }
+    if (uri.path == 'song') {
+      final query = uri.queryParameters;
+      final song = await _song(query['source'] ?? '', query['id'] ?? '');
+      return song == null ? null : (items: [song], index: 0, shuffle: false);
     }
     if (uri.path != 'track') return null;
     final parent = _parse(uri.queryParameters['parent'] ?? '');

@@ -562,6 +562,24 @@ class LibraryDatabase {
     includeLocal: source == 'local',
   );
 
+  /// See [LibraryQueueStore.systemSearchSongs].
+  Future<List<Map<String, Object?>>> getSystemSearchSongs({
+    required String source,
+    String? afterId,
+    required int limit,
+  }) => _queueRead(
+    (store) =>
+        store.systemSearchSongs(source: source, afterId: afterId, limit: limit),
+    includeLocal: source == 'local',
+  );
+
+  /// See [LibraryQueueStore.songsStamp].
+  Future<String> getSongsStamp({required bool includeLocal}) => _queueRead(
+    (store) => store.songsStamp(includeLocal: includeLocal),
+    includeLocal: includeLocal,
+    rebuild: false,
+  );
+
   @visibleForTesting
   Future<List<Map<String, dynamic>>> getQueueAlbumPage(
     QueueLibraryDbQuery request,

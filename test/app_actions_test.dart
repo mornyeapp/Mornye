@@ -29,6 +29,24 @@ void main() {
     return channel.codec.decodeEnvelope(reply!);
   }
 
+  test('opens a result of the system search by its id', () async {
+    final opened = <String>[];
+    Future<void> start(Future<bool> Function(String id)? onOpen) =>
+        AppActionService().initialize(
+          onAction: (_) async => true,
+          onPlay: (_, _) async => true,
+          onOpen: onOpen,
+        );
+    await start((id) async {
+      opened.add(id);
+      return true;
+    });
+    expect(await ask('open', 'song-1'), isTrue);
+    expect(opened, ['song-1']);
+    await start(null);
+    expect(await ask('open', 'song-1'), isFalse);
+  });
+
   test('runs known actions and refuses the rest', () async {
     final ran = <AppAction>[];
     final spoken = <(String, Map<String, dynamic>)>[];

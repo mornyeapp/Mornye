@@ -12,9 +12,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/screens/downloaded_album_screen.dart';
-import 'package:mornye/screens/library_tracks_folder_screen.dart';
-import 'package:mornye/screens/local_album_screen.dart';
+import 'package:mornye/screens/library_hit_page.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/library_database.dart';
@@ -395,40 +393,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               .playLibrarySong(item, list: widget.songList);
         case LibrarySearchKind.artists:
           widget.onOpenArtist(hit.title);
-        case LibrarySearchKind.playlists:
-          await pushPage<void>(
-            context,
-            (_) => LibraryTracksFolderScreen(
-              mode: LibraryTracksFolderMode.playlist,
-              playlistId: hit.id,
-            ),
-          );
-        case LibrarySearchKind.albums:
-          if (hit.source == 'local') {
-            await pushPage<void>(
-              context,
-              (_) => LocalAlbumScreen(
-                albumName: hit.title,
-                artistName: hit.artist,
-                coverPath: hit.cover,
-                loadTracks: () async => [
-                  for (final row
-                      in await LibraryDatabase.instance
-                          .getQueueLocalAlbumTracksByKey(hit.id))
-                    LocalLibraryItem.fromJson(row),
-                ],
-              ),
-            );
-          } else {
-            await pushPage<void>(
-              context,
-              (_) => DownloadedAlbumScreen(
-                albumName: hit.title,
-                artistName: hit.artist,
-                coverUrl: hit.cover,
-              ),
-            );
-          }
+        case LibrarySearchKind.playlists || LibrarySearchKind.albums:
+          await pushPage<void>(context, (_) => libraryHitPage(hit));
       }
     } catch (error) {
       if (!mounted) return;

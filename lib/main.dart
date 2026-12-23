@@ -24,6 +24,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/media_kinds_wiring.dart';
 import 'package:mornye/providers/moving_cover_wiring.dart';
+import 'package:mornye/providers/system_search_wiring.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -54,10 +55,12 @@ import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_source_presence.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
+import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/player_widget_service.dart';
+import 'package:mornye/screens/library_hit_page.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -363,6 +366,7 @@ void main() {
             );
           },
           onSearch: (query) => _openSearch(query: query),
+          onOpen: _openSearchResult,
         ),
       );
       if (Platform.isAndroid || Platform.isIOS) {
@@ -405,6 +409,23 @@ void _openSearch({String? query, bool identify = false}) {
     identify: identify,
     atLaunch: true,
   );
+}
+
+/// Plays the song, or shows the album, artist or playlist, a result of the
+/// system's search names. One gone from the Library is searched for instead.
+Future<bool> _openSearchResult(String id) async {
+  final hit = MediaLibraryBrowser.parseSearchId(id);
+  if (hit == null) return false;
+  if (hit.kind == LibrarySearchKind.songs) {
+    await restorePersistedPlaybackSession();
+    final handler = await initMusicPlayer();
+    if (await handler.playBrowserItem(id)) return true;
+  } else {
+    final found = await musicPlayerRuntime.browser.found(id);
+    if (found != null) return openLibraryHit(found);
+  }
+  _openSearch(query: hit.title);
+  return true;
 }
 
 Future<bool> _runAppAction(AppAction action) async {
@@ -757,6 +778,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   ProviderSubscription<Object?>? _stationMovesSub;
   void Function()? _browserStartsUndo;
   ProviderSubscription<Object?>? _movingCoverSub;
+  SystemSearchSync? _systemSearch;
 
   @override
   void initState() {
@@ -791,7 +813,13 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
       installAppPodcastChapters(ref);
       _stationMovesSub = watchStationMoves(ref);
       _browserStartsUndo = noteBrowserStarts(ref);
-      if (Platform.isIOS) _movingCoverSub = watchMovingCover(ref);
+      if (Platform.isIOS) {
+        _movingCoverSub = watchMovingCover(ref);
+        _systemSearch = SystemSearchSync(
+          ref,
+          strings: () => appLocalizationsFor(ref.read(settingsProvider).locale),
+        );
+      }
     });
   }
 
@@ -809,6 +837,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     _stationMovesSub?.close();
     _browserStartsUndo?.call();
     _movingCoverSub?.close();
+    _systemSearch?.dispose();
     _stopDesktopLibraryWatcher();
     NotificationService().verificationNotifications.setHandler(null);
     super.dispose();

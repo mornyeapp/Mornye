@@ -44,6 +44,12 @@ final class AppActionsBridge {
         await requests.send("search", query, timeout: 25)
     }
 
+    /// Plays or shows the search result with this id.
+    func open(_ id: String) {
+        // The app is coming to the front, so a slow start may take its time.
+        Task { _ = await requests.send("open", id, timeout: 60) }
+    }
+
     /// Presses a button of the downloads page: pause, resume or cancel.
     func downloads(_ control: String) async -> Bool {
         await requests.send("downloads", control)
