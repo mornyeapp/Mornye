@@ -30,6 +30,14 @@ class _NoExtensions extends ExtensionNotifier {
   ExtensionState build() => const ExtensionState(isInitialized: true);
 }
 
+/// Frame by frame: the results ease in only once the sheet has shown, and a
+/// provider that still loads never lets the page settle.
+Future<void> _openSheet(WidgetTester tester) async {
+  for (var frame = 0; frame < 60; frame++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
 void main() {
   test('previews drop timestamps, word timing and header tags', () {
     const lrc =
@@ -119,7 +127,7 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await _openSheet(tester);
 
       expect(find.text('LRCLIB'), findsOneWidget);
       expect(find.text('Netease'), findsOneWidget);
@@ -295,7 +303,7 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await _openSheet(tester);
       Finder mark(String provider) => find.descendant(
         of: find.byKey(ValueKey('lyrics-provider-$provider')),
         matching: find.byWidgetPredicate(
@@ -364,7 +372,7 @@ void main() {
         );
         await tester.tap(find.text('open'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
+        await _openSheet(tester);
 
         final panel = find.byKey(const ValueKey('lyrics-picker-desktop'));
         if (!computer) {
@@ -395,7 +403,7 @@ void main() {
         expect(chosen, isNull);
         await tester.tap(find.text('open'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
+        await _openSheet(tester);
         await tester.tap(find.text('From LRCLIB'));
         await tester.pumpAndSettle();
         expect(chosen, '[00:01.00]From LRCLIB');
