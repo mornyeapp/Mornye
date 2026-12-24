@@ -2030,17 +2030,20 @@ class _FloatingProgress extends ConsumerWidget {
       minValue: '0',
       maxValue: '100',
       value: '${(progress * 100).round()}%',
-      child: SizedBox(
-        key: const ValueKey('mini-player-progress-line'),
-        height: 2,
-        child: ColoredBox(
-          color: scheme.onSurface.withValues(alpha: 0.08),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FractionallySizedBox(
-              widthFactor: progress,
-              heightFactor: 1,
-              child: ColoredBox(color: scheme.primary),
+      // A position report repaints the line, not the whole card.
+      child: RepaintBoundary(
+        child: SizedBox(
+          key: const ValueKey('mini-player-progress-line'),
+          height: 2,
+          child: ColoredBox(
+            color: scheme.onSurface.withValues(alpha: 0.08),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: progress,
+                heightFactor: 1,
+                child: ColoredBox(color: scheme.primary),
+              ),
             ),
           ),
         ),

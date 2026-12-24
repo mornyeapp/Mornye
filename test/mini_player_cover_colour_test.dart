@@ -25,6 +25,7 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/painted_objects.dart';
 import 'support/player_surface.dart';
 
 class _StaticPalette extends PlayerArtworkPalette {
@@ -43,10 +44,11 @@ Widget _player(
   bool mornye = true,
   bool floating = false,
   String coverStyle = 'default',
+  Stream<PlaybackState> states = const Stream.empty(),
 }) => ProviderScope(
   overrides: [
     currentMediaItemProvider.overrideWithBuild((ref, notifier) => items),
-    playbackStateProvider.overrideWith((ref) => const Stream.empty()),
+    playbackStateProvider.overrideWith((ref) => states),
     mornyeLiquidGlassProvider.overrideWithValue(false),
     backdropBlurEnabledProvider.overrideWithValue(false),
     settingsProvider.overrideWith(
@@ -213,6 +215,56 @@ void main() {
       app.primary,
     );
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a position report repaints the floating card\'s line only', (
+    tester,
+  ) async {
+    final states = StreamController<PlaybackState>();
+    addTearDown(states.close);
+    PlaybackState at(int seconds) => PlaybackState(
+      processingState: AudioProcessingState.ready,
+      updatePosition: Duration(seconds: seconds),
+    );
+    await tester.pumpWidget(
+      _player(
+        Stream.value(
+          const MediaItem(
+            id: 'track',
+            title: 'Track',
+            duration: Duration(minutes: 1),
+          ),
+        ),
+        mornye: false,
+        floating: true,
+        states: states.stream,
+      ),
+    );
+    states.add(at(1));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final line = find.byKey(const ValueKey('mini-player-progress-line'));
+    double filled() => tester
+        .getSize(
+          find.descendant(of: line, matching: find.byType(ColoredBox)).last,
+        )
+        .width;
+    final before = filled();
+    final painted = await paintedObjects(() async {
+      states.add(at(30));
+      await tester.pump();
+      await tester.pump();
+    });
+    expect(filled(), greaterThan(before));
+    expect(painted, isNotEmpty);
+    expect(
+      painted,
+      isNot(
+        contains(tester.renderObject(find.byType(ExpressivePlaybackTransport))),
+      ),
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
