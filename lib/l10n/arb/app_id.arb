@@ -6588,7 +6588,7 @@
   "@hiResCheckVerdictInconclusive": {
     "description": "Verdict: analysis could not reach a reliable conclusion"
   },
-  "hiResCheckUnsupported": "Hanya file FLAC dan WAV yang dapat diperiksa",
+  "hiResCheckUnsupported": "Hanya file FLAC, ALAC, dan WAV yang dapat diperiksa",
   "@hiResCheckUnsupported": {
     "description": "Shown when the file format cannot be decoded by the Hi-Res check"
   },
@@ -6947,7 +6947,7 @@
       }
     }
   },
-  "hiResBatchSkipped": "{count, plural, other{{count} lagu berformat lain dilewati.}} Hanya FLAC dan WAV yang bisa diperiksa.",
+  "hiResBatchSkipped": "{count, plural, other{{count} lagu berformat lain dilewati.}} Hanya FLAC, ALAC, dan WAV yang bisa diperiksa.",
   "@hiResBatchSkipped": {
     "description": "How many songs were not checked because of their format",
     "placeholders": {

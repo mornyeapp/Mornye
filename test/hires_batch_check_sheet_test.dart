@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/hires_check_service.dart';
@@ -19,16 +20,30 @@ import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart' show ConnectedGroupRow;
 
-UnifiedLibraryItem _song(String name, {String extension = 'flac'}) =>
-    UnifiedLibraryItem(
-      id: name,
-      trackName: name,
-      artistName: 'Example Artist',
-      albumName: 'Example Album',
-      filePath: '/music/$name.$extension',
-      addedAt: DateTime(2026),
-      source: LibraryItemSource.local,
-    );
+UnifiedLibraryItem _song(
+  String name, {
+  String extension = 'flac',
+  String? format,
+}) => UnifiedLibraryItem(
+  id: name,
+  trackName: name,
+  artistName: 'Example Artist',
+  albumName: 'Example Album',
+  filePath: '/music/$name.$extension',
+  addedAt: DateTime(2026),
+  source: LibraryItemSource.local,
+  localItem: format == null
+      ? null
+      : LocalLibraryItem(
+          id: name,
+          trackName: name,
+          artistName: 'Example Artist',
+          albumName: 'Example Album',
+          filePath: '/music/$name.$extension',
+          scannedAt: DateTime(2026),
+          format: format,
+        ),
+);
 
 HiResCheckResult _result({
   String grade = 'clean',
@@ -65,16 +80,19 @@ Finder _dot(Color color) => find.byWidgetPredicate(
 );
 
 void main() {
-  test('only FLAC and WAV songs are offered to the check', () {
+  test('only FLAC, ALAC and WAV songs are offered to the check', () {
     final songs = [
       _song('one'),
       _song('two', extension: 'mp3'),
       _song('three', extension: 'wav'),
+      _song('four', extension: 'm4a', format: 'alac'),
+      _song('five', extension: 'm4a', format: 'aac'),
+      _song('six', extension: 'm4a'),
     ];
 
     expect(
       [for (final song in hiResCheckableItems(songs)) song.trackName],
-      ['one', 'three'],
+      ['one', 'three', 'four'],
     );
   });
 

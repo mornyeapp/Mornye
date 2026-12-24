@@ -8125,7 +8125,7 @@
   "@hiResCheckVerdictInconclusive": {
     "description": "Verdict: analysis could not reach a reliable conclusion"
   },
-  "hiResCheckUnsupported": "Only FLAC and WAV files can be checked",
+  "hiResCheckUnsupported": "Only FLAC, ALAC and WAV files can be checked",
   "@hiResCheckUnsupported": {
     "description": "Shown when the file format cannot be decoded by the Hi-Res check"
   },
@@ -8484,7 +8484,7 @@
       }
     }
   },
-  "hiResBatchSkipped": "{count, plural, =1{1 song in another format was left out.} other{{count} songs in other formats were left out.}} Only FLAC and WAV can be checked.",
+  "hiResBatchSkipped": "{count, plural, =1{1 song in another format was left out.} other{{count} songs in other formats were left out.}} Only FLAC, ALAC and WAV can be checked.",
   "@hiResBatchSkipped": {
     "description": "How many songs were not checked because of their format",
     "placeholders": {

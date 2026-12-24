@@ -99,6 +99,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Notifications open what they are about**: Tapping a download notification now opens your downloads, and tapping one about new episodes opens the show, or the list of new episodes when several shows have them.
 - **Podcasts told in order**: Mornye now remembers the episode order you choose for each show, and Play follows it: with *Oldest first* it goes on with the episode after the last one you finished. Shows made to be heard in order start with *Oldest first*.
 - **Rename a radio station**: The menu of a saved or recently played station now has *Rename station*.
+- **Hi-Res check for Apple Lossless**: *Hi-Res Authenticity* now also reads ALAC songs in M4A files, one at a time or several at once. If you let Mornye replace fake Hi-Res downloads, that check covers ALAC too.
 - **A Wishlist that notices what you have**: *Finish your collection* on Home counts only the Wishlist songs that are not in your Library yet. When some are, the Wishlist's menu offers *Remove songs you have*, which asks first and leaves your files alone.
 
 ### Fixed

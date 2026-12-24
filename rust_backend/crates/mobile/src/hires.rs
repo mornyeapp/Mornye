@@ -17,7 +17,7 @@ impl From<String> for HiResCheckError {
     }
 }
 
-/// Runs the fake Hi-Res check on one local FLAC or WAV file; `options_json`
+/// Runs the fake Hi-Res check on one local FLAC, ALAC or WAV file; `options_json`
 /// may be empty or override any `HiResCheckOptions` field. A format the
 /// checker cannot decode is not an error: it returns `{"supported": false}`
 /// so the UI can say "not checkable" rather than report a broken file.

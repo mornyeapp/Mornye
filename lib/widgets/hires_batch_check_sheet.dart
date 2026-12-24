@@ -32,7 +32,7 @@ import 'package:mornye/widgets/settings_group.dart'
     show ConnectedGroupRow, materialRefreshedLayout;
 import 'package:share_plus/share_plus.dart';
 
-/// The songs among [items] the check can read: FLAC and WAV files.
+/// The songs among [items] the check can read: FLAC, ALAC and WAV files.
 List<UnifiedLibraryItem> hiResCheckableItems(List<UnifiedLibraryItem> items) =>
     [
       for (final item in items)
@@ -44,8 +44,8 @@ List<UnifiedLibraryItem> hiResCheckableItems(List<UnifiedLibraryItem> items) =>
           item,
     ];
 
-/// Checks the FLAC and WAV files among [items] one after another, each read
-/// whole, and lists every song with its outcome. Closing the sheet stops
+/// Checks the FLAC, ALAC and WAV files among [items] one after another, each
+/// read whole, and lists every song with its outcome. Closing the sheet stops
 /// before the next song.
 Future<void> showHiResBatchCheckSheet(
   BuildContext context,

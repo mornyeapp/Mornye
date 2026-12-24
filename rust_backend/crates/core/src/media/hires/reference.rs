@@ -22,6 +22,7 @@ impl<'a> Source<'a> {
     ) -> Result<Window, String> {
         match self {
             Source::Flac(reader) => read_flac_window(reader, start_frame, frames, channel, check),
+            Source::Alac(_) => unreachable!("ALAC is compared with the same audio in FLAC"),
             Source::Wav(wav) => wav.read_window(start_frame, frames, channel, check),
         }
     }

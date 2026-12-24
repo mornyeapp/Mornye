@@ -6,6 +6,7 @@ import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/network_audio_analysis_input.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
@@ -18,8 +19,8 @@ import 'package:mornye/widgets/hires_report_content.dart';
 import 'package:mornye/widgets/hires_report_view.dart';
 import 'package:share_plus/share_plus.dart';
 
-/// On-demand inspection of one whole FLAC/WAV file: integrity, real bit
-/// depth, frequency range and traces of lossy compression.
+/// On-demand inspection of one whole FLAC, ALAC or WAV file: integrity, real
+/// bit depth, frequency range and traces of lossy compression.
 class HiResCheckCard extends StatefulWidget {
   final String filePath;
   final String? formatHint;
@@ -34,12 +35,13 @@ class HiResCheckCard extends StatefulWidget {
     this.name,
   });
 
-  /// Only FLAC and PCM WAV are decoded by the Rust checker.
+  /// Only FLAC, ALAC and PCM WAV are decoded by the Rust checker. An M4A file
+  /// counts once its codec is known, since most of them hold AAC.
   static bool isCandidate(String filePath, String? formatHint) {
     final format = formatHint?.toLowerCase().trim() ?? '';
-    if (format == 'flac' || format == 'wav') return true;
-    final lower = filePath.toLowerCase();
-    return lower.endsWith('.flac') || lower.endsWith('.wav');
+    const formats = {'flac', 'alac', 'wav'};
+    return formats.contains(format) ||
+        formats.contains(fileExtension(filePath));
   }
 
   @override

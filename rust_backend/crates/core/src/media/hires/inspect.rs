@@ -333,7 +333,7 @@ impl StreamDetail {
                 let info = reader.streaminfo();
                 (Some(info.md5sum), info.bits_per_sample)
             }
-            Source::Wav(_) => (None, 0),
+            Source::Alac(_) | Source::Wav(_) => (None, 0),
         };
         Self {
             digest: stored.map(|_| Md5::new()),
@@ -471,6 +471,14 @@ pub fn inspect_file(
         .filter_map(|channel| channel.detail.take())
         .collect();
     let pushed_frames = analysis.channels.first().map_or(0, |c| c.count as u64);
+    // An MP4 file counts a track's length on a clock of its own, so less
+    // than one packet of difference is no loss.
+    let declared_frames = match &source {
+        Source::Alac(alac) if declared_frames.abs_diff(pushed_frames) < alac.packet_frames => {
+            pushed_frames
+        }
+        _ => declared_frames,
+    };
     let integrity = integrity(
         analysis.stream.take(),
         analysis.decode_error.take(),

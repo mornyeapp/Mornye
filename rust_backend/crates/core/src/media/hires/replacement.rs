@@ -1,6 +1,7 @@
 use super::{HiResCheckError, Source};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
+use symphonia_core::audio::Audio;
 
 /// Checks all channels and the entire duration, without a spectral heuristic
 /// or floating-point tolerance. Only padding and exact sample repetition can
@@ -104,6 +105,17 @@ impl<'a> PcmStream<'a> {
                     }
                     self.frames_read += u64::from(block.duration());
                     self.buffer = block.into_buffer();
+                }
+                Source::Alac(alac) => {
+                    // Already moved up to 32 bits by the decoder.
+                    let Some(block) = alac.next_block()? else {
+                        return Ok(None);
+                    };
+                    let planes: Vec<&[i32]> = block.iter_planes().collect();
+                    for frame in 0..block.frames() {
+                        self.samples.extend(planes.iter().map(|plane| plane[frame]));
+                    }
+                    self.frames_read += block.frames() as u64;
                 }
                 Source::Wav(wav) => {
                     let remaining = wav.data_size / wav.frame_bytes() - self.frames_read;
