@@ -5,6 +5,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1471,6 +1473,112 @@ void main() {
       await tester.tap(button);
       expect(taps, 1);
     });
+
+    for (final (mornye, compact, direction) in [
+      (false, false, TextDirection.ltr),
+      (false, false, TextDirection.rtl),
+      (false, true, TextDirection.ltr),
+      (true, false, TextDirection.ltr),
+    ]) {
+      testWidgets('grid play action keeps hover and press on its circle '
+          '(Mornye: $mornye, compact: $compact, ${direction.name})', (
+        tester,
+      ) async {
+        final boundary = GlobalKey();
+        var taps = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            home: Directionality(
+              textDirection: direction,
+              child: Center(
+                child: RepaintBoundary(
+                  key: boundary,
+                  child: Material(
+                    color: Colors.black,
+                    child: TrackGridPlayButton(
+                      tooltip: 'Play Song by Artist',
+                      onPressed: () => taps++,
+                      compact: compact,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final button = find.byType(TrackGridPlayButton);
+        final size = tester.getSize(button);
+        final radius =
+            (compact
+                ? TrackGridPlayButton.compactDiameter
+                : TrackGridPlayButton.visualDiameter) /
+            2;
+        final center = Offset(
+          direction == TextDirection.ltr ? size.width - radius : radius,
+          size.height - radius,
+        );
+
+        // The colour near the circle's top edge, clear of the glyph; no pixel
+        // outside the circle may be painted.
+        Future<Color> circleColor(String state) async {
+          final render =
+              boundary.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final bytes = (await tester.runAsync(() async {
+            final image = await render.toImage();
+            final data = await image.toByteData();
+            image.dispose();
+            return data;
+          }))!;
+          final width = size.width.round();
+          Color at(int x, int y) {
+            final i = (y * width + x) * 4;
+            return Color.fromARGB(
+              bytes.getUint8(i + 3),
+              bytes.getUint8(i),
+              bytes.getUint8(i + 1),
+              bytes.getUint8(i + 2),
+            );
+          }
+
+          final stray = [
+            for (var y = 0; y < size.height.round(); y++)
+              for (var x = 0; x < width; x++)
+                if ((Offset(x + 0.5, y + 0.5) - center).distance > radius + 1 &&
+                    at(x, y) != const Color(0xFF000000))
+                  (x, y),
+          ];
+          expect(stray, isEmpty, reason: '$state paints beside the circle');
+          return at(center.dx.round(), (center.dy - radius + 4).round());
+        }
+
+        final rest = await circleColor('rest');
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(button));
+        await tester.pumpAndSettle();
+        final hover = await circleColor('hover');
+        await mouse.down(tester.getCenter(button));
+        await tester.pump(const Duration(milliseconds: 200));
+        final press = await circleColor('press');
+        await mouse.up();
+        await tester.pumpAndSettle();
+
+        // Mornye has no hover fill; both styles show the press.
+        expect(hover, mornye ? rest : isNot(rest));
+        expect(press, isNot(rest));
+
+        // The hit box reaches past the circle.
+        expect(taps, 1);
+        await tester.tapAt(
+          tester.getRect(button).topCenter + const Offset(0, 2),
+        );
+        expect(taps, 2);
+      });
+    }
   });
 
   group('selection bar', () {

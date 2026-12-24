@@ -938,6 +938,23 @@ class TrackGridPlayButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final colorScheme = Theme.of(context).colorScheme;
+    final mornye = context.isMornye;
+
+    // The button's own overlay fills the whole hit box, beside the circle, so
+    // the circle shows the state itself. Mornye has no hover fill.
+    Color circleColor(Set<WidgetState> states) {
+      final double layer =
+          states.contains(WidgetState.pressed) ||
+              states.contains(WidgetState.focused)
+          ? 0.10
+          : states.contains(WidgetState.hovered) && !mornye
+          ? 0.08
+          : 0;
+      return Color.alphaBlend(
+        colorScheme.onPrimary.withValues(alpha: layer),
+        colorScheme.primary,
+      );
+    }
 
     return PhonePressGive(
       enabled: onPressed != null,
@@ -946,26 +963,30 @@ class TrackGridPlayButton extends StatelessWidget {
         onPressed: onPressed,
         padding: EdgeInsets.zero,
         alignment: AlignmentDirectional.bottomEnd,
-        style: IconButton.styleFrom(
-          minimumSize: Size.square(tokens.minTouchTarget),
-          padding: EdgeInsets.zero,
-        ),
-        icon: Container(
-          width: compact ? compactDiameter : visualDiameter,
-          height: compact ? compactDiameter : visualDiameter,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: colorScheme.primary,
-            shape: BoxShape.circle,
-          ),
-          // Play and pause swap as the mini player's do.
-          child: GlyphSwap(
-            value: icon,
-            child: Icon(
-              icon,
-              size: compact ? 16 : 18,
-              color: colorScheme.onPrimary,
+        style:
+            IconButton.styleFrom(
+              minimumSize: Size.square(tokens.minTouchTarget),
+              padding: EdgeInsets.zero,
+              overlayColor: Colors.transparent,
+            ).copyWith(
+              foregroundBuilder: (context, states, child) => Container(
+                width: compact ? compactDiameter : visualDiameter,
+                height: compact ? compactDiameter : visualDiameter,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: circleColor(states),
+                  shape: BoxShape.circle,
+                ),
+                child: child,
+              ),
             ),
+        // Play and pause swap as the mini player's do.
+        icon: GlyphSwap(
+          value: icon,
+          child: Icon(
+            icon,
+            size: compact ? 16 : 18,
+            color: colorScheme.onPrimary,
           ),
         ),
       ),
