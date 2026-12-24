@@ -418,6 +418,32 @@ void main() {
     );
   });
 
+  test('iOS sends only changed queue counts for CarPlay', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    const channel = MethodChannel('com.ryanheise.audio_service.client.methods');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final counts = <int>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'setQueueCount');
+      counts.add(call.arguments as int);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final songs = _LazyQueue();
+    handler.queue.add(songs);
+    handler.queue.add(songs);
+    handler.queue.add(_songs(10));
+    handler.queue.add([]);
+    await pumpEventQueue();
+
+    expect(counts, [20000, 10, 0]);
+    expect(songs.reads, 0);
+    expect(platform.queues, isEmpty);
+    expect(errors, isEmpty);
+  });
+
   for (final target in [
     TargetPlatform.iOS,
     TargetPlatform.macOS,

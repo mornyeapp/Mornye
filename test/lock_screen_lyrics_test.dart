@@ -108,6 +108,7 @@ class _Harness {
     this.restatePosition = false,
     this.storedOffsets,
     this.outputChanges,
+    this.carAudioActive,
   });
 
   final WidgetTester tester;
@@ -124,6 +125,7 @@ class _Harness {
 
   /// Tells the session the audio output changed.
   final Listenable? outputChanges;
+  final bool Function()? carAudioActive;
   final os = _Os();
   final _lockScreen = StreamController<bool>.broadcast(sync: true);
   final _screenOn = StreamController<bool>.broadcast(sync: true);
@@ -151,6 +153,7 @@ class _Harness {
     ),
     lyricsOffset: storedOffsets == true ? null : (_) async => Duration.zero,
     outputChanges: outputChanges,
+    carAudioActive: carAudioActive,
     restatePosition: restatePosition,
     now: () => now,
   );
@@ -593,6 +596,63 @@ void main() {
       await h.lock(false);
       await h.elapse(0.5);
       expect(h.os.titles.last, 'Song');
+      await h.close();
+    });
+
+    testWidgets('CarPlay keeps the artist while widget lyrics advance', (
+      tester,
+    ) async {
+      final car = ValueNotifier(false);
+      addTearDown(car.dispose);
+      final h = _Harness(
+        tester,
+        restatePosition: true,
+        outputChanges: car,
+        carAudioActive: () => car.value,
+      );
+      h.session
+        ..keepTitle = true
+        ..inWidget = true
+        ..enabled = true;
+      await h.play('a', 'Song');
+      await h.lock(true);
+      await h.elapse(1);
+      expect(h.os.artists.last, 'First line');
+      car.value = true;
+      await h.flush();
+      expect(h.os.artists.last, 'Artist');
+      final count = h.os.artists.length;
+      await h.elapse(3);
+      expect(h.widget.value?.text, 'Second line');
+      expect(h.os.artists, hasLength(count));
+      car.value = false;
+      await h.flush();
+      expect(h.os.artists.last, 'Second line');
+      expect(h.os.titles.toSet(), {'Song'});
+      await h.close();
+    });
+
+    testWidgets('CarPlay connected before play keeps the original title', (
+      tester,
+    ) async {
+      final car = ValueNotifier(true);
+      addTearDown(car.dispose);
+      final h = _Harness(
+        tester,
+        restatePosition: true,
+        outputChanges: car,
+        carAudioActive: () => car.value,
+      );
+      h.session
+        ..inNotification = true
+        ..enabled = true;
+      await h.play('a', 'Song');
+      await h.lock(true);
+      await h.elapse(2);
+      expect(h.os.titles.toSet(), {'Song'});
+      car.value = false;
+      await h.flush();
+      expect(h.os.titles.last, 'First line');
       await h.close();
     });
 

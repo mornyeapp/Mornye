@@ -48,8 +48,14 @@ final class PlayerWidgetBridge {
                 }
                 let presentation = hasWidgets ? values : values.filter { $0.key != "artwork" }
                 self.writer.async {
+                    guard let directory = PlayerWidgetState.container else {
+                        DispatchQueue.main.async {
+                            result(FlutterError(code: "widget_group_unavailable", message: "Widget App Group is unavailable", details: nil))
+                        }
+                        return
+                    }
                     do {
-                        let (changed, playingChanged) = try Self.write(presentation)
+                        let (changed, playingChanged) = try Self.write(presentation, in: directory)
                         if hasWidgets && changed {
                             WidgetCenter.shared.reloadTimelines(ofKind: PlayerWidgetState.kind)
                         }
@@ -93,10 +99,7 @@ final class PlayerWidgetBridge {
         return await requests.send("command", command)
     }
 
-    nonisolated private static func write(_ values: [String: Any]) throws -> (changed: Bool, playingChanged: Bool) {
-        guard let directory = PlayerWidgetState.container else {
-            throw NSError(domain: "PlayerWidget", code: 1, userInfo: [NSLocalizedDescriptionKey: "Widget App Group is unavailable"])
-        }
+    nonisolated private static func write(_ values: [String: Any], in directory: URL) throws -> (changed: Bool, playingChanged: Bool) {
         let previous = cachedState ?? PlayerWidgetState.read()
         var state = PlayerWidgetState()
         state.id = values["id"] as? String ?? ""

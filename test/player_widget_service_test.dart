@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -238,6 +239,62 @@ void main() {
       }
     },
   );
+
+  test(
+    'missing widget group backs off and recovers with the latest item',
+    () async {
+      var attempts = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'update') return null;
+        if (++attempts == 1) {
+          throw PlatformException(code: 'widget_group_unavailable');
+        }
+        updates.add(Map<Object?, Object?>.from(call.arguments as Map));
+        return null;
+      });
+      player.mediaItem.add(item('one'));
+      await player.play();
+      await settle();
+      player.mediaItem.add(item('two'));
+      await player.pause();
+      await settle();
+      expect(attempts, 1);
+      await service.publish(force: true);
+      expect(attempts, 2);
+      expect(updates.last['id'], 'two');
+      expect(updates.last['playing'], isFalse);
+      await player.play();
+      await settle();
+      expect(updates.last['playing'], isTrue);
+    },
+  );
+
+  test('widget group retries on the next event after a minute', () async {
+    await settle();
+    fakeAsync((time) {
+      var attempts = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'update' && ++attempts == 1) {
+          throw PlatformException(code: 'widget_group_unavailable');
+        }
+        return null;
+      });
+      final timed = PlayerWidgetService(channel: channel)..bind(_Player());
+      time.flushMicrotasks();
+      expect(attempts, 1);
+      time.elapse(const Duration(seconds: 59));
+      unawaited(timed.publish());
+      time.flushMicrotasks();
+      expect(attempts, 1);
+      time.elapse(const Duration(seconds: 1));
+      expect(attempts, 1);
+      unawaited(timed.publish());
+      time.flushMicrotasks();
+      expect(attempts, 2);
+      unawaited(timed.dispose());
+      time.flushMicrotasks();
+    });
+  });
 
   test('failed updates retry even when transport is unchanged', () async {
     player.mediaItem.add(item('one'));

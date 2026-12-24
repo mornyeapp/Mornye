@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Flutter
 import MediaPlayer
@@ -7,9 +8,9 @@ import audio_service
 
 class RunnerTests: XCTestCase {
     @MainActor
-    func testNowPlayingRecoveryPreservesTrackArtworkAndControlsWithoutSkipping() throws {
+    func testNowPlayingRecoveryPreservesTrackArtworkAndControlsWithoutSkipping() async throws {
         let plugin = AudioServicePlugin()
-        func call(_ method: String, _ arguments: [String: Any] = [:]) {
+        func call(_ method: String, _ arguments: Any = [String: Any]()) {
             var replied = false
             plugin.handle(FlutterMethodCall(methodName: method, arguments: arguments)) { result in
                 XCTAssertFalse(result is FlutterError)
@@ -27,14 +28,23 @@ class RunnerTests: XCTestCase {
         }
         try XCTUnwrap(image.pngData()).write(to: artworkURL)
         defer { try? FileManager.default.removeItem(at: artworkURL) }
-        call("setMediaItem", ["mediaItem": [
+        let item: [String: Any] = ["mediaItem": [
             "id": "fixture", "title": "Same track", "artist": "Test artist", "album": "Test album",
             "duration": 180_000, "isLive": false, "artUri": artworkURL.absoluteString,
             "extras": ["artCacheFile": artworkURL.path],
-        ]])
+        ]]
+        call("setQueueCount", 5)
+        call("setMediaItem", item)
+        func routeChanged() {
+            NotificationCenter.default.post(
+                name: AVAudioSession.routeChangeNotification,
+                object: AVAudioSession.sharedInstance(),
+                userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue]
+            )
+        }
         func state(playing: Bool, position: Int, updateAge: Double) -> [String: Any] {
             ["state": [
-                "processingState": 3, "playing": playing,
+                "processingState": 3, "playing": playing, "queueIndex": 1,
                 "updatePosition": position, "bufferedPosition": 180_000,
                 "updateTime": (Date().timeIntervalSince1970 - updateAge) * 1000,
                 "speed": 1.5, "repeatMode": 0, "shuffleMode": 0,
@@ -42,9 +52,27 @@ class RunnerTests: XCTestCase {
                 "systemActions": [8],
             ]]
         }
+        let started = Date()
         call("setState", state(playing: true, position: 17_000, updateAge: 10))
         let center = MPNowPlayingInfoCenter.default()
+        // Allow the initial publication and its route check to finish.
+        try await Task.sleep(nanoseconds: 400_000_000)
         let artwork = try XCTUnwrap(center.nowPlayingInfo?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
+        let identifier = try XCTUnwrap(center.nowPlayingInfo?[MPNowPlayingInfoPropertyExternalContentIdentifier] as? String)
+        XCTAssertFalse(identifier.isEmpty)
+        XCTAssertNotEqual(identifier, "fixture")
+        center.nowPlayingInfo = nil
+        call("setMediaItem", item)
+        XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyExternalContentIdentifier] as? String, identifier)
+        center.nowPlayingInfo = nil
+        routeChanged()
+        routeChanged()
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(center.nowPlayingInfo?[MPMediaItemPropertyArtist] as? String, "Test artist")
+        XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackQueueIndex] as? Int, 1)
+        XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackQueueCount] as? Int, 5)
+        XCTAssertTrue(center.nowPlayingInfo?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork === artwork)
+        XCTAssertTrue(MPRemoteCommandCenter.shared().pauseCommand.isEnabled)
 
         // Simulate repeated loss of the OS card while the plugin retains the
         // same item. Recovery must not depend on a new title or artwork event.
@@ -56,21 +84,39 @@ class RunnerTests: XCTestCase {
             XCTAssertEqual(info[MPMediaItemPropertyArtist] as? String, "Test artist")
             XCTAssertTrue(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork === artwork)
             let elapsed = try XCTUnwrap(info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double)
-            XCTAssertEqual(elapsed, 32, accuracy: 1)
+            XCTAssertEqual(elapsed, 32 + Date().timeIntervalSince(started) * 1.5, accuracy: 1)
             XCTAssertEqual(info[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 1.5)
             XCTAssertTrue(MPRemoteCommandCenter.shared().pauseCommand.isEnabled)
             XCTAssertTrue(MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled)
             XCTAssertTrue(MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled)
         }
 
+        call("setQueueCount", 1)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        XCTAssertNil(center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackQueueIndex])
+        XCTAssertNil(center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackQueueCount])
+        let afterShrink = try XCTUnwrap(center.nowPlayingInfo?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double)
+        XCTAssertGreaterThanOrEqual(afterShrink, 32)
+
+        routeChanged()
         call("setState", state(playing: false, position: 42_000, updateAge: 60))
+        call("refreshNowPlayingInfo")
         center.nowPlayingInfo = nil
+        routeChanged()
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertNil(center.nowPlayingInfo)
         call("refreshNowPlayingInfo")
         XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double, 42)
         XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 0)
+        XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyDefaultPlaybackRate] as? Double, 1.5)
         XCTAssertTrue(MPRemoteCommandCenter.shared().playCommand.isEnabled)
+        call("setState", state(playing: true, position: 42_000, updateAge: 0))
+        routeChanged()
         call("stopService")
         call("refreshNowPlayingInfo")
+        try await Task.sleep(nanoseconds: 400_000_000)
         XCTAssertNil(center.nowPlayingInfo)
     }
 

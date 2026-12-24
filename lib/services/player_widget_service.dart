@@ -86,6 +86,7 @@ class PlayerWidgetService {
   Future<void>? _consumerQuery;
   int _artworkGeneration = 0;
   Future<void> _writes = Future.value();
+  Timer? _groupCooldown;
   Future<void> _commands = Future.value();
   bool _initialized = false;
 
@@ -212,6 +213,7 @@ class PlayerWidgetService {
         );
         if (!moved && transport == _transport && _lastPayload != null) return;
         _transport = transport;
+        if (_groupCooldown != null) return;
         unawaited(publish());
       }),
     );
@@ -255,6 +257,7 @@ class PlayerWidgetService {
   Future<void> publish({bool force = false}) {
     final handler = _handler;
     if (handler == null) return Future.value();
+    if (!force && _groupCooldown != null) return _writes;
     final item = handler.mediaItem.value;
     final state = handler.playbackState.value;
     final lyric = item == null ? null : _lyricLine.value;
@@ -310,18 +313,30 @@ class PlayerWidgetService {
     // pause or a new song, not twice a second alongside the player UI.
     final artwork = _artwork;
     _writes = _writes.then((_) async {
+      // An earlier write may have discovered a missing iOS App Group.
+      if (!force && _groupCooldown != null) return;
       try {
         await _channel.invokeMethod<void>('update', {
           ...payload,
           if (artwork != null && payload['artworkKey'] != _lastArtworkKey)
             'artwork': artwork.png,
         });
+        _groupCooldown?.cancel();
+        _groupCooldown = null;
         _lastArtworkKey = payload['artworkKey'] as String;
       } on MissingPluginException {
         // Mobile-only capability.
       } on PlatformException catch (error) {
         _lastPayload = null;
         _lastArtworkKey = null;
+        if (error.code == 'widget_group_unavailable') {
+          // Playback ticks resume writes with the latest state after a minute.
+          _groupCooldown?.cancel();
+          _groupCooldown = Timer(
+            const Duration(minutes: 1),
+            () => _groupCooldown = null,
+          );
+        }
         _log.w('Widget update failed: ${error.code}');
       }
     });
@@ -380,6 +395,8 @@ class PlayerWidgetService {
     _timeline = null;
     _transport = null;
     await _writes;
+    _groupCooldown?.cancel();
+    _groupCooldown = null;
     _consumerQuery = null;
     _installedWidgetCount = null;
     _lastArtworkKey = null;

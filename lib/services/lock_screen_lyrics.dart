@@ -400,11 +400,11 @@ final widgetLyricLine = ValueNotifier<PlacedLyricLine?>(null);
 ///
 /// It sits right before the system media session, under
 /// `MediaSessionFilter`, so only the system sees the line. The app's own
-/// listeners (Last.fm, Discord, Link) keep the real title; the widget gets
-/// the line through [widgetLine] when the listener asks for it. Other
-/// readers of the system session, such as cars and watches, see what the
-/// lock screen shows. The lyrics are the song's own and its `.mlrc` file;
-/// nothing is searched online.
+/// listeners (Last.fm, Discord, Link) keep the real title. The widget gets
+/// the line through [widgetLine] when the listener asks for it. CarPlay
+/// shares the lock screen session, so keep its track metadata stable while
+/// the car is the audio output. Lyrics come from the song and its `.mlrc`
+/// file without an online search.
 class LockScreenLyrics extends AudioServicePlatform {
   LockScreenLyrics(
     this.platform, {
@@ -413,6 +413,7 @@ class LockScreenLyrics extends AudioServicePlatform {
     PlayerMetadataController Function()? metadata,
     Future<Duration> Function(MediaItemMessage item)? lyricsOffset,
     Listenable? outputChanges,
+    this.carAudioActive,
     ValueNotifier<PlacedLyricLine?>? widgetLine,
     this.restatePosition = false,
     DateTime Function()? now,
@@ -423,6 +424,7 @@ class LockScreenLyrics extends AudioServicePlatform {
        widgetLine = widgetLine ?? widgetLyricLine,
        _now = now ?? DateTime.now {
     // Each output may keep its own timing, and a timing may be edited.
+    _inCar = carAudioActive?.call() ?? false;
     outputChanges?.addListener(_outputChanged);
   }
 
@@ -433,6 +435,8 @@ class LockScreenLyrics extends AudioServicePlatform {
   /// iOS's Now Playing takes a changed item's elapsed time from the last
   /// state as it was, so the scrubber would jump back to it.
   final bool restatePosition;
+  final bool Function()? carAudioActive;
+  late bool _inCar;
 
   /// The shortest time between two changes, below the rate at which
   /// Android drops notification updates.
@@ -554,7 +558,7 @@ class LockScreenLyrics extends AudioServicePlatform {
   /// Whether the line is followed at all: some place shows it.
   bool get _active => _onSession || _onWidget;
 
-  bool get _onSession => _enabled && (_showing || _inNotification);
+  bool get _onSession => _enabled && !_inCar && (_showing || _inNotification);
 
   bool get _onWidget => _enabled && _inWidget && _screenOn;
 
@@ -597,6 +601,16 @@ class LockScreenLyrics extends AudioServicePlatform {
   }
 
   void _outputChanged() {
+    final inCar = carAudioActive?.call() ?? false;
+    if (_inCar != inCar) {
+      _inCar = inCar;
+      // Restore the real item immediately, even with a lyric update pending.
+      _publishing?.cancel();
+      _publishing = null;
+      _publishedAt = null;
+      _placesChanged();
+      return;
+    }
     final item = _item?.mediaItem;
     if (_active && item != null) _loadOffset(item);
   }
@@ -898,6 +912,9 @@ void installLockScreenLyrics() {
       LyricsOutputWatcher.instance.current,
       lyricsTimingSaves,
     ]),
+    carAudioActive: ios
+        ? () => LyricsOutputWatcher.instance.current.value?.type == 'car'
+        : null,
     restatePosition: ios,
   );
   AudioServicePlatform.instance = installed;

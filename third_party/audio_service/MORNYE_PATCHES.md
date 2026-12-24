@@ -133,13 +133,14 @@ from the upstream package are not vendored.
   `-Xlint:deprecation` because androidx.media 1.8 deprecates the whole compat
   media-session API this plugin uses. The Gradle wrapper uses 9.9.4 to
   match the app's Android toolchain.
-- iOS: allow the active music handler to re-publish retained Now Playing
-  metadata after restoring its audio session on app lifecycle/video changes.
-  Refresh keeps artwork and extrapolates elapsed time without restarting audio;
-  it never activates the audio session or revives a stopped service.
-  `lib/audio_service.dart` adds `AudioService.refreshNowPlayingInfo()`, which
-  calls the new `refreshNowPlayingInfo` method in AudioServicePlugin.m;
-  `lib/services/music_player_service.dart` in the app calls it.
+- On iOS, `AudioService.refreshNowPlayingInfo()` restores Now Playing after
+  the app recovers its audio session. The plugin also checks once when
+  playback becomes ready or the route changes. It republishes for CarPlay
+  or a missing system card only while playing, without activating audio.
+  Updates preserve the cover and project elapsed time from the last state.
+  The item identifier is a digest so private paths stay out of Now Playing.
+  `setQueueCount` sends only changes in queue length. The plugin pairs the
+  count with the playback state's absolute index when it is in range.
 - iOS 26: `AudioService.setMovingCover()` offers a local video as the moving
   cover of one item. AudioServicePlugin.m publishes it under
   `MPNowPlayingInfoProperty1x1AnimatedArtwork` or `3x4AnimatedArtwork` by the
