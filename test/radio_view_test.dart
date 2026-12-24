@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
+import 'package:flutter/rendering.dart' show RenderSliverToBoxAdapter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,6 +36,7 @@ import 'package:mornye/widgets/radio/radio_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/painted_objects.dart';
 import 'support/tooltip_finder.dart';
 
 RadioStation _station(String key, {String country = 'Germany'}) => RadioStation(
@@ -888,6 +890,37 @@ void main() {
         await tester.pumpAndSettle();
         expect(radio.played.single.$1, _b);
         expect(radio.played.single.$2, [_a, _b, _c]);
+      });
+
+      testWidgets('turning the dial builds nothing and repaints the tuner '
+          'only', (tester) async {
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(favorites: [_a, _b, _c]),
+          directory: _Directory(),
+        );
+        final logo = _dialLogo(_a);
+        final gesture = await tester.startGesture(tester.getCenter(logo));
+        await gesture.moveBy(const Offset(-24, 0));
+        await tester.pump();
+        final before = tester.getRect(logo);
+        late List<Object> painted;
+        final built = await builtWidgets(() async {
+          painted = await paintedObjects(() async {
+            await gesture.moveBy(const Offset(-12, 0));
+            await tester.pump();
+          });
+        });
+        // It still gives way as it leaves the needle.
+        expect(tester.getRect(logo).center.dx, lessThan(before.center.dx));
+        expect(tester.getRect(logo).width, lessThan(before.width));
+        expect(built, isEmpty);
+        expect(painted, isNotEmpty);
+        // Every part of the page stands in one of these.
+        expect(painted.whereType<RenderSliverToBoxAdapter>(), isEmpty);
+        await gesture.up();
+        await tester.pumpAndSettle();
       });
 
       for (final count in [5, 12]) {

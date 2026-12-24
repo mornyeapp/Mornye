@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show Drag;
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -443,6 +444,143 @@ class _DialPhysics extends ScrollPhysics {
   }
 }
 
+/// How a [_DialFollower] shows its child: [dx] pixels aside, scaled about its
+/// centre and faded.
+typedef _DialPose = ({double opacity, double scale, double dx});
+
+/// Moves, scales and fades its child as [motion] runs, in paint alone. A
+/// rebuild inside the tuner's [LayoutBuilder] would lay out and repaint the
+/// whole page on every frame of a turn.
+class _DialFollower extends SingleChildRenderObjectWidget {
+  const _DialFollower({
+    required this.motion,
+    required this.pose,
+    required Widget super.child,
+  });
+
+  final Listenable motion;
+  final _DialPose Function() pose;
+
+  @override
+  _RenderDialFollower createRenderObject(BuildContext context) =>
+      _RenderDialFollower(motion, pose);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDialFollower renderObject,
+  ) => renderObject
+    ..motion = motion
+    ..pose = pose;
+}
+
+class _RenderDialFollower extends RenderProxyBox {
+  _RenderDialFollower(this._motion, this._pose);
+
+  final _fade = LayerHandle<OpacityLayer>();
+
+  Listenable _motion;
+  set motion(Listenable value) {
+    if (identical(value, _motion)) return;
+    if (attached) {
+      _motion.removeListener(_follow);
+      value.addListener(_follow);
+    }
+    _motion = value;
+  }
+
+  _DialPose Function() _pose;
+  set pose(_DialPose Function() value) {
+    _pose = value;
+    _follow();
+  }
+
+  void _follow() {
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  Matrix4 _transform(_DialPose pose) {
+    final centre = size.center(Offset.zero);
+    return Matrix4.identity()
+      ..translateByDouble(centre.dx + pose.dx, centre.dy, 0, 1)
+      ..scaleByDouble(pose.scale, pose.scale, 1, 1)
+      ..translateByDouble(-centre.dx, -centre.dy, 0, 1);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _motion.addListener(_follow);
+  }
+
+  @override
+  void detach() {
+    _motion.removeListener(_follow);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _fade.layer = null;
+    super.dispose();
+  }
+
+  // The fade is a layer in every pose.
+  @override
+  bool get alwaysNeedsCompositing => child != null;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final pose = _pose();
+    final alpha = Color.getAlphaFromOpacity(pose.opacity);
+    if (child == null || alpha == 0) {
+      layer = null;
+      _fade.layer = null;
+      return;
+    }
+    void faded(PaintingContext context, Offset offset) => _fade.layer = context
+        .pushOpacity(offset, alpha, super.paint, oldLayer: _fade.layer);
+    if (pose.scale == 1) {
+      layer = null;
+      faded(context, offset + Offset(pose.dx, 0));
+      return;
+    }
+    layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      _transform(pose),
+      faded,
+      oldLayer: layer as TransformLayer?,
+    );
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      hitTestChildren(result, position: position);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintTransform(
+        transform: _transform(_pose()),
+        position: position,
+        hitTest: (result, position) =>
+            super.hitTestChildren(result, position: position),
+      );
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.multiply(_transform(_pose()));
+
+  // As [Opacity] does: what is wholly faded is not spoken.
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (Color.getAlphaFromOpacity(_pose().opacity) > 0) {
+      super.visitChildrenForSemantics(visitor);
+    }
+  }
+}
+
 /// One station of the carousel: whole at the needle, smaller and dimmer
 /// beside it.
 class _DialLogo extends ConsumerWidget {
@@ -494,34 +632,36 @@ class _DialLogo extends ConsumerWidget {
     return Center(
       child: SizedBox.square(
         dimension: size,
-        child: AnimatedBuilder(
-          animation: motion,
-          builder: (context, child) {
-            final distance = away();
-            final near = 1 - distance.clamp(0.0, 1.0);
-            return Transform.scale(
+        child: _DialFollower(
+          motion: motion,
+          pose: () {
+            final near = 1 - away().clamp(0.0, 1.0);
+            return (
+              opacity: _besideOpacity + (1 - _besideOpacity) * near,
               scale: _besideScale + (1 - _besideScale) * near,
-              child: Opacity(
-                opacity: _besideOpacity + (1 - _besideOpacity) * near,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    child!,
-                    // Only the station at the needle offers Play.
-                    PositionedDirectional(
-                      end: size * 0.07,
-                      bottom: size * 0.07,
-                      child: Opacity(
-                        opacity: (1 - distance * 3).clamp(0.0, 1.0),
-                        child: badge,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              dx: 0,
             );
           },
-          child: logo,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(child: logo),
+              // Only the station at the needle offers Play.
+              PositionedDirectional(
+                end: size * 0.07,
+                bottom: size * 0.07,
+                child: _DialFollower(
+                  motion: motion,
+                  pose: () => (
+                    opacity: (1 - away() * 3).clamp(0.0, 1.0),
+                    scale: 1,
+                    dx: 0,
+                  ),
+                  child: RepaintBoundary(child: badge),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -605,6 +745,7 @@ class _StationLines extends ConsumerWidget {
         ? ref.watch(radioOnAirTitleProvider)
         : null;
     final lit = playback.isCurrent && (playback.isPlaying || onAir != null);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final line = playback.isCurrent && playback.isLoading
         ? l10n.playerLiveConnecting
         : onAir ?? radioStationDetails(context, station);
@@ -651,36 +792,35 @@ class _StationLines extends ConsumerWidget {
       // On a tablet the heart stays by the name.
       constraints: const BoxConstraints(maxWidth: 480),
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: AnimatedBuilder(
-        animation: motion,
-        builder: (context, child) {
+      child: _DialFollower(
+        motion: motion,
+        pose: () {
           final slip = this.slip().clamp(-0.5, 0.5);
-          final sign = Directionality.of(context) == TextDirection.rtl ? 1 : -1;
-          return Opacity(
+          return (
             opacity: 1 - 2 * slip.abs(),
-            child: Transform.translate(
-              offset: Offset(sign * slip * 72, 0),
-              child: child,
-            ),
+            scale: 1,
+            dx: (rtl ? 1 : -1) * slip * 72,
           );
         },
-        child: Row(
-          children: [
-            // As wide as the heart, so the name stands in the middle.
-            const SizedBox(width: 48),
-            Expanded(child: lines),
-            AppIconButton(
-              key: ValueKey('radio-tuner-heart:${station.id}'),
-              tooltip: favorite
-                  ? l10n.radioRemoveFavorite
-                  : l10n.radioAddFavorite,
-              isSelected: favorite,
-              icon: const AppIcon.adaptive(Icons.favorite_border),
-              selectedIcon: const AppIcon.adaptive(Icons.favorite),
-              selectedSwap: GlyphSwapKind.love,
-              onPressed: () => toggleRadioFavorite(context, ref, station),
-            ),
-          ],
+        child: RepaintBoundary(
+          child: Row(
+            children: [
+              // As wide as the heart, so the name stands in the middle.
+              const SizedBox(width: 48),
+              Expanded(child: lines),
+              AppIconButton(
+                key: ValueKey('radio-tuner-heart:${station.id}'),
+                tooltip: favorite
+                    ? l10n.radioRemoveFavorite
+                    : l10n.radioAddFavorite,
+                isSelected: favorite,
+                icon: const AppIcon.adaptive(Icons.favorite_border),
+                selectedIcon: const AppIcon.adaptive(Icons.favorite),
+                selectedSwap: GlyphSwapKind.love,
+                onPressed: () => toggleRadioFavorite(context, ref, station),
+              ),
+            ],
+          ),
         ),
       ),
     );

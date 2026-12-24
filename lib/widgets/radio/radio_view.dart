@@ -416,7 +416,10 @@ class _RadioViewState extends ConsumerState<RadioView> {
             padding: EdgeInsets.only(top: _searchOpen ? 24 : 20),
             child: loading
                 ? const RadioTunerSkeleton()
-                : RadioTuner(stations: dial.take(_dialCount).toList()),
+                // Turning the dial repaints the tuner, not the page.
+                : RepaintBoundary(
+                    child: RadioTuner(stations: dial.take(_dialCount).toList()),
+                  ),
           ),
         ),
       if (favorites.isNotEmpty) ...[
