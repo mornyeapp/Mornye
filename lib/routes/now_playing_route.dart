@@ -717,12 +717,13 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     return _spring(shrinks ? AppMotion.shrinkSpring : spring, 0, velocity);
   }
 
-  double _openingGeometry(double value) {
-    if (!_openLinear) return morph!.curve.transform(value);
+  double _openingGeometry(double value) =>
+      _openLinear ? _openValue(_pastEnd(value)) : morph!.curve.transform(value);
+
+  /// The controller's [value], or where the opening spring is once past it.
+  double _pastEnd(double value) {
     final position = _opening?.position;
-    return _openValue(
-      value == 1 && position != null && position > 1 ? position : value,
-    );
+    return value == 1 && position != null && position > 1 ? position : value;
   }
 
   Rect _openRect(Size size, double value) => Rect.lerp(
@@ -1132,7 +1133,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       builder: (context, page) {
         final value = followed.value.clamp(0.0, 1.0);
         final size = MediaQuery.sizeOf(context);
-        final bounds = Rect.lerp(from.surface, Offset.zero & size, value)!;
+        final bounds = Rect.lerp(
+          from.surface,
+          Offset.zero & size,
+          value == 1 && _openLinear ? _openValue(_pastEnd(1)) : value,
+        )!;
         _showMorphFrame(
           PlayerMorphFrame(
             open: value,

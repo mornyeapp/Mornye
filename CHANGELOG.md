@@ -23,6 +23,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **App icon**: On Android and iPhone, choosing another app icon in *Settings > Appearance* had no effect in 5.6.0, and the Christmas icon did not appear. Both work again.
 - **Now Playing in CarPlay**: While a song played on the iPhone, the car's Now Playing page could stay empty. It shows the title, artist, cover and controls again, also when you connect to the car in the middle of a song.
 - **Several computers in Mornye Link**: With several computers paired to a phone, each of them gets the covers of the phone's songs and can play them, not only the computer the phone last played on.
+- **The player's bounce as it opens**: In the Material style on phones, Now Playing goes slightly past the top and settles back again when it opens, by a tap or a swipe up. In 5.6.0 it stopped dead instead. The rows of buttons are also no longer cut off by a straight edge on their way up.
 
 ## [5.6.0] - 2026-12-24
 
