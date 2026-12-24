@@ -881,6 +881,49 @@ class LibraryDatabase {
         cached.stamp == stamp) {
       return cached.index;
     }
+    var index = stamp == null ? null : await _readLookupIndexInPages(db);
+    // A write between two pages could hide a value both states hold.
+    if (index == null ||
+        await sqlite.readWriteStamp(db, const ['main']) != stamp) {
+      index = await _readLookupIndexAtOnce(db);
+    }
+    _lookupIndex = stamp == null ? null : (db: db, stamp: stamp, index: index);
+    return index;
+  }
+
+  /// Android runs a query again for every 2 MB of its answer, which for a
+  /// large Library cost several runs over all of it. A page stays below that
+  /// and seeks its start.
+  Future<LocalLibraryLookupIndex> _readLookupIndexInPages(Database db) async {
+    const pageSize = 10000;
+    final found = {'isrc': <String>{}, 'match': <String>{}};
+    final sources = await db.rawQuery(
+      'SELECT id FROM library_sources WHERE enabled = 1 AND available = 1',
+    );
+    for (final source in sources) {
+      for (final MapEntry(key: kind, value: values) in found.entries) {
+        var last = '';
+        while (true) {
+          final rows = await db.rawQuery(
+            'SELECT value FROM $lookupSummaryTable '
+            'WHERE source_id = ? AND kind = ? AND value > ? '
+            'ORDER BY value LIMIT $pageSize',
+            [source['id'], kind, last],
+          );
+          for (final row in rows) {
+            values.add(last = row['value']! as String);
+          }
+          if (rows.length < pageSize) break;
+        }
+      }
+    }
+    return LocalLibraryLookupIndex(
+      isrcs: Set<String>.unmodifiable(found['isrc']!),
+      matchKeys: Set<String>.unmodifiable(found['match']!),
+    );
+  }
+
+  Future<LocalLibraryLookupIndex> _readLookupIndexAtOnce(Database db) async {
     final rows = await db.rawQuery('''
       SELECT summary.kind, summary.value
       FROM $lookupSummaryTable summary
@@ -899,12 +942,10 @@ class LibraryDatabase {
         matchKeys.add(value);
       }
     }
-    final index = LocalLibraryLookupIndex(
+    return LocalLibraryLookupIndex(
       isrcs: Set<String>.unmodifiable(isrcs),
       matchKeys: Set<String>.unmodifiable(matchKeys),
     );
-    _lookupIndex = stamp == null ? null : (db: db, stamp: stamp, index: index);
-    return index;
   }
 
   /// Physical copies sharing one ISRC, excluding inactive NAS sources and
