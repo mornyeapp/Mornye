@@ -786,12 +786,24 @@ public class AudioService extends MediaBrowserServiceCompat {
     }
 
 
+    private static boolean isVivo(String manufacturer) {
+        return "vivo".equalsIgnoreCase(manufacturer) || "iqoo".equalsIgnoreCase(manufacturer);
+    }
+
     @RequiresApi(Build.VERSION_CODES.O)
     private void createChannel() {
         NotificationManager notificationManager = getNotificationManager();
         NotificationChannel channel = notificationManager.getNotificationChannel(notificationChannelId);
         if (channel == null) {
-            channel = new NotificationChannel(notificationChannelId, config.androidNotificationChannelName, NotificationManager.IMPORTANCE_LOW);
+            // OriginOS can hide the media card of a low importance channel. The
+            // higher importance stays silent, as the low one is.
+            boolean originOs = isVivo(Build.MANUFACTURER);
+            channel = new NotificationChannel(notificationChannelId, config.androidNotificationChannelName,
+                    originOs ? NotificationManager.IMPORTANCE_DEFAULT : NotificationManager.IMPORTANCE_LOW);
+            if (originOs) {
+                channel.setSound(null, null);
+                channel.enableVibration(false);
+            }
             channel.setShowBadge(config.androidShowNotificationBadge);
             if (config.androidNotificationChannelDescription != null)
                 channel.setDescription(config.androidNotificationChannelDescription);
