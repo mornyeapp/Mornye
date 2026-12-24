@@ -164,7 +164,7 @@ void main() {
     final row = find.byType(SettingsCategoryRow).first;
     expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
     expect(
-      tester.getSemantics(row),
+      tester.getSemantics(find.text('Sound')),
       isSemantics(label: 'Sound\nHow music sounds', hasTapAction: true),
     );
     await tester.tap(row);

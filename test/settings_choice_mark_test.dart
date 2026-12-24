@@ -55,7 +55,17 @@ void main() {
         expect(inRow(title, findAppIcon(arrow)), findsNothing);
       }
       expect(inRow('Picked', findAppIcon(Icons.check)), findsOneWidget);
-      expect(inRow('Not picked', findAppIcon(Icons.check)), findsNothing);
+      final unpicked = inRow('Not picked', findAppIcon(Icons.check));
+      if (mornye) {
+        expect(unpicked, findsNothing);
+      } else {
+        // Material fades the check out where it leaves.
+        final fade = find.ancestor(
+          of: unpicked,
+          matching: find.byType(AnimatedOpacity),
+        );
+        expect(tester.widget<AnimatedOpacity>(fade.first).opacity, 0);
+      }
       // The empty slot is as wide as the check, so the titles wrap alike.
       expect(
         tester.getSize(inRow('Picked', find.byType(SettingsChoiceMark))).width,
