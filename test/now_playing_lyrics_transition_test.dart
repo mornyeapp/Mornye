@@ -87,6 +87,7 @@ import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/link_fakes.dart';
@@ -212,6 +213,7 @@ void main() {
     List<MediaItem> queue = const [],
     RemotePlayback? remote,
     bool? liquidGlass,
+    bool? blur,
     bool paired = false,
   }) async {
     tester.view.physicalSize = size;
@@ -239,6 +241,7 @@ void main() {
             linkPhoneClientProvider.overrideWithValue(FakeLinkClient()),
           if (liquidGlass != null)
             deviceSupportsLiquidGlassProvider.overrideWithValue(liquidGlass),
+          if (blur != null) backdropBlurEnabledProvider.overrideWithValue(blur),
           currentMediaItemProvider.overrideWithBuild(
             (ref, notifier) => mediaItems.stream,
           ),
@@ -1783,6 +1786,145 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  /// Opens the lyrics page of a song at its tenth of twenty lines, on a
+  /// phone with a 40 dp status bar, and returns that line.
+  Future<Finder> openLyricsAtTenthLine(
+    WidgetTester tester, {
+    required bool mornye,
+    bool? blur,
+  }) async {
+    tester.view.padding = FakeViewPadding(top: 40, bottom: 24);
+    tester.view.viewPadding = FakeViewPadding(top: 40, bottom: 24);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    metadataOverrides['lyrics'] = List.generate(
+      20,
+      (index) =>
+          '[${(index ~/ 2).toString().padLeft(2, '0')}:${index.isEven ? '00' : '30'}.00]Line $index',
+    ).join('\n');
+    final playback = StreamController<PlaybackState>.broadcast();
+    addTearDown(playback.close);
+    await pumpNowPlaying(
+      tester,
+      theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
+      size: const Size(393, 852),
+      playbackEvents: playback.stream,
+      blur: blur,
+    );
+    mediaItems.add(item('many'));
+    playback.add(
+      PlaybackState(
+        playing: true,
+        processingState: AudioProcessingState.ready,
+        updatePosition: const Duration(seconds: 271),
+      ),
+    );
+    await settlePlayer(tester);
+    await tester.tap(
+      mornye
+          ? findAppIcon(CupertinoIcons.quote_bubble)
+          : find.byKey(const ValueKey('material-lyrics-toggle')),
+    );
+    await settlePlayer(tester);
+    return find.text('Line 9', findRichText: true);
+  }
+
+  testWidgets('Mornye lyrics pass right under the small cover', (tester) async {
+    final line = await openLyricsAtTenthLine(tester, mornye: true);
+    final cover = tester.getRect(
+      find.byKey(const ValueKey('compact-player-artwork')),
+    );
+    final list = tester.getRect(find.bySubtype<ListView>());
+    expect(list.top, closeTo(cover.bottom, 0.5));
+    // The sung line keeps its place, clear of the fade.
+    final rest = tester.getRect(line).top;
+    expect(rest, greaterThan(cover.bottom + 48));
+    await tester.pump(const Duration(seconds: 6));
+    await settlePlayer(tester);
+    expect(tester.getRect(line).top, closeTo(rest, 0.5));
+
+    await tester.tapAt(Offset(list.right - 6, list.top + 10));
+    await settlePlayer(tester);
+    await tester.tap(findAppIcon(CupertinoIcons.list_bullet));
+    await settlePlayer(tester);
+    expect(
+      tester.getRect(find.byType(MornyePlayerQueue)).top,
+      closeTo(cover.bottom + 16, 0.5),
+    );
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final blur in [true, false]) {
+    testWidgets('Material lyrics pass under the bar to the top of the screen '
+        '(blur: $blur)', (tester) async {
+      final line = await openLyricsAtTenthLine(
+        tester,
+        mornye: false,
+        blur: blur,
+      );
+      const bar = 40 + kToolbarHeight;
+      void expectLineCentredBelowBar() {
+        final list = tester.getRect(find.byType(ListView));
+        expect(list.top, 0);
+        expect(tester.getCenter(line).dy, closeTo((bar + list.bottom) / 2, 1));
+      }
+
+      expectLineCentredBelowBar();
+      final frost = find.byType(TopBarFrost);
+      expect(frost, blur ? findsOneWidget : findsNothing);
+      if (blur) {
+        expect(tester.getRect(frost), const Rect.fromLTWH(0, 0, 393, bar));
+      }
+      await tester.pump(const Duration(seconds: 6));
+      await settlePlayer(tester);
+      expect(
+        find.byKey(const ValueKey('now-playing-minimize')).hitTestable(),
+        findsNothing,
+      );
+      // Without the buttons only the status bar keeps a blur or a fade.
+      expectLineCentredBelowBar();
+      if (blur) {
+        expect(tester.getRect(frost), const Rect.fromLTWH(0, 0, 393, 40));
+      }
+      final room = tester.widget<LyricsRoomAbove>(find.byType(LyricsRoomAbove));
+      expect(room.fade, (clear: 0.0, whole: blur ? 0.0 : 40.0));
+
+      // The player page has no lyrics under its bar, so nothing is blurred.
+      await tester.tapAt(const Offset(380, 20));
+      await settlePlayer(tester);
+      await tester.tap(find.byKey(const ValueKey('material-lyrics-toggle')));
+      await settlePlayer(tester);
+      expect(frost, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Material plain lyrics start below the bar they pass under', (
+    tester,
+  ) async {
+    tester.view.padding = FakeViewPadding(top: 40, bottom: 24);
+    addTearDown(tester.view.resetPadding);
+    metadataOverrides['lyrics'] = List.generate(
+      60,
+      (index) => 'Plain line $index',
+    ).join('\n');
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.dark(),
+      size: const Size(393, 852),
+    );
+    mediaItems.add(item('many'));
+    await settlePlayer(tester);
+    await tester.tap(find.byKey(const ValueKey('material-lyrics-toggle')));
+    await settlePlayer(tester);
+    final text = find.textContaining('Plain line 0');
+    expect(tester.getRect(text).top, closeTo(40 + kToolbarHeight + 16, 0.5));
+    expect(tester.getRect(find.byType(CustomScrollView)).top, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final landscape in [false, true]) {
     testWidgets('Mornye lyric masks keep lyrics off their last row '
         '(landscape: $landscape)', (tester) async {
@@ -2144,7 +2286,8 @@ void main() {
     void expectUpperFocus(Finder line) {
       final bounds = tester.getRect(line);
       final viewport = tester.getRect(list);
-      expect(bounds.top, closeTo(viewport.top + 16 + 780 * 0.06, 2));
+      // The list starts 16 above the lyrics' place, under the small cover.
+      expect(bounds.top, closeTo(viewport.top + 32 + 780 * 0.06, 2));
     }
 
     expectUpperFocus(current);
@@ -2277,7 +2420,9 @@ void main() {
             final focus = (size.height * 0.06).clamp(16, 48);
             expect(
               tester.getTopLeft(line).dy,
-              closeTo(tester.getTopLeft(list).dy + focus + 16, 2),
+              // The list starts 16 above the lyrics' place, under the
+              // small cover.
+              closeTo(tester.getTopLeft(list).dy + focus + 32, 2),
             );
             final label = tester.widget<MornyePlaybackTime>(
               find.byKey(const ValueKey('elapsed:first')),

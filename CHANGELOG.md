@@ -19,6 +19,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Settings back in the navigation bar**: In the Material style on phones and tablets, turn on *Settings > App > Settings tab* and Settings takes the place of the Radio tab at the end of the bar. The profile picture on Home, which opened Settings, goes away meanwhile. Turn it off and Radio is back. If you had already turned Radio off, Settings now shows in the bar by itself.
 - **A white app icon**: *Settings > Appearance > App icon* also offers the Mornye mark in dark teal on white, on Android and iPhone.
 
+### Improved
+
+- **Lyrics no longer look cut off at the top**: In the Material style, lyrics in the player run on to the top edge of the screen. They blur softly under the buttons, and once the buttons hide only a thin blur stays behind the status bar. In the Mornye style, they pass right under the cover and title instead of stopping short of them. The line being sung stays where it was.
+
 ### Fixed
 
 - **App icon**: On Android and iPhone, choosing another app icon in *Settings > Appearance* had no effect in 5.6.0, and the Christmas icon did not appear. Both work again.

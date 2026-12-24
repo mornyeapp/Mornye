@@ -101,7 +101,7 @@ class PlayerLyricsSection extends ConsumerWidget {
     if (metadata.loading || metadata.searchingOnline) {
       return Builder(
         builder: (context) => Padding(
-          padding: EdgeInsets.only(bottom: LyricsCoveredBottom.of(context)),
+          padding: LyricsRoomAbove.clearOf(context),
           child: const Center(child: AppLoadingIndicator()),
         ),
       );
@@ -111,9 +111,10 @@ class PlayerLyricsSection extends ConsumerWidget {
       // controls, so the search button stays reachable.
       return LayoutBuilder(
         builder: (_, constraints) {
-          final covered = LyricsCoveredBottom.of(context);
+          final clear = LyricsRoomAbove.clearOf(context);
+          final covered = clear.vertical;
           return SingleChildScrollView(
-            padding: EdgeInsets.only(bottom: covered),
+            padding: clear,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minWidth: constraints.maxWidth,
@@ -282,6 +283,7 @@ class PlayerLyricsSection extends ConsumerWidget {
     (bool, bool) visibility,
     ParsedLyrics lyrics,
   ) {
+    final above = LyricsRoomAbove.heightOf(context);
     if (metadata.lyrics.synced) {
       final view = SyncedLyricsView(
         lyrics: lyrics,
@@ -305,7 +307,7 @@ class PlayerLyricsSection extends ConsumerWidget {
               padding: EdgeInsets.only(
                 bottom:
                     options != null &&
-                        constraints.maxHeight < _dockOptionsBelow &&
+                        constraints.maxHeight - above < _dockOptionsBelow &&
                         materialWideLayout(context)
                     ? kMinInteractiveDimension + 16
                     : 0,
@@ -326,12 +328,22 @@ class PlayerLyricsSection extends ConsumerWidget {
       // Leaves room for the options button over the end of the text.
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(24, 16, 24, options == null ? 32 : 80),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            16 + above,
+            24,
+            options == null ? 32 : 80,
+          ),
           sliver: SliverMainAxisGroup(
             slivers: [
               LyricsTextScale(child: _plainLyrics(context, visibility, lyrics)),
               if (_lyricsCredits() case final credits?)
-                SliverToBoxAdapter(child: credits),
+                SliverToBoxAdapter(
+                  child: LyricEdgeFade(
+                    topFade: plainLyricsTopFade,
+                    child: credits,
+                  ),
+                ),
             ],
           ),
         ),
@@ -370,14 +382,17 @@ class PlayerLyricsSection extends ConsumerWidget {
           shown(line.translation, visibility.$2) != null,
     );
     final ambientDirection = Directionality.of(context);
-    Widget shareable(Widget child) => GestureDetector(
-      onLongPress: onShareLyrics == null
-          ? null
-          : () {
-              HapticFeedback.mediumImpact();
-              onShareLyrics!(null);
-            },
-      child: child,
+    Widget shareable(Widget child) => LyricEdgeFade(
+      topFade: plainLyricsTopFade,
+      child: GestureDetector(
+        onLongPress: onShareLyrics == null
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                onShareLyrics!(null);
+              },
+        child: child,
+      ),
     );
     final directions = _plainLyricDirections[lyrics] ??= (
       text: lyricLineDirections(lyrics.plainText.split('\n')),

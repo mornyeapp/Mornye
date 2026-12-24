@@ -34,6 +34,9 @@ const _mornyeContentInset = mornyeLyricsContentInset;
 const _mornyeHeaderButtonSize = 48.0;
 const _mornyeCompactIconSize = 28.0;
 
+/// How far below the small cover the queue and the resting lyrics start.
+const _panelGap = 16.0;
+
 // The theme's body line height (1.43) would set the artist far from the title.
 const _mornyeHeaderLineHeight = 1.2;
 
@@ -263,7 +266,7 @@ class MornyePlayerLayout extends ConsumerWidget {
                         ),
                 ),
                 Positioned.fill(
-                  top: 8 + compactHeaderHeight + 16,
+                  top: 8 + compactHeaderHeight,
                   child: IgnorePointer(
                     ignoring: !compact,
                     child: ExcludeSemantics(
@@ -308,13 +311,18 @@ class MornyePlayerLayout extends ConsumerWidget {
                             ? KeyedSubtree(
                                 key: ValueKey(page),
                                 child: showQueue
-                                    ? queuePanel
+                                    ? Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: _panelGap,
+                                        ),
+                                        child: queuePanel,
+                                      )
                                     : _mornyeLyricsViewport(
                                         context,
                                         lyricsPanel,
                                         visibleHeight:
                                             stage.minHeight -
-                                            (8 + compactHeaderHeight + 16),
+                                            (8 + compactHeaderHeight),
                                       ),
                               )
                             : null,
@@ -825,7 +833,13 @@ class MornyePlayerLayout extends ConsumerWidget {
                       ) *
                       (1 - reveal)
                 : 0,
-            child: child!,
+            // The lines pass right under the cover and title before they
+            // are gone, and rest as far below them as the queue does.
+            child: LyricsRoomAbove(
+              height: _panelGap,
+              fade: const (clear: 6, whole: 20),
+              child: child!,
+            ),
           ),
         ),
       ),

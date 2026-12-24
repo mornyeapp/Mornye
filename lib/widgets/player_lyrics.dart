@@ -80,6 +80,49 @@ class LyricsCoveredBottom extends InheritedWidget {
       height != oldWidget.height;
 }
 
+/// Lets lyrics run on [height] above their own place, up to what covers
+/// them there. The lines rest where they would without that room.
+class LyricsRoomAbove extends InheritedWidget {
+  const LyricsRoomAbove({
+    super.key,
+    required this.height,
+    required this.fade,
+    required super.child,
+  });
+
+  final double height;
+
+  /// Where a line leaving at the top is gone and where it is whole, from
+  /// the top of the list. Null keeps the lists' own fade.
+  final LyricsTopFade? fade;
+
+  /// No fade: the lines run to the top, under a blur of their own.
+  static const LyricsTopFade noFade = (clear: 0, whole: 0);
+
+  static double heightOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LyricsRoomAbove>()?.height ??
+      0;
+
+  static LyricsTopFade? fadeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LyricsRoomAbove>()?.fade;
+
+  /// The room lyrics that do not scroll keep clear on both sides.
+  static EdgeInsets clearOf(BuildContext context) => EdgeInsets.only(
+    top: heightOf(context),
+    bottom: LyricsCoveredBottom.of(context),
+  );
+
+  @override
+  bool updateShouldNotify(LyricsRoomAbove oldWidget) =>
+      height != oldWidget.height || fade != oldWidget.fade;
+}
+
+typedef LyricsTopFade = ({double clear, double whole});
+
+/// The top fade of lyrics without timing outside a [LyricsRoomAbove]: whole
+/// above their first line, which rests closer to the top than a timed one.
+const LyricsTopFade plainLyricsTopFade = (clear: 2, whole: 12);
+
 /// Keeps lyrics out of the last row of a [ShaderMask] that fades them out.
 ///
 /// The mask only partly covers a bottom edge that falls between device pixels,
@@ -259,6 +302,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   bool _measurementFramePending = false;
   double? _viewportHeight;
   Offset? _layoutVisibility;
+
+  /// The [LyricsRoomAbove] of the last build.
+  double _roomAbove = 0;
   late final AnimationController _rowReveal =
       AnimationController(
           vsync: this,
@@ -354,7 +400,16 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   // The header stays fixed when controls collapse. Anchor lyrics to it, not
   // to a fraction of the growing viewport, including during the transition.
   double get _focusInset =>
-      (MediaQuery.sizeOf(context).height * 0.06).clamp(16.0, 48.0);
+      _roomAbove + (MediaQuery.sizeOf(context).height * 0.06).clamp(16.0, 48.0);
+
+  /// The scroll alignment that centres [line] in the lyrics' own place,
+  /// below the room above it.
+  double _centred(RenderObject? line) {
+    final free =
+        _scroll.position.viewportDimension -
+        (line is RenderBox && line.hasSize ? line.size.height : 0);
+    return free <= 0 ? 0.5 : 0.5 + _roomAbove / (2 * free);
+  }
 
   @override
   void initState() {
@@ -1025,15 +1080,17 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         final viewport = object == null
             ? null
             : RenderAbstractViewport.maybeOf(object);
+        final centred = _centred(object);
         if (duration != Duration.zero && viewport != null) {
           _startScrollMotion(
             row,
-            viewport.getOffsetToReveal(object!, 0.5).offset - _scroll.offset,
+            viewport.getOffsetToReveal(object!, centred).offset -
+                _scroll.offset,
           );
         }
         await Scrollable.ensureVisible(
           lineContext,
-          alignment: 0.5,
+          alignment: centred,
           alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
           duration: duration,
           curve: curve,
@@ -1072,7 +1129,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     if (lineContext != null && lineContext.mounted) {
       await Scrollable.ensureVisible(
         lineContext,
-        alignment: 0.5,
+        alignment: _centred(lineContext.findRenderObject()),
         alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
         duration: duration == Duration.zero
             ? Duration.zero
@@ -1084,6 +1141,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
 
   @override
   Widget build(BuildContext context) {
+    _roomAbove = LyricsRoomAbove.heightOf(context);
     // Watch providers in build() rather than inside TweenAnimationBuilder so
     // animation frames never leak duplicate Riverpod .select() subscriptions.
     final loading = _visible
@@ -1272,15 +1330,16 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
               }
             });
           }
-          final topPadding = mornye
-              ? _focusInset
-              : syncedLyricsCenterPadding(
-                  viewportDimension: constraints.maxHeight,
-                  estimatedLineExtent: _estimatedLyricExtent,
-                );
+          final centerPadding = syncedLyricsCenterPadding(
+            viewportDimension: constraints.maxHeight - _roomAbove,
+            estimatedLineExtent: _estimatedLyricExtent,
+          );
+          final topPadding = mornye ? _focusInset : _roomAbove + centerPadding;
           // Leave enough trailing space for the final line to reach the same
           // upper focus position as every other line.
-          final bottomPadding = mornye && _lineExtents!.isNotEmpty
+          final bottomPadding = !mornye
+              ? centerPadding
+              : _lineExtents!.isNotEmpty
               ? (constraints.maxHeight - _lineExtents!.last - topPadding).clamp(
                   topPadding,
                   double.infinity,
@@ -1323,7 +1382,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             itemCount: lines.length + (widget.credits == null ? 0 : 1),
             itemBuilder: (context, row) {
               if (row == lines.length) {
-                return _LyricEdgeFade(child: widget.credits!);
+                return LyricEdgeFade(child: widget.credits!);
               }
               final index = _displayLayout.lineOrder[row];
               final line = lines[index];
@@ -1584,7 +1643,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     final padding = _lines[index].isBackground || _lines[index].text.isEmpty
         ? EdgeInsets.zero
         : child.padding.resolve(direction);
-    return _LyricEdgeFade(
+    return LyricEdgeFade(
       key: _lineKeys[index],
       motion: _scrollMotion,
       padding: padding,
@@ -1787,30 +1846,37 @@ class _LyricRowsDelegate extends SliverChildBuilderDelegate {
       oldDelegate.revision != revision;
 }
 
+/// Fades a lyric row out at the top and bottom of the list it is in; the top
+/// follows [LyricsRoomAbove].
+///
 /// Keep the row's repaint boundary inside the fade. The list viewport paints
 /// the fade at its scroll offset while word sweeps repaint independently.
-class _LyricEdgeFade extends SingleChildRenderObjectWidget {
-  _LyricEdgeFade({
+class LyricEdgeFade extends SingleChildRenderObjectWidget {
+  LyricEdgeFade({
     super.key,
+    this.topFade,
     this.padding = EdgeInsets.zero,
     this.translation,
     this.motion,
     required Widget child,
   }) : super(child: RepaintBoundary(child: child));
 
+  /// The top's fade outside a [LyricsRoomAbove]; null follows the bottom's.
+  final LyricsTopFade? topFade;
   final EdgeInsets padding;
   final LyricScrollTranslation? translation;
   final AnimationController? motion;
 
   @override
-  _RenderLyricEdgeFade createRenderObject(BuildContext context) =>
-      _RenderLyricEdgeFade((padding, translation), motion);
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderLyricEdgeFade((padding, translation), motion)
+        ..topFade = LyricsRoomAbove.fadeOf(context) ?? topFade;
 
   @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderLyricEdgeFade renderObject,
-  ) => renderObject.bounds = (padding, translation);
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderLyricEdgeFade)
+        ..bounds = (padding, translation)
+        ..topFade = LyricsRoomAbove.fadeOf(context) ?? topFade;
 }
 
 class _RenderLyricEdgeFade extends RenderProxyBox {
@@ -1839,6 +1905,14 @@ class _RenderLyricEdgeFade extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  LyricsTopFade? _topFade;
+  set topFade(LyricsTopFade? value) {
+    if (value == _topFade) return;
+    _topFade = value;
+    layer = null;
+    markNeedsPaint();
+  }
+
   @override
   bool get alwaysNeedsCompositing => child != null;
 
@@ -1849,19 +1923,18 @@ class _RenderLyricEdgeFade extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     final viewport = RenderAbstractViewport.of(this).paintBounds;
     final edge = (viewport.height * 0.2).clamp(0.0, 28.0);
+    final (:clear, :whole) = _topFade ?? (clear: edge / 3, whole: edge);
     // The stagger translates text inside its row without moving the row.
     // Leave a little extra room for word lift and blur even after it stops.
     final (padding, translation) = _bounds;
     final y = offset.dy + (translation?.offset ?? 0);
     final start = y + padding.top - 4;
     final end = y + size.height - padding.bottom + 4;
-    if (size.isEmpty ||
-        end <= edge / 3 ||
-        start >= viewport.height - edge / 3) {
+    if (size.isEmpty || end <= clear || start >= viewport.height - edge / 3) {
       layer = null;
       return;
     }
-    final top = start < edge;
+    final top = whole > 0 && start < whole;
     final bottom = end > viewport.height - edge;
     if ((!top && !bottom) || edge == 0) {
       layer = null;
@@ -1875,10 +1948,10 @@ class _RenderLyricEdgeFade extends RenderProxyBox {
       0,
       top ? -1 : viewport.height - edge,
       viewport.width,
-      bottom ? viewport.height + 1 : edge,
+      bottom ? viewport.height + 1 : whole,
     );
     final fraction = edge / viewport.height;
-    const clear = Color(0x00FFFFFF);
+    const none = Color(0x00FFFFFF);
     const ink = Colors.white;
     final mask = layer ?? ShaderMaskLayer();
     if (mask.maskRect != band) {
@@ -1888,8 +1961,13 @@ class _RenderLyricEdgeFade extends RenderProxyBox {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: const [clear, ink, ink, clear],
-          stops: [fraction / 3, fraction, 1 - fraction, 1 - fraction / 3],
+          colors: [if (top) none, ink, ink, none],
+          stops: [
+            if (top) clear / viewport.height,
+            top ? (whole / viewport.height).clamp(0, 1 - fraction) : 0,
+            1 - fraction,
+            1 - fraction / 3,
+          ],
         ).createShader(viewport.shift(-band.topLeft));
     }
     layer = mask;

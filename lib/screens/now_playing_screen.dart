@@ -814,10 +814,16 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         !widget.embedded &&
         _twoPane &&
         ref.watch(settingsProvider.select((s) => s.landscapeLyricsArtwork));
+    // Lyrics run under the clear bar to the top of the screen; the layout
+    // keeps the rest of the player below it.
+    final materialUnderBar = !mornye && !widget.embedded;
+    final materialBarHeight = materialUnderBar && !materialLandscapeArtwork
+        ? MediaQuery.paddingOf(context).top + kToolbarHeight
+        : 0.0;
     // The Material page background is painted below the scaffold, where it
     // moves to the next track's colour on its own.
     final player = Scaffold(
-      extendBodyBehindAppBar: materialLandscapeArtwork,
+      extendBodyBehindAppBar: materialUnderBar,
       backgroundColor: Colors.transparent,
       appBar: _FadingAppBar(
         opacity: contentOpacity,
@@ -910,7 +916,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       body: FadeTransition(
         opacity: contentOpacity,
         child: SafeArea(
-          top: !materialLandscapeArtwork,
+          top: !materialUnderBar,
           bottom: homeIndicatorBelowRow == null,
           child: Column(
             children: [
@@ -1018,6 +1024,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                             (s) => s.landscapeLyricsArtwork,
                           ),
                         ),
+                        barHeight: materialBarHeight,
                         lyricsBuilder: (_) => kind.isSpoken
                             ? PlayerTranscript(
                                 seekPreview: _seekPreview,

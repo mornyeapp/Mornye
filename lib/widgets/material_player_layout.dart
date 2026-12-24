@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/routes/player_morph.dart';
@@ -21,12 +22,14 @@ import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
+import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// Shortest side of a window that is a phone, held either way.
 const double _phoneShortestSide = 600;
@@ -67,6 +70,7 @@ class MaterialPlayerLayout extends StatelessWidget {
     this.onOpenLyrics,
     this.fullScreenArtwork = false,
     this.landscapeLyricsArtwork = false,
+    this.barHeight = 0,
     this.immersive = false,
     this.compactPlayer = false,
     this.onCompactPlayerTouch,
@@ -87,6 +91,10 @@ class MaterialPlayerLayout extends StatelessWidget {
   /// The page backdrop paints the cover; this area only keeps its gestures.
   final bool fullScreenArtwork;
 
+  /// How much of the top the page's own bar covers. The lyrics pass under
+  /// it to the top of the screen; everything else stays below.
+  final double barHeight;
+
   /// Replaces landscape track details with artwork alongside the lyrics.
   final bool landscapeLyricsArtwork;
 
@@ -103,10 +111,72 @@ class MaterialPlayerLayout extends StatelessWidget {
   final VoidCallback? onCompactPlayerTouch;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MediaQuery.removePadding(
+    context: context,
+    removeTop: barHeight > 0,
+    child: Builder(builder: _build),
+  );
+
+  Widget _belowBar(Widget child) => Padding(
+    padding: EdgeInsets.only(top: barHeight),
+    child: child,
+  );
+
+  /// [lyrics] running on under the page's bar, softened there by the same
+  /// frost as other pages' bars, or fading out behind it without blur. Once
+  /// the bar's buttons hide, the lines stay clear up to the status bar,
+  /// which keeps a thin blur.
+  Widget _underBar(Widget lyrics) => Consumer(
+    builder: (context, ref, lyrics) {
+      final blur = ref.watch(backdropBlurEnabledProvider);
+      // In step with the buttons it is there for.
+      final motion = PlayerLyricsControlsVisibility.motion(context);
+      return TweenAnimationBuilder<double>(
+        tween: Tween(end: immersive ? 1 : 0),
+        duration: motion.duration,
+        curve: motion.curve,
+        child: lyrics,
+        builder: (context, progress, lyrics) {
+          final hidden = progress.clamp(0.0, 1.0);
+          final bar = barHeight - kToolbarHeight * hidden;
+          double toward(double shown, double thin) =>
+              shown + (thin - shown) * hidden;
+          return LyricsRoomAbove(
+            height: barHeight,
+            fade: blur
+                ? LyricsRoomAbove.noFade
+                // Nearly gone where they reach the bar's buttons.
+                : (clear: toward(barHeight - 36, 0), whole: bar),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                lyrics!,
+                if (blur)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: bar,
+                    child: TopBarFrost(
+                      color: Colors.transparent,
+                      sigma: toward(TopBarFrost.blurSigma, 5),
+                      feather: toward(TopBarFrost.featherBelow, 8),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+    },
+    child: lyrics,
+  );
+
+  Widget _build(BuildContext context) {
     // The footer folds away one frame at a time. Let the lyrics take that
     // room without rebuilding the lyrics, title and transport at each height.
-    final lyrics = Builder(builder: lyricsBuilder);
+    final plainLyrics = Builder(builder: lyricsBuilder);
+    final lyrics = barHeight > 0 ? _underBar(plainLyrics) : plainLyrics;
     final landscape = playerLandscape(MediaQuery.sizeOf(context));
     final artworkBesideLyrics = landscapeLyricsArtwork && landscape;
     final landscapeHeader = artworkBesideLyrics
@@ -128,6 +198,7 @@ class MaterialPlayerLayout extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
+        final height = constraints.maxHeight - barHeight;
         final dpr = MediaQuery.devicePixelRatioOf(context);
         Widget artworkAt(double artSize, {double? decodeSize}) =>
             fullScreenArtwork
@@ -272,7 +343,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                   key: const ValueKey('material-player-lyrics'),
                   child: lyrics,
                 )
-              : cover(),
+              : _belowBar(cover()),
         );
 
         // Tablet/landscape: artwork pane left, metadata and controls right,
@@ -282,8 +353,7 @@ class MaterialPlayerLayout extends StatelessWidget {
         final short = isShortWindow(MediaQuery.sizeOf(context));
         final twoPane =
             landscape ||
-            (constraints.maxWidth >= 720 &&
-                constraints.maxWidth > constraints.maxHeight);
+            (constraints.maxWidth >= 720 && constraints.maxWidth > height);
         if (twoPane) {
           if (artworkBesideLyrics) {
             return Row(
@@ -350,25 +420,30 @@ class MaterialPlayerLayout extends StatelessWidget {
               Expanded(child: visual()),
               if (short)
                 Expanded(
-                  child: PlayerFittedPane(
-                    children: _metadataAndControls(
-                      context,
-                      compact: true,
-                      showVolume: false,
+                  child: _belowBar(
+                    PlayerFittedPane(
+                      children: _metadataAndControls(
+                        context,
+                        compact: true,
+                        showVolume: false,
+                      ),
                     ),
                   ),
                 )
               else
                 Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight - 32,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: _metadataAndControls(context, compact: true),
+                  child: _belowBar(
+                    SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: height - 32),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: _metadataAndControls(
+                            context,
+                            compact: true,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -380,8 +455,7 @@ class MaterialPlayerLayout extends StatelessWidget {
         // A short window, as a flip phone's cover screen, has no room for a
         // cover over the controls: the compact player with a small cover
         // fills it, and the lyrics take all of it.
-        if (materialPlayerShort(context) ||
-            constraints.maxHeight < _fullColumnMinHeight) {
+        if (materialPlayerShort(context) || height < _fullColumnMinHeight) {
           return AnimatedSwitcher(
             duration: crossfade.duration,
             switchInCurve: crossfade.curve,
@@ -392,23 +466,23 @@ class MaterialPlayerLayout extends StatelessWidget {
                     child: lyrics,
                   )
                 // Larger text than the window holds scrolls.
-                : SingleChildScrollView(
-                    key: const ValueKey('material-player-short'),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight,
-                      ),
-                      // Not centred: the bar spreads spare height between
-                      // its parts rather than above and below them.
-                      child: PlayerQueueSwipeRegion(
-                        onOpenQueue: onOpenQueue,
-                        child: PlayerCompactBar(
-                          mediaItem: mediaItem,
-                          seekPreview: seekPreview,
-                          colorScheme: colorScheme,
-                          leading: SizedBox.square(
-                            dimension: 48,
-                            child: artworkAt(48),
+                : _belowBar(
+                    SingleChildScrollView(
+                      key: const ValueKey('material-player-short'),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: height),
+                        // Not centred: the bar spreads spare height between
+                        // its parts rather than above and below them.
+                        child: PlayerQueueSwipeRegion(
+                          onOpenQueue: onOpenQueue,
+                          child: PlayerCompactBar(
+                            mediaItem: mediaItem,
+                            seekPreview: seekPreview,
+                            colorScheme: colorScheme,
+                            leading: SizedBox.square(
+                              dimension: 48,
+                              child: artworkAt(48),
+                            ),
                           ),
                         ),
                       ),
@@ -420,7 +494,7 @@ class MaterialPlayerLayout extends StatelessWidget {
         // Every upright phone keeps the volume row at any Interface size.
         // Only a column too short for it leaves it to the keys.
         final showVolume =
-            constraints.maxHeight >=
+            height >=
             MediaQuery.textScalerOf(context).scale(_volumeMinColumnHeight);
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
