@@ -18,9 +18,16 @@ use std::{
 };
 
 const BLOCK: u64 = 256 * 1024;
+// Every request opens the file on the share again, so a cover comes in as few
+// as possible. The slack holds the tag that follows it.
+const MAX_BLOCK: u64 = 2 << 20;
+const SLACK: u64 = 64 * 1024;
+// Trailing tags are looked up from the end; the audio before them stays there.
+const TAIL: u64 = 16 * 1024;
+const MAX_HELD_BYTES: usize = 8 << 20;
 const MAX_COVER_BYTES: usize = 16 << 20;
 // A 16 MiB picture takes over 21 MiB in a base64 Vorbis comment. Leave
-// room for the surrounding tags, block alignment and the audio tail.
+// room for the surrounding tags and the audio tail.
 const MAX_BYTES: usize = 24 << 20;
 const MAX_REQUESTS: usize = MAX_BYTES / BLOCK as usize + 1;
 const DEADLINE: Duration = Duration::from_secs(20);
@@ -384,7 +391,7 @@ impl<'a> RangeReader<'a> {
             transferred: 0,
             blocks: VecDeque::new(),
         };
-        reader.fetch(0).map_err(|e| e.to_string())?;
+        reader.fetch(0, BLOCK).map_err(|e| e.to_string())?;
         Ok(reader)
     }
 
@@ -399,13 +406,20 @@ impl<'a> RangeReader<'a> {
         Ok(())
     }
 
-    fn fetch(&mut self, offset: u64) -> io::Result<()> {
+    /// The held block with the byte at `position`.
+    fn held(&self) -> Option<&(u64, Vec<u8>)> {
+        self.blocks
+            .iter()
+            .find(|(start, bytes)| (*start..*start + bytes.len() as u64).contains(&self.position))
+    }
+
+    fn fetch(&mut self, offset: u64, length: u64) -> io::Result<()> {
         self.check_budget()?;
         self.requests += 1;
         let end = if self.size == 0 {
-            offset + BLOCK - 1
+            offset + length - 1
         } else {
-            (offset + BLOCK - 1).min(self.size - 1)
+            (offset + length - 1).min(self.size - 1)
         };
         let request = HttpRequest {
             url: self.url.clone(),
@@ -486,8 +500,12 @@ impl<'a> RangeReader<'a> {
             count += n;
             self.transferred += n;
         }
-        if self.blocks.len() >= 32 {
-            self.blocks.pop_front();
+        let mut held = bytes.len();
+        held += self.blocks.iter().map(|(_, b)| b.len()).sum::<usize>();
+        while held > MAX_HELD_BYTES
+            && let Some((_, oldest)) = self.blocks.pop_front()
+        {
+            held -= oldest.len();
         }
         self.blocks.push_back((offset, bytes));
         Ok(())
@@ -500,19 +518,15 @@ impl Read for RangeReader<'_> {
             return Ok(0);
         }
         self.check_budget()?;
-        let block = self.position / BLOCK * BLOCK;
-        if !self.blocks.iter().any(|(start, _)| *start == block) {
-            self.fetch(block)?;
+        if self.held().is_none() {
+            let start = self.position.min(self.size.saturating_sub(TAIL));
+            let wanted = output.len() as u64 + SLACK;
+            self.fetch(start, wanted.clamp(BLOCK, MAX_BLOCK))?;
         }
-        let (_, bytes) = self
-            .blocks
-            .iter()
-            .find(|(start, _)| *start == block)
-            .expect("fetched block");
-        let index = (self.position - block) as usize;
-        if index >= bytes.len() {
+        let Some((start, bytes)) = self.held() else {
             return Err(io::Error::other("incomplete metadata range"));
-        }
+        };
+        let index = (self.position - start) as usize;
         let count = output.len().min(bytes.len() - index);
         output[..count].copy_from_slice(&bytes[index..index + count]);
         self.position += count as u64;
@@ -546,6 +560,7 @@ mod tests {
     struct Fixture {
         url: String,
         bytes: Arc<AtomicUsize>,
+        requests: Arc<AtomicUsize>,
         stop: Arc<AtomicBool>,
         thread: Option<thread::JoinHandle<()>>,
     }
@@ -556,8 +571,10 @@ mod tests {
             listener.set_nonblocking(true).unwrap();
             let stop = Arc::new(AtomicBool::new(false));
             let bytes = Arc::new(AtomicUsize::new(0));
+            let requests = Arc::new(AtomicUsize::new(0));
             let done = stop.clone();
             let transferred = bytes.clone();
+            let answered = requests.clone();
             let handle = thread::spawn(move || {
                 while !done.load(Ordering::Relaxed) {
                     let Ok((mut socket, _)) = listener.accept() else {
@@ -597,6 +614,7 @@ mod tests {
                     if !headers_complete {
                         continue;
                     }
+                    answered.fetch_add(1, Ordering::Relaxed);
                     if !ranges {
                         range = (0, data.len() - 1);
                     }
@@ -624,6 +642,7 @@ mod tests {
             Self {
                 url: format!("http://{address}/{}", "a".repeat(48)),
                 bytes,
+                requests,
                 stop,
                 thread: Some(handle),
             }
@@ -846,12 +865,84 @@ mod tests {
                 cover.data
             );
             // Each of the two reads fetches the head block and, to find
-            // trailing ID3v1/APE tags for the bitrate, the tail block: never
+            // trailing ID3v1/APE tags for the bitrate, the last bytes: never
             // the 32 MiB of audio in between.
             let transferred = fixture.bytes.load(Ordering::Relaxed) - before;
-            assert!(transferred <= 4 * BLOCK as usize, "{transferred} bytes");
+            assert!(
+                transferred <= 2 * (BLOCK + TAIL) as usize,
+                "{transferred} bytes"
+            );
         }
     }
+    #[test]
+    fn a_large_cover_and_the_file_tail_take_one_request_each() {
+        let mut cover = vec![0x55; 1 << 20];
+        cover[..2].copy_from_slice(&[0xff, 0xd8]);
+        let mut data = Vec::new();
+        tags::rewrite_audio_tags(
+            &mut io::Cursor::new(
+                [
+                    b"fLaC".as_slice(),
+                    &[0x80, 0, 0, 34],
+                    &[0; 34],
+                    &[0xff, 0xf8, 0, 0],
+                ]
+                .concat(),
+            ),
+            &mut data,
+            "flac",
+            &BTreeMap::from([("title".into(), "Title".into())]),
+            Some(&cover),
+            &|| Ok(()),
+        )
+        .unwrap();
+        // The tail of this size starts in the middle of a block.
+        data.resize((24 << 20) + 200_000, 0);
+        let fixture = Fixture::new(data, true);
+        let cache = tempfile::tempdir().unwrap();
+        let metadata = read_to_cache(
+            &fixture.url,
+            "song.flac",
+            cache.path().to_str().unwrap(),
+            &|| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(metadata["title"], "Title");
+        assert!(fs::read(metadata["cover_path"].as_str().unwrap()).unwrap() == cover);
+        let requests = fixture.requests.load(Ordering::Relaxed);
+        let transferred = fixture.bytes.load(Ordering::Relaxed);
+        assert!(
+            requests == 3 && transferred <= cover.len() + 128 * 1024,
+            "{requests} requests, {transferred} bytes"
+        );
+    }
+
+    #[test]
+    fn reads_in_any_order_match_the_file_and_hold_a_bounded_part() {
+        let data: Vec<u8> = (0..12_u32 << 20).map(|i| (i % 251) as u8).collect();
+        let fixture = Fixture::new(data.clone(), true);
+        let mut reader = RangeReader::new(&fixture.url, &|| Ok(())).unwrap();
+        let size = data.len();
+        for (offset, length) in [
+            (0, 10),
+            (300_000, 3 << 20),
+            (size - 128, 128),
+            (size - 20_000, 20_000),
+            (6 << 20, 5 << 20),
+            // Dropped by now, and read again.
+            (100, 1 << 20),
+            (size - 32, 32),
+        ] {
+            let mut bytes = vec![0; length];
+            reader.seek(SeekFrom::Start(offset as u64)).unwrap();
+            reader.read_exact(&mut bytes).unwrap();
+            assert!(bytes == data[offset..offset + length], "at {offset}");
+            let held: usize = reader.blocks.iter().map(|(_, bytes)| bytes.len()).sum();
+            assert!(held <= MAX_HELD_BYTES, "{held} bytes held");
+        }
+        assert_eq!(reader.read(&mut [0; 8]).unwrap(), 0);
+    }
+
     #[test]
     fn reads_dsf_tail_artwork_without_downloading_the_audio() {
         let mut cover = vec![0x55; (4 << 20) + 1];

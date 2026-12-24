@@ -93,6 +93,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Home with a server that is off**: When many of the songs you played are on a server or drive that cannot be reached, Home now opens with far less work.
 - **Large Libraries keep up while you scroll**: Further down in Albums and Singles, and in Songs sorted by artist, album, release date and most other orders, the next entries now arrive almost at once. The whole Library was sorted again for every page before.
 - **Searching albums in a large Library**: Finding an album by name in the Library now reads only the albums that match, not every album you have.
+- **Songs on a NAS show up sooner**: Reading the tags and cover of a song on a network folder now takes about half as many requests or fewer, which you notice most with large covers and a slow connection.
 - **Simplified Chinese**: The translation now also covers smart playlists, podcast transcripts, automatic backup and the other features added in 5.5.5. Thanks @sige1991.
 - **Spanish** now covers 30 more messages in Home, Search, setup, playlist imports and Mornye Link. Thanks @odlanyer666.
 - **The window opens where you left it**: On a computer, Mornye remembers the size of its window and whether it was maximized, and also its place on the screen where the system allows it. If that screen is gone, the window opens at its usual size.
