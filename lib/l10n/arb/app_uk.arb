@@ -1437,6 +1437,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Відновити з копії",
+  "setupBackupRestored": "Копію відновлено. Далі налаштуйте пристрій.",
+  "setupNoFolderPicked": "Теку не вибрано",
   "setupSelectFolder": "Вибрати теку",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -10776,5 +10779,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Вітаємо\nв Mornye",
+  "onboardingWelcomeMessage": "Підготуймо вашу музику.",
+  "onboardingLanguageTitle": "Виберіть мову",
+  "onboardingLanguageMessage": "Її можна змінити пізніше в налаштуваннях.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Лише один дозвіл} =2{Лише два дозволи} other{Лише три дозволи}}",
+  "onboardingPermissionsMessage": "Торкніться квитка, щоб дозволити.",
+  "onboardingTicketStorageNote": "Зберігати пісні на телефоні",
+  "onboardingTicketNotifications": "Сповіщення",
+  "onboardingTicketNotificationsNote": "Знати, коли пісня готова",
+  "onboardingTicketNearbyNote": "Знайти комп’ютер або ТВ",
+  "onboardingTicketAllowed": "Дозволено",
+  "onboardingFolderTitle": "Дім для\nвашої музики",
+  "onboardingFolderMessage": "Пісні, які вже тут, з’являться в Бібліотеці.",
+  "onboardingFolderChosen": "Нові пісні зберігаються тут",
+  "onboardingExtensionsTitle": "Додайте те,\nщо потрібно",
+  "onboardingExtensionsMessage": "Розширення дають пошук, джерела й тексти пісень. Додайте їх у розділі «{tab}».",
+  "onboardingExtensionSongInfo": "Про пісню",
+  "onboardingExtensionSources": "Джерела",
+  "onboardingFindTitle": "Знайдіть\nпісню",
+  "onboardingFindMessage": "Введіть назву або вставте посилання.",
+  "onboardingFindHint": "Пісня або посилання",
+  "onboardingSaveTitle": "Візьміть\nіз собою",
+  "onboardingSaveMessage": "Виберіть якість. Грає без інтернету.",
+  "onboardingQualitySmall": "Легка",
+  "onboardingPlaysOffline": "Грає офлайн",
+  "onboardingLibraryTitle": "Уся музика\nтут",
+  "onboardingLibraryMessage": "Пісні, альбоми, виконавці та списки відтворення.",
+  "onboardingSongCount": "{count, plural, one{{count} пісня} few{{count} пісні} many{{count} пісень} other{{count} пісні}}",
+  "onboardingLookTitle": "На ваш\nсмак",
+  "onboardingLookMessage": "Виберіть колір для всього застосунку.",
+  "onboardingReadyTitle": "Можна\nпочинати",
+  "onboardingReadyMessage": "Усе налаштовано.",
+  "onboardingOpenApp": "Відкрити Mornye",
+  "onboardingSkip": "Пропустити"
 }

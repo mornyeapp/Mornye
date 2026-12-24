@@ -1372,6 +1372,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Восстановить из копии",
+  "setupBackupRestored": "Резервная копия восстановлена. Дальше вы настроите это устройство.",
+  "setupNoFolderPicked": "Папка не выбрана",
   "setupSelectFolder": "Выбрать папку",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -1452,7 +1455,7 @@
   "@setupNext": {
     "description": "Next button text"
   },
-  "setupGetStarted": "Приступить к работе",
+  "setupGetStarted": "Начать",
   "@setupGetStarted": {
     "description": "Final setup button"
   },
@@ -10186,7 +10189,7 @@
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
-  "linkTransfersSongSaved": "Saved",
+  "linkTransfersSongSaved": "Сохранено",
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
@@ -10703,5 +10706,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Приветствуем\nв Mornye",
+  "onboardingWelcomeMessage": "Подготовим вашу музыку.",
+  "onboardingLanguageTitle": "Выберите язык",
+  "onboardingLanguageMessage": "Его можно изменить позже в настройках.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Всего одно разрешение} =2{Всего два разрешения} other{Всего три разрешения}}",
+  "onboardingPermissionsMessage": "Нажмите на билет, чтобы разрешить.",
+  "onboardingTicketStorageNote": "Сохранять песни здесь",
+  "onboardingTicketNotifications": "Уведомления",
+  "onboardingTicketNotificationsNote": "Узнать, что песня готова",
+  "onboardingTicketNearbyNote": "Найти компьютер или ТВ",
+  "onboardingTicketAllowed": "Разрешено",
+  "onboardingFolderTitle": "Дом для\nвашей музыки",
+  "onboardingFolderMessage": "Песни, которые уже здесь, появятся в Медиатеке.",
+  "onboardingFolderChosen": "Новые песни хранятся здесь",
+  "onboardingExtensionsTitle": "Добавьте то,\nчто нужно",
+  "onboardingExtensionsMessage": "Расширения дают поиск, источники и тексты песен. Добавьте их в разделе «{tab}».",
+  "onboardingExtensionSongInfo": "О песне",
+  "onboardingExtensionSources": "Источники",
+  "onboardingFindTitle": "Найдите\nпесню",
+  "onboardingFindMessage": "Введите название или вставьте ссылку.",
+  "onboardingFindHint": "Песня или ссылка",
+  "onboardingSaveTitle": "Возьмите\nс собой",
+  "onboardingSaveMessage": "Выберите качество. Играет и без сети.",
+  "onboardingQualitySmall": "Лёгкое",
+  "onboardingPlaysOffline": "Играет офлайн",
+  "onboardingLibraryTitle": "Вся музыка\nздесь",
+  "onboardingLibraryMessage": "Песни, альбомы, исполнители и плейлисты.",
+  "onboardingSongCount": "{count, plural, one{{count} песня} few{{count} песни} many{{count} песен} other{{count} песни}}",
+  "onboardingLookTitle": "На ваш\nвкус",
+  "onboardingLookMessage": "Выберите цвет для всего приложения.",
+  "onboardingReadyTitle": "Можно\nначинать",
+  "onboardingReadyMessage": "Всё настроено.",
+  "onboardingOpenApp": "Открыть Mornye",
+  "onboardingSkip": "Пропустить"
 }

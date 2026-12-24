@@ -1229,6 +1229,8 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "恢复备份",
+  "setupBackupRestored": "备份已恢复。接下来的步骤将设置此设备。",
   "setupSelectFolder": "选择文件夹",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -17288,5 +17290,39 @@
   "networkStreamQualityDescription": "低于“原始”时，服务器会在播放期间转换无损歌曲，以及超过上限的有损歌曲。已在上限内的歌曲将按原样播放。",
   "@networkStreamQualityDescription": {
     "description": "Explains the streaming quality choices of a Subsonic connection"
-  }
+  },
+  "onboardingWelcomeTitle": "欢迎使用\nMornye",
+  "onboardingWelcomeMessage": "来准备你的音乐吧。",
+  "onboardingLanguageTitle": "选择你的语言",
+  "onboardingLanguageMessage": "之后可以在设置中更改。",
+  "onboardingPermissionsTitle": "{count, plural, =1{只需\n一项权限} =2{只需\n两项权限} other{只需\n三项权限}}",
+  "onboardingPermissionsMessage": "点一下票券即可允许。",
+  "onboardingTicketStorageNote": "将歌曲保存到手机",
+  "onboardingTicketNotifications": "通知",
+  "onboardingTicketNotificationsNote": "歌曲准备好时通知你",
+  "onboardingTicketNearbyNote": "查找你的电脑或电视",
+  "onboardingTicketAllowed": "已允许",
+  "onboardingFolderTitle": "给音乐\n安个家",
+  "onboardingFolderMessage": "这里已有的歌曲会加入乐库。",
+  "onboardingFolderChosen": "新歌曲保存在这里",
+  "onboardingExtensionsTitle": "需要什么\n就加什么",
+  "onboardingExtensionsMessage": "扩展可以带来搜索、音乐来源和歌词。你可以在“{tab}”中添加它们。",
+  "onboardingExtensionSongInfo": "歌曲信息",
+  "onboardingExtensionSources": "来源",
+  "onboardingFindTitle": "找到\n想听的歌",
+  "onboardingFindMessage": "输入歌名，或粘贴链接。",
+  "onboardingFindHint": "歌曲或链接",
+  "onboardingSaveTitle": "存下来，\n随处听",
+  "onboardingSaveMessage": "选择音质，没有网络也能播放。",
+  "onboardingQualitySmall": "小文件",
+  "onboardingPlaysOffline": "可离线播放",
+  "onboardingLibraryTitle": "音乐\n都在这里",
+  "onboardingLibraryMessage": "歌曲、专辑、艺术家和播放列表。",
+  "onboardingSongCount": "{count, plural, other{{count} 首歌曲}}",
+  "onboardingLookTitle": "换成\n你的风格",
+  "onboardingLookMessage": "选一种颜色，整个应用随之改变。",
+  "onboardingReadyTitle": "随时\n可以开始",
+  "onboardingReadyMessage": "一切都已设置好。",
+  "onboardingOpenApp": "打开 Mornye",
+  "onboardingSkip": "跳过"
 }

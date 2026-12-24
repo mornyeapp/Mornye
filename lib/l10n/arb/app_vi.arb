@@ -1420,6 +1420,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Khôi phục bản sao lưu",
+  "setupBackupRestored": "Đã khôi phục bản sao lưu. Các bước tiếp theo sẽ thiết lập thiết bị này.",
+  "setupNoFolderPicked": "Chưa chọn thư mục",
   "setupSelectFolder": "Chọn thư mục",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -10749,5 +10752,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Chào mừng bạn\nđến với Mornye",
+  "onboardingWelcomeMessage": "Cùng chuẩn bị âm nhạc của bạn nhé.",
+  "onboardingLanguageTitle": "Chọn ngôn ngữ của bạn",
+  "onboardingLanguageMessage": "Bạn có thể đổi sau trong Cài đặt.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Chỉ một\nquyền thôi} =2{Chỉ hai\nquyền thôi} other{Chỉ ba\nquyền thôi}}",
+  "onboardingPermissionsMessage": "Chạm vào vé để cho phép.",
+  "onboardingTicketStorageNote": "Lưu bài hát vào điện thoại",
+  "onboardingTicketNotifications": "Thông báo",
+  "onboardingTicketNotificationsNote": "Biết khi bài hát đã sẵn sàng",
+  "onboardingTicketNearbyNote": "Tìm máy tính hoặc TV",
+  "onboardingTicketAllowed": "Đã cho phép",
+  "onboardingFolderTitle": "Cho âm nhạc\nmột mái nhà",
+  "onboardingFolderMessage": "Bài hát có sẵn ở đây sẽ vào Thư viện.",
+  "onboardingFolderChosen": "Bài hát mới lưu ở đây",
+  "onboardingExtensionsTitle": "Thêm những gì\nbạn cần",
+  "onboardingExtensionsMessage": "Tiện ích mở rộng mang đến tìm kiếm, nguồn nhạc và lời bài hát. Thêm chúng trong {tab}.",
+  "onboardingExtensionSongInfo": "Thông tin",
+  "onboardingExtensionSources": "Nguồn nhạc",
+  "onboardingFindTitle": "Tìm\nmột bài hát",
+  "onboardingFindMessage": "Nhập tên hoặc dán liên kết.",
+  "onboardingFindHint": "Bài hát hoặc liên kết",
+  "onboardingSaveTitle": "Lưu lại,\nnghe mọi nơi",
+  "onboardingSaveMessage": "Chọn chất lượng. Nghe không cần mạng.",
+  "onboardingQualitySmall": "Nhẹ",
+  "onboardingPlaysOffline": "Nghe ngoại tuyến",
+  "onboardingLibraryTitle": "Tất cả\nở đây",
+  "onboardingLibraryMessage": "Bài hát, album, nghệ sĩ và danh sách phát.",
+  "onboardingSongCount": "{count, plural, other{{count} bài hát}}",
+  "onboardingLookTitle": "Theo gu\ncủa bạn",
+  "onboardingLookMessage": "Chọn một màu. Cả ứng dụng sẽ đổi theo.",
+  "onboardingReadyTitle": "Bắt đầu khi\nbạn muốn",
+  "onboardingReadyMessage": "Mọi thứ đã sẵn sàng.",
+  "onboardingOpenApp": "Mở Mornye",
+  "onboardingSkip": "Bỏ qua"
 }

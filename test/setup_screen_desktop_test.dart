@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,7 +17,6 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -210,23 +208,4 @@ void main() {
     );
     expect(find.byType(CupertinoButton), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-  testWidgets('phone setup keeps its wizard in the Mornye style', (
-    tester,
-  ) async {
-    debugDesktopPlatformOverride = false;
-    const permissions = MethodChannel(
-      'flutter.baseflow.com/permissions/methods',
-    );
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
-      permissions,
-      (_) async => PermissionStatus.granted.index,
-    );
-    addTearDown(() => messenger.setMockMethodCallHandler(permissions, null));
-    await pumpSetup(tester, mornye: true);
-    expect(find.text('1/4'), findsOneWidget);
-    expect(find.byType(AppProgressIndicator), findsOneWidget);
-    expect(find.text('Back'), findsNothing);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

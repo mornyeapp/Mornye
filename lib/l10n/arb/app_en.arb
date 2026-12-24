@@ -18711,5 +18711,156 @@
   "liveActivityWaiting": "Open Mornye to go on",
   "@liveActivityWaiting": {
     "description": "Live Activity on the iPhone's Lock Screen: iOS put the app to sleep, so downloads, an action on many songs or a transfer wait until the app is opened"
+  },
+  "onboardingWelcomeTitle": "Welcome to Mornye",
+  "@onboardingWelcomeTitle": {
+    "description": "First page of the first run. Shown large on two lines"
+  },
+  "onboardingWelcomeMessage": "Let’s get your music ready.",
+  "@onboardingWelcomeMessage": {
+    "description": "Line under the welcome of the first run"
+  },
+  "onboardingLanguageTitle": "Choose your language",
+  "@onboardingLanguageTitle": {
+    "description": "First run: heading of the language page. Shown large on two lines, in the language the wheel is on"
+  },
+  "onboardingLanguageMessage": "You can change it later in Settings.",
+  "@onboardingLanguageMessage": {
+    "description": "First run: line under the language heading"
+  },
+  "onboardingPermissionsTitle": "{count, plural, =1{One quick permission} =2{Two quick permissions} other{Three quick permissions}}",
+  "@onboardingPermissionsTitle": {
+    "description": "First run: heading of the page with one ticket for each permission of the system, one to three of them",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPermissionsMessage": "Tap a ticket to allow it.",
+  "@onboardingPermissionsMessage": {
+    "description": "First run: each permission is drawn as a paper ticket that gets punched once it is allowed"
+  },
+  "onboardingTicketStorageNote": "Save songs on this phone",
+  "@onboardingTicketStorageNote": {
+    "description": "First run: what the storage permission is for"
+  },
+  "onboardingTicketNotifications": "Notifications",
+  "@onboardingTicketNotifications": {
+    "description": "First run: name of the notification permission on its ticket"
+  },
+  "onboardingTicketNotificationsNote": "See when a song is ready",
+  "@onboardingTicketNotificationsNote": {
+    "description": "First run: what notifications are for"
+  },
+  "onboardingTicketNearbyNote": "Find your computer or TV",
+  "@onboardingTicketNearbyNote": {
+    "description": "First run: what the nearby devices permission is for"
+  },
+  "onboardingTicketAllowed": "Allowed",
+  "@onboardingTicketAllowed": {
+    "description": "First run: on the ticket of a permission that is allowed"
+  },
+  "onboardingFolderTitle": "Give your music a home",
+  "@onboardingFolderTitle": {
+    "description": "First run: heading of the page that asks for the folder songs are saved in"
+  },
+  "onboardingFolderMessage": "Songs already here join your Library.",
+  "@onboardingFolderMessage": {
+    "description": "First run: music already in the chosen folder shows in the Library"
+  },
+  "onboardingFolderChosen": "New songs are saved here",
+  "@onboardingFolderChosen": {
+    "description": "First run: on the drawing of the chosen folder, under its name"
+  },
+  "onboardingExtensionsTitle": "Add what you need",
+  "@onboardingExtensionsTitle": {
+    "description": "First run: heading of the page about extensions"
+  },
+  "onboardingExtensionsMessage": "Extensions bring search, sources and lyrics. Add them in {tab}.",
+  "@onboardingExtensionsMessage": {
+    "description": "First run: line about extensions. {tab} is the name of the tab that holds them",
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingExtensionSongInfo": "Song info",
+  "@onboardingExtensionSongInfo": {
+    "description": "First run: a kind of extension, one that knows titles, artists and covers. Short, on a button"
+  },
+  "onboardingExtensionSources": "Sources",
+  "@onboardingExtensionSources": {
+    "description": "First run: a kind of extension, one that brings the audio. Short, on a button"
+  },
+  "onboardingFindTitle": "Find\na song",
+  "@onboardingFindTitle": {
+    "description": "First run: heading of the page about search. Shown large on two lines; a line break in the text sets where the second one starts"
+  },
+  "onboardingFindMessage": "Type a name, or paste a link.",
+  "@onboardingFindMessage": {
+    "description": "First run: line under the search heading"
+  },
+  "onboardingFindHint": "Song or link",
+  "@onboardingFindHint": {
+    "description": "First run: placeholder in the search field of the picture"
+  },
+  "onboardingSaveTitle": "Save it\nfor anywhere",
+  "@onboardingSaveTitle": {
+    "description": "First run: heading of the page about downloads"
+  },
+  "onboardingSaveMessage": "Pick a quality. It plays without internet.",
+  "@onboardingSaveMessage": {
+    "description": "First run: line under the download heading"
+  },
+  "onboardingQualitySmall": "Small",
+  "@onboardingQualitySmall": {
+    "description": "First run: a small audio file, next to Hi-Res and Lossless. Short, on a button"
+  },
+  "onboardingPlaysOffline": "Plays offline",
+  "@onboardingPlaysOffline": {
+    "description": "First run: label on a song that was saved"
+  },
+  "onboardingLibraryTitle": "It all\nlives here",
+  "@onboardingLibraryTitle": {
+    "description": "First run: heading of the page about the Library"
+  },
+  "onboardingLibraryMessage": "Songs, albums, artists and playlists.",
+  "@onboardingLibraryMessage": {
+    "description": "First run: line under the Library heading"
+  },
+  "onboardingSongCount": "{count, plural, =1{1 song} other{{count} songs}}",
+  "@onboardingSongCount": {
+    "description": "First run: number of songs in a playlist",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingLookTitle": "Make it\nyours",
+  "@onboardingLookTitle": {
+    "description": "First run: heading of the page that picks the color of the app"
+  },
+  "onboardingLookMessage": "Pick a color. The whole app follows.",
+  "@onboardingLookMessage": {
+    "description": "First run: line under the color heading"
+  },
+  "onboardingReadyTitle": "Ready when you are",
+  "@onboardingReadyTitle": {
+    "description": "First run: heading of the last page"
+  },
+  "onboardingReadyMessage": "Everything is set up.",
+  "@onboardingReadyMessage": {
+    "description": "First run: line under the last heading"
+  },
+  "onboardingOpenApp": "Open Mornye",
+  "@onboardingOpenApp": {
+    "description": "First run: button of the last page, opens the app"
+  },
+  "onboardingSkip": "Skip",
+  "@onboardingSkip": {
+    "description": "First run: button that leaves the tour and opens the app"
   }
 }

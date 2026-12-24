@@ -1176,7 +1176,10 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
-  "setupSelectFolder": "Seleccionar Pasta",
+  "setupRestoreBackup": "Restaurar um backup",
+  "setupBackupRestored": "Seu backup foi restaurado. Os próximos passos configuram este dispositivo.",
+  "setupNoFolderPicked": "Nenhuma pasta selecionada",
+  "setupSelectFolder": "Selecionar pasta",
   "@setupSelectFolder": {
     "description": "Button to select folder"
   },
@@ -6242,7 +6245,7 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
-  "appearanceSelectAccentColor": "Select accent color {hex}",
+  "appearanceSelectAccentColor": "Selecionar cor de destaque {hex}",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",
     "placeholders": {
@@ -8162,7 +8165,7 @@
   "@metadataCopyField": {
     "description": "Metadata menu action that copies the selected key and value"
   },
-  "mornyeSearch": "Search",
+  "mornyeSearch": "Pesquisar",
   "mornyeContinuePlaying": "Continue Playing",
   "metadataCopyAll": "Copy all metadata",
   "@metadataCopyAll": {
@@ -9988,7 +9991,7 @@
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
-  "linkTransfersSongSaved": "Saved",
+  "linkTransfersSongSaved": "Salva",
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
@@ -10505,5 +10508,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Boas-vindas\nao Mornye",
+  "onboardingWelcomeMessage": "Vamos preparar sua música.",
+  "onboardingLanguageTitle": "Escolha seu idioma",
+  "onboardingLanguageMessage": "Você pode mudar isso depois em Configurações.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Só uma permissão} =2{Só duas permissões} other{Só três permissões}}",
+  "onboardingPermissionsMessage": "Toque em um tíquete para permitir.",
+  "onboardingTicketStorageNote": "Salvar músicas no celular",
+  "onboardingTicketNotifications": "Notificações",
+  "onboardingTicketNotificationsNote": "Quando o download acabar",
+  "onboardingTicketNearbyNote": "Encontrar computador ou TV",
+  "onboardingTicketAllowed": "Permitido",
+  "onboardingFolderTitle": "Uma casa para\nsua música",
+  "onboardingFolderMessage": "As músicas que já estão aqui entram na sua Biblioteca.",
+  "onboardingFolderChosen": "Músicas novas ficam aqui",
+  "onboardingExtensionsTitle": "Adicione o que\nprecisar",
+  "onboardingExtensionsMessage": "Extensões trazem pesquisa, fontes e letras. Adicione em {tab}.",
+  "onboardingExtensionSongInfo": "Detalhes",
+  "onboardingExtensionSources": "Fontes",
+  "onboardingFindTitle": "Encontre\numa música",
+  "onboardingFindMessage": "Digite um nome ou cole um link.",
+  "onboardingFindHint": "Música ou link",
+  "onboardingSaveTitle": "Salve e leve\ncom você",
+  "onboardingSaveMessage": "Escolha a qualidade. Toca sem internet.",
+  "onboardingQualitySmall": "Leve",
+  "onboardingPlaysOffline": "Toca offline",
+  "onboardingLibraryTitle": "Tudo fica\naqui",
+  "onboardingLibraryMessage": "Músicas, álbuns, artistas e listas de reprodução.",
+  "onboardingSongCount": "{count, plural, =1{1 música} other{{count} músicas}}",
+  "onboardingLookTitle": "Deixe com\na sua cara",
+  "onboardingLookMessage": "Escolha uma cor. O app todo acompanha.",
+  "onboardingReadyTitle": "Quando você\nquiser",
+  "onboardingReadyMessage": "Está tudo pronto.",
+  "onboardingOpenApp": "Abrir o Mornye",
+  "onboardingSkip": "Pular"
 }

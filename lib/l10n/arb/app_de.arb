@@ -1155,6 +1155,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Backup wiederherstellen",
+  "setupBackupRestored": "Dein Backup ist wiederhergestellt. In den nächsten Schritten richtest du dieses Gerät ein.",
+  "setupNoFolderPicked": "Kein Ordner ausgewählt",
   "setupSelectFolder": "Ordner wählen",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -1183,7 +1186,7 @@
   "@setupNearbyGranted": {
     "description": "Setup message after the Nearby devices permission is granted"
   },
-  "permissionNearbyDevices": "Nearby devices",
+  "permissionNearbyDevices": "Geräte in der Nähe",
   "@permissionNearbyDevices": {
     "description": "Nearby devices permission type label; use Android's name for this permission"
   },
@@ -1235,7 +1238,7 @@
   "@setupNext": {
     "description": "Next button text"
   },
-  "setupGetStarted": "Los geht‘s",
+  "setupGetStarted": "Los geht’s",
   "@setupGetStarted": {
     "description": "Final setup button"
   },
@@ -2161,7 +2164,7 @@
   "@trackFileInfo": {
     "description": "Tab title - file information"
   },
-  "trackLyrics": "Lyrics",
+  "trackLyrics": "Songtext",
   "@trackLyrics": {
     "description": "Tab title - lyrics"
   },
@@ -10484,5 +10487,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Willkommen\nbei Mornye",
+  "onboardingWelcomeMessage": "Machen wir deine Musik startklar.",
+  "onboardingLanguageTitle": "Sprache auswählen",
+  "onboardingLanguageMessage": "Später in den Einstellungen änderbar.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Nur eine Berechtigung} =2{Nur zwei Berechtigungen} other{Nur drei Berechtigungen}}",
+  "onboardingPermissionsMessage": "Tippe zum Erlauben auf ein Ticket.",
+  "onboardingTicketStorageNote": "Titel hier speichern",
+  "onboardingTicketNotifications": "Benachrichtigungen",
+  "onboardingTicketNotificationsNote": "Wenn ein Titel fertig ist",
+  "onboardingTicketNearbyNote": "Computer oder TV finden",
+  "onboardingTicketAllowed": "Erlaubt",
+  "onboardingFolderTitle": "Ein Zuhause für\ndeine Musik",
+  "onboardingFolderMessage": "Titel, die schon hier sind, kommen in deine Bibliothek.",
+  "onboardingFolderChosen": "Neue Titel landen hier",
+  "onboardingExtensionsTitle": "Hol dir, was\ndu brauchst",
+  "onboardingExtensionsMessage": "Erweiterungen bringen Suche, Quellen und Songtexte. Du findest sie unter {tab}.",
+  "onboardingExtensionSongInfo": "Titelinfos",
+  "onboardingExtensionSources": "Quellen",
+  "onboardingFindTitle": "Finde\neinen Titel",
+  "onboardingFindMessage": "Gib einen Namen oder einen Link ein.",
+  "onboardingFindHint": "Titel oder Link",
+  "onboardingSaveTitle": "Speichern,\nüberall hören",
+  "onboardingSaveMessage": "Wähle die Qualität. Läuft ohne Internet.",
+  "onboardingQualitySmall": "Klein",
+  "onboardingPlaysOffline": "Läuft offline",
+  "onboardingLibraryTitle": "Alles an\neinem Ort",
+  "onboardingLibraryMessage": "Titel, Alben, Künstler und Playlists.",
+  "onboardingSongCount": "{count, plural, =1{1 Titel} other{{count} Titel}}",
+  "onboardingLookTitle": "Ganz\ndein Stil",
+  "onboardingLookMessage": "Wähle eine Farbe. Die ganze App zieht mit.",
+  "onboardingReadyTitle": "Bereit, wenn\ndu es bist",
+  "onboardingReadyMessage": "Alles ist eingerichtet.",
+  "onboardingOpenApp": "Mornye öffnen",
+  "onboardingSkip": "Überspringen"
 }

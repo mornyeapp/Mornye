@@ -1250,6 +1250,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Restaurer une sauvegarde",
+  "setupBackupRestored": "Votre sauvegarde est restaurée. Les étapes suivantes configurent cet appareil.",
+  "setupNoFolderPicked": "Aucun dossier sélectionné",
   "setupSelectFolder": "Sélectionner un dossier",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -10062,7 +10065,7 @@
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
-  "linkTransfersSongSaved": "Saved",
+  "linkTransfersSongSaved": "Enregistré",
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
@@ -10579,5 +10582,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Bienvenue\nsur Mornye",
+  "onboardingWelcomeMessage": "Préparons votre musique.",
+  "onboardingLanguageTitle": "Choisissez votre langue",
+  "onboardingLanguageMessage": "Vous pourrez la changer dans les Paramètres.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Juste une autorisation} =2{Juste deux autorisations} other{Juste trois autorisations}}",
+  "onboardingPermissionsMessage": "Touchez un ticket pour donner l’autorisation.",
+  "onboardingTicketStorageNote": "Garder vos titres ici",
+  "onboardingTicketNotifications": "Notifications",
+  "onboardingTicketNotificationsNote": "Quand un titre est prêt",
+  "onboardingTicketNearbyNote": "Trouver votre ordi ou TV",
+  "onboardingTicketAllowed": "Autorisé",
+  "onboardingFolderTitle": "Un chez-soi pour\nvotre musique",
+  "onboardingFolderMessage": "Les titres déjà présents rejoignent votre Bibliothèque.",
+  "onboardingFolderChosen": "Les nouveaux titres vont ici",
+  "onboardingExtensionsTitle": "Ajoutez ce qu’il\nvous faut",
+  "onboardingExtensionsMessage": "Les extensions apportent recherche, sources et paroles. Ajoutez-les dans {tab}.",
+  "onboardingExtensionSongInfo": "Infos titre",
+  "onboardingExtensionSources": "Sources",
+  "onboardingFindTitle": "Trouvez\nun titre",
+  "onboardingFindMessage": "Saisissez un nom ou collez un lien.",
+  "onboardingFindHint": "Titre ou lien",
+  "onboardingSaveTitle": "Emportez-le\npartout",
+  "onboardingSaveMessage": "Choisissez la qualité. S’écoute hors ligne.",
+  "onboardingQualitySmall": "Léger",
+  "onboardingPlaysOffline": "Lecture hors ligne",
+  "onboardingLibraryTitle": "Tout est\nici",
+  "onboardingLibraryMessage": "Titres, albums, artistes et playlists.",
+  "onboardingSongCount": "{count, plural, one{{count} titre} other{{count} titres}}",
+  "onboardingLookTitle": "À votre\nimage",
+  "onboardingLookMessage": "Choisissez une couleur. Toute l’appli suit.",
+  "onboardingReadyTitle": "Quand vous\nvoulez",
+  "onboardingReadyMessage": "Tout est configuré.",
+  "onboardingOpenApp": "Ouvrir Mornye",
+  "onboardingSkip": "Passer"
 }

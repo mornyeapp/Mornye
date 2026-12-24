@@ -1411,6 +1411,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Yedeği geri yükle",
+  "setupBackupRestored": "Yedeğin geri yüklendi. Şimdi bu cihazı ayarla.",
+  "setupNoFolderPicked": "Klasör seçilmedi",
   "setupSelectFolder": "Klasör Seç",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -10744,5 +10747,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Mornye’ye\nhoş geldin",
+  "onboardingWelcomeMessage": "Müziğini hazırlayalım.",
+  "onboardingLanguageTitle": "Dilini seç",
+  "onboardingLanguageMessage": "Daha sonra Ayarlar’dan değiştirebilirsin.",
+  "onboardingPermissionsTitle": "{count, plural, =1{Yalnızca bir izin} =2{Yalnızca iki izin} other{Yalnızca üç izin}}",
+  "onboardingPermissionsMessage": "İzin vermek için bir bilete dokun.",
+  "onboardingTicketStorageNote": "Şarkıları telefona kaydet",
+  "onboardingTicketNotifications": "Bildirimler",
+  "onboardingTicketNotificationsNote": "Şarkı hazır olunca öğren",
+  "onboardingTicketNearbyNote": "Bilgisayarını veya TV’ni bul",
+  "onboardingTicketAllowed": "İzin verildi",
+  "onboardingFolderTitle": "Müziğine\nbir yuva ver",
+  "onboardingFolderMessage": "Buradaki şarkılar Kitaplığına eklenir.",
+  "onboardingFolderChosen": "Yeni şarkılar buraya gelir",
+  "onboardingExtensionsTitle": "İhtiyacın\nolanı ekle",
+  "onboardingExtensionsMessage": "Eklentiler arama, kaynak ve şarkı sözü getirir. {tab} bölümünden ekle.",
+  "onboardingExtensionSongInfo": "Şarkı bilgisi",
+  "onboardingExtensionSources": "Kaynaklar",
+  "onboardingFindTitle": "Bir şarkı\nbul",
+  "onboardingFindMessage": "Bir ad yaz ya da bağlantı yapıştır.",
+  "onboardingFindHint": "Şarkı veya bağlantı",
+  "onboardingSaveTitle": "Kaydet,\nher yerde dinle",
+  "onboardingSaveMessage": "Kaliteyi seç. İnternetsiz de çalar.",
+  "onboardingQualitySmall": "Küçük",
+  "onboardingPlaysOffline": "Çevrimdışı çalar",
+  "onboardingLibraryTitle": "Hepsi\nburada",
+  "onboardingLibraryMessage": "Şarkılar, albümler, sanatçılar ve çalma listeleri.",
+  "onboardingSongCount": "{count, plural, other{{count} şarkı}}",
+  "onboardingLookTitle": "Sana özel\nolsun",
+  "onboardingLookMessage": "Bir renk seç. Tüm uygulama ona uyar.",
+  "onboardingReadyTitle": "Sen hazırsan\nbaşlayalım",
+  "onboardingReadyMessage": "Her şey hazır.",
+  "onboardingOpenApp": "Mornye’yi aç",
+  "onboardingSkip": "Atla"
 }

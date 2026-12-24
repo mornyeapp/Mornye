@@ -1411,6 +1411,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "還原備份",
+  "setupBackupRestored": "備份已還原。接下來的步驟將設定此裝置。",
+  "setupNoFolderPicked": "未選擇資料夾",
   "setupSelectFolder": "選擇資料夾",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -10728,5 +10731,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "歡迎使用\nMornye",
+  "onboardingWelcomeMessage": "來準備你的音樂吧。",
+  "onboardingLanguageTitle": "選擇你的語言",
+  "onboardingLanguageMessage": "之後可以在設定中變更。",
+  "onboardingPermissionsTitle": "{count, plural, =1{只需\n一項權限} =2{只需\n兩項權限} other{只需\n三項權限}}",
+  "onboardingPermissionsMessage": "點一下票券即可允許。",
+  "onboardingTicketStorageNote": "將歌曲儲存到手機",
+  "onboardingTicketNotifications": "通知",
+  "onboardingTicketNotificationsNote": "歌曲準備好時通知你",
+  "onboardingTicketNearbyNote": "尋找你的電腦或電視",
+  "onboardingTicketAllowed": "已允許",
+  "onboardingFolderTitle": "幫音樂\n安個家",
+  "onboardingFolderMessage": "這裡已有的歌曲會加入音樂庫。",
+  "onboardingFolderChosen": "新歌曲儲存在這裡",
+  "onboardingExtensionsTitle": "需要什麼\n就加什麼",
+  "onboardingExtensionsMessage": "在「{tab}」新增擴充套件，即可使用搜尋、來源和歌詞。",
+  "onboardingExtensionSongInfo": "歌曲資訊",
+  "onboardingExtensionSources": "來源",
+  "onboardingFindTitle": "找到\n想聽的歌",
+  "onboardingFindMessage": "輸入歌名，或貼上連結。",
+  "onboardingFindHint": "歌曲或連結",
+  "onboardingSaveTitle": "存下來，\n隨處聽",
+  "onboardingSaveMessage": "選擇音質，沒有網路也能播放。",
+  "onboardingQualitySmall": "小檔案",
+  "onboardingPlaysOffline": "可離線播放",
+  "onboardingLibraryTitle": "音樂\n都在這裡",
+  "onboardingLibraryMessage": "歌曲、專輯、演唱者和播放清單。",
+  "onboardingSongCount": "{count, plural, other{{count} 首歌曲}}",
+  "onboardingLookTitle": "換成\n你的風格",
+  "onboardingLookMessage": "選一種顏色，整個 App 隨之改變。",
+  "onboardingReadyTitle": "隨時\n可以開始",
+  "onboardingReadyMessage": "一切都已設定完成。",
+  "onboardingOpenApp": "開啟 Mornye",
+  "onboardingSkip": "略過"
 }

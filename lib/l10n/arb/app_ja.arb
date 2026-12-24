@@ -1109,6 +1109,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "バックアップを復元",
+  "setupBackupRestored": "復元しました。次に、このデバイスを設定します。",
+  "setupNoFolderPicked": "フォルダが選択されていません",
   "setupSelectFolder": "フォルダを選択",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -1137,7 +1140,7 @@
   "@setupNearbyGranted": {
     "description": "Setup message after the Nearby devices permission is granted"
   },
-  "permissionNearbyDevices": "Nearby devices",
+  "permissionNearbyDevices": "付近のデバイス",
   "@permissionNearbyDevices": {
     "description": "Nearby devices permission type label; use Android's name for this permission"
   },
@@ -1189,7 +1192,7 @@
   "@setupNext": {
     "description": "Next button text"
   },
-  "setupGetStarted": "Get Started",
+  "setupGetStarted": "はじめる",
   "@setupGetStarted": {
     "description": "Final setup button"
   },
@@ -6175,7 +6178,7 @@
   "@queueRateLimitMessage": {
     "description": "Explanation shown on a failed queue item when the download service rate limits requests"
   },
-  "appearanceSelectAccentColor": "Select accent color {hex}",
+  "appearanceSelectAccentColor": "アクセントカラー {hex} を選択",
   "@appearanceSelectAccentColor": {
     "description": "Accessibility label for picking an accent color",
     "placeholders": {
@@ -8095,7 +8098,7 @@
   "@metadataCopyField": {
     "description": "Metadata menu action that copies the selected key and value"
   },
-  "mornyeSearch": "Search",
+  "mornyeSearch": "検索",
   "mornyeContinuePlaying": "Continue Playing",
   "metadataCopyAll": "Copy all metadata",
   "@metadataCopyAll": {
@@ -9921,7 +9924,7 @@
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
-  "linkTransfersSongSaved": "Saved",
+  "linkTransfersSongSaved": "保存済み",
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
@@ -10438,5 +10441,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Mornyeへ\nようこそ",
+  "onboardingWelcomeMessage": "音楽を楽しむ準備をしましょう。",
+  "onboardingLanguageTitle": "言語を選択",
+  "onboardingLanguageMessage": "あとで設定から変更できます。",
+  "onboardingPermissionsTitle": "{count, plural, =1{必要な許可は\n1つだけ} =2{必要な許可は\n2つだけ} other{必要な許可は\n3つだけ}}",
+  "onboardingPermissionsMessage": "チケットをタップして許可します。",
+  "onboardingTicketStorageNote": "曲をこのスマホに保存",
+  "onboardingTicketNotifications": "通知",
+  "onboardingTicketNotificationsNote": "曲の準備ができたらお知らせ",
+  "onboardingTicketNearbyNote": "パソコンやテレビを検出",
+  "onboardingTicketAllowed": "許可済み",
+  "onboardingFolderTitle": "音楽の居場所を\n決めましょう",
+  "onboardingFolderMessage": "ここにある曲もライブラリに入ります。",
+  "onboardingFolderChosen": "新しい曲はここに保存",
+  "onboardingExtensionsTitle": "必要なものを\n追加",
+  "onboardingExtensionsMessage": "拡張を入れると、検索、ソース、歌詞が使えます。「{tab}」から追加できます。",
+  "onboardingExtensionSongInfo": "曲の情報",
+  "onboardingExtensionSources": "ソース",
+  "onboardingFindTitle": "曲を\n見つける",
+  "onboardingFindMessage": "曲名を入力するか、リンクを貼り付けます。",
+  "onboardingFindHint": "曲名またはリンク",
+  "onboardingSaveTitle": "保存して\nどこでも",
+  "onboardingSaveMessage": "音質を選べます。オフラインでも聴けます。",
+  "onboardingQualitySmall": "軽量",
+  "onboardingPlaysOffline": "オフライン再生",
+  "onboardingLibraryTitle": "すべて\nここに",
+  "onboardingLibraryMessage": "曲もアルバムもプレイリストも。",
+  "onboardingSongCount": "{count, plural, other{{count}曲}}",
+  "onboardingLookTitle": "あなた\n好みに",
+  "onboardingLookMessage": "色を選ぶと、アプリ全体が変わります。",
+  "onboardingReadyTitle": "いつでも\nどうぞ",
+  "onboardingReadyMessage": "準備ができました。",
+  "onboardingOpenApp": "Mornyeを開く",
+  "onboardingSkip": "スキップ"
 }

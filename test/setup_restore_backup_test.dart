@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/backup_file_picker.dart';
 import 'support/fixed_settings.dart';
+import 'support/pump_frames.dart';
 
 class _Settings extends FixedSettingsNotifier {
   @override
@@ -89,14 +90,18 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        // The phone's setup never stands still.
+        Future<void> settle() =>
+            desktop ? tester.pumpAndSettle() : pumpFrames(tester);
+        await settle();
+        await settle();
 
         await tester.tap(find.text('Restore a backup'));
-        await tester.pumpAndSettle();
+        await settle();
         expect(find.textContaining('is put on this device'), findsOneWidget);
         expect(find.text('App settings'), findsOneWidget);
         await tester.tap(find.text('Restore'));
-        await tester.pumpAndSettle();
+        await settle();
 
         final container = ProviderScope.containerOf(
           tester.element(find.byType(SetupScreen)),
@@ -108,9 +113,15 @@ void main() {
         final draft = jsonDecode(prefs.getString('setup_progress_v1')!) as Map;
         expect(draft['backupRestored'], isTrue);
 
-        await tester.tap(find.text('Next'));
-        await tester.pumpAndSettle();
-        expect(find.text('Choose Language'), findsOneWidget);
+        await tester.tap(find.text(desktop ? 'Next' : 'Get Started'));
+        await settle();
+        expect(
+          // The step speaks the language that came with the backup.
+          desktop
+              ? find.text('Choose Language')
+              : find.bySemanticsLabel(RegExp('^Sprache auswählen')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
       variant: TargetPlatformVariant.only(

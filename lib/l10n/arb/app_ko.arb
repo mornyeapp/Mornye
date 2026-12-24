@@ -1233,6 +1233,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "백업 복원",
+  "setupBackupRestored": "백업이 복원되었습니다. 이제 이 기기를 설정합니다.",
+  "setupNoFolderPicked": "선택한 폴더 없음",
   "setupSelectFolder": "폴더 선택",
   "@setupSelectFolder": {
     "description": "Button to select folder"
@@ -10045,7 +10048,7 @@
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
-  "linkTransfersSongSaved": "Saved",
+  "linkTransfersSongSaved": "저장됨",
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
@@ -10562,5 +10565,39 @@
         "type": "String"
       }
     }
-  }
+  },
+  "onboardingWelcomeTitle": "Mornye에\n잘 오셨습니다",
+  "onboardingWelcomeMessage": "음악을 들을 준비를 해 볼까요?",
+  "onboardingLanguageTitle": "언어를 선택하세요",
+  "onboardingLanguageMessage": "나중에 설정에서 바꿀 수 있습니다.",
+  "onboardingPermissionsTitle": "{count, plural, =1{권한 하나만\n허용해 주세요} =2{권한 두 개만\n허용해 주세요} other{권한 세 개만\n허용해 주세요}}",
+  "onboardingPermissionsMessage": "티켓을 탭하면 허용됩니다.",
+  "onboardingTicketStorageNote": "이 휴대폰에 노래 저장",
+  "onboardingTicketNotifications": "알림",
+  "onboardingTicketNotificationsNote": "노래가 준비되면 알림",
+  "onboardingTicketNearbyNote": "컴퓨터나 TV 찾기",
+  "onboardingTicketAllowed": "허용됨",
+  "onboardingFolderTitle": "음악이 머물\n곳을 정하세요",
+  "onboardingFolderMessage": "여기 있는 노래도 라이브러리에 추가됩니다.",
+  "onboardingFolderChosen": "새 노래가 여기에 저장됩니다",
+  "onboardingExtensionsTitle": "필요한 것만\n추가하세요",
+  "onboardingExtensionsMessage": "확장 기능으로 검색, 소스, 가사를 더해 보세요. ‘{tab}’에서 추가할 수 있습니다.",
+  "onboardingExtensionSongInfo": "노래 정보",
+  "onboardingExtensionSources": "소스",
+  "onboardingFindTitle": "노래를\n찾아보세요",
+  "onboardingFindMessage": "제목을 입력하거나 링크를 붙여넣으세요.",
+  "onboardingFindHint": "노래 또는 링크",
+  "onboardingSaveTitle": "저장하고\n어디서나",
+  "onboardingSaveMessage": "음질을 고르세요. 인터넷 없이도 재생됩니다.",
+  "onboardingQualitySmall": "저용량",
+  "onboardingPlaysOffline": "오프라인 재생",
+  "onboardingLibraryTitle": "모든 음악이\n여기에",
+  "onboardingLibraryMessage": "노래, 앨범, 아티스트, 재생목록.",
+  "onboardingSongCount": "{count, plural, other{{count}곡}}",
+  "onboardingLookTitle": "나만의\n스타일로",
+  "onboardingLookMessage": "색상을 고르면 앱 전체가 바뀝니다.",
+  "onboardingReadyTitle": "언제든지\n시작하세요",
+  "onboardingReadyMessage": "모든 준비가 끝났습니다.",
+  "onboardingOpenApp": "Mornye 열기",
+  "onboardingSkip": "건너뛰기"
 }

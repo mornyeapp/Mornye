@@ -5,11 +5,13 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/onboarding/onboarding_flow.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/scroll_edge_fade.dart';
@@ -82,6 +84,15 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Someone whose setup ended before the tour of a phone or tablet.
+    if (!isDesktopPlatform && !isAndroidTv) {
+      return OnboardingFlow(
+        onDone: () async {
+          _completeTutorial();
+          return true;
+        },
+      );
+    }
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = context.l10n;
     final isLastPage = _currentPage == _totalPages - 1;
@@ -187,7 +198,7 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
               ),
             ),
           )
-        : _buildPhoneTutorial(
+        : _buildPages(
             context,
             welcomeTips: welcomeTips,
             libraryTips: libraryTips,
@@ -241,7 +252,8 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
     child: content,
   );
 
-  Widget _buildPhoneTutorial(
+  /// The tour on Android TV and on a Material computer.
+  Widget _buildPages(
     BuildContext context, {
     required List<(IconData, String)> welcomeTips,
     required List<(IconData, String)> libraryTips,
