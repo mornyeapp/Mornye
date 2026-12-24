@@ -384,6 +384,7 @@ class PodcastRepository {
       language: parsed.language,
       categories: parsed.categories,
       explicit: parsed.explicit,
+      serial: parsed.serial,
       subscribedAt: show.subscribedAt ?? now,
       lastRefreshed: now,
       etag: response.headers['etag'],

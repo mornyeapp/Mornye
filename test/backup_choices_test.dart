@@ -13,6 +13,8 @@ import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/lyrics_output_offset_provider.dart';
+import 'package:mornye/providers/podcast_episode_sort_provider.dart';
+import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/services/backup_service.dart';
@@ -23,6 +25,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _album = (album: 'Example album', artist: 'Example artist');
 const _playPause = DesktopCommand.playPause;
+const _podcast = PodcastShow(
+  id: 'podcast:example',
+  feedUrl: 'https://example.com/feed.xml',
+  title: 'Example show',
+);
 
 ProviderContainer _container() {
   final container = ProviderContainer();
@@ -38,6 +45,9 @@ Future<void> _choose(ProviderContainer container) async {
   container
       .read(collectionTrackSortsProvider.notifier)
       .setSort('playlist:mix', CollectionTrackSort.artist);
+  container
+      .read(podcastEpisodeSortsProvider.notifier)
+      .setSort(_podcast, PodcastEpisodeSort.oldest);
   await desktopBindings.assign(
     _playPause,
     const SingleActivator(LogicalKeyboardKey.f7),
@@ -54,8 +64,14 @@ void _expectChosen(ProviderContainer container) {
   expect(container.read(collectionTrackSortsProvider), {
     'playlist:mix': CollectionTrackSort.artist,
   });
+  expect(container.read(podcastEpisodeSortsProvider), {
+    _podcast.id: PodcastEpisodeSort.oldest,
+  });
   expect(desktopCommandShortcut(_playPause)?.trigger, LogicalKeyboardKey.f7);
 }
+
+Future<Map<String, dynamic>> _exportAll() =>
+    exportChoicesBackup(settings: true, collections: true, listening: true);
 
 Future<BackupBundle> _roundTrip(Map<String, dynamic> choices) async {
   final root = await Directory.systemTemp.createTemp('choices-backup-');
@@ -84,9 +100,7 @@ void main() {
 
   test('pins, shortcuts and song orders return in the running app', () async {
     await _choose(_container());
-    final bundle = await _roundTrip(
-      await exportChoicesBackup(settings: true, collections: true),
-    );
+    final bundle = await _roundTrip(await _exportAll());
 
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -105,7 +119,8 @@ void main() {
     restarted
       ..read(homePinsProvider)
       ..read(albumTrackChoicesProvider)
-      ..read(collectionTrackSortsProvider);
+      ..read(collectionTrackSortsProvider)
+      ..read(podcastEpisodeSortsProvider);
     await pumpEventQueue();
     _expectChosen(restarted);
   });
@@ -130,7 +145,7 @@ void main() {
     await first
         .read(lyricsOutputOffsetsProvider.notifier)
         .setOffsetMs(output, 500);
-    final saved = await exportChoicesBackup(settings: true, collections: true);
+    final saved = await _exportAll();
     expect(saved[themeBackupKey], isNot(contains('font')));
     final bundle = await _roundTrip(saved);
 
@@ -198,7 +213,7 @@ void main() {
   test('damaged choices leave the stored pins and song orders alone', () async {
     final container = _container();
     await _choose(container);
-    final before = await exportChoicesBackup(settings: true, collections: true);
+    final before = await _exportAll();
     await restoreChoicesBackup(
       container.read,
       await _roundTrip(const {
@@ -207,10 +222,7 @@ void main() {
         CollectionTrackSorts.prefsKey: '[]',
       }),
     );
-    expect(
-      await exportChoicesBackup(settings: true, collections: true),
-      before,
-    );
+    expect(await _exportAll(), before);
     _expectChosen(container);
   });
 
@@ -250,11 +262,14 @@ void main() {
     Future<Set<String>> keys({
       bool settings = false,
       bool collections = false,
+      bool listening = false,
     }) async => (await exportChoicesBackup(
       settings: settings,
       collections: collections,
+      listening: listening,
     )).keys.toSet();
     expect(await keys(), isEmpty);
+    expect(await keys(listening: true), {PodcastEpisodeSorts.prefsKey});
     expect(await keys(settings: true), {
       HomePinsNotifier.prefsKey,
       DesktopBindings.prefsKey,

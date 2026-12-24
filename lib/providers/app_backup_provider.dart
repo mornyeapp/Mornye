@@ -14,6 +14,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/lyrics_output_offset_provider.dart';
+import 'package:mornye/providers/podcast_episode_sort_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -83,11 +84,13 @@ Future<bool> restoreListeningBackup(
 const themeBackupKey = 'theme_settings';
 
 /// The theme, Home pins, computer shortcuts, equalizer, lyrics timing and
-/// song speeds (with [settings]) and the song orders of albums and playlists
-/// (with [collections]), as they are stored.
+/// song speeds (with [settings]), the song orders of albums and playlists
+/// (with [collections]) and the episode orders of shows (with [listening]),
+/// as they are stored.
 Future<Map<String, dynamic>> exportChoicesBackup({
   required bool settings,
   required bool collections,
+  required bool listening,
 }) async {
   final prefs = await SharedPreferences.getInstance();
   return {
@@ -107,6 +110,7 @@ Future<Map<String, dynamic>> exportChoicesBackup({
         AlbumTrackChoices.prefsKey,
         CollectionTrackSorts.prefsKey,
       ],
+      if (listening) PodcastEpisodeSorts.prefsKey,
     ])
       key: ?prefs.getString(key),
   };
@@ -175,6 +179,8 @@ Future<void> restoreChoicesBackup(
     kLyricsOutputOffsetsKey: (saved) =>
         read(lyricsOutputOffsetsProvider.notifier).restoreFromBackup(saved),
     SongTempoStore.backupKey: SongTempoStore.instance.restoreFromBackup,
+    PodcastEpisodeSorts.prefsKey: (saved) =>
+        read(podcastEpisodeSortsProvider.notifier).restoreFromBackup(saved),
   };
   for (final MapEntry(:key, value: apply) in ownFormats.entries) {
     if (bundle.choices[key] case final String saved) await apply(saved);
@@ -254,6 +260,7 @@ Future<File> writeAppBackup(
     choices: await exportChoicesBackup(
       settings: selection.settings,
       collections: selection.collections,
+      listening: selection.listening,
     ),
     writeLearning: selection.learning ? writeLearningBackup : null,
     outputDirectory: outputDirectory,
