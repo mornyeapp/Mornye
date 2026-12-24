@@ -4656,11 +4656,11 @@
   "@trackReEnrichModeReplaceSubtitle": {
     "description": "Explanation for the selected-tag batch metadata mode"
   },
-  "trackReEnrichModeManual": "Pilih tag yang umum",
+  "trackReEnrichModeManual": "Isi nilai yang sama",
   "@trackReEnrichModeManual": {
     "description": "Batch metadata mode that applies shared values to every selected track"
   },
-  "trackReEnrichModeManualSubtitle": "Gunakan tag yang sama untuk lagu terpilih",
+  "trackReEnrichModeManualSubtitle": "Terapkan nilai yang sama ke semua lagu terpilih",
   "@trackReEnrichModeManualSubtitle": {
     "description": "Explanation for the manual shared-value batch metadata mode"
   },
