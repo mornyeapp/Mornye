@@ -660,6 +660,23 @@ class LibraryDatabase {
     return rows.map(LibraryRowMapper.decode).toList(growable: false);
   }
 
+  /// How complete one album is, by the rules of the Incomplete albums filter.
+  /// Null when it has no songs.
+  Future<AlbumCompleteness?> getAlbumCompleteness(
+    String albumKey, {
+    required bool includeLocal,
+  }) async {
+    final db = await openWithHistory();
+    final inventory = albumInventorySql(includeLocal: includeLocal);
+    final rows = await db.rawQuery(
+      albumCompletenessSql(
+        'SELECT * FROM ($inventory) songs WHERE songs.album_key = ?',
+      ),
+      [albumKey],
+    );
+    return rows.isEmpty ? null : AlbumCompleteness.fromRow(rows.first);
+  }
+
   /// The place each scanned song of an album holds and the totals its tags
   /// give: `disc`, `track_number`, `total_tracks` and `total_discs`.
   Future<List<Map<String, Object?>>> getAlbumSlotRows(String albumKey) async {

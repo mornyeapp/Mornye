@@ -742,6 +742,18 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
           ),
 
+        if (albumsCountRow && _filterMetadata == incompleteAlbumFilter)
+          SliverToBoxAdapter(
+            child: Padding(
+              // The button's own margin lines its text up with the covers.
+              padding: EdgeInsetsDirectional.only(start: edge - 12, bottom: 8),
+              child: const Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: AlbumGapFillButton(),
+              ),
+            ),
+          ),
+
         if (albumsFilterRow && modeLeading != null)
           SliverToBoxAdapter(
             child: _countHeaderRow(context, null, [
@@ -1425,6 +1437,13 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         );
         return _buildAlbumGridItemCore(
           context: context,
+          albumKey:
+              album.mixedAlbumKey ??
+              LibraryDatabase.albumKeyFor(
+                album.albumName,
+                null,
+                album.artistName,
+              ),
           albumName: album.albumName,
           artistName: album.artistName,
           trackCount: album.displayTrackCount,
@@ -1483,6 +1502,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       filePath: album.sampleFilePath,
       builder: (context, coverPath) => _buildAlbumGridItemCore(
         context: context,
+        albumKey: album.albumKey,
         albumName: album.albumName,
         artistName: album.artistName,
         trackCount: album.displayTrackCount,
@@ -1533,6 +1553,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
 
   Widget _buildAlbumGridItemCore({
     required BuildContext context,
+    required String albumKey,
     required String albumName,
     required String artistName,
     required int trackCount,
@@ -1568,28 +1589,37 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       ].join('. '),
       child: DesktopContextMenuRegion(
         touch: true,
-        onContextMenu: (position) => showContextMenu(
-          context,
-          position: position,
-          title: albumName,
-          subtitle: artistName,
-          groups: [
-            [
-              ContextMenuAction(
-                icon: Icons.open_in_new,
-                label: context.l10n.desktopMenuOpen,
-                onSelected: onTap,
-              ),
-              if (onPlay != null)
+        onContextMenu: (position) async {
+          final gap = await readLibraryAlbumGap(ref, (
+            key: albumKey,
+            name: albumName,
+            artist: artistName,
+          ));
+          if (!context.mounted) return;
+          await showContextMenu(
+            context,
+            position: position,
+            title: albumName,
+            subtitle: artistName,
+            groups: [
+              [
                 ContextMenuAction(
-                  icon: Icons.play_arrow_rounded,
-                  label: context.l10n.tooltipPlay,
-                  onSelected: onPlay,
+                  icon: Icons.open_in_new,
+                  label: context.l10n.desktopMenuOpen,
+                  onSelected: onTap,
                 ),
-              if (pin != null) homePinMenuAction(context, ref, pin),
+                if (onPlay != null)
+                  ContextMenuAction(
+                    icon: Icons.play_arrow_rounded,
+                    label: context.l10n.tooltipPlay,
+                    onSelected: onPlay,
+                  ),
+                if (pin != null) homePinMenuAction(context, ref, pin),
+              ],
+              albumGapMenuActions(context, ref, gap),
             ],
-          ],
-        ),
+          );
+        },
         child: TvTapTarget(
           // A phone's or tablet's cell takes the tap in its own ink.
           onTap: _touchLibrary(context) ? null : onTap,

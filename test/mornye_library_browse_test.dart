@@ -533,6 +533,8 @@ void main() {
       buttons: kSecondaryMouseButton,
     );
     await gesture.up();
+    // The menu waits a moment for whether the album misses songs.
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     for (final label in ['Open', 'Play', 'Pin to Home', 'Share']) {
       expect(find.text(label), findsOneWidget, reason: label);

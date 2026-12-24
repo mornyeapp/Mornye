@@ -7912,6 +7912,7 @@
   "albumGapsNone": "Tidak ada lagu yang kurang ditemukan",
   "albumGapsNoCatalog": "Nyalakan dulu ekstensi yang bisa mencari album",
   "albumGapsDownloadCount": "{count, plural, other{Download {count} lagu}}",
+  "albumMissingSongs": "{count, plural, other{{count} lagu belum ada}}",
   "weeklyReleasesNoFavoritesMessage": "Album dan single baru dari artis favoritmu muncul di sini. Ketuk hati di halaman artis untuk menambahkannya.",
   "homeResetMessageNoShortcuts": "Bagian Beranda kembali ke urutan semula dan tampil atau tersembunyi seperti awalnya. Yang kamu sematkan tetap ada.",
   "homeSectionAboutShortcutsNoPins": "Jalan cepat ke alat dan koleksi",

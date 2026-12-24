@@ -20,6 +20,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
+import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/album_related_shelves.dart'
     show openLibraryAlbum;
 import 'package:mornye/providers/library_song_reads.dart';
@@ -1521,6 +1522,28 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                     ),
                   ),
                 ),
+              if (!_overview &&
+                  !_artists &&
+                  !_genres &&
+                  widget.artist == null &&
+                  _completeness == incompleteAlbumFilter &&
+                  _rows.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    // The button's own margin lines its text up with covers.
+                    padding: EdgeInsetsDirectional.only(
+                      start: isDesktopPlatform
+                          ? DesktopAlbumGrid.edge + listInset - 12
+                          : _touchMargin + listInset - 12,
+                      top: isDesktopPlatform ? 12 : 0,
+                      bottom: isDesktopPlatform ? 0 : 8,
+                    ),
+                    child: const Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: AlbumGapFillButton(),
+                    ),
+                  ),
+                ),
               if (widget.toolbar case final toolbar?)
                 SliverToBoxAdapter(child: toolbar)
               else if (widget.artist != null)
@@ -1909,6 +1932,12 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       } catch (_) {}
       if (!mounted) return;
     }
+    final gap = await readLibraryAlbumGap(ref, (
+      key: entry.key,
+      name: entry.name,
+      artist: entry.artist,
+    ));
+    if (!mounted) return;
     final l10n = context.l10n;
     final root = Navigator.of(context, rootNavigator: true).context;
     final player = ref.read(playerUiEnabledProvider) && items.isNotEmpty;
@@ -1979,6 +2008,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               onSelected: () => enqueue(playNext: false),
             ),
           ],
+        albumGapMenuActions(context, ref, gap),
         [
           ContextMenuAction(
             icon: Icons.ios_share,

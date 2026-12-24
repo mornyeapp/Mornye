@@ -17,7 +17,9 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -1751,6 +1753,53 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('holding an incomplete album offers its missing songs', (
+    tester,
+  ) async {
+    albumRows.addAll([
+      for (final name in ['Short', 'Whole'])
+        [
+          'downloaded',
+          '${name.toLowerCase()}|artist',
+          name,
+          'Artist',
+          2,
+          1,
+          '/$name.flac',
+          0,
+        ],
+    ]);
+    await pumpLibrary(
+      tester,
+      librarySection: 'albums',
+      size: const Size(412, 915),
+      overrides: [
+        libraryAlbumGapProvider.overrideWith(
+          (ref, album) async => album.key == 'short|artist'
+              ? AlbumGap(
+                  name: album.name,
+                  artist: album.artist,
+                  expected: 3,
+                  slots: const {(1, 1), (1, 2)},
+                )
+              : null,
+        ),
+      ],
+    );
+    for (final name in ['Short', 'Whole']) {
+      await tester.longPress(find.text(name));
+      await tester.pumpAndSettle();
+      expect(find.text('Open'), findsOneWidget);
+      expect(
+        find.text('Download missing songs'),
+        name == 'Short' ? findsOneWidget : findsNothing,
+      );
+      await tester.tapAt(const Offset(200, 20));
+      await tester.pumpAndSettle();
+      expect(find.text('Open'), findsNothing);
+    }
+  });
 
   for (final section in ['artists', 'genres']) {
     testWidgets('scrolling the $section list keeps mounted titles', (

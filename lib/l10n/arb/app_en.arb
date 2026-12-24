@@ -14219,6 +14219,15 @@
       }
     }
   },
+  "albumMissingSongs": "{count, plural, =1{1 song is missing} other{{count} songs are missing}}",
+  "@albumMissingSongs": {
+    "description": "Quiet line under the songs of an incomplete Library album, next to the button that downloads the missing songs",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "weeklyReleasesNoFavoritesMessage": "New albums and singles from your favorite artists show up here. Tap the heart on an artist page to add one.",
   "@weeklyReleasesNoFavoritesMessage": {
     "description": "Message on the New releases page while the person has no favorite artists, under collectionFavoriteArtistsEmptyTitle"

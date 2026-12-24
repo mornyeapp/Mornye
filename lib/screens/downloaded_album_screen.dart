@@ -22,6 +22,7 @@ import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
+import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/providers/deleted_library_files.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -36,7 +37,10 @@ import 'package:mornye/controllers/confirm_and_delete_tracks.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
+import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/services/library_database.dart';
+import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/album_related_shelves.dart';
@@ -136,6 +140,15 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
 
   AlbumTrackSortKey get _sortKey =>
       (album: widget.albumName, artist: widget.artistName);
+
+  LibraryAlbumId get _albumId => (
+    key: LibraryDatabase.albumKeyFor(widget.albumName, null, widget.artistName),
+    name: widget.albumName,
+    artist: widget.artistName,
+  );
+
+  /// Read when a menu opens; the page watches it.
+  AlbumGap? get _gap => ref.read(libraryAlbumGapProvider(_albumId)).value;
 
   AlbumTrackOrder<DownloadHistoryItem> _getAlbumOrder(
     List<DownloadHistoryItem> allItems,
@@ -318,6 +331,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     final qualityLabelMode = ref.watch(
       settingsProvider.select((s) => s.libraryQualityLabelMode),
     );
+    final gap = ref.watch(libraryAlbumGapProvider(_albumId)).value;
     return DesktopListScope(
       onSelectAll: tracks.isEmpty
           ? null
@@ -355,6 +369,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                   UnifiedLibraryItem.fromDownloadHistory(item).toTrack(),
               ];
               return [
+                if (!showsSelectionBar) AlbumMissingSongsSliver(gap: gap),
                 if (context.isMornye)
                   buildTrackListFooter(
                     context,
@@ -603,6 +618,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                       ),
                     ),
                     transfers,
+                    albumGapMenuActions(context, this.ref, _gap),
                   ],
                 ),
               );
@@ -632,16 +648,19 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           : null,
       moreMenu: tracks.isEmpty
           ? null
-          : () => libraryTrackMenuGroups(
-              context,
-              ref,
-              items: albumItems(),
-              onPlay: () => _playAll(tracks),
-              playlistName: albumPlaylistName(
-                album: widget.albumName,
-                artist: widget.artistName,
+          : () => [
+              ...libraryTrackMenuGroups(
+                context,
+                ref,
+                items: albumItems(),
+                onPlay: () => _playAll(tracks),
+                playlistName: albumPlaylistName(
+                  album: widget.albumName,
+                  artist: widget.artistName,
+                ),
               ),
-            ),
+              albumGapMenuActions(context, ref, _gap),
+            ],
     );
   }
 

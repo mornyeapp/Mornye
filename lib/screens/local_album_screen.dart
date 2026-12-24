@@ -20,7 +20,10 @@ import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/library_album_artwork.dart';
+import 'package:mornye/providers/album_gap_fill_provider.dart';
+import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/models/track.dart';
@@ -113,6 +116,26 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   List<UnifiedLibraryItem>? _albumItemsCache;
   List<Track>? _albumTracksCache;
   final _backdrop = CollectionBackdrop();
+
+  LibraryAlbumId? get _albumId {
+    final song = _sortedTracksCache.firstOrNull;
+    if (song == null) return null;
+    return (
+      key: LibraryDatabase.albumKeyFor(
+        song.albumName,
+        song.albumArtist,
+        song.artistName,
+      ),
+      name: widget.albumName,
+      artist: widget.artistName,
+    );
+  }
+
+  /// Read when a menu opens; the page watches it.
+  AlbumGap? get _gap => switch (_albumId) {
+    final album? => ref.read(libraryAlbumGapProvider(album)).value,
+    _ => null,
+  };
 
   /// Songs deleted from this page; the songs it was given still hold them.
   final Set<String> _deletedIds = {};
@@ -393,6 +416,10 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     slideSelectIds = [for (final track in tracks) track.id];
     pruneSelection(slideSelectIds.toSet());
     final showRelated = !_loadingTracks && !showsSelectionBar;
+    final gap = switch (_albumId) {
+      final album? => ref.watch(libraryAlbumGapProvider(album)).value,
+      _ => null,
+    };
 
     final scaffold = CollectionScaffold(
       scrollController: scrollController,
@@ -450,6 +477,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             CollectionEndSliver(
               key: ValueKey((widget.albumName, widget.artistName)),
               builder: (context) => [
+                if (showRelated) AlbumMissingSongsSliver(gap: gap),
                 if (context.isMornye)
                   buildTrackListFooter(
                     context,
@@ -525,24 +553,26 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
           )
         : null;
     // The album's menu rows, built when a menu opens.
-    List<List<ContextMenuAction>> menuGroups({bool play = true}) =>
-        _withArtworkActions(
-          libraryTrackMenuGroups(
-            context,
-            ref,
-            items: _albumItems(),
-            onPlay: play ? _playAll : null,
-            playlistName: albumPlaylistName(
-              album: widget.albumName,
-              artist: widget.artistName,
-            ),
+    List<List<ContextMenuAction>> menuGroups({bool play = true}) => [
+      ..._withArtworkActions(
+        libraryTrackMenuGroups(
+          context,
+          ref,
+          items: _albumItems(),
+          onPlay: play ? _playAll : null,
+          playlistName: albumPlaylistName(
+            album: widget.albumName,
+            artist: widget.artistName,
           ),
-          hasCover: coverPath != null,
-          hasMotion:
-              motion != null ||
-              !context.isMornye ||
-              MediaQuery.disableAnimationsOf(context),
-        );
+        ),
+        hasCover: coverPath != null,
+        hasMotion:
+            motion != null ||
+            !context.isMornye ||
+            MediaQuery.disableAnimationsOf(context),
+      ),
+      albumGapMenuActions(context, ref, _gap),
+    ];
 
     final cacheWidth = detailHeaderCoverCacheWidth(context);
     final bgCacheWidth = !context.isMornye

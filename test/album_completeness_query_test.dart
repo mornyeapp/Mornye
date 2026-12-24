@@ -21,6 +21,7 @@ import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -302,6 +303,24 @@ void main() {
     },
   );
 
+  test('one album is assessed as the filter assesses it', () async {
+    Future<(String?, String?)> read(String album, {bool local = true}) async {
+      final answer = await LibraryDatabase.instance.getAlbumCompleteness(
+        '$album|artist',
+        includeLocal: local,
+      );
+      return (answer?.status, answer?.badge);
+    }
+
+    expect(await read('missing'), ('incomplete', '2/4'));
+    expect(await read('local-only'), ('incomplete', '2/3'));
+    expect(await read('mixed'), ('complete', '2/2'));
+    // Without the scanned song only one of the two is there.
+    expect(await read('mixed', local: false), ('incomplete', '1/2'));
+    expect(await read('unknown'), ('unknown', '?'));
+    expect(await read('absent'), (null, null));
+  });
+
   testWidgets(
     'Material sort and filter sheets stay usable above shell navigation',
     (tester) async {
@@ -482,6 +501,8 @@ void main() {
       expect(find.textContaining('2/4'), findsOneWidget);
       expect(find.textContaining('2/3'), findsOneWidget);
       expect(find.text('complete'), findsNothing);
+      // With this filter on, one tap looks up what they all miss.
+      expect(find.byType(AlbumGapFillButton).hitTestable(), findsOneWidget);
       // The cell has no badge to hold a tooltip; its label says the rest.
       expect(
         find.byWidgetPredicate(
@@ -557,6 +578,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await _waitFor(tester, find.text('complete'));
       expect(find.textContaining('1/12'), findsNothing);
+      expect(find.byType(AlbumGapFillButton), findsNothing);
       expect(container.read(settingsProvider).historyFilterMode, 'albums');
       // An actual shell-tab switch still applies the configured All default.
       tabActive.value = false;
