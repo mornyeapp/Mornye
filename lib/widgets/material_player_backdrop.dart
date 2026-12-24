@@ -12,6 +12,7 @@ import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
+import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 
@@ -168,11 +169,10 @@ class MaterialPlayerBackdrop extends StatelessWidget {
 }
 
 /// The cover whole down to [fadeStart] of its height, then fading out.
-LinearGradient _fade(double fadeStart) => LinearGradient(
-  begin: Alignment.topCenter,
-  end: Alignment.bottomCenter,
-  stops: [0, fadeStart, 1],
-  colors: const [Colors.white, Colors.white, Colors.transparent],
+LinearGradient _fade(double fadeStart) => mornyeEasedGradient(
+  Colors.white,
+  Colors.white.withValues(alpha: 0),
+  start: fadeStart,
 );
 
 /// Top of the band [_fade] changes: a whole device pixel at least one pixel

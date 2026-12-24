@@ -13,37 +13,49 @@ import 'package:mornye/widgets/mornye_motion_glow.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
-/// A one-colour cover file, decoded into the image cache the way the glow
-/// asks for it.
-Future<String> _cover(WidgetTester tester, Directory directory, Color color) =>
-    tester
-        .runAsync(() async {
-          final file = File('${directory.path}/${color.toARGB32()}.png');
-          final recorder = ui.PictureRecorder();
-          Canvas(recorder).drawColor(color, BlendMode.src);
-          final picture = recorder.endRecording();
-          final image = await picture.toImage(32, 32);
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          image.dispose();
-          picture.dispose();
-          await file.writeAsBytes(bytes!.buffer.asUint8List());
-          final provider = coverImageProvider(
-            file.path,
-            cacheWidth: PlayerArtwork.miniCacheWidth,
-          )!;
-          final stream = provider.resolve(ImageConfiguration.empty);
-          final done = Completer<void>();
-          late final ImageStreamListener listener;
-          listener = ImageStreamListener((info, _) {
-            info.dispose();
-            stream.removeListener(listener);
-            done.complete();
-          });
-          stream.addListener(listener);
-          await done.future;
-          return file.path;
-        })
-        .then((path) => path!);
+/// A one-colour cover file, its lowest fifth in [bottom] if given, decoded
+/// into the image cache the way the glow asks for it.
+Future<String> _cover(
+  WidgetTester tester,
+  Directory directory,
+  Color color, {
+  Color? bottom,
+}) => tester
+    .runAsync(() async {
+      final file = File(
+        '${directory.path}/${color.toARGB32()}-${bottom?.toARGB32()}.png',
+      );
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder)..drawColor(color, BlendMode.src);
+      if (bottom != null) {
+        canvas.drawRect(
+          const Rect.fromLTRB(0, 25.6, 32, 32),
+          Paint()..color = bottom,
+        );
+      }
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(32, 32);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      picture.dispose();
+      await file.writeAsBytes(bytes!.buffer.asUint8List());
+      final provider = coverImageProvider(
+        file.path,
+        cacheWidth: PlayerArtwork.miniCacheWidth,
+      )!;
+      final stream = provider.resolve(ImageConfiguration.empty);
+      final done = Completer<void>();
+      late final ImageStreamListener listener;
+      listener = ImageStreamListener((info, _) {
+        info.dispose();
+        stream.removeListener(listener);
+        done.complete();
+      });
+      stream.addListener(listener);
+      await done.future;
+      return file.path;
+    })
+    .then((path) => path!);
 
 void main() {
   late Directory directory;
@@ -86,7 +98,14 @@ void main() {
     bool preload = false,
     bool reducedMotion = false,
     double fadeStart = 0.72,
+    Widget Function(Widget glow)? page,
   }) async {
+    final glow = MornyeCoverGlow(
+      artUri: artUri,
+      visible: visible,
+      preload: preload,
+      fadeStart: fadeStart,
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -96,12 +115,7 @@ void main() {
             ).copyWith(disableAnimations: reducedMotion),
             child: RepaintBoundary(
               key: painting,
-              child: MornyeCoverGlow(
-                artUri: artUri,
-                visible: visible,
-                preload: preload,
-                fadeStart: fadeStart,
-              ),
+              child: page?.call(glow) ?? glow,
             ),
           ),
         ),
@@ -189,24 +203,60 @@ void main() {
     expect(dimmed, greaterThan(mornyeLabelBackgroundLuminance - 0.03));
   });
 
-  testWidgets('no line is left where the soft copy ends', (tester) async {
+  testWidgets('the cover melts down the page without a band', (tester) async {
     final white = await _cover(tester, directory, const Color(0xffffffff));
-    // The fade is 114 dp, 28.5 pixels of the drawn image: its last row is
-    // covered in half.
-    await pumpGlow(tester, artUri: white, fadeStart: 0.715);
+    // The whole page: the cover, its glow and the dark layer for the labels.
+    await pumpGlow(
+      tester,
+      artUri: white,
+      page: (glow) => Stack(
+        fit: StackFit.expand,
+        children: [
+          MornyePlayerBackground(
+            artUri: null,
+            fadeStart: ui.lerpDouble(0.72, 1, MornyeMotionGlow.colourStart)!,
+            artwork: const ColoredBox(color: Colors.white),
+          ),
+          glow,
+          const MornyeControlsDim(strength: 1, fadeStart: 0.72),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final rows = [
+      for (var y = 200; y < 800; y += 10) (await painted(tester, 200, y))[0],
+    ];
+    expect(rows.first, 255);
+    // One even colour under the controls, not a page that grows darker.
+    expect(rows.sublist(30).toSet(), {rows.last});
+    for (var i = 1; i < rows.length; i++) {
+      // Never lighter again, and no steep stretch: that shows as a band.
+      expect(
+        rows[i - 1] - rows[i],
+        inInclusiveRange(-1, 14),
+        reason: 'from ${190 + i * 10} dp: $rows',
+      );
+    }
+  });
+
+  testWidgets('nothing of the cover shows twice below its edge', (
+    tester,
+  ) async {
+    // Blue above, red in the lowest fifth: blue must not come back below.
+    final cover = await _cover(
+      tester,
+      directory,
+      const Color(0xff2020d0),
+      bottom: const Color(0xffd02020),
+    );
+    await pumpGlow(tester, artUri: cover);
 
     final drawn = await pixels(tester);
-    final colour = pixel(drawn, 50, drawn.$1.height - 1);
-    // The soft copy is all but gone in its last row, and gone after it.
-    for (var y = 28; y < 32; y++) {
+    // The cover's edge is row 28 of the drawn image.
+    for (var y = 30; y < drawn.$1.height; y++) {
       final row = pixel(drawn, 50, y);
-      for (var channel = 0; channel < 3; channel++) {
-        expect(
-          row[channel],
-          closeTo(colour[channel], y == 28 ? 3 : 1),
-          reason: 'row $y',
-        );
-      }
+      expect(row[0], greaterThan(row[2]), reason: 'row $y');
     }
   });
 

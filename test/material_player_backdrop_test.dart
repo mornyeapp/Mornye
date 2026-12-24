@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
+import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
 const _key = ValueKey('backdrop');
@@ -105,11 +106,10 @@ class _WholeBoxMask extends StatelessWidget {
               transitionOnUserGestures: true,
               child: ShaderMask(
                 blendMode: BlendMode.dstIn,
-                shaderCallback: (bounds) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0, 0.72, 1],
-                  colors: [Colors.white, Colors.white, Colors.transparent],
+                shaderCallback: (bounds) => mornyeEasedGradient(
+                  Colors.white,
+                  Colors.white.withValues(alpha: 0),
+                  start: 0.72,
                 ).createShader(bounds),
                 child: PlayerArtwork(
                   artUri: mediaItem.artUri?.toString(),
@@ -199,7 +199,8 @@ Future<void> _waitForImages(WidgetTester tester) async {
 /// copy may change: rounding, by at most two levels in a channel (Linux
 /// rasterizes the noise cover two levels apart, macOS one). With an
 /// opaque cover only a few channels are left where the offscreen's origin
-/// rounded a sample differently; a translucent cover blends every pixel.
+/// rounded a sample or the eased mask differently; a translucent cover
+/// blends every pixel.
 void _expectRounding(
   Uint8List band,
   Uint8List whole, {
@@ -209,7 +210,7 @@ void _expectRounding(
   final difference = _difference(band, whole);
   expect(difference.max, lessThanOrEqualTo(2), reason: reason);
   if (opaque) {
-    expect(difference.count, lessThan(band.length ~/ 5000), reason: reason);
+    expect(difference.count, lessThan(band.length ~/ 200), reason: reason);
   }
 }
 
