@@ -54,6 +54,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **An equalizer setting for each output**: On Android and iOS, choose *Use this for* your headphones, car or speaker on the Equalizer page, and that output keeps its own setting. It comes back by itself whenever you listen there, and every other output stays on the general one.
 - **Edit details and find lyrics for several songs at once**: Select songs in the Library and choose *Edit details* to change the artist, album, genre, cover and more on all of them. Only the fields you change are saved. *Find lyrics* looks up lyrics for the selected songs that have none and leaves the others alone.
 - **Missing songs of one album**: The page of an incomplete album in your Library says how many songs are missing and offers *Download missing songs* for that album only. It is also in the menu you get when you hold or right-click the album, and the Albums page offers it for every incomplete album while its *Incomplete* filter is on.
+- **Download songs again when their files are gone**: Select songs whose file no longer exists and choose *Download again*, or start from *Cleanup Missing Files* in the Library settings, which now asks whether to download the songs again or remove them. Songs without a reliable match online stay in your Library, and a finished download replaces the old entry.
 
 ### Improved
 

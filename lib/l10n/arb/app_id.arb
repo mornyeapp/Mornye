@@ -3859,7 +3859,7 @@
   "@libraryFindMovedDownloadsNone": {
     "description": "Subtitle of the greyed out Find Moved Downloads action while nothing has been downloaded with the app"
   },
-  "libraryCleanupMissingFilesSubtitle": "Bersihkan lagu yang sudah tidak ada",
+  "libraryCleanupMissingFilesSubtitle": "Cari lagu yang filenya sudah tidak ada, lalu download lagi atau hapus dari Koleksi",
   "@libraryCleanupMissingFilesSubtitle": {
     "description": "Subtitle for cleanup button"
   },
@@ -12882,6 +12882,14 @@
   "trackRedownloadConfirmMessage": "Mencari lagu ini secara online dan mendownloadnya lagi dengan setelan download kamu.\n\nFile yang sekarang dipertahankan. File baru disimpan di folder download kamu.\n\nHanya hasil yang meyakinkan yang masuk antrean.",
   "trackRedownloadNoMatch": "Tidak ada hasil online yang meyakinkan untuk lagu ini",
   "trackRedownloadAlreadyQueued": "Lagu ini sudah ada di antrean download",
+  "downloadAgain": "Download lagi",
+  "downloadAgainMessage": "{count, plural, =1{File lagu ini sudah tidak ada. Lagunya dicari online dan didownload lagi dengan setelan download kamu.} other{File {count} lagu sudah tidak ada. Lagunya dicari online dan didownload lagi dengan setelan download kamu.}}\n\nHanya hasil yang meyakinkan yang didownload. Lagu yang tidak ketemu tetap ada di Koleksi seperti sekarang.",
+  "downloadAgainQueuedWithSkipped": "{addedCount, plural, other{Menambahkan {addedCount} lagu ke antrean}}. {skippedCount, plural, other{{skippedCount} lagu tanpa hasil yang meyakinkan dibiarkan}}",
+  "downloadAgainNoMatch": "{count, plural, other{Tidak ada hasil online yang meyakinkan. Lagunya tetap ada di Koleksi.}}",
+  "downloadAgainAlreadyQueued": "{count, plural, =1{Lagu ini sudah ada di antrean download} other{Lagu-lagu ini sudah ada di antrean download}}",
+  "libraryCleanupDownloadAgainSubtitle": "{count, plural, other{Cari {count} lagu secara online dan download lagi}}",
+  "libraryCleanupRemove": "Hapus dari Koleksi",
+  "libraryCleanupRemoveSubtitle": "{count, plural, other{Hapus {count} lagu yang filenya sudah tidak ada dari daftar}}",
   "reEnrichBestMatches": "Paling cocok",
   "reEnrichOtherResults": "Hasil lain",
   "reEnrichNoCloseMatch": "Tidak ada yang cocok",

@@ -33,6 +33,11 @@ class _Library extends LocalLibraryNotifier {
   @override
   Future<int> cleanupMissingFiles({String? iosBookmark}) => _cleanup();
 
+  List<LocalLibraryItem> _missing = const [];
+
+  @override
+  Future<List<LocalLibraryItem>> findMissingFiles() async => _missing;
+
   void _beginScan() => state = state.copyWith(isScanning: true);
 }
 
@@ -48,6 +53,11 @@ class _History extends DownloadHistoryNotifier {
 
   @override
   Future<int> cleanupOrphanedDownloads() => _cleanup();
+
+  List<DownloadHistoryItem> _orphaned = const [];
+
+  @override
+  Future<List<DownloadHistoryItem>> findOrphanedDownloads() async => _orphaned;
 
   @override
   Future<({int relinked, int missing})> findMovedDownloads() =>
@@ -243,6 +253,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Removed 2 missing files from library'), findsOneWidget);
       expect(tester.widget<SettingsItem>(_cleanupRow).onTap, isNotNull);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('cleanup offers the missing songs again first ($mornye)', (
+      tester,
+    ) async {
+      var calls = 0;
+      LocalLibraryItem song(String path) => LocalLibraryItem(
+        id: path,
+        trackName: 'Song',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: path,
+        scannedAt: DateTime(2026),
+      );
+      await _mount(
+        tester,
+        mornye: mornye,
+        library: _Library(LocalLibraryState(totalCount: 3), () async {
+          calls++;
+          return 2;
+        }).._missing = [song('/gone/a.flac'), song('/gone/b.flac')],
+        // A download can have a scanned row too; it counts once.
+        history: _History(1, () async => 0)
+          .._orphaned = [
+            DownloadHistoryItem(
+              id: 'download',
+              trackName: 'Song',
+              artistName: 'Artist',
+              albumName: 'Album',
+              filePath: '/gone/a.flac',
+              service: 'example-provider',
+              downloadedAt: DateTime(2026),
+            ),
+          ],
+      );
+      Future<void> open() async {
+        await tester.tap(find.text('Cleanup Missing Files'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('the 2 songs online'), findsOneWidget);
+      }
+
+      // Closing the sheet changes nothing.
+      await open();
+      Navigator.of(tester.element(find.text('Remove from Library'))).pop();
+      await tester.pumpAndSettle();
+      expect(calls, 0);
+      expect(tester.widget<SettingsItem>(_cleanupRow).onTap, isNotNull);
+
+      await open();
+      await tester.tap(find.text('Download again'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The files of 2 songs'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(calls, 0);
+
+      await open();
+      await tester.tap(find.text('Remove from Library'));
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(find.text('Removed 2 missing files from library'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

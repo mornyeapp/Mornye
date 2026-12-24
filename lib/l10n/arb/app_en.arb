@@ -5042,7 +5042,7 @@
   "@libraryCleanupMissingFiles": {
     "description": "Button to remove entries for missing files"
   },
-  "libraryCleanupMissingFilesSubtitle": "Remove entries for files that no longer exist",
+  "libraryCleanupMissingFilesSubtitle": "Find songs whose file is gone, then download them again or remove them",
   "@libraryCleanupMissingFilesSubtitle": {
     "description": "Subtitle for cleanup button"
   },
@@ -5966,6 +5966,71 @@
   "trackRedownloadAlreadyQueued": "This song is already in the download queue",
   "@trackRedownloadAlreadyQueued": {
     "description": "Snackbar when re-download finds the song already waiting in the download queue"
+  },
+  "downloadAgain": "Download again",
+  "@downloadAgain": {
+    "description": "Selection action, dialog title and cleanup choice: download the songs whose file is gone once more. The selection action appends their number in parentheses"
+  },
+  "downloadAgainMessage": "{count, plural, =1{The file of this song is gone. It is looked up online and downloaded again with your download settings.} other{The files of {count} songs are gone. They are looked up online and downloaded again with your download settings.}}\n\nOnly a reliable match is downloaded. A song without one stays in your Library as it is.",
+  "@downloadAgainMessage": {
+    "description": "Confirmation before songs whose file is gone are matched online and downloaded again",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAgainQueuedWithSkipped": "{addedCount, plural, =1{Added 1 track to queue} other{Added {addedCount} tracks to queue}}. {skippedCount, plural, =1{1 song without a reliable match stays as it is} other{{skippedCount} songs without a reliable match stay as they are}}",
+  "@downloadAgainQueuedWithSkipped": {
+    "description": "Snackbar after some songs whose file is gone were queued and the others had no reliable online match",
+    "placeholders": {
+      "addedCount": {
+        "type": "int"
+      },
+      "skippedCount": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAgainNoMatch": "{count, plural, =1{No reliable online match found. The song stays in your Library.} other{No reliable online matches found. The songs stay in your Library.}}",
+  "@downloadAgainNoMatch": {
+    "description": "Snackbar when none of the songs whose file is gone has a reliable online match",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAgainAlreadyQueued": "{count, plural, =1{This song is already in the download queue} other{These songs are already in the download queue}}",
+  "@downloadAgainAlreadyQueued": {
+    "description": "Snackbar when every song whose file is gone already waits in the download queue",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryCleanupDownloadAgainSubtitle": "{count, plural, =1{Look up the song online and download it again} other{Look up the {count} songs online and download them again}}",
+  "@libraryCleanupDownloadAgainSubtitle": {
+    "description": "Under the Download again choice of Cleanup Missing Files, with the number of songs whose file is gone",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryCleanupRemove": "Remove from Library",
+  "@libraryCleanupRemove": {
+    "description": "Choice of Cleanup Missing Files: take the entries of songs whose file is gone out of the Library"
+  },
+  "libraryCleanupRemoveSubtitle": "{count, plural, =1{Remove the entry of 1 song whose file is gone} other{Remove the entries of {count} songs whose files are gone}}",
+  "@libraryCleanupRemoveSubtitle": {
+    "description": "Under the Remove from Library choice of Cleanup Missing Files, with the number of songs whose file is gone",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "trackReEnrichBatchSubtitle": "Choose an online or manual update, then review every change before writing",
   "@trackReEnrichBatchSubtitle": {

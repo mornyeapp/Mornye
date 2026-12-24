@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/missing_song_files_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -48,6 +49,62 @@ void main() {
       expect(find.text('Add to playlist'), findsOneWidget);
     },
   );
+
+  testWidgets('a selection offers its songs without a file again', (
+    tester,
+  ) async {
+    final asked = <List<String>>[];
+    List<UnifiedLibraryItem> items(List<String> paths) => [
+      for (final path in paths)
+        UnifiedLibraryItem.fromLocalLibrary(
+          LocalLibraryItem(
+            id: path,
+            trackName: path,
+            artistName: 'Artist',
+            albumName: 'Album',
+            filePath: path,
+            scannedAt: DateTime(2026),
+          ),
+        ),
+    ];
+    Widget bar(List<String> paths) => ProviderScope(
+      overrides: [
+        playerUiEnabledProvider.overrideWithValue(false),
+        missingSongFileCheckProvider.overrideWithValue((paths) async {
+          asked.add(paths);
+          return {
+            for (final path in paths)
+              if (path.contains('gone')) path,
+          };
+        }),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: LibrarySelectionPlaybackActions(
+            items: items(paths),
+            onClose: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(bar(['here-1']));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Download again'), findsNothing);
+    await tester.pumpWidget(bar(['here-1', 'gone-1', 'gone-2']));
+    await tester.pumpAndSettle();
+    expect(find.text('Download again (2)'), findsOneWidget);
+    // Songs already looked at are not looked at again.
+    expect(asked, [
+      ['here-1'],
+      ['gone-1', 'gone-2'],
+    ]);
+    await tester.pumpWidget(bar(['here-1', 'gone-2']));
+    await tester.pumpAndSettle();
+    expect(find.text('Download again (1)'), findsOneWidget);
+    expect(asked, hasLength(2));
+  });
 
   for (final mornye in [false, true]) {
     for (final size in [const Size(390, 844), const Size(844, 390)]) {

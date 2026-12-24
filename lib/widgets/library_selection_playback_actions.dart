@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/track_redownload.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/missing_song_files_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -36,6 +39,16 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
   ) {
     final colors = Theme.of(context).colorScheme;
     final showPlayer = ref.watch(playerUiEnabledProvider);
+    final gone = ref.watch(missingSongFilesProvider);
+    ref
+        .read(missingSongFilesProvider.notifier)
+        .look(items.map((item) => item.filePath));
+    final missing = gone.isEmpty
+        ? const <LocalLibraryItem>[]
+        : [
+            for (final item in items)
+              if (gone.contains(item.filePath)) ?redownloadSourceOf(item),
+          ];
     final actions = <SelectionActionButton>[
       if (items.any((item) => networkOfflineOrigin(item) != null))
         SelectionActionButton(
@@ -125,6 +138,21 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
             onClose();
             unawaited(showHiResBatchCheckSheet(root, items));
           },
+        ),
+      if (missing.isNotEmpty)
+        SelectionActionButton(
+          id: SelectionActionId.downloadAgain,
+          icon: Icons.download_outlined,
+          label: '${context.l10n.downloadAgain} (${missing.length})',
+          colorScheme: colors,
+          group: SelectionActionGroup.file,
+          onPressed: () => redownloadMissingSongs(
+            Navigator.of(context, rootNavigator: true).context,
+            missing,
+            onQueued: () {
+              if (context.mounted) onClose();
+            },
+          ),
         ),
       if (deviceTransferAction(context, items, onDone: onClose)
           case final action?)

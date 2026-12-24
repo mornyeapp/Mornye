@@ -9,6 +9,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/controllers/library_re_enrich_all.dart';
+import 'package:mornye/controllers/track_redownload.dart';
+import 'package:mornye/models/library_database_models.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_scan_failure.dart';
@@ -320,6 +323,34 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     }
   }
 
+  /// True to remove the entries of [count] songs, false to download the
+  /// songs again.
+  Future<bool?> _askAboutMissingFiles(int count) => showAppBottomSheet<bool>(
+    context: context,
+    useRootNavigator: true,
+    title: context.l10n.libraryCleanupMissingFiles,
+    builder: (context) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppSheetOption(
+          leading: const AppIcon(Icons.download_outlined),
+          title: Text(context.l10n.downloadAgain),
+          subtitle: Text(
+            context.l10n.libraryCleanupDownloadAgainSubtitle(count),
+          ),
+          onTap: () => Navigator.pop(context, false),
+        ),
+        AppSheetOption(
+          leading: const AppIcon(Icons.delete_outline),
+          title: Text(context.l10n.libraryCleanupRemove),
+          subtitle: Text(context.l10n.libraryCleanupRemoveSubtitle(count)),
+          onTap: () => Navigator.pop(context, true),
+        ),
+        const SizedBox(height: 8),
+      ],
+    ),
+  );
+
   Future<void> _cleanupMissingFiles() async {
     if (_isCleaningMissingFiles ||
         _isFindingMovedDownloads ||
@@ -330,6 +361,26 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     final downloads = ref.read(downloadHistoryProvider.notifier);
     setState(() => _isCleaningMissingFiles = true);
     try {
+      final missing = <String, LocalLibraryItem>{
+        for (final song in await library.findMissingFiles())
+          song.filePath: song,
+        for (final song in await downloads.findOrphanedDownloads())
+          song.filePath: ?redownloadSourceOf(
+            UnifiedLibraryItem.fromDownloadHistory(song),
+          ),
+      };
+      if (!mounted) return;
+      if (missing.isNotEmpty) {
+        // Nothing runs while the sheet waits for an answer.
+        setState(() => _isCleaningMissingFiles = false);
+        final remove = await _askAboutMissingFiles(missing.length);
+        if (remove == null || !mounted) return;
+        if (!remove) {
+          await redownloadMissingSongs(context, [...missing.values]);
+          return;
+        }
+        setState(() => _isCleaningMissingFiles = true);
+      }
       final missingLibraryEntries = await library.cleanupMissingFiles();
       final orphanedDownloads = await downloads.cleanupOrphanedDownloads();
       if (!mounted) return;

@@ -453,6 +453,24 @@ void main() {
     },
   );
 
+  test('looking for missing rows tells their ids and removes none', () async {
+    final db = _CleanupDatabase();
+    for (var i = 0; i < 300; i++) {
+      db.add(i.toString().padLeft(4, '0'), 'file-$i');
+    }
+    final missing = <String>[];
+    final removed = await cleanupMissingLibraryRows(
+      db,
+      onMissing: missing.addAll,
+      checkPaths: (paths) async => {
+        for (final path in paths) path: path != 'file-3' && path != 'file-299',
+      },
+    );
+    expect(removed, 0);
+    expect(missing, ['0003', '0299']);
+    expect(db.rows, hasLength(300));
+  });
+
   test(
     'cleanup retains repaired paths, newly added rows and unavailable sources',
     () async {

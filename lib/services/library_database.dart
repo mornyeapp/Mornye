@@ -1171,12 +1171,14 @@ class LibraryDatabase {
   Future<int> cleanupMissingFiles({
     String? sourceId,
     Future<bool> Function()? canDelete,
+    void Function(Iterable<String> ids)? onMissing,
   }) async {
     final db = await database;
     final removed = await cleanupMissingLibraryRows(
       db,
       sourceId: sourceId,
       canDelete: canDelete,
+      onMissing: onMissing,
     );
 
     if (removed > 0) {

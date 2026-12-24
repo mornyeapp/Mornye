@@ -1530,6 +1530,26 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     return committed.deleted;
   }
 
+  /// The downloads [cleanupOrphanedDownloads] would remove. Nothing changes.
+  Future<List<DownloadHistoryItem>> findOrphanedDownloads() async {
+    const pageSize = 256;
+    final ids = <String>[];
+    for (var offset = 0; ; offset += pageSize) {
+      final entries = await _db.getEntriesWithPathsPage(
+        limit: pageSize,
+        offset: offset,
+      );
+      if (entries.isEmpty) break;
+      ids.addAll((await _inspectOrphanedEntries(entries)).orphanedIds);
+      if (entries.length < pageSize) break;
+    }
+    if (ids.isEmpty) return const [];
+    return [
+      for (final json in (await _db.getByIds(ids)).values)
+        DownloadHistoryItem.fromJson(json),
+    ];
+  }
+
   /// Relinks downloads whose files were moved: into the current download
   /// folder with the same subfolders and name, or to a converted copy next to
   /// the old file. Unlike [cleanupOrphanedDownloads], nothing is removed;

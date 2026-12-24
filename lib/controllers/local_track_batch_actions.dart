@@ -1109,7 +1109,9 @@ class BatchReEnrichRunner {
 
 /// Cancellation stops further matching and retains reliable matches already
 /// resolved, matching the queue action's existing partial-completion behavior.
-Future<({List<Track> tracks, int skipped})> matchLocalTracksForFlac(
+/// [items] holds the song of each found track, in the same order.
+Future<({List<Track> tracks, List<LocalLibraryItem> items, int skipped})>
+matchLocalTracksForFlac(
   List<LocalLibraryItem> items, {
   required Future<LocalTrackRedownloadResolution> Function(LocalLibraryItem)
   resolve,
@@ -1117,6 +1119,7 @@ Future<({List<Track> tracks, int skipped})> matchLocalTracksForFlac(
   required void Function(int, LocalLibraryItem) onProgress,
 }) async {
   final tracks = <Track>[];
+  final matched = <LocalLibraryItem>[];
   var skipped = 0;
   for (var index = 0; index < items.length; index++) {
     if (shouldStop()) break;
@@ -1125,6 +1128,7 @@ Future<({List<Track> tracks, int skipped})> matchLocalTracksForFlac(
       final resolution = await resolve(items[index]);
       if (resolution.canQueue && resolution.match != null) {
         tracks.add(resolution.match!);
+        matched.add(items[index]);
       } else {
         skipped++;
       }
@@ -1132,7 +1136,7 @@ Future<({List<Track> tracks, int skipped})> matchLocalTracksForFlac(
       skipped++;
     }
   }
-  return (tracks: tracks, skipped: skipped);
+  return (tracks: tracks, items: matched, skipped: skipped);
 }
 
 /// Confirms, then deletes the files behind [selected] and removes their

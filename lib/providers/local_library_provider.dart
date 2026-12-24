@@ -759,6 +759,25 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
   }
 
   Future<int> cleanupMissingFiles({String? iosBookmark}) async {
+    final removed = await _visitMissingFiles();
+    if (removed > 0) await _refreshSummaryFromStorage();
+    return removed;
+  }
+
+  /// The songs [cleanupMissingFiles] would remove. Nothing changes.
+  Future<List<LocalLibraryItem>> findMissingFiles() async {
+    final ids = <String>[];
+    await _visitMissingFiles(onMissing: ids.addAll);
+    return [
+      for (final row in await _db.getByIds(ids)) LocalLibraryItem.fromJson(row),
+    ];
+  }
+
+  /// Removes the rows of files that are gone from every folder that can be
+  /// read, or only tells [onMissing] about them.
+  Future<int> _visitMissingFiles({
+    void Function(Iterable<String> ids)? onMissing,
+  }) async {
     await refreshSourceAvailability();
     var removed = 0;
     for (final source in state.sources) {
@@ -775,6 +794,7 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
         }
         removed += await _db.cleanupMissingFiles(
           sourceId: source.id,
+          onMissing: onMissing,
           canDelete: () async {
             if (isContentUri(source.path)) {
               return await PlatformBridge.probeSafTreeReadAccess(source.path) ==
@@ -794,7 +814,6 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
         }
       }
     }
-    if (removed > 0) await _refreshSummaryFromStorage();
     return removed;
   }
 

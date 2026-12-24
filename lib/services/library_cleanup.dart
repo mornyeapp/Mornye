@@ -479,6 +479,9 @@ Future<int> cleanupMissingLibraryRows(
   Database db, {
   String? sourceId,
   Future<bool> Function()? canDelete,
+
+  /// Gets the ids of the missing rows, which then stay.
+  void Function(Iterable<String> ids)? onMissing,
   Future<Map<String, bool?>> Function(List<String>) checkPaths =
       fileExistenceByPath,
 }) async {
@@ -529,6 +532,10 @@ Future<int> cleanupMissingLibraryRows(
       } catch (_) {
         break;
       }
+    }
+    if (onMissing != null) {
+      onMissing(missing.map((row) => row['id'] as String));
+      continue;
     }
     // Compare the original path as well: a scan may repair it while I/O runs.
     final conditions = List.filled(
