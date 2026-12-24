@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -673,6 +675,47 @@ void main() {
       now = now.add(const Duration(hours: 4));
       await refresher.checkOnResume();
       expect(runs, 2);
+    });
+
+    test('checks again every few hours while the app stays open', () {
+      fakeAsync((async) {
+        var runs = 0;
+        final start = DateTime(2026, 11, 25, 9);
+        final refresher = PodcastRefresher(
+          refreshAll: () async {
+            runs++;
+            return const PodcastRefreshResult();
+          },
+          settings: () => (
+            autoRefresh: true,
+            newEpisodeNotice: false,
+            autoDownload: false,
+            removePlayedDownloads: false,
+          ),
+          notify: (_) async {},
+          download: (_) async {},
+          clock: () => start.add(async.elapsed),
+        );
+
+        async.elapse(const Duration(hours: 7));
+        expect(runs, 0);
+        unawaited(refresher.checkAfterStartup());
+        async.elapse(const Duration(hours: 2, minutes: 59));
+        expect(runs, 1);
+        async.elapse(const Duration(minutes: 1));
+        expect(runs, 2);
+
+        // A check on resume starts the wait anew.
+        async.elapse(const Duration(hours: 2));
+        unawaited(refresher.checkOnResume());
+        async.elapse(const Duration(hours: 1));
+        expect(runs, 3);
+
+        refresher.dispose();
+        expect(async.pendingTimers, isEmpty);
+        async.elapse(const Duration(hours: 9));
+        expect(runs, 3);
+      });
     });
 
     test('newestPerShow keeps the newest of each show', () {

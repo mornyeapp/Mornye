@@ -782,11 +782,11 @@ final podcastDownloadsSizeProvider = FutureProvider.autoDispose<int>((ref) {
 
 // Refresh in the background.
 
-/// Refreshes followed shows after startup and on resume. The shell calls
-/// `checkAfterStartup()` and `checkOnResume()`.
+/// Refreshes followed shows after startup, on resume and every few hours.
+/// The shell calls `checkAfterStartup()` and `checkOnResume()`.
 final podcastRefresherProvider = Provider<PodcastRefresher>((ref) {
   final downloads = ref.watch(podcastDownloadsProvider);
-  return PodcastRefresher(
+  final refresher = PodcastRefresher(
     refreshAll: () => ref.read(podcastsProvider.notifier).refreshAll(),
     settings: () {
       final settings = ref.read(settingsProvider);
@@ -808,6 +808,8 @@ final podcastRefresherProvider = Provider<PodcastRefresher>((ref) {
       await downloads.removePlayed();
     },
   );
+  ref.onDispose(refresher.dispose);
+  return refresher;
 });
 
 /// The newest [perShow] of [episodes] of each show, so a feed that
