@@ -194,6 +194,10 @@ from the upstream package are not vendored.
   forgets the last window, so the next change goes out at once. In-app
   listeners and other platforms are unaffected. The queue-platform test
   covers it.
+- Android: create the playback notification channel with default importance,
+  without sound or vibration, on vivo and iQOO phones. OriginOS can hide the
+  media card of a low importance channel. Other phones keep low importance.
+  Android keeps the importance of a channel that already exists.
 - Android: interpret rapid presses of a headset's single multifunction button
   (`HEADSETHOOK` or the Android-rerouted `MEDIA_PLAY_PAUSE`) as transport
   gestures. One press toggles play/pause after Android's 300 ms multi-click

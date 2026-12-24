@@ -25,8 +25,20 @@ val hasMobileDefine = existingDefines.any { entry ->
     runCatching { String(Base64.getDecoder().decode(entry)) }.getOrNull()
         ?.startsWith("MORNYE_MOBILE=") == true
 }
-val buildDartDefines = (if (hasMobileDefine) existingDefines else existingDefines + mobileDefine)
-    .joinToString(",")
+// Some systems offer features only to package names they know. A personal build
+// can use another application ID and name; the defaults are the released app.
+val defaultApplicationId = "com.zarz.mornye"
+val androidApplicationId = providers.environmentVariable("MORNYE_ANDROID_APPLICATION_ID")
+    .orElse(defaultApplicationId).get()
+val androidAppName = providers.environmentVariable("MORNYE_ANDROID_APP_NAME")
+    .orElse("Mornye").get()
+// Released APKs cannot update an app with another ID, so Dart skips update checks.
+val customIdDefine = Base64.getEncoder().encodeToString("MORNYE_CUSTOM_APP_ID=true".toByteArray())
+val buildDartDefines = buildList {
+    addAll(existingDefines)
+    if (!hasMobileDefine) add(mobileDefine)
+    if (androidApplicationId != defaultApplicationId) add(customIdDefine)
+}.joinToString(",")
 project.extensions.extraProperties["dart-defines"] = buildDartDefines
 
 // Flutter reads this when configuring variant tasks, after this build script.
@@ -159,7 +171,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.zarz.mornye"
+        applicationId = androidApplicationId
+        manifestPlaceholders["appName"] = androidAppName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = flutter.minSdkVersion
         targetSdk = 37

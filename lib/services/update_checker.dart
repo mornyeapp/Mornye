@@ -76,7 +76,12 @@ class UpdateHost {
   static const unsupported = UpdateHost(os: 'unsupported');
 
   factory UpdateHost.current() {
-    if (Platform.isAndroid) return android;
+    if (Platform.isAndroid) {
+      // A build with its own application ID cannot install the released APK.
+      return const bool.fromEnvironment('MORNYE_CUSTOM_APP_ID')
+          ? unsupported
+          : android;
+    }
     if (!isDesktopPlatform) return unsupported;
     final arch = archForAbi(Abi.current());
     if (!Platform.isLinux) {

@@ -112,6 +112,23 @@ To build only ARM64, set `MORNYE_RUST_ANDROID_ABIS=arm64-v8a`. The script uses
 the Flutter version in `.fvmrc` and audits the selected split APKs and universal
 APK. Android Gradle builds the Rust native artifacts automatically.
 
+#### Another application ID
+
+Some systems offer features only to package names on a list of their own. vivo
+and iQOO phones (OriginOS), for example, show only those apps in the Origin
+Island. For a personal build, set the application ID and the app's name:
+
+```bash
+MORNYE_ANDROID_APPLICATION_ID=com.example.allowed \
+MORNYE_ANDROID_APP_NAME="Mornye Island" \
+  bash scripts/build_android.sh --lite
+```
+
+Such a build installs next to the released app with its own data, does not
+check for updates, and cannot be installed together with another app that uses
+the same ID. Do not publish a build under another app's ID. Without these
+variables, the build is the usual `com.zarz.mornye`.
+
 ### iOS Builds
 
 The app targets iOS 15.0 and later. The player widget requires iOS 17, and
