@@ -22,11 +22,6 @@ class _Settings extends SettingsNotifier {
   AppSettings build() => const AppSettings();
 }
 
-class _Jobs extends LinkLibraryJobsClient {
-  @override
-  LinkLibraryJobsState build() => const LinkLibraryJobsState();
-}
-
 class _Receiver extends Fake implements LinkPhoneReceiver {}
 
 class _Sender extends Fake implements LinkPhoneSender {}
@@ -62,7 +57,7 @@ void main() {
             initial: const LinkComputerPermissions(loaded: true),
           ),
         ),
-        linkLibraryJobsProvider.overrideWith(_Jobs.new),
+        linkLibraryJobsProvider.overrideWithValue(const LinkLibraryJobsState()),
         linkPhoneLibraryProvider.overrideWithValue(null),
         linkPhoneReceiverProvider.overrideWithValue(_Receiver()),
         linkPhoneSenderProvider.overrideWithValue(_Sender()),

@@ -85,7 +85,6 @@ void main() {
     // Radio is on for a new install.
     expect(_bar(tester).radio, isTrue);
 
-
     await _tap(
       tester,
       find
