@@ -884,7 +884,11 @@ extension _ArtistScreenSections on _ArtistScreenState {
                   ? Row(
                       children: [
                         Expanded(child: heading),
-                        _buildPopularPager(context, pageCount),
+                        ValueListenableBuilder<int>(
+                          valueListenable: _popularPage,
+                          builder: (context, page, _) =>
+                              _buildPopularPager(context, page, pageCount),
+                        ),
                       ],
                     )
                   : heading,
@@ -894,11 +898,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
               child: PageView.builder(
                 controller: _popularPageController,
                 itemCount: pageCount,
-                onPageChanged: (page) {
-                  setState(() {
-                    _popularCurrentPage = page;
-                  });
-                },
+                onPageChanged: (page) => _popularPage.value = page,
                 itemBuilder: (context, pageIndex) {
                   final startIndex = pageIndex * tracksPerPage;
                   final endIndex = (startIndex + tracksPerPage).clamp(
@@ -932,24 +932,27 @@ extension _ArtistScreenSections on _ArtistScreenState {
               Center(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: List.generate(pageCount, (index) {
-                      final isActive = _popularCurrentPage == index;
-                      return Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        width: isActive ? 8 : 6,
-                        height: isActive ? 8 : 6,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isActive
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant.withValues(
-                                  alpha: 0.3,
-                                ),
-                        ),
-                      );
-                    }),
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _popularPage,
+                    builder: (context, page, _) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(pageCount, (index) {
+                        final isActive = page == index;
+                        return Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: isActive ? 8 : 6,
+                          height: isActive ? 8 : 6,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isActive
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant.withValues(
+                                    alpha: 0.3,
+                                  ),
+                          ),
+                        );
+                      }),
+                    ),
                   ),
                 ),
               ),
@@ -962,9 +965,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
   /// A mouse cannot swipe the Popular pages on a Material computer, so two
   /// arrows at the heading's end step them; over the rows they would cover
   /// a row's actions.
-  Widget _buildPopularPager(BuildContext context, int pageCount) {
+  Widget _buildPopularPager(BuildContext context, int shown, int pageCount) {
     final l10n = context.l10n;
-    final page = _popularCurrentPage.clamp(0, pageCount - 1);
+    final page = shown.clamp(0, pageCount - 1);
     void step(int direction) {
       // From where the pages stand now, so a click during a step still lands
       // on a whole page.

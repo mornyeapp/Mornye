@@ -254,7 +254,10 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
   final PageController _popularPageController = PageController();
   final SelectionOverlayController _selectionOverlay =
       SelectionOverlayController();
-  int _popularCurrentPage = 0;
+
+  /// The Popular page on show. Only its dots and arrows follow it: a swipe
+  /// passes the middle while the pages move.
+  final _popularPage = ValueNotifier<int>(0);
 
   bool _isFetchingDiscography = false;
   int _discographyFetchGeneration = 0;
@@ -372,6 +375,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
     _scrollController.dispose();
     _showTitleInAppBar.dispose();
     _popularPageController.dispose();
+    _popularPage.dispose();
     super.dispose();
   }
 

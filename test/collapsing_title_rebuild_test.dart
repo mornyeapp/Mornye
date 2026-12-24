@@ -286,6 +286,25 @@ void main() {
           isNotEmpty,
         );
 
+        if (page == 'artist') {
+          final popular = find.byType(PageView).first;
+          final dot = find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.constraints == BoxConstraints.tight(const Size(8, 8)) &&
+                widget.decoration is BoxDecoration,
+          );
+          await tester.ensureVisible(popular);
+          await tester.pump();
+          final first = tester.getCenter(dot).dx;
+          final pages = tester.widget<PageView>(popular).controller!;
+          pages.jumpTo(pages.position.viewportDimension * 0.6);
+          await tester.pump();
+          // The dots follow a swipe past the middle by themselves.
+          expect(tester.getCenter(dot).dx, greaterThan(first));
+          expect(pageBuilds, 0);
+        }
+
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       });
