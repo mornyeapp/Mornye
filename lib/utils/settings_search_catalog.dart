@@ -788,19 +788,17 @@ class SettingsSearchCatalog {
                ],
              ),
            ],
-           if (mornye != false)
-             SettingsSearchEntry(
-               icon: Icons.blur_on,
-               title: l10n.playerMovingBackground,
-               subtitle: l10n.playerMovingBackgroundDescription,
-               keywords: const [
-                 'mornye',
-                 'animated background',
-                 'fluid',
-                 'blur',
-                 'cover colours',
-               ],
-             ),
+           SettingsSearchEntry(
+             icon: Icons.blur_on,
+             title: l10n.playerMovingBackground,
+             subtitle: l10n.playerMovingBackgroundDescription,
+             keywords: const [
+               'animated background',
+               'fluid',
+               'blur',
+               'cover colours',
+             ],
+           ),
            if (!isDesktopPlatform) ...[
              SettingsSearchEntry(
                icon: Icons.splitscreen_outlined,

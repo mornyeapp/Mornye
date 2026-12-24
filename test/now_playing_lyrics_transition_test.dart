@@ -1047,6 +1047,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the Material moving background goes with both cover styles', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.light(),
+      size: const Size(390, 844),
+    );
+    mediaItems.add(item('first'));
+    await settlePlayer(tester);
+    final moving = find.byType(MaterialMovingBackdrop);
+    expect(moving, findsNothing, reason: 'off by default');
+
+    final settings = ProviderScope.containerOf(
+      tester.element(find.byType(NowPlayingScreen)),
+    ).read(settingsProvider.notifier);
+    settings.setPlayerMovingBackground(true);
+    await settlePlayer(tester);
+    expect(
+      find.descendant(
+        of: find.byType(MaterialPlayerBackdrop),
+        matching: moving,
+      ),
+      findsOneWidget,
+    );
+
+    // Behind the lyrics too.
+    final lyrics = find.byKey(const ValueKey('material-lyrics-toggle'));
+    await tester.tap(lyrics);
+    await settlePlayer(tester);
+    expect(moving, findsOneWidget);
+    await tester.tap(lyrics);
+    await settlePlayer(tester);
+
+    settings.setPlayerCoverStyle('default');
+    await settlePlayer(tester);
+    expect(find.byType(MaterialPlayerBackdrop), findsNothing);
+    expect(moving, findsOneWidget);
+    expect(tester.getSize(moving), const Size(390, 844));
+
+    settings.setPlayerMovingBackground(false);
+    await settlePlayer(tester);
+    expect(moving, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the open Material player readies the next song\'s colours', (
     tester,
   ) async {

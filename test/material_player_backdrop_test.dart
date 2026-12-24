@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart'
     show
@@ -14,9 +15,12 @@ import 'package:flutter/rendering.dart'
         ShaderMaskLayer,
         debugOnProfilePaint;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
+import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
@@ -901,6 +905,60 @@ void main() {
     expect(_blur(tester), isNot(same(first)));
     expect(first.debugDisposed, isTrue);
   });
+
+  for (final surface in [Colors.black, Colors.white]) {
+    testWidgets('the moving background drifts while playing and stays as '
+        'close to $surface as the still blur', (tester) async {
+      tester.view.physicalSize = const Size(200, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(DecorativePhase.debugResetClock);
+      Widget page({required bool playing}) => ProviderScope(
+        key: ValueKey(playing),
+        overrides: [playbackPlayingProvider.overrideWithValue(playing)],
+        child: _app(
+          MaterialPlayerBackdrop(
+            mediaItem: _item(_cover),
+            colorScheme: _scheme.copyWith(surface: surface),
+            showArtwork: false,
+            movingBackground: true,
+          ),
+        ),
+      );
+      Future<void> shown() async {
+        for (var i = 0; i < 40; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+      }
+
+      await tester.pumpWidget(page(playing: true));
+      await shown();
+      expect(_cached, findsNothing, reason: 'it takes the still blur\'s place');
+      final start = await _capture(tester, 1);
+      await tester.pump(MornyeMovingBackdrop.loop ~/ 4);
+      final later = await _capture(tester, 1);
+      expect(_meanDifference(start, later), greaterThan(4));
+      // The surface keeps 72% of every pixel, whatever the cover.
+      final base = (surface.r * 255 * 0.72).round();
+      for (final page in [start, later]) {
+        for (var i = 0; i < page.length; i++) {
+          if (i % 4 == 3) continue;
+          expect(page[i], inInclusiveRange(base - 2, base + 73));
+        }
+      }
+
+      await tester.pumpWidget(page(playing: false));
+      await shown();
+      final paused = await _capture(tester, 1);
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      await tester.pump(MornyeMovingBackdrop.loop ~/ 4);
+      expect(await _capture(tester, 1), paused);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final dpr in [1.0, 3.0]) {
     for (final dragToClose in [false, true]) {

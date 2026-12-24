@@ -13036,6 +13036,7 @@
   "autoHideLyricsControlsHint": "Sembunyikan kontrol setelah 5 detik di lirik",
   "compactPlayerHint": "Sisakan bilah tipis saat kontrol tersembunyi",
   "motionArtworkHint": "Putar sampul animasi di pemutar",
+  "playerMovingBackgroundHint": "Warna dari sampul bergerak pelan di belakang pemutar",
   "gaplessPlaybackDescription": "Mulai lagu berikutnya tepat saat lagu selesai, tanpa hening di antaranya. AutoMix menggantikannya selama hidup.",
   "compactPlayer": "Pemutar ringkas",
   "compactPlayerDescription": "Saat lirik dibiarkan, pemutar mengecil jadi bilah tipis supaya lirik mendapat ruang lebih. Satu ketukan mengembalikan pemutar penuh",

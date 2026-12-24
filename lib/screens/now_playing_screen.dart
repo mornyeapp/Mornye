@@ -512,6 +512,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final wholeCover = ref.watch(
       settingsProvider.select((s) => s.playerCoverWhole),
     );
+    // The desktop pane keeps a still background.
+    final movingBackground =
+        !widget.embedded &&
+        ref.watch(settingsProvider.select((s) => s.playerMovingBackground));
     return LyricsScreenAwake(
       visible: _currentPage == 1 && mediaItem != null,
       child: mornye
@@ -521,6 +525,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               fullScreenCover: fullScreenCover,
               coverFade: coverFade,
               wholeCover: wholeCover,
+              movingBackground: movingBackground,
             )
           // Material takes the track's artwork scheme. The providers it needs
           // are read above, so the scoped builder reads none. A skip moves
@@ -536,6 +541,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   fullScreenCover: fullScreenCover,
                   coverFade: coverFade,
                   wholeCover: wholeCover,
+                  movingBackground: movingBackground,
                 ),
               ),
             ),
@@ -548,6 +554,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     required bool fullScreenCover,
     required String coverFade,
     required bool wholeCover,
+    required bool movingBackground,
   }) {
     final mornye = context.isMornye;
     // The desktop pane keeps the larger screens' form.
@@ -1268,8 +1275,22 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       // Under a phone sheet the player recedes on its own background.
       final receding = PageRecede(child: player);
       if (!materialBackdrop) {
-        return _lyricsPointerListener(
-          PlayerArtworkSurface(surface: colorScheme.surface, child: receding),
+        if (!movingBackground) {
+          return _lyricsPointerListener(
+            PlayerArtworkSurface(surface: colorScheme.surface, child: receding),
+          );
+        }
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            RepaintBoundary(
+              child: MaterialMovingBackdrop(
+                artUri: mediaItem.artUri?.toString(),
+                surface: colorScheme.surface,
+              ),
+            ),
+            _lyricsPointerListener(receding),
+          ],
         );
       }
       return Stack(
@@ -1293,6 +1314,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                     coverFade,
                   ),
                   wholeCover: wholeCover,
+                  movingBackground: movingBackground,
                   playsMotionArtwork: true,
                   videoUrl: motionArtwork?.source,
                   resolvingVideo: state?.isLoading == true,

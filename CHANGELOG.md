@@ -13,6 +13,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ## [Unreleased]
 
+### Added
+
+- **Moving background in the Material style**: The cover's colors can now drift slowly behind the Material player too, on phones, tablets and computers. Turn it on in *Settings > Playback > Player screen > Moving background*. It is off by default and stands still while music is paused.
+
 ### Fixed
 
 - With several computers paired to a phone, each of them gets the covers of the phone's songs and can play them, not only the computer the phone last played on.

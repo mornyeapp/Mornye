@@ -12778,6 +12778,10 @@
   "@motionArtworkHint": {
     "description": "One-line subtitle of the Animated artwork switch on a phone"
   },
+  "playerMovingBackgroundHint": "Colors from the cover drift slowly behind the player",
+  "@playerMovingBackgroundHint": {
+    "description": "One-line subtitle of the Moving background switch in the Material style"
+  },
   "gaplessPlaybackDescription":"Start the next song the moment one ends, without silence between them. AutoMix replaces it while on.",
   "@gaplessPlaybackDescription": {
     "description": "Subtitle of the Gapless playback switch"
@@ -14569,7 +14573,7 @@
   "motionArtworkHideStatusBarDescription": "While animated artwork fills the screen",
   "playerMovingBackground": "Moving background",
   "@playerMovingBackground": {
-    "description": "Mornye style setting: the player's background moves slowly instead of standing still"
+    "description": "Setting: the player's background moves slowly instead of standing still"
   },
   "playerMovingBackgroundDescription": "Colours from the cover drift slowly behind the player, lyrics and queue. They stand still while music is paused.",
   "@playerMovingBackgroundDescription": {

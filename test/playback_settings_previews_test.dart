@@ -487,13 +487,13 @@ void main() {
       ).playback)
         entry.targetLabel,
     };
-    final mornyeRows = {
-      _l10n.playerMovingBackground,
-      _l10n.motionArtworkFullScreen,
-    };
-    expect(labels(mornye: false).intersection(mornyeRows), isEmpty);
-    expect(labels(mornye: true), containsAll(mornyeRows));
-    expect(labels(), containsAll(mornyeRows));
+    final mornyeRow = _l10n.motionArtworkFullScreen;
+    expect(labels(mornye: false), isNot(contains(mornyeRow)));
+    expect(labels(mornye: true), contains(mornyeRow));
+    expect(labels(), contains(mornyeRow));
+    for (final mornye in [true, false]) {
+      expect(labels(mornye: mornye), contains(_l10n.playerMovingBackground));
+    }
     expect(labels(mornye: false), contains(_l10n.precisePlayerVolume));
     expect({
       for (final entry in SettingsSearchCatalog(_l10n).playback)

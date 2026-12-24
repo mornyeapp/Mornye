@@ -24,13 +24,16 @@ import 'package:mornye/widgets/player_artwork.dart';
 ///
 /// It goes over [MornyePlayerBackground], whose gradient shows until the
 /// cover is read and wherever this is not [visible]. One shade over the
-/// whole keeps the brightest cover dark enough for white labels.
+/// whole keeps the brightest cover dark enough for white labels. The
+/// Material player lays its own tint over it instead (not [shaded]).
 class MornyeMovingBackdrop extends StatefulWidget {
   const MornyeMovingBackdrop({
     super.key,
     required this.artUri,
     required this.visible,
     required this.moving,
+    this.shaded = true,
+    this.songChange,
   });
 
   final String? artUri;
@@ -41,6 +44,13 @@ class MornyeMovingBackdrop extends StatefulWidget {
   /// False while nothing plays and on a device kept from decorative motion.
   /// Reduced motion and a page that is not on screen stop it by themselves.
   final bool moving;
+
+  /// Whether the black shade that white labels need lies over the colours.
+  final bool shaded;
+
+  /// How one cover's colours give way to the next. Null follows the Mornye
+  /// player ([mornyePlayerPanelMotion]).
+  final AppMotionSpec? songChange;
 
   /// One round of the patches. Their turns are whole numbers of it, so the
   /// loop has no seam.
@@ -101,7 +111,7 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _motion = mornyePlayerPanelMotion(context);
+    _motion = widget.songChange ?? mornyePlayerPanelMotion(context);
     _mayMove =
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled;
@@ -111,6 +121,7 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
   @override
   void didUpdateWidget(MornyeMovingBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _motion = widget.songChange ?? mornyePlayerPanelMotion(context);
     if (oldWidget.artUri != widget.artUri) _resolve();
     _syncDrift();
   }
@@ -344,6 +355,7 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
               outgoing,
               _fade.drive(CurveTween(curve: _motion.curve)),
               _drift,
+              shaded: widget.shaded,
             ),
             child: const SizedBox.expand(),
           ),
@@ -356,13 +368,19 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
 /// Places a cover's fields for the clock's phase; the [outgoing] cover's
 /// give way to them as [change] runs.
 class _Drift extends CustomPainter {
-  _Drift(this.fields, this.outgoing, this.change, this.phase)
-    : super(repaint: Listenable.merge([change, phase]));
+  _Drift(
+    this.fields,
+    this.outgoing,
+    this.change,
+    this.phase, {
+    required this.shaded,
+  }) : super(repaint: Listenable.merge([change, phase]));
 
   final _Fields? fields;
   final _Fields? outgoing;
   final Animation<double> change;
   final ValueListenable<double> phase;
+  final bool shaded;
 
   /// Black over the fields: a white cover then ends at the lightest
   /// background white labels sit on. An opacity scales the encoded values,
@@ -380,6 +398,8 @@ class _Drift extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
+    // The fields reach past the page, which may be sliding over another.
+    canvas.clipRect(Offset.zero & size);
     final change = this.change.value.clamp(0.0, 1.0);
     final fields = this.fields, outgoing = this.outgoing;
     if (fields == null) {
@@ -448,8 +468,10 @@ class _Drift extends CustomPainter {
         ),
         patch,
       )
-      ..restore()
-      ..drawRect(bounds, Paint()..color = Color.fromRGBO(0, 0, 0, _shade));
+      ..restore();
+    if (shaded) {
+      canvas.drawRect(bounds, Paint()..color = Color.fromRGBO(0, 0, 0, _shade));
+    }
     if (fading) canvas.restore();
   }
 
@@ -457,6 +479,7 @@ class _Drift extends CustomPainter {
   bool shouldRepaint(_Drift oldDelegate) =>
       oldDelegate.fields != fields ||
       oldDelegate.outgoing != outgoing ||
+      oldDelegate.shaded != shaded ||
       oldDelegate.change != change ||
       oldDelegate.phase != phase;
 }

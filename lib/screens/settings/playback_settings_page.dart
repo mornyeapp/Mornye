@@ -533,25 +533,24 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           if (recentsOption) _stopWhenClearedRow(),
         ],
       ),
-      if (!isDesktopPlatform || context.isMornye)
-        ...settingsSectionSlivers(
-          title: context.l10n.playerCoverStyle,
-          children: [
-            // A computer's Now Playing keeps one cover and lyrics layout.
-            if (!isDesktopPlatform) ...[
-              ..._coverStyleRows(),
-              _coverSizeRow(),
-              _coverFadeRow(),
-              _coverWholeRow(),
-            ],
-            if (context.isMornye) _movingBackgroundRow(),
-            if (!isDesktopPlatform) ...[
-              _landscapeLyricsRow(),
-              _autoHideLyricsRow(),
-              _compactPlayerRow(),
-            ],
+      ...settingsSectionSlivers(
+        title: context.l10n.playerCoverStyle,
+        children: [
+          // A computer's Now Playing keeps one cover and lyrics layout.
+          if (!isDesktopPlatform) ...[
+            ..._coverStyleRows(),
+            _coverSizeRow(),
+            _coverFadeRow(),
+            _coverWholeRow(),
           ],
-        ),
+          _movingBackgroundRow(),
+          if (!isDesktopPlatform) ...[
+            _landscapeLyricsRow(),
+            _autoHideLyricsRow(),
+            _compactPlayerRow(),
+          ],
+        ],
+      ),
       ...settingsSectionSlivers(
         title: context.l10n.motionArtwork,
         children: [
@@ -1076,7 +1075,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         child: SettingsSectionHeader(title: context.l10n.motionArtwork),
       ),
       SliverToBoxAdapter(
-        child: SettingsRevealGroup(children: [_motionArtworkRow()]),
+        child: SettingsRevealGroup(
+          children: [_motionArtworkRow(), _movingBackgroundRow()],
+        ),
       ),
       // Last: covers from the listener's own files, which few set up.
       _heading(context.l10n.playbackOwnArtwork),
@@ -1738,7 +1739,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _movingBackgroundRow() => SettingsSwitchItem(
     icon: Icons.blur_on,
     title: context.l10n.playerMovingBackground,
-    subtitle: context.l10n.playerMovingBackgroundDescription,
+    subtitle: _phone
+        ? context.l10n.playerMovingBackgroundHint
+        : context.l10n.playerMovingBackgroundDescription,
     value: settings.playerMovingBackground,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setPlayerMovingBackground(value),

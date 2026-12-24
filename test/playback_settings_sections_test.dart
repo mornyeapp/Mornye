@@ -435,8 +435,10 @@ void main() {
       expect(find.text(l10n.sectionLyrics), findsNothing);
       expect(find.byType(PlayerCoverPreview), findsNothing);
       expect(find.byType(LyricsViewPreview), findsNothing);
-      // Animated covers and the listener's own artwork still apply.
+      // What moves and the listener's own artwork still apply.
       expect(find.text(l10n.motionArtwork), findsWidgets);
+      expect(find.text(l10n.playerMovingBackground), findsOneWidget);
+      expect(find.text(l10n.playerMovingBackgroundHint), findsOneWidget);
       expect(find.text(l10n.trackArtworkFolder), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -461,6 +463,7 @@ void main() {
         expect(titles, isNot(contains(title)), reason: title);
       }
       expect(titles, contains(l10n.motionArtwork));
+      expect(titles, contains(l10n.playerMovingBackground));
     });
   });
 }

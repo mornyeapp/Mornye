@@ -394,10 +394,15 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                       ),
               ),
             ] else if (mediaItem != null)
-              MaterialPlayerBackdrop(
-                mediaItem: mediaItem,
-                colorScheme: colorScheme,
-                showArtwork: false,
+              Consumer(
+                builder: (context, ref, _) => MaterialPlayerBackdrop(
+                  mediaItem: mediaItem,
+                  colorScheme: colorScheme,
+                  showArtwork: false,
+                  movingBackground: ref.watch(
+                    settingsProvider.select((s) => s.playerMovingBackground),
+                  ),
+                ),
               )
             else
               PlayerArtworkSurface(surface: colorScheme.surface),

@@ -3,14 +3,20 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:mornye/providers/music_player_provider.dart'
+    show playbackPlayingProvider;
+import 'package:mornye/providers/runtime_profile_provider.dart'
+    show lowEndDeviceProvider;
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
@@ -29,6 +35,7 @@ class MaterialPlayerBackdrop extends StatelessWidget {
     required this.showArtwork,
     this.fadeStart = mediumFadeStart,
     this.wholeCover = false,
+    this.movingBackground = false,
     this.playsMotionArtwork = false,
     this.videoUrl,
     this.resolvingVideo = false,
@@ -50,6 +57,10 @@ class MaterialPlayerBackdrop extends StatelessWidget {
   /// Keeps the cover square, with its sides, so it ends above the title.
   final bool wholeCover;
 
+  /// Lets the cover's colours drift ([MaterialMovingBackdrop]) in place of
+  /// the still blur.
+  final bool movingBackground;
+
   /// Plays [videoUrl] in place of the sharp cover, which shows until the
   /// video is ready. The phone player sets it; desktop keeps a still cover.
   final bool playsMotionArtwork;
@@ -66,13 +77,12 @@ class MaterialPlayerBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final blurredCover = _BlurredCover(
-      artUri: mediaItem.artUri?.toString(),
-      colorScheme: colorScheme,
-    );
-    // Landscape keeps the sharp cover and its Hero in the player pane.
-    if (size.width > size.height) return blurredCover;
     final artUri = mediaItem.artUri?.toString();
+    final background = movingBackground
+        ? MaterialMovingBackdrop(artUri: artUri, surface: colorScheme.surface)
+        : _BlurredCover(artUri: artUri, colorScheme: colorScheme);
+    // Landscape keeps the sharp cover and its Hero in the player pane.
+    if (size.width > size.height) return background;
     final appBarHeight = MediaQuery.paddingOf(context).top + kToolbarHeight;
     // The cover and its shade fade together on the effects spring when the
     // lyrics cover them.
@@ -86,7 +96,7 @@ class MaterialPlayerBackdrop extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        blurredCover,
+        background,
         Positioned(
           top: 0,
           left: 0,
@@ -335,6 +345,44 @@ class _RenderFadeBand extends RenderProxyBox {
   }
 }
 
+/// How much of the surface colour lies over the cover's colours, so labels in
+/// the scheme keep their contrast on any cover.
+const _tint = 0.72;
+
+/// The Moving background setting in the Material player: the cover's colours
+/// drift under the surface tint while music plays, with either cover style.
+/// A song without a cover leaves the plain surface.
+class MaterialMovingBackdrop extends ConsumerWidget {
+  const MaterialMovingBackdrop({
+    super.key,
+    required this.artUri,
+    required this.surface,
+  });
+
+  final String? artUri;
+
+  /// The scheme's surface, which the page background follows.
+  final Color surface;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Stack(
+    fit: StackFit.expand,
+    children: [
+      PlayerArtworkSurface(surface: surface),
+      MornyeMovingBackdrop(
+        artUri: artUri,
+        visible: true,
+        moving:
+            ref.watch(playbackPlayingProvider) &&
+            !ref.watch(lowEndDeviceProvider),
+        shaded: false,
+        songChange: playerTrackChangeMotion(context),
+      ),
+      PlayerArtworkSurface(surface: surface, opacity: _tint),
+    ],
+  );
+}
+
 /// The blurred cover, drawn once into an image so a playing track does not
 /// blur the whole screen again on every frame. The surface under it and the
 /// tint over it stay live layers, so the artwork scheme moving to the next
@@ -510,7 +558,6 @@ class _BlurredCoverState extends State<_BlurredCover>
     ),
   );
 
-  static const _tint = 0.72;
   static const _artOpacity = AlwaysStoppedAnimation<double>(1 - _tint);
 
   static Widget _image(ui.Image? image, {Animation<double>? opacity}) =>

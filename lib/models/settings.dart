@@ -436,8 +436,8 @@ class AppSettings {
   /// A full screen cover keeps its sides, and so ends above the title.
   final bool playerCoverWhole;
 
-  /// Mornye: the cover's colours drift behind the player where no artwork
-  /// fills the page.
+  /// The cover's colours drift behind the player where no artwork fills the
+  /// page.
   final bool playerMovingBackground;
 
   /// Cover size: the share of its room the player's card cover takes.

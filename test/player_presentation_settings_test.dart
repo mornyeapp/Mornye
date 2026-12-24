@@ -225,7 +225,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('moving background is a Mornye switch that is saved and '
+    testWidgets('moving background is a switch that is saved and '
         'searchable, mornye $mornye', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(390, 844);
@@ -248,17 +248,12 @@ void main() {
           ),
         ),
       );
-      // Its neighbour in the cover group, which both styles show.
+      final title = find.text('Moving background');
       await tester.scrollUntilVisible(
-        find.text('Whole cover'),
+        title,
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      final title = find.text('Moving background');
-      if (!mornye) {
-        expect(title, findsNothing);
-        return;
-      }
       await tester.ensureVisible(title);
       await tester.pumpAndSettle();
       await tester.tap(title);
