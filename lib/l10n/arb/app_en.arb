@@ -7526,6 +7526,18 @@
   "@lyricsPickerNoProviders": {
     "description": "Shown in the lyrics picker when no provider is enabled"
   },
+  "lyricsPickerReplaceTitle": "Replace the lyrics?",
+  "@lyricsPickerReplaceTitle": {
+    "description": "Dialog title after choosing other lyrics for the playing song, which already has lyrics"
+  },
+  "lyricsPickerReplaceMessage": "This replaces the lyrics saved with the song, including your own edits.",
+  "@lyricsPickerReplaceMessage": {
+    "description": "Dialog text after choosing other lyrics for the playing song, which already has lyrics"
+  },
+  "lyricsPickerReplace": "Replace",
+  "@lyricsPickerReplace": {
+    "description": "Button that replaces the playing song's lyrics with the chosen ones"
+  },
   "lyricsPickerWordSynced": "Word-synced",
   "@lyricsPickerWordSynced": {
     "description": "Lyrics result timed word by word"

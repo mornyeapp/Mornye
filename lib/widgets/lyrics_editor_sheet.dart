@@ -42,13 +42,18 @@ final _log = AppLogger('LyricsEditor');
 
 /// Whether [metadata]'s track offers the lyrics editor: a file the app can
 /// write, with LRC or plain lyrics or none. Streams and TTML stay read-only.
-bool canEditPlayerLyrics(PlayerMetadataController metadata) {
+bool canEditPlayerLyrics(PlayerMetadataController metadata) =>
+    canSavePlayerLyrics(metadata) && LyricsDraft.canEdit(metadata.rawLyrics);
+
+/// Whether the app can write lyrics to [metadata]'s track at all, whatever
+/// lyrics it has now.
+bool canSavePlayerLyrics(PlayerMetadataController metadata) {
   final source = metadata.source;
   if (metadata.item == null || source == null || source.isEmpty) return false;
   if (const {'http', 'https'}.contains(Uri.tryParse(source)?.scheme)) {
     return false;
   }
-  return !metadata.loading && LyricsDraft.canEdit(metadata.rawLyrics);
+  return !metadata.loading;
 }
 
 /// Opens the lyrics editor for [metadata]'s track: a full-height sheet on

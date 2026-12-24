@@ -26,6 +26,7 @@ import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/lyrics_editor_sheet.dart';
+import 'package:mornye/widgets/lyrics_provider_picker.dart';
 import 'package:mornye/widgets/lyrics_translation_editor_sheet.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/lyrics_size_setting.dart';
@@ -332,6 +333,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     final metadata = widget.metadata;
     if (metadata.loading || metadata.lyrics.isEmpty) return null;
     final canEdit = canEditPlayerLyrics(metadata);
+    final canChoose = canChoosePlayerLyrics(metadata);
     final original = metadata.lyrics;
     final lyrics = ref
         .read(lyricsTranslationProvider.notifier)
@@ -367,7 +369,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         canTranslate ||
         translating ||
         canEditTranslation;
-    if (!language && !timing) {
+    if (!language && !timing && !canChoose) {
       return canEdit ? _editButton(context) : null;
     }
     final percent = ((job?.progress ?? 0) * 100).round();
@@ -409,6 +411,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           translating: translating,
           canSaveTranslation: canSaveTranslation,
           canEditTranslation: canEditTranslation,
+          canChoose: canChoose,
           canEdit: canEdit,
           timing: timing,
         ),
@@ -470,6 +473,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     required bool translating,
     required bool canSaveTranslation,
     required bool canEditTranslation,
+    required bool canChoose,
     required bool canEdit,
     required bool timing,
   }) async {
@@ -532,6 +536,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           Icons.edit_outlined,
         ),
       if (timing) ('timing', l10n.lyricsOffset, Icons.timer_outlined),
+      if (canChoose) ('choose', l10n.lyricsPickerTitle, Icons.manage_search),
       if (canEdit) ('edit', l10n.lyricsEditTitle, Icons.edit_note),
     ];
     _setOpen(true);
@@ -603,9 +608,10 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           unawaited(_saveTranslation());
       }
     } finally {
-      // The language sheet, the timing sheet and the editors keep controls
-      // visible until they close.
+      // The language sheet, the timing sheet, the picker and the editors keep
+      // controls visible until they close.
       if (action != 'translateInto' &&
+          action != 'choose' &&
           action != 'edit' &&
           action != 'editTranslation' &&
           action != 'timing') {
@@ -622,6 +628,13 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
             songTitle: item?.title,
           );
         }
+      } finally {
+        _setOpen(false);
+      }
+    }
+    if (action == 'choose') {
+      try {
+        if (mounted) await choosePlayerLyrics(context, widget.metadata);
       } finally {
         _setOpen(false);
       }

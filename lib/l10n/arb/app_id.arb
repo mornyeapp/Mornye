@@ -6131,6 +6131,9 @@
   "@lyricsPickerNeedsTitle": {
     "description": "Snackbar when searching lyrics without a title or artist"
   },
+  "lyricsPickerReplaceTitle": "Ganti liriknya?",
+  "lyricsPickerReplaceMessage": "Lirik yang tersimpan di lagu ini akan diganti, termasuk hasil suntinganmu.",
+  "lyricsPickerReplace": "Ganti",
   "lyricsPickerNoProviders": "Tidak ada penyedia lirik yang aktif. Aktifkan penyedia di Setelan > Lirik.",
   "@lyricsPickerNoProviders": {
     "description": "Shown in the lyrics picker when no provider is enabled"
