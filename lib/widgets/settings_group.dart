@@ -707,13 +707,17 @@ class SettingsGroup extends StatelessWidget {
               row.footer == null,
         );
     return inset(
-      Container(
-        decoration: decoration,
-        clipBehavior: inkOnly ? Clip.none : Clip.antiAlias,
-        child: _boxSurface(
-          context,
-          cardColor,
-          content(inkOnly ? _roundedInk() : children),
+      // A scrolled page moves the painted rows; other groups' rows have
+      // layers of their own.
+      RepaintBoundary(
+        child: Container(
+          decoration: decoration,
+          clipBehavior: inkOnly ? Clip.none : Clip.antiAlias,
+          child: _boxSurface(
+            context,
+            cardColor,
+            content(inkOnly ? _roundedInk() : children),
+          ),
         ),
       ),
     );

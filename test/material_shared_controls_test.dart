@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph, RenderSliver;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +17,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/painted_objects.dart';
 import 'support/tooltip_finder.dart';
 
 Widget _host(Widget child, {ThemeData? theme, bool reduceMotion = false}) =>
@@ -55,6 +56,40 @@ AppMenuButton<String> _menu({
 );
 
 void main() {
+  testWidgets('a scrolled Mornye settings group keeps its rows painted', (
+    tester,
+  ) async {
+    _usePhoneView(tester);
+    await tester.pumpWidget(
+      _host(
+        CustomScrollView(
+          slivers: [
+            for (var group = 0; group < 6; group++)
+              SliverToBoxAdapter(
+                child: SettingsGroup(
+                  children: [
+                    for (var row = 0; row < 4; row++)
+                      SettingsItem(title: 'Row $group $row', onTap: () {}),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        theme: MornyeTheme.build(Brightness.light),
+      ),
+    );
+    final page = tester.state<ScrollableState>(find.byType(Scrollable));
+    // A short step, so no further group comes into view.
+    page.position.jumpTo(10);
+    await tester.pump();
+    final painted = await paintedObjects(() async {
+      page.position.jumpTo(11);
+      await tester.pump();
+    });
+    expect(painted.whereType<RenderSliver>(), isNotEmpty);
+    expect(painted.whereType<RenderParagraph>(), isEmpty);
+  });
+
   testWidgets('provider menu anchors fit their icon and dropdown arrow', (
     tester,
   ) async {

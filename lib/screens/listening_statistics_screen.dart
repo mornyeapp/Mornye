@@ -754,7 +754,8 @@ class _ListeningStatisticsScreenState
     if (!materialRefreshedLayout(context)) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: column,
+        // Painted once, as a settings group is.
+        child: RepaintBoundary(child: column),
       );
     }
     return SettingsGroup(
