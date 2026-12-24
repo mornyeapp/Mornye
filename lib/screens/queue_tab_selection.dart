@@ -227,7 +227,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
         onPlay: () => _playLibraryItem(item, libraryItems),
         onOpenDetails: onOpenDetails,
         onDone: _exitSelectionMode,
-        onReEnrich: () => _reEnrichSelectedFromQueue(libraryItems),
+        onReEnrich: (task) => _reEnrichSelectedFromQueue(libraryItems, task),
         onConvert: () => _showBatchConvertSheet(this.context, libraryItems),
         onDelete: () => _deleteSelected(libraryItems),
       ),

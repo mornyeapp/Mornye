@@ -47,7 +47,7 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
   VoidCallback? onPlay,
   VoidCallback? onOpenDetails,
   VoidCallback? onDone,
-  VoidCallback? onReEnrich,
+  void Function(ReEnrichTask task)? onReEnrich,
   VoidCallback? onConvert,
   VoidCallback? onDelete,
   String? playlistName,
@@ -224,13 +224,26 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
             onComplete: () => onDone?.call(),
           ),
         ),
+      // One song has its own editor and lyrics on its details page.
+      if (onReEnrich != null && count > 1) ...[
+        ContextMenuAction(
+          icon: Icons.edit_outlined,
+          label: '${l10n.selectionEditDetails} ($count)',
+          onSelected: () => onReEnrich(ReEnrichTask.editDetails),
+        ),
+        ContextMenuAction(
+          icon: Icons.lyrics_outlined,
+          label: '${l10n.selectionFindLyrics} ($count)',
+          onSelected: () => onReEnrich(ReEnrichTask.findLyrics),
+        ),
+      ],
       if (onReEnrich != null)
         ContextMenuAction(
           icon: Icons.auto_fix_high_outlined,
           label: count == 1
               ? l10n.trackReEnrich
               : '${l10n.trackReEnrich} ($count)',
-          onSelected: onReEnrich,
+          onSelected: () => onReEnrich(ReEnrichTask.reEnrich),
         ),
       if (onConvert != null)
         ContextMenuAction(

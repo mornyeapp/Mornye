@@ -18,6 +18,10 @@ enum SelectionActionId {
   linkSave,
   hiResCheck,
   flacUpgrade,
+
+  /// One artist, album, genre and so on typed for every selected song.
+  editDetails,
+  findLyrics,
   reEnrich,
   convert,
   replayGain,

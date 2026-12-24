@@ -231,10 +231,11 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         isActive: () => mounted,
         onComplete: _exitSelection,
       ),
-      onReEnrich: () => reEnrichLibraryTracks(
+      onReEnrich: (task) => reEnrichLibraryTracks(
         context,
         ref,
         items,
+        task: task,
         isActive: () => mounted,
         onSelectionHide: () async => _hideSelectionBar(),
         onSelectionRestore: _restoreSelectionBar,
@@ -314,10 +315,11 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         onPlay: () => _open(hit, play: true),
         onOpenDetails: () => _open(hit),
         onDone: _exitSelection,
-        onReEnrich: () => reEnrichLibraryTracks(
+        onReEnrich: (task) => reEnrichLibraryTracks(
           context,
           ref,
           items,
+          task: task,
           isActive: () => mounted,
           onSelectionHide: () async => _hideSelectionBar(),
           onSelectionRestore: _restoreSelectionBar,

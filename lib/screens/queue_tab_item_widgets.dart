@@ -107,7 +107,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       bottomPadding: bottomPadding,
       flacEligibleCount: flacEligibleCount,
       onQueueFlac: () => _queueSelectedLocalAsFlac(unifiedItems),
-      onReEnrich: () => _reEnrichSelectedFromQueue(unifiedItems),
+      onReEnrich: (task) => _reEnrichSelectedFromQueue(unifiedItems, task),
       onConvert: () => _showBatchConvertSheet(context, unifiedItems),
       onReplayGain: ({required remove}) =>
           _runBatchReplayGain(unifiedItems, remove: remove),

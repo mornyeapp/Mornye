@@ -90,7 +90,7 @@ void main() {
                     onClose: () => closed = true,
                     onToggleSelectAll: () {},
                     bottomPadding: 0,
-                    onReEnrich: () {},
+                    onReEnrich: (_) {},
                     onConvert: () {},
                     onReplayGain: ({required remove}) {},
                     onDelete: () {},

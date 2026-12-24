@@ -52,6 +52,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Get your queue back**: When you play something else, the queue you had is kept, also after a restart. Choose *Previous queue* in the Up Next menu to continue where it stood, and choose it again to return. The same menu can now clear what comes next, and *Undo* puts those songs back in their places.
 - **Play what you hear most**: In Listening statistics and on your profile, tap a top song to play it with the ones after it, or an artist to open their page. *Play* and *Save as playlist* take the whole list, also on the last page of your Rewind. The statistics also show how often you played each song.
 - **An equalizer setting for each output**: On Android and iOS, choose *Use this for* your headphones, car or speaker on the Equalizer page, and that output keeps its own setting. It comes back by itself whenever you listen there, and every other output stays on the general one.
+- **Edit details and find lyrics for several songs at once**: Select songs in the Library and choose *Edit details* to change the artist, album, genre, cover and more on all of them. Only the fields you change are saved. *Find lyrics* looks up lyrics for the selected songs that have none and leaves the others alone.
 
 ### Improved
 

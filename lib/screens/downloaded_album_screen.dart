@@ -850,7 +850,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                   navigationIndex: index,
                 ),
                 onDone: exitSelectionMode,
-                onReEnrich: () => _reEnrichSelected(tracks),
+                onReEnrich: (task) => _reEnrichSelected(tracks, task),
                 onConvert: () => showBatchConvertSheet(
                   this.context,
                   ref,
@@ -890,8 +890,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           navigationIndex: navigationIndex,
         ),
         onDone: () {},
-        onReEnrich: () =>
-            _actOnSong(track.id, () => _reEnrichSelected(navigationItems)),
+        onReEnrich: (task) => _actOnSong(
+          track.id,
+          () => _reEnrichSelected(navigationItems, task),
+        ),
         onConvert: () => showBatchConvertSheet(
           context,
           ref,
@@ -968,11 +970,15 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     );
   }
 
-  Future<void> _reEnrichSelected(List<DownloadHistoryItem> allTracks) async {
+  Future<void> _reEnrichSelected(
+    List<DownloadHistoryItem> allTracks,
+    ReEnrichTask task,
+  ) async {
     await reEnrichLibraryTracks(
       context,
       ref,
       _selectedUnifiedItems(allTracks),
+      task: task,
       isActive: () => mounted,
       onSelectionHide: () async {
         setState(() => isSelectionMode = false);
@@ -1016,7 +1022,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         items: selectedUnified,
         onClose: exitSelectionMode,
       ),
-      onReEnrich: () => _reEnrichSelected(tracks),
+      onReEnrich: (task) => _reEnrichSelected(tracks, task),
       onConvert: () => showBatchConvertSheet(
         context,
         ref,

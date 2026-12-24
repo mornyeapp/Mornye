@@ -260,7 +260,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         isActive: () => mounted,
         onComplete: exitSelectionMode,
       ),
-      onReEnrich: () => _reEnrich(items),
+      onReEnrich: (task) => _reEnrich(items, task),
       onConvert: () => showBatchConvertSheet(
         context,
         ref,
@@ -284,11 +284,12 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     );
   }
 
-  Future<void> _reEnrich(List<UnifiedLibraryItem> items) =>
+  Future<void> _reEnrich(List<UnifiedLibraryItem> items, ReEnrichTask task) =>
       reEnrichLibraryTracks(
         context,
         ref,
         items,
+        task: task,
         isActive: () => mounted,
         onSelectionHide: () async => _hideSelectionBar(),
         onSelectionRestore: _restoreSelectionBar,
@@ -500,7 +501,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         onPlay: () => _play(_items, start: item),
         onOpenDetails: () => _openDetails(item),
         onDone: exitSelectionMode,
-        onReEnrich: () => _reEnrich(items),
+        onReEnrich: (task) => _reEnrich(items, task),
         onConvert: () => showBatchConvertSheet(
           context,
           ref,

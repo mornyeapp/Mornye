@@ -28,22 +28,25 @@ extension _QueueTabBatchActions on _QueueTabState {
         onComplete: _exitSelectionMode,
       );
 
-  Future<void> _reEnrichSelectedFromQueue(List<UnifiedLibraryItem> allItems) =>
-      reEnrichLibraryTracks(
-        context,
-        ref,
-        _selectedItemsFromAll(allItems),
-        isActive: () => mounted,
-        onSelectionHide: () async {
-          _setState(() => _isSelectionMode = false);
-          _hideSelectionOverlay();
-        },
-        onSelectionRestore: () => _setState(() => _isSelectionMode = true),
-        onComplete: () {
-          _onEmbeddedCoverChanged();
-          _exitSelectionMode();
-        },
-      );
+  Future<void> _reEnrichSelectedFromQueue(
+    List<UnifiedLibraryItem> allItems,
+    ReEnrichTask task,
+  ) => reEnrichLibraryTracks(
+    context,
+    ref,
+    _selectedItemsFromAll(allItems),
+    task: task,
+    isActive: () => mounted,
+    onSelectionHide: () async {
+      _setState(() => _isSelectionMode = false);
+      _hideSelectionOverlay();
+    },
+    onSelectionRestore: () => _setState(() => _isSelectionMode = true),
+    onComplete: () {
+      _onEmbeddedCoverChanged();
+      _exitSelectionMode();
+    },
+  );
 
   Future<void> _showBatchConvertSheet(
     BuildContext context,

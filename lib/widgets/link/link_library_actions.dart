@@ -103,6 +103,9 @@ Future<void> runLinkLibraryAction(
   ProviderContainer container,
   List<UnifiedLibraryItem> items,
   LinkLibraryAction action, {
+
+  /// Which of the tag tools a [LinkLibraryAction.reEnrich] is.
+  ReEnrichTask task = ReEnrichTask.reEnrich,
   VoidCallback? onAccepted,
 }) async {
   context = Navigator.of(context, rootNavigator: true).context;
@@ -144,6 +147,7 @@ Future<void> runLinkLibraryAction(
   final songIds = ids.cast<String>();
   final options = <String, dynamic>{};
   var manualReEnrich = false;
+  var skippedLyrics = 0;
   Future<LinkLibraryJob?> follow(LinkLibraryJob job) => _followJob(
     context,
     container,
@@ -245,10 +249,33 @@ Future<void> runLinkLibraryAction(
         return;
       }
     } else if (action == LinkLibraryAction.reEnrich) {
-      final selection = await showReEnrichFieldDialog(
-        context,
-        selectedCount: items.length,
-      );
+      final finding = task == ReEnrichTask.findLyrics;
+      final ReEnrichFieldSelection? selection;
+      if (finding) {
+        final confirmed = await showAppConfirmDialog(
+          context,
+          title: context.l10n.linkFileActionOn(
+            context.l10n.selectionFindLyrics,
+            name,
+          ),
+          message: context.l10n.findLyricsConfirm(items.length),
+          confirmLabel: context.l10n.selectionFindLyrics,
+        );
+        selection = confirmed
+            ? const ReEnrichFieldSelection(
+                mode: ReEnrichBatchMode.selectedFields,
+                fields: [ReEnrichFields.lyrics],
+              )
+            : null;
+      } else {
+        selection = await showReEnrichFieldDialog(
+          context,
+          selectedCount: items.length,
+          editing: task == ReEnrichTask.editDetails
+              ? [for (final item in items) ?item.localItem]
+              : null,
+        );
+      }
       if (selection == null || !context.mounted) return;
       manualReEnrich = selection.usesManualValues;
       final preview = await follow(
@@ -256,6 +283,7 @@ Future<void> runLinkLibraryAction(
           'mode': selection.mode.name,
           'fields': selection.fields,
           'manualValues': selection.manualValues,
+          if (finding) 'keepLyrics': true,
         }),
       );
       if (preview == null ||
@@ -269,6 +297,12 @@ Future<void> runLinkLibraryAction(
         final changes = result['changes'];
         final at = songIds.indexOf(result['songId'] as String);
         if (at < 0 || changes is! List || changes.isEmpty) continue;
+        if (finding &&
+            changes.any(
+              (raw) => (raw as Map)['oldValue'] == reEnrichHasLyricsValue,
+            )) {
+          continue;
+        }
         final item = items[at].localItem;
         if (item == null) continue;
         approved.add(songIds[at]);
@@ -292,13 +326,20 @@ Future<void> runLinkLibraryAction(
         notify(
           preview.failed > 0
               ? _resultError(context, preview.results.first['error'])
+              : finding
+              ? context.l10n.findLyricsAllHave
               : context.l10n.trackReEnrichNoChanges,
         );
         return;
       }
+      skippedLyrics = finding
+          ? preview.total - preview.failed - previews.length
+          : 0;
       // The other device runs the job, so its songs keep their automatic
-      // results here.
-      if (await showReEnrichReviewSheet(context, previews: previews) == null ||
+      // results here. A lyrics lookup was agreed to above.
+      if (!finding &&
+              await showReEnrichReviewSheet(context, previews: previews) ==
+                  null ||
           !context.mounted) {
         return;
       }
@@ -391,7 +432,16 @@ Future<void> runLinkLibraryAction(
     final finished = await follow(job);
     if (finished == null || !context.mounted) return;
     notify(
-      _finishedMessage(context, finished, name, options),
+      [
+        if (finished.failed > 0 || task == ReEnrichTask.reEnrich)
+          _finishedMessage(context, finished, name, options)
+        else
+          context.l10n.linkFileJobFinished(
+            reEnrichTaskTitle(context.l10n, task),
+            name,
+          ),
+        if (skippedLyrics > 0) context.l10n.findLyricsSkipped(skippedLyrics),
+      ].join('\n'),
       action: finished.failed > 0 && finished.total > 1
           ? SnackBarAction(
               label: context.l10n.linkFileJobsView,

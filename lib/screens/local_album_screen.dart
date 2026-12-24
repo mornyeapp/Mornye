@@ -1054,7 +1054,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
         onPlay: () => _openFile(track),
         onOpenDetails: () => _openMetadata(track),
         onDone: exitSelectionMode,
-        onReEnrich: () => _reEnrichSelected(tracks),
+        onReEnrich: (task) => _reEnrichSelected(tracks, task),
         onConvert: () => showBatchConvertSheet(
           this.context,
           ref,
@@ -1085,7 +1085,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
         items: items,
         onOpenDetails: () => _openMetadata(track),
         onDone: () {},
-        onReEnrich: () => _actOnSong(track.id, () => _reEnrichSelected(tracks)),
+        onReEnrich: (task) =>
+            _actOnSong(track.id, () => _reEnrichSelected(tracks, task)),
         onConvert: () => showBatchConvertSheet(
           context,
           ref,
@@ -1176,13 +1177,17 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
         onComplete: exitSelectionMode,
       );
 
-  Future<void> _reEnrichSelected(List<LocalLibraryItem> allTracks) async {
+  Future<void> _reEnrichSelected(
+    List<LocalLibraryItem> allTracks,
+    ReEnrichTask task,
+  ) async {
     final tracksById = {for (final track in allTracks) track.id: track};
     final selected = [for (final id in selectedIds) ?tracksById[id]];
     await reEnrichLocalTracks(
       context,
       ref,
       selected,
+      task: task,
       isActive: () => mounted,
       onSelectionHide: () async {
         setState(() => isSelectionMode = false);
@@ -1226,7 +1231,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       ),
       flacEligibleCount: _selectedFlacEligibleItems(tracks).length,
       onQueueFlac: () => _queueSelectedAsFlac(tracks),
-      onReEnrich: () => _reEnrichSelected(tracks),
+      onReEnrich: (task) => _reEnrichSelected(tracks, task),
       onConvert: () => showBatchConvertSheet(
         context,
         ref,

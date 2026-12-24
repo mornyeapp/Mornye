@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/batch_metadata_re_enrich.dart'
+    show ReEnrichTask;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
+import 'package:mornye/widgets/re_enrich_review_sheet.dart'
+    show reEnrichTaskTitle;
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -33,7 +37,9 @@ class LibraryTrackSelectionBar extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onToggleSelectAll;
   final double bottomPadding;
-  final VoidCallback onReEnrich;
+
+  /// Re-enrich, Edit details and Find lyrics.
+  final void Function(ReEnrichTask task) onReEnrich;
   final VoidCallback onConvert;
   final void Function({required bool remove}) onReplayGain;
   final VoidCallback onDelete;
@@ -77,6 +83,32 @@ class LibraryTrackSelectionBar extends StatelessWidget {
       colorScheme: colorScheme,
       group: SelectionActionGroup.replayGain,
     );
+    Widget tagTool(ReEnrichTask task) {
+      final (id, icon) = switch (task) {
+        ReEnrichTask.reEnrich => (
+          SelectionActionId.reEnrich,
+          Icons.auto_fix_high_outlined,
+        ),
+        ReEnrichTask.editDetails => (
+          SelectionActionId.editDetails,
+          Icons.edit_outlined,
+        ),
+        ReEnrichTask.findLyrics => (
+          SelectionActionId.findLyrics,
+          Icons.lyrics_outlined,
+        ),
+      };
+      final label = reEnrichTaskTitle(context.l10n, task);
+      return SelectionActionButton(
+        id: id,
+        icon: icon,
+        label: phone ? label : '$label ($selectedCount)',
+        onPressed: hasSelection ? () => onReEnrich(task) : null,
+        colorScheme: colorScheme,
+        group: SelectionActionGroup.file,
+      );
+    }
+
     if (phone) {
       // The phone bar keeps the queue actions in view and lists the rest in
       // its More sheet, whose title carries the count.
@@ -97,14 +129,9 @@ class LibraryTrackSelectionBar extends StatelessWidget {
               colorScheme: colorScheme,
               group: SelectionActionGroup.file,
             ),
-          SelectionActionButton(
-            id: SelectionActionId.reEnrich,
-            icon: Icons.auto_fix_high_outlined,
-            label: context.l10n.trackReEnrich,
-            onPressed: hasSelection ? onReEnrich : null,
-            colorScheme: colorScheme,
-            group: SelectionActionGroup.file,
-          ),
+          tagTool(ReEnrichTask.editDetails),
+          tagTool(ReEnrichTask.findLyrics),
+          tagTool(ReEnrichTask.reEnrich),
           SelectionActionButton(
             id: SelectionActionId.convert,
             icon: Icons.swap_horiz,
@@ -161,13 +188,9 @@ class LibraryTrackSelectionBar extends StatelessWidget {
                 onPressed: onQueueFlac,
                 colorScheme: colorScheme,
               ),
-            SelectionActionButton(
-              id: SelectionActionId.reEnrich,
-              icon: Icons.auto_fix_high_outlined,
-              label: '${context.l10n.trackReEnrich} ($selectedCount)',
-              onPressed: hasSelection ? onReEnrich : null,
-              colorScheme: colorScheme,
-            ),
+            tagTool(ReEnrichTask.editDetails),
+            tagTool(ReEnrichTask.findLyrics),
+            tagTool(ReEnrichTask.reEnrich),
             SelectionActionButton(
               id: SelectionActionId.convert,
               icon: Icons.swap_horiz,

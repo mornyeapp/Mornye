@@ -103,7 +103,7 @@ void main() {
               onClose: () {},
               onToggleSelectAll: () {},
               bottomPadding: 0,
-              onReEnrich: () {},
+              onReEnrich: (_) {},
               onConvert: () => converted = true,
               onReplayGain: ({required remove}) {},
               onDelete: () {},
@@ -122,7 +122,7 @@ void main() {
         expect(queue, hasQueue ? findsOneWidget : findsNothing);
         expect(
           find.byType(SelectionActionButton),
-          findsNWidgets(hasQueue ? 5 : 4),
+          findsNWidgets(hasQueue ? 7 : 6),
         );
         await tester.tap(
           find.byWidgetPredicate(
@@ -160,7 +160,7 @@ void main() {
                 onClose: () {},
                 onToggleSelectAll: () {},
                 bottomPadding: 0,
-                onReEnrich: () {},
+                onReEnrich: (_) {},
                 onConvert: () {},
                 onReplayGain: ({required remove}) {},
                 onDelete: () => deleted = true,
@@ -212,7 +212,7 @@ void main() {
               onClose: () => closed = true,
               onToggleSelectAll: () => toggled = true,
               bottomPadding: 0,
-              onReEnrich: () {},
+              onReEnrich: (_) {},
               onConvert: () {},
               onReplayGain: ({required remove}) {},
               onDelete: () {},
@@ -228,7 +228,7 @@ void main() {
         return;
       }
       // Every action is a 28 pt capsule; delete keeps a gray one, in red.
-      expect(capsules, findsNWidgets(5));
+      expect(capsules, findsNWidgets(7));
       for (final capsule in capsules.evaluate()) {
         expect(capsule.size!.height, DesktopPushButton.height);
       }

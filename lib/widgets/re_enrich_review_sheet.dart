@@ -34,6 +34,14 @@ import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/track_card.dart';
 
+/// The name of [task], as its button and its dialogs give it.
+String reEnrichTaskTitle(AppLocalizations l10n, ReEnrichTask task) =>
+    switch (task) {
+      ReEnrichTask.reEnrich => l10n.trackReEnrich,
+      ReEnrichTask.editDetails => l10n.selectionEditDetails,
+      ReEnrichTask.findLyrics => l10n.selectionFindLyrics,
+    };
+
 /// Results belong above the Library selection card and metadata sheets.
 /// A page snackbar can be painted behind either of those surfaces. With
 /// [undoLabel], the dialog offers to undo what it reports and completes
@@ -41,12 +49,13 @@ import 'package:mornye/widgets/track_card.dart';
 Future<bool> showReEnrichResultDialog(
   BuildContext context, {
   required String message,
+  String? title,
   String? undoLabel,
 }) async =>
     await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AppAlertDialog(
-        title: Text(dialogContext.l10n.trackReEnrich),
+        title: Text(title ?? dialogContext.l10n.trackReEnrich),
         content: Text(message),
         actions: [
           if (undoLabel != null)

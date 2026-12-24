@@ -536,10 +536,11 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     );
   }
 
-  Future<void> _reEnrichSelected() => reEnrichLibraryTracks(
+  Future<void> _reEnrichSelected(ReEnrichTask task) => reEnrichLibraryTracks(
     context,
     ref,
     _selectedItems,
+    task: task,
     isActive: () => mounted,
     onSelectionHide: () async {
       setState(() => isSelectionMode = false);

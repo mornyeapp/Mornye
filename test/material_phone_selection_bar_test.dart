@@ -160,7 +160,7 @@ LibraryTrackSelectionBar _libraryBar({
   onClose: () {},
   onToggleSelectAll: () {},
   bottomPadding: 0,
-  onReEnrich: onReEnrich ?? () {},
+  onReEnrich: (_) => onReEnrich?.call(),
   onConvert: onConvert ?? () {},
   onReplayGain: ({required remove}) {},
   onDelete: onDelete ?? () {},

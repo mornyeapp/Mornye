@@ -6224,6 +6224,79 @@
   "@trackReEnrichSuccess": {
     "description": "Snackbar after successful re-enrichment"
   },
+  "selectionEditDetails": "Edit details",
+  "@selectionEditDetails": {
+    "description": "Action for selected songs, and the title of its sheet: type an artist, album, genre and so on once for all of them"
+  },
+  "editDetailsMixed": "Mixed",
+  "@editDetailsMixed": {
+    "description": "Hint in an empty field of Edit details when the selected songs have different values there"
+  },
+  "editDetailsHint": "Only the fields you change are saved. An emptied field keeps its current value.",
+  "@editDetailsHint": {
+    "description": "Note above the fields of Edit details for selected songs"
+  },
+  "editDetailsProgress": "Saving details...",
+  "@editDetailsProgress": {
+    "description": "Progress title while the values typed in Edit details are written to the selected songs"
+  },
+  "selectionFindLyrics": "Find lyrics",
+  "@selectionFindLyrics": {
+    "description": "Action for selected songs, and the title of its dialogs: look up lyrics online for the songs that have none"
+  },
+  "findLyricsConfirm": "{count, plural, =1{Look for lyrics online for 1 song?} other{Look for lyrics online for {count} songs?}}",
+  "@findLyricsConfirm": {
+    "description": "Confirmation before looking up lyrics for the selected songs without lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "findLyricsSkipped": "{count, plural, =1{1 song already has lyrics and is skipped.} other{{count} songs already have lyrics and are skipped.}}",
+  "@findLyricsSkipped": {
+    "description": "Line in the confirmation and the result of Find lyrics: songs left alone because they have lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "findLyricsAllHave": "All selected songs already have lyrics.",
+  "@findLyricsAllHave": {
+    "description": "Message of Find lyrics when no selected song lacks lyrics"
+  },
+  "findLyricsProgress": "Looking for lyrics...",
+  "@findLyricsProgress": {
+    "description": "Progress title while lyrics are looked up for the selected songs"
+  },
+  "findLyricsAdded": "{count, plural, =0{No lyrics were added.} =1{Lyrics added to 1 song.} other{Lyrics added to {count} songs.}}",
+  "@findLyricsAdded": {
+    "description": "First line of the result of Find lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "findLyricsNotFound": "{count, plural, =1{No lyrics found for 1 song.} other{No lyrics found for {count} songs.}}",
+  "@findLyricsNotFound": {
+    "description": "Line in the result of Find lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "findLyricsFailed": "{count, plural, =1{1 song could not be read or saved.} other{{count} songs could not be read or saved.}}",
+  "@findLyricsFailed": {
+    "description": "Line in the result of Find lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "trackReEnrichFfmpegFailed": "FFmpeg metadata embed failed",
   "@trackReEnrichFfmpegFailed": {
     "description": "Snackbar when FFmpeg embed fails for MP3/Opus"

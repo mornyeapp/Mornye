@@ -4827,6 +4827,79 @@
   "@trackReEnrichSuccess": {
     "description": "Snackbar after successful re-enrichment"
   },
+  "selectionEditDetails": "Edit detail",
+  "@selectionEditDetails": {
+    "description": "Action for selected songs, and the title of its sheet: type an artist, album, genre and so on once for all of them"
+  },
+  "editDetailsMixed": "Beragam",
+  "@editDetailsMixed": {
+    "description": "Hint in an empty field of Edit details when the selected songs have different values there"
+  },
+  "editDetailsHint": "Hanya kolom yang kamu ubah yang disimpan. Kolom yang dikosongkan tetap memakai isi sekarang.",
+  "@editDetailsHint": {
+    "description": "Note above the fields of Edit details for selected songs"
+  },
+  "editDetailsProgress": "Menyimpan detail...",
+  "@editDetailsProgress": {
+    "description": "Progress title while the values typed in Edit details are written to the selected songs"
+  },
+  "selectionFindLyrics": "Cari lirik",
+  "@selectionFindLyrics": {
+    "description": "Action for selected songs, and the title of its dialogs: look up lyrics online for the songs that have none"
+  },
+  "findLyricsConfirm": "Cari lirik di internet untuk {count} lagu?",
+  "@findLyricsConfirm": {
+    "description": "Confirmation before looking up lyrics for the selected songs without lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "findLyricsSkipped": "{count} lagu sudah punya lirik dan dilewati.",
+  "@findLyricsSkipped": {
+    "description": "Line in the confirmation and the result of Find lyrics: songs left alone because they have lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "findLyricsAllHave": "Semua lagu terpilih sudah punya lirik.",
+  "@findLyricsAllHave": {
+    "description": "Message of Find lyrics when no selected song lacks lyrics"
+  },
+  "findLyricsProgress": "Mencari lirik...",
+  "@findLyricsProgress": {
+    "description": "Progress title while lyrics are looked up for the selected songs"
+  },
+  "findLyricsAdded": "{count, plural, =0{Tidak ada lirik yang ditambahkan.} other{Lirik ditambahkan ke {count} lagu.}}",
+  "@findLyricsAdded": {
+    "description": "First line of the result of Find lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "findLyricsNotFound": "Lirik untuk {count} lagu tidak ditemukan.",
+  "@findLyricsNotFound": {
+    "description": "Line in the result of Find lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "findLyricsFailed": "{count} lagu tidak bisa dibaca atau disimpan.",
+  "@findLyricsFailed": {
+    "description": "Line in the result of Find lyrics",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "trackReEnrichFfmpegFailed": "Gagal menyematkan metadata FFmpeg",
   "@trackReEnrichFfmpegFailed": {
     "description": "Snackbar when FFmpeg embed fails for MP3/Opus"

@@ -24,28 +24,38 @@ import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/cover_image_picker.dart';
+import 'package:mornye/services/library_database.dart' show LocalLibraryItem;
 import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// With [covers], which owns a picked image until the caller's writes end,
 /// Set common values also offers a cover for every song.
+///
+/// With [editing], the selected songs, the sheet is Edit details: only the
+/// common values, filled with what the songs share. Values left as they were
+/// are not part of the result.
 Future<ReEnrichFieldSelection?> showReEnrichFieldDialog(
   BuildContext context, {
   required int selectedCount,
   MetadataCoverResources? covers,
   CoverImagePicker pickCover = pickCoverImage,
+  List<LocalLibraryItem>? editing,
 }) {
+  final l10n = AppLocalizations.of(context);
   return showAppBottomSheet<ReEnrichFieldSelection>(
     context: context,
     useRootNavigator: true,
-    title: AppLocalizations.of(context).trackReEnrich,
-    subtitle: AppLocalizations.of(context).trackReEnrichBatchSubtitle,
+    title: editing == null ? l10n.trackReEnrich : l10n.selectionEditDetails,
+    subtitle: editing == null
+        ? l10n.trackReEnrichBatchSubtitle
+        : l10n.trackReEnrichModeManualSubtitle,
     maxHeightFactor: 0.9,
     builder: (ctx) => _ReEnrichFieldSheet(
       selectedCount: selectedCount,
       covers: covers,
       pickCover: pickCover,
+      common: editing == null ? null : commonManualValues(editing),
     ),
   );
 }
@@ -54,10 +64,14 @@ class _ReEnrichFieldSheet extends StatefulWidget {
   final int selectedCount;
   final MetadataCoverResources? covers;
   final CoverImagePicker pickCover;
+
+  /// The songs' common values, when the sheet is Edit details.
+  final ({Map<String, String> shared, Set<String> mixed})? common;
   const _ReEnrichFieldSheet({
     required this.selectedCount,
     required this.covers,
     required this.pickCover,
+    required this.common,
   });
 
   @override
@@ -66,11 +80,13 @@ class _ReEnrichFieldSheet extends StatefulWidget {
 
 class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
   final Set<String> _selected = Set<String>.from(ReEnrichFields.all);
-  final Map<String, TextEditingController> _manualControllers = {
+  late final Map<String, TextEditingController> _manualControllers = {
     for (final field in manualBatchMetadataFields)
-      field: TextEditingController(),
+      field: TextEditingController(text: widget.common?.shared[field]),
   };
-  ReEnrichBatchMode _mode = ReEnrichBatchMode.missingOnly;
+  late ReEnrichBatchMode _mode = _editing
+      ? ReEnrichBatchMode.manualValues
+      : ReEnrichBatchMode.missingOnly;
   PickedCoverImage? _cover;
   bool _pickingCover = false;
 
@@ -79,15 +95,23 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
   String? _coverError;
 
   bool get _allSelected => _selected.length == ReEnrichFields.all.length;
-  bool get _hasManualValues => _manualControllers.values.any(
-    (controller) => controller.text.trim().isNotEmpty,
-  );
+  bool get _editing => widget.common != null;
 
+  /// The typed values, without those the songs already share.
   Map<String, String> get _manualValues => {
     for (final entry in _manualControllers.entries)
-      if (entry.value.text.trim().isNotEmpty)
-        entry.key: entry.value.text.trim(),
+      if (entry.value.text.trim() case final value
+          when value.isNotEmpty && value != widget.common?.shared[entry.key])
+        entry.key: value,
   };
+
+  String? _manualHintFor(String field, AppLocalizations l10n) =>
+      widget.common?.mixed.contains(field) == true
+      ? l10n.editDetailsMixed
+      : null;
+
+  String _manualNote(AppLocalizations l10n) =>
+      _editing ? l10n.editDetailsHint : l10n.trackReEnrichManualHint;
 
   @override
   void dispose() {
@@ -213,7 +237,7 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
   VoidCallback? _review(BuildContext context) =>
       (_mode == ReEnrichBatchMode.selectedFields && _selected.isEmpty) ||
           (_mode == ReEnrichBatchMode.manualValues &&
-              !_hasManualValues &&
+              _manualValues.isEmpty &&
               _cover == null)
       ? null
       : () => Navigator.pop(
@@ -281,27 +305,29 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
                   style: desktopInfoNoteStyle(context),
                 ),
                 const SizedBox(height: 8),
-                const DesktopHairline(),
-                for (final (index, (icon, title, subtitle, mode))
-                    in modes.indexed)
-                  DesktopPlainRow(
-                    icon: mornyeIconFor(icon),
-                    title: title,
-                    subtitle: subtitle,
-                    selected: _mode == mode,
-                    trailing: SizedBox(
-                      width: 16,
-                      child: _mode == mode
-                          ? Icon(
-                              CupertinoIcons.checkmark_alt,
-                              size: 16,
-                              color: colors.primary,
-                            )
-                          : null,
+                if (!_editing) ...[
+                  const DesktopHairline(),
+                  for (final (index, (icon, title, subtitle, mode))
+                      in modes.indexed)
+                    DesktopPlainRow(
+                      icon: mornyeIconFor(icon),
+                      title: title,
+                      subtitle: subtitle,
+                      selected: _mode == mode,
+                      trailing: SizedBox(
+                        width: 16,
+                        child: _mode == mode
+                            ? Icon(
+                                CupertinoIcons.checkmark_alt,
+                                size: 16,
+                                color: colors.primary,
+                              )
+                            : null,
+                      ),
+                      rule: index < modes.length - 1,
+                      onTap: () => setState(() => _mode = mode),
                     ),
-                    rule: index < modes.length - 1,
-                    onTap: () => setState(() => _mode = mode),
-                  ),
+                ],
                 if (_mode == ReEnrichBatchMode.selectedFields) ...[
                   DesktopSheetHeading(l10n.trackReEnrichFieldsTitle, top: 16),
                   const SizedBox(height: 4),
@@ -320,11 +346,12 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
                   ],
                 ],
                 if (_mode == ReEnrichBatchMode.manualValues) ...[
-                  DesktopSheetHeading(
-                    l10n.trackReEnrichManualFieldsTitle,
-                    top: 16,
-                  ),
-                  Text(l10n.trackReEnrichManualHint, style: note),
+                  if (!_editing)
+                    DesktopSheetHeading(
+                      l10n.trackReEnrichManualFieldsTitle,
+                      top: 16,
+                    ),
+                  Text(_manualNote(l10n), style: note),
                   const SizedBox(height: 12),
                   if (widget.covers != null) _desktopCoverRow(l10n),
                   for (final field in manualBatchMetadataFields)
@@ -332,6 +359,7 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
                       colors,
                       _manualLabelFor(field, l10n),
                       _manualControllers[field]!,
+                      hint: _manualHintFor(field, l10n),
                     ),
                 ],
               ],
@@ -492,37 +520,38 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
             ),
           ),
         ),
-        _options(
-          children: [
-            _modeOption(
-              icon: Icons.fingerprint,
-              title: l10n.trackReEnrichModeIsrc,
-              subtitle: l10n.trackReEnrichModeIsrcSubtitle,
-              mode: ReEnrichBatchMode.isrcOnly,
-            ),
-            const Divider(height: 1, indent: 56),
-            _modeOption(
-              icon: Icons.playlist_add_check,
-              title: l10n.trackReEnrichModeMissing,
-              subtitle: l10n.trackReEnrichModeMissingSubtitle,
-              mode: ReEnrichBatchMode.missingOnly,
-            ),
-            const Divider(height: 1, indent: 56),
-            _modeOption(
-              icon: Icons.tune,
-              title: l10n.trackReEnrichModeReplace,
-              subtitle: l10n.trackReEnrichModeReplaceSubtitle,
-              mode: ReEnrichBatchMode.selectedFields,
-            ),
-            const Divider(height: 1, indent: 56),
-            _modeOption(
-              icon: Icons.edit_note,
-              title: l10n.trackReEnrichModeManual,
-              subtitle: l10n.trackReEnrichModeManualSubtitle,
-              mode: ReEnrichBatchMode.manualValues,
-            ),
-          ],
-        ),
+        if (!_editing)
+          _options(
+            children: [
+              _modeOption(
+                icon: Icons.fingerprint,
+                title: l10n.trackReEnrichModeIsrc,
+                subtitle: l10n.trackReEnrichModeIsrcSubtitle,
+                mode: ReEnrichBatchMode.isrcOnly,
+              ),
+              const Divider(height: 1, indent: 56),
+              _modeOption(
+                icon: Icons.playlist_add_check,
+                title: l10n.trackReEnrichModeMissing,
+                subtitle: l10n.trackReEnrichModeMissingSubtitle,
+                mode: ReEnrichBatchMode.missingOnly,
+              ),
+              const Divider(height: 1, indent: 56),
+              _modeOption(
+                icon: Icons.tune,
+                title: l10n.trackReEnrichModeReplace,
+                subtitle: l10n.trackReEnrichModeReplaceSubtitle,
+                mode: ReEnrichBatchMode.selectedFields,
+              ),
+              const Divider(height: 1, indent: 56),
+              _modeOption(
+                icon: Icons.edit_note,
+                title: l10n.trackReEnrichModeManual,
+                subtitle: l10n.trackReEnrichModeManualSubtitle,
+                mode: ReEnrichBatchMode.manualValues,
+              ),
+            ],
+          ),
         if (refreshed) _modeSection(context, l10n),
         if (!refreshed && _mode == ReEnrichBatchMode.selectedFields) ...[
           const SizedBox(height: 8),
@@ -562,16 +591,18 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  l10n.trackReEnrichManualFieldsTitle,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                if (!_editing) ...[
+                  Text(
+                    l10n.trackReEnrichManualFieldsTitle,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
+                  const SizedBox(height: 4),
+                ],
                 Text(
-                  l10n.trackReEnrichManualHint,
+                  _manualNote(l10n),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -613,6 +644,10 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
                               controller:
                                   _manualControllers[manualBatchMetadataFields[index]],
                               onChanged: (_) => setState(() {}),
+                              placeholder: _manualHintFor(
+                                manualBatchMetadataFields[index],
+                                l10n,
+                              ),
                               style: Theme.of(context).textTheme.bodyLarge,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
@@ -636,6 +671,10 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
                           ),
                           decoration: InputDecoration(
                             labelText: _manualLabelFor(
+                              manualBatchMetadataFields[index],
+                              l10n,
+                            ),
+                            hintText: _manualHintFor(
                               manualBatchMetadataFields[index],
                               l10n,
                             ),
@@ -710,12 +749,18 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SettingsSectionHeader(title: l10n.trackReEnrichManualFieldsTitle),
+              if (!_editing)
+                SettingsSectionHeader(
+                  title: l10n.trackReEnrichManualFieldsTitle,
+                ),
               Padding(
-                // Under the heading's text, as a note to the fields.
-                padding: EdgeInsets.fromLTRB(edge + 16, 0, edge + 16, 8),
+                // Under the heading's text, as a note to the fields. Without
+                // the heading it lines up with the sheet's title.
+                padding: _editing
+                    ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
+                    : EdgeInsets.fromLTRB(edge + 16, 0, edge + 16, 8),
                 child: Text(
-                  l10n.trackReEnrichManualHint,
+                  _manualNote(l10n),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -734,6 +779,7 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
                         Theme.of(context).colorScheme,
                         _manualLabelFor(field, l10n),
                         _manualControllers[field]!,
+                        hint: _manualHintFor(field, l10n),
                       ),
                   ],
                 ),

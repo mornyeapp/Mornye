@@ -34,6 +34,22 @@ class ReEnrichLyricsSummary {
     _counts.update(status, (count) => count + 1, ifAbsent: () => 1);
   }
 
+  /// The outcome of a lyrics lookup, one line per kind of result.
+  String findMessage(
+    AppLocalizations l10n, {
+    required int skipped,
+    required int failed,
+  }) {
+    final added = (_counts['updated'] ?? 0) + (_counts['instrumental'] ?? 0);
+    final missing = _counts['not_found'] ?? 0;
+    return [
+      l10n.findLyricsAdded(added),
+      if (missing > 0) l10n.findLyricsNotFound(missing),
+      if (skipped > 0) l10n.findLyricsSkipped(skipped),
+      if (failed > 0) l10n.findLyricsFailed(failed),
+    ].join('\n');
+  }
+
   String message(AppLocalizations l10n, int saved, int total) {
     final failed = total - saved;
     final lines = [
