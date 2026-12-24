@@ -575,6 +575,7 @@ void main() {
       'name': 'Example Song',
       'artists': 'Example Artist',
       'album_name': 'Example Album',
+      'external_urls': 'https://music.example.org/tracks/song-1',
       'duration_ms': 180000,
       'track_number': 1,
       'genre': 'Example Genre',
@@ -639,6 +640,8 @@ void main() {
         .widget<TrackListTile>(find.byType(TrackListTile).first)
         .track;
     expect(albumTrack.id, searchTrack.id);
+    expect(albumTrack.externalUrl, 'https://music.example.org/tracks/song-1');
+    expect(albumTrack.externalUrl, searchTrack.externalUrl);
     expect(albumTrack.name, searchTrack.name);
     expect(albumTrack.genre, searchTrack.genre);
     expect(albumTrack.label, searchTrack.label);

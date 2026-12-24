@@ -7,6 +7,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
@@ -197,7 +198,10 @@ List<List<ContextMenuAction>> trackOptionMenuGroups(
     allowQualityVariants: ref.read(settingsProvider).allowQualityVariants,
     hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
   );
-  final link = serviceTrackLinkFor(track);
+  final link = serviceTrackLinkFor(
+    track,
+    extensions: ref.read(extensionProvider).extensions,
+  );
 
   void notify(String message) {
     if (!root.mounted) return;
@@ -316,11 +320,11 @@ List<List<ContextMenuAction>> trackOptionMenuGroups(
       if (link != null)
         ContextMenuAction(
           icon: Icons.link,
-          label: l10n.trackOptionCopyLink(link.serviceName),
+          label: l10n.shareSheetCopyLink,
           onSelected: () {
             Clipboard.setData(ClipboardData(text: link.webUrl));
             if (root.mounted) {
-              notify(root.l10n.snackbarUrlCopied(link.serviceName));
+              notify(root.l10n.trackCopiedToClipboard);
             }
           },
         ),
@@ -346,7 +350,10 @@ class _TrackOptionsSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final link = serviceTrackLinkFor(track);
+    final link = serviceTrackLinkFor(
+      track,
+      extensions: ref.watch(extensionProvider.select((s) => s.extensions)),
+    );
 
     final isLoved = ref.watch(
       libraryCollectionsProvider.select((state) => state.isLoved(track)),
@@ -466,7 +473,7 @@ class _TrackOptionsSheet extends ConsumerWidget {
             if (link != null)
               MornyeMenuAction(
                 icon: CupertinoIcons.link,
-                label: l10n.trackOptionCopyLink(link.serviceName),
+                label: l10n.shareSheetCopyLink,
                 onPressed: () => _copyLink(context, link),
               ),
           ],
@@ -701,11 +708,7 @@ class _TrackOptionsSheet extends ConsumerWidget {
         () => _copyText(context, trackAndArtistText(track)),
       ),
       if (link != null)
-        (
-          Icons.link,
-          l10n.trackOptionCopyLink(link.serviceName),
-          () => _copyLink(context, link),
-        ),
+        (Icons.link, l10n.shareSheetCopyLink, () => _copyLink(context, link)),
     ];
     final picked = await showAppBottomSheet<VoidCallback>(
       context: context,
@@ -788,7 +791,7 @@ class _TrackOptionsSheet extends ConsumerWidget {
     Clipboard.setData(ClipboardData(text: link.webUrl));
     showAppSnackBar(
       rootContext,
-      content: Text(rootContext.l10n.snackbarUrlCopied(link.serviceName)),
+      content: Text(rootContext.l10n.trackCopiedToClipboard),
     );
   }
 

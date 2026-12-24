@@ -1,38 +1,49 @@
 import 'package:mornye/constants/music_services.dart';
+import 'package:mornye/models/extension.dart';
 import 'package:mornye/models/track.dart';
 
 final _spotifyTrackIdPattern = RegExp(r'^[A-Za-z0-9]{22}$');
+final _fixedCatalogOrigin = RegExp(r'^https?://[^/?#{}\s]+/');
 
 /// A track's page on the streaming service its id came from.
 class ServiceTrackLink {
-  const ServiceTrackLink(this.service, this.id);
+  const ServiceTrackLink(this.service, this.id) : _page = null;
 
-  /// One of the [MusicServices] streaming services.
+  const ServiceTrackLink._catalog(this.service, this.id, this._page);
+
+  final String? _page;
+
+  /// The source of the catalog entry, if known.
   final String service;
 
   /// The service's own track id, without a `service:` prefix.
   final String id;
 
-  String get serviceName => switch (service) {
+  String? get serviceName => switch (service) {
     MusicServices.deezer => 'Deezer',
-    MusicServices.amazon => 'Amazon Music',
     MusicServices.tidal => 'Tidal',
     MusicServices.qobuz => 'Qobuz',
-    _ => 'Spotify',
+    MusicServices.spotify => 'Spotify',
+    _ => null,
   };
 
-  String get webUrl => switch (service) {
-    MusicServices.deezer => 'https://www.deezer.com/track/$id',
-    MusicServices.amazon => 'https://music.amazon.com/search/$id',
-    MusicServices.tidal => 'https://listen.tidal.com/track/$id',
-    MusicServices.qobuz => 'https://play.qobuz.com/track/$id',
-    _ => 'https://open.spotify.com/track/$id',
-  };
+  String get webUrl =>
+      _page ??
+      switch (service) {
+        MusicServices.deezer => 'https://www.deezer.com/track/$id',
+        _ when _legacyMusicDomains.contains(service) =>
+          'https://music.$service.com/tracks/${Uri.encodeComponent(id)}',
+        MusicServices.tidal => 'https://listen.tidal.com/track/$id',
+        MusicServices.qobuz => 'https://play.qobuz.com/track/$id',
+        _ => 'https://open.spotify.com/track/$id',
+      };
 
   /// The service app's own link, tried before [webUrl].
   Uri get appUri => switch (service) {
+    _ when _page != null || _legacyMusicDomains.contains(service) => Uri.parse(
+      webUrl,
+    ),
     MusicServices.deezer => Uri.parse('deezer://www.deezer.com/track/$id'),
-    MusicServices.amazon => Uri.parse('amznm://search/$id'),
     MusicServices.tidal => Uri.parse('tidal://track/$id'),
     MusicServices.qobuz => Uri.parse('qobuz://track/$id'),
     _ => Uri.parse('spotify:track:$id'),
@@ -44,6 +55,12 @@ const _streamingServices = {
   MusicServices.deezer,
   MusicServices.tidal,
   MusicServices.qobuz,
+  ..._legacyMusicDomains,
+};
+
+const _legacyMusicDomains = {
+  // Only fixed legacy service keys may be used as catalog domain labels.
+  // A newly installed extension must supply its own track page.
   MusicServices.amazon,
 };
 
@@ -96,11 +113,46 @@ String displayServiceTrackId(String value) {
   return raw;
 }
 
-/// The service page of [track], or null when its id does not say which
-/// streaming service it belongs to. A source counts only when it is itself a
-/// service name, since extension ids say nothing about their catalog.
-ServiceTrackLink? serviceTrackLinkFor(Track track) {
+/// Older saved tracks may have only an ID. Use the source's own manifest
+/// when available, keeping the ID out of the URL's scheme and authority.
+String? _pageFromTemplate(Track track, Iterable<Extension> extensions) {
+  final source = track.source?.trim() ?? '';
+  if (source.isEmpty) return null;
+  final extension = extensions
+      .where((item) => item.enabled && item.id == source)
+      .firstOrNull;
+  final templates = extension?.capabilities['shareUrlTemplates'];
+  final page = templates is Map ? templates['track'] : null;
+  if (page is! String ||
+      !page.contains('{id}') ||
+      !_fixedCatalogOrigin.hasMatch(page)) {
+    return null;
+  }
+  final raw = track.id.trim();
+  final id = raw.startsWith('$source:')
+      ? raw.substring(source.length + 1)
+      : raw;
+  if (id.isEmpty || id == '.' || id == '..' || id.contains(RegExp(r'[:/\\]'))) {
+    return null;
+  }
+  final url = page.replaceAll('{id}', Uri.encodeComponent(id));
+  if (url.contains('{') || url.contains('}')) return null;
+  return trackPageUrl(url);
+}
+
+/// Prefer the catalog's track page, including any region or track selector.
+/// Older entries can still use a recognized service's fixed ID format.
+ServiceTrackLink? serviceTrackLinkFor(
+  Track track, {
+  Iterable<Extension> extensions = const [],
+}) {
+  if (track.isCollection) return null;
   final source = track.source?.trim().toLowerCase() ?? '';
+  final page =
+      trackPageUrl(track.externalUrl) ?? _pageFromTemplate(track, extensions);
+  if (page != null) {
+    return ServiceTrackLink._catalog(source, track.id, page);
+  }
   final fallback = _streamingServices.contains(source) ? source : '';
   final service = serviceForTrackId(track.id, fallbackService: fallback);
   if (service.isNotEmpty) {

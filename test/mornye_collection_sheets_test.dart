@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -29,6 +30,23 @@ const _track = Track(
   albumName: 'Example album',
   duration: 180,
 );
+
+class _Extensions extends ExtensionNotifier {
+  @override
+  ExtensionState build() => ExtensionState(
+    extensions: [
+      Extension.fromJson({
+        'id': 'regional-catalog',
+        'enabled': true,
+        'capabilities': {
+          'shareUrlTemplates': {
+            'track': 'https://music.example.org/us/song/{id}',
+          },
+        },
+      }),
+    ],
+  );
+}
 
 class _Settings extends SettingsNotifier {
   @override
@@ -112,6 +130,7 @@ Widget _app(
   List<NavigatorObserver> navigatorObservers = const [],
 }) => ProviderScope(
   overrides: [
+    extensionProvider.overrideWith(_Extensions.new),
     settingsProvider.overrideWith(_Settings.new),
     libraryCollectionsProvider.overrideWith(() => collections),
     libraryPlaylistPickerSummariesProvider.overrideWith(
@@ -145,8 +164,8 @@ void main() {
         .load();
   });
 
-  for (final mornye in [true, false]) {
-    testWidgets('track menu copies the service link (Mornye: $mornye)', (
+  void testCopyLink(bool mornye, Track track, String origin, String url) {
+    testWidgets('track menu copies the $origin link (Mornye: $mornye)', (
       tester,
     ) async {
       String? copied;
@@ -165,17 +184,9 @@ void main() {
           null,
         ),
       );
-      const linked = Track(
-        id: 'example-track',
-        name: 'Example track',
-        artistName: 'Example artist',
-        albumName: 'Example album',
-        duration: 180,
-        deezerId: '42',
-      );
       await tester.pumpWidget(
         _app(
-          const TrackCollectionQuickActions(track: linked),
+          TrackCollectionQuickActions(track: track),
           _Collections(),
           brightness: Brightness.light,
           mornye: mornye,
@@ -190,14 +201,49 @@ void main() {
         await tester.tap(find.text('Copy'));
         await tester.pumpAndSettle();
       }
-      final action = find.text('Copy Deezer link');
+      final action = find.text('Copy Link');
       await tester.ensureVisible(action);
       await tester.tap(action);
       await tester.pumpAndSettle();
-      expect(copied, 'https://www.deezer.com/track/42');
-      expect(find.text('Deezer URL copied to clipboard'), findsOneWidget);
+      expect(copied, url);
+      expect(find.text('Copied to clipboard'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+  }
+
+  const regionalPage =
+      'https://music.example.org/gb/album/release/100?i=101&ls=1';
+  final regionalSong = Track.fromBackendMap({
+    'id': '101',
+    'name': 'Example track',
+    'album_id': '100',
+    'external_urls': regionalPage,
+  }, source: 'regional-catalog');
+  final savedSong = _track.copyWith(id: '102', source: 'regional-catalog');
+  for (final mornye in [true, false]) {
+    testCopyLink(
+      mornye,
+      _track.copyWith(deezerId: '42'),
+      'legacy',
+      'https://www.deezer.com/track/42',
+    );
+    testCopyLink(
+      mornye,
+      Track.fromBackendMap({
+        'id': 'song-1',
+        'name': 'Example track',
+        'external_urls': 'https://music.example.org/tracks/song-1',
+      }, source: 'example-extension'),
+      'catalog',
+      'https://music.example.org/tracks/song-1',
+    );
+    testCopyLink(mornye, regionalSong, 'regional album track', regionalPage);
+    testCopyLink(
+      mornye,
+      savedSong,
+      'saved song',
+      'https://music.example.org/us/song/102',
+    );
   }
 
   testWidgets('Material track menu leads with actions and folds Copy', (
@@ -321,7 +367,7 @@ void main() {
       _app(
         Consumer(
           builder: (context, ref, _) {
-            for (final track in [_track, linked]) {
+            for (final track in [_track, linked, regionalSong, savedSong]) {
               labels[track.id] = [
                 for (final group in trackOptionMenuGroups(context, ref, track))
                   for (final action in group) action.label,
@@ -334,8 +380,10 @@ void main() {
         brightness: Brightness.light,
       ),
     );
-    expect(labels['deezer:42'], contains('Copy Deezer link'));
-    expect(labels['example-track']!.where((l) => l.contains('link')), isEmpty);
+    expect(labels['deezer:42'], contains('Copy Link'));
+    expect(labels['101'], contains('Copy Link'));
+    expect(labels['102'], contains('Copy Link'));
+    expect(labels['example-track'], isNot(contains('Copy Link')));
   });
 
   testWidgets('track menu hides the link for an unknown service', (
@@ -350,7 +398,7 @@ void main() {
     );
     await tester.tap(find.byIcon(CupertinoIcons.ellipsis));
     await tester.pumpAndSettle();
-    expect(find.textContaining('link'), findsNothing);
+    expect(find.text('Copy Link'), findsNothing);
   });
 
   testWidgets('a pull down closes the Material track menu when rows scroll', (

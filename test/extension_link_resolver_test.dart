@@ -1,7 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/services/extension_link_resolver.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/utils/service_track_link.dart';
 
 void main() {
   final messenger =
@@ -9,6 +12,7 @@ void main() {
   const channel = MethodChannel('com.zarz.mornye/backend');
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     messenger.setMockMethodCallHandler(channel, (_) async => null);
     await PlatformBridge.clearTrackCache();
   });
@@ -17,6 +21,29 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (_) async => null);
     await PlatformBridge.clearTrackCache();
     messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  test('pasting a copied catalog page resolves the same track once', () async {
+    const page = 'https://music.example.org/gb/album/example/100?i=101&ls=1';
+    const item = {'id': '101', 'name': 'Example', 'external_urls': page};
+    final song = Track.fromBackendMap(item, source: 'example-extension');
+    final copied = serviceTrackLinkFor(song)!.webUrl;
+    final methods = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      methods.add(call.method);
+      expect(call.arguments, {'url': page});
+      if (call.method == 'findURLHandler') return 'example-extension';
+      return {
+        'type': 'track',
+        'extension_id': 'example-extension',
+        'track': item,
+      };
+    });
+
+    final tracks = await ExtensionLinkResolver.resolveTracks(copied);
+    expect(tracks!.single.id, song.id);
+    expect(serviceTrackLinkFor(tracks.single)?.webUrl, page);
+    expect(methods, ['findURLHandler', 'handleURLWithExtension']);
   });
 
   test('a link no extension handles is not asked for', () async {

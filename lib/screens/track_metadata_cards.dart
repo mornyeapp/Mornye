@@ -319,10 +319,10 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
         _MetadataItem(
           switch (_linkedService) {
             MusicServices.deezer => 'Deezer ID',
-            MusicServices.amazon => 'Amazon ASIN',
             MusicServices.tidal => 'Tidal ID',
             MusicServices.qobuz => 'Qobuz ID',
-            _ => 'Spotify ID',
+            MusicServices.spotify => 'Spotify ID',
+            _ => 'ID',
           },
           _displayServiceTrackId(_spotifyId!),
           copyable: true,
@@ -616,10 +616,10 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     final l10n = context.l10n;
     final label = switch (_linkedService) {
       MusicServices.deezer => l10n.trackOpenInDeezer,
-      MusicServices.amazon => l10n.trackOpenInService('Amazon Music'),
       MusicServices.tidal => l10n.trackOpenInService('Tidal'),
       MusicServices.qobuz => l10n.trackOpenInService('Qobuz'),
-      _ => l10n.trackOpenInSpotify,
+      MusicServices.spotify => l10n.trackOpenInSpotify,
+      _ => l10n.desktopMenuOpen,
     };
     if (desktopInfoLayout(context)) {
       return SettingsFormPushButton(
@@ -660,37 +660,14 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
       _displayServiceTrackId(_spotifyId!),
     );
     final webUrl = link.webUrl;
-    final appUri = link.appUri;
-    final serviceName = link.serviceName;
-
-    try {
-      final launched = await launchUrl(
-        appUri,
-        mode: LaunchMode.externalApplication,
-      );
-
-      if (!launched) {
-        await launchUrl(
-          Uri.parse(webUrl),
-          mode: LaunchMode.externalApplication,
-        );
-      }
-    } catch (e) {
+    for (final uri in {link.appUri, Uri.parse(webUrl)}) {
       try {
-        await launchUrl(
-          Uri.parse(webUrl),
-          mode: LaunchMode.externalApplication,
-        );
-      } catch (_) {
-        if (context.mounted) {
-          _copyToClipboard(context, webUrl);
-          showAppSnackBar(
-            context,
-            content: Text(context.l10n.snackbarUrlCopied(serviceName)),
-          );
-        }
+        if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+      } on Exception {
+        // Try the web page when the native app cannot open the track.
       }
     }
+    if (context.mounted) _copyToClipboard(context, webUrl);
   }
 
   Future<void> _showMetadataCopySheet(
