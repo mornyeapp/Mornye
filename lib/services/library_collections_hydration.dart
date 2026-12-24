@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:mornye/models/external_playlist.dart';
 import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/services/library_collections_database.dart';
@@ -508,6 +509,7 @@ typedef _PlaylistExportHeader = ({
   String id,
   String name,
   String? cover,
+  ExternalPlaylistLink? link,
   DateTime createdAt,
   DateTime updatedAt,
 });
@@ -516,40 +518,43 @@ typedef _PlaylistExportHeader = ({
 /// cloning the whole graph in a single send. Playlist headers exclude
 /// membership sets and their tracks are submitted separately in bounded
 /// ordered batches. Backup writers embed this trusted fragment directly.
-Future<String> exportLibraryCollectionsJson(LibraryCollectionsState state) =>
-    _runCollectionWorker<String>(
-      mode: _CollectionWorkerMode.exportJson,
-      feed: (sendBatch) async {
-        Future<void> entries(
-          _CollectionExportRows kind,
-          List<Object> values,
-        ) async {
-          for (var offset = 0; offset < values.length; offset += 256) {
-            await sendBatch((
-              kind: kind,
-              entries: values.sublist(
-                offset,
-                (offset + 256).clamp(0, values.length),
-              ),
-            ));
-          }
-        }
+Future<String> exportLibraryCollectionsJson(
+  LibraryCollectionsState state, {
+  Map<String, ExternalPlaylistLink> links = const {},
+}) => _runCollectionWorker<String>(
+  mode: _CollectionWorkerMode.exportJson,
+  feed: (sendBatch) async {
+    Future<void> entries(
+      _CollectionExportRows kind,
+      List<Object> values,
+    ) async {
+      for (var offset = 0; offset < values.length; offset += 256) {
+        await sendBatch((
+          kind: kind,
+          entries: values.sublist(
+            offset,
+            (offset + 256).clamp(0, values.length),
+          ),
+        ));
+      }
+    }
 
-        await entries(_CollectionExportRows.wishlist, state.wishlist);
-        await entries(_CollectionExportRows.loved, state.loved);
-        for (final playlist in state.playlists) {
-          await sendBatch((
-            id: playlist.id,
-            name: playlist.name,
-            cover: playlist.coverImagePath,
-            createdAt: playlist.createdAt,
-            updatedAt: playlist.updatedAt,
-          ));
-          await entries(_CollectionExportRows.playlistTrack, playlist.tracks);
-        }
-        await entries(_CollectionExportRows.artist, state.favoriteArtists);
-      },
-    );
+    await entries(_CollectionExportRows.wishlist, state.wishlist);
+    await entries(_CollectionExportRows.loved, state.loved);
+    for (final playlist in state.playlists) {
+      await sendBatch((
+        id: playlist.id,
+        name: playlist.name,
+        cover: playlist.coverImagePath,
+        link: links[playlist.id],
+        createdAt: playlist.createdAt,
+        updatedAt: playlist.updatedAt,
+      ));
+      await entries(_CollectionExportRows.playlistTrack, playlist.tracks);
+    }
+    await entries(_CollectionExportRows.artist, state.favoriteArtists);
+  },
+);
 
 class _CollectionExportAccumulator {
   final wishlist = <Map<String, dynamic>>[];
@@ -564,6 +569,8 @@ class _CollectionExportAccumulator {
       'id': header.id,
       'name': header.name,
       if (header.cover != null) 'coverImagePath': header.cover,
+      if (header.link case final link?)
+        'externalPlaylistLink': link.toBackupJson(),
       'createdAt': header.createdAt.toIso8601String(),
       'updatedAt': header.updatedAt.toIso8601String(),
       'tracks': playlistTracks,

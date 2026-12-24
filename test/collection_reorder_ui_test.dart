@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/external_playlist.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -39,6 +40,8 @@ final _entries = [
 ];
 
 class _Collections extends LibraryCollectionsNotifier {
+  _Collections({this.empty = false});
+  final bool empty;
   int _writes = 0;
   bool _failSave = false;
 
@@ -53,7 +56,7 @@ class _Collections extends LibraryCollectionsNotifier {
         name: 'My mix',
         createdAt: DateTime(2026),
         updatedAt: DateTime(2026),
-        tracks: _entries,
+        tracks: empty ? const [] : _entries,
       ),
     ],
   );
@@ -119,6 +122,8 @@ void main() {
     bool mornye = false,
     LibraryTracksFolderMode mode = LibraryTracksFolderMode.loved,
     bool editOrder = true,
+    bool empty = false,
+    ExternalPlaylistLink? link,
   }) async {
     debugDesktopPlatformOverride = desktop;
     tester.view.physicalSize = desktop
@@ -126,12 +131,15 @@ void main() {
         : const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final collections = _Collections();
+    final collections = _Collections(empty: empty);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(FixedSettingsNotifier.new),
           libraryCollectionsProvider.overrideWith(() => collections),
+          externalPlaylistLinksProvider.overrideWith(
+            (ref) async => link == null ? {} : {link.playlistId: link},
+          ),
           linkDesktopHostProvider.overrideWith(_Host.new),
           localLibraryProvider.overrideWith(_Library.new),
           downloadHistoryProvider.overrideWith(_History.new),
@@ -158,12 +166,57 @@ void main() {
     if (!editOrder) return collections;
     await tester.tap(more);
     await tester.pumpAndSettle();
+    expect(
+      find.text('Link external playlist'),
+      mode == LibraryTracksFolderMode.playlist ? findsOneWidget : findsNothing,
+    );
     await tester.tap(find.text('Edit order'));
     await tester.pumpAndSettle();
     expect(find.byType(LibraryTracksFolderScreen), findsOneWidget);
     expect(find.byType(CollectionReorderSliver), findsOneWidget);
     return collections;
   }
+
+  testWidgets('an empty user playlist can be linked from More', (tester) async {
+    await open(
+      tester,
+      mode: LibraryTracksFolderMode.playlist,
+      editOrder: false,
+      empty: true,
+    );
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Link external playlist'));
+    await tester.pumpAndSettle();
+    expect(find.text('Playlist URL'), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
+  });
+
+  testWidgets('a linked playlist opens management from More', (tester) async {
+    await open(
+      tester,
+      mode: LibraryTracksFolderMode.playlist,
+      editOrder: false,
+      mornye: true,
+      link: ExternalPlaylistLink(
+        playlistId: 'mix',
+        providerId: 'catalog',
+        providerName: 'Catalog',
+        remoteId: 'external',
+        name: 'External mix',
+        lastSync: DateTime(2026),
+        revision: 'v1',
+      ),
+    );
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('Link external playlist'), findsNothing);
+    await tester.tap(find.text('Linked playlist'));
+    await tester.pumpAndSettle();
+    expect(find.text('External mix'), findsOneWidget);
+    expect(find.text('Sync now'), findsOneWidget);
+    expect(find.text('Unlink playlist'), findsOneWidget);
+  });
 
   Future<void> moveFirstToLast(
     WidgetTester tester, {
