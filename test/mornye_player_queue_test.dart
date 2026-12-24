@@ -124,7 +124,6 @@ void main() {
       expect(player.shuffled, isTrue);
       await tester.tap(find.byIcon(CupertinoIcons.repeat));
       expect(player.repeat, AudioServiceRepeatMode.all);
-      expect(find.byIcon(CupertinoIcons.ellipsis), findsNothing);
       final shuffleLibrary = AppLocalizations.of(
         tester.element(find.byType(MornyePlayerQueue)),
       ).nowPlayingShuffleLibrary;

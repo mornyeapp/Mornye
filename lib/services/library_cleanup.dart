@@ -11,6 +11,7 @@ import 'package:mornye/services/library_cover_snapshot.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/native_cache_maintenance.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/playback_resume_store.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
@@ -123,6 +124,11 @@ appLibraryCoverReferenceColumns() async {
     (database: appState, table: 'playback_session', column: 'media_json'),
     (database: appState, table: 'playback_resume', column: 'media_json'),
     (database: appState, table: 'playback_resume', column: 'preview_json'),
+    (
+      database: appState,
+      table: PlaybackResumeStore.previousTable,
+      column: 'media_json',
+    ),
     (database: appState, table: 'recent_access_items', column: 'item_json'),
     (database: appState, table: 'download_queue_items', column: 'item_json'),
     (database: history, table: 'history', column: 'cover_url'),

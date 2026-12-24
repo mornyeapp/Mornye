@@ -621,6 +621,26 @@
   "@queueSaveAsPlaylist": {
     "description": "Tooltip of the queue header button that adds every song in the play queue, in order, to a new or existing playlist"
   },
+  "queueClear": "Clear what's next",
+  "@queueClear": {
+    "description": "Up Next menu entry that removes every song after the current one from the play queue"
+  },
+  "queueCleared": "Nothing is up next now",
+  "@queueCleared": {
+    "description": "Message after every upcoming song was removed from the play queue; it offers Undo"
+  },
+  "queueUndo": "Undo",
+  "@queueUndo": {
+    "description": "Button in the message after clearing the play queue that puts the songs back"
+  },
+  "queuePrevious": "Previous queue",
+  "@queuePrevious": {
+    "description": "Up Next menu entry that plays the queue again that something else replaced; the current queue takes its place"
+  },
+  "queuePreviousGone": "The songs of the previous queue can't be found",
+  "@queuePreviousGone": {
+    "description": "Message when none of the previous queue's files exist any more"
+  },
   "queueUnlock": "Unlock queue",
   "@queueUnlock": {
     "description": "Tooltip of the queue header toggle while the queue is locked"

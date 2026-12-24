@@ -1029,6 +1029,8 @@ class MusicPlayerRuntime {
       _events((handler) => handler.playbackState);
   Stream<List<MediaItem>> queueEvents() =>
       _events((handler) => handler.queue, initial: [const []]);
+  Stream<bool> previousQueueEvents() =>
+      _events((handler) => handler.previousQueueAvailable, initial: [false]);
 }
 
 final musicPlayerRuntime = MusicPlayerRuntime();

@@ -824,15 +824,32 @@ class MusicPlayerController {
 
   /// Removes every song after the current one. [shown] are those the queue
   /// lists, all of them for this device's own player; another device that
-  /// lists part of its queue clears the rest too when it can.
-  void clearUpcoming(List<MediaItem> shown) {
+  /// lists part of its queue clears the rest too when it can. The result
+  /// puts the songs back; null while another device plays.
+  void Function()? clearUpcoming(List<MediaItem> shown) {
     if (remote case final RemoteQueueEditing remote) {
       unawaited(remote.clearUpcoming());
-    } else {
-      removeQueuedItems(shown);
+      return null;
     }
+    final undo = remote == null ? _handler?.undoRemovalOf(shown) : null;
+    removeQueuedItems(shown);
+    return undo;
   }
+
+  /// Goes back to the queue that something else played over; the queue
+  /// playing now takes its place. False when its songs are gone.
+  Future<bool> previousQueue() async =>
+      remote == null && await playPreviousQueue(_runtime);
 }
+
+/// Whether [MusicPlayerController.previousQueue] has a queue to go back to:
+/// only for this device's own player.
+final previousQueueAvailableProvider = StreamProvider<bool>((ref) {
+  if (ref.watch(activeRemotePlaybackProvider) != null) {
+    return Stream.value(false);
+  }
+  return ref.watch(musicPlayerRuntimeProvider).previousQueueEvents();
+});
 
 /// Whether the queue shown takes reorders and removals: this device's own
 /// always, another device's while it says so.

@@ -28,6 +28,7 @@ import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_queue_artwork.dart';
 import 'package:mornye/widgets/player_queue_dismissible.dart';
+import 'package:mornye/widgets/queue_actions.dart';
 import 'package:mornye/widgets/queue_save_playlist.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/reorder_lift.dart';
@@ -188,6 +189,10 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
     final locked = ref.watch(settingsProvider.select((s) => s.queueLocked));
     // A device that does not take queue edits keeps its order as well.
     final fixed = locked || !(ref.watch(queueEditableProvider).value ?? true);
+    // What Clear takes away; nothing while the queue keeps its songs.
+    final upcoming = fixed || currentIndex < 0
+        ? const <MediaItem>[]
+        : queue.sublist(currentIndex + 1);
     final songs = ref.watch(playerMediaKindProvider).isSong;
     final swipeToPlayNext = queueEntrySwipeEnabled(ref);
     final textTheme = Theme.of(context).textTheme;
@@ -240,10 +245,10 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                 ),
                 _queueMenu(
                   context,
-                  controller,
                   songs: songs,
                   locked: locked,
                   hasQueue: queue.isNotEmpty,
+                  upcoming: upcoming,
                 ),
               ],
             ),
@@ -254,6 +259,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
             songs: songs,
             locked: locked,
             hasQueue: queue.isNotEmpty,
+            upcoming: upcoming,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
@@ -566,8 +572,15 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
     required bool songs,
     required bool locked,
     required bool hasQueue,
+    required List<MediaItem> upcoming,
   }) {
     final colorScheme = widget.colorScheme;
+    final actions = _queueActions(
+      context,
+      songs: songs,
+      hasQueue: hasQueue,
+      upcoming: upcoming,
+    );
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(24, 4, 16, 8),
       child: Row(
@@ -583,18 +596,6 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                     ),
                   ),
           ),
-          // Playlists, autoplay, repeat and shuffle are for songs.
-          if (songs) ...[
-            ExpressiveIconButton(
-              tooltip: context.l10n.queueSaveAsPlaylist,
-              icon: const Icon(Icons.playlist_add),
-              foregroundColor: colorScheme.onSurfaceVariant,
-              onPressed: hasQueue
-                  ? () => saveQueueAsPlaylist(context, ref)
-                  : null,
-            ),
-            const SizedBox(width: 4),
-          ],
           ExpressiveIconButton(
             selected: locked,
             tooltip: locked ? context.l10n.queueUnlock : context.l10n.queueLock,
@@ -606,6 +607,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
             onPressed: () =>
                 ref.read(settingsProvider.notifier).setQueueLocked(!locked),
           ),
+          // Autoplay, repeat and shuffle are for songs.
           if (songs) ...[
             const SizedBox(width: 4),
             PlayerPlaybackModeButton(
@@ -626,34 +628,75 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
               secondary: true,
             ),
           ],
+          if (actions.isNotEmpty) ...[
+            const SizedBox(width: 4),
+            _moreButton(
+              context,
+              upcoming: upcoming,
+              color: colorScheme.onSurfaceVariant,
+              items: actions,
+            ),
+          ],
         ],
       ),
     );
   }
 
+  /// What a More menu offers for the whole queue: saving it, emptying what
+  /// comes next and going back to the queue played before.
+  List<AppMenuItem<_QueueAction>> _queueActions(
+    BuildContext context, {
+    required bool songs,
+    required bool hasQueue,
+    required List<MediaItem> upcoming,
+  }) {
+    final l10n = context.l10n;
+    final previous = ref.watch(previousQueueAvailableProvider).value ?? false;
+    return [
+      // Playlists are for songs.
+      if (songs && hasQueue)
+        AppMenuItem(
+          value: _QueueAction.savePlaylist,
+          label: l10n.queueSaveAsPlaylist,
+          leading: const Icon(Icons.playlist_add),
+        ),
+      if (upcoming.isNotEmpty)
+        AppMenuItem(
+          value: _QueueAction.clear,
+          label: l10n.queueClear,
+          leading: const Icon(Icons.playlist_remove),
+        ),
+      if (previous)
+        AppMenuItem(
+          value: _QueueAction.previous,
+          label: l10n.queuePrevious,
+          leading: const Icon(Icons.history),
+        ),
+    ];
+  }
+
   /// The phone header's one More menu: the queue's own actions, the two
   /// switches checked while on.
   Widget _queueMenu(
-    BuildContext context,
-    MusicPlayerController controller, {
+    BuildContext context, {
     required bool songs,
     required bool locked,
     required bool hasQueue,
+    required List<MediaItem> upcoming,
   }) {
     final l10n = context.l10n;
     final autoplay = ref.watch(settingsProvider.select((s) => s.autoplay));
-    return AppMenuButton<_QueueAction>(
-      key: const ValueKey('queue-more'),
-      tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-      icon: AppIcon(Icons.more_vert, color: widget.colorScheme.onSurface),
+    return _moreButton(
+      context,
+      upcoming: upcoming,
+      color: widget.colorScheme.onSurface,
       items: [
-        // Playlists and autoplay are for songs.
-        if (songs && hasQueue)
-          AppMenuItem(
-            value: _QueueAction.savePlaylist,
-            label: l10n.queueSaveAsPlaylist,
-            leading: const Icon(Icons.playlist_add),
-          ),
+        ..._queueActions(
+          context,
+          songs: songs,
+          hasQueue: hasQueue,
+          upcoming: upcoming,
+        ),
         AppMenuItem(
           value: _QueueAction.lock,
           label: l10n.queueLock,
@@ -673,21 +716,39 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
           leading: const Icon(Icons.shuffle),
         ),
       ],
-      onSelected: (action) {
-        final settings = ref.read(settingsProvider.notifier);
-        switch (action) {
-          case _QueueAction.savePlaylist:
-            saveQueueAsPlaylist(context, ref);
-          case _QueueAction.lock:
-            settings.setQueueLocked(!locked);
-          case _QueueAction.autoplay:
-            settings.setAutoplay(!autoplay);
-          case _QueueAction.shuffleLibrary:
-            _shuffleLibrary(context, controller);
-        }
-      },
     );
   }
+
+  Widget _moreButton(
+    BuildContext context, {
+    required List<MediaItem> upcoming,
+    required Color color,
+    required List<AppMenuItem<_QueueAction>> items,
+  }) => AppMenuButton<_QueueAction>(
+    key: const ValueKey('queue-more'),
+    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+    icon: AppIcon(Icons.more_vert, color: color),
+    items: items,
+    onSelected: (action) {
+      final controller = ref.read(musicPlayerControllerProvider);
+      final settings = ref.read(settingsProvider);
+      final notifier = ref.read(settingsProvider.notifier);
+      switch (action) {
+        case _QueueAction.savePlaylist:
+          saveQueueAsPlaylist(context, ref);
+        case _QueueAction.clear:
+          clearUpNext(context, controller, upcoming);
+        case _QueueAction.previous:
+          goToPreviousQueue(context, controller);
+        case _QueueAction.lock:
+          notifier.setQueueLocked(!settings.queueLocked);
+        case _QueueAction.autoplay:
+          notifier.setAutoplay(!settings.autoplay);
+        case _QueueAction.shuffleLibrary:
+          _shuffleLibrary(context, controller);
+      }
+    },
+  );
 
   Future<void> _shuffleLibrary(
     BuildContext context,
@@ -717,7 +778,14 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
   }
 }
 
-enum _QueueAction { savePlaylist, lock, autoplay, shuffleLibrary }
+enum _QueueAction {
+  savePlaylist,
+  clear,
+  previous,
+  lock,
+  autoplay,
+  shuffleLibrary,
+}
 
 /// A queue row with its gap below; [onContextMenu] opens the row's menu.
 class _QueueEntry extends StatelessWidget {

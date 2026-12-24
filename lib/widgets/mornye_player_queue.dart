@@ -8,11 +8,14 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
+import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_queue_panel_row.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_queue_artwork.dart';
 import 'package:mornye/widgets/player_queue_dismissible.dart';
+import 'package:mornye/widgets/queue_actions.dart';
 import 'package:mornye/widgets/queue_save_playlist.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
@@ -104,6 +107,30 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
     )?.writeState(context, place, identifier: _placeId);
   }
 
+  /// The queue's own actions, in a menu at the button that opened it.
+  Future<void> _showActions(
+    BuildContext button,
+    List<(IconData, String, VoidCallback)> actions,
+  ) async {
+    final action = await showMornyeContextMenu<VoidCallback>(
+      context: button,
+      builder: (menu) => MornyeContextMenu(
+        dense: true,
+        groups: [
+          [
+            for (final (icon, label, run) in actions)
+              MornyeMenuAction(
+                icon: icon,
+                label: label,
+                onPressed: () => Navigator.of(menu).pop(run),
+              ),
+          ],
+        ],
+      ),
+    );
+    if (mounted) action?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = widget.colorScheme;
@@ -130,6 +157,29 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
     final type = Theme.of(context).textTheme;
     final fg = widget.foreground;
     final panelLook = widget.panel;
+    final previous = ref.watch(previousQueueAvailableProvider).value ?? false;
+    final actions = <(IconData, String, VoidCallback)>[
+      // Playlists are for songs.
+      if (songs && queue.isNotEmpty)
+        (
+          Icons.playlist_add,
+          context.l10n.queueSaveAsPlaylist,
+          () => saveQueueAsPlaylist(context, ref),
+        ),
+      // The computer's panel has its own Clear beside the title.
+      if (!panelLook && start > 0 && count > 0 && !fixed)
+        (
+          Icons.playlist_remove,
+          context.l10n.queueClear,
+          () => clearUpNext(context, controller, queue.sublist(start)),
+        ),
+      if (previous)
+        (
+          Icons.history,
+          context.l10n.queuePrevious,
+          () => goToPreviousQueue(context, controller),
+        ),
+    ];
     // Content on a selected mode button, which is filled with [fg].
     final onFg = ThemeData.estimateBrightnessForColor(fg) == Brightness.light
         ? Colors.black
@@ -388,8 +438,11 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                             key: const ValueKey('queue-panel-clear'),
                             padding: EdgeInsets.zero,
                             minimumSize: Size.zero,
-                            onPressed: () =>
-                                controller.clearUpcoming(queue.sublist(start)),
+                            onPressed: () => clearUpNext(
+                              context,
+                              controller,
+                              queue.sublist(start),
+                            ),
                             child: Text(
                               context.l10n.dialogClear,
                               style: type.bodyMedium?.copyWith(
@@ -401,24 +454,6 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                               ),
                             ),
                           ),
-                        ),
-                      if (songs)
-                        IconButton(
-                          tooltip: context.l10n.queueSaveAsPlaylist,
-                          style: IconButton.styleFrom(
-                            minimumSize: Size.square(panelLook ? 28 : 44),
-                            fixedSize: panelLook ? const Size.square(28) : null,
-                            padding: panelLook ? EdgeInsets.zero : null,
-                            foregroundColor: fg,
-                            disabledForegroundColor: fg.withValues(alpha: 0.38),
-                          ),
-                          icon: Icon(
-                            CupertinoIcons.text_badge_plus,
-                            size: panelLook ? 17 : 20,
-                          ),
-                          onPressed: queue.isEmpty
-                              ? null
-                              : () => saveQueueAsPlaylist(context, ref),
                         ),
                       // A toggle: a fill marks it on, as on the mode buttons.
                       Semantics(
@@ -448,6 +483,31 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                               .setQueueLocked(!locked),
                         ),
                       ),
+                      if (actions.isNotEmpty)
+                        Builder(
+                          builder: (button) => CompactMenuPress(
+                            onOpen: () => _showActions(button, actions),
+                            builder: (context, onPressed) => IconButton(
+                              key: const ValueKey('queue-more'),
+                              tooltip: MaterialLocalizations.of(
+                                context,
+                              ).moreButtonTooltip,
+                              style: IconButton.styleFrom(
+                                minimumSize: Size.square(panelLook ? 28 : 44),
+                                fixedSize: panelLook
+                                    ? const Size.square(28)
+                                    : null,
+                                padding: panelLook ? EdgeInsets.zero : null,
+                                foregroundColor: fg,
+                              ),
+                              icon: Icon(
+                                CupertinoIcons.ellipsis,
+                                size: panelLook ? 17 : 20,
+                              ),
+                              onPressed: onPressed,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),

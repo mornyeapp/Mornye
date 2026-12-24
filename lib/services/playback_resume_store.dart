@@ -3,24 +3,41 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/services/sqlite_long_text.dart';
 
-/// A dismissed player's last session, separate from the active player state.
+/// Queues kept apart from the active player state: a dismissed player's last
+/// session, and the last queue something else played over.
 class PlaybackResumeStore {
   const PlaybackResumeStore(this.database);
 
   final Database database;
   static const _table = 'playback_resume';
 
-  static Future<void> createSchema(DatabaseExecutor db) => db.execute('''
-    CREATE TABLE IF NOT EXISTS $_table (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      media_json TEXT NOT NULL,
-      current_index INTEGER NOT NULL,
-      position_ms INTEGER NOT NULL,
-      shuffle INTEGER NOT NULL,
-      repeat_mode TEXT NOT NULL,
-      preview_json TEXT NOT NULL
-    )
-  ''');
+  /// The queue Up Next goes back to.
+  static const previousTable = 'playback_previous_queue';
+
+  static Future<void> createSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $_table (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        media_json TEXT NOT NULL,
+        current_index INTEGER NOT NULL,
+        position_ms INTEGER NOT NULL,
+        shuffle INTEGER NOT NULL,
+        repeat_mode TEXT NOT NULL,
+        preview_json TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $previousTable (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        media_json TEXT NOT NULL,
+        current_index INTEGER NOT NULL,
+        position_ms INTEGER NOT NULL,
+        shuffle INTEGER NOT NULL,
+        repeat_mode TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
 
   Future<void> archive(Map<String, dynamic> media) async {
     final preview = jsonEncode(media);
@@ -55,10 +72,20 @@ class PlaybackResumeStore {
     };
   }
 
-  Future<Map<String, dynamic>?> session() async {
+  Future<Map<String, dynamic>?> session() => _read(_table);
+
+  Future<Map<String, dynamic>?> previousQueue() => _read(previousTable);
+
+  Future<bool> hasPreviousQueue() async => (await database.query(
+    previousTable,
+    columns: ['id'],
+    limit: 1,
+  )).isNotEmpty;
+
+  Future<Map<String, dynamic>?> _read(String table) async {
     final stored = await readJsonTextRow(
       database,
-      table: _table,
+      table: table,
       jsonColumn: 'media_json',
       columns: const ['current_index', 'position_ms', 'shuffle', 'repeat_mode'],
     );
@@ -76,12 +103,14 @@ class PlaybackResumeStore {
 
   Future<void> clear() => database.delete(_table);
 
-  /// Relinks active and dismissed queues atomically without changing their order
+  Future<void> clearPreviousQueue() => database.delete(previousTable);
+
+  /// Relinks active and kept queues atomically without changing their order
   /// or playback position. Chunked reads also cover large Android queues, without
   /// depending on optional JSON functions in the device's SQLite build.
   Future<void> relocateSource(String previous, String replacement) async {
     await database.transaction((txn) async {
-      for (final table in ['playback_session', _table]) {
+      for (final table in ['playback_session', _table, previousTable]) {
         final matches = await txn.query(
           table,
           columns: ['id'],
@@ -97,6 +126,8 @@ class PlaybackResumeStore {
         );
         final decoded = stored?.json();
         if (decoded is! List<Object?>) {
+          // A damaged kept queue must not stop a file from moving.
+          if (table == previousTable) continue;
           throw const FormatException('Unreadable playback queue');
         }
         var changed = false;

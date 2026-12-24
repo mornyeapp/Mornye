@@ -4,7 +4,7 @@ import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart'
-    show ValueListenable, ValueNotifier, compute, visibleForTesting;
+    show ValueListenable, ValueNotifier, compute, setEquals, visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:mornye/services/playback_notification.dart';
@@ -90,6 +90,7 @@ part 'music_player_formats.dart';
 part 'music_player_failures.dart';
 part 'music_player_gapless.dart';
 part 'music_player_prefetch.dart';
+part 'music_player_previous_queue.dart';
 
 final _log = AppLogger('MusicPlayer');
 
@@ -229,6 +230,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   );
   late final _MusicCovers _covers = _MusicCovers(this);
   late final _MusicAutoplay _autoplay;
+  late final _previousQueue = _PreviousQueue(this);
   late final MusicHaptics _haptics;
   bool _completing = false;
   double _normalizationVolume = 1;
@@ -2205,6 +2207,16 @@ class MusicPlayerHandler extends BaseAudioHandler
     await _persistSession(position: position);
   }
 
+  /// The queue's songs in the order before shuffling, from each song's stored
+  /// place in it; the play order when [ranks] do not fit the queue.
+  List<MediaItem> _orderFromRanks(List<int>? ranks) {
+    final order = [for (var i = 0; i < _queueItems.length; i++) i];
+    if (ranks?.length == order.length) {
+      order.sort((a, b) => ranks![a].compareTo(ranks[b]));
+    }
+    return order.map((i) => _queueItems[i]).toList();
+  }
+
   /// Restores a persisted session paused: queue and current track become
   /// visible (mini player included) without loading any source; the first
   /// play() prepares the source directly at the saved position.
@@ -2248,14 +2260,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         ..addAll(items.map(_toMediaItem));
       _index = index.clamp(0, items.length - 1);
       _shuffle = shuffle;
-      _originalQueueOrder = null;
-      if (shuffle) {
-        final order = [for (var i = 0; i < items.length; i++) i];
-        if (originalOrder?.length == items.length) {
-          order.sort((a, b) => originalOrder![a].compareTo(originalOrder[b]));
-        }
-        _originalQueueOrder = order.map((i) => _queueItems[i]).toList();
-      }
+      _originalQueueOrder = shuffle ? _orderFromRanks(originalOrder) : null;
       _repeatMode = repeatMode;
       _pendingRestorePosition = position > Duration.zero ? position : null;
       _sourceReady = false;
@@ -2491,16 +2496,20 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// [startPaused] the song loads there without a sound, as for a device
   /// that must start at an agreed instant. Without [initialPosition] an
   /// episode or audiobook file resumes from its stored progress and a song
-  /// starts at zero; a given position, zero included, is used as is.
+  /// starts at zero; a given position, zero included, is used as is. With
+  /// [linked] the queue comes from a linked device and is never kept as this
+  /// device's previous queue.
   Future<void> setQueueAndPlay(
     List<PlayableMedia> items, {
     int initialIndex = 0,
     Duration? initialPosition,
     bool? shuffle,
     bool startPaused = false,
+    bool linked = false,
   }) async {
     if (items.isEmpty) return;
-    _replaceQueue(items, initialIndex, shuffle);
+    _replaceQueue(items, initialIndex, shuffle, linked: linked);
+    _previousQueue.settle();
     await _playIndex(
       _index,
       startPosition: initialPosition ?? Duration.zero,
@@ -2509,11 +2518,53 @@ class MusicPlayerHandler extends BaseAudioHandler
     );
   }
 
+  /// Whether something played over a queue that can be gone back to, now and
+  /// at each change.
+  Stream<bool> get previousQueueAvailable => Stream<bool>.multi((listener) {
+    final available = _previousQueue.available;
+    void report() => listener.add(available.value ?? false);
+    available.addListener(report);
+    listener.onCancel = () => available.removeListener(report);
+    report();
+    unawaited(_previousQueue.look());
+  });
+
+  /// The stored previous queue. A list still loading takes the place of the
+  /// queue it replaces first.
+  Future<Map<String, dynamic>?> storedPreviousQueue() async {
+    if (_pendingQueue != null) await _ensureQueue();
+    return _sessionWriter.previous();
+  }
+
+  void forgetPreviousQueue() => _previousQueue.swap(null);
+
+  /// Plays a stored queue from where it stood and keeps the queue playing
+  /// now for the way back.
+  Future<void> swapQueue({
+    required List<PlayableMedia> items,
+    required int index,
+    required Duration position,
+    required bool shuffle,
+    List<int>? originalOrder,
+  }) async {
+    if (_disposed || items.isEmpty) return;
+    final current = _previousQueue.snapshot(single: true);
+    _replaceQueue(items, index, shuffle);
+    if (shuffle) {
+      _originalQueueOrder = _orderFromRanks(originalOrder);
+      _markSessionQueueChanged();
+    }
+    _previousQueue.swap(current);
+    await _playIndex(_index, startPosition: position, resumeStored: false);
+  }
+
   void _replaceQueue(
     List<PlayableMedia> items,
     int initialIndex,
-    bool? shuffle,
-  ) {
+    bool? shuffle, {
+    bool linked = false,
+  }) {
+    _previousQueue.leave(linked: linked);
     _cancelPendingQueue();
     _autoplay.reset();
     _playRequestGeneration++;
@@ -2637,6 +2688,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     } finally {
       if (!pending.isCompleted) {
         _pendingQueue = null;
+        _previousQueue.settle();
         pending.complete(true);
         unawaited(_autoplay.fill());
       }
@@ -2806,6 +2858,110 @@ class MusicPlayerHandler extends BaseAudioHandler
     final index = _compactQueue(drop, dismiss: true);
     if (index == null) return;
     _index = index;
+    _markSessionQueueChanged();
+    unawaited(_cancelTransitions());
+    queue.add(List<MediaItem>.unmodifiable(_queueItems));
+    _broadcastState();
+    unawaited(_persistSession(position: playbackState.value.position));
+  }
+
+  /// Call before [removeQueuedItems] takes [items] away: the result puts back
+  /// those that are gone, in their old places, also once playback moved on,
+  /// songs were added or shuffle changed. Another queue ends it.
+  void Function() undoRemovalOf(Iterable<MediaItem> items) {
+    final generation = _queueGeneration;
+    final removed = Set<MediaItem>.identity()..addAll(items);
+    final order = List.of(_queueItems);
+    final original = List.of(_originalQueueOrder ?? order);
+    final media = Map<MediaItem, PlayableMedia>.identity();
+    for (var i = 0; i < order.length; i++) {
+      media[order[i]] = _media[i];
+    }
+    return () {
+      if (_disposed || generation != _queueGeneration || _index < 0) return;
+      _putBack(removed, order: order, original: original, media: media);
+    };
+  }
+
+  void _putBack(
+    Set<MediaItem> removed, {
+    required List<MediaItem> order,
+    required List<MediaItem> original,
+    required Map<MediaItem, PlayableMedia> media,
+  }) {
+    final now = Set<MediaItem>.identity()..addAll(_queueItems);
+    if (removed.every(now.contains)) return;
+    // A cover or tag read since then swapped an entry for a new one.
+    final joined = Set<MediaItem>.identity()
+      ..addAll(_queueItems)
+      ..removeAll(order);
+    for (var i = 0; i < order.length; i++) {
+      final item = order[i];
+      if (now.contains(item) || removed.contains(item)) continue;
+      final renewed = joined.where((entry) => entry.id == item.id).firstOrNull;
+      if (renewed == null) continue;
+      joined.remove(renewed);
+      order[i] = renewed;
+      original[original.indexWhere((entry) => identical(entry, item))] =
+          renewed;
+    }
+    // Autoplay's additions that have not played yet go behind them again.
+    final suggested = Set<MediaItem>.identity();
+    for (var i = 0; i < _queueItems.length; i++) {
+      media[_queueItems[i]] = _media[i];
+      if (i > _index && _media[i].autoplay) suggested.add(_queueItems[i]);
+    }
+
+    /// [before] as far as it is in the queue again, with each song that
+    /// joined since after the one it follows in [current].
+    List<MediaItem> merge(List<MediaItem> before, List<MediaItem> current) {
+      final known = Set<MediaItem>.identity()..addAll(before);
+      final first = <MediaItem>[];
+      final last = <MediaItem>[];
+      final after = Map<MediaItem, List<MediaItem>>.identity();
+      var follows = first;
+      for (final item in current) {
+        if (known.contains(item)) {
+          follows = after[item] = [];
+        } else {
+          (suggested.contains(item) ? last : follows).add(item);
+        }
+      }
+      return [
+        ...first,
+        for (final item in before)
+          if (now.contains(item) || removed.contains(item)) ...[
+            item,
+            ...?after[item],
+          ],
+        ...last,
+      ];
+    }
+
+    final current = _queueItems[_index];
+    final played = [for (final i in _playHistory) _queueItems[i]];
+    final shuffledOrder = _originalQueueOrder;
+    final merged = merge(shuffledOrder == null ? original : order, _queueItems);
+    if (shuffledOrder != null) {
+      _originalQueueOrder = merge(original, shuffledOrder);
+    }
+    for (final item in removed) {
+      if (media[item] case final song?) _autoplay.allow(song);
+    }
+    final places = Map<MediaItem, int>.identity();
+    for (var i = 0; i < merged.length; i++) {
+      places[merged[i]] = i;
+    }
+    _queueItems
+      ..clear()
+      ..addAll(merged);
+    _media
+      ..clear()
+      ..addAll([for (final item in merged) media[item]!]);
+    _index = places[current]!;
+    _playHistory
+      ..clear()
+      ..addAll([for (final item in played) places[item]!]);
     _markSessionQueueChanged();
     unawaited(_cancelTransitions());
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
@@ -4051,6 +4207,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   @override
   Future<void> stop({bool keepResume = true}) async {
     _cancelPendingQueue();
+    _previousQueue.settle();
     _runtime.personalization.finish();
     unawaited(_runtime.personalization.flush());
     unawaited(_runtime.taste.flush());

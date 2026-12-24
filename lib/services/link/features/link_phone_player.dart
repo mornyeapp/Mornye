@@ -197,6 +197,7 @@ class LinkMusicPhonePlayer implements LinkPhonePlayer {
       initialPosition: position,
       shuffle: shuffle ?? false,
       startPaused: !playing,
+      linked: true,
     );
   }
 

@@ -411,6 +411,7 @@ class RuntimeLinkPlayerPort implements LinkPlayerPort {
           (handler.playbackState.value.shuffleMode !=
               AudioServiceShuffleMode.none),
       startPaused: !playing,
+      linked: true,
     );
   }
 

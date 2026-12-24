@@ -49,6 +49,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **DSD on network drives** lets you add mono and stereo DSF and uncompressed DFF songs to your Library from SMB and WebDAV folders. Thanks @marunchuan.
 - **Restore a backup while setting up**: The first page of setup can now restore a backup, so a new phone or computer starts with your settings, playlists and more. You still choose its download folder, and the tutorial is skipped.
 - **Choose other lyrics while a song plays**: When the lyrics are wrong or out of time, open the lyrics menu in the player and choose *Choose lyrics*. It lists what each lyrics provider has, and the one you pick is saved with the song. You are asked before lyrics the song already has are replaced.
+- **Get your queue back**: When you play something else, the queue you had is kept, also after a restart. Choose *Previous queue* in the Up Next menu to continue where it stood, and choose it again to return. The same menu can now clear what comes next, and *Undo* puts those songs back in their places.
 
 ### Improved
 
