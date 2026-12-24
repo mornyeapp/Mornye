@@ -11,6 +11,12 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
+## [Unreleased]
+
+### Fixed
+
+- **App icon**: On Android and iPhone, choosing another app icon in *Settings > Appearance* had no effect in 5.6.0, and the Christmas icon did not appear. Both work again.
+
 ## [5.6.0] - 2026-12-24
 
 ### Added

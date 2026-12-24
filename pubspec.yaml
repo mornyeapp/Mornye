@@ -180,6 +180,8 @@ dev_dependencies:
   path_provider_platform_interface: 2.1.3
   video_player_platform_interface: 6.9.0
 
+# Only for a new brand icon, by hand: it also overwrites the icon choices in
+# AndroidManifest.xml and project.pbxproj, so restore those two files after it.
 flutter_launcher_icons:
   android: true
   ios: true
