@@ -28,6 +28,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
     show ContextMenuAction, DesktopContextMenuRegion;
 import 'package:mornye/widgets/desktop/library_track_menu.dart'
     show showLibrarySongMenu;
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart'
@@ -333,26 +334,29 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                       position,
                       onPlay: () => play(index),
                     ),
-                    child: TrackCard(
-                      leadingWidth: 32,
-                      leading: SizedBox(
-                        width: 32,
-                        child: Center(
-                          child: Text(
-                            '${index + 1}',
-                            style: album
-                                ? theme.textTheme.bodyMedium?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w500,
-                                  )
-                                : null,
+                    child: SongDragSource(
+                      drag: SongDrag.single(track),
+                      child: TrackCard(
+                        leadingWidth: 32,
+                        leading: SizedBox(
+                          width: 32,
+                          child: Center(
+                            child: Text(
+                              '${index + 1}',
+                              style: album
+                                  ? theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w500,
+                                    )
+                                  : null,
+                            ),
                           ),
                         ),
+                        title: track.trackName,
+                        subtitle: Text(track.artistName),
+                        style: collectionTrackCardStyle(context),
+                        onTap: () => play(index),
                       ),
-                      title: track.trackName,
-                      subtitle: Text(track.artistName),
-                      style: collectionTrackCardStyle(context),
-                      onTap: () => play(index),
                     ),
                   ),
                 );

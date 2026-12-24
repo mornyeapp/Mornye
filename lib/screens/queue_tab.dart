@@ -170,6 +170,7 @@ import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/row_action_reveal.dart';
 import 'package:mornye/widgets/desktop/selection_bar_room.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
 

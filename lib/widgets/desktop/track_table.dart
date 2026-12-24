@@ -29,6 +29,7 @@ import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/list_tab_stop.dart';
 import 'package:mornye/widgets/desktop/row_action_reveal.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, settingsGroupColor;
@@ -168,6 +169,7 @@ class SliverTrackTable extends StatefulWidget {
     required this.onSelect,
     required this.onActivate,
     this.onContextMenu,
+    this.songDrag,
     this.onHeaderContextMenu,
     this.columnWidths,
     this.sort,
@@ -239,6 +241,9 @@ class SliverTrackTable extends StatefulWidget {
 
   /// Opens the row's menu at a global position.
   final void Function(String id, Offset position)? onContextMenu;
+
+  /// The songs the mouse drags from the row with this id to a playlist.
+  final SongDrag<Object?>? Function(String id)? songDrag;
 
   /// Opts this table into draggable dividers and double-click sizing.
   final DesktopTableWidths? columnWidths;
@@ -642,28 +647,32 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
           }
           final row = rows[entry.row];
           final artist = row.displayArtist?.trim();
-          return _AlbumRowView(
+          return SongDragSource(
             key: ValueKey(row.id),
-            row: row,
-            artist:
-                artist == null ||
-                    artist.isEmpty ||
-                    artist.toLowerCase() == albumArtist
-                ? null
-                : artist,
-            last:
-                index == entries.length - 1 || entries[index + 1].disc != null,
-            compact: compact,
-            selected: _albumRowSelected(row.id),
-            focus: focus,
-            onTap: () => _clickAlbumRow(row.id),
-            onPlay: () => widget.onActivate(row.id),
-            onContextMenu: onContextMenu == null
-                ? null
-                : (position) {
-                    _markAlbumRow(row.id);
-                    onContextMenu(row.id, position);
-                  },
+            drag: widget.songDrag?.call(row.id),
+            child: _AlbumRowView(
+              row: row,
+              artist:
+                  artist == null ||
+                      artist.isEmpty ||
+                      artist.toLowerCase() == albumArtist
+                  ? null
+                  : artist,
+              last:
+                  index == entries.length - 1 ||
+                  entries[index + 1].disc != null,
+              compact: compact,
+              selected: _albumRowSelected(row.id),
+              focus: focus,
+              onTap: () => _clickAlbumRow(row.id),
+              onPlay: () => widget.onActivate(row.id),
+              onContextMenu: onContextMenu == null
+                  ? null
+                  : (position) {
+                      _markAlbumRow(row.id);
+                      onContextMenu(row.id, position);
+                    },
+            ),
           );
         },
       ),
@@ -727,22 +736,25 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
               itemCount: rows.length,
               itemBuilder: (context, index) {
                 final row = rows[index];
-                return _LibraryRowView(
+                return SongDragSource(
                   key: ValueKey(row.id),
-                  row: row,
-                  index: index,
-                  columns: columns,
-                  widths: widths,
-                  extent: extent,
-                  selected: _albumRowSelected(row.id),
-                  focus: focus,
-                  onTap: () => _clickAlbumRow(row.id),
-                  onContextMenu: onContextMenu == null
-                      ? null
-                      : (position) {
-                          _markAlbumRow(row.id);
-                          onContextMenu(row.id, position);
-                        },
+                  drag: widget.songDrag?.call(row.id),
+                  child: _LibraryRowView(
+                    row: row,
+                    index: index,
+                    columns: columns,
+                    widths: widths,
+                    extent: extent,
+                    selected: _albumRowSelected(row.id),
+                    focus: focus,
+                    onTap: () => _clickAlbumRow(row.id),
+                    onContextMenu: onContextMenu == null
+                        ? null
+                        : (position) {
+                            _markAlbumRow(row.id);
+                            onContextMenu(row.id, position);
+                          },
+                  ),
                 );
               },
             ),
@@ -933,38 +945,33 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
             context,
             rowList((context, index) {
               final row = rows[index];
-              Widget rowView({
-                Key? key,
-                bool current = false,
-                bool playing = false,
-              }) => _TrackTableRowView(
-                key: key,
-                row: row,
-                first: index == 0,
-                last: index == rows.length - 1,
-                columns: columns,
-                widths: layout?.widths,
-                hasTrailing: hasTrailing,
-                trailingWidth: widget.trailingWidth,
-                selected: widget.selectedIds.contains(row.id),
-                current: current,
-                playing: playing,
-                onTap: () => _clickRow(row.id, orderedIds),
-                onContextMenu: widget.onContextMenu == null
-                    ? null
-                    : (position) => widget.onContextMenu!(row.id, position),
-              );
+              Widget rowView({bool current = false, bool playing = false}) =>
+                  _TrackTableRowView(
+                    row: row,
+                    first: index == 0,
+                    last: index == rows.length - 1,
+                    columns: columns,
+                    widths: layout?.widths,
+                    hasTrailing: hasTrailing,
+                    trailingWidth: widget.trailingWidth,
+                    selected: widget.selectedIds.contains(row.id),
+                    current: current,
+                    playing: playing,
+                    onTap: () => _clickRow(row.id, orderedIds),
+                    onContextMenu: widget.onContextMenu == null
+                        ? null
+                        : (position) => widget.onContextMenu!(row.id, position),
+                  );
               final rowPlayback = row.playback;
               // A row the keyboard can reach carries its key on its anchor.
               final key = keyboardRows ? null : ValueKey(row.id);
-              final Widget item;
+              final Widget content;
               if (rowPlayback == null || context.isMornye) {
-                item = rowView(key: key);
+                content = rowView();
               } else {
                 // Each row follows only its own track, so a track change
                 // rebuilds the two rows involved rather than the whole table.
-                item = Consumer(
-                  key: key,
+                content = Consumer(
                   builder: (context, ref, _) {
                     final playback = ref.watch(rowPlayback);
                     return rowView(
@@ -974,6 +981,11 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
                   },
                 );
               }
+              final item = SongDragSource(
+                key: key,
+                drag: widget.songDrag?.call(row.id),
+                child: content,
+              );
               if (!keyboardRows) return item;
               return _RowAnchor(
                 key: ValueKey(row.id),
@@ -1512,7 +1524,6 @@ class _RowAnchorState extends State<_RowAnchor> {
 
 class _TrackTableRowView extends StatefulWidget {
   const _TrackTableRowView({
-    super.key,
     required this.row,
     required this.columns,
     required this.widths,
@@ -1889,7 +1900,6 @@ class _LazyFillMaterialState extends State<_LazyFillMaterial>
 /// One song of a [SliverTrackTable.albumLayout] list.
 class _AlbumRowView extends StatefulWidget {
   const _AlbumRowView({
-    super.key,
     required this.row,
     required this.artist,
     required this.last,
@@ -2553,7 +2563,6 @@ class _LibraryHeader extends StatelessWidget {
 /// with no hover fill, filled across the pane while marked.
 class _LibraryRowView extends StatefulWidget {
   const _LibraryRowView({
-    super.key,
     required this.row,
     required this.index,
     required this.columns,

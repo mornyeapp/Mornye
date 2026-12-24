@@ -9,6 +9,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -273,6 +274,13 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           final index = _indexById[id];
           if (index != null) widget.onActivate(index);
         },
+        songDrag: (id) => SongDrag.row<int>(
+          id,
+          songs: _indexById,
+          selectedIds: widget.selectedIds,
+          title: (index) => widget.tracks[index].name,
+          track: (index) => widget.tracks[index],
+        ),
         onContextMenu: (id, position) {
           final index = _indexById[id];
           if (index == null) return;

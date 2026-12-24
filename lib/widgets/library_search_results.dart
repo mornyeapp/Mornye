@@ -34,6 +34,7 @@ import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
@@ -135,6 +136,24 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   Future<UnifiedLibraryItem?> _resolve(LibrarySearchHit hit) => ref.read(
     librarySearchTrackProvider((source: hit.source, id: hit.id)).future,
   );
+
+  /// Lets the mouse drag a song, or the selection it belongs to.
+  Widget _dragSource(LibrarySearchHit hit, Widget child, {Key? key}) =>
+      SongDragSource(
+        key: key,
+        drag: SongDrag<Object>(
+          title: hit.title,
+          songs: () => _selected.containsKey(_itemId(hit))
+              ? [..._selected.values]
+              : [hit],
+          track: (song) async => switch (song) {
+            UnifiedLibraryItem() => song,
+            LibrarySearchHit() => await _resolve(song),
+            _ => null,
+          }?.toTrack(),
+        ),
+        child: child,
+      );
 
   Future<void> _toggleSelection(LibrarySearchHit hit) async {
     final id = _itemId(hit);
@@ -503,11 +522,14 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       );
       if (!song) return row();
-      return Consumer(
+      return _dragSource(
+        hit,
         key: key,
-        builder: (context, ref, _) => row(
-          playback: ref.watch(
-            mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+        Consumer(
+          builder: (context, ref, _) => row(
+            playback: ref.watch(
+              mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+            ),
           ),
         ),
       );
@@ -588,13 +610,16 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     if (!song) return card();
     // Song rows follow the file they play, so a track change rebuilds only
     // the rows involved.
-    return Consumer(
+    return _dragSource(
+      hit,
       key: key,
-      builder: (context, ref, _) => card(
-        playback: ref.watch(
-          mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+      Consumer(
+        builder: (context, ref, _) => card(
+          playback: ref.watch(
+            mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+          ),
+          swipe: resolvedLibraryItemQueueSwipe(ref, () => _resolve(hit)),
         ),
-        swipe: resolvedLibraryItemQueueSwipe(ref, () => _resolve(hit)),
       ),
     );
   }
@@ -789,8 +814,9 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       ),
     );
     final radius = BorderRadius.circular(artist ? size / 2 : 8);
-    return SizedBox(
-      key: ValueKey('${hit.kind.name}:${hit.source}:${hit.id}'),
+    final key = ValueKey('${hit.kind.name}:${hit.source}:${hit.id}');
+    final tile = SizedBox(
+      key: song ? null : key,
       width: size,
       // On a computer the shared region opens the menu (on the press in
       // Mornye) and takes the menu key.
@@ -893,6 +919,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       ),
     );
+    return song ? _dragSource(hit, tile, key: key) : tile;
   }
 
   Widget _shelf(LibrarySearchKind kind, List<LibrarySearchHit> hits) {

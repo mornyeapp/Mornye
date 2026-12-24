@@ -1287,7 +1287,7 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
     final hover = content.withValues(alpha: lit ? 0.08 : 0);
     final seconds = song.historyItem?.duration ?? song.localItem?.duration ?? 0;
     final length = seconds > 0 ? formatClock(seconds) : '';
-    return DesktopContextMenuRegion(
+    final row = DesktopContextMenuRegion(
       onContextMenu: _openMenu,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
@@ -1341,6 +1341,7 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
         ),
       ),
     );
+    return SongDragSource(drag: SongDrag.single(song), child: row);
   }
 
   /// The song's cover, a disc with Play while lit and with bars while it is

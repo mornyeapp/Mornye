@@ -51,6 +51,7 @@ import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
@@ -850,6 +851,14 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           final index = indexById[id];
           if (index != null) _openFile(tracks[index], queueItems: tracks);
         },
+        songDrag: (id) => SongDrag.row<int>(
+          id,
+          songs: indexById,
+          selectedIds: selectedIds,
+          title: (index) => tracks[index].trackName,
+          track: (index) =>
+              UnifiedLibraryItem.fromDownloadHistory(tracks[index]).toTrack(),
+        ),
         onContextMenu: (id, position) {
           final index = indexById[id];
           if (index == null) return;

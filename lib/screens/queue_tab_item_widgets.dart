@@ -1497,6 +1497,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
                 if (striped) return play();
                 songRowTap(ref, openDetails: openAction(item), play: play)();
               },
+              songDrag: (id) => SongDrag.libraryRow(
+                id,
+                songs: byId,
+                selectedIds: _selectedIds,
+              ),
               onContextMenu: (id, position) {
                 final item = byId[id];
                 if (item == null) return;

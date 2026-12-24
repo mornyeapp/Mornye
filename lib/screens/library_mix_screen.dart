@@ -45,6 +45,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -271,6 +272,20 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     for (final item in _items)
       if (selectedIds.contains(item.id)) item,
   ];
+
+  /// The page's songs by id, kept while the list stays the same.
+  (List<UnifiedLibraryItem>, Map<String, UnifiedLibraryItem>)? _itemsById;
+
+  SongDrag<UnifiedLibraryItem>? _songDrag(String id) {
+    var cached = _itemsById;
+    if (cached == null || !identical(cached.$1, _items)) {
+      cached = _itemsById = (
+        _items,
+        {for (final item in _items) item.id: item},
+      );
+    }
+    return SongDrag.libraryRow(id, songs: cached.$2, selectedIds: selectedIds);
+  }
 
   ({String? cover, int minutes})? _headerSummary;
   final _quality = AlbumQualityCache<UnifiedLibraryItem>((item) => item);
@@ -983,6 +998,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         markedRow: _markedRow,
         onSelect: applyDesktopClick,
         onActivate: (id) => _play(_shownIndex(section, id)),
+        songDrag: _songDrag,
         onContextMenu: (id, position) {
           showSelectionMenu(
             id,
@@ -1104,6 +1120,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         selectedIds: selectedIds,
         onSelect: applyDesktopClick,
         onActivate: (id) => _play(ids.indexOf(id)),
+        songDrag: _songDrag,
         onContextMenu: (id, position) {
           showSelectionMenu(
             id,

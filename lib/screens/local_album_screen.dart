@@ -57,6 +57,7 @@ import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
@@ -1055,6 +1056,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
           final track = byId[id];
           if (track != null) _openFile(track);
         },
+        songDrag: (id) => SongDrag.row<LocalLibraryItem>(
+          id,
+          songs: byId,
+          selectedIds: selectedIds,
+          title: (track) => track.trackName,
+          track: (track) =>
+              UnifiedLibraryItem.fromLocalLibrary(track).toTrack(),
+        ),
         onContextMenu: (id, position) {
           final track = byId[id];
           if (track == null) return;

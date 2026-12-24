@@ -921,6 +921,27 @@ class _RailPlaylistRowState extends State<_RailPlaylistRow>
     final count = playlist == null
         ? null
         : l10n.tracksCount(playlist.trackCount);
+    final row = _RailRow(
+      rail: widget.rail,
+      label: label,
+      detail: count,
+      tooltip: label,
+      semanticLabel: count == null ? label : '$label, $count',
+      selected: widget.selected,
+      onTap: widget.onTap,
+      onHover: (hovered) => setState(() => _hovered = hovered),
+      leading: ExcludeSemantics(
+        // A page like the destinations, not one more playlist without
+        // a cover.
+        child: playlist == null
+            ? const AppIcon(Icons.grid_view)
+            : _RailCover(
+                round: _hovered || widget.playing,
+                playing: widget.playing,
+                child: PlaylistCover(playlist: playlist, size: _RailCover.size),
+              ),
+      ),
+    );
     return Focus(
       canRequestFocus: false,
       includeSemantics: false,
@@ -931,30 +952,17 @@ class _RailPlaylistRowState extends State<_RailPlaylistRow>
       onKeyEvent: _tabAfterScroll,
       child: DesktopContextMenuRegion(
         onContextMenu: widget.onContextMenu,
-        child: _RailRow(
-          rail: widget.rail,
-          label: label,
-          detail: count,
-          tooltip: label,
-          semanticLabel: count == null ? label : '$label, $count',
-          selected: widget.selected,
-          onTap: widget.onTap,
-          onHover: (hovered) => setState(() => _hovered = hovered),
-          leading: ExcludeSemantics(
-            // A page like the destinations, not one more playlist without
-            // a cover.
-            child: playlist == null
-                ? const AppIcon(Icons.grid_view)
-                : _RailCover(
-                    round: _hovered || widget.playing,
-                    playing: widget.playing,
-                    child: PlaylistCover(
-                      playlist: playlist,
-                      size: _RailCover.size,
-                    ),
-                  ),
-          ),
-        ),
+        child: playlist == null
+            ? row
+            : PlaylistDropTarget(
+                playlist: playlist,
+                radius: _rowHeight / 2,
+                inset: const EdgeInsets.symmetric(
+                  horizontal: _rowInset,
+                  vertical: (_rowExtent - _rowHeight) / 2,
+                ),
+                child: row,
+              ),
       ),
     );
   }

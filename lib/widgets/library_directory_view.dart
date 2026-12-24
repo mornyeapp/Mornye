@@ -47,6 +47,7 @@ import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -1376,6 +1377,8 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           final item = byId[id];
           if (item != null) _play(items, start: item);
         },
+        songDrag: (id) =>
+            SongDrag.libraryRow(id, songs: byId, selectedIds: selectedIds),
         onContextMenu: (id, position) {
           final item = byId[id];
           if (item == null) return;

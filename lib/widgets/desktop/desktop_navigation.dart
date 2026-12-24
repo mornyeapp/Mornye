@@ -35,6 +35,7 @@ import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
@@ -1234,11 +1235,15 @@ class DesktopSidebar extends ConsumerWidget {
                     }
                   },
                 ),
-                child: linkRow(
-                  DesktopSidebarLink(
-                    id: id,
-                    icon: CupertinoIcons.music_note_list,
-                    label: playlist.name,
+                child: PlaylistDropTarget(
+                  playlist: playlist,
+                  radius: _SidebarRow.radius,
+                  child: linkRow(
+                    DesktopSidebarLink(
+                      id: id,
+                      icon: CupertinoIcons.music_note_list,
+                      label: playlist.name,
+                    ),
                   ),
                 ),
               );
