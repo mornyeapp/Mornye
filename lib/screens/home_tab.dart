@@ -199,7 +199,7 @@ import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/widgets/track_card.dart'
-    show materialRowCoverRadius, materialRowCoverSize;
+    show TrackGridPlayButton, materialRowCoverRadius, materialRowCoverSize;
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/downloadable_cover.dart';
