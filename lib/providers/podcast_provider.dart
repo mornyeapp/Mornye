@@ -97,11 +97,13 @@ final podcastDirectoryCountryProvider = Provider<String>((ref) {
 /// Posts the new episode notice.
 final podcastNewEpisodeNoticeProvider =
     Provider<Future<void> Function(List<PodcastNewEpisode> episodes)>(
-      (ref) =>
-          (episodes) => NotificationService().showNewEpisodes([
-            for (final found in episodes)
-              (showTitle: found.show.title, episodeTitle: found.episode.title),
-          ]),
+      (ref) => (episodes) {
+        final feeds = {for (final found in episodes) found.show.feedUrl};
+        return NotificationService().showNewEpisodes([
+          for (final found in episodes)
+            (showTitle: found.show.title, episodeTitle: found.episode.title),
+        ], feedUrl: feeds.length == 1 ? feeds.single : null);
+      },
     );
 
 // Change signals.
@@ -720,6 +722,7 @@ final podcastInProgressProvider =
     FutureProvider.autoDispose<List<PodcastEpisodeView>>((ref) async {
       ref.watch(podcastStoreRevisionProvider);
       ref.watch(podcastProgressRevisionProvider);
+      ref.watch(podcastDownloadsRevisionProvider);
       final unfinished = await ref
           .watch(podcastProgressStoreProvider)
           .unfinished(kind: MediaKind.episode);
@@ -781,11 +784,11 @@ final podcastDownloadsSizeProvider = FutureProvider.autoDispose<int>((ref) {
 
 // Refresh in the background.
 
-/// Refreshes followed shows after startup and on resume. The shell calls
-/// `checkAfterStartup()` and `checkOnResume()`.
+/// Refreshes followed shows after startup, on resume and every few hours.
+/// The shell calls `checkAfterStartup()` and `checkOnResume()`.
 final podcastRefresherProvider = Provider<PodcastRefresher>((ref) {
   final downloads = ref.watch(podcastDownloadsProvider);
-  return PodcastRefresher(
+  final refresher = PodcastRefresher(
     refreshAll: () => ref.read(podcastsProvider.notifier).refreshAll(),
     settings: () {
       final settings = ref.read(settingsProvider);
@@ -807,6 +810,8 @@ final podcastRefresherProvider = Provider<PodcastRefresher>((ref) {
       await downloads.removePlayed();
     },
   );
+  ref.onDispose(refresher.dispose);
+  return refresher;
 });
 
 /// The newest [perShow] of [episodes] of each show, so a feed that
@@ -909,8 +914,18 @@ class PodcastActions {
     }
   }
 
-  /// Marks [episode] heard or not heard.
-  Future<void> markPlayed(PodcastEpisode episode, bool played) async {
+  /// Marks [episode] heard or not heard. The player follows when it has the
+  /// episode loaded, unless [movePlayer] is false.
+  Future<void> markPlayed(
+    PodcastEpisode episode,
+    bool played, {
+    bool movePlayer = true,
+  }) async {
+    if (movePlayer) {
+      await _ref.read(musicPlayerControllerProvider).followMark({
+        episode.id,
+      }, finished: played);
+    }
     await _progress.setFinished(
       mediaId: episode.id,
       kind: MediaKind.episode,
@@ -933,6 +948,13 @@ class PodcastActions {
           (mediaId: record.id, duration: record.episode.duration),
     ];
     if (unplayed.isNotEmpty) {
+      await _ref
+          .read(musicPlayerControllerProvider)
+          .followMark(
+            {for (final item in unplayed) item.mediaId},
+            finished: true,
+            pause: true,
+          );
       await _progress.setFinishedBatch(
         items: unplayed,
         kind: MediaKind.episode,

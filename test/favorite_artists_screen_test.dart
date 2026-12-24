@@ -9,6 +9,10 @@ import 'package:mornye/screens/favorite_artists_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/error_card.dart' show EmptyState;
+import 'package:mornye/widgets/track_card.dart';
+
+import 'support/tooltip_finder.dart';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -47,7 +51,77 @@ class _Collections extends LibraryCollectionsNotifier {
   );
 }
 
+class _LastArtist extends LibraryCollectionsNotifier {
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(
+    isLoaded: true,
+    favoriteArtists: [
+      CollectionArtistEntry(
+        key: 'example-provider:last',
+        artistId: 'last',
+        providerId: 'example-provider',
+        name: 'Last Artist',
+        addedAt: DateTime(2026),
+      ),
+    ],
+  );
+
+  void takeOut() =>
+      state = LibraryCollectionsState(isLoaded: true, favoriteArtists: []);
+}
+
 void main() {
+  for (final mornye in [false, true]) {
+    testWidgets('the empty state ${mornye ? 'takes' : 'fades in over'} the '
+        'last artist taken out (Mornye=$mornye)', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            extensionProvider.overrideWith(_Extensions.new),
+            libraryCollectionsProvider.overrideWith(_LastArtist.new),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const FavoriteArtistsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final collections =
+          ProviderScope.containerOf(
+                tester.element(find.byType(FavoriteArtistsScreen)),
+              ).read(libraryCollectionsProvider.notifier)
+              as _LastArtist;
+      collections.takeOut();
+      await tester.pump();
+      final fades = find.ancestor(
+        of: find.byType(EmptyState),
+        matching: find.byType(SliverFadeTransition),
+      );
+      if (mornye) {
+        expect(fades, findsNothing);
+        expect(find.text('Last Artist'), findsNothing);
+      } else {
+        expect(
+          tester.widget<SliverFadeTransition>(fades.first).opacity.value,
+          inExclusiveRange(0, 1),
+        );
+        // The row stays beneath until the note is solid.
+        expect(find.text('Last Artist'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.text('Last Artist'), findsNothing);
+      }
+      expect(find.byType(EmptyState), findsOneWidget);
+    });
+  }
+
   for (final mornye in [false, true]) {
     testWidgets('favorite artists name their extension '
         '(Mornye=$mornye)', (tester) async {
@@ -76,6 +150,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Material phone boxes the artists as one run under New '
+      'releases', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          extensionProvider.overrideWith(_Extensions.new),
+          libraryCollectionsProvider.overrideWith(_Collections.new),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FavoriteArtistsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ListTile), findsNothing);
+    final rows = tester.widgetList<TrackCard>(find.byType(TrackCard)).toList();
+    expect(rows, hasLength(2));
+    expect(rows.map((row) => row.style), everyElement(TrackCardStyle.filled));
+    // New releases is one short row above the run.
+    expect(find.text('New releases'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('New releases')).dy,
+      lessThan(tester.getTopLeft(find.text('Installed Artist')).dy),
+    );
+    expect(findByTooltip('Remove from Favorite Artists'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a Mornye computer sets favorites as round photos in a grid', (
     tester,

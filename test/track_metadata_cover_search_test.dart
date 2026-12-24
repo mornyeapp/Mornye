@@ -196,7 +196,10 @@ void main() {
       await tester.tap(find.text('Find metadata'));
       await tester.pump();
       if (scenario == 'selected provider album') {
-        await tester.pump(const Duration(milliseconds: 350));
+        // The search keeps a spinner running, so let the sheet arrive by time.
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
         await tester.tap(find.widgetWithText(ListTile, title));
       }
       await _settleFileIo(tester);

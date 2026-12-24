@@ -5,6 +5,7 @@ import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_clock_offset.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 
 /// What the phone knows about the paired desktop: its connection, its
@@ -103,7 +104,9 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
     final client = _client = ref.watch(linkPhoneClientProvider);
     if (client == null) return const LinkRemoteState();
     final messages = client.messages.listen((message) {
-      if (_client == client) _onMessage(message);
+      if (_client == client && ref.read(linkPhoneClientProvider) == client) {
+        _onMessage(message);
+      }
     });
     final connections = client.connectionStates.listen((connection) {
       if (!ref.mounted || _client != client) return;
@@ -114,10 +117,16 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
       state = state.copyWith(connection: connection);
       if (connection == LinkConnectionState.connected) unawaited(refresh());
     });
+    // The player and the queue the host held back come again with it.
+    final regranted = linkOnRegranted(client, const {
+      LinkPermission.player,
+      LinkPermission.transfers,
+    }, () => _client == client && ref.mounted ? unawaited(refresh()) : null);
     ref.onDispose(() {
       _generation++;
       unawaited(messages.cancel());
       unawaited(connections.cancel());
+      unawaited(regranted?.cancel());
     });
     Future.microtask(refresh);
     return LinkRemoteState(connection: client.connectionState, loading: true);
@@ -372,6 +381,27 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
                 : from > current && to <= current
                 ? current + 1
                 : current,
+          );
+        }
+      case LinkActions.remove when command.args['indexes'] is List:
+        final drop = {
+          for (final at in command.args['indexes'] as List)
+            if (at is int &&
+                at >= 0 &&
+                at < player.queue.length &&
+                at != player.index)
+              at,
+        };
+        if (drop.isNotEmpty) {
+          next = linkPlayerStateWith(
+            player,
+            positionMs: position,
+            updatedMs: now,
+            queue: [
+              for (final (i, ref) in player.queue.indexed)
+                if (!drop.contains(i)) ref,
+            ],
+            index: player.index - drop.where((at) => at < player.index).length,
           );
         }
       case LinkActions.remove:

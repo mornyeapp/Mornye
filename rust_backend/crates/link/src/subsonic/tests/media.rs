@@ -325,6 +325,284 @@ async fn download_serves_the_original_with_its_file_name() {
 }
 
 #[tokio::test]
+async fn a_download_resumes_only_the_same_version_of_its_file() {
+    let mut audio = String::new();
+    let fixture = Fixture::new(|dir| {
+        audio = write_file(dir, "a.flac", &[0, 1, 2, 3, 4, 5]);
+        vec![json!({ "id": "s", "title": "T", "artist": "A", "path": &audio })]
+    });
+    let full = fixture
+        .raw("download", &[("id", "s")], HeaderMap::new())
+        .await;
+    let etag = full.header("etag").expect("a validator").to_owned();
+    assert!(etag.starts_with('"') && !etag.starts_with("W/"));
+    let resume = |validator: &str| headers(&[("range", "bytes=4-"), ("if-range", validator)]);
+
+    // Same version: the bytes after those already held.
+    let rest = fixture.raw("download", &[("id", "s")], resume(&etag)).await;
+    assert_eq!(rest.status, 206);
+    assert_eq!(rest.header("content-range"), Some("bytes 4-5/6"));
+    assert_eq!(rest.header("etag"), Some(etag.as_str()));
+    assert_eq!(rest.body.as_ref(), [4, 5]);
+
+    // Another version, a date or a weak tag: the whole file.
+    let weak = format!("W/{etag}");
+    for other in ["\"6-0\"", "Sat, 01 Jan 2000 00:00:00 GMT", weak.as_str()] {
+        let whole = fixture.raw("download", &[("id", "s")], resume(other)).await;
+        assert_eq!(whole.status, 200, "{other}");
+        assert_eq!(whole.body.as_ref(), [0, 1, 2, 3, 4, 5]);
+    }
+
+    // Rewritten at the same size: a new validator, and the old one gets the
+    // whole new file.
+    std::fs::write(&audio, [9; 6]).expect("rewrite");
+    std::fs::File::options()
+        .write(true)
+        .open(&audio)
+        .and_then(|file| {
+            file.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1))
+        })
+        .expect("set time");
+    let changed = fixture.raw("download", &[("id", "s")], resume(&etag)).await;
+    assert_eq!(changed.status, 200);
+    assert_ne!(changed.header("etag"), Some(etag.as_str()));
+    assert_eq!(changed.body.as_ref(), [9; 6]);
+
+    // Without If-Range a range is served as before.
+    let plain = fixture
+        .raw(
+            "download",
+            &[("id", "s")],
+            headers(&[("range", "bytes=5-")]),
+        )
+        .await;
+    assert_eq!(plain.status, 206);
+    assert_eq!(plain.body.as_ref(), [9]);
+}
+
+#[tokio::test]
+async fn a_resumed_download_carries_the_digest_of_the_whole_file() {
+    use base64::Engine;
+    use sha2::Digest;
+    let fixture = Fixture::new(|dir| {
+        let audio = write_file(dir, "a.flac", &[0, 1, 2, 3, 4, 5]);
+        vec![json!({ "id": "s", "title": "T", "artist": "A", "path": &audio })]
+    });
+    let etag = fixture
+        .raw("download", &[("id", "s")], HeaderMap::new())
+        .await
+        .header("etag")
+        .expect("a validator")
+        .to_owned();
+    let whole =
+        base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest([0, 1, 2, 3, 4, 5]));
+    let asked = fixture
+        .raw(
+            "download",
+            &[("id", "s")],
+            headers(&[
+                ("range", "bytes=4-"),
+                ("if-range", &etag),
+                ("want-repr-digest", "sha-512=3, sha-256=9"),
+            ]),
+        )
+        .await;
+    assert_eq!(asked.status, 206);
+    assert_eq!(asked.body.as_ref(), [4, 5]);
+    assert_eq!(
+        asked.header("repr-digest"),
+        Some(format!("sha-256=:{whole}:").as_str())
+    );
+
+    // Not asked, or asked with weight 0: no digest, and no reading.
+    for want in [None, Some("sha-256=0")] {
+        let mut ask = vec![("range", "bytes=4-"), ("if-range", etag.as_str())];
+        ask.extend(want.map(|want| ("want-repr-digest", want)));
+        let reply = fixture.raw("download", &[("id", "s")], headers(&ask)).await;
+        assert_eq!(reply.status, 206);
+        assert_eq!(reply.header("repr-digest"), None, "{want:?}");
+    }
+}
+
+/// The phone's proof request for song `id`: its last byte of `len`, and the
+/// digest.
+async fn proof(fixture: &Fixture, id: &str, len: usize) -> Option<String> {
+    let etag = fixture
+        .raw("download", &[("id", id)], HeaderMap::new())
+        .await
+        .header("etag")
+        .expect("a validator")
+        .to_owned();
+    let reply = fixture
+        .raw(
+            "download",
+            &[("id", id)],
+            headers(&[
+                ("range", &format!("bytes={}-", len - 1)),
+                ("if-range", &etag),
+                ("want-repr-digest", "sha-256=1"),
+            ]),
+        )
+        .await;
+    assert_eq!(reply.status, 206);
+    reply.header("repr-digest").map(str::to_owned)
+}
+
+fn digest_of(bytes: &[u8]) -> Option<String> {
+    use base64::Engine;
+    use sha2::Digest;
+    let digest = base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(bytes));
+    Some(format!("sha-256=:{digest}:"))
+}
+
+pub(super) async fn until(what: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if what() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    panic!("never came");
+}
+
+#[tokio::test]
+async fn a_digest_is_remembered_only_for_the_same_file() {
+    use crate::subsonic::media::test_hashing::begun;
+    let mut audio = String::new();
+    let fixture = Fixture::new(|dir| {
+        audio = write_file(dir, "a.flac", &[0, 1, 2, 3, 4, 5]);
+        vec![json!({ "id": "s", "title": "T", "artist": "A", "path": &audio })]
+    });
+    let path = std::path::PathBuf::from(&audio);
+    let set_time = |time: std::time::SystemTime| {
+        std::fs::File::options()
+            .write(true)
+            .open(&audio)
+            .and_then(|file| file.set_modified(time))
+            .expect("set time");
+    };
+    let first = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_000);
+    set_time(first);
+    assert_eq!(
+        proof(&fixture, "s", 6).await,
+        digest_of(&[0, 1, 2, 3, 4, 5])
+    );
+    assert_eq!(
+        proof(&fixture, "s", 6).await,
+        digest_of(&[0, 1, 2, 3, 4, 5])
+    );
+    assert_eq!(begun(&path), 1, "hashed once");
+    // Same size and time, as a tag editor may leave them: still another file.
+    std::fs::write(&audio, [9, 9, 9, 9, 9, 9]).expect("rewrite");
+    set_time(first);
+    assert_eq!(
+        proof(&fixture, "s", 6).await,
+        digest_of(&[9, 9, 9, 9, 9, 9])
+    );
+    assert_eq!(begun(&path), 2);
+}
+
+#[tokio::test]
+async fn files_are_hashed_two_at_a_time_and_the_rest_wait_their_turn() {
+    use crate::subsonic::media::test_hashing::{Hold, begun};
+    let mut paths = Vec::new();
+    let fixture = Fixture::new(|dir| {
+        (0..3)
+            .map(|index| {
+                let path = write_file(dir, &format!("{index}.flac"), &[index; 4]);
+                paths.push(std::path::PathBuf::from(&path));
+                json!({ "id": format!("s{index}"), "title": "T", "artist": "A", "path": path })
+            })
+            .collect()
+    });
+    let mut holds: Vec<_> = paths.iter().map(|path| Some(Hold::new(path))).collect();
+    let check = async {
+        until(|| paths.iter().filter(|path| begun(path) == 1).count() >= 2).await;
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let waiting: Vec<_> = (0..3).filter(|at| begun(&paths[*at]) == 0).collect();
+        assert_eq!(waiting.len(), 1, "the third waits");
+        let first = (0..3).find(|at| *at != waiting[0]).expect("one");
+        holds[first] = None;
+        until(|| begun(&paths[waiting[0]]) == 1).await;
+        holds.clear();
+    };
+    let (a, b, c, ()) = tokio::join!(
+        proof(&fixture, "s0", 4),
+        proof(&fixture, "s1", 4),
+        proof(&fixture, "s2", 4),
+        check,
+    );
+    assert_eq!([a, b, c], [0, 1, 2].map(|index| digest_of(&[index; 4])));
+}
+
+#[tokio::test]
+async fn a_hash_nobody_waits_for_stops() {
+    use crate::subsonic::media::test_hashing::{Hold, begun, known};
+    let mut audio = String::new();
+    let fixture = Fixture::new(|dir| {
+        audio = write_file(dir, "a.flac", &[3; 8]);
+        vec![json!({ "id": "s", "title": "T", "artist": "A", "path": &audio })]
+    });
+    let path = std::path::PathBuf::from(&audio);
+    let held = Hold::new(&path);
+    // The phone gives up while the file is being hashed.
+    tokio::select! {
+        _ = proof(&fixture, "s", 8) => panic!("held"),
+        () = until(|| begun(&path) == 1) => {}
+    }
+    drop(held);
+    until(|| !known(&path)).await;
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert!(!known(&path), "nothing finished or remembered");
+    // The next try hashes it again.
+    assert_eq!(proof(&fixture, "s", 8).await, digest_of(&[3; 8]));
+    assert_eq!(begun(&path), 2);
+}
+
+#[tokio::test]
+async fn a_file_without_a_modification_time_is_never_resumed() {
+    let mut audio = String::new();
+    let fixture = Fixture::new(|dir| {
+        audio = write_file(dir, "a.flac", &[0, 1, 2, 3, 4, 5]);
+        vec![json!({ "id": "s", "title": "T", "artist": "A", "path": &audio })]
+    });
+    // As some document providers report it: every version reads the same.
+    std::fs::File::options()
+        .write(true)
+        .open(&audio)
+        .and_then(|file| file.set_modified(std::time::SystemTime::UNIX_EPOCH))
+        .expect("set time");
+    let full = fixture
+        .raw("download", &[("id", "s")], HeaderMap::new())
+        .await;
+    assert_eq!(full.header("etag"), None);
+    let rest = fixture
+        .raw(
+            "download",
+            &[("id", "s")],
+            headers(&[("range", "bytes=4-"), ("if-range", "\"6-0\"")]),
+        )
+        .await;
+    assert_eq!(rest.status, 200);
+    assert_eq!(rest.body.as_ref(), [0, 1, 2, 3, 4, 5]);
+}
+
+#[tokio::test]
+async fn stream_keeps_its_answer_without_a_validator() {
+    let fixture = library();
+    let reply = fixture
+        .raw(
+            "stream",
+            &[("id", "l:1")],
+            headers(&[("range", "bytes=2-"), ("if-range", "\"other\"")]),
+        )
+        .await;
+    assert_eq!(reply.status, 206);
+    assert_eq!(reply.header("etag"), None);
+    assert_eq!(reply.body.as_ref(), [2, 3]);
+}
+
+#[tokio::test]
 async fn missing_songs_and_files_answer_404_with_error_70() {
     let fixture = Fixture::new(|dir| {
         vec![json!({

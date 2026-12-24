@@ -20,6 +20,9 @@ BOLD = re.compile(r"\*\*([^*]*)\*\*")
 ITALIC = re.compile(r"(?<![*\w])\*([^*\s][^*]*)\*(?![*\w])")
 CODE = re.compile(r"`([^`]+)`")
 TELEGRAM_LIMIT = 2500
+# GitHub refuses a release text over 125,000 characters. The rest is for the
+# download notes the workflow adds.
+BODY_LIMIT = 115_000
 NO_NOTES = "See release notes on GitHub for details."
 
 
@@ -49,8 +52,26 @@ def commit_list(text: str) -> str:
     return "\n".join(lines).strip()
 
 
+def shortened(commits: str, limit: int) -> str:
+    """The first lines of the list that fit, and how many commits are left."""
+    if len(commits) <= limit:
+        return commits
+    lines = commits.splitlines()
+    kept = []
+    size = 0
+    # The closing line is counted in from the start.
+    for line in lines:
+        size += len(line) + 1
+        if size > limit - 100:
+            break
+        kept.append(line)
+    left = sum(line.startswith("- ") for line in lines[len(kept):])
+    return "\n".join(kept + ["", f"...and {left} more, listed under Full Changelog."])
+
+
 def body(notes: Optional[str], commits: str) -> str:
     """The notes lead; the app's update dialog reads up to the first rule."""
+    commits = shortened(commits, BODY_LIMIT - len(notes or "") - 200)
     if not notes:
         return commits
     parts = ["## What's New", "", notes]

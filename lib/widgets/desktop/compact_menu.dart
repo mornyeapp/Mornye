@@ -9,6 +9,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopOwnTitleBarFor, desktopTitleBarHeightFor;
 
 /// Height of one row of a [CompactMenu].
 const double compactMenuRowHeight = 24;
@@ -254,6 +256,12 @@ class _CompactMenuRoute<T> extends PopupRoute<T> {
         anchor: anchor,
         preferAbove: preferAbove,
         textDirection: Directionality.of(context),
+        // The app's own window buttons stay above every menu.
+        top:
+            _windowMargin +
+            (desktopOwnTitleBarFor(context)
+                ? desktopTitleBarHeightFor(context)
+                : 0),
       ),
       child: CompactMenuScope(child: themes.wrap(Builder(builder: builder))),
     ),
@@ -265,11 +273,15 @@ class _CompactMenuLayout extends SingleChildLayoutDelegate {
     required this.anchor,
     required this.preferAbove,
     required this.textDirection,
+    required this.top,
   });
 
   final Rect? anchor;
   final bool preferAbove;
   final TextDirection textDirection;
+
+  /// The highest a menu starts.
+  final double top;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -281,7 +293,7 @@ class _CompactMenuLayout extends SingleChildLayoutDelegate {
             constraints.maxWidth - _windowMargin * 2,
           ),
         ),
-        maxHeight: math.max(0.0, constraints.maxHeight - _windowMargin * 2),
+        maxHeight: math.max(0.0, constraints.maxHeight - top - _windowMargin),
       );
 
   @override
@@ -290,15 +302,12 @@ class _CompactMenuLayout extends SingleChildLayoutDelegate {
       _windowMargin,
       size.width - _windowMargin - childSize.width,
     );
-    final maxY = math.max(
-      _windowMargin,
-      size.height - _windowMargin - childSize.height,
-    );
+    final maxY = math.max(top, size.height - _windowMargin - childSize.height);
     final anchor = this.anchor;
     if (anchor == null) {
       return Offset(
         ((size.width - childSize.width) / 2).clamp(_windowMargin, maxX),
-        (size.height * 0.18).clamp(_windowMargin, maxY),
+        (size.height * 0.18).clamp(top, maxY),
       );
     }
     final rtl = textDirection == TextDirection.rtl;
@@ -311,15 +320,16 @@ class _CompactMenuLayout extends SingleChildLayoutDelegate {
     final below = anchor.bottom + gap;
     final above = anchor.top - gap - childSize.height;
     final fitsBelow = below <= maxY;
-    final fitsAbove = above >= _windowMargin;
+    final fitsAbove = above >= top;
     final y = preferAbove
         ? (fitsAbove || !fitsBelow ? above : below)
         : (fitsBelow || !fitsAbove ? below : above);
-    return Offset(x.clamp(_windowMargin, maxX), y.clamp(_windowMargin, maxY));
+    return Offset(x.clamp(_windowMargin, maxX), y.clamp(top, maxY));
   }
 
   @override
   bool shouldRelayout(_CompactMenuLayout oldDelegate) =>
+      top != oldDelegate.top ||
       anchor != oldDelegate.anchor ||
       preferAbove != oldDelegate.preferAbove ||
       textDirection != oldDelegate.textDirection;
@@ -342,6 +352,12 @@ class _CompactMenuState extends State<CompactMenu>
     with SingleTickerProviderStateMixin {
   /// Index into [_items] of the highlighted row, if any.
   int? _highlighted;
+  final _rowHighlights = <ValueNotifier<bool>>[];
+  final _rowKeys = <GlobalKey>[];
+
+  /// Whether the arrow keys moved last: rows they scroll under a resting
+  /// pointer do not take the highlight.
+  bool _byKeys = false;
 
   /// The row blinking before its action runs; the menu then ignores input.
   int? _chosen;
@@ -366,6 +382,9 @@ class _CompactMenuState extends State<CompactMenu>
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackPress);
     _clickWindow.cancel();
     _blink.dispose();
+    for (final highlight in _rowHighlights) {
+      highlight.dispose();
+    }
     super.dispose();
   }
 
@@ -398,12 +417,22 @@ class _CompactMenuState extends State<CompactMenu>
 
   List<CompactMenuItem> get _items => [for (final group in _groups) ...group];
 
+  // Pointer moves, arrow keys and the choice blink change only the two
+  // affected rows. Keep the panel, its blur and the other rows in place.
+  void _setHighlight(int? index) {
+    final previous = _highlighted;
+    if (previous == index) return;
+    _highlighted = index;
+    if (previous != null) _rowHighlights[previous].value = false;
+    if (index != null) _rowHighlights[index].value = true;
+  }
+
   void _highlight(int? index) {
     // A leaving menu fades with its highlight, as the reference app's does.
     if (_chosen == null &&
         _highlighted != index &&
         (ModalRoute.isCurrentOf(context) ?? true)) {
-      setState(() => _highlighted = index);
+      _setHighlight(index);
     }
   }
 
@@ -415,17 +444,14 @@ class _CompactMenuState extends State<CompactMenu>
       onPressed();
       return;
     }
-    setState(() {
-      _chosen = index;
-      _highlighted = null;
-    });
+    _chosen = index;
+    _setHighlight(null);
     final lightsAt =
         _blinkOff.inMicroseconds / (_blinkOff + _blinkOn).inMicroseconds;
     _blink
-      ..addListener(() {
-        final lit = _blink.value >= lightsAt ? index : null;
-        if (_highlighted != lit) setState(() => _highlighted = lit);
-      })
+      ..addListener(
+        () => _setHighlight(_blink.value >= lightsAt ? index : null),
+      )
       ..forward().then((_) {
         // Escape or a click outside may have closed the menu meanwhile.
         if (mounted && (ModalRoute.isCurrentOf(context) ?? true)) onPressed();
@@ -444,6 +470,15 @@ class _CompactMenuState extends State<CompactMenu>
         ? (step > 0 ? 0 : enabled.length - 1)
         : (current + step).clamp(0, enabled.length - 1);
     _highlight(enabled[next]);
+    _byKeys = true;
+    final row = _rowKeys[enabled[next]].currentContext;
+    if (row == null) return;
+    Scrollable.ensureVisible(
+      row,
+      alignmentPolicy: step > 0
+          ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+          : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    );
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -484,10 +519,28 @@ class _CompactMenuState extends State<CompactMenu>
       decoration: TextDecoration.none,
     );
     final groups = _groups;
+    final items = [for (final group in groups) ...group];
+    while (_rowHighlights.length < items.length) {
+      _rowHighlights.add(ValueNotifier(false));
+      _rowKeys.add(GlobalKey());
+    }
     // A checkmark anywhere sets every row's text past the icon column, as a
     // native menu does; otherwise a row without an icon starts at its edge.
-    final checkColumn = _items.any((item) => item.checked);
-    final checkOnly = checkColumn && !_items.any((item) => item.icon != null);
+    final checkColumn = items.any((item) => item.checked);
+    final checkOnly = checkColumn && !items.any((item) => item.icon != null);
+    Widget row(int index, CompactMenuItem item) => ValueListenableBuilder<bool>(
+      key: _rowKeys[index],
+      valueListenable: _rowHighlights[index],
+      builder: (context, highlighted, _) => _row(
+        index,
+        item,
+        style,
+        palette,
+        highlighted: highlighted,
+        checkColumn: checkColumn,
+        checkOnly: checkOnly,
+      ),
+    );
     var index = 0;
     final rows = <Widget>[
       const SizedBox(height: compactMenuVerticalPadding),
@@ -497,15 +550,7 @@ class _CompactMenuState extends State<CompactMenu>
             color: palette.separator,
             start: checkOnly ? _checkTextStart : _iconStart,
           ),
-        for (final item in group)
-          _row(
-            index++,
-            item,
-            style,
-            palette,
-            checkColumn: checkColumn,
-            checkOnly: checkOnly,
-          ),
+        for (final item in group) row(index++, item),
       ],
       const SizedBox(height: compactMenuVerticalPadding),
     ];
@@ -553,13 +598,14 @@ class _CompactMenuState extends State<CompactMenu>
     CompactMenuItem item,
     TextStyle style,
     _Palette palette, {
+    required bool highlighted,
     required bool checkColumn,
     required bool checkOnly,
   }) {
     final slotStart = checkOnly ? _checkStart : _iconStart;
     final textStart = checkOnly ? _checkTextStart : _textStart;
     final enabled = item.onPressed != null;
-    final lit = enabled && _highlighted == index;
+    final lit = enabled && highlighted;
     final color = lit
         ? Colors.white
         : enabled
@@ -596,8 +642,13 @@ class _CompactMenuState extends State<CompactMenu>
       );
     }
     return MouseRegion(
-      onEnter: (_) => _highlight(enabled ? index : null),
-      onHover: (_) => _highlight(enabled ? index : null),
+      onEnter: (_) {
+        if (!_byKeys) _highlight(enabled ? index : null);
+      },
+      onHover: (_) {
+        _byKeys = false;
+        _highlight(enabled ? index : null);
+      },
       child: MergeSemantics(
         child: Semantics(
           button: true,

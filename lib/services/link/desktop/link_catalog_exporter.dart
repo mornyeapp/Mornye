@@ -37,7 +37,6 @@ typedef LinkCatalogPageMapper =
       Map<String, bool> pictures,
     );
 
-/// One page of exported songs.
 class LinkCatalogPage {
   const LinkCatalogPage({
     required this.bytes,
@@ -69,7 +68,6 @@ class LinkCatalogPage {
   final List<String> looseKeys;
 }
 
-/// A finished export.
 class LinkCatalogExport {
   const LinkCatalogExport({
     required this.path,
@@ -143,7 +141,6 @@ String? _text(Object? value) {
   return trimmed.isEmpty ? null : trimmed;
 }
 
-/// [value] when it is a web URL.
 String? _webUrl(Object? value) {
   final text = _text(value);
   return text != null &&
@@ -176,7 +173,6 @@ String _basenameWithoutExtension(String path) {
   return dot > 0 ? name.substring(0, dot) : name;
 }
 
-/// [value] when the desktop fetches it as a web cover.
 String? _webCoverUrl(Object? value) {
   final url = linkCoverUrl(value);
   return url != null && isLinkWebCoverUrl(Uri.parse(url)) ? url : null;

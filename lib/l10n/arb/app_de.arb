@@ -1,10 +1,56 @@
 {
-  "extensionsUnsecuredStorage": "Use unsecured extension storage",
-  "extensionsUnsecuredStorageDescription": "Run extensions without a Linux keyring. The key is saved locally, so anyone with access to your app files can read extension credentials. Off uses the system keyring.",
-  "extensionsStorageKeyringRequired": "Existing extension data needs its original key. Unlock the system keyring once, then enable unsecured storage again. Your data has been preserved.",
-  "extensionsStorageKeyConflict": "The local and system keyring keys differ. Storage was not changed and both keys were preserved.",
-  "extensionsStorageKeyringUnavailable": "The system keyring is unavailable or locked. Start or unlock it before switching to secure storage. Your local key has been preserved.",
-  "linkFileActionOn": "{action} on {name}",
+  "libraryLyricsSearchDescription": "Suche nach Songtexten in deinen Songs. Die erste Suche kann etwas länger dauern; Sie können filter wechseln, um es zu stoppen.",
+  "libraryLyricsIndexing": "Songtext-Suche wird vorbereitet: {count} Songs geprüft",
+  "@libraryLyricsIndexing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryLyricsSearchIncomplete": "Einige Songs konnten nicht gelesen werden. Die Ergebnisse sind möglicherweise unvollständig.",
+  "libraryLyricsRefresh": "Songtext-Suche aktualisieren",
+  "networkErrorListing": "Der Server antwortete, aber die Ordnerliste konnte nicht gelesen werden. Verwende für WebDAV den WebDAV Endpunkt. Verwende für HTTP eine Verzeichnisliste oder eine direkte Audio-URL.",
+  "networkErrorStorage": "Der Server konnte erreicht werden, aber dieses Gerät konnte die Verbindung nicht speichern. Überprüfe die App-Logs und versuche es erneut.",
+  "networkUploadChooseFolder": "Wähle einen Ordner",
+  "@networkUploadChooseFolder": {
+    "description": "Subtitle of a network connection in the upload sheet; opens its folders to pick the upload destination"
+  },
+  "networkUploadHere": "In diesen Ordner hochladen",
+  "@networkUploadHere": {
+    "description": "Action in the network folder browser that picks the current folder as the upload destination"
+  },
+  "networkUploadCancelled": "Hochladen abgebrochen",
+  "@networkUploadCancelled": {
+    "description": "Snackbar when the listener cancels uploading Library songs to network storage"
+  },
+  "networkUploadReadOnly": "Diese Verbindung akzeptiert keine Uploads. Wählen Sie einen SMB oder WebDAV Ordner.",
+  "@networkUploadReadOnly": {
+    "description": "Snackbar when the chosen upload destination is a read-only connection or no longer exists"
+  },
+  "artistTopSongs": "Beliebte Songs",
+  "@artistTopSongs": {
+    "description": "Artist page on desktop: heading above the artist's best known songs"
+  },
+  "lyricsAiModeFast": "Schnell",
+  "lyricsAiModeSynced": "Synchronisiert",
+  "offlineOnIPhone": "Auf dem iPhone",
+  "offlineOnPhone": "Am Telefon",
+  "lyricsEditSetTime": "Zeit festlegen",
+  "@lyricsEditSetTime": {
+    "description": "Lyrics editor button that gives the selected line the current playback position, then selects the next line"
+  },
+  "lyricsEditNoTime": "Keine Zeit",
+  "@lyricsEditNoTime": {
+    "description": "Shown for a lyric line that has no time yet"
+  },
+  "lyricsEditAddLine": "Zeile einfügen",
+  "extensionsUnsecuredStorage": "Ungesicherten Erweiterungsspeicher verwenden",
+  "extensionsUnsecuredStorageDescription": "Führen Sie Erweiterungen ohne Linux-Schlüsselbund aus. Der Schlüssel wird lokal gespeichert, sodass jeder mit Zugriff auf Ihre App-Dateien die Anmeldeinformationen für Erweiterungen lesen kann. Aus verwendet den Systemschlüssel.",
+  "extensionsStorageKeyringRequired": "Vorhandene Erweiterungsdaten benötigen ihren Originalschlüssel. Entsperren Sie den Systemschlüsselbund einmal, aktivieren Sie dann die ungesicherte Speicherung. Ihre Daten bleiben gespeichert.",
+  "extensionsStorageKeyConflict": "Die lokalen und Systemtasten unterscheiden sich, der Speicher wurde nicht verändert und beide Schlüssel wurden beibehalten.",
+  "extensionsStorageKeyringUnavailable": "Der System-Schlüsselbund ist nicht verfügbar oder gesperrt. Starten oder entsperren Sie ihn, bevor Sie zum sicheren Speicher wechseln. Ihr lokaler Schlüssel wurde beibehalten.",
+  "linkFileActionOn": "{action} auf {name}",
   "@linkFileActionOn": {
     "description": "File operation on a named linked computer",
     "placeholders": {
@@ -16,7 +62,7 @@
       }
     }
   },
-  "linkFileActionsDescription": "Changes apply to music files on {name}. Accepted work continues if this phone disconnects.",
+  "linkFileActionsDescription": "Änderungen gelten für Musikdateien auf {name}. Akzeptierte Arbeit wird fortgesetzt, wenn sich dieses Telefon trennt.",
   "@linkFileActionsDescription": {
     "placeholders": {
       "name": {
@@ -35,11 +81,11 @@
       }
     }
   },
-  "linkFileJobs": "File changes",
+  "linkFileJobs": "Dateiänderungen",
   "@linkFileJobs": {
     "description": "Title of the list of edits, conversions and deletions the phone started on the linked computer's music files"
   },
-  "linkFileJobsSubtitle": "Edits, conversions and deletions on {name}",
+  "linkFileJobsSubtitle": "Bearbeitungen, Konvertierungen und Löschungen von {name}",
   "@linkFileJobsSubtitle": {
     "placeholders": {
       "name": {
@@ -47,11 +93,11 @@
       }
     }
   },
-  "linkFileJobsEmpty": "No file changes yet",
+  "linkFileJobsEmpty": "Bisher keine Dateiänderungen",
   "linkFileJobsEmptyMessage": "Edits, conversions and deletions you start on the computer's songs from this phone appear here.",
-  "linkDesktopFileJobsSubtitle": "Changes requested from your phones",
+  "linkDesktopFileJobsSubtitle": "Änderungen, die über Ihre Handys angefordert wurden",
   "linkDesktopFileJobsEmptyMessage": "Edits, conversions and deletions requested from your phones appear here.",
-  "linkFileJobRequestedBy": "From {name}",
+  "linkFileJobRequestedBy": "Von {name}",
   "@linkFileJobRequestedBy": {
     "placeholders": {
       "name": {
@@ -59,11 +105,11 @@
       }
     }
   },
-  "linkFileJobsView": "View",
+  "linkFileJobsView": "Anschauen",
   "@linkFileJobsView": {
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
-  "linkFileJobsUnsupported": "Update Mornye on your computer to manage its music files from this phone.",
+  "linkFileJobsUnsupported": "Aktualisieren Sie Mornye auf Ihrem Computer, um die Musikdateien von diesem Telefon aus zu verwalten.",
   "linkFileSelectionOneDevice": "Select songs from one linked computer at a time (up to 100 songs).",
   "linkFileJobProgress": "{finished} of {total} {total, plural, =1{song} other{songs}}",
   "@linkFileJobProgress": {
@@ -76,7 +122,7 @@
       }
     }
   },
-  "linkFileJobFailedCount": "{count} failed",
+  "linkFileJobFailedCount": "{count} fehlgeschlagen",
   "@linkFileJobFailedCount": {
     "placeholders": {
       "count": {
@@ -95,13 +141,13 @@
       }
     }
   },
-  "linkFileDeleting": "Deleting...",
-  "linkFileReading": "Reading tags...",
-  "linkFileSavingCover": "Saving cover art...",
-  "linkFileCancelHint": "Stop after the current song",
-  "linkFileJobCancelled": "Stopped",
-  "linkFileJobQueued": "Queued",
-  "linkFileJobCompleted": "Finished",
+  "linkFileDeleting": "Löschen...",
+  "linkFileReading": "Tags werden gelesen...",
+  "linkFileSavingCover": "Titelbild wird gespeichert...",
+  "linkFileCancelHint": "Nach dem aktuellen Titel stoppen",
+  "linkFileJobCancelled": "Gestoppt",
+  "linkFileJobQueued": "In Warteschlange",
+  "linkFileJobCompleted": "Abgeschlossen",
   "linkFileChanged": "The file changed since the preview. Preview it again before saving.",
   "linkFileOperationFailed": "The operation could not be completed. Check the computer's logs for details.",
   "trackBpm": "BPM",
@@ -262,11 +308,11 @@
   "@networkTrustCertificate": {
     "description": "Action approving the displayed certificate SHA-256 fingerprint for this connection's HTTPS origin and retrying connect-and-save; does not grant global certificate trust"
   },
-  "networkRemoveConnection": "Remove connection",
+  "networkRemoveConnection": "Verbindung entfernen",
   "@networkRemoveConnection": {
     "description": "Connection form action that removes the saved connection and its credentials, without deleting files on the server"
   },
-  "networkNoFiles": "No supported music files or folders found.",
+  "networkNoFiles": "Keine unterstützten Musikdateien oder Ordner gefunden.",
   "@networkNoFiles": {
     "description": "Empty folder message when the network listing contains no directories or supported audio files"
   },
@@ -274,16 +320,16 @@
   "@networkConnectionError": {
     "description": "Fallback network access error when the failure has no more specific classification"
   },
-  "extensionAccountTitle": "Extension account",
+  "extensionAccountTitle": "Erweiterungs-Konto",
   "extensionAccountInvalidForm": "The extension returned an invalid account form.",
-  "extensionAccountRestartLogin": "Restart account login to continue.",
-  "extensionAccountRequiredValue": "Enter a value.",
-  "extensionAccountInvalidNumber": "Enter a valid number.",
-  "settingsPlaybackSubtitle": "Player, volume, AutoMix, and audio output",
+  "extensionAccountRestartLogin": "Account-Login neu starten, um fortzufahren.",
+  "extensionAccountRequiredValue": "Einen Wert eingeben.",
+  "extensionAccountInvalidNumber": "Gültige Zahl eingeben.",
+  "settingsPlaybackSubtitle": "Player, Lautstärke, AutoMix und Audioausgabe",
   "sectionPlayer": "Player",
-  "sectionVolumeAndTransitions": "Volume and transitions",
+  "sectionVolumeAndTransitions": "Lautstärke und Übergänge",
   "sectionAudioOutput": "Audio-Output",
-  "usbBitPerfect": "Hi-res and bit-perfect audio",
+  "usbBitPerfect": "Hi-res und bit-Perfekte Audio",
   "usbBitPerfectDescription": "Preserve source precision on compatible outputs. Choose direct USB or AAudio exclusive below; otherwise Android USB output requires Android 14 or later. Applies from the next track, without AutoMix or normalization. System volume may not control direct USB.",
   "usbHardwareVolume": "DAC hardware volume",
   "usbVolumeWarningTitle": "Check your listening volume",
@@ -299,29 +345,29 @@
   "exclusiveOutputWindows": "WASAPI exclusive mode",
   "exclusiveOutputMacos": "Exclusive access (hog mode)",
   "exclusiveOutputLinux": "Direct ALSA output",
-  "exclusiveOutputDescriptionWindows": "Bypass the Windows mixer so the output follows each track's sample rate and bit depth. Other apps cannot play sound while Mornye holds the device. AutoMix and previews are off in this mode. For bit-perfect output, keep the volume at 100% with the equalizer and normalization off.",
+  "exclusiveOutputDescriptionWindows": "Bypass the Windows mixer so the output follows each track's sample rate and bit depth. Other apps cannot play sound while Mornye holds the device. The Windows volume still works: where the mixer would set it, Mornye does. AutoMix and previews are off in this mode. For bit-perfect output, keep Mornye's and Windows' volume at 100% with the equalizer and normalization off.",
   "exclusiveOutputDescriptionMacos": "Hold the output device for Mornye alone and switch it to each track's sample rate and bit depth, so Core Audio does not resample. Other apps cannot play sound while Mornye holds the device. AutoMix and previews are off in this mode. For bit-perfect output, keep the volume at 100% with the equalizer and normalization off.",
   "exclusiveOutputDescriptionLinux": "Play straight to an ALSA hardware device, bypassing PipeWire or PulseAudio, so the output follows each track's sample rate and bit depth. The device must be free: the sound server releases an idle card after a few seconds, or set its profile to Off. AutoMix and previews are off in this mode.",
   "exclusiveOutputPending": "Takes the device when a track plays.",
   "exclusiveOutputActive": "Playing in exclusive mode.",
-  "exclusiveOutputUnavailableWindows": "The device refused exclusive access, so this track plays through the Windows mixer. Close other apps using the device, or allow exclusive control in the device's Windows sound properties.",
+  "exclusiveOutputUnavailableWindows": "This device refused exclusive access or played nothing in it, so songs play through the Windows mixer on it. Mornye tries again when another output device takes over. Bluetooth headphones may refuse it; for other devices, close apps using the device, allow exclusive control in its Windows sound properties, or turn off its spatial audio.",
   "exclusiveOutputUnavailableMacos": "Another app holds the output device, so this track plays through the system mixer.",
   "exclusiveOutputUnavailableLinux": "The ALSA device is busy, usually held by the sound server, so this track plays through it. Set the card's profile to Off in the sound settings, or choose another device.",
   "exclusiveOutputDevice": "Output device",
   "exclusiveOutputDeviceFirst": "First sound card",
   "exclusiveOutputNoDevices": "No ALSA playback devices found",
-  "usbDirect": "Direct USB driver",
-  "usbDirectDescription": "Use exclusive USB audio for FLAC/WAV, DSF/DFF and WavPack DSD, with Android USB permission. Native DSD requires a recognized compatible DAC. Other PCM formats use normal playback. Applies from the next track.",
-  "usbDsdOverPcm": "DSD over PCM (DoP)",
+  "usbDirect": "Direkter USB-Treiber",
+  "usbDirectDescription": "Use exclusive USB audio with Android USB permission. FLAC, WAV, ALAC, DSF/DFF and WavPack DSD stay bit-perfect; AAC, MP3, Opus and Vorbis are decoded by the phone and sent directly. Native DSD requires a recognized compatible DAC. Applies from the next track.",
+  "usbDsdOverPcm": "DSD über PCM (DoP)",
   "usbDsdOverPcmDescription": "Enable only if your DAC explicitly supports DoP. Sends DSF/DFF and WavPack DSD inside a PCM carrier when native DSD is unavailable. An incompatible device may play noise; leave off for ordinary USB headsets.",
-  "usbDsdUnsupported": "This DSD format or connected DAC is not supported. Playback stopped.",
-  "usbPermissionDenied": "USB permission was not granted. Using normal playback.",
-  "usbBitPerfectPending": "Waiting for the next track and a compatible USB output.",
-  "usbBitPerfectNoDevice": "No USB DAC connected. Using normal audio output.",
-  "usbBitPerfectFallback": "This device or audio format does not support bit-perfect output. Using normal playback.",
-  "usbBitPerfectRouteChanged": "The USB audio route changed. Playback paused; select a track to reconnect.",
+  "usbDsdUnsupported": "Dieses DSD-Format oder der angeschlossene DAC wird nicht unterstützt. Die Wiedergabe wurde beendet.",
+  "usbPermissionDenied": "Die USB-Berechtigung wurde nicht erteilt. Normale Wiedergabe wird verwendet.",
+  "usbBitPerfectPending": "Warte auf den nächsten Titel und einen kompatiblen USB-Ausgang.",
+  "usbBitPerfectNoDevice": "Kein USB-DAC angeschlossen. Normale Audioausgabe wird verwendet.",
+  "usbBitPerfectFallback": "Dieses Gerät oder Audioformat unterstützt keine bitgenaue Ausgabe. Normale Wiedergabe wird verwendet.",
+  "usbBitPerfectRouteChanged": "Die USB-Audioroute hat sich geändert. Die Wiedergabe wurde pausiert. Wähle einen Titel, um die Verbindung wiederherzustellen.",
   "upgradeIntroContinue": "Fortfahren",
-  "cacheMotionArtwork": "Offline motion covers",
+  "cacheMotionArtwork": "Offline animierte Cover",
   "cacheMotionArtworkDesc": "Album videos saved with downloads. Removing them keeps your music files and static covers.",
   "nowPlayingVolume": "Lautstärke",
   "@nowPlayingVolume": {
@@ -360,7 +406,7 @@
       }
     }
   },
-  "appearanceUseSystemFont": "Use system font",
+  "appearanceUseSystemFont": "Systemschrift verwenden",
   "appearanceUseSystemFontSubtitle": "Use your device’s default typeface for app text.",
   "@appearanceStyle": {
     "description": "Appearance section for choosing the app visual style"
@@ -403,15 +449,15 @@
   "@homeRecent": {
     "description": "Section header for recent searches"
   },
-  "searchRecentlySearched": "Recently Searched",
+  "searchRecentlySearched": "Zuletzt gesucht",
   "@searchRecentlySearched": {
     "description": "Section header for recent searches on the desktop Search page"
   },
-  "searchLibraryPrompt": "Search Your Library",
+  "searchLibraryPrompt": "Deine Mediathek durchsuchen",
   "@searchLibraryPrompt": {
     "description": "Shown on the desktop Search page when the Library scope has no search words yet"
   },
-  "searchBrowse": "Browse",
+  "searchBrowse": "Durchsuchen",
   "@searchBrowse": {
     "description": "Section header for home feed tiles on the desktop Search page"
   },
@@ -429,9 +475,9 @@
   },
   "libraryRecentlyAdded": "Zuletzt hinzugefügt",
   "libraryDownloads": "Downloads",
-  "libraryNoActiveDownloads": "No active downloads",
-  "librarySearchHint": "Search your library",
-  "libraryEmptyCollection": "Your music will appear here",
+  "libraryNoActiveDownloads": "Keine aktiven Downloads",
+  "librarySearchHint": "Deine Mediathek durchsuchen",
+  "libraryEmptyCollection": "Deine Musik wird hier angezeigt",
   "libraryFolders": "Folders",
   "@libraryFolders": {
     "description": "Library view that browses downloaded and scanned songs by the folders their files are in"
@@ -513,7 +559,7 @@
   "@downloadFolderTemplateDescription": {
     "description": "Help for custom download folder templates"
   },
-  "folderOrganizationCustom": "Custom template",
+  "folderOrganizationCustom": "Benutzerdefinierte Vorlage",
   "@folderOrganizationCustom": {
     "description": "Folder organization mode using a user-defined template"
   },
@@ -521,7 +567,7 @@
   "@folderTemplateInvalid": {
     "description": "Validation error for an invalid folder template"
   },
-  "folderTemplatePreview": "Example folder path",
+  "folderTemplatePreview": "Beispiel für einen Ordnerpfad",
   "@folderTemplatePreview": {
     "description": "Label for a sample expanded folder template"
   },
@@ -553,7 +599,7 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "Verlaufsansicht",
+  "appearanceHistoryView": "Bibliotheksansicht",
   "@appearanceHistoryView": {
     "description": "Layout style for history"
   },
@@ -638,7 +684,7 @@
   "trackRemoveReplayGainSuccess": "ReplayGain tags removed",
   "trackRemoveReplayGainFailed": "Failed to remove ReplayGain tags",
   "replayGainRemoving": "Removing ReplayGain...",
-  "replayGainRemoveConfirmMessage": "Remove track and album ReplayGain tags from {count} track(s)? Audio, artwork, and other metadata will be preserved.",
+  "replayGainRemoveConfirmMessage": "Remove track and album ReplayGain tags from {count} {count, plural, =1{track} other{tracks}}? Audio, artwork, and other metadata will be preserved.",
   "@replayGainRemoveConfirmMessage": {
     "placeholders": {
       "count": {
@@ -679,7 +725,7 @@
   "@replayGainBatchConfirmTitle": {
     "description": "Title of the batch ReplayGain confirmation dialog"
   },
-  "replayGainBatchConfirmMessage": "Analyze loudness and write ReplayGain tags to {count} track(s)?",
+  "replayGainBatchConfirmMessage": "Analyze loudness and write ReplayGain tags to {count} {count, plural, =1{track} other{tracks}}?",
   "@replayGainBatchConfirmMessage": {
     "description": "Message of the batch ReplayGain confirmation dialog",
     "placeholders": {
@@ -709,7 +755,7 @@
   "metadataSeparators": "Metadata separators",
   "metadataSeparatorsDescription": "Choose how comma- or semicolon-separated values are joined in future downloads. Custom artist separators use a joined tag; Primary artist only still applies. Names containing & or / are preserved.",
   "metadataSeparatorSource": "Keep source formatting",
-  "metadataSeparatorComma": "Comma (,)",
+  "metadataSeparatorComma": "Komma (,)",
   "metadataSeparatorSemicolon": "Semicolon (;)",
   "metadataSeparatorSlash": "Slash (/)",
   "metadataSeparatorCustom": "Custom separator",
@@ -738,7 +784,7 @@
   "@optionsArtistTagModeSplitVorbisSubtitle": {
     "description": "Subtitle for split Vorbis artist tag mode"
   },
-  "optionsArtistTagModePrimary": "Primary artist only",
+  "optionsArtistTagModePrimary": "Nur Hauptinterpret",
   "@optionsArtistTagModePrimary": {
     "description": "Artist tag mode option that writes only the first credited artist"
   },
@@ -1129,7 +1175,7 @@
   "@setupNearbyEnable": {
     "description": "Setup step title and button for the Android Nearby devices permission; Nearby devices is the Android permission name"
   },
-  "setupNearbyDescription": "Mornye Link uses it to find your computer on the same network, and network storage needs it to reach a server at home.",
+  "setupNearbyDescription": "Mornye Link uses it to find your other devices on the same network, and network storage needs it to reach a server at home.",
   "@setupNearbyDescription": {
     "description": "Setup step explaining why Android's Nearby devices permission is needed"
   },
@@ -1323,7 +1369,7 @@
   "@dialogImportPlaylistTitle": {
     "description": "Dialog title - import CSV playlist"
   },
-  "dialogImportPlaylistMessage": "Found {count} tracks in the playlist file. Add them to download queue?",
+  "dialogImportPlaylistMessage": "{count, plural, =1{Found 1 track in the playlist file. Add it to the download queue?} other{Found {count} tracks in the playlist file. Add them to download queue?}}",
   "csvImportTracks": "{count} Titel aus CSV",
   "@csvImportTracks": {
     "description": "Label shown in quality picker for CSV import",
@@ -1389,7 +1435,7 @@
   "@duplicatesKeepBestAll": {
     "description": "Button that keeps the highest-quality copy in every duplicate group and deletes the rest"
   },
-  "duplicatesKeepBestAllMessage": "Keep the best copy of {groupCount} {groupCount, plural, =1{track} other{tracks}} and delete {count} lower-quality {count, plural, =1{copy} other{copies}}?\n\nThe deleted files will be removed from storage.",
+  "duplicatesKeepBestAllMessage": "Keep one copy of {groupCount} {groupCount, plural, =1{track} other{tracks}} and delete up to {count} other {count, plural, =1{copy} other{copies}}?",
   "@duplicatesKeepBestAllMessage": {
     "description": "Confirmation message for keeping the best copy across every duplicate group",
     "placeholders": {
@@ -1401,7 +1447,7 @@
       }
     }
   },
-  "duplicatesKeepBestMessage": "Delete {count} lower-quality copies of \"{trackName}\"?",
+  "duplicatesKeepBestMessage": "Delete up to {count} other {count, plural, =1{copy} other{copies}} of \"{trackName}\"?",
   "@duplicatesKeepBestMessage": {
     "description": "Confirmation message for the keep-best action",
     "placeholders": {
@@ -1650,7 +1696,7 @@
   "@searchPlaylists": {
     "description": "Search result category - playlists"
   },
-  "searchShowAll": "Show all",
+  "searchShowAll": "Alle anzeigen",
   "@searchShowAll": {
     "description": "Button of a search result section on wide screens that shows every result of that kind"
   },
@@ -1825,7 +1871,7 @@
   "@updateDontRemind": {
     "description": "Update button - skip this version"
   },
-  "updateViewRelease": "View Release",
+  "updateViewRelease": "Veröffentlichung anzeigen",
   "@updateViewRelease": {
     "description": "Update button - open the release page when this install cannot update itself (deb, Flatpak, no matching package)"
   },
@@ -1837,7 +1883,7 @@
   "@updateMacInstallHint": {
     "description": "Update instructions on macOS after the downloaded disk image opens"
   },
-  "updateQuitApp": "Quit Mornye",
+  "updateQuitApp": "Mornye beenden",
   "@updateQuitApp": {
     "description": "Update button on macOS - quit the app so the new version can replace it"
   },
@@ -1845,7 +1891,7 @@
   "@updateReadyToRestart": {
     "description": "Update status on Linux after the AppImage was replaced"
   },
-  "updateRestartNow": "Restart Now",
+  "updateRestartNow": "Jetzt neu starten",
   "@updateRestartNow": {
     "description": "Update button on Linux - restart the app after the AppImage was replaced"
   },
@@ -2143,6 +2189,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "Künstler gruppieren",
+  "libraryTrackArtist": "Titelinterpret",
+  "libraryAllArtistCredits": "Alle Künstler",
+  "albumQualityUpTo": "Bis zu {quality}",
+  "albumMixedFormats": "Verschiedene Formate",
+  "albumMixedQuality": "Unterschiedliche Qualität",
+  "albumUnknownQuality": "Unbekannte Qualität",
   "trackAlbumArtist": "Album Künstler",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"
@@ -2283,7 +2336,7 @@
   "@dateYesterday": {
     "description": "Relative date - yesterday"
   },
-  "dateDaysAgo": "Vor {count} Tagen",
+  "dateDaysAgo": "{count, plural, =1{Vor 1 Tag} other{Vor {count} Tagen}}",
   "@dateDaysAgo": {
     "description": "Relative date - days ago",
     "placeholders": {
@@ -2292,7 +2345,7 @@
       }
     }
   },
-  "dateWeeksAgo": "Vor {count} Wochen",
+  "dateWeeksAgo": "{count, plural, =1{Vor 1 Woche} other{Vor {count} Wochen}}",
   "@dateWeeksAgo": {
     "description": "Relative date - weeks ago",
     "placeholders": {
@@ -2301,7 +2354,7 @@
       }
     }
   },
-  "dateMonthsAgo": "Vor {count} Monaten",
+  "dateMonthsAgo": "{count, plural, =1{Vor 1 Monat} other{Vor {count} Monaten}}",
   "@dateMonthsAgo": {
     "description": "Relative date - months ago",
     "placeholders": {
@@ -3479,7 +3532,7 @@
   "@tutorialWelcomeTitle": {
     "description": "Tutorial welcome page title"
   },
-  "tutorialWelcomeDesc": "Learn how to find music with extensions, choose the quality you want, and manage downloads in Mornye.",
+  "tutorialWelcomeDesc": "Learn how to find music with extensions, choose the quality you want, and keep it in your Library.",
   "@tutorialWelcomeDesc": {
     "description": "Tutorial welcome page description"
   },
@@ -3487,7 +3540,7 @@
   "@tutorialWelcomeTip1": {
     "description": "Tutorial welcome tip 1"
   },
-  "tutorialWelcomeTip2": "Choose from the audio qualities offered by your download provider",
+  "tutorialWelcomeTip2": "Choose from the audio qualities offered by your music provider",
   "@tutorialWelcomeTip2": {
     "description": "Tutorial welcome tip 2"
   },
@@ -3507,7 +3560,7 @@
   "@tutorialDownloadTitle": {
     "description": "Tutorial download page title"
   },
-  "tutorialDownloadDesc": "Pick an available quality, start the download, and follow its progress in the queue.",
+  "tutorialDownloadDesc": "Pick a quality and save the song to listen offline. The queue shows its progress.",
   "@tutorialDownloadDesc": {
     "description": "Tutorial download page description"
   },
@@ -3515,11 +3568,11 @@
   "@tutorialLibraryTitle": {
     "description": "Tutorial library page title"
   },
-  "tutorialLibraryDesc": "Downloaded and locally scanned music is organized in your Library.",
+  "tutorialLibraryDesc": "Saved songs and music on your device are organized in your Library.",
   "@tutorialLibraryDesc": {
     "description": "Tutorial library page description"
   },
-  "tutorialLibraryTip1": "Manage active, pending, and completed downloads from the Library queue",
+  "tutorialLibraryTip1": "See which songs are saving, waiting, or already saved in the Library queue",
   "@tutorialLibraryTip1": {
     "description": "Tutorial library tip 1"
   },
@@ -3535,7 +3588,7 @@
   "@tutorialExtensionsTitle": {
     "description": "Tutorial extensions page title"
   },
-  "tutorialExtensionsDesc": "Extensions add search, download, metadata, lyrics, and other integrations.",
+  "tutorialExtensionsDesc": "Extensions add search, music sources, metadata, lyrics, and other integrations.",
   "@tutorialExtensionsDesc": {
     "description": "Tutorial extensions page description"
   },
@@ -3543,7 +3596,7 @@
   "@tutorialExtensionsTip1": {
     "description": "Tutorial extensions tip 1"
   },
-  "tutorialExtensionsTip2": "Choose providers for search, downloads, metadata, and fallbacks",
+  "tutorialExtensionsTip2": "Choose providers for search, audio, metadata, and fallbacks",
   "@tutorialExtensionsTip2": {
     "description": "Tutorial extensions tip 2"
   },
@@ -3555,7 +3608,7 @@
   "@tutorialSettingsTitle": {
     "description": "Tutorial settings page title"
   },
-  "tutorialSettingsDesc": "Fine-tune downloads, playback, Library behavior, appearance, and storage.",
+  "tutorialSettingsDesc": "Fine-tune audio quality, playback, Library behavior, appearance, and storage.",
   "@tutorialSettingsDesc": {
     "description": "Tutorial settings page description"
   },
@@ -3744,7 +3797,7 @@
   "@libraryPlaybackNormalizationSubtitle": {
     "description": "Subtitle explaining playback volume normalization"
   },
-  "playbackNormalizationMode": "Gain mode",
+  "playbackNormalizationMode": "Gain-Modus",
   "@playbackNormalizationMode": {
     "description": "Label for choosing between track and album ReplayGain during playback"
   },
@@ -3756,7 +3809,7 @@
   "@playbackNormalizationModeAlbum": {
     "description": "Gain mode that keeps the loudness differences inside an album"
   },
-  "playbackNormalizationPreamp": "Pre-amp",
+  "playbackNormalizationPreamp": "Vorverstärkung",
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"
   },
@@ -3998,7 +4051,7 @@
   "@trackReEnrichReviewTitle": {
     "description": "Title of the batch metadata review sheet"
   },
-  "trackReEnrichReviewSubtitle": "{changeCount} proposed changes across {trackCount} tracks",
+  "trackReEnrichReviewSubtitle": "{changeCount, plural, =1{1 proposed change} other{{changeCount} proposed changes}} across {trackCount, plural, =1{1 track} other{{trackCount} tracks}}",
   "@trackReEnrichReviewSubtitle": {
     "description": "Summary shown above proposed batch metadata changes",
     "placeholders": {
@@ -4718,7 +4771,7 @@
   "@backupImportSectionTitle": {
     "description": "Section title for the import/restore card"
   },
-  "backupImportSectionDescription": "Pick a backup file to restore your data. This replaces the current settings, history and library on this device.",
+  "backupImportSectionDescription": "Pick a backup file to restore your data. This replaces the current settings and library on this device. Download history can be merged or replaced.",
   "@backupImportSectionDescription": {
     "description": "Description for the restore action"
   },
@@ -5256,11 +5309,11 @@
   "@lyricsPickerWordSynced": {
     "description": "Lyrics result timed word by word"
   },
-  "lyricsPickerSynced": "Synced",
+  "lyricsPickerSynced": "Synchronisiert",
   "@lyricsPickerSynced": {
     "description": "Lyrics result timed line by line"
   },
-  "lyricsPickerPlain": "Plain text",
+  "lyricsPickerPlain": "Klartext",
   "@lyricsPickerPlain": {
     "description": "Lyrics result without timing"
   },
@@ -5666,11 +5719,11 @@
   "@extensionsHomeFeedProvider": {
     "description": "Extensions page - label for home feed provider selector"
   },
-  "extensionsHomeFeedCountry": "Home feed country",
+  "extensionsHomeFeedCountry": "Search feed country",
   "@extensionsHomeFeedCountry": {
     "description": "Country picker for the active Home feed extension"
   },
-  "extensionsHomeFeedCountryDescription": "Choose a country's Home recommendations without a VPN.",
+  "extensionsHomeFeedCountryDescription": "Choose a country's recommendations without a VPN.",
   "@extensionsHomeFeedCountryDescription": {
     "description": "Help for choosing regional Home recommendations"
   },
@@ -6139,7 +6192,7 @@
   "@nowPlayingRepeatOne": {
     "description": "Repeat toggle tooltip when the current track repeats"
   },
-  "queueNetworkFailedOffline": "{count} downloads failed while offline",
+  "queueNetworkFailedOffline": "{count, plural, =1{1 download failed while offline} other{{count} downloads failed while offline}}",
   "@queueNetworkFailedOffline": {
     "description": "Snackbar shown when connectivity returns and network-failed downloads can be retried",
     "placeholders": {
@@ -6947,7 +7000,7 @@
   "@libraryExternalPlayer": {
     "description": "Setting option to use an external music player"
   },
-  "libraryExternalPlayerSubtitle": "Recommended for listening, best quality, gapless playback, EQ, and wider format support",
+  "libraryExternalPlayerSubtitle": "Open tracks in another music app on your device",
   "@libraryExternalPlayerSubtitle": {
     "description": "Subtitle for external player option"
   },
@@ -7147,7 +7200,7 @@
   "@lyricsAiTranslation": {
     "description": "Lyrics settings row and page title for translating lyrics with the user's own AI provider"
   },
-  "lyricsAiTranslationOff": "Not set up",
+  "lyricsAiTranslationOff": "Nicht eingerichtet",
   "@lyricsAiTranslationOff": {
     "description": "Subtitle of the AI Translation settings row before a provider is configured"
   },
@@ -7183,11 +7236,11 @@
   "@lyricsAiBaseUrlInvalid": {
     "description": "Validation error for the custom AI server URL"
   },
-  "lyricsAiNotSet": "Not set",
+  "lyricsAiNotSet": "Nicht eingestellt",
   "@lyricsAiNotSet": {
     "description": "Subtitle of an AI translation setting that has no value yet"
   },
-  "lyricsAiApiKey": "API Key",
+  "lyricsAiApiKey": "API-Key",
   "@lyricsAiApiKey": {
     "description": "AI translation setting for the user's API key"
   },
@@ -7213,7 +7266,7 @@
       }
     }
   },
-  "lyricsAiModel": "Model",
+  "lyricsAiModel": "Modell",
   "@lyricsAiModel": {
     "description": "AI translation setting for the model id"
   },
@@ -7271,7 +7324,7 @@
   "@lyricsAiInstruction": {
     "description": "AI translation setting for optional guidance added to the translation request"
   },
-  "lyricsAiInstructionNone": "None",
+  "lyricsAiInstructionNone": "Keine",
   "@lyricsAiInstructionNone": {
     "description": "Subtitle of the extra instruction setting when it is empty"
   },
@@ -7291,7 +7344,7 @@
   "@lyricsAiRomanize": {
     "description": "AI translation switch that also asks for romanized lyrics"
   },
-  "lyricsAiRomanizeSubtitle": "Shows how lyrics in other alphabets are sung, such as romaji for Japanese or pinyin for Chinese",
+  "lyricsAiRomanizeSubtitle": "Also romanizes the lines this device can't, such as Japanese kanji, Thai or Arabic",
   "@lyricsAiRomanizeSubtitle": {
     "description": "Subtitle of the AI romanization switch"
   },
@@ -7401,15 +7454,15 @@
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"
   },
-  "linkDevicesTitle": "Devices",
+  "linkDevicesTitle": "Geräte",
   "@linkDevicesTitle": {
     "description": "Mornye Link: title and button tooltip of the phone sheet that controls the paired desktop app"
   },
-  "linkConnectionConnected": "Connected",
+  "linkConnectionConnected": "Verbunden",
   "@linkConnectionConnected": {
     "description": "Mornye Link: the phone is connected to the paired desktop"
   },
-  "linkConnectionConnecting": "Connecting",
+  "linkConnectionConnecting": "Verbinde",
   "@linkConnectionConnecting": {
     "description": "Mornye Link: the phone is connecting to the paired desktop"
   },
@@ -7417,7 +7470,7 @@
   "@linkConnectionDisconnected": {
     "description": "Mornye Link: the paired desktop cannot be reached"
   },
-  "linkThisPhone": "This phone",
+  "linkThisPhone": "Dieses Handy",
   "@linkThisPhone": {
     "description": "Mornye Link: the phone's own row in the Devices sheet; choosing it plays music here again"
   },
@@ -7612,7 +7665,7 @@
       }
     }
   },
-  "linkTransferPhoneView": "View",
+  "linkTransferPhoneView": "Anzeigen",
   "@linkTransferPhoneView": {
     "description": "Mornye Link: snackbar action that opens the list of song transfers"
   },
@@ -7658,7 +7711,7 @@
       }
     }
   },
-  "linkDownloadStatusQueued": "Waiting",
+  "linkDownloadStatusQueued": "wartend",
   "@linkDownloadStatusQueued": {
     "description": "Mornye Link: a download on the paired desktop has not started"
   },
@@ -7666,11 +7719,11 @@
   "@linkDownloadStatusDownloading": {
     "description": "Mornye Link: a download on the paired desktop is running"
   },
-  "linkDownloadStatusDone": "Done",
+  "linkDownloadStatusDone": "Fertig",
   "@linkDownloadStatusDone": {
     "description": "Mornye Link: a download on the paired desktop finished"
   },
-  "linkDownloadStatusFailed": "Failed",
+  "linkDownloadStatusFailed": "Fehlgeschlagen",
   "@linkDownloadStatusFailed": {
     "description": "Mornye Link: a download on the paired desktop failed"
   },
@@ -7816,7 +7869,7 @@
   "@trackConvertDitherTriangular": {
     "description": "Lossless conversion triangular probability density function dither option"
   },
-  "trackConvertDitherTriangularHp": "Triangular HP",
+  "trackConvertDitherTriangularHp": "TPDF HP",
   "@trackConvertDitherTriangularHp": {
     "description": "Lossless conversion high-pass triangular dither option"
   },
@@ -7899,11 +7952,11 @@
   "@regionCountryUS": {
     "description": "Country name for SongLink region picker"
   },
-  "regionCountryIT": "Italy",
+  "regionCountryIT": "Italien",
   "@regionCountryIT": {
     "description": "Country name for Italy"
   },
-  "regionCountryES": "Spain",
+  "regionCountryES": "Spanien",
   "@regionCountryES": {
     "description": "Country name for Spain"
   },
@@ -8120,7 +8173,7 @@
   "@gaplessPlaybackDescription": {
     "description": "Subtitle of the Gapless playback switch"
   },
-  "playerCoverStyle": "Cover art",
+  "playerCoverStyle": "Cover-Art",
   "@playerCoverStyle": {
     "description": "Settings section choosing how the player shows cover art"
   },
@@ -8144,7 +8197,7 @@
   "@playerCoverStyleDefault": {
     "description": "Cover art style: artwork card above the controls"
   },
-  "playerCoverStyleCard": "Card",
+  "playerCoverStyleCard": "Karte",
   "@playerCoverStyleCard": {
     "description": "Cover art style: artwork as a card above the controls (full screen is the default)"
   },
@@ -8183,7 +8236,7 @@
   "autoplayFromLibrary": "Autoplay from your Library",
   "autoplayDescription": "Continue with related songs from your Library when the queue ends.",
   "autoplayPersonalization": "Personalized autoplay",
-  "autoplayPersonalizationDescription": "Learn from songs you listen to and skip, privately on this device. Turning this off stops learning and restores ordinary autoplay.",
+  "autoplayPersonalizationDescription": "Learn from songs you listen to and skip, privately on this device. Turning this off stops preference learning. Song analysis and repeat prevention still work.",
   "autoplayResetLearning": "Reset recommendation learning",
   "autoplayResetLearningConfirmTitle": "Reset recommendation learning?",
   "autoplayResetLearningConfirmMessage": "Autoplay forgets what it learned from your listening and skips. This can't be undone.",
@@ -8254,7 +8307,7 @@
   "songAnalysisClear": "Clear song analysis",
   "songAnalysisClearConfirmTitle": "Clear song analysis?",
   "songAnalysisClearConfirmMessage": "Autoplay forgets how your songs sound. While song analysis is on, your Library is analyzed again.",
-  "songAnalysisClearConfirm": "Clear",
+  "songAnalysisClearConfirm": "Leeren",
   "profileTitle": "Profil",
   "profileSetUp": "Set up your profile",
   "profileEdit": "Edit name and photo",
@@ -8274,7 +8327,7 @@
   "homeGreetingEvening1": "Good evening",
   "homeGreetingEvening2": "Time to unwind",
   "homeGreetingEvening3": "Golden hour",
-  "homeGreetingNight1": "Good night",
+  "homeGreetingNight1": "Gute Nacht",
   "homeGreetingNight2": "Late-night session",
   "homeGreetingNight3": "Quiet hours",
   "homeGreetingNamed": "{greeting}, {name}",
@@ -8297,11 +8350,11 @@
   "@homeRecentlyAdded": {
     "description": "Home section header for the newest downloaded and scanned tracks"
   },
-  "homeOnRepeat": "On repeat",
+  "homeOnRepeat": "In Dauerschleife",
   "@homeOnRepeat": {
     "description": "Home section header for the most played tracks of the last four weeks"
   },
-  "homeShortcuts": "Shortcuts",
+  "homeShortcuts": "Tastaturkürzel",
   "@homeShortcuts": {
     "description": "Home section header for quick links to player tools"
   },
@@ -8409,7 +8462,7 @@
   "@homeMixGenreRock": {
     "description": "Genre name used in a daily mix title such as 'Rock Mix'"
   },
-  "homeMixGenreMetal": "Metal",
+  "homeMixGenreMetal": "Metall",
   "@homeMixGenreMetal": {
     "description": "Genre name used in a daily mix title such as 'Metal Mix'"
   },
@@ -8421,7 +8474,7 @@
   "@homeMixGenreIndie": {
     "description": "Genre name used in a daily mix title such as 'Indie & Alternative Mix'"
   },
-  "homeMixGenreElectronic": "Electronic",
+  "homeMixGenreElectronic": "Elektronisch",
   "@homeMixGenreElectronic": {
     "description": "Genre name used in a daily mix title such as 'Electronic Mix'"
   },
@@ -8437,7 +8490,7 @@
   "@homeMixGenreBlues": {
     "description": "Genre name used in a daily mix title such as 'Blues Mix'"
   },
-  "homeMixGenreClassical": "Classical",
+  "homeMixGenreClassical": "Klassik",
   "@homeMixGenreClassical": {
     "description": "Genre name used in a daily mix title such as 'Classical Mix'"
   },
@@ -8453,7 +8506,7 @@
   "@homeMixGenreFolk": {
     "description": "Genre name used in a daily mix title such as 'Folk & Acoustic Mix'"
   },
-  "homeMixGenreLatin": "Latin",
+  "homeMixGenreLatin": "Latein",
   "@homeMixGenreLatin": {
     "description": "Genre name used in a daily mix title such as 'Latin Mix'"
   },
@@ -8520,10 +8573,10 @@
     }
   },
   "listeningStatsPreviousYear": "Previous year",
-  "listeningStatsNextYear": "Next year",
+  "listeningStatsNextYear": "Nächstes Jahr",
   "listeningStatsActivity": "Recent listening days · minutes",
   "listeningStatsTopArtists": "Top artists",
-  "listeningStatsTopTracks": "Top tracks",
+  "listeningStatsTopTracks": "Beliebteste Songs",
   "listeningStatsLoadError": "Could not load listening statistics",
   "listeningStatsClear": "Clear listening statistics",
   "listeningStatsClearError": "Could not clear listening statistics. Please try again.",
@@ -8743,7 +8796,7 @@
   "weeklyReleasesEmpty": "No dated releases found in this period. Add favorite artists or try a longer period.",
   "weeklyReleasesUnavailable": "Some artists could not be checked. Their saved results are kept. Providers may not supply artist catalogs or exact release dates.",
   "weeklyReleasesLoadError": "Could not check new releases. Pull to refresh.",
-  "motionArtworkDescription": "Loop video covers supplied by metadata providers. Turn off to use still artwork and reduce battery use.",
+  "motionArtworkDescription": "Play animated covers in the player. Turn off to show still artwork.",
   "libraryLoading": "Loading Library…",
   "libraryLoadFailed": "Library could not be loaded. Retry to load the saved folders and track index.",
   "discordPresenceDescription": "Share the title, artist, album and progress of music played in the built-in player on your Discord profile. Local audio and artwork files are never uploaded. Clears when playback pauses or stops.",
@@ -8764,16 +8817,16 @@
   "autoMixEffect": "Transition effect",
   "autoMixEffectAuto": "Auto",
   "autoMixEffectCrossfade": "Crossfade",
-  "autoMixEffectMuffled": "Muffled",
+  "autoMixEffectMuffled": "Gedämpft",
   "autoMixEffectEcho": "Echo",
   "autoMixEffectPitch": "Pitch",
-  "autoMixEffectCustom": "Custom",
+  "autoMixEffectCustom": "Angepasst",
   "autoMixEffectsHelp": "Effects apply to the end of the outgoing song during the mix. Short songs use a shorter overlap.",
-  "autoMixSpeed": "Speed",
+  "autoMixSpeed": "Tempo",
   "autoMixPitch": "Pitch (semitones)",
   "autoMixEcho": "Echo",
   "autoMixLowPass": "Muffled filter",
-  "autoMixMixing": "Mixing",
+  "autoMixMixing": "Mixen",
   "autoMixCrossfading": "Crossfade",
   "playbackAutomation": "Automatic playback",
   "playbackPauseOnMute": "Pause when muted",
@@ -8782,38 +8835,38 @@
     "description": "Shown after mute automation pauses playback; another explicit play request can override the pause."
   },
   "playbackPauseOnMuteDescription": "Pause at zero media volume and resume when raised. Manual pauses stay paused. Standard audio output only.",
-  "playbackOnHeadphonesConnected": "Play when headphones connect",
-  "playbackOnHeadphonesConnectedDescription": "Resume the current song when wired or Bluetooth headphones connect. Disconnecting pauses playback. Built-in player only.",
+  "playbackOnHeadphonesConnected": "Play when headphones or a car connect",
+  "playbackOnHeadphonesConnectedDescription": "Resume the current song when wired or Bluetooth headphones, or a car over Bluetooth, connect. Disconnecting pauses playback. Built-in player only.",
   "appearanceCustomFont": "Custom font",
   "appearanceCustomFontSubtitle": "Import a TTF or OTF file (up to 10 MB). Overrides the theme and system font.",
   "appearanceCustomFontInvalid": "Could not load this font. Choose a valid TTF or OTF file up to 10 MB.",
   "appearanceCustomFontReset": "Use theme font",
   "equalizerTitle": "Equalizer",
-  "equalizerDescription": "5–31 bands, tone controls, preamp and dynamics",
+  "equalizerDescription": "5–31 bands or parametric filters, preamp and dynamics",
   "equalizerEnable": "Enable equalizer",
-  "equalizerBands": "Bands",
+  "equalizerBands": "Bänder",
   "equalizerTone": "Tone & stereo",
-  "equalizerPreamp": "Preamp",
+  "equalizerPreamp": "Vorverstärker",
   "equalizerBass": "Bass",
-  "equalizerTreble": "Treble",
+  "equalizerTreble": "Höhen",
   "equalizerBalance": "Balance",
   "equalizerDynamics": "Dynamics",
   "equalizerHeadroom": "Automatic headroom",
   "equalizerHeadroomDescription": "Reduce input gain to make room for boosted frequencies.",
   "equalizerLimiter": "Peak limiter",
   "equalizerLimiterDescription": "Keep peaks below −0.5 dBFS to reduce clipping.",
-  "equalizerCompressor": "Compressor",
+  "equalizerCompressor": "Kompressor",
   "equalizerCompressorDescription": "Reduce the difference between quiet and loud passages.",
-  "equalizerThreshold": "Threshold",
-  "equalizerRatio": "Ratio",
+  "equalizerThreshold": "Grenzwert",
+  "equalizerRatio": "Verhältnis",
   "equalizerAttack": "Attack",
   "equalizerRelease": "Release",
-  "equalizerPresets": "Presets",
+  "equalizerPresets": "Vorlagen",
   "equalizerSavePreset": "Save preset",
   "equalizerPresetName": "Preset name",
   "equalizerImport": "Import preset",
   "equalizerExport": "Share preset",
-  "equalizerImportInvalid": "Choose a valid Mornye equalizer preset (JSON, up to 64 KB).",
+  "equalizerImportInvalid": "Choose a Mornye equalizer preset (JSON) or a filter list (text), up to 64 KB.",
   "equalizerSaved": "Preset saved",
   "equalizerResetTitle": "Reset equalizer?",
   "equalizerResetDescription": "Restore a flat curve, default tone and dynamics settings. Saved presets are kept.",
@@ -8822,7 +8875,7 @@
   "equalizerCurveDescription": "The curve shows band gains; the exact response depends on the output engine.",
   "equalizerEffectivePreamp": "Input gain after headroom",
   "equalizerDeletePreset": "Delete preset",
-  "equalizerCustom": "Custom",
+  "equalizerCustom": "Angepasst",
   "equalizerManagePresets": "Manage presets",
   "lyricsShareTitle": "Share lyrics",
   "@lyricsShareTitle": {
@@ -8858,7 +8911,7 @@
   "audioInfoSignal": "Signal",
   "audioInfoLoudness": "Loudness",
   "audioInfoProcessing": "Processing",
-  "audioInfoOutput": "Output",
+  "audioInfoOutput": "Ausgabe",
   "audioInfoAnalysis": "Spectrum and level analysis",
   "audioInfoQuality": "Qualität",
   "audioInfoHiResLossless": "Hi-Res Lossless",
@@ -8867,7 +8920,7 @@
   "audioInfoFormat": "Format",
   "audioInfoCodec": "Codec",
   "audioInfoSampleRate": "Sample rate",
-  "audioInfoBitDepth": "Bit depth",
+  "audioInfoBitDepth": "Bittiefe",
   "audioInfoChannels": "Kanäle",
   "audioInfoChannelCount": "{count, plural, =1{Mono} =2{Stereo} other{{count} channels}}",
   "@audioInfoChannelCount": {
@@ -8879,7 +8932,7 @@
   },
   "audioInfoBitrate": "Bitrate",
   "audioInfoDuration": "Länge",
-  "audioInfoFileSize": "File size",
+  "audioInfoFileSize": "Datei-Größe",
   "audioInfoCompression": "Compression",
   "audioInfoCompressionValue": "{percent}% of uncompressed size",
   "@audioInfoCompressionValue": {
@@ -8889,7 +8942,7 @@
       }
     }
   },
-  "audioInfoLocation": "Location",
+  "audioInfoLocation": "Ort",
   "audioInfoLocationLocal": "Device storage",
   "audioInfoLocationShared": "Shared folder",
   "audioInfoLocationNetwork": "Network storage",
@@ -8926,7 +8979,7 @@
       }
     }
   },
-  "audioInfoOn": "On",
+  "audioInfoOn": "Ein",
   "audioInfoOff": "Aus",
   "audioInfoBypassed": "Bypassed by direct output",
   "audioInfoPlayer": "Player",
@@ -8935,7 +8988,7 @@
   "audioInfoPathSystem": "System mixer",
   "audioInfoPathDirect": "Direct USB, bypasses the system mixer",
   "audioInfoPathExclusive": "Exclusive output, bypasses the system mixer",
-  "audioInfoDecoder": "Decoder",
+  "audioInfoDecoder": "Dekoder",
   "audioInfoHardware": "Hardware",
   "audioInfoSoftware": "Software",
   "audioInfoBands": "{count} bands",
@@ -8949,10 +9002,10 @@
   "audioInfoTempo": "Tempo",
   "audioInfoResampling": "Resampling",
   "audioInfoResamplingNone": "None, rates match",
-  "audioInfoBitPerfect": "Bit-perfect",
+  "audioInfoBitPerfect": "Bit-Perfect",
   "audioInfoBitPerfectActive": "Yes, unaltered samples",
   "audioInfoBitPerfectNo": "No, mixed by the system",
-  "audioInfoDevice": "Device",
+  "audioInfoDevice": "Gerät",
   "audioInfoDeviceType": "{type, select, speaker{Phone speaker} earpiece{Earpiece} wired_headphones{Wired headphones} wired_headset{Wired headset} line{Line out} bluetooth{Bluetooth} bluetooth_le{Bluetooth LE Audio} usb{USB audio} usb_headset{USB headset} hdmi{HDMI} dock{Dock} cast{Cast} hearing_aid{Hearing aid} airplay{AirPlay} car{Car audio} other{Other}}",
   "@audioInfoDeviceType": {
     "placeholders": {
@@ -8979,22 +9032,22 @@
   "audioInfoLatency": "Output latency",
   "audioInfoLowLatency": "Low-latency audio",
   "audioInfoProAudio": "Pro audio",
-  "audioInfoSupported": "Supported",
+  "audioInfoSupported": "Kompatibel",
   "audioInfoNotSupported": "Not supported",
   "audioInfoSpatial": "Spatial audio",
   "audioInfoHeadTracking": "Head tracking",
-  "audioInfoUnavailable": "Unavailable",
+  "audioInfoUnavailable": "Nicht verfügbar",
   "audioInfoFixedVolume": "Controlled by the device",
-  "audioInfoCopy": "Copy report",
+  "audioInfoCopy": "Bericht kopieren",
   "audioInfoCopied": "Audio info copied",
   "lyricsTextSize": "Lyrics text size",
   "lyricsTextPreview": "Follow every line of your favorite song",
-  "lyricsBlur": "Lyrics blur",
+  "lyricsBlur": "Lyrics-blur",
   "@lyricsBlur": {
     "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "How much the lines around the current one soften",
-  "lyricsBlurOff": "Off",
+  "lyricsBlurOff": "Aus",
   "@lyricsBlurOff": {
     "description": "Value of the lyrics blur slider at zero"
   },
@@ -9003,7 +9056,7 @@
     "description": "Setting: move synced lyrics earlier or later than playback"
   },
   "lyricsOffsetSubtitle": "Show synced lyrics later or earlier, for example when Bluetooth audio arrives late",
-  "lyricsOffsetNone": "In sync",
+  "lyricsOffsetNone": "Synchron",
   "@lyricsOffsetNone": {
     "description": "Value of the lyrics timing slider at zero"
   },
@@ -9058,7 +9111,7 @@
       }
     }
   },
-  "desktopPlayerIdle": "Not playing",
+  "desktopPlayerIdle": "Nichts läuft",
   "@desktopPlayerIdle": {
     "description": "Desktop player bar text when no track is loaded"
   },
@@ -9082,7 +9135,7 @@
       }
     }
   },
-  "desktopMenuOpen": "Open",
+  "desktopMenuOpen": "Öffnen",
   "@desktopMenuOpen": {
     "description": "Context menu item that opens an album, artist, playlist or folder"
   },
@@ -9111,24 +9164,29 @@
   "@desktopAllPlaylists": {
     "description": "Desktop sidebar row that opens the list of every playlist"
   },
-  "desktopMenuSettings": "Settings…",
+  "desktopMenuSettings": "Einstellungen",
   "@desktopMenuSettings": {
     "description": "macOS app menu item that opens Settings"
   },
-  "desktopMenuFile": "File",
-  "desktopMenuEdit": "Edit",
-  "desktopMenuView": "View",
-  "desktopWindowMode": "Window mode",
-  "desktopWindowed": "Windowed",
+  "desktopMenuFile": "Datei",
+  "desktopMenuEdit": "Bearbeiten",
+  "desktopMenuView": "Anzeigen",
+  "desktopWindowMode": "Fenstermodus",
+  "desktopWindowed": "Fenster",
   "desktopWindowFullscreen": "Full screen",
   "desktopWindowBorderless": "Borderless",
+  "desktopTitleBarAutoHide": "Titelleiste ohne Rahmen automatisch ausblenden",
+  "desktopTitleBarAutoHideHint": "Bewege den Mauszeiger an den oberen Fensterrand, um die Steuerelemente einzublenden.",
+  "desktopTitleBarNever": "Nie",
+  "desktopTitleBarNowPlaying": "Nur in „Jetzt läuft“",
+  "desktopTitleBarAlways": "Immer",
   "desktopExitFullscreen": "Exit full screen",
   "desktopMinimizeWindow": "Minimize window",
   "desktopZoomWindow": "Maximize or restore window",
   "desktopWindowModeUnavailable": "The window mode could not be changed. Try again after the current window transition finishes.",
-  "desktopMenuControls": "Controls",
-  "desktopMenuWindow": "Window",
-  "desktopMenuHelp": "Help",
+  "desktopMenuControls": "Steuerung",
+  "desktopMenuWindow": "Fenster",
+  "desktopMenuHelp": "Hilfe",
   "desktopMenuPlayPause": "Play/Pause",
   "desktopMenuMiniPlayer": "Mini Player",
   "@desktopMenuMiniPlayer": {
@@ -9146,11 +9204,11 @@
   "@desktopMenuProjectPage": {
     "description": "Help menu item that opens the app's source repository"
   },
-  "desktopDownloadsShowAll": "Show all",
+  "desktopDownloadsShowAll": "Alle anzeigen",
   "@desktopDownloadsShowAll": {
     "description": "Button in the desktop downloads popover that opens the full download queue"
   },
-  "desktopDownloadsQueued": "Waiting",
+  "desktopDownloadsQueued": "wartend",
   "@desktopDownloadsQueued": {
     "description": "Status of a download in the desktop downloads popover that has not started yet"
   },
@@ -9174,7 +9232,7 @@
   "@linkDesktopEnableSubtitle": {
     "description": "Subtitle of the switch that shares the library with phones, while it is off"
   },
-  "linkDesktopStatusStarting": "Starting",
+  "linkDesktopStatusStarting": "Starte",
   "@linkDesktopStatusStarting": {
     "description": "Status of the phone link server while it starts"
   },
@@ -9212,7 +9270,7 @@
   "@linkDesktopDeviceNameHint": {
     "description": "Helper text of the field that renames this computer for phones"
   },
-  "linkDesktopAddress": "Address",
+  "linkDesktopAddress": "Adresse",
   "@linkDesktopAddress": {
     "description": "Row that shows the network addresses phones and Subsonic apps connect to"
   },
@@ -9233,7 +9291,7 @@
       }
     }
   },
-  "linkDesktopSectionPhones": "Phones",
+  "linkDesktopSectionPhones": "Handys",
   "@linkDesktopSectionPhones": {
     "description": "Section of the phone link settings that lists paired phones"
   },
@@ -9249,7 +9307,7 @@
   "@linkDesktopNoDevices": {
     "description": "Shown in the paired phones list when it is empty"
   },
-  "linkDesktopDeviceConnected": "Connected",
+  "linkDesktopDeviceConnected": "Verbunden",
   "@linkDesktopDeviceConnected": {
     "description": "Status of a paired phone that is connected now"
   },
@@ -9270,7 +9328,7 @@
   "@linkDesktopSubsonicApp": {
     "description": "Label of a paired device that is a third-party Subsonic app"
   },
-  "linkDesktopRevoke": "Remove",
+  "linkDesktopRevoke": "Entfernen",
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
@@ -9308,7 +9366,7 @@
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
-  "linkDesktopAppName": "App name",
+  "linkDesktopAppName": "App-Name",
   "@linkDesktopAppName": {
     "description": "Field label for the name of a third-party Subsonic app"
   },
@@ -9333,7 +9391,7 @@
   "@linkDesktopServerAddress": {
     "description": "Label of the server address a Subsonic app connects to"
   },
-  "linkDesktopUsername": "Username",
+  "linkDesktopUsername": "Nutzername",
   "@linkDesktopUsername": {
     "description": "Label of the username a Subsonic app uses"
   },
@@ -9393,7 +9451,7 @@
   "@linkDesktopPairFailed": {
     "description": "Snackbar when the pairing code could not be created"
   },
-  "linkDesktopDevicesTitle": "Phones",
+  "linkDesktopDevicesTitle": "Handys",
   "@linkDesktopDevicesTitle": {
     "description": "Tooltip of the player bar button and title of its popover that list connected phones"
   },
@@ -9422,7 +9480,7 @@
   "@linkDesktopOpenLinkLabel": {
     "description": "Field label for the link to open on a phone"
   },
-  "linkDesktopOpen": "Open",
+  "linkDesktopOpen": "Öffnen",
   "@linkDesktopOpen": {
     "description": "Button that sends the link to the phone"
   },
@@ -9504,7 +9562,7 @@
       }
     }
   },
-  "linkTransferDesktopView": "View",
+  "linkTransferDesktopView": "Anzeigen",
   "@linkTransferDesktopView": {
     "description": "Mornye Link desktop: snackbar action that opens the list of song transfers"
   },
@@ -9528,7 +9586,7 @@
   "@settingsKeyboardShortcuts": {
     "description": "Desktop Settings page that lists the app's keyboard shortcuts"
   },
-  "settingsKeyboardShortcutsSubtitle": "Keys for playback, navigation and panels",
+  "settingsKeyboardShortcutsSubtitle": "Keyboard shortcuts, global hotkeys and Stream Deck",
   "@settingsKeyboardShortcutsSubtitle": {
     "description": "Subtitle of the Keyboard Shortcuts entry in desktop Settings"
   },
@@ -9544,11 +9602,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on your computer",
+  "linkSettingsTitle": "Mornye on other devices",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control your computer's library",
+  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9556,11 +9614,11 @@
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on your computer to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired computers",
+  "linkPairedSection": "Paired devices",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9568,19 +9626,19 @@
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the computer",
+  "linkShareSongsTitle": "Show songs on the other device",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the computer's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the computer's playback",
+  "linkFollowDesktopTitle": "Follow the other device's playback",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "When the computer starts playing, this phone shows and controls it",
+  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9588,15 +9646,15 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for computers...",
+  "linkSearching": "Looking for devices...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No computers found",
+  "linkNoneFoundTitle": "No devices found",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings.",
+  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -9604,7 +9662,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Computer address",
+  "linkManualHost": "Device address",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9612,15 +9670,15 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on your computer shows its address and port where you turn on sharing.",
+  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
-  "linkContinue": "Continue",
+  "linkContinue": "Fortfahren",
   "@linkContinue": {
     "description": "Dialog action that continues to the PIN step after typing an address"
   },
-  "linkStateConnected": "Connected",
+  "linkStateConnected": "Verbunden",
   "@linkStateConnected": {
     "description": "Status of the paired computer that is connected"
   },
@@ -9632,15 +9690,7 @@
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
-  "linkStateInactive": "Tap to use this computer",
-  "@linkStateInactive": {
-    "description": "Status of a paired computer other than the one in use; tapping it makes it the one in use"
-  },
-  "linkActive": "In use",
-  "@linkActive": {
-    "description": "Label next to the paired computer the phone currently uses, shown when several are paired"
-  },
-  "linkForget": "Forget",
+  "linkForget": "Entfernen",
   "@linkForget": {
     "description": "Action that unpairs a computer from this phone"
   },
@@ -9670,7 +9720,7 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on your computer.",
+  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -9678,7 +9728,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "Your computer shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -9687,11 +9737,11 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on your computer to show a PIN.",
+  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
-  "linkPair": "Pair",
+  "linkPair": "Koppeln",
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
@@ -9708,7 +9758,7 @@
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
-  "linkTransfersTitle": "Transfers",
+  "linkTransfersTitle": "Übertragungen",
   "@linkTransfersTitle": {
     "description": "Mornye Link: title of the list of songs copied between this device and a linked phone or computer, and of the rows that open it"
   },
@@ -9716,7 +9766,7 @@
   "@linkTransfersInProgress": {
     "description": "Section of the Transfers list for transfers that are running or waiting their turn"
   },
-  "linkTransfersFinished": "Finished",
+  "linkTransfersFinished": "Abgeschlossen",
   "@linkTransfersFinished": {
     "description": "Section of the Transfers list for transfers that stopped: done, stopped by someone or failed"
   },
@@ -9849,7 +9899,7 @@
       }
     }
   },
-  "linkTransfersWaiting": "Waiting",
+  "linkTransfersWaiting": "wartend",
   "@linkTransfersWaiting": {
     "description": "Status of a transfer or song that waits for the ones before it"
   },
@@ -9917,7 +9967,7 @@
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
-  "linkTransfersSongSaved": "Saved",
+  "linkTransfersSongSaved": "Gespeichert",
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
@@ -9925,11 +9975,11 @@
   "@linkTransfersSongAlreadyThere": {
     "description": "State of one song in a transfer: the receiving device already had it"
   },
-  "linkTransfersSongFailed": "Failed",
+  "linkTransfersSongFailed": "Fehlgeschlagen",
   "@linkTransfersSongFailed": {
     "description": "State of one song in a transfer: it could not be copied"
   },
-  "linkTransfersSongCopying": "Copying",
+  "linkTransfersSongCopying": "Wird kopiert",
   "@linkTransfersSongCopying": {
     "description": "State of the song a transfer copies right now"
   },
@@ -9959,11 +10009,11 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on your computer and try again.",
+  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on your computer. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
@@ -9971,23 +10021,23 @@
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Computer not verified",
+  "linkErrorCertificateTitle": "Device not verified",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The computer's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "This computer runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The computer could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The computer did not answer in time. Try again.",
+  "linkErrorTimeout": "The device did not answer in time. Try again.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
@@ -10003,7 +10053,7 @@
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your computer and connect to it.",
+  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
@@ -10015,7 +10065,7 @@
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as your computer.",
+  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10028,7 +10078,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that computer.",
+  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10073,7 +10123,7 @@
   "@playlistCreateFromFolder": {
     "description": "Create playlist option that uses the tracks of one Library folder"
   },
-  "playlistCreateFromFolderSubtitle": "Every track in one folder of your Library",
+  "playlistCreateFromFolderSubtitle": "Keep tracks in sync with a folder when your Library is scanned",
   "@playlistCreateFromFolderSubtitle": {
     "description": "Subtitle of the create playlist from folder option"
   },
@@ -10176,7 +10226,7 @@
   "@recognizeNoMatchMessage": {
     "description": "Hint when no song was found"
   },
-  "recognizeTryAgain": "Try Again",
+  "recognizeTryAgain": "Nochmals versuchen",
   "@recognizeTryAgain": {
     "description": "Button that starts listening again after no match or an error"
   },

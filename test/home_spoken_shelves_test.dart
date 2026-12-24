@@ -129,6 +129,7 @@ class _Books extends AudiobookActions {
     : super(
         progress: MediaProgressStore.instance,
         player: (items, {required index, position}) async {},
+        moveLoaded: (ids, {required finished}) async {},
       );
 
   final _Played played;
@@ -357,8 +358,9 @@ void main() {
     });
   }
 
-  test('the Radio tab is off until switched on', () {
-    expect(const AppSettings().showRadioTab, isFalse);
+  test('the Radio tab is on until switched off', () {
+    expect(const AppSettings().showRadioTab, isTrue);
+    expect(AppSettings.fromJson(const {}).showRadioTab, isTrue);
   });
 
   test('the sections need the built-in player and the Radio tab', () {

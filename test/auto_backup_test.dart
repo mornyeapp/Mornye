@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:mornye/services/auto_backup.dart';
 
-/// A folder held in memory.
 class _MemoryFolder implements AutoBackupFolder {
   _MemoryFolder(Iterable<String> names) : files = {...names};
 

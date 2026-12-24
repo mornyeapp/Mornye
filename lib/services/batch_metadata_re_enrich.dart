@@ -23,6 +23,10 @@ class ReEnrichFields {
 
 enum ReEnrichBatchMode { isrcOnly, missingOnly, selectedFields, manualValues }
 
+/// What a selection asks of the tag tools: the dialog with every mode, only
+/// its common values, or lyrics for the songs that have none.
+enum ReEnrichTask { reEnrich, editDetails, findLyrics }
+
 /// Tags where applying one shared value to multiple tracks is normally safe.
 /// Per-track identifiers, titles, and track/disc numbers are deliberately
 /// excluded so the batch editor cannot accidentally duplicate them.
@@ -100,6 +104,38 @@ bool _missingText(String? value) {
       normalized == 'unknown album';
 }
 
+/// The [manualBatchMetadataFields] values all of [items] share, and the
+/// fields in which they differ. A field no song has is in neither.
+({Map<String, String> shared, Set<String> mixed}) commonManualValues(
+  List<LocalLibraryItem> items,
+) {
+  final shared = <String, String>{};
+  final mixed = <String>{};
+  for (final field in manualBatchMetadataFields) {
+    final values = {
+      for (final item in items) _manualValueOf(item, field)?.trim() ?? '',
+    }.map((value) => _missingText(value) ? '' : value).toSet();
+    if (values.length > 1) {
+      mixed.add(field);
+    } else if (values.firstOrNull case final value? when value.isNotEmpty) {
+      shared[field] = value;
+    }
+  }
+  return (shared: shared, mixed: mixed);
+}
+
+String? _manualValueOf(LocalLibraryItem item, String field) => switch (field) {
+  'artist_name' => item.artistName,
+  'album_name' => item.albumName,
+  'album_artist' => item.albumArtist,
+  'release_date' => item.releaseDate,
+  'genre' => item.genre,
+  'composer' => item.composer,
+  'label' => item.label,
+  'copyright' => item.copyright,
+  _ => null,
+};
+
 /// Returns granular tag keys, preventing a missing value from causing its
 /// already-populated neighbors in the same backend group to be overwritten.
 List<String> missingReEnrichFields(LocalLibraryItem item) {
@@ -137,8 +173,6 @@ enum ReEnrichMatch {
 
   /// Anything else a provider returned for the search.
   other,
-
-  /// Nothing was found.
   none;
 
   static ReEnrichMatch fromWire(Object? value) => switch (value) {

@@ -4,6 +4,7 @@ use crate::host::decode_go_utf8;
 use crate::manifest::ExtensionManifest;
 use mornye_core::fs::OpenOptionsPortableExt;
 use mornye_core::matching::lowercase;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -13,6 +14,7 @@ use zip::ZipArchive;
 const MAX_ENTRIES: u64 = 2048;
 const MAX_EXTRACTED: u64 = 256 * 1024 * 1024;
 const MAX_MANIFEST: u64 = 1024 * 1024;
+pub(crate) const ARCHIVE_DIGEST: &str = ".mornye-package-sha256";
 const INVALID_ARCHIVE: &str =
     "cannot open extension file: the file may be corrupted or not a valid extension package";
 
@@ -43,6 +45,9 @@ struct Entry {
 
 pub struct ExtensionPackage {
     archive: ZipArchive<File>,
+    // Only retained until staging an opt-in package. Hash the same open file
+    // as the extractor, including for packages installed from a local path.
+    digest_input: Option<File>,
     entries: Vec<Entry>,
     pub manifest: ExtensionManifest,
     pub manifest_json: String,
@@ -66,7 +71,7 @@ impl ExtensionPackage {
         // zip-rs coalesces duplicate raw names. Inspect the original central
         // directory first, and bound its entry count before it allocates metadata.
         let names = central_names(&mut input)?;
-        let mut archive = ZipArchive::new(input).map_err(corrupt)?;
+        let mut archive = ZipArchive::new(input.try_clone().map_err(corrupt)?).map_err(corrupt)?;
         if archive.len() != names.len() {
             return Err(error(INVALID_ARCHIVE));
         }
@@ -130,8 +135,14 @@ impl ExtensionPackage {
         let manifest_json = decode_go_utf8(&bytes);
         let manifest = ExtensionManifest::parse(&manifest_json)
             .map_err(|e| io_error("invalid extension manifest", e))?;
+        let digest_input = manifest
+            .signed_session
+            .as_ref()
+            .is_some_and(crate::signed_session::protocol::requests_device)
+            .then_some(input);
         Ok(Self {
             archive,
+            digest_input,
             entries,
             manifest,
             manifest_json,
@@ -198,6 +209,35 @@ impl ExtensionPackage {
             output
                 .sync_all()
                 .map_err(|e| io_error("failed to close extracted extension file", e))?;
+        }
+        if let Some(input) = &mut self.digest_input {
+            input.rewind().map_err(corrupt)?;
+            let mut hash = Sha256::new();
+            let mut bytes = 0u64;
+            loop {
+                check().map_err(error)?;
+                let count = input.read(&mut buffer).map_err(corrupt)?;
+                if count == 0 {
+                    break;
+                }
+                bytes += count as u64;
+                if bytes > MAX_EXTRACTED {
+                    return Err(error("extension archive exceeds the size limit"));
+                }
+                hash.update(&buffer[..count]);
+            }
+            // The archive cannot supply its own digest. The staging directory
+            // and metadata are activated together on install and upgrade.
+            let mut output = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .unix_mode(0o600)
+                .open(destination.join(ARCHIVE_DIGEST))
+                .map_err(corrupt)?;
+            output
+                .write_all(mornye_core::lower_hex(&hash.finalize()).as_bytes())
+                .map_err(corrupt)?;
+            output.sync_all().map_err(corrupt)?;
         }
         Ok(())
     }

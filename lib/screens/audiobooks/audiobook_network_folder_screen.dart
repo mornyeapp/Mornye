@@ -8,7 +8,6 @@ import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -23,6 +22,7 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show networkDesktopInset;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Picks a folder on a saved network storage server for audiobooks: first
@@ -48,6 +48,9 @@ class _AudiobookNetworkFolderScreenState
   final _trail = <NetworkEntry>[];
   List<NetworkEntry>? _folders;
   bool _failed = false;
+
+  /// Why the folder could not be listed, for a phone's notice.
+  Object? _listError;
   int _generation = 0;
 
   NetworkStorageService get _service =>
@@ -97,11 +100,12 @@ class _AudiobookNetworkFolderScreenState
             if (entry.directory) entry,
         ];
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
         _folders = const [];
         _failed = true;
+        _listError = error;
       });
     }
   }
@@ -197,13 +201,15 @@ class _AudiobookNetworkFolderScreenState
           body: CustomScrollView(
             slivers: [
               AppSliverHeader.page(title: title, onBack: _up),
-              SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: wideListInset(context),
-                ),
+              WideListSliverPadding(
                 sliver: SliverMainAxisGroup(
                   slivers: connection == null
-                      ? _connectionSlivers(context)
+                      ? fadeLoadedState(
+                          context,
+                          _connectionSlivers(context),
+                          loading: _connections == null,
+                          key: const ValueKey('audiobook-connections-state'),
+                        )
                       : _folderSlivers(context, connection),
                 ),
               ),
@@ -219,6 +225,22 @@ class _AudiobookNetworkFolderScreenState
     final connections = _connections;
     if (connections == null) {
       return const [SliverToBoxAdapter(child: _RowsSkeleton())];
+    }
+    if (_failed) {
+      return [
+        SliverToBoxAdapter(
+          child: EmptyState(
+            icon: Icons.error_outline,
+            title: context.l10n.audiobookNetworkServersFailed,
+            action: ExpressiveButton(
+              text: true,
+              icon: const Icon(Icons.refresh),
+              onPressed: _loadConnections,
+              child: Text(context.l10n.dialogRetry),
+            ),
+          ),
+        ),
+      ];
     }
     if (connections.isEmpty) {
       return [
@@ -263,7 +285,6 @@ class _AudiobookNetworkFolderScreenState
                 showIconInMornye: true,
                 title: connection.name,
                 subtitle: connection.root.host,
-                trailing: const AppIcon.adaptive(Icons.chevron_right),
                 showDivider: index < connections.length - 1,
                 onTap: () => _openConnection(connection),
               ),
@@ -394,50 +415,84 @@ class _AudiobookNetworkFolderScreenState
           ),
         ),
       ),
-      if (folders == null)
-        const SliverToBoxAdapter(child: _RowsSkeleton())
-      else if (_failed)
-        SliverToBoxAdapter(
-          child: EmptyState(
-            icon: Icons.error_outline,
-            title: context.l10n.audiobookNetworkLoadFailed,
-            action: ExpressiveButton(
-              text: true,
-              icon: const Icon(Icons.refresh),
-              onPressed: _list,
-              child: Text(context.l10n.dialogRetry),
-            ),
-          ),
-        )
-      else if (folders.isEmpty)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.all(tokens.gapXl),
-            child: Text(
-              context.l10n.audiobookNetworkNoFolders,
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ...fadeLoadedState(
+        context,
+        loading: folders == null,
+        key: const ValueKey('audiobook-folders-state'),
+        [
+          if (folders == null)
+            const SliverToBoxAdapter(child: _RowsSkeleton())
+          else if (_failed && materialRefreshedLayout(context))
+            // The refreshed look says why, such as a refused sign-in, with Retry.
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: context.l10n.audiobookNetworkLoadFailed,
+                message: _listError == null
+                    ? null
+                    : networkStorageErrorMessage(
+                        context,
+                        _listError!,
+                        protocol: _connection?.protocol,
+                      ),
+                action: ExpressiveButton(
+                  tonal: true,
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _list,
+                  child: Text(context.l10n.dialogRetry),
+                ),
+              ),
+            )
+          else if (_failed)
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.error_outline,
+                title: context.l10n.audiobookNetworkLoadFailed,
+                action: ExpressiveButton(
+                  text: true,
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _list,
+                  child: Text(context.l10n.dialogRetry),
+                ),
+              ),
+            )
+          else if (folders.isEmpty && materialRefreshedLayout(context))
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.folder_open_outlined,
+                title: context.l10n.audiobookNetworkNoFolders,
+              ),
+            )
+          else if (folders.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(tokens.gapXl),
+                child: Text(
+                  context.l10n.audiobookNetworkNoFolders,
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            )
+          else
+            SliverToBoxAdapter(
+              child: SettingsGroup(
+                children: [
+                  for (final (index, folder) in folders.indexed)
+                    SettingsItem(
+                      key: ValueKey('audiobook-network-folder:${folder.path}'),
+                      icon: Icons.folder_outlined,
+                      title: folder.name,
+                      showDivider: index < folders.length - 1,
+                      onTap: () => _enter(folder),
+                    ),
+                ],
               ),
             ),
-          ),
-        )
-      else
-        SliverToBoxAdapter(
-          child: SettingsGroup(
-            children: [
-              for (final (index, folder) in folders.indexed)
-                SettingsItem(
-                  key: ValueKey('audiobook-network-folder:${folder.path}'),
-                  icon: Icons.folder_outlined,
-                  title: folder.name,
-                  trailing: const AppIcon.adaptive(Icons.chevron_right),
-                  showDivider: index < folders.length - 1,
-                  onTap: () => _enter(folder),
-                ),
-            ],
-          ),
-        ),
+        ],
+      ),
     ];
   }
 }

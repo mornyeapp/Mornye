@@ -12,7 +12,7 @@ import 'package:mornye/services/link/desktop/link_player.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_playback_details.dart';
 import 'package:mornye/services/link/link_protocol.dart';
-import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/link/sync/link_sync_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/share_intent_service.dart';
 
@@ -34,7 +34,7 @@ bool linkOpenableUrl(String url) {
 Future<void> linkOpenSharedUrl(String url) async {
   final uri = Uri.tryParse(url);
   if (uri != null && DesktopDeepLinks.isAppLink(uri)) {
-    await PlatformBridge.queueExtensionCallbackUrl(url);
+    await DesktopDeepLinks().handle(uri);
     return;
   }
   ShareIntentService().injectUrl(url);
@@ -225,7 +225,6 @@ class LinkDesktopOps {
   String? _observedCurrent;
   int _desktopQueueChangedMs = 0;
 
-  /// Registers these ops on [router].
   void register(LinkHostRouter router) {
     router
       ..register(LinkOps.state, (_) async => state().toJson())
@@ -344,6 +343,19 @@ class LinkDesktopOps {
           _queueIndex(args, 'to'),
         );
       case LinkActions.remove:
+        final many = args['indexes'];
+        if (many is List) {
+          // All count from the same state, so they are found before any goes.
+          final current = _player.snapshot().index;
+          final indexes = {
+            for (final index in many) _queueIndex({'index': index}, 'index'),
+          }..remove(current);
+          if (indexes.isEmpty) {
+            throw _invalid('The current song stays in the queue');
+          }
+          await _player.removeQueueItems([...indexes]);
+          break;
+        }
         final index = _queueIndex(args, 'index');
         if (index == _player.snapshot().index) {
           throw _invalid('The current song stays in the queue');
@@ -560,7 +572,12 @@ class LinkDesktopOps {
     final parsed = <Track>[];
     for (final json in tracks) {
       try {
-        parsed.add(Track.fromJson(Map<String, dynamic>.from(json as Map)));
+        // Its files are the device's own: a path here would name one of ours.
+        final track = Map<String, dynamic>.from(json as Map);
+        for (final key in const ['coverUrl', 'headerVideoUrl', 'previewUrl']) {
+          track[key] = linkSyncRemoteArtwork(track[key]);
+        }
+        parsed.add(Track.fromJson(track));
       } on Object {
         throw _invalid('Malformed track');
       }

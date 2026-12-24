@@ -127,12 +127,12 @@ from the upstream package are not vendored.
   advancing the elapsed time it last got. `stopService` empties the retained
   `nowPlayingInfo` fields together with the center's, so the next update
   sends every field again.
-- Android build (`android/build.gradle.kts`): AGP 9.0.1 to 9.4.1, compileSdk
-  35 to 37, `androidx.media:media` 1.7.0 to 1.8.0, `androidx.core:core`
-  1.13.1 to 1.19.1, a `junit:junit:4.13.2` test dependency, and
-  `-Xlint:deprecation` dropped (androidx.media 1.8 deprecates the whole compat
-  media-session API this plugin uses). The Gradle wrapper moves from 8.7 to
-  9.8.2. These follow the app's Android toolchain.
+- The Android build (`android/build.gradle.kts`) uses the host app's AGP version,
+  compileSdk 37, `androidx.media:media` 1.8.0, `androidx.core:core`
+  1.20.0, and `junit:junit:4.13.2` for tests. The build drops
+  `-Xlint:deprecation` because androidx.media 1.8 deprecates the whole compat
+  media-session API this plugin uses. The Gradle wrapper uses 9.9.4 to
+  match the app's Android toolchain.
 - iOS: allow the active music handler to re-publish retained Now Playing
   metadata after restoring its audio session on app lifecycle/video changes.
   Refresh keeps artwork and extrapolates elapsed time without restarting audio;
@@ -140,6 +140,15 @@ from the upstream package are not vendored.
   `lib/audio_service.dart` adds `AudioService.refreshNowPlayingInfo()`, which
   calls the new `refreshNowPlayingInfo` method in AudioServicePlugin.m;
   `lib/services/music_player_service.dart` in the app calls it.
+- iOS 26: `AudioService.setMovingCover()` offers a local video as the moving
+  cover of one item. AudioServicePlugin.m publishes it under
+  `MPNowPlayingInfoProperty1x1AnimatedArtwork` or `3x4AnimatedArtwork` by the
+  video's shape, only for keys in `supportedAnimatedArtworkKeys`, and leaves
+  it out in Low Power Mode and with Reduce Motion. It is dropped when an item
+  with another id and another `artUri` arrives. A video outside the app's
+  container is copied to the temporary folder first, one at a time, since the
+  system reads it itself. `lib/providers/moving_cover_wiring.dart` in the app
+  calls it.
 - Dart: `_observeQueue` in `lib/audio_service.dart` sends the queue to the
   platform only on Android, the only plugin that reads it. The darwin plugin
   answers `setQueue` with `@{}` and drops it, the web plugin's `setQueue` is

@@ -14,6 +14,7 @@ import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/library_mixes_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/history_database.dart';
@@ -440,6 +441,39 @@ void main() {
     }
   });
 
+  for (final includeLocal in [true, false]) {
+    test('a list of the record keeps its songs in the Library, in order '
+        '(Local Library ${includeLocal ? 'on' : 'off'})', () async {
+      await HistoryDatabase.instance.upsertBatch([
+        _download('d0', _path('d0.flac')),
+      ]);
+      await _addScanned('s0', _path('s0.flac'));
+      // Played from outside the Library: it exists, but is not one of it.
+      await File(_path('outside0.flac')).writeAsString('audio');
+      final shown = ShownSongs([
+        for (final name in ['s0', 'outside0', 'gone', 'd0'])
+          ListeningTotal(
+            ListeningTrack(
+              key: _path('$name.flac'),
+              title: name,
+              artist: 'Artist',
+              album: 'Album',
+            ),
+            60000,
+            1,
+          ),
+      ]);
+      final songs = await _container(
+        includeLocal: includeLocal,
+      ).read(shownSongsInLibraryProvider(shown).future);
+      expect(
+        [for (final song in songs) song.track.title],
+        [if (includeLocal) 's0', 'd0'],
+      );
+      expect(songs.every((song) => song.item != null), isTrue);
+    });
+  }
+
   group('On Repeat', () {
     /// Downloads, scanned files (one on an offline source), files outside
     /// the Library that exist or are gone, streams, songs never counted as
@@ -567,6 +601,38 @@ void main() {
           _path('candidate-$index.flac'),
       ]);
       expect(_ran(_statisticsRead), 2);
+    });
+
+    test('songs that cannot play cost few reads and lookups', () async {
+      final now = DateTime.now();
+      final day = listeningDay(DateTime(now.year, now.month, now.day - 1));
+      String path(int index) => _path('server-off-$index.flac');
+      await writeListeningDeltas(
+        await ListeningStatisticsStore.instance.database,
+        [
+          for (var index = 0; index < 600; index++)
+            ListeningDelta(
+              day,
+              ListeningTrack(
+                key: path(index),
+                title: 'Song $index',
+                artist: 'Artist',
+                album: 'Album',
+              ),
+              1000000 - index * 1000,
+              1,
+            ),
+        ],
+      );
+      await File(path(599)).writeAsString('audio');
+      _statements.clear();
+      final container = _container(includeLocal: true);
+      container.listen(homeOnRepeatProvider, (_, _) {});
+      final tracks = await container.read(homeOnRepeatProvider.future);
+      expect(tracks.map((entry) => entry.track.key), [path(599)]);
+      // Pages of 40, 80, 160, 320 and an empty last one.
+      expect(_ran(_statisticsRead), 5);
+      expect(_lookupsRan(), lessThan(60));
     });
 
     test(

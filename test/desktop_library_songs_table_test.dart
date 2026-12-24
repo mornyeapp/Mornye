@@ -25,7 +25,9 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
@@ -33,6 +35,7 @@ import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
+import 'package:mornye/widgets/desktop/sliver_wheel_zoom.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -254,6 +257,7 @@ void main() {
     bool? tapPlays,
     Set<String> lovedKeys = const {},
     _PageObserver? pageObserver,
+    double interfaceSize = 1,
   }) async {
     debugDesktopPlatformOverride = desktop;
     tester.view.physicalSize = desktop
@@ -314,6 +318,10 @@ void main() {
               : AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
+          builder: interfaceSize == 1
+              ? null
+              : (context, child) =>
+                    AdaptiveUiScaler(userScale: interfaceSize, child: child!),
           // Mornye opens Songs as a section page from its Library root.
           home: Scaffold(
             body: QueueTab(librarySection: mornye && !root ? filterMode : null),
@@ -327,6 +335,26 @@ void main() {
       tester.element(find.byType(QueueTab)),
     ).listen(currentMediaItemProvider, (_, _) {});
     await _settle(tester);
+  }
+
+  for (final size in [0.8, 1.3]) {
+    testWidgets('a Songs divider follows the pointer at Interface size $size', (
+      tester,
+    ) async {
+      addTearDown(() => desktopSongsListWidths.value = const {});
+      await pumpLibrary(tester, desktop: true, interfaceSize: size);
+      final edge = find.byKey(const ValueKey('resize-title'));
+      final initial = tester.getCenter(edge);
+      final drag = await tester.startGesture(
+        initial,
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(40, 0));
+      await tester.pump();
+      expect(tester.getCenter(edge).dx, closeTo(initial.dx + 40, 0.01));
+      await drag.up();
+      await _settle(tester);
+    });
   }
 
   for (final mornye in [false, true]) {
@@ -889,6 +917,13 @@ void main() {
         find.byKey(const ValueKey('library-filter-desktop')),
         findsNothing,
       );
+      // Apply stays at the foot, as on a phone, while the choices scroll.
+      final apply = find.text(l10n.libraryFilterApply);
+      expect(apply, findsOneWidget);
+      expect(
+        find.ancestor(of: apply, matching: find.byType(SingleChildScrollView)),
+        findsNothing,
+      );
     });
 
     testWidgets('a click marks a row, a double click or Enter plays', (
@@ -942,7 +977,6 @@ void main() {
       await click(tester, find.text('Alpha'));
       expect(fillColor(tester, 'Alpha'), albumRowSelectionColor(scheme));
 
-      // Typing in the search field.
       await click(tester, find.byType(AppSearchField));
       expect(fillColor(tester, 'Alpha'), gray);
       expect(textColor(tester, 'Alpha'), scheme.onSurface);
@@ -1118,11 +1152,13 @@ void main() {
       expect(table.libraryLayout, isFalse);
       expect(table.columns, isNot(contains(TrackTableColumn.genre)));
       expect(find.byType(SliverTrackTableFill), findsNothing);
-      // The in-page search field and its tools stay.
-      expect(
-        tester.widget<AppSearchField>(find.byType(AppSearchField)).compact,
-        isFalse,
+      // Search sits in the toolbar as a compact field, with no bar under the
+      // title.
+      expect(find.byType(AppSearchField), findsOneWidget);
+      final field = tester.widget<AppSearchField>(
+        find.byKey(const ValueKey('library-root-toolbar-search')),
       );
+      expect(field.compact, isTrue);
     });
 
     testWidgets('turned off in Appearance, Songs is the earlier list', (
@@ -1149,6 +1185,140 @@ void main() {
     await pumpLibrary(tester, desktop: true, viewMode: 'grid');
     expect(find.byType(SliverTrackTable), findsNothing);
     expect(find.text('Alpha'), findsOneWidget);
+  });
+
+  for (final (look, desktop, mornye) in [
+    ('Material computer', true, false),
+    ('Mornye computer', true, true),
+    ('tablet', false, false),
+  ]) {
+    testWidgets('Ctrl and the wheel size the Songs grid ($look)', (
+      tester,
+    ) async {
+      PageChoices.restore(await SharedPreferences.getInstance());
+      addTearDown(PageChoices.debugReset);
+      await pumpLibrary(
+        tester,
+        desktop: desktop,
+        mornye: mornye,
+        viewMode: 'grid',
+      );
+      if (!desktop) {
+        // As a wide tablet.
+        tester.view.physicalSize = const Size(1280, 900);
+        await _settle(tester);
+      }
+      final cover = find.text('Alpha');
+      // The two songs sit side by side, a cell's width apart.
+      double width() =>
+          (tester.getTopLeft(cover).dx -
+                  tester.getTopLeft(find.text('Bravo')).dx)
+              .abs();
+      final before = width();
+      // Mornye's computer Songs page is a list here.
+      if (!mornye) expect(before, greaterThan(100));
+      expect(
+        find.byType(SliverWheelZoom),
+        desktop && !mornye ? findsOneWidget : findsNothing,
+      );
+      Future<void> wheel(double dy) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: tester.getCenter(cover),
+            scrollDelta: Offset(0, dy),
+          ),
+        );
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await _settle(tester);
+      }
+
+      // Up for larger covers, within the pinch's range.
+      await wheel(-100);
+      if (desktop && !mornye) {
+        expect(width(), greaterThan(before + 10));
+        for (var i = 0; i < 12; i++) {
+          await wheel(100);
+        }
+        final smallest = width();
+        expect(smallest, lessThan(before));
+        await wheel(100);
+        expect(width(), smallest);
+
+        // The next start of the app opens the grid at that size.
+        await tester.pumpWidget(const SizedBox());
+        await pumpLibrary(
+          tester,
+          desktop: desktop,
+          mornye: mornye,
+          viewMode: 'grid',
+        );
+        expect(width(), smallest);
+      } else {
+        expect(width(), before);
+      }
+    });
+  }
+
+  // A click starts a selection under the pointer, so the rows must not move
+  // while the tools put themselves away, nor when they come back.
+  for (final viewMode in ['list', 'grid']) {
+    for (final end in ['Escape', 'the close button']) {
+      testWidgets('on a Material computer a Ctrl-click keeps the songs in '
+          'place, and so does $end ($viewMode)', (tester) async {
+        await pumpLibrary(tester, desktop: true, viewMode: viewMode);
+        Rect other() => tester.getRect(find.text('Alpha'));
+        final before = other();
+        Future<void> framesHold() async {
+          for (var i = 0; i < 30; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(other(), before);
+          }
+          await _settle(tester);
+          expect(other(), before);
+        }
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        final mouse = await tester.startGesture(
+          tester.getCenter(find.text('Bravo')),
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.up();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await framesHold();
+        final toolbar = find.byType(LibraryTrackSelectionBar);
+        expect(toolbar, findsOneWidget);
+        // Shuffle, Filters and the rest are put away, not reachable.
+        expect(find.byTooltip('Shuffle').hitTestable(), findsNothing);
+
+        if (end == 'Escape') {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        } else {
+          final close = find.descendant(
+            of: toolbar,
+            matching: findByTooltip('Close'),
+          );
+          await mouse.moveTo(tester.getCenter(close));
+          await mouse.down(tester.getCenter(close));
+          await mouse.up();
+        }
+        await framesHold();
+        expect(toolbar, findsNothing);
+      });
+    }
+  }
+
+  testWidgets('a wide tablet still folds the tools once a hold selects', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, desktop: false);
+    tester.view.physicalSize = const Size(1280, 900);
+    await _settle(tester);
+    final before = tester.getRect(find.text('Alpha'));
+    await tester.longPress(find.text('Bravo'));
+    await _settle(tester);
+    expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
+    expect(tester.getRect(find.text('Alpha')).top, lessThan(before.top));
   });
 
   testWidgets('phones keep the sectioned song cards', (tester) async {
@@ -1215,6 +1385,9 @@ void main() {
         mornye: mornye,
         playback: playback,
       );
+      // The test font wraps the Mornye panel's labels: keep the rows clear.
+      tester.view.physicalSize = const Size(390, 1200);
+      await _settle(tester);
       await tester.longPress(find.text('Alpha'));
       await _settle(tester);
       expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
@@ -1277,13 +1450,11 @@ void main() {
                 filterMode: mode,
                 withPlaylistTracks: true,
               );
-              // The playlist's row, and the song count where the page
-              // shows one: Mornye's table on a computer has none.
+              // The playlist's row and the song count: Mornye's table on a
+              // computer lists songs alone and has neither.
               expect(
                 find.text('2 tracks'),
-                desktop && mornye && mode == 'singles'
-                    ? findsNothing
-                    : findsWidgets,
+                desktop && mornye ? findsNothing : findsWidgets,
               );
               expect(find.text('Alpha'), findsOneWidget);
               expect(find.text('Bravo'), findsOneWidget);

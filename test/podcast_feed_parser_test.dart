@@ -206,6 +206,22 @@ void main() {
       }
     });
 
+    test('a feed can ask to be heard in order', () {
+      expect(feed.show.serial, isFalse);
+      final show = parsePodcastFeed(
+        _bytes(
+          _wellFormed.replaceFirst(
+            '<itunes:explicit>',
+            '<itunes:type>Serial</itunes:type><itunes:explicit>',
+          ),
+        ),
+        _feedUrl,
+      ).show;
+      expect(show.serial, isTrue);
+      expect(show.copyWith(title: 'Other').serial, isTrue);
+      expect(PodcastShow.fromJson(show.toJson())?.serial, isTrue);
+    });
+
     test('a known show id keeps episode ids stable', () {
       final moved = parsePodcastFeed(
         _bytes(_wellFormed),

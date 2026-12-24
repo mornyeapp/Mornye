@@ -1,4 +1,73 @@
-use super::UsbOutputFormat;
+use super::{UsbOutputFormat, descriptors::PacketClock};
+
+pub const MAX_PACKETS: usize = 32;
+pub const BASE_TRANSFERS: usize = 4;
+
+/// Audio already scheduled on the bus keeps playing when the worker runs late.
+/// Keep the 4 ms transfer cadence and bound the whole window to 32 ms.
+pub struct TransferWindow {
+    pub packets: usize,
+    pub slots: usize,
+    target: usize,
+    can_grow: bool,
+}
+
+impl TransferWindow {
+    pub fn new(interval_us: u32, feedback: bool) -> Self {
+        let packets = (4000 / interval_us).clamp(1, MAX_PACKETS as u32);
+        let slots = (32_000 / (interval_us * packets)) as usize;
+        Self {
+            packets: packets as usize,
+            slots,
+            target: if feedback { BASE_TRANSFERS } else { slots },
+            can_grow: feedback,
+        }
+    }
+
+    /// Every extra transfer delays the DAC's next rate correction. Grow one
+    /// step per steady reading. If the clock starts swinging, let the reserve
+    /// drain and keep the original depth until the next start.
+    pub fn feedback(&mut self, steady: bool) {
+        if !self.can_grow {
+            return;
+        }
+        if steady {
+            self.target = (self.target + 1).min(self.slots);
+        } else if self.target > BASE_TRANSFERS {
+            self.restrict();
+        }
+    }
+
+    pub fn restrict(&mut self) {
+        self.target = BASE_TRANSFERS;
+        self.can_grow = false;
+    }
+
+    /// Only schedule extra transfers filled entirely with music. At EOF or
+    /// on a slow decode, leave the fractional clock and partial data intact.
+    pub fn plan(
+        &self,
+        in_flight: usize,
+        queued: usize,
+        frame: usize,
+        clock: &PacketClock,
+        lengths: &mut [usize],
+    ) -> Option<(usize, PacketClock)> {
+        if in_flight >= self.target {
+            return None;
+        }
+        let mut next = clock.clone();
+        let mut total = 0;
+        for length in lengths {
+            *length = next.next() * frame;
+            total += *length;
+        }
+        if in_flight >= BASE_TRANSFERS && queued < total {
+            return None;
+        }
+        Some((total, next))
+    }
+}
 
 /// Completes underruns without putting PCM zero words into a DSD stream.
 /// DoP markers describe wire frames, so they must continue through silence too.
@@ -27,6 +96,67 @@ pub fn finish_transfer(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::usb_audio::descriptors::packet_timing;
+
+    #[test]
+    fn queued_transfers_cover_a_24_ms_stall_at_every_supported_interval() {
+        for speed in 2..=6 {
+            for interval in 1..=4 {
+                let us = packet_timing(speed, interval).unwrap().interval_us;
+                let window = TransferWindow::new(us, false);
+                assert!((1..=MAX_PACKETS).contains(&window.packets));
+                assert!((BASE_TRANSFERS..=8).contains(&window.slots));
+                let duration = window.packets * us as usize;
+                assert_eq!(window.slots * duration, 32_000);
+                // The worker may be delayed just before a completion.
+                assert!((window.target - 1) * duration >= 24_000);
+            }
+        }
+    }
+
+    #[test]
+    fn feedback_expands_gradually_and_a_large_correction_drains_the_reserve() {
+        let mut clock = PacketClock::new(48000, 125);
+        let mut window = TransferWindow::new(125, true);
+        let mut update = |value: u32, window: &mut TransferWindow| {
+            let valid = clock.feedback(&value.to_le_bytes(), true, 125);
+            window.feedback(valid && clock.feedback_near_nominal());
+            valid
+        };
+        assert_eq!(window.target, 4);
+        assert!(!update(0, &mut window));
+        for expected in [5, 6, 7, 8, 8] {
+            assert!(update(6 << 16, &mut window));
+            assert_eq!(window.target, expected);
+        }
+        // A 1.5% correction remains valid for the clock.
+        assert!(update((6 << 16) * 1015 / 1000, &mut window));
+        assert_eq!(window.target, 4);
+        assert!(update(6 << 16, &mut window));
+        assert_eq!(window.target, 4);
+        assert!(window.plan(7, 4096, 4, &clock, &mut [0; 32]).is_none());
+    }
+
+    #[test]
+    fn a_short_source_never_pads_the_reserve_or_advances_the_packet_clock() {
+        let window = TransferWindow::new(1000, false);
+        let mut clock = PacketClock::new(44100, 1000);
+        let mut lengths = [0; 4];
+        let mut submit = |pending, queued| {
+            let (total, next) = window.plan(pending, queued, 4, &clock, &mut lengths)?;
+            clock = next;
+            Some(total)
+        };
+        // Two extra transfers would have moved the 45-frame packet earlier.
+        for _ in 0..2 {
+            assert_eq!(submit(4, 700), None);
+        }
+        assert_eq!(submit(4, 704), Some(704));
+        // The base window still carries the tail and normal underrun padding.
+        assert_eq!(submit(3, 4), Some(704));
+        assert_eq!(submit(3, 0), Some(708));
+    }
+
     fn format(encoding: &str, subslot: u8) -> UsbOutputFormat {
         UsbOutputFormat {
             sample_rate: 176400,

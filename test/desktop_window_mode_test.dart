@@ -2,22 +2,28 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:mornye/widgets/desktop/desktop_inspector.dart'
+    show desktopNowPlayingOpen;
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/tooltip_finder.dart';
@@ -73,6 +79,7 @@ void main() {
     desktopWindowMode.value = DesktopWindowMode.windowed;
     desktopWindowFullScreen.value = false;
     desktopMiniPlayerOpen.value = false;
+    desktopNowPlayingOpen.value = false;
     nativeMode = DesktopWindowMode.windowed;
     calls = [];
     reject = false;
@@ -100,6 +107,7 @@ void main() {
     desktopWindowMode.value = DesktopWindowMode.windowed;
     desktopWindowFullScreen.value = false;
     desktopMiniPlayerOpen.value = false;
+    desktopNowPlayingOpen.value = false;
     debugDesktopPlatformOverride = null;
     debugDesktopTitleBarInContentOverride = null;
   });
@@ -258,6 +266,210 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  final minimize = findByTooltip('Minimize window').hitTestable();
+
+  Future<TestGesture> mouseAbovePage(WidgetTester tester) async {
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(210, 180));
+    addTearDown(mouse.removePointer);
+    return mouse;
+  }
+
+  testWidgets('the auto-hide choice follows Now Playing without remounting '
+      'the navigator or changing native mode', (tester) async {
+    await emitMode(DesktopWindowMode.borderless);
+    var mounts = 0;
+    await pumpApp(tester, mornye: false, home: _MountProbe(() => mounts++));
+    final settings = ProviderScope.containerOf(
+      tester.element(find.byType(_MountProbe)),
+      listen: false,
+    ).read(settingsProvider.notifier);
+    await tester.enterText(find.byType(TextField), 'still here');
+    final page = find.byType(Scaffold);
+    final inset = tester.getTopLeft(page).dy;
+    expect(inset, greaterThan(0));
+    expect(minimize, findsOneWidget);
+    desktopNowPlayingOpen.value = true;
+    await tester.pumpAndSettle();
+    expect(minimize, findsNothing);
+    expect(tester.getTopLeft(page), Offset.zero);
+    settings.setBorderlessTitleBarAutoHide(BorderlessTitleBarAutoHide.never);
+    await tester.pumpAndSettle();
+    expect(find.text('Borderless'), findsOneWidget);
+    expect(tester.getTopLeft(page).dy, inset);
+    desktopNowPlayingOpen.value = false;
+    settings.setBorderlessTitleBarAutoHide(BorderlessTitleBarAutoHide.always);
+    await tester.pumpAndSettle();
+    expect(minimize, findsNothing);
+    expect(tester.getTopLeft(page), Offset.zero);
+    await tester.drag(
+      find.byKey(const ValueKey('desktop-window-resize')),
+      const Offset(-20, -20),
+    );
+    expect(calls.last.method, 'startResize');
+    expect(calls.where((call) => call.method == 'setWindowMode'), isEmpty);
+    for (final mode in [
+      DesktopWindowMode.fullscreen,
+      DesktopWindowMode.windowed,
+    ]) {
+      await emitMode(mode);
+      await tester.pumpAndSettle();
+      expect(minimize, findsNothing);
+      expect(find.byKey(const ValueKey('desktop-window-resize')), findsNothing);
+    }
+    expect(mounts, 1);
+    expect(find.text('still here'), findsOneWidget);
+  });
+
+  testWidgets('the top edge reveals drag and window actions, and leaving '
+      'hides them even after a click', (tester) async {
+    await emitMode(DesktopWindowMode.borderless);
+    desktopNowPlayingOpen.value = true;
+    var taps = 0;
+    await pumpApp(
+      tester,
+      mornye: false,
+      home: Scaffold(
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => taps++,
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+    final mouse = await mouseAbovePage(tester);
+    const content = Offset(210, 25);
+    await mouse.moveTo(content);
+    await mouse.down(content);
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(taps, 1);
+    expect(minimize, findsNothing);
+    // Windows keeps the outermost 8 logical pixels for resizing.
+    await mouse.moveTo(const Offset(210, 9));
+    await tester.pumpAndSettle();
+    expect(minimize, findsOneWidget);
+    final grip = tester.getCenter(findAppIcon(Icons.drag_indicator));
+    await mouse.moveTo(grip);
+    await mouse.down(grip);
+    await mouse.moveTo(const Offset(260, 95));
+    await mouse.moveTo(const Offset(270, 115));
+    await tester.pump(const Duration(seconds: 1));
+    expect(minimize, findsOneWidget);
+    expect(calls.map((call) => call.method), contains('startDrag'));
+    await mouse.up();
+    await tester.pump(const Duration(milliseconds: 150));
+    await mouse.moveTo(tester.getCenter(minimize));
+    await tester.pump(const Duration(seconds: 1));
+    expect(minimize, findsOneWidget);
+    await mouse.down(tester.getCenter(minimize));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'minimizeWindow');
+    await mouse.moveTo(const Offset(480, 350));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(minimize, findsNothing);
+    expect(taps, 1);
+  });
+
+  testWidgets('the mini player and F11 take over from the floating controls', (
+    tester,
+  ) async {
+    await emitMode(DesktopWindowMode.borderless);
+    desktopNowPlayingOpen.value = true;
+    await pumpApp(
+      tester,
+      mornye: true,
+      shortcuts: true,
+      home: const Scaffold(),
+    );
+    final mouse = await mouseAbovePage(tester);
+    final resize = find.byKey(const ValueKey('desktop-window-resize'));
+    for (final mini in [true, false]) {
+      await mouse.moveTo(const Offset(450, 9));
+      await tester.pumpAndSettle();
+      expect(minimize, findsOneWidget);
+      await mouse.moveTo(const Offset(450, 300));
+      // Switch while a delayed hide is pending.
+      if (mini) {
+        desktopMiniPlayerOpen.value = true;
+      } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+      }
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      expect(findAppIcon(Icons.minimize), findsNothing);
+      expect(resize, findsNothing);
+      if (mini) {
+        desktopMiniPlayerOpen.value = false;
+      } else {
+        expect(desktopWindowFullScreen.value, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+      }
+      await tester.pumpAndSettle();
+      expect(desktopWindowMode.value, DesktopWindowMode.borderless);
+      expect(resize, findsOneWidget);
+      expect(minimize, findsNothing);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('focus reveals the controls and keeps them shown across Tab', (
+    tester,
+  ) async {
+    await emitMode(DesktopWindowMode.borderless);
+    desktopNowPlayingOpen.value = true;
+    await pumpApp(
+      tester,
+      mornye: false,
+      home: const Scaffold(),
+      shortcuts: true,
+    );
+    expect(minimize, findsNothing);
+    Focus.of(tester.element(findAppIcon(Icons.minimize))).requestFocus();
+    await tester.pumpAndSettle();
+    expect(minimize, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      Focus.of(tester.element(findAppIcon(Icons.crop_square))).hasFocus,
+      isTrue,
+    );
+    expect(minimize, findsOneWidget);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(minimize, findsNothing);
+  });
+
+  testWidgets('auto-hide respects reduced motion and accessible navigation', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await emitMode(DesktopWindowMode.borderless);
+    desktopNowPlayingOpen.value = true;
+    await pumpApp(tester, mornye: true, home: const Scaffold());
+    final mouse = await mouseAbovePage(tester);
+    await mouse.moveTo(const Offset(400, 1));
+    await tester.pump();
+    expect(minimize, findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    await mouse.moveTo(const Offset(400, 300));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(minimize, findsOneWidget);
+    expect(find.text('Borderless'), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(Scaffold)).dy, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets(
       'window mode changes preserve mounted content and text (Mornye: $mornye)',
@@ -328,7 +540,15 @@ void main() {
         );
         await tester.tap(find.text('Window mode'));
         await tester.pumpAndSettle();
-        final check = findAppIcon(Icons.check);
+        // Material keeps a faded mark on every row; only the chosen one shows.
+        final chosen = find.byWidgetPredicate(
+          (widget) => widget is SettingsChoiceMark && widget.selected,
+        );
+        expect(chosen, findsOneWidget);
+        final check = find.descendant(
+          of: chosen,
+          matching: findAppIcon(Icons.check),
+        );
         expect(check, findsOneWidget);
         expect(
           tester.getCenter(check).dy,

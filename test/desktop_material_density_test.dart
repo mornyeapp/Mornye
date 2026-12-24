@@ -224,7 +224,8 @@ void main() {
       // The tab root keeps the compact desktop header; a back button gets
       // the full one, with room between the button and the large title.
       final back = tester.getRect(find.byType(AppIconButton));
-      final title = tester.getRect(find.text('Playlists'));
+      // The large line; the bar's word may follow it.
+      final title = tester.getRect(find.text('Playlists').first);
       expect(title.top - back.bottom, greaterThanOrEqualTo(12));
     });
   }

@@ -102,10 +102,28 @@ internal fun Service.startDataSyncForeground(notificationId: Int, notification: 
     }
 }
 
+/** A button of a progress notification; [kind] tells background works apart. */
+internal fun Context.workControlIntent(action: String, kind: String = ""): PendingIntent =
+    PendingIntent.getBroadcast(
+        this,
+        kind.hashCode(),
+        Intent(action).setClass(this, WorkControlReceiver::class.java).putExtra(WorkControlReceiver.EXTRA_KIND, kind),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
 internal fun Context.mainActivityContentIntent(): PendingIntent =
     PendingIntent.getActivity(
         this,
         0,
-        Intent(this, MainActivity::class.java),
+        Intent(this, MornyeActivity::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+/** Opens the list of downloads; the Quick Settings tile uses request code 1. */
+internal fun Context.downloadsContentIntent(): PendingIntent =
+    PendingIntent.getActivity(
+        this,
+        2,
+        appActionIntent(this, AppActionBridge.PAGE_DOWNLOADS),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )

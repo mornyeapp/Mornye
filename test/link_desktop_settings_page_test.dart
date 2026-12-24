@@ -2,16 +2,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/beta_badge.dart';
+import 'package:mornye/widgets/link/link_pairing_qr.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,6 +47,7 @@ void main() {
     bool mornye = false,
     bool enabled = true,
     bool pushed = false,
+    Locale? locale,
     bool? trustNetwork,
     List<String>? trustedSubnets,
   }) async {
@@ -67,7 +70,8 @@ void main() {
           theme: mornye
               ? MornyeTheme.build(Brightness.light)
               : AppTheme.light(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          locale: locale,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           // Pushed over a root page, as in the app, so a stray pop shows.
           initialRoute: pushed ? '/link' : '/',
@@ -83,6 +87,19 @@ void main() {
   }
 
   Finder pin() => find.byKey(const ValueKey('link-pairing-pin'));
+
+  testWidgets(
+    'Ukrainian desktop sharing uses the localized heading and switch',
+    (tester) async {
+      const locale = Locale('uk');
+      await pumpPage(tester, locale: locale, enabled: false);
+      final uk = lookupAppLocalizations(locale);
+      expect(find.text(uk.linkDesktopSettingsTitle), findsWidgets);
+      expect(find.text(uk.linkDesktopEnableTitle), findsOneWidget);
+      expect(find.text(uk.linkDesktopEnableSubtitle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
@@ -132,7 +149,19 @@ void main() {
 
       expect(backend.calls, contains('beginPairing'));
       expect(pin(), findsOneWidget);
-      expect(tester.widget<Text>(pin()).data, '123 456');
+      expect(
+        find.descendant(of: pin(), matching: find.text('123 456')),
+        findsOneWidget,
+      );
+      final code = tester.widget<LinkPairingQr>(find.byType(LinkPairingQr));
+      expect(LinkPairingCode.parse(code.text)!.secret, '0f' * 16);
+      expect(find.bySemanticsLabel('Pairing code to scan'), findsOneWidget);
+      // A low window scrolls it instead of cutting it off.
+      tester.view.physicalSize = const Size(1200, 400);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(1200, 2400);
+      await settle(tester);
       expect(
         find.text('Check that your phone shows security code ab12 cd34.'),
         findsOneWidget,
@@ -236,6 +265,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('link-pair')));
     await settle(tester);
     expect(pin(), findsOneWidget);
+    // Without an address on the network only the PIN is left.
+    expect(find.byType(LinkPairingQr), findsNothing);
     // The countdown reads the wall clock; let it pass the expiry.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 2600)),

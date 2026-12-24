@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
@@ -319,6 +320,47 @@ void main() {
     // A quarter of the 200 x 240 dp at 2x in each direction.
     expect((image.width, image.height), (100, 120));
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a decoded image draws the settled blur on its first frame', (
+    tester,
+  ) async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..drawColor(Colors.blue, BlendMode.src)
+      ..drawCircle(const Offset(13, 11), 10, Paint()..color = Colors.orange);
+    final drawing = recorder.endRecording();
+    final picture = drawing.toImageSync(32, 32);
+    drawing.dispose();
+    final provider = MemoryImage(Uint8List(1));
+    final cache = PaintingBinding.instance.imageCache;
+    cache.putIfAbsent(
+      provider,
+      () => OneFrameImageStreamCompleter(
+        SynchronousFuture(ImageInfo(image: picture.clone())),
+      ),
+    );
+    addTearDown(() {
+      cache.evict(provider);
+      picture.dispose();
+    });
+    final photo = Image(image: provider, fit: BoxFit.cover);
+    await _settle(tester, _scene(RepaintBoundary(child: photo)));
+    final expected = await _pixels(tester, 2);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_scene(photo));
+    final first = _image(tester);
+    expect(first, isNotNull);
+    expect(_blursLive(tester), isFalse);
+    expect(_meanDifference(await _pixels(tester, 2), expected), 0);
+    await _frame(tester);
+    expect(_image(tester), same(first));
+    // A later frame from the same image must invalidate the snapshot.
+    tester.renderObject<RenderImage>(find.byType(RawImage)).image = null;
+    await tester.pump();
+    expect(first!.debugDisposed, isTrue);
+    await _settleFrames(tester);
+    expect(_meanDifference(await _pixels(tester, 2), expected), greaterThan(5));
   });
 
   testWidgets('moving it and frames elsewhere reuse the image', (tester) async {

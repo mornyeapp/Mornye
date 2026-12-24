@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -12,12 +13,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/remote_playback.dart';
@@ -26,9 +29,14 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart' show showAppDialog;
+import 'package:mornye/widgets/app_bottom_sheet.dart' show showAppBottomSheet;
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_mark.dart';
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -37,15 +45,23 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart'
+    show DesktopListScope;
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mini_player.dart';
+import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
+import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/player_volume_control.dart';
+import 'package:mornye/widgets/playlist_cover.dart';
+import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -106,7 +122,24 @@ class _Collections extends LibraryCollectionsNotifier {
   LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
 }
 
+/// Marks the playlist that [playing] names.
+class _PlayingPlaylist extends PlayingPlaylist {
+  _PlayingPlaylist(this.playing);
+
+  final ValueNotifier<String?> playing;
+
+  @override
+  String? build() {
+    void follow() => state = playing.value;
+    playing.addListener(follow);
+    ref.onDispose(() => playing.removeListener(follow));
+    return playing.value;
+  }
+}
+
 class _RemotePlayback implements RemotePlayback {
+  final volumeWrites = <double>[];
+
   @override
   String get name => 'Phone';
 
@@ -115,6 +148,9 @@ class _RemotePlayback implements RemotePlayback {
 
   @override
   Stream<double> get volumes => Stream.value(0.5);
+
+  @override
+  Future<void> setVolume(double value) async => volumeWrites.add(value);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -168,6 +204,7 @@ void main() {
     desktopSidebarCollapsed.value = false;
     desktopSidebarLink.value = null;
     desktopPlayerDismissed.value = false;
+    desktopPlayerTucked.value = false;
     controller = _FakeController();
     volumeWrites = [];
     selections = [];
@@ -267,7 +304,11 @@ void main() {
     VoidCallback? onOpenProfile,
     UserProfile profile = const UserProfile(name: 'Ada Lovelace'),
     Widget? nowPlaying,
-    bool reducedMotion = false,
+    bool? reducedMotion,
+    double? interfaceSize,
+    int downloads = 0,
+    TextDirection? direction,
+    Widget body = const Center(child: Text('content')),
   }) async {
     tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1;
@@ -275,29 +316,61 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: overrides(
-          playlists: playlists,
-          item: item,
-          mediaItems: mediaItems,
-          playing: playing,
-          loading: loading,
-          linkAvailable: linkAvailable,
-          remote: remote,
-          profile: profile,
-          playerMode: playerMode,
-        ),
+        overrides: [
+          ...overrides(
+            playlists: playlists,
+            item: item,
+            mediaItems: mediaItems,
+            playing: playing,
+            loading: loading,
+            linkAvailable: linkAvailable,
+            remote: remote,
+            profile: profile,
+            playerMode: playerMode,
+          ),
+          if (downloads > 0)
+            downloadQueueLookupProvider.overrideWithValue(
+              DownloadQueueLookup.fromItems([
+                for (var i = 0; i < downloads; i++)
+                  DownloadItem(
+                    id: 'download $i',
+                    track: Track(
+                      id: 'download $i',
+                      name: 'Download $i',
+                      artistName: 'An artist',
+                      albumName: 'An album',
+                      duration: 180,
+                    ),
+                    service: 'example',
+                    createdAt: DateTime(2026),
+                  ),
+              ]),
+            ),
+        ],
         child: MaterialApp(
           theme: mornye
               ? MornyeTheme.build(Brightness.light)
               : AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(disableAnimations: reducedMotion),
-            child: child!,
-          ),
+          builder: (context, child) {
+            Widget motion(BuildContext context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(disableAnimations: reducedMotion),
+              child: Directionality(
+                textDirection: direction ?? Directionality.of(context),
+                child: AppScaffoldMessenger(child: child!),
+              ),
+            );
+            final scale = interfaceSize;
+            return scale == null
+                ? motion(context)
+                : AdaptiveUiScaler(
+                    userScale: scale,
+                    child: Builder(builder: motion),
+                  );
+          },
           home: Scaffold(
             body: DesktopShellLayout(
               destinations: _destinations(),
@@ -307,7 +380,7 @@ void main() {
               onOpenLibraryLink: onOpenLibraryLink,
               onOpenProfile: onOpenProfile,
               nowPlaying: nowPlaying ?? const DesktopNowPlaying(),
-              body: const Center(child: Text('content')),
+              body: body,
             ),
           ),
         ),
@@ -321,8 +394,51 @@ void main() {
     }
   }
 
+  /// The card of the Material player.
+  final island = find.byKey(const ValueKey('desktop-player-island'));
+
+  /// Rests a mouse on the Material player's title, which opens it.
+  Future<TestGesture> openIsland(
+    WidgetTester tester, {
+    bool settle = true,
+  }) async {
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getRect(island).centerLeft + const Offset(90, 0));
+    await tester.pump(const Duration(milliseconds: 100));
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+    return mouse;
+  }
+
   /// The Material rail's selection fill.
   final railIndicator = find.byKey(const ValueKey('desktop-rail-indicator'));
+  final railPanel = find.byKey(const ValueKey('desktop-rail-panel'));
+
+  /// The selection fills centred on [row], a rail destination or row.
+  Finder fillOn(WidgetTester tester, Finder row) =>
+      find.byElementPredicate((element) {
+        if (!railIndicator.evaluate().contains(element)) return false;
+        final box = element.renderObject! as RenderBox;
+        final centre = box.localToGlobal(box.size.center(Offset.zero));
+        return tester.getRect(row).contains(centre);
+      });
+
+  /// The selection fills over [tab]'s rail destination.
+  Finder fillFinder(WidgetTester tester, ShellTab tab) =>
+      fillOn(tester, find.byKey(ValueKey('desktop-rail:${tab.name}')));
+
+  /// The colour of the one selection fill over [tab].
+  Color fillOver(WidgetTester tester, ShellTab tab) =>
+      (tester.widget<DecoratedBox>(fillFinder(tester, tab)).decoration
+              as ShapeDecoration)
+          .color!;
 
   /// The page shown in the content pane.
   Finder contentPage() => find
@@ -352,16 +468,12 @@ void main() {
       await tester.pumpAndSettle();
       desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
       await tester.pumpAndSettle();
-      if (mornye) {
-        // The capsule offers it in the LCD's More, as the reference app's.
-        expect(findByTooltip('Dismiss'), findsNothing);
-        await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Dismiss'));
-      } else {
-        expect(findByTooltip('Dismiss'), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('desktop-player-dismiss')));
-      }
+      // Both offer it in their More.
+      expect(findByTooltip('Dismiss'), findsNothing);
+      if (!mornye) await openIsland(tester);
+      await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dismiss'));
       await tester.pumpAndSettle();
 
       expect(controller.calls, ['dismiss']);
@@ -394,12 +506,9 @@ void main() {
           loading: state == 'loading',
           remote: state == 'remote' ? _RemotePlayback() : null,
         );
-        expect(
-          find.byKey(const ValueKey('desktop-player-dismiss')),
-          findsNothing,
-        );
         // A loading spinner never settles, so these pump a set time.
-        if (mornye && state != 'idle') {
+        if (!mornye) await openIsland(tester, settle: false);
+        if (!mornye || state != 'idle') {
           await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
           await tester.pump(const Duration(milliseconds: 400));
           expect(find.text('Downloads'), findsOneWidget);
@@ -502,6 +611,85 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+      'Now Playing keeps focus and visibility stable while moving ($mornye)',
+      (tester) async {
+        addTearDown(() => desktopNowPlayingOpen.value = false);
+        await pumpShell(
+          tester,
+          mornye: mornye,
+          width: 1400,
+          nowPlaying: const ColoredBox(color: Colors.black),
+        );
+        desktopNowPlayingOpen.value = true;
+        await tester.pump();
+        final player = find.byKey(const ValueKey('desktop-now-playing'));
+        final wrappers = {
+          ...find
+              .ancestor(of: player, matching: find.byType(ExcludeFocus))
+              .evaluate(),
+          ...find
+              .ancestor(
+                of: find.text('content'),
+                matching: find.byType(Visibility),
+              )
+              .evaluate(),
+        };
+        expect(wrappers, isNotEmpty);
+        var builds = 0;
+        final previous = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          previous?.call(element, builtOnce);
+          if (wrappers.contains(element)) builds++;
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previous);
+        final rise = nowPlayingRise(tester);
+        for (var frame = 0; frame < 24; frame++) {
+          await tester.pump(const Duration(microseconds: 8333));
+        }
+        expect(nowPlayingRise(tester), lessThan(rise));
+        expect(find.text('content'), findsOneWidget);
+        expect(builds, 0);
+        await tester.pumpAndSettle();
+        expect(find.text('content'), findsNothing);
+      },
+    );
+
+    testWidgets('Now Playing can follow how far it has opened ($mornye)', (
+      tester,
+    ) async {
+      addTearDown(() => desktopNowPlayingOpen.value = false);
+      Animation<double>? progress;
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1400,
+        nowPlaying: Builder(
+          builder: (context) {
+            progress = DesktopNowPlayingProgress.of(context);
+            return const ColoredBox(color: Colors.black);
+          },
+        ),
+      );
+
+      desktopNowPlayingOpen.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(progress, isNotNull);
+      expect(progress!.value, inExclusiveRange(0, 1));
+      expect(progress!.status, AnimationStatus.forward);
+      await tester.pumpAndSettle();
+      expect(progress!.value, 1);
+
+      desktopNowPlayingOpen.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(progress!.status, AnimationStatus.reverse);
+      await tester.pumpAndSettle();
+      expect(progress!.value, 0);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Esc during the Now Playing entrance fades out from where it '
         'is ($mornye)', (tester) async {
       addTearDown(() => desktopNowPlayingOpen.value = false);
@@ -571,7 +759,7 @@ void main() {
     testWidgets('the Downloads popover opens and closes at once ($mornye)', (
       tester,
     ) async {
-      await pumpShell(tester, mornye: mornye, width: 1400);
+      await pumpShell(tester, mornye: mornye, width: 1400, downloads: 2);
       final button = find.byKey(const ValueKey('desktop-downloads-button'));
       // The Mornye capsule keeps downloads in its More.
       if (mornye) {
@@ -587,6 +775,7 @@ void main() {
           )
           .fold(1.0, (opacity, fade) => opacity * fade.opacity.value);
 
+      await openIsland(tester);
       await tester.tap(button);
       await tester.pump();
       expect(find.byType(DesktopDownloadsPopover), findsOneWidget);
@@ -622,6 +811,57 @@ void main() {
       expect(find.text('content'), findsOneWidget);
     });
 
+    testWidgets('Reduce Motion settles Now Playing mid-entry and mid-exit '
+        '($mornye)', (tester) async {
+      final dispatcher = tester.platformDispatcher;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      addTearDown(() => desktopNowPlayingOpen.value = false);
+      final shellFocus = FocusNode();
+      addTearDown(shellFocus.dispose);
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1400,
+        body: Focus(focusNode: shellFocus, child: const Text('content')),
+        nowPlaying: const ColoredBox(color: Colors.black),
+      );
+      shellFocus.requestFocus();
+      await tester.pump();
+      expect(shellFocus.hasPrimaryFocus, isTrue);
+      final player = find.byKey(const ValueKey('desktop-now-playing'));
+
+      desktopNowPlayingOpen.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final motion = tester
+          .widget<DesktopNowPlayingProgress>(
+            find.byType(DesktopNowPlayingProgress),
+          )
+          .progress;
+      expect(motion.value, inExclusiveRange(0, 1));
+      const reduce = FakeAccessibilityFeatures(disableAnimations: true);
+      dispatcher.accessibilityFeaturesTestValue = reduce;
+      await tester.pump();
+      expect(motion.value, 1);
+      expect(nowPlayingRise(tester), 0);
+      expect(shellFocus.hasPrimaryFocus, isFalse);
+      expect(find.text('content'), findsNothing);
+
+      dispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pump();
+      desktopNowPlayingOpen.value = false;
+      await tester.pump();
+      shellFocus.requestFocus();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(motion.value, inExclusiveRange(0, 1));
+      dispatcher.accessibilityFeaturesTestValue = reduce;
+      await tester.pump();
+      expect(motion.value, 0);
+      expect(player, findsNothing);
+      expect(find.text('content'), findsOneWidget);
+      expect(shellFocus.hasPrimaryFocus, isTrue);
+    });
+
     testWidgets('a resize keeps the sidebar, inspector and player controls '
         '($mornye)', (tester) async {
       addTearDown(() => desktopInspectorPanel.value = null);
@@ -631,8 +871,7 @@ void main() {
       final kept = [
         find.byType(mornye ? DesktopSidebar : DesktopNavigationRail),
         find.byType(DesktopInspector),
-        if (!mornye) find.byType(DesktopDownloadsButton),
-        if (!mornye) find.byKey(const ValueKey('desktop-player-shuffle')),
+        if (!mornye) find.byType(ExpressivePlaybackTransport),
       ];
       final before = [for (final finder in kept) tester.widget(finder)];
       for (var step = 1; step <= 5; step++) {
@@ -643,8 +882,9 @@ void main() {
       expect(tester.takeException(), isNull);
       if (mornye) return;
 
-      // Below the breakpoints the inspector floats and the rail collapses.
-      tester.view.physicalSize = const Size(1000, 800);
+      // The rail collapses below its breakpoint; the inspector floats once
+      // the page beside it would be narrower than 560 dp.
+      tester.view.physicalSize = const Size(900, 800);
       await tester.pumpAndSettle();
       expect(
         find.descendant(
@@ -693,15 +933,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a native title bar takes the rail color', (tester) async {
+    testWidgets('a native title bar takes the window color around the rail', (
+      tester,
+    ) async {
       final sent = titleBarColors(tester);
       await pumpShell(tester, mornye: false, width: 1400);
       await tester.pump();
 
-      final rail = Theme.of(
+      final window = Theme.of(
         tester.element(find.byType(DesktopNavigationRail)),
-      ).colorScheme.surfaceContainer;
-      expect(sent.last, rail.toARGB32() & 0xffffff);
+      ).colorScheme.surface;
+      expect(sent.last, window.toARGB32() & 0xffffff);
     });
 
     for (final width in [800.0, 900.0]) {
@@ -717,17 +959,10 @@ void main() {
                 playing: playing,
                 linkAvailable: link,
               );
+              await openIsland(tester);
               expect(tester.takeException(), isNull);
-              final bar = tester.getRect(find.byType(DesktopPlayerBar));
-              for (final key in [
-                'desktop-player-lyrics',
-                'desktop-player-up-next',
-                'desktop-player-mini',
-                if (link) 'desktop-link-devices-button',
-                'desktop-downloads-button',
-                if (!playing) 'desktop-player-dismiss',
-              ]) {
-                final button = find.byKey(ValueKey(key));
+              final bar = tester.getRect(island);
+              void expectInBar(Finder button) {
                 expect(button, findsOneWidget);
                 final rect = tester.getRect(button);
                 expect(rect.left, greaterThanOrEqualTo(bar.left));
@@ -735,12 +970,43 @@ void main() {
                 expect(rect.top, greaterThanOrEqualTo(bar.top));
                 expect(rect.bottom, lessThanOrEqualTo(bar.bottom));
               }
+
+              // The rarer controls wait in the More menu, with the ones the
+              // card has no room for.
+              final folded = <String>[
+                'Mini Player',
+                if (link) 'Devices',
+                'Downloads',
+                'Cast to TV',
+                if (!playing) 'Dismiss',
+              ];
+              for (final (key, label) in [
+                ('desktop-player-lyrics', 'Lyrics'),
+                ('desktop-player-up-next', 'Up next'),
+                ('desktop-player-shuffle', 'Shuffle'),
+                ('desktop-player-repeat', 'Repeat off'),
+              ]) {
+                final button = find.byKey(ValueKey(key));
+                if (button.evaluate().isEmpty) {
+                  folded.add(label);
+                } else {
+                  expectInBar(button);
+                }
+              }
               await tester.tap(findByTooltip('Next track (Ctrl+Right)'));
               expect(controller.calls, ['next']);
-              if (!playing) {
-                await tester.tap(
-                  find.byKey(const ValueKey('desktop-player-dismiss')),
-                );
+              final more = find.byKey(const ValueKey('desktop-player-more'));
+              expectInBar(more);
+              await tester.tap(more);
+              await tester.pumpAndSettle();
+              for (final label in folded) {
+                expect(find.text(label), findsOneWidget, reason: label);
+              }
+              if (playing) {
+                expect(find.text('Dismiss'), findsNothing);
+              } else {
+                await tester.tap(find.text('Dismiss'));
+                await tester.pumpAndSettle();
                 expect(controller.calls, ['next', 'dismiss']);
               }
               expect(tester.takeException(), isNull);
@@ -757,20 +1023,23 @@ void main() {
       final selected = ValueNotifier(ShellTab.home);
       addTearDown(selected.dispose);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.centerLeft,
-              child: ValueListenableBuilder<ShellTab>(
-                valueListenable: selected,
-                builder: (context, tab, _) => DesktopNavigationRail(
-                  destinations: _destinations(),
-                  selected: tab,
-                  onSelected: (_) {},
-                  extended: extended,
+        ProviderScope(
+          overrides: [desktopSidebarProfileProvider.overrideWithValue(null)],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.centerLeft,
+                child: ValueListenableBuilder<ShellTab>(
+                  valueListenable: selected,
+                  builder: (context, tab, _) => DesktopNavigationRail(
+                    destinations: _destinations(),
+                    selected: tab,
+                    onSelected: (_) {},
+                    extended: extended,
+                  ),
                 ),
               ),
             ),
@@ -782,45 +1051,90 @@ void main() {
     }
 
     for (final extended in [true, false]) {
-      testWidgets('the rail selection grows from its centre and fades in '
-          '(${extended ? 'expanded' : 'collapsed'})', (tester) async {
+      final mode = extended ? 'expanded' : 'collapsed';
+      testWidgets('the rail selection travels within a group ($mode)', (
+        tester,
+      ) async {
         final selected = await pumpRail(tester, extended: extended);
-        Finder indicator(ShellTab tab) => find.descendant(
-          of: find.byKey(ValueKey('desktop-rail:${tab.name}')),
-          matching: railIndicator,
-        );
-        Color fill(ShellTab tab) =>
-            (tester.widget<DecoratedBox>(indicator(tab)).decoration
-                    as ShapeDecoration)
-                .color!;
-        expect(indicator(ShellTab.home), findsOneWidget);
-        expect(indicator(ShellTab.library), findsNothing);
-        final full = tester.getRect(indicator(ShellTab.home));
+        Rect row(ShellTab tab) =>
+            tester.getRect(find.byKey(ValueKey('desktop-rail:${tab.name}')));
+        expect(railIndicator, findsOneWidget);
+        final full = tester.getRect(railIndicator);
+        // One stadium in both widths, a circle while collapsed, as far from
+        // the panel's side as from its end: the two curves run parallel.
+        expect(full.height, 56);
+        expect(full.width, extended ? desktopSidebarWidth - 40 : 56);
+        expect(full.center.dy, closeTo(row(ShellTab.home).center.dy, 0.5));
+        final panel = tester.getRect(railPanel);
+        expect(full.left - panel.left, 8);
+        expect(panel.right - full.right, 8);
+        expect(panel.bottom - row(ShellTab.settings).bottom, 7);
 
+        // Down: one solid fill stretches, its lower edge in front.
         selected.value = ShellTab.library;
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 16));
-        final growing = tester.getRect(indicator(ShellTab.library));
+        expect(railIndicator, findsOneWidget);
+        final down = tester.getRect(railIndicator);
+        expect(down.width, full.width);
+        expect(down.height, greaterThan(full.height));
+        expect(down.top, greaterThanOrEqualTo(full.top));
+        expect(
+          (tester.widget<DecoratedBox>(railIndicator).decoration
+                  as ShapeDecoration)
+              .color!
+              .a,
+          1,
+        );
+        await tester.pumpAndSettle();
+        final library = tester.getRect(railIndicator);
+        expect(library.size, full.size);
+        expect(library.center.dy, closeTo(row(ShellTab.library).center.dy, 1));
+        expect(tester.binding.transientCallbackCount, 0);
+
+        // Up: the upper edge leads.
+        selected.value = ShellTab.home;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final up = tester.getRect(railIndicator);
+        expect(up.top, lessThan(library.top));
+        expect(up.bottom, lessThanOrEqualTo(library.bottom));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(railIndicator), full);
+      });
+
+      testWidgets('the rail selection grows into another group ($mode)', (
+        tester,
+      ) async {
+        final selected = await pumpRail(tester, extended: extended);
+        final full = tester.getRect(railIndicator);
+
+        // Settings sits apart at the bottom: the fill fades out over Home
+        // and grows from its centre over Settings.
+        selected.value = ShellTab.settings;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(railIndicator, findsNWidgets(2));
+        final settings = tester.getRect(
+          find.byKey(const ValueKey('desktop-rail:settings')),
+        );
+        final growing = tester.getRect(fillFinder(tester, ShellTab.settings));
         expect(growing.width, inExclusiveRange(full.width / 2, full.width));
-        expect(growing.height, full.height);
-        // Centred on the pill it grows into.
-        final library = tester.getRect(
-          find.byKey(const ValueKey('desktop-rail:library')),
+        // The collapsed circle grows both ways.
+        expect(
+          growing.height,
+          closeTo(extended ? full.height : growing.width, 0.01),
         );
         expect(growing.center.dx, closeTo(full.center.dx, 0.5));
-        expect(growing.center.dy, closeTo(library.center.dy, 0.5));
-        expect(fill(ShellTab.library).a, inExclusiveRange(0, 1));
-        // The old pill keeps its width and fades out.
-        expect(tester.getRect(indicator(ShellTab.home)).width, full.width);
-        expect(fill(ShellTab.home).a, inExclusiveRange(0, 1));
+        expect(growing.center.dy, closeTo(settings.center.dy, 0.5));
+        expect(fillOver(tester, ShellTab.settings).a, inExclusiveRange(0, 1));
+        expect(tester.getRect(fillFinder(tester, ShellTab.home)), full);
+        expect(fillOver(tester, ShellTab.home).a, inExclusiveRange(0, 1));
 
         await tester.pumpAndSettle();
-        expect(indicator(ShellTab.home), findsNothing);
-        expect(
-          tester.getRect(indicator(ShellTab.library)).width,
-          closeTo(full.width, 0.01),
-        );
-        expect(fill(ShellTab.library).a, 1);
+        expect(railIndicator, findsOneWidget);
+        expect(tester.getRect(railIndicator).width, closeTo(full.width, 0.01));
+        expect(fillOver(tester, ShellTab.settings).a, 1);
       });
     }
 
@@ -834,54 +1148,106 @@ void main() {
       expect(findByTooltip('settings (Ctrl+5)'), findsOneWidget);
     });
 
+    for (final (mode, collapsed, reducedMotion) in [
+      ('collapsed', true, false),
+      ('expanded', false, false),
+      ('reduced motion', true, true),
+    ]) {
+      testWidgets('Settings wears the profile picture and name ($mode)', (
+        tester,
+      ) async {
+        desktopSidebarCollapsed.value = collapsed;
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          reducedMotion: reducedMotion,
+        );
+        final rail = find.byType(DesktopNavigationRail);
+        final picture = find.descendant(
+          of: rail,
+          matching: find.byType(ProfileAvatar),
+        );
+        expect(tester.widget<ProfileAvatar>(picture).name, 'Ada Lovelace');
+        final circle = find.descendant(
+          of: picture,
+          matching: find.byType(ClipOval),
+        );
+        expect(tester.getSize(circle), const Size.square(40));
+        expect(find.text('settings'), findsNothing);
+        expect(findByTooltip('Ada Lovelace (Ctrl+5)'), findsOneWidget);
+        if (!collapsed) {
+          final label = tester.getRect(find.text('Ada Lovelace'));
+          expect(label.left, greaterThan(tester.getRect(circle).right + 8));
+        }
+        // A screen reader still hears where the name leads.
+        final semantics = tester.ensureSemantics();
+        await tester.pump();
+        expect(
+          tester
+              .getSemantics(find.byKey(const ValueKey('desktop-rail:settings')))
+              .label,
+          'Ada Lovelace, settings',
+        );
+        semantics.dispose();
+        // In line with the glyphs of the other destinations.
+        final glyph = find.descendant(of: rail, matching: find.byType(AppIcon));
+        expect(
+          tester.getCenter(circle).dx,
+          closeTo(tester.getCenter(glyph.first).dx, 0.5),
+        );
+
+        await tester.tapAt(tester.getCenter(circle));
+        expect(selections, [ShellTab.settings]);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('a pill deselected mid-grow fades at its width and stops', (
       tester,
     ) async {
       final selected = await pumpRail(tester, extended: true);
-      Finder indicator(ShellTab tab) => find.descendant(
-        of: find.byKey(ValueKey('desktop-rail:${tab.name}')),
-        matching: railIndicator,
-      );
+      Finder indicator(ShellTab tab) => fillFinder(tester, tab);
       final full = tester.getRect(indicator(ShellTab.home)).width;
 
-      selected.value = ShellTab.library;
+      // Settings is in the other group, so its pill grows.
+      selected.value = ShellTab.settings;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      final growing = tester.getRect(indicator(ShellTab.library)).width;
+      final growing = tester.getRect(indicator(ShellTab.settings)).width;
       expect(growing, inExclusiveRange(full / 2, full));
 
-      // Back to Home before Library's pill has grown.
+      // Back to Home before Settings' pill has grown.
       selected.value = ShellTab.home;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
-      expect(indicator(ShellTab.library), findsOneWidget);
-      expect(tester.getRect(indicator(ShellTab.library)).width, growing);
+      expect(indicator(ShellTab.settings), findsOneWidget);
+      expect(tester.getRect(indicator(ShellTab.settings)).width, growing);
 
       // Once the fade ends nothing keeps animating.
       await tester.pump(const Duration(milliseconds: 200));
-      expect(indicator(ShellTab.library), findsNothing);
+      expect(indicator(ShellTab.settings), findsNothing);
       await tester.pump(const Duration(milliseconds: 16));
       expect(tester.binding.transientCallbackCount, 0);
       expect(tester.getRect(indicator(ShellTab.home)).width, full);
     });
 
-    testWidgets('reduced motion keeps the static rail', (tester) async {
+    testWidgets('reduced motion moves the rail selection at once', (
+      tester,
+    ) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(
         tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
       );
       final selected = await pumpRail(tester, extended: true);
-      expect(find.byType(NavigationRail), findsOneWidget);
-      expect(railIndicator, findsNothing);
-      selected.value = ShellTab.library;
-      await tester.pump();
-      expect(
-        tester
-            .widget<NavigationRail>(find.byType(NavigationRail))
-            .selectedIndex,
-        1,
-      );
+      for (final tab in [ShellTab.library, ShellTab.settings, ShellTab.home]) {
+        selected.value = tab;
+        await tester.pump();
+        expect(railIndicator, findsOneWidget);
+        expect(fillOver(tester, tab).a, 1);
+        expect(tester.binding.transientCallbackCount, 0);
+      }
     });
 
     testWidgets('collapses the rail at 900 and shows the player bar', (
@@ -900,7 +1266,7 @@ void main() {
       expect(find.byType(DesktopPlayerBar), findsOneWidget);
       expect(
         tester.getSize(find.byType(DesktopPlayerBar)).height,
-        DesktopPlayerBar.materialHeight,
+        DesktopPlayerBar.islandHeight,
       );
       expect(find.text('A song'), findsOneWidget);
       expect(find.text('content'), findsOneWidget);
@@ -917,13 +1283,15 @@ void main() {
       );
       expectNoTouchNavigation();
       final home = tester.getTopLeft(find.text('home'));
-      final settings = tester.getTopLeft(find.text('settings'));
-      // Settings sits at the bottom of the rail, just above the player bar,
-      // aligned with the destinations above it.
-      expect(settings.dy, greaterThan(600));
-      expect(settings.dx, closeTo(home.dx, 1));
+      // Settings is named after the profile.
+      final settings = tester.getTopLeft(find.text('Ada Lovelace'));
+      // Settings sits at the bottom of the rail, which runs the window's
+      // height, its name clear of the picture, which is larger than a glyph.
+      expect(tester.getSize(find.byType(DesktopNavigationRail)).height, 800);
+      expect(settings.dy, greaterThan(700));
+      expect(settings.dx, closeTo(home.dx + 8, 0.5));
 
-      await tester.tap(find.text('settings'));
+      await tester.tap(find.text('Ada Lovelace'));
       await tester.tap(find.text('library'));
       expect(selections, [ShellTab.settings, ShellTab.library]);
     });
@@ -948,6 +1316,7 @@ void main() {
       tester,
     ) async {
       await pumpShell(tester, mornye: false, width: 1400);
+      await openIsland(tester);
 
       final shuffle = tester.getRect(
         find.byKey(const ValueKey('desktop-player-shuffle')),
@@ -968,6 +1337,503 @@ void main() {
       expect(controller.calls, ['shuffle true', 'repeat all']);
     });
 
+    // The page keeps 560 dp beside the 340 dp inspector and the 96 dp rail.
+    for (final (width, floats) in [(995.0, true), (1000.0, false)]) {
+      testWidgets('the inspector floats only when the page beside it would be '
+          'narrow ($width dp)', (tester) async {
+        addTearDown(() => desktopInspectorPanel.value = null);
+        await pumpShell(tester, mornye: false, width: width);
+        desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+        await tester.pumpAndSettle();
+        Finder inspectorIn(String key) => find.descendant(
+          of: find.byKey(ValueKey('desktop-inspector-$key')),
+          matching: find.byType(DesktopInspector),
+        );
+        expect(inspectorIn('overlay'), floats ? findsOneWidget : findsNothing);
+        expect(inspectorIn('beside'), floats ? findsNothing : findsOneWidget);
+        // Escape closes it only while it floats.
+        expect(canDismissDesktopPlayerLayer(width), floats);
+        final page = tester.getRect(contentPage());
+        final sheet = tester.widget<Container>(
+          find.byKey(const ValueKey('desktop-inspector-upNext')),
+        );
+        final look = sheet.decoration! as BoxDecoration;
+        final scheme = Theme.of(
+          tester.element(find.byType(DesktopInspector)),
+        ).colorScheme;
+        final surface = tester
+            .widgetList<Material>(
+              find.descendant(
+                of: find.byType(DesktopInspector),
+                matching: find.byType(Material),
+              ),
+            )
+            .first
+            .color;
+        final rail = tester.getRect(find.byType(DesktopNavigationRail)).right;
+        if (!floats) {
+          // Beside the page: no edge line, its tone alone.
+          expect(look.border, isNull);
+          expect(look.boxShadow, isNull);
+          expect(surface, scheme.surfaceContainerLow);
+          expect(page.width, width - rail - 340);
+          expect(page.width, greaterThanOrEqualTo(560));
+          return;
+        }
+        // Over the page: a side sheet a step up, rounded on the page side,
+        // with a shadow on the page.
+        expect(page.width, width - rail);
+        expect(surface, scheme.surfaceContainer);
+        expect(look.borderRadius, isNotNull);
+        expect(look.boxShadow, isNotEmpty);
+        // A click on the page closes it.
+        await tester.tapAt(Offset(rail + 100, 300));
+        await tester.pumpAndSettle();
+        expect(desktopInspectorPanel.value, isNull);
+        expect(inspectorIn('overlay'), findsNothing);
+      });
+    }
+
+    testWidgets('Mornye still floats its glass below the window breakpoint', (
+      tester,
+    ) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: true, width: 1000);
+      desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('desktop-inspector-overlay')),
+          matching: find.byType(DesktopInspector),
+        ),
+        findsOneWidget,
+      );
+      expect(canDismissDesktopPlayerLayer(1000), isTrue);
+    });
+
+    testWidgets('Mornye starts the side inspector under the title bar at '
+        'every Interface size', (tester) async {
+      debugDesktopTitleBarInContentOverride = true;
+      addTearDown(() => desktopInspectorPanel.value = null);
+      // 1250 dp at 0.8, so the panel sits beside the content.
+      await pumpShell(tester, mornye: true, width: 1000, interfaceSize: 0.8);
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      await tester.pumpAndSettle();
+      final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
+      expect(lyrics, findsOneWidget);
+      // The traffic lights keep their size, so the row is taller in dp.
+      expect(
+        find.descendant(
+          of: lyrics,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Padding &&
+                w.padding == EdgeInsets.only(top: desktopTitleBarHeight / 0.8),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final size in [0.8, 1.0]) {
+      testWidgets('the collapsed rail leaves the window controls their room '
+          'at Interface size $size', (tester) async {
+        debugDesktopTitleBarInContentOverride = true;
+        // A collapsed rail at both sizes: 1125 dp at 0.8.
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 900,
+          interfaceSize: size == 1 ? null : size,
+        );
+        expect(desktopSidebarCollapsed.value, isFalse);
+        // The rail's column keeps the 96 px it has at the default size, so
+        // the window buttons stay over it.
+        expect(tester.getRect(contentPage()).left, closeTo(96, 0.01));
+        final rail = tester.getRect(find.byType(DesktopNavigationRail));
+        expect(rail.width, closeTo(desktopCollapsedRailWidth * size, 0.01));
+        expect(rail.center.dx, closeTo(48, 0.01));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the page takes its final width once as the inspector opens '
+        'beside it', (tester) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: false, width: 1400);
+      final full = tester.getSize(contentPage()).width;
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      final widths = <double>{};
+      final slides = <double>[];
+      final inspector = find.byType(DesktopInspector);
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        widths.add(tester.getSize(contentPage()).width);
+        slides.add(tester.getRect(inspector).left);
+      }
+      expect(widths, {full - 340});
+      // The panel slides in from the window's edge rather than appearing.
+      expect(slides.first, greaterThan(slides.last));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(inspector).left, 1400 - 340);
+
+      desktopInspectorPanel.value = null;
+      await tester.pump(const Duration(milliseconds: 16));
+      // It leaves before the page widens, once.
+      expect(tester.getSize(contentPage()).width, full - 340);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(contentPage()).width, full);
+    });
+
+    // 800 x 600 and 1000 x 700 at an Interface size of 1.3, then 1280 x 800
+    // and a wide window, each also mirrored.
+    for (final width in [615.0, 769.0, 985.0, 1400.0]) {
+      for (final direction in TextDirection.values) {
+        testWidgets('the player opens around its transport ($width dp, '
+            '${direction.name})', (tester) async {
+          desktopSidebarCollapsed.value = true;
+          await pumpShell(
+            tester,
+            mornye: false,
+            width: width,
+            linkAvailable: true,
+            direction: direction,
+          );
+          final rtl = direction == TextDirection.rtl;
+          final page = tester.getRect(contentPage());
+          final rest = tester.getRect(island);
+          expect(rest.width, width < 985 ? 380 : 460);
+          expect(rest.center.dx, closeTo(page.center.dx, 0.5));
+          expect(rest.bottom, 800 - DesktopPlayerBar.islandMargin);
+          final song = find.text('A song');
+          final transport = [
+            findByTooltip('Previous track (Ctrl+Left)'),
+            findByTooltip('Play (Space)'),
+            findByTooltip('Next track (Ctrl+Right)'),
+          ];
+          final places = transport.map(tester.getRect).toList();
+          for (final (index, control) in places.indexed) {
+            expect(rest.intersect(control), control);
+            expect(control.overlaps(tester.getRect(song)), isFalse);
+            // They read left to right in either direction.
+            if (index > 0) {
+              expect(control.left, greaterThan(places[index - 1].left));
+            }
+          }
+          // The rest is out of reach until the card opens.
+          final more = find.byKey(const ValueKey('desktop-player-more'));
+          expect(more.hitTestable(), findsNothing);
+
+          await openIsland(tester);
+          final open = tester.getRect(island);
+          expect(open.width, closeTo(math.min(1080, page.width - 32), 0.5));
+          expect(open.center.dx, closeTo(page.center.dx, 0.5));
+          // A click aimed at play still finds it.
+          expect(transport.map(tester.getRect), places);
+          expect(more.hitTestable(), findsOneWidget);
+          expect(open.contains(tester.getCenter(more)), isTrue);
+          final up = find.byKey(const ValueKey('desktop-player-up-next'));
+          final shuffle = find.byKey(const ValueKey('desktop-player-shuffle'));
+          expect(up, width == 615 ? findsNothing : findsOneWidget);
+          expect(shuffle, width < 985 ? findsNothing : findsOneWidget);
+          expect(
+            find.byType(PlayerVolumeControl),
+            width == 1400 ? findsOneWidget : findsNothing,
+          );
+          if (width >= 985) {
+            final panels = tester.getRect(up);
+            expect(
+              rtl
+                  ? panels.right <= places.first.left
+                  : panels.left >= places.last.right,
+              isTrue,
+            );
+            await tester.tap(shuffle);
+          } else {
+            await tester.tap(more);
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Shuffle'));
+            await tester.pumpAndSettle();
+          }
+          expect(controller.calls, ['shuffle true']);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets('a 900 px window at Interface size 1.3 keeps the player '
+        'whole', (tester) async {
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 900,
+        linkAvailable: true,
+        playing: true,
+        downloads: 1,
+        interfaceSize: 1.3,
+      );
+      await openIsland(tester);
+      expect(tester.takeException(), isNull);
+      final card = tester.getRect(island);
+      expect(card.right, lessThanOrEqualTo(900));
+      for (final control in [
+        findByTooltip('Previous track (Ctrl+Left)'),
+        findByTooltip('Pause (Space)'),
+        findByTooltip('Next track (Ctrl+Right)'),
+        find.byKey(const ValueKey('desktop-downloads-button')),
+        find.byKey(const ValueKey('desktop-player-more')),
+      ]) {
+        expect(card.contains(tester.getCenter(control)), isTrue);
+      }
+    });
+
+    testWidgets('a passing pointer leaves the player closed', (tester) async {
+      await pumpShell(tester, mornye: false, width: 1280);
+      final rest = tester.getRect(island);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(rest.center);
+      await tester.pump(const Duration(milliseconds: 40));
+      await mouse.moveTo(const Offset(700, 200));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(tester.getRect(island), rest);
+    });
+
+    testWidgets('the player stays open while its menu or the pointer holds '
+        'it', (tester) async {
+      await pumpShell(tester, mornye: false, width: 1280);
+      final rest = tester.getSize(island);
+      final mouse = await openIsland(tester);
+      final open = tester.getSize(island);
+      expect(open.width, greaterThan(rest.width));
+
+      await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
+      await tester.pumpAndSettle();
+      await mouse.moveTo(const Offset(700, 200));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island), open);
+      await tester.tapAt(const Offset(700, 200));
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      expect(tester.getSize(island), rest);
+
+      // Seeking from its edge, the pointer may leave the card.
+      await mouse.moveTo(tester.getRect(island).center);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      final card = tester.getRect(island);
+      await mouse.moveTo(Offset(card.center.dx, card.bottom - 3));
+      await mouse.down(Offset(card.center.dx, card.bottom - 3));
+      await tester.pump();
+      await mouse.moveTo(Offset(card.center.dx + 200, card.top - 100));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getSize(island), open);
+      expect(controller.calls, isEmpty);
+      await mouse.up();
+      expect(controller.calls, ['seek']);
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      expect(tester.getSize(island), rest);
+    });
+
+    testWidgets('the keyboard opens the player and closes it as it leaves', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: false, width: 1280);
+      final rest = tester.getSize(island);
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byKey(const ValueKey('desktop-player-lyrics')),
+            matching: find.byType(AppIcon),
+          ),
+        ),
+      ).requestFocus();
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island).width, greaterThan(rest.width));
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island), rest);
+    });
+
+    for (final reducedMotion in [false, true]) {
+      testWidgets('the player tucks in to its song as the page scrolls down '
+          '(reduced motion $reducedMotion)', (tester) async {
+        final scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1280,
+          reducedMotion: reducedMotion,
+          body: ListView(
+            controller: scroll,
+            children: const [SizedBox(height: 3000, child: Text('content'))],
+          ),
+        );
+        final rest = tester.getRect(island);
+        final open = tester.getSize(find.byType(ListView).last).width - 32;
+        Future<void> wheel(double by) async {
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: const Offset(700, 300),
+              scrollDelta: Offset(0, by),
+            ),
+          );
+          await tester.pump();
+        }
+
+        // A nudge is not yet a scroll.
+        await wheel(20);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(island), rest);
+
+        await wheel(200);
+        if (reducedMotion) {
+          await tester.pump();
+        } else {
+          await tester.pumpAndSettle();
+        }
+        final tucked = tester.getRect(island);
+        expect(tucked.width, 280);
+        expect(tucked.center.dx, closeTo(rest.center.dx, 0.5));
+        // What plays still shows, and play still works without opening it.
+        final title = tester.getRect(find.text('A song'));
+        final play = findByTooltip('Play (Space)');
+        expect(tucked.intersect(title), title);
+        expect(title.overlaps(tester.getRect(play)), isFalse);
+        expect(
+          findByTooltip('Next track (Ctrl+Right)').hitTestable(),
+          findsNothing,
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(play));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(island), tucked);
+        await mouse.down(tester.getCenter(play));
+        await mouse.up();
+        expect(controller.calls, ['play']);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(island), tucked);
+        // On the song it opens whole.
+        await mouse.moveTo(title.center);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(island).width, open);
+        await mouse.moveTo(const Offset(700, 200));
+        await tester.pumpAndSettle(const Duration(milliseconds: 300));
+        expect(tester.getRect(island), tucked);
+
+        // It comes back on the way up, and at the top.
+        await wheel(-60);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(island), rest);
+        await wheel(200);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(island), tucked);
+        scroll.jumpTo(0);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(island), rest);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('another page brings the tucked player back', (tester) async {
+      await pumpShell(tester, mornye: false, width: 1280);
+      final rest = tester.getSize(island);
+      desktopPlayerTucked.value = true;
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island).width, lessThan(rest.width));
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1280,
+        selected: ShellTab.library,
+      );
+      expect(desktopPlayerTucked.value, isFalse);
+      expect(tester.getSize(island), rest);
+    });
+
+    testWidgets('a station shows that it is live, with nothing to seek', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1280,
+        item: const MediaItem(
+          id: 'station',
+          title: 'A station',
+          extras: {'kind': 'radio'},
+        ),
+      );
+      await openIsland(tester);
+      expect(find.byKey(const ValueKey('player-live-mark')), findsOneWidget);
+      expect(find.byType(PlaybackSeekSlider), findsNothing);
+      expect(find.byKey(const ValueKey('desktop-player-lyrics')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('desktop-player-shuffle')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the player moves over to the page beside the inspector', (
+      tester,
+    ) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: false, width: 1400);
+      final rest = tester.getRect(island);
+      desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      // It glides rather than jumping with the page.
+      final moving = tester.getRect(island).center.dx;
+      await tester.pumpAndSettle();
+      final beside = tester.getRect(island);
+      expect(moving, inExclusiveRange(beside.center.dx, rest.center.dx));
+      expect(
+        beside.center.dx,
+        closeTo(tester.getRect(contentPage()).center.dx, 0.5),
+      );
+    });
+
+    testWidgets('messages float above the player', (tester) async {
+      late BuildContext page;
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1280,
+        item: null,
+        body: Builder(
+          builder: (context) {
+            page = context;
+            return const Center(child: Text('content'));
+          },
+        ),
+      );
+      showAppSnackBar(page, content: const Text('a message'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final message = find.text('a message');
+      final above = tester.getRect(message).bottom;
+      expect(above, lessThan(tester.getRect(island).top));
+      // Without a player it eases down to the window's bottom.
+      desktopPlayerDismissed.value = true;
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(
+        tester.getRect(message).bottom,
+        closeTo(above + DesktopPlayerBar.islandHeight + 30, 1),
+      );
+    });
+
     testWidgets('idle player bar stays in place with disabled controls', (
       tester,
     ) async {
@@ -979,6 +1845,158 @@ void main() {
       expect(controller.calls, isEmpty);
     });
 
+    for (final reducedMotion in [false, true]) {
+      testWidgets('the player rises in and drops away '
+          '(reduced motion $reducedMotion)', (tester) async {
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          item: null,
+          reducedMotion: reducedMotion,
+        );
+        final bar = find.byType(DesktopPlayerBar);
+        final rail = find.byType(DesktopNavigationRail);
+        double top() => tester.getTopLeft(bar).dy;
+        final restTop = top();
+        expect(
+          restTop,
+          800 - DesktopPlayerBar.islandMargin - DesktopPlayerBar.islandHeight,
+        );
+        expect(tester.getSize(rail).height, 800);
+
+        desktopPlayerDismissed.value = true;
+        await tester.pump();
+        if (!reducedMotion) {
+          // It keeps its height and slides out past the window's edge.
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(top(), inExclusiveRange(restTop, 800));
+          expect(tester.getSize(bar).height, DesktopPlayerBar.islandHeight);
+          await tester.pumpAndSettle();
+        }
+        // With reduced motion it goes in one frame.
+        expect(bar, findsNothing);
+
+        desktopPlayerDismissed.value = false;
+        await tester.pump();
+        if (!reducedMotion) {
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(top(), inExclusiveRange(restTop, 800));
+          await tester.pumpAndSettle();
+        }
+        expect(top(), restTop);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    // How far [measured] narrows while a click holds [target], checking that
+    // it springs back once let go.
+    Future<double> giveUnder(
+      WidgetTester tester,
+      Finder target,
+      Finder measured,
+    ) async {
+      final rest = tester.getRect(measured);
+      final gesture = await tester.startGesture(
+        tester.getCenter(target),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(kPressTimeout);
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final pressed = tester.getRect(measured);
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(measured), rest);
+      return rest.width - pressed.width;
+    }
+
+    for (final collapsed in [false, true]) {
+      testWidgets('rail rows and the bar\'s song give under a click '
+          '(collapsed $collapsed)', (tester) async {
+        desktopSidebarCollapsed.value = collapsed;
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          onOpenLibraryLink: (_) {},
+        );
+        // The open player's song gives its 6 dp.
+        await openIsland(tester);
+        final song = find.ancestor(
+          of: find.descendant(
+            of: find.byType(DesktopPlayerBar),
+            matching: find.text('A song'),
+          ),
+          matching: find.byType(InkWell),
+        );
+        expect(
+          await giveUnder(tester, song.first, song.first),
+          closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+        );
+        final railWidth = tester.getSize(railPanel);
+        // A destination gives whole, its icon with it, by 6 dp of the panel.
+        final library = find.byKey(const ValueKey('desktop-rail:library'));
+        final ink = find.descendant(
+          of: library,
+          matching: find.byType(InkWell),
+        );
+        final scale =
+            1 - ExpressivePressable.defaultPressedGive / railWidth.width;
+        expect(
+          await giveUnder(tester, ink, ink),
+          closeTo(tester.getSize(ink).width * (1 - scale), 0.1),
+        );
+        final icon = find.descendant(
+          of: library,
+          matching: find.byType(IconTheme),
+        );
+        expect(await giveUnder(tester, ink, icon.last), greaterThan(0));
+        final playlist = find.descendant(
+          of: find.byKey(const ValueKey('desktop-rail-link:playlist:mix')),
+          matching: find.byType(InkWell),
+        );
+        expect(
+          await giveUnder(tester, playlist, playlist),
+          closeTo(tester.getSize(playlist).width * (1 - scale), 0.1),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the Mornye sidebar keeps its rows without a give', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        onOpenLibraryLink: (_) {},
+      );
+      expect(
+        find.descendant(
+          of: find.byType(DesktopSidebar),
+          matching: find.byType(ExpressivePressable),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('the Mornye capsule still comes and goes at once', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: true, width: 1400, item: null);
+      final bar = find.byType(DesktopPlayerBar);
+      expect(bar, findsOneWidget);
+      desktopPlayerDismissed.value = true;
+      await tester.pump();
+      expect(bar, findsNothing);
+      desktopPlayerDismissed.value = false;
+      await tester.pump();
+      expect(bar, findsOneWidget);
+    });
+
     testWidgets('pages start at the top with no shell search bar', (
       tester,
     ) async {
@@ -987,7 +2005,15 @@ void main() {
       // Home and Library bring their own search fields, so the shell adds
       // no second one above them.
       expect(tester.getRect(contentPage()).top, 0);
-      // Downloads live in the player bar on every page.
+    });
+
+    testWidgets('the player shows Downloads while something downloads', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: false, width: 1400);
+      expect(find.byType(DesktopDownloadsButton), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await pumpShell(tester, mornye: false, width: 1400, downloads: 2);
       expect(find.byType(DesktopDownloadsButton), findsOneWidget);
     });
 
@@ -1008,13 +2034,26 @@ void main() {
       expect(desktopSidebarCollapsed.value, isTrue);
     });
 
-    testWidgets('expanded rail keeps a gap between indicators', (tester) async {
-      await pumpShell(tester, mornye: false, width: 1400);
-
-      final home = tester.getRect(find.text('home'));
-      final library = tester.getRect(find.text('library'));
-      // 56dp indicators with an 8dp gap: label centers 64dp apart.
-      expect(library.center.dy - home.center.dy, closeTo(56 + 8, 0.5));
+    testWidgets('the rail keeps a gap between its rows', (tester) async {
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        onOpenLibraryLink: (_) {},
+      );
+      Rect ink(String key) => tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(InkWell),
+        ),
+      );
+      for (final (one, next) in [
+        ('desktop-rail:home', 'desktop-rail:library'),
+        ('desktop-rail-link:playlist:mix', 'desktop-rail-link:playlists'),
+      ]) {
+        expect(ink(one).height, 56);
+        expect(ink(next).top - ink(one).bottom, 2);
+      }
     });
 
     testWidgets('collapsed rail shows icons alone and its menu expands it', (
@@ -1025,14 +2064,22 @@ void main() {
       double railWidth() =>
           tester.getSize(find.byType(DesktopNavigationRail)).width;
       expect(railWidth(), closeTo(desktopCollapsedRailWidth, 0.5));
-      Finder menuIcon(IconData icon) =>
-          find.byWidgetPredicate((w) => w is AppIcon && w.icon == icon);
-      expect(menuIcon(Icons.menu), findsOneWidget);
-      // The menu button sits over the destination icons.
+      // The app's icon, 40dp in a 48dp button, where three lines used to be.
+      final appIcon = find.byType(AppIconMark);
+      final menu = find.byKey(const ValueKey('desktop-rail-menu'));
+      expect(find.descendant(of: menu, matching: appIcon), findsOneWidget);
       expect(
-        tester.getCenter(menuIcon(Icons.menu)).dx,
+        find.descendant(of: menu, matching: find.byType(AppIcon)),
+        findsNothing,
+      );
+      expect(tester.getSize(appIcon), const Size.square(40));
+      expect(tester.getSize(menu), const Size.square(48));
+      // It sits over the destination icons.
+      expect(
+        tester.getCenter(appIcon).dx,
         closeTo(tester.getCenter(findByTooltip('library (Ctrl+2)')).dx, 0.5),
       );
+      expect(find.text('Mornye'), findsNothing);
       // No labels under the icons: tooltips and semantics name them, and
       // the whole 56dp square around an icon takes the click.
       expect(find.text('library'), findsNothing);
@@ -1071,7 +2118,11 @@ void main() {
       expect(widths.where((width) => width > desktopSidebarWidth), isEmpty);
       await tester.pumpAndSettle();
       expect(railWidth(), closeTo(desktopSidebarWidth, 0.5));
-      expect(menuIcon(Icons.menu_open), findsOneWidget);
+      // The same picture in both states, with the app's name over the labels.
+      expect(appIcon, findsOneWidget);
+      final name = tester.getRect(find.text('Mornye'));
+      expect(name.center.dy, closeTo(tester.getCenter(appIcon).dy, 0.5));
+      expect(name.left, tester.getTopLeft(find.text('library')).dx + 8);
 
       await tester.tap(find.byKey(const ValueKey('desktop-rail-menu')));
       widths.clear();
@@ -1090,18 +2141,11 @@ void main() {
     testWidgets('reduced motion snaps the rail and keeps its focus', (
       tester,
     ) async {
-      // The platform flag shortens Flutter's extend controller; the harness
-      // passes the same setting on to MediaQuery, as the app does.
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
       await pumpShell(tester, mornye: false, width: 1400, reducedMotion: true);
-      double railWidth() => tester.getSize(find.byType(NavigationRail)).width;
+      double railWidth() =>
+          tester.getSize(find.byType(DesktopNavigationRail)).width;
       final expanded = railWidth();
-      expect(expanded, greaterThan(desktopCollapsedRailWidth));
-      final rail = tester.element(find.byType(NavigationRail));
+      expect(expanded, desktopSidebarWidth);
       // Keyboard focus on an unselected destination.
       final focus = Focus.of(
         tester.element(
@@ -1125,7 +2169,7 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
       await tester.pump(const Duration(milliseconds: 100));
       expect(railWidth(), collapsed);
-      expect(tester.element(find.byType(NavigationRail)), same(rail));
+      expect(find.text('library'), findsNothing);
       expect(focus.hasPrimaryFocus, isTrue);
 
       desktopSidebarCollapsed.value = false;
@@ -1152,29 +2196,30 @@ void main() {
         onOpenLibraryLink: opened.add,
       );
 
-      final settings = tester.getRect(find.text('settings'));
+      final settings = tester.getRect(find.text('Ada Lovelace'));
       final allPlaylists = tester.getRect(find.text('All Playlists'));
       final playlist = tester.getRect(find.text('Road trip'));
       final store = tester.getRect(find.text('repository'));
-      expect(find.text('Playlists'), findsOneWidget);
       expect(
-        allPlaylists.top,
+        playlist.top,
         greaterThan(tester.getRect(find.text('search')).bottom),
       );
-      expect(playlist.top, greaterThan(allPlaylists.bottom));
+      expect(find.text('0 tracks'), findsOneWidget);
+      expect(allPlaylists.top, greaterThan(playlist.bottom));
       // The Store waits at the bottom, over Settings.
-      expect(store.top, greaterThan(playlist.bottom));
+      expect(store.top, greaterThan(allPlaylists.bottom));
       expect(settings.top, greaterThan(store.bottom));
-      // Rows start their icons at the destination icons and fill the rail.
-      final row = tester.getRect(
-        find.byKey(const ValueKey('desktop-rail-link:playlist:mix')),
-      );
-      expect(row.height, 44);
+      // Covers sit under the destination icons.
+      final cover = find.byType(PlaylistCover);
+      expect(tester.getSize(cover), const Size.square(44));
+      double iconCenter(Finder row) => tester
+          .getCenter(
+            find.descendant(of: row, matching: find.byType(AppIcon)).first,
+          )
+          .dx;
       expect(
-        tester
-            .getRect(find.byKey(const ValueKey('desktop-rail-link:playlists')))
-            .width,
-        row.width,
+        tester.getCenter(cover).dx,
+        iconCenter(find.byKey(const ValueKey('desktop-rail:library'))),
       );
 
       await tester.tap(find.text('Road trip'));
@@ -1189,22 +2234,253 @@ void main() {
         selected: ShellTab.library,
         onOpenLibraryLink: opened.add,
       );
-      bool selectedFill(Finder finder) =>
-          tester.any(find.descendant(of: finder, matching: railIndicator));
+      bool selectedFill(Finder finder) => tester.any(fillOn(tester, finder));
       final mix = find.byKey(const ValueKey('desktop-rail-link:playlist:mix'));
       expect(selectedFill(mix), isFalse);
       desktopSidebarLink.value = 'playlist:mix';
       await tester.pumpAndSettle();
       expect(selectedFill(mix), isTrue);
+      // Between two playlist rows the one fill travels.
+      desktopSidebarLink.value = DesktopSidebarLink.allPlaylistsId;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(railIndicator, findsOneWidget);
+      expect(tester.getRect(railIndicator).height, greaterThan(56));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(railIndicator).height, 56);
+      expect(
+        selectedFill(find.byKey(const ValueKey('desktop-rail-link:playlists'))),
+        isTrue,
+      );
 
-      // Collapsed, only the destinations show.
+      // Collapsed, the covers stay where they are without their names, which
+      // a tooltip beside the rail gives.
+      final wide = tester.getRect(cover);
       desktopSidebarCollapsed.value = true;
       await tester.pumpAndSettle();
-      expect(find.text('Playlists'), findsNothing);
       expect(find.text('Road trip'), findsNothing);
+      expect(tester.getRect(cover), wide);
+      opened.clear();
+      await tester.tap(cover);
+      expect(opened, ['playlist:mix']);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(cover));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      final name = tester.getRect(find.text('Road trip'));
+      expect(name.left, greaterThan(tester.getRect(railPanel).right));
+      expect(name.center.dy, closeTo(wide.center.dy, 1));
     });
 
-    testWidgets('the rail spring fades the playlists without building them', (
+    testWidgets('the rail puts a ring around the playlist that plays', (
+      tester,
+    ) async {
+      final playing = ValueNotifier<String?>(null);
+      addTearDown(playing.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ...overrides(),
+            playingPlaylistProvider.overrideWith(
+              () => _PlayingPlaylist(playing),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: DesktopNavigationRail(
+                destinations: _destinations(),
+                selected: ShellTab.home,
+                onSelected: (_) {},
+                extended: false,
+                onOpenLibraryLink: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final ring = find.byKey(const ValueKey('desktop-rail-playing'));
+      double corner() =>
+          (tester
+                      .widget<ClipRRect>(
+                        find
+                            .ancestor(
+                              of: find.byType(PlaylistCover),
+                              matching: find.byType(ClipRRect),
+                            )
+                            .first,
+                      )
+                      .borderRadius
+                  as BorderRadius)
+              .topLeft
+              .x;
+      expect(tester.widget<AnimatedOpacity>(ring).opacity, 0);
+      expect(corner(), 14);
+
+      playing.value = 'mix';
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedOpacity>(ring).opacity, 1);
+      expect(corner(), 22);
+      expect(tester.getSize(ring), const Size.square(52));
+
+      playing.value = 'another';
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedOpacity>(ring).opacity, 0);
+      expect(corner(), 14);
+    });
+
+    testWidgets('a short window scrolls the destinations with the playlists', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        playlists: List.generate(
+          20,
+          (index) => _playlist.copyWith(id: '$index', name: 'Playlist $index'),
+        ),
+        onOpenLibraryLink: (_) {},
+      );
+      final list = find.descendant(
+        of: find.byType(DesktopNavigationRail),
+        matching: find.byType(Scrollable),
+      );
+      final home = find.byKey(const ValueKey('desktop-rail:home'));
+      Future<double> homeAfterScroll() async {
+        tester.state<ScrollableState>(list).position.jumpTo(120);
+        await tester.pumpAndSettle();
+        return tester.getTopLeft(home).dy;
+      }
+
+      final rest = tester.getTopLeft(home).dy;
+      expect(await homeAfterScroll(), rest);
+
+      tester.view.physicalSize = const Size(1400, 480);
+      await tester.pumpAndSettle();
+      tester.state<ScrollableState>(list).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(home).dy, rest);
+      expect(await homeAfterScroll(), rest - 120);
+      // Settings stays in reach.
+      expect(
+        find.byKey(const ValueKey('desktop-rail:settings')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the rail builds playlists on demand and keeps the selection '
+        'with the scrolled row', (tester) async {
+      final read = <int>{};
+      final playlists = UnmodifiableListView(
+        Iterable.generate(100, (index) {
+          read.add(index);
+          return _playlist.copyWith(id: '$index', name: 'Playlist $index');
+        }),
+      );
+      final opened = <String>[];
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        selected: ShellTab.library,
+        playlists: playlists,
+        onOpenLibraryLink: opened.add,
+      );
+      expect(read, contains(0));
+      expect(read.length, lessThan(30));
+      final list = find.descendant(
+        of: find.byType(DesktopNavigationRail),
+        matching: find.byType(Scrollable),
+      );
+      read.clear();
+      // Jump over a page of 58 dp rows without building them on the way.
+      tester.state<ScrollableState>(list).position.jumpTo(64 * 58);
+      await tester.pumpAndSettle();
+      expect(read, contains(64));
+      expect(read, isNot(contains(32)));
+      expect(read, isNot(contains(99)));
+      expect(read.length, lessThan(30));
+      final target = find.text('Playlist 64');
+      await tester.tap(target);
+      expect(opened, ['playlist:64']);
+      desktopSidebarLink.value = opened.single;
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('desktop-rail-link:playlist:64'));
+      expect(tester.any(fillOn(tester, row)), isTrue);
+      final focus = Focus.of(tester.element(target));
+      focus.requestFocus();
+      await tester.pump();
+      expect(focus.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final next = Focus.of(tester.element(find.text('Playlist 65')));
+      expect(next.hasPrimaryFocus, isTrue);
+      expect(tester.any(fillOn(tester, row)), isTrue);
+      // Adding a playlist above the visible rows keeps focus on the same one.
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        selected: ShellTab.library,
+        playlists: [_playlist, ...playlists],
+        onOpenLibraryLink: opened.add,
+      );
+      expect(next.hasPrimaryFocus, isTrue);
+      expect(tester.any(fillOn(tester, row)), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final reverse in [false, true]) {
+      testWidgets('the rail keeps keyboard order after scrolling away from '
+          'focus (reverse $reverse)', (tester) async {
+        final opened = <String>[];
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          selected: ShellTab.library,
+          playlists: List.generate(
+            100,
+            (index) =>
+                _playlist.copyWith(id: '$index', name: 'Playlist $index'),
+          ),
+          onOpenLibraryLink: opened.add,
+        );
+        final list = find.descendant(
+          of: find.byType(DesktopNavigationRail),
+          matching: find.byType(Scrollable),
+        );
+        final focus = Focus.of(tester.element(find.text('Playlist 4')));
+        focus.requestFocus();
+        await tester.pump();
+        final position = tester.state<ScrollableState>(list).position;
+        position.jumpTo(60 * 58);
+        await tester.pumpAndSettle();
+        expect(focus.hasPrimaryFocus, isTrue);
+        expect(find.text('Playlist 30', skipOffstage: false), findsNothing);
+        if (reverse) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        if (reverse) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+        final index = reverse ? 3 : 5;
+        final adjacent = find.text('Playlist $index');
+        expect(adjacent.hitTestable(), findsOneWidget);
+        expect(Focus.of(tester.element(adjacent)).hasPrimaryFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(opened, ['playlist:$index']);
+      });
+    }
+
+    testWidgets('the rail spring names the playlists without building them', (
       tester,
     ) async {
       desktopSidebarCollapsed.value = true;
@@ -1216,7 +2492,8 @@ void main() {
         onOpenLibraryLink: (_) {},
       );
       final row = find.byKey(const ValueKey('desktop-rail-link:playlist:mix'));
-      expect(row, findsNothing);
+      expect(row, findsOneWidget);
+      expect(find.text('Road trip'), findsNothing);
 
       desktopSidebarCollapsed.value = false;
       await tester.pump();
@@ -1232,10 +2509,7 @@ void main() {
       // A new open playlist still reaches the rows.
       desktopSidebarLink.value = 'playlist:mix';
       await tester.pumpAndSettle();
-      expect(
-        tester.any(find.descendant(of: row, matching: railIndicator)),
-        isTrue,
-      );
+      expect(tester.any(fillOn(tester, row)), isTrue);
     });
 
     testWidgets('the rail spring keeps the destination icons and menu', (
@@ -1293,52 +2567,49 @@ void main() {
       expect(selections, [ShellTab.library]);
     });
 
-    testWidgets('a right click on a Mornye sidebar playlist opens its menu', (
-      tester,
-    ) async {
-      final opened = <String>[];
-      await pumpShell(
-        tester,
-        mornye: true,
-        width: 1400,
-        libraryLinks: _libraryLinks,
-        onOpenLibraryLink: opened.add,
-      );
-
-      Future<void> rightClick(String label) async {
-        final gesture = await tester.startGesture(
-          tester.getCenter(find.text(label)),
-          kind: PointerDeviceKind.mouse,
-          buttons: kSecondaryMouseButton,
+    for (final mornye in [true, false]) {
+      testWidgets('a right click on a sidebar playlist opens its menu '
+          '(Mornye $mornye)', (tester) async {
+        final opened = <String>[];
+        await pumpShell(
+          tester,
+          mornye: mornye,
+          width: 1400,
+          libraryLinks: _libraryLinks,
+          onOpenLibraryLink: opened.add,
         );
-        await gesture.up();
+
+        Future<void> rightClick(String label) async {
+          final gesture = await tester.startGesture(
+            tester.getCenter(find.text(label)),
+            kind: PointerDeviceKind.mouse,
+            buttons: kSecondaryMouseButton,
+          );
+          await gesture.up();
+          await tester.pumpAndSettle();
+        }
+
+        // All Playlists is a page, not a playlist: it has no menu.
+        await rightClick('All Playlists');
+        expect(find.text('Rename playlist'), findsNothing);
+
+        await rightClick('Road trip');
+        for (final row in [
+          'Play',
+          'Shuffle',
+          'Open',
+          'Rename playlist',
+          'Pin to Home',
+          'Delete playlist',
+        ]) {
+          expect(find.text(row), findsOneWidget);
+        }
+        await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
-      }
-
-      // All Playlists is a page, not a playlist: it has no menu.
-      await rightClick('All Playlists');
-      expect(find.byType(CompactMenu), findsNothing);
-
-      await rightClick('Road trip');
-      final menu = find.byType(CompactMenu);
-      for (final row in [
-        'Play',
-        'Shuffle',
-        'Open',
-        'Rename playlist',
-        'Pin to Home',
-        'Delete playlist',
-      ]) {
-        expect(
-          find.descendant(of: menu, matching: find.text(row)),
-          findsOneWidget,
-        );
-      }
-      await tester.tap(find.descendant(of: menu, matching: find.text('Open')));
-      await tester.pumpAndSettle();
-      expect(opened, ['playlist:mix']);
-      expect(tester.takeException(), isNull);
-    });
+        expect(opened, ['playlist:mix']);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('expanded rail pills span the rail and take the clicks', (
       tester,
@@ -1346,7 +2617,7 @@ void main() {
       await pumpShell(tester, mornye: false, width: 1400);
 
       final library = tester.getRect(find.text('library'));
-      final settings = tester.getRect(find.text('settings'));
+      final settings = tester.getRect(find.text('Ada Lovelace'));
       // In the rail's margin beside a pill: nothing happens.
       final rail = tester.getRect(find.byType(DesktopNavigationRail));
       await tester.tapAt(Offset(rail.right - 12, library.center.dy));
@@ -1359,6 +2630,162 @@ void main() {
       await tester.tapAt(Offset(rail.right - 28, settings.center.dy));
       expect(selections, [ShellTab.library, ShellTab.settings]);
     });
+  });
+
+  group('Tab across panes', () {
+    late List<FocusNode> rows;
+    setUp(() {
+      rows = [for (var i = 0; i < 3; i++) FocusNode(debugLabel: 'row $i')];
+    });
+    tearDown(() {
+      for (final row in rows) {
+        row.dispose();
+      }
+    });
+
+    /// A page whose rows sit in a computer's list, as the Library's do.
+    Widget list(List<FocusNode> nodes) => DesktopListScope(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (index, node) in nodes.indexed)
+            TextButton(
+              focusNode: node,
+              onPressed: () {},
+              child: Text('row $index'),
+            ),
+        ],
+      ),
+    );
+
+    /// Which part of the window has the keyboard.
+    String pane() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      if (context == null) return 'none';
+      if (context.findAncestorWidgetOfExactType<DesktopPlayerBar>() != null) {
+        return 'player bar';
+      }
+      if (context.findAncestorWidgetOfExactType<DesktopNavigationRail>() !=
+          null) {
+        return 'sidebar';
+      }
+      if (context.findAncestorWidgetOfExactType<DesktopListScope>() != null) {
+        return 'page';
+      }
+      return 'other';
+    }
+
+    Future<void> tab(WidgetTester tester, {bool shift = false}) async {
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+    }
+
+    /// The panes Tab passes through from the first row until it is back in
+    /// the page, each named once.
+    Future<List<String>> round(
+      WidgetTester tester, {
+      bool shift = false,
+    }) async {
+      rows.first.requestFocus();
+      await tester.pump();
+      final panes = [pane()];
+      for (var i = 0; i < 80; i++) {
+        await tab(tester, shift: shift);
+        final now = pane();
+        if (now != panes.last) panes.add(now);
+        if (panes.length > 1 && now == 'page') break;
+      }
+      return panes;
+    }
+
+    for (final mornye in [false, true]) {
+      testWidgets(
+        'Tab past the last row ${mornye ? 'loops in the list in '
+                  'Mornye' : 'goes on to the next pane in Material'}',
+        (tester) async {
+          await pumpShell(
+            tester,
+            mornye: mornye,
+            width: 1400,
+            body: list(rows),
+          );
+          rows.last.requestFocus();
+          await tester.pump();
+          await tab(tester);
+          if (mornye) {
+            expect(rows.first.hasPrimaryFocus, isTrue);
+          } else {
+            expect(pane(), 'player bar');
+          }
+
+          rows.first.requestFocus();
+          await tester.pump();
+          await tab(tester, shift: true);
+          if (mornye) {
+            expect(rows.last.hasPrimaryFocus, isTrue);
+          } else {
+            expect(pane(), 'sidebar');
+          }
+        },
+      );
+    }
+
+    testWidgets('Tab goes round the page, player bar and sidebar, Shift+Tab '
+        'the other way', (tester) async {
+      await pumpShell(tester, mornye: false, width: 1400, body: list(rows));
+      expect(await round(tester), ['page', 'player bar', 'sidebar', 'page']);
+      expect(await round(tester, shift: true), [
+        'page',
+        'sidebar',
+        'player bar',
+        'page',
+      ]);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final sheet in [false, true]) {
+      testWidgets('a ${sheet ? 'sheet' : 'dialog'} keeps Tab inside it', (
+        tester,
+      ) async {
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => sheet
+                  ? showAppBottomSheet<void>(
+                      context: context,
+                      builder: (_) => list(rows),
+                    )
+                  : showAppDialog<void>(
+                      context: context,
+                      builder: (_) => Dialog(child: list(rows)),
+                    ),
+              child: const Text('open'),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.text('row 0'), findsOneWidget);
+        final route = ModalRoute.of(tester.element(find.text('row 0')));
+        rows.first.requestFocus();
+        await tester.pump();
+        final reached = <FocusNode>{};
+        for (var i = 0; i < 12; i++) {
+          await tab(tester);
+          final focus = FocusManager.instance.primaryFocus!;
+          reached.add(focus);
+          expect(ModalRoute.of(focus.context!), same(route));
+        }
+        // Each row comes round again within the twelve presses.
+        expect(reached, containsAll(rows));
+        expect(find.text('open').hitTestable(), findsNothing);
+      });
+    }
   });
 
   group('Mornye shell', () {
@@ -1557,6 +2984,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(track, findsNothing);
       expect(tester.widget<FadeTransition>(fade.first).opacity.value, 1);
+    });
+
+    testWidgets('the speaker sets the volume of a device playing instead', (
+      tester,
+    ) async {
+      final remote = _RemotePlayback();
+      await pumpShell(tester, mornye: true, width: 1400, remote: remote);
+      final speaker = find.byKey(const ValueKey('desktop-player-volume'));
+      for (var notch = 0; notch < 2; notch++) {
+        tester.binding.handlePointerEvent(
+          PointerScrollEvent(
+            position: tester.getCenter(speaker),
+            scrollDelta: const Offset(0, -20),
+          ),
+        );
+      }
+      await tester.pump();
+      expect(remote.volumeWrites, [closeTo(0.55, 1e-6), closeTo(0.6, 1e-6)]);
+
+      final center = tester.getCenter(speaker);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: center);
+      await mouse.down(center);
+      await tester.pump(const Duration(milliseconds: 50));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      await mouse.down(center);
+      await mouse.up();
+      await tester.pump();
+      expect(remote.volumeWrites.last, 0);
+      await mouse.down(center);
+      await mouse.up();
+      await tester.pump();
+      expect(remote.volumeWrites.last, closeTo(0.6, 1e-6));
+      expect(volumeWrites, isEmpty);
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
     });
 
     testWidgets('the volume pill of a station stays clear of More', (
@@ -1989,6 +3455,31 @@ void main() {
         DesktopSidebar.width,
       );
     });
+
+    // The smallest window, 800 px wide, at three Interface sizes: 800,
+    // 667 and 615 dp.
+    for (final (size, sidebar) in [(1.0, 208.0), (1.2, 174.67), (1.3, 160.0)]) {
+      testWidgets('the sidebar leaves the page room in an 800 px window at '
+          'Interface size $size', (tester) async {
+        await pumpShell(
+          tester,
+          mornye: true,
+          width: 800,
+          libraryLinks: _libraryLinks,
+          interfaceSize: size == 1 ? null : size,
+        );
+        expect(
+          tester.getSize(find.byType(DesktopSidebar)).width,
+          closeTo(sidebar, 0.01),
+        );
+        // In window pixels, the sidebar's dp times the Interface size.
+        expect(
+          tester.getRect(find.byKey(const ValueKey('desktop-content'))).left,
+          closeTo(sidebar * size, 0.01),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('desktop shortcuts', () {
@@ -2010,6 +3501,7 @@ void main() {
     Future<void> pumpApp(
       WidgetTester tester, {
       bool playing = false,
+      bool mornye = false,
       String playerMode = 'internal',
     }) async {
       await tester.pumpWidget(
@@ -2017,7 +3509,9 @@ void main() {
           overrides: overrides(playing: playing, playerMode: playerMode),
           child: MaterialApp(
             navigatorKey: navigatorKey,
-            theme: AppTheme.light(),
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (context, child) =>
@@ -2121,6 +3615,27 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       },
     );
+
+    for (final mornye in [false, true]) {
+      testWidgets(
+        'the sidebar command ${mornye ? 'rests in Mornye' : 'folds '
+                  'the Material rail'}',
+        (tester) async {
+          SharedPreferences.setMockInitialValues({});
+          desktopSidebarCollapsed.value = false;
+          addTearDown(() => desktopSidebarCollapsed.value = false);
+          await pumpApp(tester, mornye: mornye);
+          Actions.maybeInvoke(
+            tester.element(find.text('home')),
+            const DesktopCommandIntent(DesktopCommand.toggleSidebar),
+          );
+          await tester.pump();
+          // Mornye's sidebar always shows; the rail's own choice stays.
+          expect(desktopSidebarCollapsed.value, !mornye);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
 
     testWidgets('control playback and volume', (tester) async {
       await pumpApp(tester, playing: true);

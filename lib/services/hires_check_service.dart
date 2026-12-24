@@ -225,7 +225,7 @@ class HiResCheckService {
       hiResQualities.contains(quality.trim().toUpperCase());
 
   /// Runs the check; throws on failure. `supported == false` for formats
-  /// the Rust checker cannot decode (anything but FLAC and PCM WAV).
+  /// the Rust checker cannot decode (anything but FLAC, ALAC and PCM WAV).
   /// With [detailed] the whole file is read, which takes several seconds,
   /// and the result carries a [HiResCheckResult.report].
   static Future<HiResCheckResult> check(

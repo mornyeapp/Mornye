@@ -21,11 +21,14 @@ internal object SharedEngineChannels {
         engine.plugins.add(LocalNetworkPlugin())
         engine.plugins.add(CastOutputPlugin())
         engine.plugins.add(LinkHostPlugin())
+        engine.plugins.add(DlnaHostPlugin())
         engine.plugins.add(UsbBitPerfectPlugin())
         engine.plugins.add(Media3PlayerPlugin())
         engine.plugins.add(MusicHapticsPlugin())
         engine.plugins.add(LockScreenStatePlugin())
+        engine.plugins.add(CodeScannerPlugin())
         PlayerWidgetBridge.attach(context, engine)
+        AppActionBridge.attach(context, engine)
         registerPlaybackBackend(context, MethodChannel(engine.dartExecutor.binaryMessenger, BACKEND_CHANNEL))
         MethodChannel(engine.dartExecutor.binaryMessenger, COVERS_CHANNEL).setMethodCallHandler { call, result ->
             if (call.method == "provider") {

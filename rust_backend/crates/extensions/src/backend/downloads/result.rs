@@ -1,6 +1,7 @@
 use super::metadata::{different_album, release_field};
 use super::paths::{album_folder, filename};
 use crate::download::native_error_response;
+use crate::manager::is_audio_extension;
 use crate::manifest::ExtensionManifest;
 use mornye_core::downloads::DownloadRequest;
 use mornye_core::metadata::reenrich::text;
@@ -94,7 +95,7 @@ pub(super) fn success(
     ]
     .into_iter()
     .map(|value| value.trim().to_lowercase())
-    .find(|value| !value.is_empty() && !value.contains(['/', '\\']))
+    .find(|value| is_audio_extension(value))
     .unwrap_or_else(|| {
         // Providers may only return a renamed file_path, without explicit
         // format fields. The planned path still carries the requested quality.
@@ -102,7 +103,7 @@ pub(super) fn success(
             .into_iter()
             .filter_map(|path| Path::new(path).extension())
             .map(|extension| extension.to_string_lossy().trim().to_lowercase())
-            .find(|extension| !extension.is_empty())
+            .find(|extension| is_audio_extension(extension))
             .unwrap_or_default()
     });
     // A FLAC label on other audio bytes yields to the bytes, since FLAC tags
@@ -140,7 +141,15 @@ pub(super) fn compact(mut value: Value) -> Value {
 
 pub(super) fn failure(service: &str, message: &str, kind: &str, retry: i64) -> Value {
     let mut response = native_error_response(message);
-    if !kind.is_empty() {
+    if kind == "server_busy" || message.contains("SERVER_BUSY") {
+        response["error_type"] = "server_busy".into();
+        response["error"] = "SERVER_BUSY".into();
+    } else if message.contains("GATEWAY_RATE_LIMITED") {
+        response["error_type"] = "rate_limited".into();
+    } else if message.contains("CLOCK_SKEW") {
+        response["error_type"] = "clock_skew".into();
+        response["error"] = "CLOCK_SKEW".into();
+    } else if !kind.is_empty() {
         response["error_type"] = kind.into();
     }
     response["service"] = service.into();

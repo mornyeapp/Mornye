@@ -9,6 +9,7 @@ import 'package:mornye/services/link/features/link_phone_receiver.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:path/path.dart' as p;
@@ -45,10 +46,19 @@ List<LinkOfflineSong> _songs(List<String> ids) => linkOfflineSongs([
 class _Transport implements LinkOfflineTransport {
   final requested = <String>[];
   final failing = <String>{};
+
+  /// Songs whose next download breaks off, as when the desktop drops.
+  final dropping = <String>{};
+
+  /// Every download fails before a byte, as when the address never answers.
+  bool unreachable = false;
   final gates = <String, Completer<void>>{};
 
   /// Called before each of the song's progress reports.
   void Function(int chunk)? onChunk;
+
+  /// Called as each download starts, before it fails or writes.
+  void Function()? onRequest;
   int chunks = 2;
   int closed = 0;
 
@@ -60,6 +70,8 @@ class _Transport implements LinkOfflineTransport {
     required void Function(int received, int? total) progress,
   }) async {
     requested.add(songId);
+    onRequest?.call();
+    if (unreachable) throw const SocketException('Connection timed out');
     await output.writeAsBytes(List.filled(chunks * 10, 1));
     for (var chunk = 1; chunk <= chunks; chunk++) {
       onChunk?.call(chunk);
@@ -68,6 +80,9 @@ class _Transport implements LinkOfflineTransport {
     if (gates[songId] case final gate?) await gate.future;
     checkpoint();
     if (failing.contains(songId)) throw const HttpException('500');
+    if (dropping.remove(songId)) {
+      throw const SocketException('Connection reset by peer');
+    }
   }
 
   @override
@@ -87,6 +102,7 @@ class _Destination implements LinkOfflineDestination {
 
   final Directory root;
   bool noFolder = false;
+  Object? storeError;
 
   @override
   Future<LinkOfflineStored> store(
@@ -96,6 +112,7 @@ class _Destination implements LinkOfflineDestination {
     required String mimeType,
   }) async {
     if (noFolder) throw const LinkOfflineNoFolder();
+    if (storeError case final error?) throw error;
     final target = File(p.join(root.path, relativeDir, fileName));
     await target.parent.create(recursive: true);
     await file.copy(target.path);
@@ -119,6 +136,23 @@ void main() {
 
   String id(int n) => n.toRadixString(16).padLeft(32, '0');
 
+  late LinkOfflineSaver saver;
+
+  LinkPhoneReceiver newReceiver({
+    Duration window = const Duration(seconds: 5),
+  }) => LinkPhoneReceiver(
+    transfers: container.read(linkTransfersProvider.notifier),
+    saver: () => saver,
+    acquireWork: (transfer) async {
+      work.add('hold ${transfer.id}');
+      return () async => work.add('release ${transfer.id}');
+    },
+    newId: () => id(++ids),
+    now: () => clock,
+    reconnectWindow: window,
+    retryDelay: const Duration(milliseconds: 5),
+  );
+
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('link_receiver_temp');
     root = await Directory.systemTemp.createTemp('link_receiver_root');
@@ -131,7 +165,7 @@ void main() {
     client = FakeLinkClient();
     work = [];
     ids = 0;
-    final saver = LinkOfflineSaver(
+    saver = LinkOfflineSaver(
       serverId: linkTestServer.serverId,
       openTransport: () => transport,
       destination: destination,
@@ -139,16 +173,7 @@ void main() {
       temporaryDirectory: () async => temp,
       exists: (historyId) async => saved.contains(historyId),
     );
-    receiver = LinkPhoneReceiver(
-      transfers: container.read(linkTransfersProvider.notifier),
-      saver: () => saver,
-      acquireWork: (transfer) async {
-        work.add('hold ${transfer.id}');
-        return () async => work.add('release ${transfer.id}');
-      },
-      newId: () => id(++ids),
-      now: () => clock,
-    )..attach(client);
+    receiver = newReceiver()..attach(client);
   });
 
   tearDown(() async {
@@ -287,6 +312,96 @@ void main() {
     expect(statuses().firstWhere((s) => s.received > 0).size, 100);
   });
 
+  test('a computer that may not send songs here is told why', () {
+    const song = LinkTransferSong(
+      songId: 'd:7',
+      suffix: 'flac',
+      title: 'Offered',
+      artist: 'Artist',
+    );
+    final refusing = LinkPhoneReceiver(
+      transfers: container.read(linkTransfersProvider.notifier),
+      saver: () => null,
+      allows: (serverId, permission) =>
+          serverId != linkTestServer.serverId ||
+          permission != LinkPermission.transfers,
+    );
+    addTearDown(refusing.dispose);
+    final narrowed = FakeLinkClient();
+    refusing.attach(narrowed);
+    narrowed.push({
+      'type': LinkMessageTypes.transfersOffer,
+      'transferId': id(70),
+      'songs': [song.toJson()],
+    });
+    final status = LinkTransferStatus.fromJson(narrowed.sent.single)!;
+    expect(status.state, LinkTransferState.failed);
+    expect(status.reason, linkForbiddenCode);
+
+    // Another computer's offer passes; here it fails only for want of a
+    // place to save.
+    final other = FakeLinkClient(
+      server: const LinkServerRecord(
+        serverId: 'server-2',
+        name: 'Office PC',
+        connectionId: 'conn-2',
+        address: 'https://192.0.2.20:8443',
+        fingerprint: 'ef:01',
+      ),
+    );
+    refusing.attach(other);
+    other.push({
+      'type': LinkMessageTypes.transfersOffer,
+      'transferId': id(71),
+      'songs': [song.toJson()],
+    });
+    expect(LinkTransferStatus.fromJson(other.sent.single)!.reason, 'error');
+    expect(container.read(linkTransfersProvider), isEmpty);
+  });
+
+  test('an offer made before the choices are read waits for them', () async {
+    const song = LinkTransferSong(
+      songId: 'd:7',
+      suffix: 'flac',
+      title: 'Offered',
+      artist: 'Artist',
+    );
+    final read = Completer<void>();
+    var loaded = false;
+    final waiting = LinkPhoneReceiver(
+      transfers: container.read(linkTransfersProvider.notifier),
+      saver: () => null,
+      // Nothing passes before the choices are read; then everything does.
+      allows: (_, _) => loaded,
+      ready: () => read.future,
+    );
+    addTearDown(waiting.dispose);
+    final early = FakeLinkClient();
+    waiting.attach(early);
+    for (final transfer in [72, 73]) {
+      early.push({
+        'type': LinkMessageTypes.transfersOffer,
+        'transferId': id(transfer),
+        'songs': [song.toJson()],
+      });
+    }
+    await pumpEventQueue();
+    expect(early.sent, isEmpty);
+
+    loaded = true;
+    read.complete();
+    await pumpEventQueue();
+    final statuses = [
+      for (final message in early.sent) LinkTransferStatus.fromJson(message)!,
+    ];
+    // Not refused: they fail only for want of a place to save, in order.
+    expect(
+      [for (final status in statuses) status.transferId],
+      [id(72), id(73)],
+    );
+    expect([for (final status in statuses) status.reason], ['error', 'error']);
+  });
+
   test('takes the desktop\'s offer, says it is queued and runs it', () async {
     final offers = <LinkTransfer>[];
     receiver.offers.listen(offers.add);
@@ -412,6 +527,223 @@ void main() {
     gate.complete();
     await until(() => !stored(transfer.id).active);
     expect(states(transfer.id).last, 'done 2');
+  });
+
+  group('a download that breaks off', () {
+    test('is fetched again while the session is up', () async {
+      transport.dropping.add('2');
+      final transfer = receiver.save(_songs(['1', '2']))!;
+      await until(() => !stored(transfer.id).active);
+      expect(stored(transfer.id).status.state, LinkTransferState.done);
+      expect(stored(transfer.id).status.failed, isEmpty);
+      // Song 1 is not fetched again.
+      expect(transport.requested, ['1', '2', '2']);
+      expect(records, hasLength(2));
+    });
+
+    test('waits for the desktop after a drop, then goes on', () async {
+      transport.onChunk = (chunk) {
+        if (transport.requested.length == 2 && chunk == 1) {
+          client.setConnection(LinkConnectionState.disconnected);
+        }
+      };
+      transport.dropping.add('2');
+      final transfer = receiver.save(_songs(['1', '2']))!;
+      await until(() => stored(transfer.id).status.waiting);
+      expect(stored(transfer.id).status.state, LinkTransferState.running);
+      expect(stored(transfer.id).status.index, 1);
+      expect(transport.requested, ['1', '2']);
+
+      transport.onChunk = null;
+      client.setConnection(LinkConnectionState.connected);
+      await until(() => !stored(transfer.id).active);
+      expect(stored(transfer.id).status.state, LinkTransferState.done);
+      expect(stored(transfer.id).status.waiting, isFalse);
+      expect(transport.requested, ['1', '2', '2']);
+      expect(statuses(transfer.id).last.state, LinkTransferState.done);
+    });
+
+    test('fails the transfer when the desktop stays away, and the desktop '
+        'hears it once back', () async {
+      receiver.dispose();
+      receiver = newReceiver(window: const Duration(milliseconds: 30))
+        ..attach(client);
+      transport.onChunk = (chunk) {
+        if (chunk == 1) client.setConnection(LinkConnectionState.disconnected);
+      };
+      transport.dropping.add('1');
+      final transfer = receiver.save(_songs(['1', '2']))!;
+      await until(() => !stored(transfer.id).active);
+      final status = stored(transfer.id).status;
+      expect(status.state, LinkTransferState.failed);
+      expect(status.reason, 'disconnected');
+      expect(status.failed, [0]);
+      expect(transport.requested, ['1']);
+
+      transport.onChunk = null;
+      final before = statuses(transfer.id).length;
+      client.setConnection(LinkConnectionState.connected);
+      expect(statuses(transfer.id), hasLength(before + 1));
+      expect(statuses(transfer.id).last.state, LinkTransferState.failed);
+      // Once only.
+      client
+        ..setConnection(LinkConnectionState.disconnected)
+        ..setConnection(LinkConnectionState.connected);
+      expect(statuses(transfer.id), hasLength(before + 1));
+    });
+
+    test(
+      'a desktop whose downloads never get through while the session '
+      'stays up gets two tries, then the transfer stops for a Retry',
+      () async {
+        transport
+          ..unreachable = true
+          // Each try runs into the 20 s answer timeout.
+          ..onRequest = () => clock = clock.add(const Duration(seconds: 30));
+        final transfer = receiver.save(_songs(['1', '2', '3']))!;
+        await until(() => !stored(transfer.id).active);
+        final status = stored(transfer.id).status;
+        expect(status.state, LinkTransferState.failed);
+        expect(status.reason, 'disconnected');
+        expect(status.failed, [0]);
+        // The other songs are not walked through.
+        expect(transport.requested, ['1', '1']);
+        final transfers = container.read(linkTransfersProvider.notifier);
+        expect(transfers.retryableOf(transfer.id), [0, 1, 2]);
+      },
+    );
+
+    test('a session too young to have noticed a dead link keeps the usual '
+        'tries', () async {
+      // The clock stands still: the session never proves it is up.
+      transport.onRequest = () {
+        if (transport.requested.length == 3) transport.unreachable = false;
+      };
+      transport.unreachable = true;
+      final transfer = receiver.save(_songs(['1']))!;
+      await until(() => !stored(transfer.id).active);
+      expect(stored(transfer.id).status.state, LinkTransferState.done);
+      expect(transport.requested, ['1', '1', '1']);
+    });
+
+    test('a silent outage the download notices first waits for the session '
+        'instead of stopping the transfer', () async {
+      transport
+        ..unreachable = true
+        ..onRequest = () {
+          clock = clock.add(const Duration(seconds: 30));
+          // The session notices during the second try.
+          if (transport.requested.length == 2) {
+            client.setConnection(LinkConnectionState.disconnected);
+          }
+        };
+      final transfer = receiver.save(_songs(['1', '2']))!;
+      await until(() => stored(transfer.id).status.waiting);
+      expect(stored(transfer.id).status.state, LinkTransferState.running);
+
+      transport
+        ..unreachable = false
+        ..onRequest = null;
+      client.setConnection(LinkConnectionState.connected);
+      await until(() => !stored(transfer.id).active);
+      expect(stored(transfer.id).status.state, LinkTransferState.done);
+      expect(stored(transfer.id).status.failed, isEmpty);
+    });
+
+    test('downloads that fail fast before a long-standing session notices '
+        'wait for it', () async {
+      transport.onRequest = () {
+        final asked = transport.requested.length;
+        // The first song comes after the session has been up for a while.
+        if (asked == 1) {
+          clock = clock.add(const Duration(minutes: 5));
+          return;
+        }
+        // Then every try fails at once, until the session notices.
+        transport.unreachable = true;
+        if (asked == 4) client.setConnection(LinkConnectionState.disconnected);
+      };
+      final transfer = receiver.save(_songs(['1', '2']))!;
+      await until(() => stored(transfer.id).status.waiting);
+      expect(stored(transfer.id).status.state, LinkTransferState.running);
+
+      transport
+        ..unreachable = false
+        ..onRequest = null;
+      client.setConnection(LinkConnectionState.connected);
+      await until(() => !stored(transfer.id).active);
+      expect(stored(transfer.id).status.state, LinkTransferState.done);
+      expect(stored(transfer.id).status.failed, isEmpty);
+    });
+
+    test('an error the server answered with fails the song at once', () async {
+      transport.failing.add('1');
+      final transfer = receiver.save(_songs(['1']))!;
+      await until(() => !stored(transfer.id).active);
+      expect(stored(transfer.id).status.failed, [0]);
+      expect(transport.requested, ['1']);
+    });
+  });
+
+  test('a full disk stops the transfer as no_space', () async {
+    destination.storeError = const FileSystemException(
+      'Copy failed',
+      '/music/song.flac',
+      OSError('No space left on device', 28),
+    );
+    final transfer = receiver.save(_songs(['1', '2']))!;
+    await until(() => !stored(transfer.id).active);
+    final status = stored(transfer.id).status;
+    expect(status.state, LinkTransferState.failed);
+    expect(status.reason, linkTransferNoSpace);
+    expect(status.failed, [0]);
+    expect(transport.requested, ['1']);
+    expect(statuses(transfer.id).last.reason, linkTransferNoSpace);
+  });
+
+  test('Retry fetches only the failed songs, from the same desktop', () async {
+    transport.failing.add('2');
+    final transfer = receiver.save(_songs(['1', '2', '3']))!;
+    await until(() => !stored(transfer.id).active);
+    expect(stored(transfer.id).status.failed, [1]);
+    final transfers = container.read(linkTransfersProvider.notifier);
+
+    // Not while the desktop is away.
+    client.setConnection(LinkConnectionState.disconnected);
+    expect(await transfers.retry(transfer.id), LinkRetryRefusal.disconnected);
+    client.setConnection(LinkConnectionState.connected);
+
+    transport.failing.clear();
+    expect(await transfers.retry(transfer.id), isNull);
+    expect(transfers.byId(transfer.id), isNull);
+    final again = container.read(linkTransfersProvider).single;
+    expect(again.entries.single.title, 'Song 2');
+    await until(() => !stored(again.id).active);
+    expect(stored(again.id).status.state, LinkTransferState.done);
+    expect(transport.requested, ['1', '2', '3', '2']);
+    expect(records, hasLength(3));
+
+    // A transfer of a desktop paired before is not fetched from another.
+    transport.failing.add('4');
+    final other = receiver.save(_songs(['4']))!;
+    await until(() => !stored(other.id).active);
+    receiver.attach(
+      FakeLinkClient(
+        server: const LinkServerRecord(
+          serverId: 'server-2',
+          name: 'Other PC',
+          connectionId: 'conn-2',
+          address: 'https://192.0.2.11:8443',
+          fingerprint: 'ef:01',
+        ),
+      ),
+    );
+    expect(await transfers.retry(other.id), LinkRetryRefusal.disconnected);
+
+    // Without Link the button goes.
+    receiver.dispose();
+    expect(await transfers.retry(other.id), LinkRetryRefusal.off);
+    expect(transfers.canRetry(other.id), isFalse);
   });
 
   test('ignores everything without a paired desktop', () {

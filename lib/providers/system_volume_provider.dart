@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_output_volume.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/services/system_volume_service.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:volume_controller/volume_controller.dart';
@@ -74,4 +76,38 @@ final systemVolumeWriterProvider = Provider<Future<void> Function(double)>((
     volume.showSystemUI = false;
     return volume.setVolume(value.clamp(0, 1));
   };
+});
+
+/// The volume the computer's speaker button, wheel and keys change, as its
+/// slider does: a paired device's while that plays in this one's place,
+/// else the app's own.
+class DesktopVolume {
+  DesktopVolume(this._ref, this.remote);
+
+  final Ref _ref;
+  final RemotePlayback? remote;
+
+  /// Asked of [remote] and not reported back yet, so quick steps add up.
+  double? _asked;
+
+  double? get level => remote == null
+      ? playbackOutputVolume.value
+      : _asked ?? _ref.read(activeRemoteVolumeProvider).value;
+
+  Future<void> set(double value) {
+    final remote = this.remote;
+    if (remote == null) return _ref.read(systemVolumeWriterProvider)(value);
+    return remote.setVolume(_asked = value);
+  }
+}
+
+final desktopVolumeProvider = Provider<DesktopVolume>((ref) {
+  final remote = ref.watch(soundsBesideRemoteProvider)
+      ? null
+      : ref.watch(activeRemotePlaybackProvider);
+  final volume = DesktopVolume(ref, remote);
+  if (remote != null) {
+    ref.listen(activeRemoteVolumeProvider, (_, _) => volume._asked = null);
+  }
+  return volume;
 });

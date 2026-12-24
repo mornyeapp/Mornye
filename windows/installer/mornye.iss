@@ -140,6 +140,10 @@ Root: HKCU; Subkey: "Software\Classes\mornye\shell\open\command"; ValueType: str
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: ShouldRelaunch
 
+[UninstallRun]
+; Windows keeps the Jump List of the taskbar button after the program is gone.
+Filename: "{app}\{#AppExe}"; Parameters: "--remove-jump-list"; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveJumpList"
+
 [Code]
 function ShouldRelaunch: Boolean;
 begin

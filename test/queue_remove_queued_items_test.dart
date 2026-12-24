@@ -87,4 +87,20 @@ void main() {
       expect(handler.playbackState.value.queueIndex, 0);
     },
   );
+
+  test('songs put before the queue leave the current one playing and '
+      'Previous reaches them', () async {
+    await handler.setQueueAndPlay(testTracks.sublist(1));
+    await handler.skipToQueueItem(1);
+    expect(handler.mediaItem.value?.id, 'three');
+
+    await handler.prependAll(testTracks.sublist(0, 1));
+    expect(ids(), ['one', 'two', 'three']);
+    expect(handler.mediaItem.value?.id, 'three');
+    expect(handler.playbackState.value.queueIndex, 2);
+    await handler.skipToPrevious();
+    expect(handler.mediaItem.value?.id, 'two');
+    await handler.skipToPrevious();
+    expect(handler.mediaItem.value?.id, 'one');
+  });
 }

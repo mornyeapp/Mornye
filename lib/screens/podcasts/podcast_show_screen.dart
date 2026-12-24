@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/podcast_episode_sort_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -28,7 +29,9 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
 import 'package:mornye/widgets/podcasts/podcast_selection_bar.dart';
@@ -54,9 +57,13 @@ final podcastPreviewEpisodesProvider = FutureProvider.autoDispose
       ]);
     });
 
-/// The episode Play starts: the one in progress played last, else the
-/// newest not played, else the newest. [all] is newest first.
-PodcastEpisodeView? podcastPlayTarget(List<PodcastEpisodeView> all) {
+/// The episode Play starts: the one in progress played last, else the first
+/// not played in the order of [sort], else the first. Heard oldest first, it
+/// goes on after the episode finished last. [all] is newest first.
+PodcastEpisodeView? podcastPlayTarget(
+  List<PodcastEpisodeView> all, {
+  PodcastEpisodeSort sort = PodcastEpisodeSort.newest,
+}) {
   PodcastEpisodeView? started;
   for (final view in all) {
     if (!view.isInProgress) continue;
@@ -66,10 +73,21 @@ PodcastEpisodeView? podcastPlayTarget(List<PodcastEpisodeView> all) {
     }
   }
   if (started != null) return started;
-  for (final view in all) {
-    if (!view.isPlayed) return view;
+  if (sort == PodcastEpisodeSort.newest) {
+    return all.where((view) => !view.isPlayed).firstOrNull ?? all.firstOrNull;
   }
-  return all.firstOrNull;
+  final inOrder = all.reversed.toList(growable: false);
+  var last = -1;
+  for (final (index, view) in inOrder.indexed) {
+    if (!view.isPlayed) continue;
+    if (last < 0 ||
+        view.progress!.updatedAt.isAfter(inOrder[last].progress!.updatedAt)) {
+      last = index;
+    }
+  }
+  return inOrder.skip(last + 1).where((view) => !view.isPlayed).firstOrNull ??
+      inOrder.where((view) => !view.isPlayed).firstOrNull ??
+      inOrder.firstOrNull;
 }
 
 /// One show and its episodes, followed or not, found by its feed link.
@@ -86,10 +104,10 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     with
         SelectionModeMixin<PodcastShowScreen>,
         CollapsingHeaderScrollMixin<PodcastShowScreen> {
-  PodcastEpisodeSort _sort = PodcastEpisodeSort.newest;
   PodcastEpisodeFilter _filter = PodcastEpisodeFilter.all;
 
-  /// The episodes new when the page opened, kept after it clears them.
+  /// The episodes new when the page opened or found by a refresh here, kept
+  /// after it clears them.
   Set<String>? _newIds;
   bool _busy = false;
 
@@ -103,12 +121,14 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   }
 
   void _noteNew(String showId, List<PodcastEpisodeView> all) {
-    if (_newIds != null) return;
-    _newIds = {
+    final noted = _newIds;
+    final found = {
       for (final view in all)
-        if (view.isNew) view.id,
+        if (view.isNew && !(noted?.contains(view.id) ?? false)) view.id,
     };
-    if (_newIds!.isEmpty) return;
+    if (noted != null && found.isEmpty) return;
+    _newIds = {...?noted, ...found};
+    if (found.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ignorePodcastFuture(
@@ -117,7 +137,16 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     });
   }
 
-  List<PodcastEpisodeView> _arranged(List<PodcastEpisodeView> all) {
+  PodcastEpisodeSort _watchSort(PodcastShow show) =>
+      ref.watch(
+        podcastEpisodeSortsProvider.select((sorts) => sorts[show.id]),
+      ) ??
+      podcastOwnSort(show);
+
+  List<PodcastEpisodeView> _arranged(
+    List<PodcastEpisodeView> all,
+    PodcastEpisodeSort sort,
+  ) {
     final kept = switch (_filter) {
       PodcastEpisodeFilter.all => all,
       PodcastEpisodeFilter.unplayed => [
@@ -129,13 +158,23 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           if (view.isDownloaded) view,
       ],
     };
-    return _sort == PodcastEpisodeSort.newest
+    return sort == PodcastEpisodeSort.newest
         ? kept
         : kept.reversed.toList(growable: false);
   }
 
   @override
   Widget build(BuildContext context) {
+    final page = _showPage(context);
+    // Material dissolves the loaded page over its placeholder, as an album
+    // page does.
+    return materialRefreshedLayout(context) &&
+            !MediaQuery.disableAnimationsOf(context)
+        ? SkeletonCrossfade(child: page)
+        : page;
+  }
+
+  Widget _showPage(BuildContext context) {
     final (isLoaded, followed) = ref.watch(
       podcastsProvider.select((state) => (state.isLoaded, _followed(state))),
     );
@@ -153,10 +192,11 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
               ));
     if (summary != null) {
       final show = summary.show;
+      final sort = _watchSort(show);
       final all = ref.watch(podcastEpisodesProvider(show.id));
       final listed = ref.watch(
         podcastEpisodeListProvider(
-          PodcastEpisodesQuery(show.id, sort: _sort, filter: _filter),
+          PodcastEpisodesQuery(show.id, sort: sort, filter: _filter),
         ),
       );
       if (all.value case final views?) _noteNew(show.id, views);
@@ -166,6 +206,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         (context) => _page(
           context,
           show: show,
+          sort: sort,
           followed: true,
           feed: preview?.value,
           episodeCount: summary.episodes,
@@ -187,8 +228,9 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     }
     final views = ref.watch(podcastPreviewEpisodesProvider(widget.feedUrl));
     final all = views.value ?? const <PodcastEpisodeView>[];
+    final sort = _watchSort(feed.show);
     final AsyncValue<List<PodcastEpisodeView>> listed = views.hasValue
-        ? AsyncData(_arranged(all))
+        ? AsyncData(_arranged(all, sort))
         : views;
     return _surface(
       context,
@@ -196,6 +238,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       (context) => _page(
         context,
         show: feed.show,
+        sort: sort,
         feed: feed,
         followed: false,
         episodeCount: feed.episodes.length,
@@ -221,6 +264,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   /// While the followed shows or the feed load: the page header and rows
   /// shaped like the episodes to come.
   Widget _placeholderPage(BuildContext context) => Scaffold(
+    key: const ValueKey('show-placeholder'),
     body: CustomScrollView(
       physics: const NeverScrollableScrollPhysics(),
       slivers: [
@@ -237,6 +281,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     Object? error,
     VoidCallback onRetry,
   ) => Scaffold(
+    key: const ValueKey('show-error'),
     body: CustomScrollView(
       slivers: [
         AppSliverHeader.page(title: ''),
@@ -251,6 +296,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   Widget _page(
     BuildContext context, {
     required PodcastShow show,
+    required PodcastEpisodeSort sort,
     required bool followed,
     required int episodeCount,
     required List<PodcastEpisodeView> all,
@@ -261,7 +307,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     final linkedId = feed?.linkedEpisode?.id;
     if (linkedId != null &&
         _filter == PodcastEpisodeFilter.all &&
-        _sort == PodcastEpisodeSort.newest) {
+        sort == PodcastEpisodeSort.newest) {
       listed = listed.whenData((views) {
         final index = views.indexWhere((view) => view.id == linkedId);
         if (index <= 0) return views;
@@ -270,7 +316,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     }
     final visible = listed.value ?? const <PodcastEpisodeView>[];
     final target = linkedId == null
-        ? podcastPlayTarget(all)
+        ? podcastPlayTarget(all, sort: sort)
         : all.where((view) => view.id == linkedId).firstOrNull;
     final ids = [for (final view in visible) view.id];
     slideSelectIds = ids;
@@ -310,7 +356,12 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
                 underSheetEdge: !context.isMornye && !isDesktopPlatform,
               ),
             ),
-          ..._episodes(context, show, followed, listed),
+          ...fadeLoadedState(
+            context,
+            _episodes(context, show, followed, listed),
+            loading: !listed.hasValue && !listed.hasError,
+            key: const ValueKey('podcast-episodes-state'),
+          ),
           if (isDesktopPlatform)
             const SliverToBoxAdapter(
               child: SizedBox(height: desktopDetailBottomInset),
@@ -561,6 +612,9 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
                 overflow: TextOverflow.ellipsis,
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    // The album page's quiet line under the title.
+                    : materialRefreshedLayout(context)
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         color: HeaderPalette.of(header).primary,
                         fontSize: context.tokens.headerSubtitleSize,
@@ -641,6 +695,10 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     setState(() => _busy = true);
     try {
       await ref.read(podcastsProvider.notifier).unfollow(show.id);
+      // Without the show there are no downloads, and the menu drops the choice.
+      if (_filter == PodcastEpisodeFilter.downloaded) {
+        _filter = PodcastEpisodeFilter.all;
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -666,7 +724,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           ContextMenuAction(
             icon: Icons.sort,
             label: l10n.podcastSort,
-            onSelected: () => _showSortMenu(button),
+            onSelected: () => _showSortMenu(button, show),
           ),
           ContextMenuAction(
             icon: Icons.filter_list,
@@ -733,24 +791,28 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     );
   }
 
-  Future<void> _showSortMenu(BuildContext button) async {
+  Future<void> _showSortMenu(BuildContext button, PodcastShow show) async {
     if (!button.mounted) return;
     final l10n = context.l10n;
-    void pick(PodcastEpisodeSort sort) => setState(() => _sort = sort);
+    final sort =
+        ref.read(podcastEpisodeSortsProvider)[show.id] ?? podcastOwnSort(show);
+    void pick(PodcastEpisodeSort sort) =>
+        ref.read(podcastEpisodeSortsProvider.notifier).setSort(show, sort);
     await showHeaderMenu(
       button,
+      choiceTitle: l10n.podcastSort,
       groups: [
         [
           ContextMenuAction(
             icon: Icons.arrow_downward,
             label: l10n.podcastSortNewest,
-            checked: _sort == PodcastEpisodeSort.newest,
+            checked: sort == PodcastEpisodeSort.newest,
             onSelected: () => pick(PodcastEpisodeSort.newest),
           ),
           ContextMenuAction(
             icon: Icons.arrow_upward,
             label: l10n.podcastSortOldest,
-            checked: _sort == PodcastEpisodeSort.oldest,
+            checked: sort == PodcastEpisodeSort.oldest,
             onSelected: () => pick(PodcastEpisodeSort.oldest),
           ),
         ],
@@ -764,6 +826,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     void pick(PodcastEpisodeFilter filter) => setState(() => _filter = filter);
     await showHeaderMenu(
       button,
+      choiceTitle: l10n.podcastFilter,
       groups: [
         [
           ContextMenuAction(
@@ -904,7 +967,7 @@ class PodcastShowActions extends StatelessWidget {
     );
     final follow = ExpressiveButton(
       onPressed: onFollow,
-      icon: AppIcon(followIcon, size: 20),
+      icon: GlyphSwap(value: followIcon, child: AppIcon(followIcon, size: 20)),
       style: FilledButton.styleFrom(
         backgroundColor: scheme.secondaryContainer,
         foregroundColor: scheme.onSecondaryContainer,
@@ -920,10 +983,53 @@ class PodcastShowActions extends StatelessWidget {
         children: [play, follow],
       );
     }
-    return ExpressiveButtonGroup(
-      flexible: const {0, 1},
-      spacing: tokens.gapMd,
-      children: [play, follow],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final half = (constraints.maxWidth - tokens.gapMd) / 2;
+        if (_fits(context, playLabel, half) &&
+            _fits(context, followLabel, half)) {
+          return ExpressiveButtonGroup(
+            flexible: const {0, 1},
+            spacing: tokens.gapMd,
+            children: [play, follow],
+          );
+        }
+        // Too narrow for both labels whole: Follow takes a round button
+        // beside Play, as the album page's round actions do.
+        return ExpressiveButtonGroup(
+          flexible: const {0},
+          spacing: tokens.gapMd,
+          slotWidth: tokens.minTouchTarget,
+          children: [
+            play,
+            HeaderCircleButton(
+              icon: followIcon,
+              tooltip: followLabel,
+              selected: followed,
+              onPressed: onFollow,
+            ),
+          ],
+        );
+      },
     );
+  }
+
+  /// Whether [label] shows whole on an icon button [width] wide: the icon,
+  /// its gap and the button's padding take 76.
+  static bool _fits(BuildContext context, String label, double width) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final fits = painter.width + 76 <= width;
+    painter.dispose();
+    return fits;
   }
 }

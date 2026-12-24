@@ -8,11 +8,15 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
@@ -27,9 +31,11 @@ import 'package:mornye/services/autoplay_taste.dart' show AutoplayTastePlay;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -184,11 +190,27 @@ class _Collections extends LibraryCollectionsNotifier {
   LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
 }
 
-Future<void> _pump(
+class _Playback extends PlaybackController {
+  final played = <(List<String>, int)>[];
+
+  @override
+  Future<void> playMediaQueue(
+    Iterable<PlayableMedia> queue, {
+    required int startIndex,
+    required String externalPath,
+  }) async => played.add(([for (final song in queue) song.title], startIndex));
+}
+
+/// [inLibrary] are the titles of the top songs the Library still has.
+Future<_Playback> _pump(
   WidgetTester tester, {
   bool recording = true,
   Size size = const Size(420, 6400),
+  Duration Function()? position,
+  Set<String> inLibrary = const {},
+  ThemeData? theme,
 }) async {
+  final playback = _Playback();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -213,8 +235,10 @@ Future<void> _pump(
             ),
           ),
         ),
-        playbackPositionProvider.overrideWithValue(
-          const Duration(minutes: 1, seconds: 23, milliseconds: 600),
+        playbackPositionProvider.overrideWith(
+          (ref) =>
+              position?.call() ??
+              const Duration(minutes: 1, seconds: 23, milliseconds: 600),
         ),
         playbackPlayingProvider.overrideWithValue(false),
         libraryCountsProvider.overrideWith(
@@ -238,9 +262,30 @@ Future<void> _pump(
           ],
         ),
         libraryCollectionsProvider.overrideWith(_Collections.new),
+        playbackProvider.overrideWith(() => playback),
+        libraryArtistSongsProvider.overrideWith((ref, artist) async => []),
+        shownSongsInLibraryProvider.overrideWith(
+          (ref, shown) async => [
+            for (final total in shown.totals)
+              if (inLibrary.contains(total.track.title))
+                (
+                  track: total.track,
+                  item: UnifiedLibraryItem.fromLocalLibrary(
+                    LocalLibraryItem(
+                      id: total.track.title,
+                      trackName: total.track.title,
+                      artistName: total.track.artist,
+                      albumName: total.track.album,
+                      filePath: total.track.key,
+                      scannedAt: DateTime.utc(2026),
+                    ),
+                  ),
+                ),
+          ],
+        ),
       ],
       child: MaterialApp(
-        theme: AppTheme.light(),
+        theme: theme ?? AppTheme.light(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const ProfileSettingsPage(profile: UserProfile()),
@@ -249,6 +294,7 @@ Future<void> _pump(
   );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
+  return playback;
 }
 
 void main() {
@@ -545,6 +591,85 @@ void main() {
     await tester.tap(find.text('Edit profile'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileEditPage), findsOneWidget);
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('the top songs and artists lead to the music '
+        '(Mornye: $mornye)', (tester) async {
+      final playback = await _pump(
+        tester,
+        inLibrary: {'First', 'Fourth'},
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
+      );
+      await tester.tap(find.text('Fourth'));
+      expect(playback.played.single.$1, ['First', 'Fourth']);
+      expect(playback.played.single.$2, 1);
+      // Second has left the Library: its row takes no tap.
+      await tester.tap(find.text('Second'));
+      expect(playback.played, hasLength(1));
+      await tester.tap(find.text('Play'));
+      expect(playback.played.last.$2, 0);
+      expect(find.text('Save as playlist'), findsOneWidget);
+
+      await tester.tap(find.text('Third Artist').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Artist information not available'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('profile progress moves between spoken seconds without '
+      'rebuilding the clock', (tester) async {
+    var position = const Duration(seconds: 83);
+    await _pump(tester, position: () => position);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ProfileSettingsPage)),
+    );
+    Future<void> advance(Duration next) async {
+      position = next;
+      container.invalidate(playbackPositionProvider);
+      await tester.pump();
+    }
+
+    Finder label(String elapsed) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics && widget.properties.label == '$elapsed of 3:45',
+    );
+    final bar = find.descendant(
+      of: label('1:23'),
+      matching: find.byType(AppProgressIndicator),
+    );
+    final clock = tester.widget<Text>(find.text('1:23'));
+    final semantics = tester.widget<Semantics>(label('1:23'));
+    for (final ms in [200, 400, 600, 800]) {
+      await advance(Duration(seconds: 83, milliseconds: ms));
+      expect(
+        tester.widget<AppProgressIndicator>(bar).value,
+        position.inMilliseconds / 225000,
+      );
+      expect(tester.widget<Text>(find.text('1:23')), same(clock));
+      expect(tester.widget<Semantics>(label('1:23')), same(semantics));
+    }
+    await advance(const Duration(seconds: 84));
+    expect(label('1:24'), findsOneWidget);
+    expect(find.text('1:24'), findsOneWidget);
+
+    // The covered profile sleeps until it can show the current time again.
+    await tester.tap(find.text('Edit profile'));
+    await tester.pumpAndSettle();
+    final hidden = find.byWidgetPredicate(
+      (widget) => widget is AppProgressIndicator && widget.value == 84 / 225,
+      skipOffstage: false,
+    );
+    final previous = tester.widget<AppProgressIndicator>(hidden);
+    await advance(const Duration(seconds: 90));
+    expect(tester.widget<AppProgressIndicator>(hidden), same(previous));
+    Navigator.of(tester.element(find.byType(ProfileEditPage))).pop();
+    await tester.pumpAndSettle();
+    expect(label('1:30'), findsOneWidget);
+
+    await advance(const Duration(minutes: 5));
+    expect(label('3:45'), findsOneWidget);
   });
 
   testWidgets('with Record listening off only the collection is shown', (

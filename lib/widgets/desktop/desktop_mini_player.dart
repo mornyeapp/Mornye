@@ -64,6 +64,7 @@ Future<void> _toggleMiniPlayerLyrics() async {
       _miniPlayerSize(lyrics: show),
     );
     desktopMiniPlayerLyrics.value = resized ? show : !show;
+    if (resized) PageChoices.miniPlayerLyrics = show;
   } finally {
     _miniPlayerBusy = false;
   }
@@ -268,7 +269,7 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
           child: OverflowBox(
             minHeight: 0,
             maxHeight: mornye ? 10 : 48,
-            child: _SeekRow(mediaItem: mediaItem, dense: true),
+            child: _SeekRow(mediaItem: mediaItem),
           ),
         ),
         if (lyrics && song)

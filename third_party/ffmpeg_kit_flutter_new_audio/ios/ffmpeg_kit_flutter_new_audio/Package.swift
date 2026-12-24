@@ -7,17 +7,17 @@ import PackageDescription
 // Each zip contains one combined XCFramework with ios-arm64 (arm64e dropped, #164),
 // ios-arm64_x86_64-simulator and macos-arm64_x86_64 slices, each with its dSYM.
 // URLs and checksums are regenerated on every native FFmpeg release.
-let ffmpegTag = "9.1-audio"
+let ffmpegTag = "9.1.1-audio"
 let ffmpegBase = "https://github.com/sk3llo/ffmpeg_kit_flutter/releases/download/\(ffmpegTag)"
 let ffmpegLibs: [(name: String, checksum: String)] = [
-    ("ffmpegkit", "7f4c9e8775e3c968e9da768069aedb95a769219e263f912f7fa20511d5b77b80"),
-    ("libavcodec", "3db7ab44faf7c2134ce4421c3610daa534afb901a7815d2e4b0ded1209e9f89f"),
-    ("libavdevice", "8f8a101a2052726b309fe8d21e06843db91736f1f56ef298d592d5f070353920"),
-    ("libavfilter", "4f5cb38ad1f960c0e19bf4a7115852912b3ac791d6878d01c604578e0458100a"),
-    ("libavformat", "c9b4e7b1582686f57e5c69d5b818fc3182335bbd83efc671a1b6b0cd55b50cce"),
-    ("libavutil", "9e30ad1d96076478f4e0f9e8f2852e3359f653151b0dbe7ff042f63575fb4962"),
-    ("libswresample", "52cfaba321b94f381f57edb876b7ec525574ef60566f3b0508829ce0d3225e1c"),
-    ("libswscale", "d7197e29012e01e7f9d679d501da057703919707c768ea6c465beda32a20d667"),
+    ("ffmpegkit", "d8f4af2e71ec84ca0c5faf98cb68d54b97e9d27072e8d1abbe79bb94339f027f"),
+    ("libavcodec", "1764afa94c73f8f913356750f783b038edf49e06dc8562793d84af31a3c8923e"),
+    ("libavdevice", "8b451927e86af27f528bce8008120ad145ba56b308a0cacc6476cf259dc856d7"),
+    ("libavfilter", "ddeaab0ee73c166a137c8ef46f9de5b6ec0512e4800dbf558232dd5f45514074"),
+    ("libavformat", "e04e9fc7bd56152787096a7dee62be3f3c3640861a786d5b27351b78a707a6c7"),
+    ("libavutil", "427958072bce605f73d6521047d14b173f4049a38142d1da49d390cfdbbedcd5"),
+    ("libswresample", "e7d8fa4a59613db80dca7cbe3dfbd57ddc22d4a5b66c46c85f3a037e28bd1ab6"),
+    ("libswscale", "0b29a8b662eae22291da40bff6ab1ea2f5465722649b3ce073d6a3227a5b9ac1"),
 ]
 
 let package = Package(

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -118,6 +119,56 @@ class _PagePainter extends CustomPainter {
 }
 
 void main() {
+  testWidgets(
+    'an opening zoom releases deferred work once, even after a swipe',
+    (tester) async {
+      final phases = <bool>[];
+      await _pumpApp(
+        tester,
+        page: Builder(
+          builder: (context) {
+            phases.add(CardEntrance.openingOf(context));
+            return const Text('page');
+          },
+        ),
+      );
+      await tester.tap(find.byKey(_cardKey));
+      await tester.pump();
+      await _frames(tester, 5);
+      expect(phases, [true]);
+      await tester.pumpAndSettle();
+      expect(phases, [true, false]);
+      final route = _pageRoute(tester) as MornyeZoomPageRoute<void>;
+      route.handleStartBackGesture(progress: 0.6);
+      await tester.pump();
+      route.handleCancelBackGesture();
+      await tester.pumpAndSettle();
+      _navigatorKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(phases, [true, false]);
+    },
+  );
+
+  testWidgets('Back during the first fade keeps the current opacity', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pump();
+    await _frames(tester, 2);
+    final before = _opacity(tester);
+    expect(before, inExclusiveRange(0, 1));
+    final bounds = _page(tester);
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    _expectRect(_page(tester), bounds);
+    expect(_opacity(tester), closeTo(before, 0.001));
+    await _frames(tester, 1);
+    expect(_opacity(tester), lessThan(before));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_pageKey), findsNothing);
+  });
+
   testWidgets('a tapped card opens its page as a zoom from the card', (
     tester,
   ) async {
@@ -362,6 +413,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('page'), findsNothing);
     expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
+  });
+
+  testWidgets('Back during a cancelled zoom leaves the page where it is', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    final route = _pageRoute(tester) as MornyeZoomPageRoute<void>;
+    route.handleStartBackGesture(progress: 0.5);
+    await tester.pump();
+    route.handleCancelBackGesture();
+    await _frames(tester, 4);
+    final returning = _page(tester);
+    expect(returning.width, inExclusiveRange(320, 400));
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    _expectRect(_page(tester), returning);
+    expect(_opacity(tester), 1);
+    await _frames(tester, 2);
+    expect(_page(tester).width, lessThan(returning.width));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_pageKey), findsNothing);
   });
 
   testWidgets('a cancelled back swipe settles without measuring its card', (

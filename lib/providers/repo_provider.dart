@@ -321,8 +321,9 @@ class RepoState {
   final String? selectedCategory;
   final String searchQuery;
   final bool isLoading;
-  final bool isDownloading;
-  final String? downloadingId;
+
+  /// The extensions being installed or updated, and those that wait for them.
+  final Set<String> busyIds;
   final String? error;
   final bool isInitialized;
 
@@ -340,8 +341,7 @@ class RepoState {
     this.selectedCategory,
     this.searchQuery = '',
     this.isLoading = false,
-    this.isDownloading = false,
-    this.downloadingId,
+    this.busyIds = const {},
     this.error,
     this.isInitialized = false,
     this.registryUrls = const [],
@@ -368,9 +368,7 @@ class RepoState {
     bool clearCategory = false,
     String? searchQuery,
     bool? isLoading,
-    bool? isDownloading,
-    String? downloadingId,
-    bool clearDownloadingId = false,
+    Set<String>? busyIds,
     String? error,
     bool clearError = false,
     bool? isInitialized,
@@ -385,10 +383,7 @@ class RepoState {
           : (selectedCategory ?? this.selectedCategory),
       searchQuery: searchQuery ?? this.searchQuery,
       isLoading: isLoading ?? this.isLoading,
-      isDownloading: isDownloading ?? this.isDownloading,
-      downloadingId: clearDownloadingId
-          ? null
-          : (downloadingId ?? this.downloadingId),
+      busyIds: busyIds ?? this.busyIds,
       error: clearError ? null : (error ?? this.error),
       isInitialized: isInitialized ?? this.isInitialized,
       registryUrls: registryUrls ?? this.registryUrls,
@@ -459,6 +454,7 @@ class RepoNotifier extends Notifier<RepoState> {
 
   /// Serializes install/upgrade so two never race the native VM teardown/reload.
   Future<void> _mutationChain = Future<void>.value();
+  final Map<String, Future<bool>> _lastMutationById = {};
 
   Future<T> _runSerialized<T>(Future<T> Function() action) {
     final completer = Completer<T>();
@@ -470,6 +466,26 @@ class RepoNotifier extends Notifier<RepoState> {
       }
     });
     return completer.future;
+  }
+
+  /// Runs an install or update in turn, marked as busy from the tap on.
+  Future<bool> _runBusy(String id, Future<bool> Function() action) async {
+    final pending = _runSerialized(action);
+    _lastMutationById[id] = pending;
+    if (!state.busyIds.contains(id)) {
+      state = state.copyWith(busyIds: {...state.busyIds, id});
+    }
+    try {
+      return await pending;
+    } finally {
+      // Mutations finish in order. Only the last one can clear this id.
+      if (identical(_lastMutationById[id], pending)) {
+        _lastMutationById.remove(id);
+        if (ref.mounted) {
+          state = state.copyWith(busyIds: {...state.busyIds}..remove(id));
+        }
+      }
+    }
   }
 
   @override
@@ -709,11 +725,12 @@ class RepoNotifier extends Notifier<RepoState> {
       });
 
   /// Removes a repository and the pins that point to it; those extensions
-  /// then adopt the first remaining repository that lists them.
-  Future<void> removeRegistryUrl(String url) =>
+  /// then adopt the first remaining repository that lists them. Returns
+  /// whether it was removed.
+  Future<bool> removeRegistryUrl(String url) =>
       _runSerialized(() => _removeRegistryUrl(url));
 
-  Future<void> _removeRegistryUrl(String url) async {
+  Future<bool> _removeRegistryUrl(String url) async {
     try {
       final next = [
         for (final existing in state.registryUrls)
@@ -743,9 +760,11 @@ class RepoNotifier extends Notifier<RepoState> {
       } else {
         await refresh();
       }
+      return true;
     } catch (e) {
       _log.e('Failed to remove repository: $e');
       state = state.copyWith(error: e.toString());
+      return false;
     }
   }
 
@@ -876,7 +895,8 @@ class RepoNotifier extends Notifier<RepoState> {
     String extensionsDir, {
     String? registryUrl,
   }) {
-    return _runSerialized(
+    return _runBusy(
+      extensionId,
       () => _downloadAndApplyExtension(
         extensionId,
         tempDir,
@@ -918,7 +938,8 @@ class RepoNotifier extends Notifier<RepoState> {
     String tempDir, {
     bool quiet = false,
   }) {
-    return _runSerialized(
+    return _runBusy(
+      extensionId,
       () => _downloadAndApplyExtension(
         extensionId,
         tempDir,
@@ -940,11 +961,7 @@ class RepoNotifier extends Notifier<RepoState> {
     apply,
     bool quiet = false,
   }) async {
-    state = state.copyWith(
-      isDownloading: true,
-      downloadingId: extensionId,
-      clearError: !quiet,
-    );
+    state = state.copyWith(clearError: !quiet);
 
     try {
       _log.i('Downloading extension: $extensionId');
@@ -970,15 +987,10 @@ class RepoNotifier extends Notifier<RepoState> {
         await refresh();
       }
 
-      state = state.copyWith(isDownloading: false, clearDownloadingId: true);
       return success;
     } catch (e) {
       _log.e('Failed to $action extension: $e');
-      state = state.copyWith(
-        isDownloading: false,
-        clearDownloadingId: true,
-        error: quiet ? null : e.toString(),
-      );
+      state = state.copyWith(error: quiet ? null : e.toString());
       return false;
     }
   }

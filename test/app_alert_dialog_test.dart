@@ -50,7 +50,7 @@ void main() {
           );
           await tester.tap(find.text('Open'));
           await tester.pump();
-          for (final elapsed in [16, 64, 180]) {
+          for (final elapsed in [16, 16, 16, 16, 16, 180]) {
             await tester.pump(Duration(milliseconds: elapsed));
             final blur = find.descendant(
               of: find.byType(AppAlertDialog),
@@ -237,6 +237,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(scaleAbove(tester, blur.first), 1);
   });
+
+  for (final mornye in [true, false]) {
+    testWidgets(
+      'a late first tick keeps the dialog entrance (Mornye $mornye)',
+      (tester) async {
+        tester.view.display.refreshRate = 120;
+        addTearDown(tester.view.display.resetRefreshRate);
+        await pumpOpener(
+          tester,
+          theme: mornye ? MornyeTheme.build(Brightness.light) : ThemeData(),
+          open: (context) => showAppDialog<void>(
+            context: context,
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ),
+        );
+        final close = find.text('Close');
+        Future<double> firstFrame(Duration elapsed) async {
+          await tester.tap(find.text('Open'));
+          await tester.pump();
+          await tester.pump(elapsed);
+          return scaleAbove(tester, close);
+        }
+
+        final onTime = await firstFrame(const Duration(microseconds: 8333));
+        expect(onTime, lessThan(1));
+        await tester.pumpAndSettle();
+        await tester.tap(close);
+        await tester.pumpAndSettle();
+        expect(
+          await firstFrame(const Duration(milliseconds: 120)),
+          closeTo(onTime, 0.00001),
+        );
+        await tester.pumpAndSettle();
+      },
+    );
+  }
 
   for (final sheet in [false, true]) {
     testWidgets('Material ${sheet ? 'sheet ' : ''}dialog exits with a short '

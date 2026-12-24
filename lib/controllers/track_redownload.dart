@@ -1,15 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/missing_song_files_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
+import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 final _log = AppLogger('TrackRedownload');
@@ -46,14 +50,136 @@ VoidCallback? redownloadActionFor(
   };
 }
 
+/// Confirms, finds the [songs] whose file is gone online again and queues the
+/// reliable matches. An entry leaves once its song is downloaded; the songs
+/// without a match keep theirs.
+Future<void> redownloadMissingSongs(
+  BuildContext context,
+  List<LocalLibraryItem> songs, {
+  VoidCallback? onQueued,
+}) async {
+  if (songs.isEmpty) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  final l10n = context.l10n;
+  final queue = container.read(downloadQueueProvider).items;
+  final wanted = [
+    for (final song in songs)
+      if (!LocalTrackRedownloadService.isQueued(song, queue)) song,
+  ];
+  if (wanted.isEmpty) {
+    showAppSnackBar(
+      context,
+      content: Text(l10n.downloadAgainAlreadyQueued(songs.length)),
+    );
+    return;
+  }
+  final confirmed = await showAppConfirmDialog(
+    context,
+    title: l10n.downloadAgain,
+    message: l10n.downloadAgainMessage(wanted.length),
+    confirmLabel: l10n.downloadAgain,
+  );
+  if (!confirmed || !context.mounted) return;
+
+  final settings = container.read(settingsProvider);
+  final extensions = container.read(extensionProvider);
+  final service = resolveEffectiveDownloadService(
+    settings.defaultService,
+    extensions,
+  );
+  if (service.isEmpty) {
+    showAppSnackBar(context, content: Text(l10n.extensionsNoDownloadProvider));
+    return;
+  }
+  final includeExtensions =
+      settings.useExtensionProviders &&
+      extensions.extensions.any(
+        (ext) => ext.enabled && ext.hasMetadataProvider,
+      );
+  final found = await BatchProgressDialog.run(
+    context: context,
+    title: l10n.downloadAgain,
+    total: wanted.length,
+    icon: Icons.download_outlined,
+    action: (work) async {
+      final matches = await matchLocalTracksForFlac(
+        wanted,
+        resolve: (item) => LocalTrackRedownloadService.resolveBestMatch(
+          item,
+          includeExtensions: includeExtensions,
+        ),
+        shouldStop: () => work.cancelled,
+        onProgress: (index, item) =>
+            work.update(current: index + 1, detail: item.trackName),
+      );
+      if (work.cancelled) return null;
+      if (matches.tracks.isEmpty) {
+        work.failed = true;
+        work.summary = l10n.downloadAgainNoMatch(wanted.length);
+      }
+      return matches;
+    },
+  );
+  if (found == null || !context.mounted) return;
+  if (found.tracks.isEmpty) {
+    showAppSnackBar(
+      context,
+      content: Text(l10n.downloadAgainNoMatch(wanted.length)),
+    );
+    return;
+  }
+
+  void queueMatches(String service, String? quality) {
+    container
+        .read(downloadQueueProvider.notifier)
+        .addIndividualTracksToQueue(
+          found.tracks,
+          service,
+          qualityOverride: quality,
+          replacesMissingFiles: [for (final item in found.items) item.filePath],
+        );
+    onQueued?.call();
+    if (!context.mounted) return;
+    showAppSnackBar(
+      context,
+      content: Text(
+        found.skipped == 0
+            ? l10n.snackbarAddedTracksToQueue(found.tracks.length)
+            : l10n.downloadAgainQueuedWithSkipped(
+                found.tracks.length,
+                found.skipped,
+              ),
+      ),
+    );
+  }
+
+  if (!shouldShowBatchDownloadPicker(
+    forceQualityPicker: false,
+    askQualityBeforeDownload: settings.askQualityBeforeDownload,
+    allowQualityVariants: settings.allowQualityVariants,
+  )) {
+    queueMatches(service, null);
+    return;
+  }
+  DownloadServicePicker.show(
+    context,
+    trackName: l10n.tracksCount(found.tracks.length),
+    onSelect: (quality, service) => queueMatches(service, quality),
+  );
+}
+
 /// Confirms, finds [item] online again and queues the match the way a
-/// download from search is queued. The existing file is left alone.
+/// download from search is queued. The existing file is left alone; the entry
+/// of a file that is gone makes way for the new one.
 Future<void> redownloadTrack(
   BuildContext context,
   WidgetRef ref,
   LocalLibraryItem item, {
   String? sourceTrackId,
 }) async {
+  final gone = await ref.read(missingSongFileCheckProvider)([item.filePath]);
+  if (!context.mounted) return;
+  if (gone.isNotEmpty) return redownloadMissingSongs(context, [item]);
   final confirmed = await showAppConfirmDialog(
     context,
     title: context.l10n.trackRedownload,

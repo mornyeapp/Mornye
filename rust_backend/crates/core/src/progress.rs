@@ -86,6 +86,7 @@ impl std::error::Error for ProgressError {}
 
 struct State {
     items: BTreeMap<String, ItemProgress>,
+    checking_sessions: BTreeMap<String, usize>,
     removed: BTreeMap<String, i64>,
     seq: i64,
     reset: i64,
@@ -98,6 +99,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             items: BTreeMap::new(),
+            checking_sessions: BTreeMap::new(),
             removed: BTreeMap::new(),
             seq: 0,
             reset: 0,
@@ -142,6 +144,8 @@ impl State {
             items: BTreeMap<&'a String, &'a ItemProgress>,
             #[serde(skip_serializing_if = "Vec::is_empty")]
             removed: Vec<&'a String>,
+            #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+            checking_sessions: &'a BTreeMap<String, usize>,
         }
         let reset = since <= 0 || since < self.reset;
         let items: BTreeMap<_, _> = self
@@ -168,6 +172,7 @@ impl State {
             reset,
             items,
             removed,
+            checking_sessions: &self.checking_sessions,
         })
         .unwrap_or_default()
     }
@@ -184,7 +189,52 @@ pub struct ProgressRegistry {
     shared: Arc<Shared>,
 }
 
+/// A transient provider check runs alongside transfers. Never replace byte
+/// counts, alter the download stage or create a synthetic queue item for it.
+pub struct SessionCheck<'a> {
+    registry: &'a ProgressRegistry,
+    provider: &'a str,
+}
+
+impl Drop for SessionCheck<'_> {
+    fn drop(&mut self) {
+        let mut state = self
+            .registry
+            .shared
+            .state
+            .lock()
+            .expect("progress state lock");
+        if let Some(count) = state.checking_sessions.get_mut(self.provider) {
+            *count -= 1;
+            if *count == 0 {
+                state.checking_sessions.remove(self.provider);
+                state.next(&self.registry.shared.changed);
+            }
+        }
+    }
+}
+
 impl ProgressRegistry {
+    pub fn checking_session<'a>(
+        &'a self,
+        provider: &'a str,
+    ) -> Result<SessionCheck<'a>, ProgressError> {
+        let mut state = self.shared.state.lock().expect("progress state lock");
+        state.check()?;
+        let count = state
+            .checking_sessions
+            .entry(provider.to_owned())
+            .or_default();
+        *count += 1;
+        if *count == 1 {
+            state.next(&self.shared.changed);
+        }
+        Ok(SessionCheck {
+            registry: self,
+            provider,
+        })
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -358,9 +408,12 @@ impl ProgressRegistry {
             #[derive(Serialize)]
             struct Snapshot<'a> {
                 items: &'a BTreeMap<String, ItemProgress>,
+                #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+                checking_sessions: &'a BTreeMap<String, usize>,
             }
             state.cached = serde_json::to_string(&Snapshot {
                 items: &state.items,
+                checking_sessions: &state.checking_sessions,
             })
             .expect("finite progress JSON");
             state.dirty = false;
@@ -433,6 +486,31 @@ fn rounded_speed(value: f64) -> i64 {
 mod batch_tests {
     use super::*;
     use serde_json::{Value, json};
+
+    #[test]
+    fn slow_session_checks_never_change_transfer_progress() {
+        let registry = ProgressRegistry::new();
+        registry.start("item").unwrap();
+        registry.set_progress("item", 0.5, 20, 40).unwrap();
+        let before = registry.snapshot().unwrap();
+        let since = registry.shared.state.lock().unwrap().seq;
+        let active = registry.checking_session("example").unwrap();
+        let delta: Value = serde_json::from_str(&registry.wait_delta(since, 10).unwrap()).unwrap();
+        assert_eq!(delta["checking_sessions"], json!({"example":1}));
+        assert!(delta.get("items").is_none());
+        let duplicate = registry.checking_session("example").unwrap();
+        drop(active);
+        assert!(registry.snapshot().unwrap().contains("checking_sessions"));
+        drop(duplicate);
+        assert_eq!(registry.snapshot().unwrap(), before);
+        let closed: Value = serde_json::from_str(
+            &registry
+                .wait_delta(delta["seq"].as_i64().unwrap(), 10)
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(closed.get("checking_sessions").is_none());
+    }
 
     #[test]
     fn batch_removal_preserves_revisions_tombstones_and_cached_survivors() {

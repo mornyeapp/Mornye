@@ -54,6 +54,12 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
     final action = await showAppDialog<String>(
       context: context,
       builder: (ctx) => AppAlertDialog(
+        // Material opens the report with the prompt badge.
+        icon: !materialRefreshedLayout(context)
+            ? null
+            : isCancelled
+            ? const AppIcon(Icons.cancel_outlined)
+            : AppIcon(Icons.error_outline_rounded, color: colorScheme.error),
         title: Text(title),
         content: SingleChildScrollView(
           // Reads the theme under the dialog, whose text is smaller on a
@@ -120,6 +126,31 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
   /// Reopen the platform folder picker to restore download folder access,
   /// then persist the new location. Returns true when a folder was saved.
   Future<bool> _reselectDownloadFolder() async {
+    if (isDesktopPlatform) {
+      String? picked;
+      final title = context.l10n.setupDownloadLocationTitle;
+      try {
+        picked = await pickDesktopDirectoryPath(
+          dialogTitle: title,
+          initialDirectory: await resolveDesktopPickerInitialDirectory(
+            ref.read(settingsProvider).downloadDirectory,
+          ),
+        );
+      } catch (e) {
+        if (mounted) {
+          showAppSnackBar(
+            context,
+            content: Text(
+              context.l10n.snackbarFolderPickerFailed(context.friendlyError(e)),
+            ),
+          );
+        }
+        return false;
+      }
+      if (picked == null || picked.isEmpty || !mounted) return false;
+      await ref.read(settingsProvider.notifier).useAppFolderStorage(picked);
+      return true;
+    }
     if (Platform.isAndroid) {
       return pickAndStoreSafDownloadTree(ref);
     }
@@ -139,17 +170,12 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
         return false;
       }
       if (picked == null || !mounted) return false;
-      final validation = validateIosPath(
-        picked.path,
-        bookmark: picked.bookmark,
-      );
-      if (!validation.isValid) {
+      final problem = validateIosPath(picked.path, bookmark: picked.bookmark);
+      if (problem != null) {
         if (mounted) {
           showAppSnackBar(
             context,
-            content: Text(
-              validation.errorReason ?? context.l10n.setupIcloudNotSupported,
-            ),
+            content: Text(problem.message(context.l10n)),
           );
         }
         return false;

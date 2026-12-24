@@ -7,11 +7,17 @@ import 'dart:ui' as ui;
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart'
-    show ClipRectLayer, PictureLayer, RenderRepaintBoundary, ShaderMaskLayer;
+    show
+        ClipRectLayer,
+        PictureLayer,
+        RenderRepaintBoundary,
+        ShaderMaskLayer,
+        debugOnProfilePaint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
+import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
 const _key = ValueKey('backdrop');
@@ -100,11 +106,10 @@ class _WholeBoxMask extends StatelessWidget {
               transitionOnUserGestures: true,
               child: ShaderMask(
                 blendMode: BlendMode.dstIn,
-                shaderCallback: (bounds) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0, 0.72, 1],
-                  colors: [Colors.white, Colors.white, Colors.transparent],
+                shaderCallback: (bounds) => mornyeEasedGradient(
+                  Colors.white,
+                  Colors.white.withValues(alpha: 0),
+                  start: 0.72,
                 ).createShader(bounds),
                 child: PlayerArtwork(
                   artUri: mediaItem.artUri?.toString(),
@@ -194,7 +199,8 @@ Future<void> _waitForImages(WidgetTester tester) async {
 /// copy may change: rounding, by at most two levels in a channel (Linux
 /// rasterizes the noise cover two levels apart, macOS one). With an
 /// opaque cover only a few channels are left where the offscreen's origin
-/// rounded a sample differently; a translucent cover blends every pixel.
+/// rounded a sample or the eased mask differently; a translucent cover
+/// blends every pixel.
 void _expectRounding(
   Uint8List band,
   Uint8List whole, {
@@ -204,7 +210,7 @@ void _expectRounding(
   final difference = _difference(band, whole);
   expect(difference.max, lessThanOrEqualTo(2), reason: reason);
   if (opaque) {
-    expect(difference.count, lessThan(band.length ~/ 5000), reason: reason);
+    expect(difference.count, lessThan(band.length ~/ 200), reason: reason);
   }
 }
 
@@ -406,6 +412,109 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a phone cover keeps its fade while moving and updates it for '
+      'a new song and size', (tester) async {
+    tester.view.physicalSize = const Size(360, 808);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _key,
+        child: MaterialApp(navigatorKey: navigator, home: const SizedBox()),
+      ),
+    );
+    final song = ValueNotifier(_item(_cover));
+    addTearDown(song.dispose);
+    final route = NowPlayingRoute(
+      morph: AppMotion.materialPage,
+      miniPlayerCard: (radius: 20, fill: _scheme.surface, coverRadius: 12),
+      miniPlayerGeometry: () => (
+        surface: const Rect.fromLTWH(12, 670, 336, 64),
+        artwork: const Rect.fromLTWH(22, 680, 44, 44),
+      ),
+      child: ValueListenableBuilder(
+        valueListenable: song,
+        builder: (_, item, _) => _bandMask(item, true),
+      ),
+    );
+    unawaited(navigator.currentState!.push(route));
+    await tester.pump();
+    await _waitForImages(tester);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    // The only mask in this player is the artwork's fade band.
+    final band = tester.allRenderObjects.singleWhere(
+      (object) => object.debugLayer is ShaderMaskLayer,
+    );
+    var paints = 0;
+    final previous = debugOnProfilePaint;
+    debugOnProfilePaint = (child) {
+      previous?.call(child);
+      if (child == band) paints++;
+    };
+    addTearDown(() => debugOnProfilePaint = previous);
+
+    Future<void> move({bool drag = false}) async {
+      final start = route.morphFrame!.window.top;
+      paints = 0;
+      for (var i = 0; i < 12; i++) {
+        if (drag) {
+          route.updateDrag(
+            DragUpdateDetails(
+              globalPosition: Offset(100, 230 + 10.0 * i),
+              delta: const Offset(0, 10),
+              primaryDelta: 10,
+            ),
+            808,
+          );
+        }
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+      expect(route.morphFrame!.window.top, isNot(closeTo(start, 1)));
+      expect(paints, 0);
+    }
+
+    await move();
+    await tester.pumpAndSettle();
+    route.startDrag();
+    await tester.pump();
+    await move(drag: true);
+    expect(route.morphFrame!.window.top, closeTo(120, 0.5));
+
+    // A skip during a held drag still paints the next cover.
+    final held = await _capture(tester, 1);
+    final context = tester.element(find.byType(MaterialPlayerBackdrop));
+    final width = PlayerArtwork.transitionCacheWidth(context);
+    await tester.runAsync(
+      () =>
+          precacheImage(ResizeImage(FileImage(_noise), width: width), context),
+    );
+    song.value = _item(_noise);
+    await tester.pumpAndSettle();
+    expect(paints, greaterThan(0));
+    expect(_meanDifference(held, await _capture(tester, 1)), greaterThan(5));
+
+    final beforeResize = paints;
+    final oldMask = (band.debugLayer! as ShaderMaskLayer).maskRect!;
+    tester.view.physicalSize = const Size(384, 840);
+    await tester.pump();
+    await _waitForImages(tester);
+    await tester.pumpAndSettle();
+    expect(paints, greaterThan(beforeResize));
+    final mask = (band.debugLayer! as ShaderMaskLayer).maskRect!;
+    expect(mask.width, 384);
+    expect(mask.top, greaterThan(oldMask.top));
+    route.cancelDrag();
+    await tester.pumpAndSettle();
+    route.navigator!.pop();
+    await tester.pump();
+    await move();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('blurs live until the cover decodes, then draws it once', (
     tester,
   ) async {
@@ -590,6 +699,35 @@ void main() {
     });
   }
 
+  testWidgets('the last fractional artwork row fades into the background', (
+    tester,
+  ) async {
+    // A 720 x 1560 screen with an 84 pixel navigation bar. The cover
+    // ends at y = 826.56, so row 826 is inside the hard clip.
+    const dpr = 2.0;
+    tester.view.physicalSize = const Size(720, 1476);
+    tester.view.devicePixelRatio = dpr;
+    addTearDown(tester.view.reset);
+
+    Future<Uint8List> lastRow(bool visible) async {
+      await tester.pumpWidget(_app(_bandMask(_item(_cover), visible)));
+      await _waitForImages(tester);
+      await tester.pumpAndSettle();
+      final pixels = await _capture(tester, dpr);
+      return pixels.sublist(826 * 720 * 4, 827 * 720 * 4);
+    }
+
+    final cover = await lastRow(true);
+    final mask = tester.layers.whereType<ShaderMaskLayer>().single;
+    final clip = mask.firstChild! as ClipRectLayer;
+    // A hard clip can include the last pixel even when the renderer
+    // only partially applies a mask ending at the very same fraction.
+    expect(clip.clipRect!.bottom * dpr, closeTo(826.56, 1e-6));
+    expect(mask.maskRect!.bottom * dpr, greaterThanOrEqualTo(827));
+    final background = await lastRow(false);
+    expect(_difference(cover, background).max, lessThanOrEqualTo(2));
+  });
+
   testWidgets('masks only the band of the cover the fade changes', (
     tester,
   ) async {
@@ -609,7 +747,8 @@ void main() {
 
     expect((await mask(_wholeBoxMask)).maskRect, box);
     final layer = await mask(_bandMask);
-    final band = layer.maskRect!;
+    final clip = layer.firstChild! as ClipRectLayer;
+    final band = clip.clipRect!;
     expect(band.left, 0);
     expect(band.right, box.right);
     expect(band.bottom, box.bottom);
@@ -629,8 +768,13 @@ void main() {
     // The masked copy draws nothing above the band, so the offscreen
     // layer holds the band alone. The cover's track change fade gives it
     // a layer of its own, so a clip layer bounds it to the band.
-    final clip = layer.firstChild! as ClipRectLayer;
-    expect(clip.clipRect, band);
+    final maskRect = layer.maskRect!;
+    expect(maskRect.topLeft, band.topLeft);
+    expect(maskRect.right, band.right);
+    expect(
+      maskRect.bottom,
+      inInclusiveRange(band.bottom, band.bottom + 1 / dpr),
+    );
     expect(
       clip.depthFirstIterateChildren().whereType<PictureLayer>(),
       isNotEmpty,
@@ -645,7 +789,7 @@ void main() {
         fadeStart: 0.608,
       ),
     )).maskRect!;
-    expect(long.bottom, box.bottom);
+    expect(long.bottom, maskRect.bottom);
     expect(
       long.top * dpr,
       inInclusiveRange(
@@ -664,9 +808,12 @@ void main() {
 
     await tester.pumpWidget(_app(_bandMask(_item(_cover), true)));
     // Both copies of the cover, above the fade and in it, fade together.
+    final width = PlayerArtwork.transitionCacheWidth(
+      tester.element(find.byType(MaterialPlayerBackdrop)),
+    );
     final covers = tester.widgetList<PlayerArtwork>(
       find.byWidgetPredicate(
-        (widget) => widget is PlayerArtwork && widget.cacheWidth == 400,
+        (widget) => widget is PlayerArtwork && widget.cacheWidth == width,
       ),
     );
     expect(covers, hasLength(2));

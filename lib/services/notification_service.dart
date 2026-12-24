@@ -5,11 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:mornye/constants/app_info.dart';
-import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/notification_link.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/services/verification_notification.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/utils/user_facing_error.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -25,6 +28,8 @@ class NotificationService {
   bool _isInitialized = false;
   Future<void>? _initialization;
   final verificationNotifications = VerificationNotificationRouter();
+  NotificationLink? _pendingLink;
+  void Function(NotificationLink link)? _onOpen;
   bool _notificationPermissionRequested = false;
   AppLocalizations? _l10n;
 
@@ -49,6 +54,111 @@ class NotificationService {
   // Kinds whose progress is displayed by the system task itself.
   final Set<String> _serviceNotificationKinds = {};
 
+  // Whether a Live Activity shows the running downloads on iOS.
+  bool _iosShowsDownloads = false;
+  String? _iosDownloadCover;
+
+  /// What the app's own Live Activity calls its buttons and states.
+  @visibleForTesting
+  Map<String, String> get activityLabels => {
+    'pause': _l10n?.actionPause ?? 'Pause',
+    'resume': _l10n?.actionResume ?? 'Resume',
+    'cancel': _l10n?.dialogCancel ?? 'Cancel',
+    'paused': _l10n?.homeDownloadsPaused ?? 'Downloads paused',
+    'waiting': _l10n?.liveActivityWaiting ?? 'Open Mornye to go on',
+  };
+
+  /// What the app's own Live Activity shows of a run of downloads, in place
+  /// of the one text the system's has room for.
+  @visibleForTesting
+  static Map<String, Object?> downloadActivity({
+    required String headline,
+    required ({int done, int total, int percent}) run,
+    String detail = '',
+    String status = '',
+  }) => {
+    'headline': headline,
+    'detail': detail,
+    'short': run.total > 1 ? '${run.done}/${run.total}' : '${run.percent}%',
+    'status': status,
+  };
+
+  /// "2.4 MB/s • 0:42 left", as far as it is known.
+  @visibleForTesting
+  String downloadPaceLabel(double speedMBps, Duration? left) => [
+    if (speedMBps > 0) '${speedMBps.toStringAsFixed(1)} MB/s',
+    if (left != null)
+      _l10n?.spokenTimeLeft(formatClock(left.inSeconds)) ??
+          '${formatClock(left.inSeconds)} left',
+  ].join(' • ');
+
+  /// iOS only: keeps a run of [count] downloads going in the background.
+  Future<void> beginIosDownloadWork({
+    required int count,
+    required String trackName,
+  }) async {
+    _iosDownloadCover = null;
+    _iosShowsDownloads = await PlatformBridge.beginBackgroundDownloadTask(
+      title: count > 1
+          ? downloadingCountLabel(count)
+          : _downloadingTrackLabel(trackName),
+      activity: {
+        ...downloadActivity(
+          headline: count > 1 ? downloadingCountLabel(count) : trackName,
+          run: (done: 0, total: count, percent: 0),
+        ),
+        'labels': activityLabels,
+      },
+    );
+  }
+
+  /// [pausedSongs] wait for a Resume outside the app, or for the app itself.
+  Future<void> endIosDownloadWork({bool success = true, int pausedSongs = 0}) {
+    _iosShowsDownloads = false;
+    _iosDownloadCover = null;
+    return PlatformBridge.endBackgroundDownloadTask(
+      success: success,
+      pausedSongs: pausedSongs,
+    );
+  }
+
+  /// Gives the Live Activity the cover at [url], where it can show one.
+  Future<void> _showIosDownloadCover(String url) async {
+    if (!_iosShowsDownloads || url == _iosDownloadCover) return;
+    _iosDownloadCover = url;
+    try {
+      if (!await PlatformBridge.setBackgroundDownloadCover() || url.isEmpty) {
+        return;
+      }
+      final artwork = await PlayerWidgetService.readArtwork(Uri.tryParse(url));
+      if (artwork == null || url != _iosDownloadCover) return;
+      await PlatformBridge.setBackgroundDownloadCover(artwork.png);
+    } catch (e) {
+      debugPrint('Download activity cover unavailable: $e');
+    }
+  }
+
+  Future<bool> _showInIosDownloadWork({
+    required String title,
+    required String text,
+    required int progress,
+    required Map<String, Object?> activity,
+  }) async {
+    if (!_iosShowsDownloads) return false;
+    try {
+      return _iosShowsDownloads =
+          await PlatformBridge.updateBackgroundDownloadTask(
+            title: title,
+            text: text,
+            progress: progress,
+            activity: activity,
+          );
+    } catch (e) {
+      debugPrint('Download activity could not update: $e');
+      return false;
+    }
+  }
+
   /// Keeps user-started work running when the screen turns off (Android
   /// foreground service, iOS background task). Pair with [endBackgroundWork].
   Future<void> beginBackgroundWork(
@@ -62,6 +172,7 @@ class NotificationService {
         kind,
         title: title,
         onCancel: onCancel,
+        labels: Platform.isIOS ? activityLabels : null,
       );
       if (started && (Platform.isAndroid || onCancel != null)) {
         _serviceNotificationKinds.add(kind);
@@ -129,11 +240,21 @@ class NotificationService {
             'Downloading ${AppInfo.appName} v$version',
       );
 
+  /// Moves the progress of work already running in the background.
+  Future<void> showWorkProgress(
+    String kind, {
+    required String title,
+    required String body,
+    required int progress,
+  }) =>
+      _showInBackgroundWork(kind, title: title, body: body, progress: progress);
+
   Future<bool> _showInBackgroundWork(
     String kind, {
     required String title,
     required String body,
     required int progress,
+    String? detail,
   }) async {
     if (!_serviceNotificationKinds.contains(kind)) return false;
     try {
@@ -141,6 +262,7 @@ class NotificationService {
         kind,
         title: title,
         text: body,
+        detail: detail,
         progress: progress,
       );
     } catch (e) {
@@ -182,6 +304,31 @@ class NotificationService {
   bool get _showsProgressNotifications => !isDesktopPlatform;
   bool? _macOSPermissionGranted;
 
+  /// Notifications that always lead to the same page, by id.
+  static final _pagePayloads = {
+    downloadProgressId: const NotificationLink(
+      NotificationPage.downloads,
+    ).encode(),
+  };
+
+  /// Opens the page of a tapped notification; one tapped before this is set
+  /// waits for it.
+  set onOpen(void Function(NotificationLink link)? open) {
+    _onOpen = open;
+    final link = _pendingLink;
+    if (open == null || link == null) return;
+    _pendingLink = null;
+    open(link);
+  }
+
+  void _receiveTap(String? payload) {
+    verificationNotifications.receive(payload);
+    final link = NotificationLink.parse(payload);
+    if (link == null) return;
+    final open = _onOpen;
+    open == null ? _pendingLink = link : open(link);
+  }
+
   Future<void> initialize() {
     if (_isInitialized) return Future.value();
     return _initialization ??= _initialize().whenComplete(() {
@@ -218,18 +365,15 @@ class NotificationService {
 
     await _notifications.initialize(
       settings: initSettings,
-      onDidReceiveNotificationResponse: (response) {
-        verificationNotifications.receive(response.payload);
-      },
+      onDidReceiveNotificationResponse: (response) =>
+          _receiveTap(response.payload),
     );
     // Linux delivers launch responses through initialize's callback and does
     // not implement the separate launch-details query.
     if (defaultTargetPlatform != TargetPlatform.linux) {
       final launch = await _notifications.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp == true) {
-        verificationNotifications.receive(
-          launch?.notificationResponse?.payload,
-        );
+        _receiveTap(launch?.notificationResponse?.payload);
       }
     }
 
@@ -326,7 +470,7 @@ class NotificationService {
         title: title,
         body: body,
         notificationDetails: details,
-        payload: payload,
+        payload: payload ?? _pagePayloads[id],
       );
     } on PlatformException catch (e) {
       final isNotificationsNotAllowed =
@@ -414,18 +558,21 @@ class NotificationService {
 
   /// The active foreground service owns the progress bar. If Android
   /// declines it, replace a local notification with the same run's result.
+  /// [detail] is [body] for a Live Activity, which shows [progress] apart.
   Future<void> showBatchProgress({
     required String kind,
     required int id,
     required String title,
     required String body,
     required int progress,
+    String? detail,
   }) async {
     if (!_showsProgressNotifications) return;
     if (await _showInBackgroundWork(
       kind,
       title: title,
       body: body,
+      detail: detail,
       progress: progress,
     )) {
       return;
@@ -461,22 +608,53 @@ class NotificationService {
     }
   }
 
+  String downloadingCountLabel(int count) =>
+      _l10n?.queueDownloadingCount(count) ?? 'Downloading ($count)';
+
+  String _downloadingTrackLabel(String trackName) =>
+      _l10n?.notifDownloadingTrack(trackName) ?? 'Downloading $trackName';
+
+  /// With several [downloads] at once, [trackName] is already the whole title
+  /// ([downloadingCountLabel]) and [firstTrack] names one of them. [run]
+  /// counts every queued download together.
   Future<void> showDownloadProgress({
     required String trackName,
     required String artistName,
     required int progress,
     required int total,
+    required ({int done, int total, int percent}) run,
+    int downloads = 1,
+    String firstTrack = '',
+    double speedMBps = 0,
+    Duration? timeLeft,
+    String coverUrl = '',
   }) async {
     if (!_showsProgressNotifications) return;
-    if (!_isInitialized) await initialize();
-
     final percentage = total > 0 ? (progress * 100 ~/ total) : 0;
+    final title = downloads > 1 ? trackName : _downloadingTrackLabel(trackName);
+    if (await _showInIosDownloadWork(
+      title: title,
+      text: [
+        if (artistName.isNotEmpty) artistName,
+        '${run.percent}%',
+      ].join(' • '),
+      progress: run.percent,
+      activity: downloadActivity(
+        headline: trackName,
+        detail: downloads > 1 ? firstTrack : artistName,
+        run: run,
+        status: downloadPaceLabel(speedMBps, timeLeft),
+      ),
+    )) {
+      unawaited(_showIosDownloadCover(coverUrl));
+      return;
+    }
+    if (!_isInitialized) await initialize();
 
     await _showSafely(
       id: downloadProgressId,
-      title:
-          _l10n?.notifDownloadingTrack(trackName) ?? 'Downloading $trackName',
-      body: '$artistName • $percentage%',
+      title: title,
+      body: [if (artistName.isNotEmpty) artistName, '$percentage%'].join(' • '),
       details: _details(progress: percentage),
     );
   }
@@ -484,15 +662,30 @@ class NotificationService {
   Future<void> showDownloadFinalizing({
     required String trackName,
     required String artistName,
+    required ({int done, int total, int percent}) run,
   }) async {
     if (!_showsProgressNotifications) return;
+    final title =
+        _l10n?.notifFinalizingTrack(trackName) ?? 'Finalizing $trackName';
+    final body = '$artistName • $embeddingMetadataLabel';
+    if (await _showInIosDownloadWork(
+      title: title,
+      text: body,
+      progress: run.percent,
+      activity: downloadActivity(
+        headline: trackName,
+        detail: embeddingMetadataLabel,
+        run: run,
+      ),
+    )) {
+      return;
+    }
     if (!_isInitialized) await initialize();
 
     await _showSafely(
       id: downloadProgressId,
-      title: _l10n?.notifFinalizingTrack(trackName) ?? 'Finalizing $trackName',
-      body:
-          '$artistName • ${_l10n?.notifEmbeddingMetadata ?? 'Embedding metadata...'}',
+      title: title,
+      body: body,
       details: _details(progress: 100),
     );
   }
@@ -683,7 +876,8 @@ class NotificationService {
     }
     if (errorCount > 0) {
       extras.add(
-        _l10n?.notifLibraryScanErrors(errorCount) ?? '$errorCount errors',
+        _l10n?.notifLibraryScanErrors(errorCount) ??
+            '$errorCount ${errorCount == 1 ? 'error' : 'errors'}',
       );
     }
     final suffix = extras.isEmpty ? '' : ' (${extras.join(', ')})';
@@ -703,7 +897,7 @@ class NotificationService {
     await _showSafely(
       id: libraryScanId,
       title: _l10n?.notifLibraryScanFailed ?? 'Library scan failed',
-      body: message,
+      body: _l10n?.errorMessage(message) ?? userFacingErrorMessage(message),
       details: _details(library: true),
     );
   }
@@ -808,9 +1002,11 @@ class NotificationService {
 
   /// Tells that followed shows have new [episodes]. One episode names its
   /// show and title; several collapse into one notice with their count.
+  /// [feedUrl] is the show they belong to, when it is only one.
   Future<void> showNewEpisodes(
-    List<({String showTitle, String episodeTitle})> episodes,
-  ) async {
+    List<({String showTitle, String episodeTitle})> episodes, {
+    String? feedUrl,
+  }) async {
     if (episodes.isEmpty) return;
     if (!_isInitialized) await initialize();
     final content = newEpisodesContent(
@@ -823,6 +1019,10 @@ class NotificationService {
       id: newEpisodesId,
       title: content.title,
       body: content.body,
+      payload: NotificationLink(
+        NotificationPage.episodes,
+        feedUrl: feedUrl,
+      ).encode(),
       details: const NotificationDetails(
         android: AndroidNotificationDetails(
           newEpisodesChannelId,
@@ -844,7 +1044,6 @@ class NotificationService {
     );
   }
 
-  /// The title and body of the new episode notice for [episodes].
   @visibleForTesting
   static ({String title, String body}) newEpisodesContent(
     List<({String showTitle, String episodeTitle})> episodes, {

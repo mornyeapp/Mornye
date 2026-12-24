@@ -24,7 +24,6 @@ class RadioDirectoryException implements Exception {
       '${detail == null ? '' : ': $detail'})';
 }
 
-/// A country the directory knows, with how many stations it lists there.
 @immutable
 class RadioCountry {
   const RadioCountry({
@@ -47,7 +46,6 @@ class RadioCountry {
   int get hashCode => Object.hash(code, name);
 }
 
-/// A tag the directory knows, with how many stations carry it.
 @immutable
 class RadioTag {
   const RadioTag({required this.name, required this.stationCount});
@@ -62,7 +60,6 @@ class RadioTag {
   int get hashCode => name.hashCode;
 }
 
-/// How a station list is sorted.
 enum RadioStationOrder {
   clicks('clickcount'),
   votes('votes'),
@@ -204,7 +201,6 @@ class RadioDirectory {
   @visibleForTesting
   String? get currentMirror => _mirror;
 
-  /// Stations matching [query].
   Future<List<RadioStation>> search(RadioStationQuery query) =>
       _stations('/json/stations/search', query.toParameters());
 
@@ -216,7 +212,6 @@ class RadioDirectory {
   Future<List<RadioStation>> topByVotes({int limit = 50}) =>
       _stations('/json/stations/topvote/$limit', const {'hidebroken': 'true'});
 
-  /// The most played stations in [countryCode].
   Future<List<RadioStation>> topInCountry(
     String countryCode, {
     RadioStationOrder order = RadioStationOrder.clicks,
@@ -262,7 +257,7 @@ class RadioDirectory {
     final seen = <String>{};
     for (final entry in _list(answer)) {
       final code = _text(entry['iso_3166_1']).toUpperCase();
-      final name = RadioStation.tidyName(_text(entry['name']));
+      final name = RadioStation.tidyCountry(_text(entry['name']));
       if (code.length != 2 || name.isEmpty || !seen.add(code)) continue;
       countries.add(
         RadioCountry(
@@ -499,8 +494,9 @@ class RadioDirectory {
       streamUrl: stream,
       homepage: _text(entry['homepage']).trim(),
       artUrl: _text(entry['favicon']).trim(),
-      country: RadioStation.tidyName(_text(entry['country'])),
+      country: RadioStation.tidyCountry(_text(entry['country'])),
       countryCode: _text(entry['countrycode']).trim().toUpperCase(),
+      region: RadioStation.tidyName(_text(entry['state'])),
       language: _tidyList(_text(entry['language'])).join(','),
       tags: _tidyList(_text(entry['tags']), lowerCase: true),
       codec: codec.toUpperCase() == 'UNKNOWN' ? '' : codec,

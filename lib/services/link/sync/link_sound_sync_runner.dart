@@ -7,7 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_protocol.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_store.dart';
@@ -160,7 +163,6 @@ class LinkSyncGroup {
   final ProviderListenable<LinkSyncCarrier>? carrier;
 }
 
-/// The sound settings group ("Sync sound settings").
 final linkSoundSyncGroup = LinkSyncGroup(
   op: LinkSoundSyncOps.preferences,
   label: 'sound settings',
@@ -184,13 +186,16 @@ final linkSoundSyncGroup = LinkSyncGroup(
 ///
 /// App-lifetime on phones: the app root keeps it alive.
 class LinkPreferenceSyncRunner extends Notifier<void> {
-  LinkPreferenceSyncRunner(this._group);
+  LinkPreferenceSyncRunner(this._group, this._serverId);
 
   final LinkSyncGroup _group;
+  final String _serverId;
+  int? _sentRevision;
 
   LinkClientApi? _client;
   StreamSubscription<LinkConnectionState>? _states;
   StreamSubscription<Map<String, dynamic>>? _messages;
+  StreamSubscription<void>? _regranted;
   Timer? _debounce;
   bool _debouncedForce = false;
   Future<void>? _running;
@@ -202,7 +207,12 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
   @override
   void build() {
     ref.onDispose(_detach);
-    ref.listen(linkActiveClientProvider, (_, client) => _attach(client));
+    linkComputerRegrants(
+      ref,
+      () => _client,
+      LinkPermission.settings,
+      () => unawaited(_run(force: true)),
+    );
     ref.listen(_group.option, (previous, option) {
       if (previous?.enabled == option.enabled) return;
       if (option.enabled) {
@@ -215,7 +225,16 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
     for (final edit in _group.edits) {
       ref.listen(edit, (_, _) => _localChanged());
     }
-    _attach(ref.read(linkActiveClientProvider));
+    final clientProvider = linkClientForServerProvider(_serverId);
+    final changes = ref.watch(_group.sync).changes;
+    void changed() {
+      if (changes.value != _sentRevision) _localChanged();
+    }
+
+    changes.addListener(changed);
+    ref.onDispose(() => changes.removeListener(changed));
+    ref.listen(clientProvider, (_, client) => _attach(client));
+    _attach(ref.read(clientProvider));
   }
 
   /// Syncs now; completes when done. Does nothing while the switch is off.
@@ -243,6 +262,10 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
         );
       }
     });
+    // Changes the host held back while settings were off.
+    _regranted = linkOnRegranted(client, const {
+      LinkPermission.settings,
+    }, () => unawaited(_run(force: true)));
     if (client.connectionState == LinkConnectionState.connected) {
       // Never start work while building; start after build returns.
       scheduleMicrotask(() {
@@ -258,9 +281,12 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
     _debouncedForce = false;
     unawaited(_states?.cancel());
     unawaited(_messages?.cancel());
+    unawaited(_regranted?.cancel());
     _states = null;
     _messages = null;
+    _regranted = null;
     _client = null;
+    _sentRevision = null;
     _unsupported = false;
   }
 
@@ -313,7 +339,8 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
     if (!ref.mounted ||
         !_enabled ||
         _unsupported ||
-        client.connectionState != LinkConnectionState.connected) {
+        client.connectionState != LinkConnectionState.connected ||
+        !await linkComputerAllowsSync(ref, client, LinkPermission.settings)) {
       return;
     }
     final op = _group.op;
@@ -325,19 +352,34 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
     };
     try {
       final mine = await sync.exchange(const []);
-      if (!force && mine.captured == 0) return;
+      // Another computer may already have captured this edit in the
+      // shared ledger. Each host acknowledges its own last revision.
+      bool current() =>
+          ref.mounted &&
+          identical(_client, client) &&
+          _enabled &&
+          client.connectionState == LinkConnectionState.connected &&
+          ref
+              .read(linkComputerPermissionsProvider)
+              .allows(_serverId, LinkPermission.settings);
+      if (!current() || (!force && _sentRevision == mine.revision)) return;
       final body = {
         'device': mine.device,
         'items': [for (final item in mine.items) item.toJson()],
       };
       var reply = await client.post(op, body);
+      if (!current()) return;
       if (carrier != null &&
           reply is Map &&
           reply[linkSyncResendField] == true) {
-        reply = await client.post(op, {
-          ...body,
-          ...await carrier.attach(mine.items, const [], asked: true),
-        });
+        final attachments = await carrier.attach(
+          mine.items,
+          const [],
+          asked: true,
+        );
+        if (!current()) return;
+        reply = await client.post(op, {...body, ...attachments});
+        if (!current()) return;
       }
       if (reply is! Map || reply['items'] is! List) {
         throw const LinkException('invalid', 'Malformed preferences reply');
@@ -348,7 +390,16 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
         fallbackOrigin: peer is String ? peer : null,
       );
       if (carrier != null) (items, _) = await carrier.receive(reply, items);
+      if (!current()) return;
       final applied = await sync.exchange(items);
+      if (!current()) return;
+      // Don't echo a peer's own reply. If a different edit landed during
+      // the request, only the version we actually sent was acknowledged.
+      _sentRevision =
+          applied.captured == 0 &&
+              applied.revision == mine.revision + (applied.applied > 0 ? 1 : 0)
+          ? applied.revision
+          : mine.revision;
       if (applied.applied > 0) {
         _log.i('Applied ${applied.applied} $label from the computer');
       }
@@ -366,9 +417,10 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
 }
 
 class LinkSoundSyncRunner extends LinkPreferenceSyncRunner {
-  LinkSoundSyncRunner() : super(linkSoundSyncGroup);
+  LinkSoundSyncRunner(String serverId) : super(linkSoundSyncGroup, serverId);
 }
 
-final linkSoundSyncRunnerProvider = NotifierProvider<LinkSoundSyncRunner, void>(
-  LinkSoundSyncRunner.new,
-);
+final linkSoundSyncRunnerForServerProvider = NotifierProvider.autoDispose
+    .family<LinkSoundSyncRunner, void, String>(
+      (serverId) => LinkSoundSyncRunner(serverId),
+    );

@@ -25,7 +25,16 @@ import java.util.concurrent.atomic.AtomicInteger
  * Progress updates are coalesced on a dedicated notification thread.
  */
 class BackgroundWorkService : Service() {
-    private data class Work(val title: String, val text: String, val progress: Int, val batch: Boolean)
+    private data class Work(
+        val title: String,
+        val text: String,
+        val progress: Int,
+        val batch: Boolean,
+        val live: Boolean,
+        /** Set when the app can stop this work. */
+        val cancelKind: String? = null,
+        val icon: Int = R.drawable.ic_notification_mornye,
+    )
 
     companion object {
         private const val CHANNEL_ID = "background_work"
@@ -44,11 +53,17 @@ class BackgroundWorkService : Service() {
          * Returns false when Android refuses a foreground service (for example
          * when started from the background); the work then runs as before.
          */
-        fun start(context: Context, kind: String, title: String, text: String): Boolean {
+        fun start(
+            context: Context,
+            kind: String,
+            title: String,
+            text: String,
+            cancellable: Boolean = false,
+        ): Boolean {
             synchronized(works) {
                 if (instance?.stopping == true) return false
                 works.remove(kind)
-                works[kind] = Work(title, text, -1, kind.startsWith("batch_"))
+                works[kind] = work(kind, title, text, -1, cancellable)
             }
             val active = instance
             if (active != null && active.inForeground && !active.stopping) {
@@ -72,9 +87,9 @@ class BackgroundWorkService : Service() {
 
         /** [progress] is a percentage, or negative for indeterminate. */
         fun update(kind: String, title: String, text: String, progress: Int): Boolean {
-            val work = Work(title, text, progress.coerceAtMost(100), kind.startsWith("batch_"))
             synchronized(works) {
-                if (!works.containsKey(kind)) return false
+                val current = works[kind] ?: return false
+                val work = work(kind, title, text, progress.coerceAtMost(100), current.cancelKind != null)
                 if (works[kind] == work && works.keys.lastOrNull() == kind) return true
                 works.remove(kind)
                 works[kind] = work
@@ -95,6 +110,20 @@ class BackgroundWorkService : Service() {
                 active.notificationRefresh.request(immediately = true)
             }
         }
+
+        private fun work(kind: String, title: String, text: String, progress: Int, cancellable: Boolean) = Work(
+            title,
+            text,
+            progress,
+            batch = kind.startsWith("batch_"),
+            live = isLiveWorkKind(kind),
+            cancelKind = kind.takeIf { cancellable },
+            icon = when {
+                kind.startsWith("link_transfer_in_") -> R.drawable.ic_notification_receive
+                kind.startsWith("link_transfer_") -> R.drawable.ic_notification_send
+                else -> R.drawable.ic_notification_mornye
+            },
+        )
 
         fun isActive(kind: String): Boolean = synchronized(works) { works.containsKey(kind) }
     }
@@ -146,7 +175,7 @@ class BackgroundWorkService : Service() {
         if (stopping) return START_NOT_STICKY
         // startForegroundService requires startForeground even when the work
         // already ended before this command arrived.
-        val current = latestWork() ?: Work("Mornye", "", -1, false)
+        val current = latestWork() ?: Work("Mornye", "", -1, batch = false, live = false)
         if (!inForeground) {
             val notification = buildNotification(current)
             try {
@@ -238,7 +267,7 @@ class BackgroundWorkService : Service() {
         val pendingIntent = mainActivityContentIntent()
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(work.title)
-            .setSmallIcon(R.drawable.ic_notification_mornye)
+            .setSmallIcon(work.icon)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -255,6 +284,14 @@ class BackgroundWorkService : Service() {
             builder.setProgress(100, work.progress, false)
         } else {
             builder.setProgress(0, 0, true)
+        }
+        if (work.live) builder.asLiveUpdate(RunProgress(0, 1, work.progress))
+        work.cancelKind?.let { kind ->
+            builder.addAction(
+                0,
+                getString(R.string.download_notification_cancel),
+                workControlIntent(WorkControlReceiver.ACTION_CANCEL_WORK, kind),
+            )
         }
         return builder.build()
     }

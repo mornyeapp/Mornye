@@ -91,7 +91,7 @@ final collectionTrackSortsProvider =
 
 /// The collections whose songs are not listed in their saved order.
 class CollectionTrackSorts extends Notifier<Map<String, CollectionTrackSort>> {
-  static const _prefsKey = 'collection_track_sorts';
+  static const prefsKey = 'collection_track_sorts';
   Future<void>? _loading;
 
   @override
@@ -103,7 +103,7 @@ class CollectionTrackSorts extends Notifier<Map<String, CollectionTrackSort>> {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final json = jsonDecode(prefs.getString(_prefsKey) ?? '{}');
+      final json = jsonDecode(prefs.getString(prefsKey) ?? '{}');
       if (json is! Map || json.isEmpty || !ref.mounted) return;
       final sorts = CollectionTrackSort.values.asNameMap();
       state = {
@@ -127,6 +127,16 @@ class CollectionTrackSorts extends Notifier<Map<String, CollectionTrackSort>> {
     unawaited(_save());
   }
 
+  /// Replaces the sorts with [saved], the stored text of a backup.
+  Future<void> restoreFromBackup(String saved) async {
+    await _loading;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(prefsKey, saved);
+    if (!ref.mounted) return;
+    state = const {};
+    await (_loading = _load());
+  }
+
   Future<void> _save() async {
     try {
       await _loading;
@@ -135,7 +145,7 @@ class CollectionTrackSorts extends Notifier<Map<String, CollectionTrackSort>> {
         for (final entry in state.entries) entry.key: entry.value.name,
       });
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefsKey, saved);
+      await prefs.setString(prefsKey, saved);
     } catch (error) {
       _log.w('Could not save the collection sort: ${error.runtimeType}');
     }

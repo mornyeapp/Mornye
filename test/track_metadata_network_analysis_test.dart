@@ -10,6 +10,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/audio_analysis_widget.dart';
 import 'package:mornye/widgets/hires_check_card.dart';
 
+import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -66,8 +67,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(findByTooltip('Show menu'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
+        await pumpFrames(tester);
         if (protocol == NetworkProtocol.http ||
             protocol == NetworkProtocol.subsonic) {
           expect(find.text('Delete'), findsNothing);
@@ -83,10 +83,10 @@ void main() {
           expect(find.text('Save Cover Art'), findsWidgets);
           expect(find.text('Save Lyrics (.lrc)'), findsWidgets);
           await tester.ensureVisible(find.text('Delete').last);
-          await tester.tap(find.text('Delete').last);
           await tester.pump();
-          await tester.pump(const Duration(milliseconds: 500));
-          await tester.pump(const Duration(milliseconds: 500));
+          await tester.tap(find.text('Delete').last);
+          // The menu leaves, then the question comes.
+          await pumpFrames(tester, 40);
           expect(
             find.textContaining(
               'permanently delete the file from your network storage',

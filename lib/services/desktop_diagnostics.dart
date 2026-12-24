@@ -365,10 +365,9 @@ class DesktopDiagnostics {
   /// user's logging preference.
   void writeEntry(LogEntry entry) {
     final native = entry.isFromNative ? ' [Native]' : '';
-    final error = entry.error == null ? '' : ' | ${entry.error}';
     _writeLine(
       '${entry.timestamp.toIso8601String()} [${entry.level}]$native '
-      '[${entry.tag}] ${entry.message}$error',
+      '[${entry.tag}] ${entry.reportText}',
     );
   }
 

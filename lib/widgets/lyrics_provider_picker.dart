@@ -3,19 +3,32 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_provider_names.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopHairline;
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/lyrics_editor_sheet.dart'
+    show canSavePlayerLyrics;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_choice_settle.dart';
+
+final _log = AppLogger('LyricsPicker');
 
 typedef LyricsProviderLoader = Future<List<String>> Function();
 typedef LyricsProviderFetcher =
@@ -74,8 +87,75 @@ List<String> lyricsPreviewLines(String lyrics, {int limit = 3}) {
   return lines;
 }
 
+/// Whether the player offers other lyrics for [metadata]'s track: a song the
+/// providers can look up, in a file the app can write.
+bool canChoosePlayerLyrics(PlayerMetadataController metadata) =>
+    metadata.canSearchOnline && canSavePlayerLyrics(metadata);
+
+/// Lets the user pick other lyrics for the playing song and saves them the
+/// way the lyrics editor does. The song is the one that played when the
+/// sheet opened, even if playback moves on meanwhile.
+Future<void> choosePlayerLyrics(
+  BuildContext context,
+  PlayerMetadataController metadata, {
+  LyricsProviderLoader? loadProviders,
+  LyricsProviderFetcher? fetch,
+}) async {
+  if (!canChoosePlayerLyrics(metadata)) return;
+  final edit = metadata.beginLyricsEdit();
+  if (edit == null) return;
+  final l10n = context.l10n;
+  final settings = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(settingsProvider.notifier);
+  final replaces = !metadata.lyrics.isEmpty;
+  // Only SMB and WebDAV network songs can be rewritten in place.
+  if (edit.source.startsWith('network://') &&
+      !await NetworkStorageService.instance.canEditFile(edit.source)) {
+    if (context.mounted) {
+      showAppSnackBar(context, content: Text(l10n.lyricsEditReadOnly));
+    }
+    return;
+  }
+  // The backend's provider list follows the lyrics settings.
+  await settings.syncLyricsSettingsToBackend();
+  if (!context.mounted) return;
+  final chosen = await showLyricsProviderPicker(
+    context,
+    title: edit.item.title,
+    artist: primaryArtistName(edit.item.artist ?? ''),
+    durationMs: edit.item.duration?.inMilliseconds ?? 0,
+    loadProviders: loadProviders,
+    fetch: fetch,
+    confirm: replaces
+        ? (sheetContext) => showAppConfirmDialog(
+            sheetContext,
+            title: l10n.lyricsPickerReplaceTitle,
+            message: l10n.lyricsPickerReplaceMessage,
+            confirmLabel: l10n.lyricsPickerReplace,
+          )
+        : null,
+  );
+  if (chosen == null) return;
+  String message;
+  try {
+    await metadata.saveEditedLyrics(
+      // An instrumental answer without text is saved as the tag that says so.
+      chosen.trim().isEmpty ? '[instrumental:true]' : chosen,
+      edit: edit,
+    );
+    message = l10n.lyricsEditSaved;
+  } catch (error) {
+    _log.w('Could not save the chosen lyrics: $error');
+    message = l10n.lyricsEditSaveFailed;
+  }
+  if (context.mounted) showAppSnackBar(context, content: Text(message));
+}
+
 /// Asks every enabled lyrics provider for this track and returns the lyrics
-/// the user picks, or null when the sheet is dismissed.
+/// the user picks, or null when the sheet is dismissed. With [confirm], a
+/// pick only counts once it answers true; otherwise the list stays open.
 Future<String?> showLyricsProviderPicker(
   BuildContext context, {
   required String title,
@@ -84,6 +164,7 @@ Future<String?> showLyricsProviderPicker(
   int durationMs = 0,
   LyricsProviderLoader? loadProviders,
   LyricsProviderFetcher? fetch,
+  Future<bool> Function(BuildContext context)? confirm,
 }) {
   return showAppBottomSheet<String>(
     context: context,
@@ -105,6 +186,7 @@ Future<String?> showLyricsProviderPicker(
             spotifyId: spotifyId,
             durationMs: durationMs,
           ),
+      confirm: confirm,
     ),
   );
 }
@@ -115,10 +197,14 @@ class LyricsProviderPicker extends ConsumerStatefulWidget {
   final LyricsProviderLoader loadProviders;
   final LyricsProviderFetcher fetch;
 
+  /// Asked before a pick closes the sheet.
+  final Future<bool> Function(BuildContext context)? confirm;
+
   const LyricsProviderPicker({
     super.key,
     required this.loadProviders,
     required this.fetch,
+    this.confirm,
   });
 
   @override
@@ -126,13 +212,30 @@ class LyricsProviderPicker extends ConsumerStatefulWidget {
       _LyricsProviderPickerState();
 }
 
-class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
+class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
   /// Searches at once; the rest wait their turn so a long provider list
   /// does not occupy every native worker.
   static const _concurrency = 4;
+  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
   List<String>? _providers;
   final _results = <String, LyricsProviderResult>{};
+
+  /// The provider picked in the Material style, checked until the sheet
+  /// closes.
+  String? _chosen;
+
+  Future<void> _choose(String provider, String lyrics) async {
+    final confirm = widget.confirm;
+    if (choiceSettling) return;
+    if (confirm != null && !await confirm(context)) return;
+    if (!mounted) return;
+    settleThen(
+      () => Navigator.pop(context, lyrics),
+      show: () => _chosen = provider,
+    );
+  }
 
   @override
   void initState() {
@@ -220,6 +323,8 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
       padding: const EdgeInsets.only(bottom: 16),
       children: [
         SettingsGroup(
+          // Material wraps each row in its easing, still one row each.
+          connected: materialRefreshedLayout(context) ? true : null,
           children: [
             for (var index = 0; index < providers.length; index++)
               _tile(
@@ -344,7 +449,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
               color: colors.onSurfaceVariant,
             )
           : null,
-      onTap: usable ? () => Navigator.pop(context, result.lyrics) : null,
+      onTap: usable ? () => _choose(provider, result.lyrics) : null,
       rule: !last,
     );
     // Providers without lyrics stay listed, dimmed, as on a phone.
@@ -361,6 +466,32 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
     final preview = result == null || result.kind == LyricsResultKind.none
         ? const <String>[]
         : lyricsPreviewLines(result.lyrics);
+    // A Material row applies on tap, so it has no page arrow: the spinner
+    // gives way to an empty slot, which takes the check when picked.
+    final refreshed = materialRefreshedLayout(context);
+    final Widget? trailing;
+    if (refreshed) {
+      final swap = AppMotion.effectsFast(context, _still);
+      trailing = AnimatedSwitcher(
+        duration: swap.duration,
+        switchInCurve: swap.curve,
+        switchOutCurve: swap.leaving,
+        child: result == null
+            ? const AppLoadingIndicator(
+                key: ValueKey('loading'),
+                size: 20,
+                strokeWidth: 2,
+              )
+            : SettingsChoiceMark(
+                key: const ValueKey('mark'),
+                selected: _chosen == provider,
+              ),
+      );
+    } else {
+      trailing = result == null
+          ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+          : null;
+    }
     final item = SettingsItem(
       key: ValueKey('lyrics-provider-$provider'),
       title: lyricsProviderDisplayName(provider, extensionNames),
@@ -376,14 +507,31 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
                 style: previewStyle,
               ),
             ),
-      trailing: result == null
-          ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+      trailing: trailing,
+      selected: refreshed && result != null && result.usable
+          ? _chosen == provider
           : null,
       onTap: result != null && result.usable
-          ? () => Navigator.pop(context, result.lyrics)
+          ? () => _choose(provider, result.lyrics)
           : null,
       showDivider: !last,
     );
+    if (refreshed) {
+      // An answer grows the row and a provider without lyrics dims, both
+      // eased, so the list settles instead of jumping as results come in.
+      final dim = AppMotion.effects(context, _still);
+      return AnimatedSize(
+        duration: AppMotion.surface(context).duration,
+        curve: AppMotion.surface(context).curve,
+        alignment: Alignment.topCenter,
+        child: AnimatedOpacity(
+          duration: dim.duration,
+          curve: dim.curve,
+          opacity: result != null && !result.usable ? 0.5 : 1,
+          child: item,
+        ),
+      );
+    }
     // Providers without lyrics stay listed, dimmed, so the user sees
     // which ones were asked.
     return result != null && !result.usable

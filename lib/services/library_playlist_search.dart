@@ -30,7 +30,7 @@ Future<List<LibrarySearchHit>> searchLibraryPlaylists({
         (
           id: playlist.id,
           name: playlist.name,
-          cover: playlist.coverImagePath ?? playlist.previewCover,
+          cover: playlist.coverImagePath ?? playlist.firstSongCover,
           trackCount: playlist.trackCount,
         ),
     ],

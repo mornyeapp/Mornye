@@ -190,11 +190,11 @@ void main() {
     await _open(tester, _home(mornye: false));
     expect(tester.takeException(), isNull);
 
-    expect(find.text('Shortcuts'), findsOneWidget);
+    expect(find.text('Shuffle library'), findsOneWidget);
     expect(find.text(_title), findsOneWidget);
     expect(
       tester.getTopLeft(find.text(_title)).dy,
-      greaterThan(tester.getTopLeft(find.text('Shortcuts')).dy),
+      greaterThan(tester.getTopLeft(find.text('Shuffle library')).dy),
     );
     await tester.ensureVisible(find.text('Find music'));
     await tester.pump(const Duration(milliseconds: 300));
@@ -406,7 +406,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(find.text('Recently added'), findsNothing);
-      expect(find.text('Shortcuts'), findsNothing);
+      expect(find.text('Shuffle library'), findsNothing);
       expect(find.text(_title), findsNothing);
       expect(find.byType(EmptyState), findsOneWidget);
       expect(find.text('Home is empty'), findsOneWidget);

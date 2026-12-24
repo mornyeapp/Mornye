@@ -163,6 +163,13 @@ extension _TrackMetadataCover on _TrackMetadataScreenState {
         sourcePath != cleanFilePath) {
       return;
     }
+    // Most songs without embedded art already show their fallback. Finishing
+    // that lookup must not rebuild the whole page as its cover lands.
+    if (!force &&
+        _embeddedCoverPreviewPath == newPreviewPath &&
+        _embeddedCoverDimensions == newDimensions) {
+      return;
+    }
     // A song opened on its library cover changes to the file's own picture
     // here, often while the cover still flies in. Decoded first, the new
     // picture is there in the frame the cover lands or changes; otherwise
@@ -334,9 +341,8 @@ extension _TrackMetadataCover on _TrackMetadataScreenState {
   String get _coverHeroTag =>
       widget.coverHeroTag ??
       (_isLocalItem ? 'cover_lib_$_itemId' : 'cover_$_itemId');
-  String? get _coverUrl => _isLocalItem
-      ? null
-      : highResCoverUrl(normalizeRemoteHttpUrl(_downloadItem!.coverUrl));
+  String? get _coverUrl =>
+      _isLocalItem ? null : metadataRemoteCoverUrl(_downloadItem!.coverUrl);
 
   String? get _localCoverPath =>
       normalizeOptionalString(_editedMetadata?['cover_path']?.toString()) ??

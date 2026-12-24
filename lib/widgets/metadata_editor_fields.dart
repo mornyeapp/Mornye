@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_content_card.dart';
@@ -151,7 +152,7 @@ class MetadataEditorSwitchField extends StatelessWidget {
         children: [
           Material(
             color: metadataEditorFieldFill(context, cs),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(metadataEditorBoxRadius),
             clipBehavior: Clip.antiAlias,
             child: AppSwitchListTile(
               adaptive: true,
@@ -300,14 +301,17 @@ class MetadataEditorSelectionField extends StatelessWidget {
         ),
       );
     }
-    final radius = BorderRadius.circular(14);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6),
+            // A phone lines the label up with the text in the box.
+            padding: EdgeInsetsDirectional.only(
+              start: materialPhoneLayout(context) ? 16 : 4,
+              bottom: 6,
+            ),
             child: Text(
               label,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -317,37 +321,73 @@ class MetadataEditorSelectionField extends StatelessWidget {
               ),
             ),
           ),
-          Material(
-            color: metadataEditorFieldFill(context, cs),
-            borderRadius: radius,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: enabled ? onTap : null,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: enabled ? cs.onSurface : cs.outline,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.expand_more_rounded,
-                      color: enabled ? cs.onSurfaceVariant : cs.outline,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          _OpenerBox(
+            colorScheme: cs,
+            text: value,
+            onTap: enabled ? onTap : null,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The box of a row that opens something: a choice, or a section set as
+/// [MetadataEditorSectionCard.boxed].
+class _OpenerBox extends StatelessWidget {
+  const _OpenerBox({
+    required this.colorScheme,
+    required this.text,
+    required this.onTap,
+    this.open = false,
+  });
+
+  final ColorScheme colorScheme;
+  final String text;
+  final VoidCallback? onTap;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = colorScheme;
+    final enabled = onTap != null;
+    final turn = AppMotion.spatialFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return Material(
+      color: metadataEditorFieldFill(context, cs),
+      borderRadius: BorderRadius.circular(metadataEditorBoxRadius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: enabled ? cs.onSurface : cs.outline,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedRotation(
+                turns: open ? 0.5 : 0,
+                duration: turn.duration,
+                curve: turn.curve,
+                child: Icon(
+                  Icons.expand_more_rounded,
+                  color: enabled ? cs.onSurfaceVariant : cs.outline,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -363,6 +403,10 @@ class MetadataEditorSectionCard extends StatelessWidget {
   final VoidCallback? onHeaderTap;
   final bool expanded;
 
+  /// On a phone, a folding section opens from a choice's box instead of a
+  /// bare label.
+  final bool boxed;
+
   const MetadataEditorSectionCard({
     super.key,
     required this.colorScheme,
@@ -371,6 +415,7 @@ class MetadataEditorSectionCard extends StatelessWidget {
     required this.children,
     this.onHeaderTap,
     this.expanded = true,
+    this.boxed = false,
   });
 
   RoundedRectangleBorder _sectionCardShape(ColorScheme cs) {
@@ -419,6 +464,10 @@ class MetadataEditorSectionCard extends StatelessWidget {
           children: children,
         ),
       );
+    }
+
+    if (materialPhoneLayout(context)) {
+      return _buildPhone(context, turn: turn, unfold: unfold);
     }
 
     final headerRow = Row(
@@ -507,6 +556,91 @@ class MetadataEditorSectionCard extends StatelessWidget {
               shape: _sectionCardShape(cs),
               clipBehavior: Clip.antiAlias,
               child: content,
+            ),
+    );
+  }
+
+  /// A phone's section: a quiet label over fields that are boxes of their
+  /// own, with no card around them. A folding section's label is the row.
+  Widget _buildPhone(
+    BuildContext context, {
+    required AppMotionSpec turn,
+    required AppMotionSpec unfold,
+  }) {
+    final cs = colorScheme;
+    final tokens = context.tokens;
+    // Lined up with the text inside the fields below.
+    const inset = 16.0;
+    final label = Text(
+      title,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+        color: cs.onSurfaceVariant,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+    final collapsible = onHeaderTap != null;
+    final Widget header = collapsible && boxed
+        ? Padding(
+            padding: EdgeInsets.only(bottom: expanded ? tokens.gapMd : 0),
+            child: Semantics(
+              button: true,
+              expanded: expanded,
+              child: _OpenerBox(
+                colorScheme: cs,
+                text: title,
+                onTap: onHeaderTap,
+                open: expanded,
+              ),
+            ),
+          )
+        : collapsible
+        ? Semantics(
+            button: true,
+            expanded: expanded,
+            child: InkWell(
+              onTap: onHeaderTap,
+              borderRadius: BorderRadius.circular(tokens.radiusControl),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(inset, 0, 8, 0),
+                  child: Row(
+                    children: [
+                      Expanded(child: label),
+                      AnimatedRotation(
+                        turns: expanded ? 0.5 : 0,
+                        duration: turn.duration,
+                        curve: turn.curve,
+                        child: Icon(
+                          Icons.expand_more,
+                          size: 22,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(inset, 0, inset, 12),
+            child: Semantics(header: true, child: label),
+          );
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [header, ...children],
+    );
+    return Padding(
+      // The fields keep 14 below each; a section starts 32 under the last.
+      padding: EdgeInsets.only(top: collapsible && !boxed ? 4 : 18),
+      child: unfold.duration == Duration.zero
+          ? column
+          : AnimatedSize(
+              duration: unfold.duration,
+              curve: unfold.curve,
+              alignment: Alignment.topCenter,
+              child: column,
             ),
     );
   }

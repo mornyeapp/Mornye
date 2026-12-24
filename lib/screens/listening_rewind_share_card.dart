@@ -233,6 +233,30 @@ class _ShareCardRow extends StatelessWidget {
   }
 }
 
+/// Shares a captured Rewind image, or asks where to save it on a system that
+/// can't share one.
+@visibleForTesting
+Future<void> shareRewindImage(
+  File image, {
+  required String text,
+  Rect? origin,
+  bool? canShare,
+  LyricsCardSaver saveImage = saveShareCardWithSystemDialog,
+}) async {
+  // The Linux share target takes text only, never an image file.
+  if (!(canShare ?? !Platform.isLinux)) {
+    await saveImage(image.uri.pathSegments.last, await image.readAsBytes());
+    return;
+  }
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile(image.path, mimeType: 'image/png')],
+      text: text,
+      sharePositionOrigin: origin,
+    ),
+  );
+}
+
 /// Previews the card and shares it. Pops with true to share the visible slide
 /// instead, which the story captures itself.
 class _RewindShareSheet extends StatefulWidget {
@@ -258,7 +282,7 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
     final l10n = context.l10n;
     final button = _shareButtonKey.currentContext?.findRenderObject();
     final origin = button is RenderBox && button.hasSize
-        ? button.localToGlobal(Offset.zero) & button.size
+        ? AdaptiveUiScale.windowRectOf(context, button)
         : null;
     setState(() {
       _sharing = true;
@@ -275,12 +299,10 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
         opaque: true,
       );
       if (file == null) throw StateError('Card could not be captured');
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path, mimeType: 'image/png')],
-          text: l10n.listeningRewindIntroTitle,
-          sharePositionOrigin: origin,
-        ),
+      await shareRewindImage(
+        file,
+        text: l10n.listeningRewindIntroTitle,
+        origin: origin,
       );
     } catch (_) {
       if (mounted) setState(() => _notice = l10n.listeningRewindShareError);

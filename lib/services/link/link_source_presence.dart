@@ -7,6 +7,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
@@ -36,6 +37,7 @@ class LinkSourcePresence {
   bool _ready = false;
   bool Function(String source) _isLink = _none;
   Set<String> _connected = const {};
+  Set<String> _withheld = const {};
   final _disconnectedAt = <String, DateTime>{};
   late DateTime _since;
   bool _paused = false;
@@ -46,6 +48,7 @@ class LinkSourcePresence {
   /// True to show the songs of [source] (a `network://` host), false to hide
   /// them, null to leave them as they are.
   bool? availability(String source) {
+    if (_withheld.contains(source)) return false;
     if (!_enabled) return true;
     if (!_ready) return null;
     if (!_isLink(source)) return true;
@@ -71,6 +74,16 @@ class LinkSourcePresence {
     _ready = ready;
     _isLink = isLink;
     _connected = Set.unmodifiable(connected);
+    _changed();
+  }
+
+  /// The sources whose devices may not show their songs here: hidden,
+  /// connected or not and whatever the setting, kept for when they may.
+  set withheld(Set<String> sources) {
+    if (sources.length == _withheld.length && sources.containsAll(_withheld)) {
+      return;
+    }
+    _withheld = Set.unmodifiable(sources);
     _changed();
   }
 
@@ -138,6 +151,16 @@ final linkSourcePresenceProvider = Provider<LinkSourcePresence>((ref) {
     fireImmediately: true,
   );
   if (isDesktopPlatform) {
+    // Copying a phone's songs here covers showing them.
+    ref.listen(
+      linkDesktopHostProvider.select((state) => state.devices),
+      (_, devices) => presence.withheld = {
+        for (final device in devices)
+          if (!device.allows(LinkPermission.transfers))
+            linkPhoneSourceId(device.deviceId),
+      },
+      fireImmediately: true,
+    );
     ref.listen(
       linkDesktopHostProvider.select((state) => state.clients),
       (_, clients) => presence.update(
@@ -156,20 +179,19 @@ final linkSourcePresenceProvider = Provider<LinkSourcePresence>((ref) {
       (state) => (
         loaded: state.loaded,
         servers: state.servers,
-        active: state.activeServer,
-        connection: state.connection,
+        connections: state.connections,
       ),
     ),
     (_, state) {
       final sources = {for (final server in state.servers) server.connectionId};
-      final active = state.active;
       presence.update(
         ready: state.loaded,
         isLink: sources.contains,
         connected: {
-          if (active != null &&
-              state.connection == LinkConnectionState.connected)
-            active.connectionId,
+          for (final server in state.servers)
+            if (state.connections[server.serverId] ==
+                LinkConnectionState.connected)
+              server.connectionId,
         },
       );
     },

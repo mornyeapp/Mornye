@@ -1,11 +1,58 @@
+import 'package:flutter/rendering.dart'
+    show RenderCustomPaint, debugOnProfilePaint;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 
 void main() {
+  testWidgets('the loading morph paints without rebuilding its widgets', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Center(child: AppLoadingIndicator()),
+      ),
+    );
+    const step = Duration(microseconds: 16667);
+    await tester.pump(step);
+    final root = tester.element(find.byType(AppLoadingIndicator));
+    final paint = tester.renderObject<RenderCustomPaint>(
+      find.descendant(
+        of: find.byType(LoadingIndicator),
+        matching: find.byType(CustomPaint),
+      ),
+    );
+    expect(paint.size, const Size.square(32));
+    var paints = 0;
+    var builds = 0;
+    final previousPaint = debugOnProfilePaint;
+    final previousBuild = debugOnRebuildDirtyWidget;
+    try {
+      debugOnProfilePaint = (object) {
+        if (identical(object, paint)) paints++;
+      };
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (identical(element, root)) builds++;
+        element.visitAncestorElements((ancestor) {
+          if (!identical(ancestor, root)) return true;
+          builds++;
+          return false;
+        });
+      };
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.pump(step);
+      }
+    } finally {
+      debugOnProfilePaint = previousPaint;
+      debugOnRebuildDirtyWidget = previousBuild;
+    }
+    expect(paints, 120);
+    expect(builds, 0);
+  });
+
   for (final reduced in [false, true]) {
     testWidgets(
       'loading stops when ${reduced ? 'motion is reduced' : 'its tab is hidden'} and resumes',
@@ -44,7 +91,11 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 2));
         expect(tester.binding.hasScheduledFrame, isFalse);
-        expect(find.byType(M3ELoadingIndicator), findsOneWidget);
+        final indicator = tester.widget<LoadingIndicator>(
+          find.byType(LoadingIndicator),
+        );
+        expect(indicator.value, isNull);
+        expect(indicator.semanticsLabel, 'Loading');
         if (reduced) expect(find.bySubtype<ShaderMask>(), findsNothing);
         update(() => stopped = false);
         await tester.pump();
@@ -67,7 +118,13 @@ void main() {
       ),
     );
     expect(find.text('Album').hitTestable(), findsOneWidget);
-    expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(StaggeredListItem),
+        matching: find.byType(FadeTransition),
+      ),
+      findsNothing,
+    );
     await tester.pump(const Duration(seconds: 1));
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
@@ -94,10 +151,16 @@ void main() {
     );
     // A row animates while it is not fully shown yet.
     bool animates(String title) => tester
-        .widgetList<Opacity>(
-          find.ancestor(of: find.text(title), matching: find.byType(Opacity)),
+        .widgetList<FadeTransition>(
+          find.descendant(
+            of: find.ancestor(
+              of: find.text(title),
+              matching: find.byType(StaggeredListItem),
+            ),
+            matching: find.byType(FadeTransition),
+          ),
         )
-        .any((opacity) => opacity.opacity < 1);
+        .any((fade) => fade.opacity.value < 1);
     expect(animates('Song 1'), isTrue);
     await tester.pumpAndSettle();
     expect(animates('Song 1'), isFalse);

@@ -39,7 +39,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({
       'app_settings': savedJson,
-      'settings_migration_version': 17,
+      'settings_migration_version': 18,
     });
     secrets = {
       retiredKey: 'retired-secret',

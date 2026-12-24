@@ -41,7 +41,9 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/string_utils.dart';
@@ -451,7 +453,7 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
           '${l10n.audioAnalysisSampleRate}: ${data.sampleRate} Hz',
           '${l10n.audioAnalysisNyquist}: '
               '${(data.sampleRate / 2000).toStringAsFixed(1)} kHz',
-          if (channel >= 0) 'Ch ${channel + 1}',
+          if (channel >= 0) l10n.audioAnalysisChannelNumber(channel + 1),
         ],
       );
       final saved = await FilePicker.saveFile(
@@ -544,15 +546,66 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
             _data == null)) {
       return _buildDesktopEntry(context);
     }
+    final card = _buildCard(context, cs, l10n, info);
+    if (!materialRefreshedLayout(context)) return card;
+    // A Material card eases between idle, working and its result.
+    final resize = AppMotion.surface(context);
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    final swap = AnimatedSwitcher(
+      duration: fade.duration,
+      switchInCurve: fade.curve,
+      switchOutCurve: fade.leaving,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, ?current],
+      ),
+      child: KeyedSubtree(
+        key: ValueKey(
+          _unsupportedCodec != null
+              ? 'unsupported'
+              : _analyzing
+              ? 'analyzing'
+              : _error != null
+              ? 'error'
+              : _data == null
+              ? 'idle'
+              : 'result',
+        ),
+        child: card,
+      ),
+    );
+    // A zero-length AnimatedSize re-dirties itself during layout.
+    if (resize.duration == Duration.zero) return swap;
+    return AnimatedSize(
+      duration: resize.duration,
+      curve: resize.curve,
+      alignment: Alignment.topCenter,
+      child: swap,
+    );
+  }
+
+  Widget _buildCard(
+    BuildContext context,
+    ColorScheme cs,
+    AppLocalizations l10n,
+    bool info,
+  ) {
+    // A Material box matches the groups around it, without an outline.
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: materialRefreshedLayout(context)
+          ? BorderSide.none
+          : BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
+    );
 
     if (_unsupportedCodec != null) {
       return AppContentCard(
         elevation: 0,
         color: settingsGroupColor(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-        ),
+        shape: shape,
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Row(
@@ -593,10 +646,7 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
       return AppContentCard(
         elevation: 0,
         color: settingsGroupColor(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-        ),
+        shape: shape,
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Center(
@@ -650,15 +700,14 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
     }
 
     if (_data == null) {
-      return AppContentCard(
+      // The card that starts the analysis gives under a press in Material.
+      Widget idle([ValueChanged<bool>? onHighlightChanged]) => AppContentCard(
         elevation: 0,
         color: settingsGroupColor(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-        ),
+        shape: shape,
         child: InkWell(
           onTap: _analyze,
+          onHighlightChanged: onHighlightChanged,
           borderRadius: BorderRadius.circular(20),
           child: Padding(
             padding: const EdgeInsets.all(20),
@@ -693,6 +742,12 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
           ),
         ),
       );
+      return materialRefreshedLayout(context)
+          ? ExpressivePressable.builder(
+              builder: (context, onHighlightChanged) =>
+                  idle(onHighlightChanged),
+            )
+          : idle();
     }
 
     final data = _data!;

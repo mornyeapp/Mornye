@@ -592,20 +592,96 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
 
   Widget _buildAutoFillSection(ColorScheme cs) {
     if (desktopInfoLayout(context)) return _buildDesktopAutoFillSection(cs);
+    final phone = materialPhoneLayout(context);
+    final description = Text(
+      context.l10n.editMetadataAutoFillDesc,
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+    );
+    final quickSelect = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        MetadataEditorQuickSelectButton(
+          label: context.l10n.editMetadataSelectAll,
+          onTap: _selectAllFields,
+          cs: cs,
+          fetching: _fetching,
+        ),
+        MetadataEditorQuickSelectButton(
+          label: context.l10n.editMetadataSelectEmpty,
+          onTap: _selectEmptyFields,
+          cs: cs,
+          fetching: _fetching,
+        ),
+        MetadataEditorQuickSelectButton(
+          label: context.l10n.editMetadataSelectNone,
+          onTap: _selectNoFields,
+          cs: cs,
+          fetching: _fetching,
+        ),
+      ],
+    );
+    final fieldChips = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: MetadataEditorController.fieldKeys.map((key) {
+        final selected = _form.autoFillFields.contains(key);
+        if (context.isMornye) {
+          return MornyeFilterChip(
+            label: _fieldLabel(key),
+            selected: selected,
+            icon: selected
+                ? CupertinoIcons.checkmark_circle_fill
+                : CupertinoIcons.circle,
+            onTap: _fetching
+                ? null
+                : () => _setState(() {
+                    _invalidateAutoFillPreview();
+                    if (selected) {
+                      _form.autoFillFields.remove(key);
+                    } else {
+                      _form.autoFillFields.add(key);
+                    }
+                  }),
+          );
+        }
+        return AppChoiceChip(
+          label: Text(_fieldLabel(key)),
+          selected: selected,
+          onSelected: _fetching
+              ? null
+              : (val) {
+                  _setState(() {
+                    _invalidateAutoFillPreview();
+                    if (val) {
+                      _form.autoFillFields.add(key);
+                    } else {
+                      _form.autoFillFields.remove(key);
+                    }
+                  });
+                },
+        );
+      }).toList(),
+    );
     return MetadataEditorSectionCard(
       colorScheme: widget.colorScheme,
       icon: Icons.travel_explore,
       title: context.l10n.editMetadataAutoFill,
       onHeaderTap: () => _setState(() => _showAutoFill = !_showAutoFill),
       expanded: _showAutoFill,
+      boxed: true,
       children: [
         if (_showAutoFill) ...[
-          Text(
-            context.l10n.editMetadataAutoFillDesc,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-          ),
+          if (phone)
+            // Lined up with the section label above.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: description,
+            )
+          else
+            description,
           const SizedBox(height: 12),
           Consumer(
             builder: (context, ref, _) {
@@ -633,78 +709,38 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
               );
             },
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              MetadataEditorQuickSelectButton(
-                label: context.l10n.editMetadataSelectAll,
-                onTap: _selectAllFields,
-                cs: cs,
-                fetching: _fetching,
-              ),
-              MetadataEditorQuickSelectButton(
-                label: context.l10n.editMetadataSelectEmpty,
-                onTap: _selectEmptyFields,
-                cs: cs,
-                fetching: _fetching,
-              ),
-              MetadataEditorQuickSelectButton(
-                label: context.l10n.editMetadataSelectNone,
-                onTap: _selectNoFields,
-                cs: cs,
-                fetching: _fetching,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: MetadataEditorController.fieldKeys.map((key) {
-              final selected = _form.autoFillFields.contains(key);
-              if (context.isMornye) {
-                return MornyeFilterChip(
-                  label: _fieldLabel(key),
-                  selected: selected,
-                  icon: selected
-                      ? CupertinoIcons.checkmark_circle_fill
-                      : CupertinoIcons.circle,
-                  onTap: _fetching
-                      ? null
-                      : () => _setState(() {
-                          _invalidateAutoFillPreview();
-                          if (selected) {
-                            _form.autoFillFields.remove(key);
-                          } else {
-                            _form.autoFillFields.add(key);
-                          }
-                        }),
-                );
-              }
-              return AppChoiceChip(
-                label: Text(_fieldLabel(key)),
-                selected: selected,
-                onSelected: _fetching
-                    ? null
-                    : (val) {
-                        _setState(() {
-                          _invalidateAutoFillPreview();
-                          if (val) {
-                            _form.autoFillFields.add(key);
-                          } else {
-                            _form.autoFillFields.remove(key);
-                          }
-                        });
-                      },
-              );
-            }).toList(),
-          ),
+          if (phone)
+            // The neutral chips need the group's fill to show on a sheet.
+            SettingsGroup(
+              connected: true,
+              margin: EdgeInsets.zero,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      quickSelect,
+                      const SizedBox(height: 12),
+                      fieldChips,
+                    ],
+                  ),
+                ),
+              ],
+            )
+          else ...[
+            quickSelect,
+            const SizedBox(height: 12),
+            fieldChips,
+          ],
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
             child: AppActionButton(
               glass: false,
+              // A phone keeps the one filled button for Save.
+              tonal: phone,
               // With no field chosen a tap says to choose one.
               onPressed: (_fetching || _saving) ? null : _fetchAutoFillPreview,
               style: FilledButton.styleFrom(
@@ -744,7 +780,7 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
                   ? null
                   : _fetchFromMusicBrainz,
               style: OutlinedButton.styleFrom(
-                backgroundColor: cs.surfaceContainerHigh,
+                backgroundColor: phone ? null : cs.surfaceContainerHigh,
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),

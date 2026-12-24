@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 import 'package:mornye/widgets/swipe_progress_haptic.dart';
@@ -255,5 +257,77 @@ void main() {
     final player = await pump(tester, mornye: true, remote: true);
     await slowDrag(tester, 'Last', 260);
     expect(player.playedNext, isEmpty);
+  });
+
+  group('a right-click on an Up Next row', () {
+    tearDown(() => debugDesktopPlatformOverride = null);
+
+    Future<void> rightClick(WidgetTester tester, String title) async {
+      await tester.tap(
+        find.text(title),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> choose(WidgetTester tester, String label) async {
+      await tester.tap(find.text(label), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('offers Play next and removal on a Material computer', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      final player = await pump(tester, mornye: false);
+      await rightClick(tester, 'Next');
+      for (final label in [
+        'Play next',
+        'Add to playlist',
+        'Add to Loved',
+        'Go to Artist',
+        'Share',
+        'Remove from Queue',
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      await choose(tester, 'Remove from Queue');
+      expect(player.removed, ['Next']);
+
+      await rightClick(tester, 'Last');
+      await choose(tester, 'Play next');
+      expect(player.playedNext.map((item) => item.id), ['Last']);
+      expect(find.text('Playing next'), findsOneWidget);
+
+      // The playing song keeps its place.
+      await rightClick(tester, 'Current');
+      expect(find.text('Add to playlist'), findsOneWidget);
+      expect(find.text('Play next'), findsNothing);
+      expect(find.text('Remove from Queue'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a locked queue offers neither Play next nor removal', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      await pump(tester, mornye: false, locked: true);
+      await rightClick(tester, 'Next');
+      expect(find.text('Add to playlist'), findsOneWidget);
+      expect(find.text('Play next'), findsNothing);
+      expect(find.text('Remove from Queue'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('opens nothing on a tablet', (tester) async {
+      final player = await pump(tester, mornye: false);
+      await rightClick(tester, 'Next');
+      expect(find.text('Remove from Queue'), findsNothing);
+      expect(find.text('Add to playlist'), findsNothing);
+      expect(player.removed, isEmpty);
+    });
   });
 }

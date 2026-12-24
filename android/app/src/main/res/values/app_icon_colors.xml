@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon variants (AppIcons.kt): Deep Teal and Mist in other hues.
+     Keep in step with lib/models/app_icon.dart and the iOS AppIcon sets. -->
+<resources>
+    <color name="app_icon_green_background">#304E33</color>
+    <color name="app_icon_green_mark">#C8EBC8</color>
+    <color name="app_icon_purple_background">#4B4263</color>
+    <color name="app_icon_purple_mark">#E9DDFF</color>
+    <color name="app_icon_blue_background">#324963</color>
+    <color name="app_icon_blue_mark">#D1E4FF</color>
+    <color name="app_icon_red_background">#673B36</color>
+    <color name="app_icon_red_mark">#FFDAD5</color>
+    <color name="app_icon_orange_background">#61401E</color>
+    <color name="app_icon_orange_mark">#FFDCBE</color>
+    <color name="app_icon_pink_background">#643B48</color>
+    <color name="app_icon_pink_mark">#FFD8E2</color>
+    <color name="app_icon_ink_background">#121616</color>
+    <color name="app_icon_ink_mark">#BBEBEC</color>
+
+    <!-- Android 7 has no adaptive icons and never enables a variant; its
+         aliases fall back to the brand icon. -->
+    <item name="app_icon_green" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="app_icon_purple" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="app_icon_blue" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="app_icon_red" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="app_icon_orange" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="app_icon_pink" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="app_icon_ink" type="mipmap">@mipmap/ic_launcher</item>
+    <item name="app_icon_holiday" type="mipmap">@mipmap/ic_launcher</item>
+</resources>

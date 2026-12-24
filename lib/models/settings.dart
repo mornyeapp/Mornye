@@ -2,6 +2,7 @@ import 'package:json_annotation/json_annotation.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/utils/artist_utils.dart';
@@ -9,6 +10,10 @@ import 'package:mornye/utils/artist_utils.dart';
 part 'settings.g.dart';
 
 enum StartupTab { home, search, library, radio }
+
+enum BorderlessTitleBarAutoHide { never, nowPlaying, always }
+
+enum DesktopCloseBehavior { quit, whileActive, always }
 
 enum LockScreenLyricsPreference { original, romanization, translation }
 
@@ -315,17 +320,14 @@ class AppSettings {
   /// Download new episodes of followed shows as they appear.
   final bool podcastAutoDownload;
 
-  /// Delete an episode's download once the episode was heard.
   final bool podcastRemovePlayedDownloads;
 
   /// Where finished episode downloads go: empty keeps them in the app's own
   /// folder, else a folder path or an Android storage tree URI.
   final String podcastFolder;
 
-  /// The name [podcastFolder] is shown by.
   final String podcastFolderLabel;
 
-  /// Save a backup to [autoBackupFolder] when one is due.
   final bool autoBackupEnabled;
 
   /// How often an automatic backup is due: `daily` or `weekly`.
@@ -334,7 +336,6 @@ class AppSettings {
   /// Where automatic backups go: a folder path or an Android storage tree.
   final String autoBackupFolder;
 
-  /// The name [autoBackupFolder] is shown by.
   final String autoBackupFolderLabel;
 
   /// The iOS security-scoped bookmark of [autoBackupFolder].
@@ -471,6 +472,9 @@ class AppSettings {
   /// the view chosen last on an artist.
   final bool libraryArtistShowsSongs;
 
+  @JsonKey(unknownEnumValue: LibraryArtistGrouping.album)
+  final LibraryArtistGrouping libraryArtistGrouping;
+
   /// Library view opened when switching to the Library tab:
   /// 'last' (keep last used), 'all', 'albums', 'singles', or 'playlists'.
   final String defaultLibraryView;
@@ -526,6 +530,11 @@ class AppSettings {
   /// The order of the Mornye Library overview's rows and the ones unchecked.
   @JsonKey(fromJson: libraryLayoutFromJson)
   final LibraryLayout libraryLayout;
+
+  /// The Material selection bar's buttons in the person's order, by
+  /// `SelectionActionId` name; the first ones that apply sit in the bar.
+  /// Empty keeps the buttons the bar ships with.
+  final List<String> selectionBarOrder;
   final bool separateSingles;
   final String singleFilenameFormat;
   final String albumFolderStructure;
@@ -550,9 +559,21 @@ class AppSettings {
   /// shows for a moment on a swipe from the top.
   final bool hideStatusBar;
 
+  /// Material: a light snowfall behind the tab pages from 15 to 31
+  /// December.
+  final bool seasonalDecoration;
+
   /// Mornye on a computer: Songs is a striped table across the window. Off
   /// brings back the earlier inset list with fewer columns.
   final bool desktopSongsTable;
+
+  /// In a resizable borderless window, when the top edge reveals the
+  /// window controls over the page instead of reserving a row for them.
+  @JsonKey(unknownEnumValue: BorderlessTitleBarAutoHide.nowPlaying)
+  final BorderlessTitleBarAutoHide borderlessTitleBarAutoHide;
+
+  @JsonKey(unknownEnumValue: DesktopCloseBehavior.quit)
+  final DesktopCloseBehavior desktopCloseBehavior;
 
   /// Interface size: scales the whole app, on top of the automatic tablet
   /// and TV scale. 1 is the normal size.
@@ -652,10 +673,8 @@ class AppSettings {
   /// line-synced, then plain) instead of the first provider's lyrics.
   /// [lyricsProviders] order still decides between equals.
   final bool lyricsPreferBestTiming;
-  final bool
-  lyricsIncludeTranslationNetease; // Append translated lyrics (Netease)
-  final bool
-  lyricsIncludeRomanizationNetease; // Append romanized lyrics (Netease)
+  final bool lyricsIncludeTranslationNetease;
+  final bool lyricsIncludeRomanizationNetease;
   final bool
   lyricsMultiPersonWordByWord; // Enable v1/v2 + [bg:] tags for Apple/QQ syllable lyrics
   final bool
@@ -781,7 +800,7 @@ class AppSettings {
     this.skipBackSeconds = 15,
     this.skipForwardSeconds = 30,
     this.resumeRewind = true,
-    this.showRadioTab = false,
+    this.showRadioTab = true,
     this.podcastAutoRefresh = true,
     this.podcastNewEpisodeNotice = false,
     this.podcastAutoDownload = false,
@@ -842,6 +861,7 @@ class AppSettings {
     this.historySortMode = 'latest',
     this.libraryAlbumSortMode = 'a-z',
     this.libraryArtistShowsSongs = false,
+    this.libraryArtistGrouping = LibraryArtistGrouping.album,
     this.defaultLibraryView = 'last',
     this.libraryQualityLabelMode = AppSettings.libraryQualityLabelBitDepthOnly,
     this.showAlbumTrackFormat = false,
@@ -867,6 +887,7 @@ class AppSettings {
     this.homeRecommendations = true,
     this.homeLayout = const HomeLayout(),
     this.libraryLayout = const LibraryLayout(),
+    this.selectionBarOrder = const [],
     this.separateSingles = false,
     this.singleFilenameFormat = '{title} - {artist}',
     this.albumFolderStructure = 'artist_album',
@@ -876,7 +897,10 @@ class AppSettings {
     this.heroAnimationsEnabled = true,
     this.forceBackdropBlur = false,
     this.hideStatusBar = false,
+    this.seasonalDecoration = true,
     this.desktopSongsTable = true,
+    this.borderlessTitleBarAutoHide = BorderlessTitleBarAutoHide.nowPlaying,
+    this.desktopCloseBehavior = DesktopCloseBehavior.quit,
     this.interfaceScale = 1,
     this.animationSpeed = 1,
     this.extensionVerificationBrowserMode = 'in_app_first',
@@ -1098,6 +1122,7 @@ class AppSettings {
     String? historySortMode,
     String? libraryAlbumSortMode,
     bool? libraryArtistShowsSongs,
+    LibraryArtistGrouping? libraryArtistGrouping,
     String? defaultLibraryView,
     String? libraryQualityLabelMode,
     bool? showAlbumTrackFormat,
@@ -1121,6 +1146,7 @@ class AppSettings {
     bool? homeRecommendations,
     HomeLayout? homeLayout,
     LibraryLayout? libraryLayout,
+    List<String>? selectionBarOrder,
     bool? separateSingles,
     String? singleFilenameFormat,
     String? albumFolderStructure,
@@ -1130,7 +1156,10 @@ class AppSettings {
     bool? heroAnimationsEnabled,
     bool? forceBackdropBlur,
     bool? hideStatusBar,
+    bool? seasonalDecoration,
     bool? desktopSongsTable,
+    BorderlessTitleBarAutoHide? borderlessTitleBarAutoHide,
+    DesktopCloseBehavior? desktopCloseBehavior,
     double? interfaceScale,
     double? animationSpeed,
     String? extensionVerificationBrowserMode,
@@ -1338,6 +1367,8 @@ class AppSettings {
       libraryAlbumSortMode: libraryAlbumSortMode ?? this.libraryAlbumSortMode,
       libraryArtistShowsSongs:
           libraryArtistShowsSongs ?? this.libraryArtistShowsSongs,
+      libraryArtistGrouping:
+          libraryArtistGrouping ?? this.libraryArtistGrouping,
       defaultLibraryView: defaultLibraryView ?? this.defaultLibraryView,
       libraryQualityLabelMode:
           libraryQualityLabelMode ?? this.libraryQualityLabelMode,
@@ -1369,6 +1400,7 @@ class AppSettings {
       homeRecommendations: homeRecommendations ?? this.homeRecommendations,
       homeLayout: homeLayout ?? this.homeLayout,
       libraryLayout: libraryLayout ?? this.libraryLayout,
+      selectionBarOrder: selectionBarOrder ?? this.selectionBarOrder,
       separateSingles: separateSingles ?? this.separateSingles,
       singleFilenameFormat: singleFilenameFormat ?? this.singleFilenameFormat,
       albumFolderStructure: albumFolderStructure ?? this.albumFolderStructure,
@@ -1379,7 +1411,11 @@ class AppSettings {
           heroAnimationsEnabled ?? this.heroAnimationsEnabled,
       forceBackdropBlur: forceBackdropBlur ?? this.forceBackdropBlur,
       hideStatusBar: hideStatusBar ?? this.hideStatusBar,
+      seasonalDecoration: seasonalDecoration ?? this.seasonalDecoration,
       desktopSongsTable: desktopSongsTable ?? this.desktopSongsTable,
+      borderlessTitleBarAutoHide:
+          borderlessTitleBarAutoHide ?? this.borderlessTitleBarAutoHide,
+      desktopCloseBehavior: desktopCloseBehavior ?? this.desktopCloseBehavior,
       interfaceScale: interfaceScale ?? this.interfaceScale,
       animationSpeed: animationSpeed ?? this.animationSpeed,
       extensionVerificationBrowserMode:

@@ -12,8 +12,12 @@ import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/material_player_layout.dart';
+import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
+import 'package:mornye/widgets/player_metadata_title.dart';
+import 'package:mornye/widgets/player_playback_controls.dart';
 
 import 'support/empty_lyrics_sidecar.dart';
 
@@ -24,6 +28,15 @@ MediaItem _item(String id, {String? source}) => MediaItem(
   album: 'Album',
   duration: const Duration(minutes: 3),
   extras: {'source': source ?? '/music/$id.flac'},
+);
+
+Future<Track> _track(Ref ref, MediaItem item) async => Track(
+  id: item.id,
+  name: item.title,
+  artistName: item.artist ?? '',
+  albumName: item.album ?? '',
+  duration: 180,
+  source: 'local',
 );
 
 class _FooterRoute extends NowPlayingRoute {
@@ -46,6 +59,103 @@ class _FooterRoute extends NowPlayingRoute {
 }
 
 void main() {
+  for (final landscape in [false, true]) {
+    testWidgets('Material lyrics grow as the footer folds without rebuilding '
+        'the lyrics or controls (landscape: $landscape)', (tester) async {
+      tester.view.physicalSize = landscape
+          ? const Size(852, 393)
+          : const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final metadata = PlayerMetadataController(
+        sidecar: const EmptyLyricsSidecar(),
+        lrcFile: const EmptyLyricsSidecar(),
+        readMetadata: (_) async => const {},
+      );
+      final seekPreview = PlaybackSeekPreview();
+      final footer = ValueNotifier<double>(72);
+      addTearDown(metadata.dispose);
+      addTearDown(seekPreview.dispose);
+      addTearDown(footer.dispose);
+      var lyricsBuilds = 0;
+      const lyrics = ValueKey('lyrics');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playbackStateProvider.overrideWith((ref) => const Stream.empty()),
+            playerCollectionTrackProvider.overrideWith(_track),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Column(
+                children: [
+                  Expanded(
+                    child: MaterialPlayerLayout(
+                      mediaItem: _item('First'),
+                      metadata: metadata,
+                      seekPreview: seekPreview,
+                      colorScheme: const ColorScheme.light(),
+                      showLyrics: true,
+                      immersive: true,
+                      compactPlayer: true,
+                      landscapeLyricsArtwork: true,
+                      lyricsBuilder: (_) {
+                        lyricsBuilds++;
+                        return const SizedBox.expand(key: lyrics);
+                      },
+                      onOpenQueue: () {},
+                    ),
+                  ),
+                  ValueListenableBuilder<double>(
+                    valueListenable: footer,
+                    builder: (_, height, _) => SizedBox(height: height),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final before = tester.getSize(find.byKey(lyrics));
+      final cover = find.byType(PlayerArtwork);
+      final decodeWidths = <int?>{
+        if (landscape) tester.widget<PlayerArtwork>(cover).cacheWidth,
+      };
+      lyricsBuilds = 0;
+      final rebuilds = <Type, int>{};
+      final saved = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, _) {
+        final child = element.widget;
+        if (child is PlayerMetadataTitle ||
+            child is PlayerPlaybackControls ||
+            child is PlayerCompactBar) {
+          rebuilds.update(child.runtimeType, (n) => n + 1, ifAbsent: () => 1);
+        }
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = saved);
+      for (var frame = 1; frame <= 12; frame++) {
+        footer.value = 72 - 6.0 * frame;
+        await tester.pump(const Duration(milliseconds: 16));
+        if (landscape) {
+          decodeWidths.add(tester.widget<PlayerArtwork>(cover).cacheWidth);
+        }
+      }
+      expect(tester.getSize(find.byKey(lyrics)).height, before.height + 72);
+      expect(lyricsBuilds, 0);
+      expect(rebuilds, isEmpty);
+      if (landscape) {
+        expect(decodeWidths, hasLength(1));
+        expect(
+          decodeWidths.single,
+          greaterThanOrEqualTo(tester.getSize(cover).width),
+        );
+      }
+    });
+  }
+
   testWidgets('metadata and mode changes leave the player visual intact', (
     tester,
   ) async {
@@ -67,16 +177,7 @@ void main() {
       ProviderScope(
         overrides: [
           playbackStateProvider.overrideWith((ref) => playback.stream),
-          playerCollectionTrackProvider.overrideWith(
-            (ref, item) async => Track(
-              id: item.id,
-              name: item.title,
-              artistName: item.artist ?? '',
-              albumName: item.album ?? '',
-              duration: 180,
-              source: 'local',
-            ),
-          ),
+          playerCollectionTrackProvider.overrideWith(_track),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,

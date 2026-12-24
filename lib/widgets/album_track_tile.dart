@@ -10,8 +10,10 @@ import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -133,10 +135,15 @@ class AlbumTrackTile extends ConsumerWidget {
       ),
     );
     final onMore = context.isMornye && !isDesktopPlatform ? this.onMore : null;
+    // A Material phone also names only artists other than the album's own.
+    final omitArtist = onMore != null
+        ? albumRowOmitsArtist(context, artist, albumArtist)
+        : !context.isMornye &&
+              !isDesktopPlatform &&
+              albumArtist != null &&
+              artist.trim().toLowerCase() == albumArtist!.trim().toLowerCase();
     final credit = albumTrackCredit(
-      onMore != null && albumRowOmitsArtist(context, artist, albumArtist)
-          ? ''
-          : artist,
+      omitArtist ? '' : artist,
       showFormat
           ? libraryTrackFileFormat(format, filePath, fileName: fileName)
           : null,
@@ -157,8 +164,14 @@ class AlbumTrackTile extends ConsumerWidget {
         width: 24,
         // Takes the row's supporting colour, which follows a current fill.
         child: Text(
-          trackNumber?.toString() ?? '-',
-          style: const TextStyle(fontWeight: FontWeight.w500),
+          (trackNumber ?? 0) > 0 ? '$trackNumber' : '-',
+          // Material phone numbers take even widths; Mornye keeps its own.
+          style: TextStyle(
+            fontWeight: FontWeight.w500,
+            fontFeatures: !context.isMornye && !isDesktopPlatform
+                ? const [FontFeature.tabularFigures()]
+                : null,
+          ),
           textAlign: TextAlign.center,
         ),
       ),
@@ -234,20 +247,43 @@ class AlbumTrackPlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // A television row ends in a plain icon; the Material style elsewhere
+    // keeps the tonal circle.
+    if (!context.isMornye &&
+        !isDesktopPlatform &&
+        !materialRefreshedLayout(context) &&
+        !dense) {
+      return AppIconButton(
+        tooltip: isPlaying
+            ? context.l10n.actionPause
+            : context.l10n.tooltipPlay,
+        onPressed: onPlay,
+        icon: Icon(
+          isPlaying ? Icons.pause : Icons.play_arrow,
+          color: colorScheme.onSurfaceVariant,
+        ),
+        style: IconButton.styleFrom(
+          minimumSize: Size.square(context.tokens.minTouchTarget),
+        ),
+      );
+    }
     // Material draws a filled tonal icon button: a solid role pair rather
     // than a faded primary container.
+    final glyph = Icon(
+      context.isMornye
+          ? (isPlaying ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill)
+          : (isPlaying ? Icons.pause : Icons.play_arrow),
+      color: context.isMornye
+          ? colorScheme.primary
+          : colorScheme.onSecondaryContainer,
+      size: dense ? 18 : null,
+    );
     return AppIconButton(
       tooltip: isPlaying ? context.l10n.actionPause : context.l10n.tooltipPlay,
       onPressed: onPlay,
-      icon: Icon(
-        context.isMornye
-            ? (isPlaying ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill)
-            : (isPlaying ? Icons.pause : Icons.play_arrow),
-        color: context.isMornye
-            ? colorScheme.primary
-            : colorScheme.onSecondaryContainer,
-        size: dense ? 18 : null,
-      ),
+      icon: materialRefreshedLayout(context)
+          ? GlyphSwap(value: isPlaying, child: symbolIconWidget(glyph))
+          : glyph,
       style: IconButton.styleFrom(
         minimumSize: Size.square(dense ? 32 : context.tokens.minTouchTarget),
         padding: dense ? EdgeInsets.zero : null,

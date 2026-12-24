@@ -170,6 +170,16 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('every page in the View menu shows its key', (tester) async {
+    await pumpApp(tester);
+    final view = menuItems(tester).whereType<PlatformMenu>().singleWhere(
+      (menu) => menu.label == en.desktopMenuView,
+    );
+    final pages = (view.menus.first as PlatformMenuItemGroup).members;
+    expect(pages, hasLength(6));
+    expect(pages.map((page) => page.shortcut), everyElement(isNotNull));
+  }, variant: _macOS);
+
   testWidgets('window resizes and the mini player keep the macOS menu bar', (
     tester,
   ) async {

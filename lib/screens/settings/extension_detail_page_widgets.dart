@@ -140,6 +140,16 @@ class _CapabilityItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // A Material phone lists only what the extension provides, as plain
+    // Settings rows.
+    if (materialPhoneLayout(context)) {
+      return SettingsItem(
+        icon: icon,
+        title: title,
+        subtitle: enabled ? subtitle : null,
+        showDivider: showDivider,
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -383,6 +393,13 @@ class _PermissionItem extends StatelessWidget {
       );
     }
 
+    if (materialPhoneLayout(context)) {
+      return SettingsItem(
+        icon: icon,
+        title: description,
+        showDivider: showDivider,
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -590,11 +607,13 @@ class _SettingItemState extends State<_SettingItem> {
           }
           final openAuth = payload['open_auth_url'] as String?;
           if (openAuth != null && openAuth.isNotEmpty) {
-            final uri = Uri.parse(openAuth);
-            final launched = await launchExtensionAuthUrl(
-              uri,
-              browserMode: 'external_first',
-            );
+            final uri = Uri.tryParse(openAuth.trim());
+            final launched =
+                uri != null &&
+                await launchExtensionAuthUrl(
+                  uri,
+                  browserMode: 'external_first',
+                );
             if (!launched && context.mounted) {
               showAppSnackBar(
                 context,
@@ -627,65 +646,103 @@ class _SettingItemState extends State<_SettingItem> {
       text: widget.value?.toString() ?? '',
     );
     final colorScheme = Theme.of(context).colorScheme;
+    final number = widget.setting.type == 'number';
+    String? error;
 
     showAppDialog<void>(
       context: context,
-      builder: (context) => AppAlertDialog(
-        title: Text(widget.setting.label),
-        content: context.isMornye
-            ? Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: CupertinoTextField(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AppAlertDialog(
+          title: Text(widget.setting.label),
+          content: context.isMornye
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      CupertinoTextField(
+                        controller: controller,
+                        keyboardType: number
+                            ? const TextInputType.numberWithOptions(
+                                decimal: true,
+                                signed: true,
+                              )
+                            : TextInputType.text,
+                        placeholder:
+                            widget.setting.description ??
+                            context.l10n.extensionEnterValue,
+                        padding: const EdgeInsets.all(12),
+                      ),
+                      if (error != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          error!,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.error),
+                        ),
+                      ],
+                    ],
+                  ),
+                )
+              : AppTextField(
                   controller: controller,
-                  keyboardType: widget.setting.type == 'number'
-                      ? TextInputType.number
+                  keyboardType: number
+                      ? const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        )
                       : TextInputType.text,
-                  placeholder:
+                  hint:
                       widget.setting.description ??
                       context.l10n.extensionEnterValue,
-                  padding: const EdgeInsets.all(12),
-                ),
-              )
-            : AppTextField(
-                controller: controller,
-                keyboardType: widget.setting.type == 'number'
-                    ? TextInputType.number
-                    : TextInputType.text,
-                hint:
-                    widget.setting.description ??
-                    context.l10n.extensionEnterValue,
-                decoration: InputDecoration(
-                  hintText:
-                      widget.setting.description ??
-                      context.l10n.extensionEnterValue,
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(
-                    alpha: 0.3,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+                  errorText: error,
+                  decoration: InputDecoration(
+                    hintText:
+                        widget.setting.description ??
+                        context.l10n.extensionEnterValue,
+                    errorText: error,
+                    filled: true,
+                    fillColor: colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.3,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
-              ),
-        actions: [
-          AppDialogAction(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.dialogCancel),
-          ),
-          AppDialogAction(
-            filled: true,
-            isDefault: true,
-            onPressed: () {
-              final newValue = widget.setting.type == 'number'
-                  ? num.tryParse(controller.text)
-                  : controller.text;
-              widget.onChanged(newValue);
-              Navigator.pop(context);
-            },
-            child: Text(context.l10n.dialogSave),
-          ),
-        ],
+          actions: [
+            AppDialogAction(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l10n.dialogCancel),
+            ),
+            AppDialogAction(
+              filled: true,
+              isDefault: true,
+              onPressed: () {
+                final text = controller.text.trim();
+                // An empty number goes back to the default.
+                if (!number || text.isEmpty) {
+                  widget.onChanged(number ? null : controller.text);
+                  Navigator.pop(context);
+                  return;
+                }
+                // A decimal comma is what many keyboards offer.
+                final value = num.tryParse(text.replaceAll(',', '.'));
+                if (value == null || !value.isFinite) {
+                  setDialogState(
+                    () => error = context.l10n.extensionAccountInvalidNumber,
+                  );
+                  return;
+                }
+                widget.onChanged(value);
+                Navigator.pop(context);
+              },
+              child: Text(context.l10n.dialogSave),
+            ),
+          ],
+        ),
       ),
     ).then((_) => controller.dispose());
   }
@@ -728,6 +785,9 @@ class _PostProcessingHookItem extends StatelessWidget {
                 );
               }).toList(),
             ),
+      plainExtra: hook.supportedFormats
+          .map((format) => format.toUpperCase())
+          .join(' · '),
       pill: hook.defaultEnabled ? context.l10n.extensionsHomeFeedAuto : null,
       pillColor: colorScheme.primaryContainer,
       pillTextColor: colorScheme.onPrimaryContainer,
@@ -743,6 +803,7 @@ class _ExtensionFeatureRow extends StatelessWidget {
     required this.title,
     this.description,
     this.extra,
+    this.plainExtra,
     this.pill,
     required this.pillColor,
     required this.pillTextColor,
@@ -754,6 +815,9 @@ class _ExtensionFeatureRow extends StatelessWidget {
   final String title;
   final String? description;
   final Widget? extra;
+
+  /// What [extra] says, as one quiet line for a Material phone.
+  final String? plainExtra;
   final String? pill;
   final Color pillColor;
   final Color pillTextColor;
@@ -762,6 +826,24 @@ class _ExtensionFeatureRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // A Material phone: a Settings row with the glyph bare, the details as
+    // quiet lines and the pill as plain trailing text.
+    if (materialPhoneLayout(context)) {
+      final quiet = Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant);
+      final lines = [
+        if (description?.isNotEmpty == true) description!,
+        if (plainExtra?.isNotEmpty == true) plainExtra!,
+      ];
+      return SettingsItem(
+        icon: materialIcon,
+        title: title,
+        subtitle: lines.isEmpty ? null : lines.join('\n'),
+        trailing: pill == null ? null : Text(pill!, style: quiet),
+        showDivider: showDivider,
+      );
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -977,12 +1059,218 @@ class _QualityOptionItem extends StatelessWidget {
                 fontFamily: 'monospace',
               ),
             ),
+      plainExtra: quality.id,
       pill: quality.settingsCount > 0
           ? context.l10n.extensionSettingsCount(quality.settingsCount)
           : null,
       pillColor: colorScheme.surfaceContainerHighest,
       pillTextColor: colorScheme.onSurfaceVariant,
       showDivider: showDivider,
+    );
+  }
+}
+
+/// A quiet line under a Material phone group, lined up with its text.
+class _GroupNote extends StatelessWidget {
+  const _GroupNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final inset =
+            settingsHorizontalInset(context, constraints.maxWidth) +
+            context.tokens.rowPaddingH;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(inset, 8, inset, 0),
+          child: Text(
+            text,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The head of an installed extension's page on a Material phone, on the
+/// page itself: a neutral icon tile, the version and id as plain text and
+/// the switch, then any load error and the folded description.
+class _ExtensionPhoneOverview extends StatelessWidget {
+  const _ExtensionPhoneOverview({
+    required this.extension,
+    required this.onToggle,
+  });
+
+  final Extension extension;
+  final ValueChanged<bool>? onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hasError = extension.status == 'error';
+    final iconPath = extension.iconPath;
+    final glyph = Center(
+      child: AppIcon(
+        hasError ? Icons.error_outline : Icons.extension,
+        size: 28,
+        color: hasError ? colorScheme.error : colorScheme.onSurfaceVariant,
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: ColoredBox(
+                color: hasError
+                    ? colorScheme.errorContainer
+                    : colorScheme.surfaceContainerHigh,
+                child: SizedBox.square(
+                  dimension: 56,
+                  child: iconPath != null && iconPath.isNotEmpty
+                      ? Image(
+                          image: ExtensionIconImage(
+                            FileImage(File(iconPath)),
+                            extent:
+                                (56 * MediaQuery.devicePixelRatioOf(context))
+                                    .ceil(),
+                          ),
+                          width: 56,
+                          height: 56,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => glyph,
+                        )
+                      : glyph,
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l10n.extensionsVersion(extension.version),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    extension.id,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            AppSwitch(
+              value: extension.enabled,
+              semanticLabel: extension.displayName,
+              onChanged: onToggle,
+            ),
+          ],
+        ),
+        if (hasError && extension.errorMessage != null) ...[
+          const SizedBox(height: 16),
+          ErrorCard(
+            inline: true,
+            title: context.l10n.extensionsErrorLoading,
+            error: context.friendlyError(
+              extension.errorMessage,
+              fallback: context.l10n.extensionsErrorLoading,
+            ),
+            colorScheme: colorScheme,
+          ),
+        ],
+        if (extension.description.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          ExtensionDescription(text: extension.description),
+        ],
+      ],
+    );
+  }
+}
+
+/// An extension's description folded to [maxLines], with a More button
+/// when it runs longer. More, or a tap on the text, unfolds it; a tap on
+/// the unfolded text folds it again.
+class ExtensionDescription extends StatefulWidget {
+  const ExtensionDescription({
+    super.key,
+    required this.text,
+    this.maxLines = 4,
+  });
+
+  final String text;
+  final int maxLines;
+
+  @override
+  State<ExtensionDescription> createState() => _ExtensionDescriptionState();
+}
+
+class _ExtensionDescriptionState extends State<ExtensionDescription> {
+  bool _open = false;
+
+  void _toggle() => setState(() => _open = !_open);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurface,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: widget.maxLines,
+        )..layout(maxWidth: constraints.maxWidth);
+        final folds = painter.didExceedMaxLines;
+        painter.dispose();
+        final text = Text(
+          widget.text,
+          style: style,
+          maxLines: _open ? null : widget.maxLines,
+          overflow: _open ? null : TextOverflow.ellipsis,
+        );
+        if (!folds) return text;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: _toggle,
+              child: text,
+            ),
+            if (!_open)
+              ExpressiveButton(
+                text: true,
+                onPressed: _toggle,
+                child: Text(
+                  MaterialLocalizations.of(context).moreButtonTooltip,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

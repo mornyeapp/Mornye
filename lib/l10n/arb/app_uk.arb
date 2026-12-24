@@ -1,4 +1,307 @@
 {
+  "libraryLyricsSearchDescription": "Пошук текстів пісень, збережених у ваших треках. Перший пошук може зайняти деякий час; ви можете вимкнути фільтри, щоб зупинити його.",
+  "libraryLyricsIndexing": "Підготовка до пошуку текстів: перевірено пісень: {count}",
+  "@libraryLyricsIndexing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryLyricsSearchIncomplete": "Не вдалося зчитати деякі пісні. Результати можуть бути неповними.",
+  "libraryLyricsRefresh": "Оновити пошук текстів пісень",
+  "networkErrorListing": "Сервер відповів, проте злічити список тек не вдалося. Для WebDAV використовуйте точку доступу WebDAV. Для HTTP використовуйте структуру каталогу або пряме посилання на аудіофайл.",
+  "networkErrorStorage": "Зв'язок із сервером встановлено, але цьому пристрою не вдалося зберегти підключення. Перевірте журнал додатка та повторіть спробу.",
+  "networkUpload": "Завантажити в мережеве сховище",
+  "@networkUpload": {
+    "description": "Library song action that copies songs stored on this device to a NAS or WebDAV folder; also the title of the folder choice sheet"
+  },
+  "networkUploadChooseFolder": "Виберіть теку",
+  "@networkUploadChooseFolder": {
+    "description": "Subtitle of a network connection in the upload sheet; opens its folders to pick the upload destination"
+  },
+  "networkUploadHere": "Вивантажити в цю теку",
+  "@networkUploadHere": {
+    "description": "Action in the network folder browser that picks the current folder as the upload destination"
+  },
+  "networkUploadResult": "Вивантажено: {saved}, уже на сервері: {skipped}, помилок: {failed}",
+  "@networkUploadResult": {
+    "description": "Snackbar after uploading Library songs to network storage",
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "networkUploadCancelled": "Вивантаження зупинено",
+  "@networkUploadCancelled": {
+    "description": "Snackbar when the listener cancels uploading Library songs to network storage"
+  },
+  "networkUploadFailed": "Не вдалося вивантажити пісні. Перевірте з’єднання з сервером і переконайтеся, що цей обліковий запис має права на запис у теку.",
+  "@networkUploadFailed": {
+    "description": "Snackbar when uploading Library songs to network storage fails as a whole"
+  },
+  "networkUploadReadOnly": "Це підключення не підтримує вивантаження. Виберіть теку SMB або WebDAV.",
+  "@networkUploadReadOnly": {
+    "description": "Snackbar when the chosen upload destination is a read-only connection or no longer exists"
+  },
+  "networkUploadNoSongs": "У цьому списку немає пісень, збережених на цьому пристрої.",
+  "@networkUploadNoSongs": {
+    "description": "Snackbar when the upload action is used on songs that already stream from a server"
+  },
+  "usbOutputReady": "Аудіовихід USB готовий. Розпочніть відтворення, щоб активувати його.",
+  "usbOutputPreparing": "Підготовка аудіовиходу USB...",
+  "usbOutputCancelled": "Підготовку USB скасовано. Виберіть трек, щоб спробувати знову.",
+  "artistLatestRelease": "Останній реліз",
+  "@artistLatestRelease": {
+    "description": "Artist page on desktop: heading above the newest album"
+  },
+  "artistTopSongs": "Популярні пісні",
+  "@artistTopSongs": {
+    "description": "Artist page on desktop: heading above the artist's best known songs"
+  },
+  "libraryFindMovedDownloads": "Знайти перенесені завантаження",
+  "@libraryFindMovedDownloads": {
+    "description": "Library action that relinks downloads whose files were moved to the current download folder"
+  },
+  "libraryFindMovedDownloadsSubtitle": "Повторно зв’яжіть завантаження, які ви перенесли в поточну теку завантажень, нічого не видаляючи",
+  "@libraryFindMovedDownloadsSubtitle": {
+    "description": "Subtitle for the Find Moved Downloads action"
+  },
+  "libraryFindMovedDownloadsResult": "{relinked, plural, =0{Переміщених завантажень не знайдено} one{Повторно прив’язано {relinked} завантаження} few{Повторно прив’язано {relinked} завантаження} many{Повторно прив’язано {relinked} завантажень} other{Повторно прив’язано {relinked} завантажень}}{missing, plural, =0{} one{ · Ще {missing} файл не знайдено} few{ · Ще {missing} файли не знайдено} many{ · Ще {missing} файлів не знайдено} other{ · Ще {missing} файлів не знайдено}}",
+  "@libraryFindMovedDownloadsResult": {
+    "description": "Snackbar after Find Moved Downloads: downloads relinked, then downloads whose files are still missing",
+    "placeholders": {
+      "relinked": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "collectionDeleteFilesMessage": "Остаточно видалити {count} {count, plural, one{аудіофайл} few{аудіофайли} many{аудіофайлів} other{аудіофайла}} зі сховища? Це вплине на всі списки відтворення, до яких додано вибрану музику.",
+  "@collectionDeleteFilesMessage": {
+    "description": "Confirmation for physical file deletion from a collection selection, distinct from removing playlist entries",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nowPlayingTranslateLyricsTo": "Переклад на {language}",
+  "@nowPlayingTranslateLyricsTo": {
+    "description": "Player lyrics menu action that translates the current lyrics with the user's AI provider into the language chosen in settings; language is that language's own name",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "nowPlayingTranslateOtherLanguage": "Інша мова…",
+  "@nowPlayingTranslateOtherLanguage": {
+    "description": "Player lyrics menu action that opens a sheet to translate the current lyrics into a language other than the one in settings"
+  },
+  "lyricsAiMode": "Режим перекладу",
+  "@lyricsAiMode": {
+    "description": "Select fast line translation or slower word-synced translation"
+  },
+  "lyricsAiModeFast": "Швидкий",
+  "lyricsAiModeFastDescription": "Перекладає по рядках без таймінгу слів. Потребує менше часу та вихідних даних.",
+  "lyricsAiModeSynced": "Синхронізований",
+  "lyricsAiModeSyncedDescription": "Синхронізує переклад і транскрипцію зі словами та фразами у пісні. Потребує більше часу й текстів із таймінгом слів.",
+  "artistShuffleEmpty": "У вашій бібліотеці поки немає пісень цього виконавця",
+  "@artistShuffleEmpty": {
+    "description": "Snackbar when shuffling an artist with no songs in the Library"
+  },
+  "trackOptionCopyLink": "Скопіювати посилання {service}",
+  "@trackOptionCopyLink": {
+    "description": "Track menu action that copies the track's web link on its streaming service",
+    "placeholders": {
+      "service": {
+        "type": "String",
+        "description": "Streaming service name, such as Spotify"
+      }
+    }
+  },
+  "mornyeGetInfo": "Інформація",
+  "autoHideLyricsControls": "Автоматичний повноекранний текст",
+  "@autoHideLyricsControls": {
+    "description": "Playback switch that lets lyrics take more screen space after five idle seconds"
+  },
+  "queueAutoplay": "Автовідтворення",
+  "queueAutoMix": "Автомікс",
+  "homeRecentlyPlayed": "Нещодавно прослухані",
+  "@homeRecentlyPlayed": {
+    "description": "Mornye Home: heading of the shelf of what was played lately"
+  },
+  "searchResults": "Результати пошуку",
+  "@searchResults": {
+    "description": "Heading of a mixed preview of search result types, without implying a relevance ranking"
+  },
+  "homeTopPicks": "Найкраще для Вас",
+  "@homeTopPicks": {
+    "description": "Mornye Home: heading of the first shelf, the day's mixes shown as banners"
+  },
+  "homeMadeForYou": "Створено для Вас",
+  "@homeMadeForYou": {
+    "description": "Mornye Home: small label on a mix banner"
+  },
+  "snackbarPlaybackFormatUnsupported": "Не вдається відтворити цей формат на цьому пристрої: {format}",
+  "@snackbarPlaybackFormatUnsupported": {
+    "description": "Shown when the player cannot decode a song and stops on it. format is a file format name such as APE or WavPack.",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "snackbarPlaybackFormatUnsupportedSkipped": "Не вдається відтворити цей формат на цьому пристрої: {format}. Відтворення наступної пісні.",
+  "@snackbarPlaybackFormatUnsupportedSkipped": {
+    "description": "Shown when the player cannot decode a song and continues with the next one in the queue. format is a file format name such as APE or WavPack.",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "audioInfoBitPerfectUnverified": "Не підтверджено",
+  "audioInfoBitPerfectProcessed": "Ні, обробка звуку активна",
+  "audioInfoBluetoothUnavailable": "Недоступно для цього додатка",
+  "audioInfoBluetoothUnavailableHint": "Android може показувати активний кодек у налаштуваннях Bluetooth, але не передавати ці дані в Mornye. Цей параметр не залежить від формату файлу самої пісні.",
+  "audioAnalysisFileBitrate": "Середній Бітрейт файлу",
+  "audioAnalysisFileBitrateHint": "Враховує теги та службові дані контейнера. Може відрізнятися від швидкості потоку самого аудіо й не є швидкістю потоку Bluetooth.",
+  "desktopShortcutForward": "Вперед",
+  "@desktopShortcutForward": {
+    "description": "Keyboard Shortcuts row and View menu item that returns to the destination left with Back"
+  },
+  "lastfmDescription": "Відстежуйте прослуховування та показуйте, що зараз грає, у Last.fm.",
+  "lastfmConnect": "Під’єднати Last.fm",
+  "lastfmConnecting": "Під’єднання до Last.fm…",
+  "lastfmFinishConnection": "Завершити під’єднання",
+  "lastfmScrobbling": "Запис прослуховувань",
+  "lastfmScrobblingDescription": "Надсилати до Last.fm пісні, які ви слухаєте у вбудованому програвачі.",
+  "lastfmNowPlaying": "Показувати, що зараз грає",
+  "lastfmNowPlayingDescription": "Показувати поточну пісню у вашому профілі Last.fm.",
+  "lastfmDisconnect": "Від’єднати Last.fm",
+  "lastfmConnectionError": "Не вдалося зв’язатися з Last.fm. Збережені прослуховування будуть надіслані повторно автоматично.",
+  "lastfmStorageError": "Не вдалося зберегти налаштування Last.fm. Перевірте доступ до захищеного сховища цього пристрою та спробуйте ще раз.",
+  "lastfmAuthorizationPending": "Доступ іще не підтверджено. Завершіть авторизацію Mornye у браузері.",
+  "lastfmAuthorizationExpired": "Термін дії цього запиту на під’єднання минув. Під’єднайтеся знову, щоб продовжити.",
+  "lastfmReauthenticate": "Термін дії вашого під’єднання до Last.fm минув. Під’єднайтеся знову, щоб відновити відстеження прослуховувань.",
+  "lastfmUnavailable": "Сервіс Last.fm недоступний у цій збірці.",
+  "lastfmRejected": "Last.fm відхилив запис прослуховування. Перевірте теги назви пісні та виконавця.",
+  "lastfmPending": "{count, plural, one{{count} прослуховування очікує на синхронізацію} few{{count} прослуховування очікують на синхронізацію} many{{count} прослуховувань очікують на синхронізацію} other{{count} прослуховування очікують на синхронізацію}}",
+  "@lastfmPending": {
+    "description": "Number of saved Last.fm scrobbles awaiting submission",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "audioOutputSystem": "Цей пристрій і Bluetooth",
+  "audioOutputCast": "Транслювати на ТВ",
+  "audioOutputStopCasting": "Зупинити трансляцію",
+  "audioOutputCastUnavailable": "Не вдалося відкрити Google Cast. Перевірте сервіси Google Play і доступ до локальної мережі.",
+  "audioOutputAirPlay": "AirPlay та Bluetooth",
+  "@audioOutputAirPlay": {
+    "description": "iOS Audio output sheet row that opens the system picker for AirPlay, Bluetooth and this iPhone"
+  },
+  "audioOutputCastConnectFailed": "Не вдалося під’єднатися до {device}",
+  "@audioOutputCastConnectFailed": {
+    "description": "Snackbar after connecting to a Google Cast receiver failed; device is the name the owner gave it",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineSave": "Зберегти офлайн",
+  "offlineOnDevice": "На цьому пристрої",
+  "offlineOnIPhone": "На iPhone",
+  "offlineOnPhone": "На телефоні",
+  "offlineServerOnly": "Лише на сервері",
+  "offlineServerAndDevice": "Сервер + пристрій",
+  "offlineDeviceOnly": "Лише на пристрої",
+  "offlineRemove": "Вилучити офлайн-копію",
+  "offlineRemoveMessage": "Вилучити офлайн-копію з цього пристрою? Файл на сервері залишиться.",
+  "offlineDeleteServer": "Видалити серверну копію",
+  "offlineServerReadOnly": "Це під’єднання до сервера не підтримує видалення файлів.",
+  "offlineDeleteServerMessage": "Видалити оригінальний файл із сервера? Офлайн-копія на цьому пристрої залишиться.",
+  "offlineSaving": "Збереження офлайн",
+  "offlineResult": "Збережено: {saved}, уже доступно: {skipped}, не вдалося: {failed}",
+  "@offlineResult": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "offlineFailed": "Не вдалося зберегти офлайн-копію. Перевірте під’єднання до сервера та доступ до теки завантажень.",
+  "offlineNoSongs": "У цій вибірці немає пісень із мережевої Бібліотеки.",
+  "offlineCopyUnavailable": "Офлайн-копія недоступна. Збережіть її знову, перш ніж видаляти серверну копію.",
+  "offlinePlayingLocal": "Відтворення з цього пристрою",
+  "offlineStreaming": "Потокове відтворення з {server}",
+  "@offlineStreaming": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "openAudio": "Відкрити аудіо",
+  "openAudioFiles": "Відкрити аудіофайли",
+  "openAudioFolder": "Відтворити теку",
+  "lyricsEditTitle": "Редагувати текст пісні",
+  "@lyricsEditTitle": {
+    "description": "Lyrics menu action and title of the lyrics editor, which edits lines and their times"
+  },
+  "lyricsEditWrite": "Написати текст пісні",
+  "@lyricsEditWrite": {
+    "description": "Button under 'No lyrics' in the player that opens the lyrics editor with an empty line"
+  },
+  "lyricsEditSetTime": "Задати час",
+  "@lyricsEditSetTime": {
+    "description": "Lyrics editor button that gives the selected line the current playback position, then selects the next line"
+  },
+  "lyricsEditSetTimeTooltip": "Задати поточний час для вибраного рядка",
+  "lyricsEditEarlierTooltip": "Зсунути на 0,1 с раніше",
+  "lyricsEditLaterTooltip": "Зсунути на 0,1 с пізніше",
+  "lyricsEditNoTime": "Без таймкодів",
+  "@lyricsEditNoTime": {
+    "description": "Shown for a lyric line that has no time yet"
+  },
+  "lyricsEditPlayFrom": "Відтворити з {time}",
+  "@lyricsEditPlayFrom": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsEditOutOfOrder": "Раніше за попередній рядок",
+  "lyricsEditLineHint": "Рядок тексту",
+  "lyricsEditAddLine": "Додати рядок",
+  "lyricsEditInsertBelow": "Вставити рядок нижче",
+  "lyricsEditRemoveTime": "Вилучити час",
+  "lyricsEditDeleteLine": "Видалити рядок",
+  "lyricsEditLineActions": "Дії з рядком",
+  "lyricsEditSaved": "Текст пісні збережено",
+  "lyricsEditSaveFailed": "Не вдалося зберегти текст пісні в цей файл",
+  "lyricsEditReadOnly": "Текст пісні неможливо зберегти в її файл",
   "extensionsUnsecuredStorage": "Використовувати незахищене сховище розширень",
   "extensionsUnsecuredStorageDescription": "Запускайте розширення без зв'язки ключів Linux. Ключ зберігається локально, тому будь-хто з доступом до файлів додатка зможе прочитати облікові дані розширень. Якщо опцію вимкнено, використовується системна зв'язка ключів.",
   "extensionsStorageKeyringRequired": "Для наявних даних розширень потрібен оригінальний ключ. Розблокуйте системну зв'язку ключів один раз, а потім знову увімкніть незахищене сховище. Ваші дані збережено.",
@@ -24,7 +327,7 @@
       }
     }
   },
-  "linkFileDeleteConfirm": "Видалити {count} {count, plural, =1{музичний файл} one{музичний файл} few{музичні файли} many{музичних файлів} other{музичних файлів}} з пристрою {name}? Це вилучить файли з пам’яті того комп’ютера.",
+  "linkFileDeleteConfirm": "Видалити {count} {count, plural, one{музичний файл} few{музичні файли} many{музичних файлів} other{музичних файлів}} з пристрою {name}? Це вилучить файли з пам’яті цього комп’ютера.",
   "@linkFileDeleteConfirm": {
     "placeholders": {
       "count": {
@@ -154,7 +457,7 @@
   "@networkLibraryAdded": {
     "description": "Status label replacing the add-to-Library action after the network folder has been added as a source; does not mean scanning has finished"
   },
-  "networkLibraryDescription": "Скануйте цю теку та її підтеки. Музика залишається на вашому сервері, а метадані та обкладинки зберігаються на цьому пристрої. Керуйте бібліотекою або повторно скануйте її в налаштуваннях.",
+  "networkLibraryDescription": "Сканування цієї теки та її підтек. Музика залишається на вашому сервері; метадані та обкладинки зберігаються на цьому пристрої. Керуйте цим або повторіть сканування в налаштуваннях «Локальної бібліотеки».",
   "@networkLibraryDescription": {
     "description": "Help below the add-to-Library action explaining recursive scanning, local metadata and artwork storage, and management in Local Library settings"
   },
@@ -279,7 +582,7 @@
   "extensionAccountRestartLogin": "Перезапустіть вхід в обліковий запис, щоб продовжити.",
   "extensionAccountRequiredValue": "Введіть значення.",
   "extensionAccountInvalidNumber": "Введіть коректний номер.",
-  "settingsPlaybackSubtitle": "Плеєр, гучність, автомікшування та аудіовихід",
+  "settingsPlaybackSubtitle": "Програвач, гучність, автомікшування та аудіовихід",
   "sectionPlayer": "Програвач",
   "sectionVolumeAndTransitions": "Гучність та переходи",
   "sectionAudioOutput": "Аудіо вихід",
@@ -379,6 +682,31 @@
   "@navLibrary": {
     "description": "Bottom navigation - Library tab"
   },
+  "navRadio": "Радіо",
+  "libraryPodcasts": "Подкасти",
+  "libraryAudiobooks": "Аудіокниги",
+  "settingsSpokenSection": "Подкасти й аудіокниги",
+  "settingsSpokenSubtitle": "Вкладка «Радіо», нові епізоди, завантаження та папки з аудіокнигами",
+  "settingsRadioTab": "Вкладка «Радіо»",
+  "settingsRadioTabSubtitle": "Радіостанції, подкасти й аудіокниги на окремій вкладці",
+  "settingsRadioTabMovesSettings": "Радіостанції, подкасти й аудіокниги на окремій вкладці. Налаштування можна буде відкрити кнопкою профілю на головному екрані.",
+  "settingsPodcastAutoRefresh": "Перевіряти наявність нових епізодів",
+  "settingsPodcastAutoRefreshSubtitle": "Шукати нові епізоди під час запуску застосунку та кожні кілька годин",
+  "settingsPodcastNotice": "Сповіщати про нові епізоди",
+  "settingsPodcastNoticeSubtitle": "Показувати сповіщення, коли виходить новий епізод подкасту, на який ви підписані",
+  "settingsPodcastAutoDownload": "Завантажувати нові епізоди",
+  "settingsPodcastAutoDownloadSubtitle": "Зберігати найновіші епізоди кожного подкасту для прослуховування офлайн",
+  "settingsPodcastRemovePlayed": "Видаляти завантаження після прослуховування",
+  "settingsPodcastRemovePlayedSubtitle": "Видаляти завантажений епізод після того, як ви його прослухаєте",
+  "settingsPodcastFolder": "Папка для епізодів",
+  "settingsPodcastFolderApp": "У застосунку, де їх може відтворювати лише Mornye",
+  "settingsPodcastFolderUseApp": "Зберігати нові епізоди в застосунку",
+  "settingsPodcastFolderInLibrary": "Ця папка входить до бібліотеки, тому епізоди відображатимуться як пісні. Виберіть папку поза бібліотекою.",
+  "settingsPodcastDownloads": "Завантажені епізоди",
+  "settingsPodcastDownloadsSize": "Використано {size}",
+  "settingsPodcastDownloadsNone": "Немає завантажених епізодів",
+  "settingsAudiobookFolders": "Папки з аудіокнигами",
+  "settingsAudiobookFoldersSubtitle": "Виберіть папки, у яких зберігаються ваші аудіокниги",
   "navSettings": "Налаштування",
   "@navSettings": {
     "description": "Bottom navigation - Settings tab"
@@ -407,7 +735,7 @@
   "@searchRecentlySearched": {
     "description": "Section header for recent searches on the desktop Search page"
   },
-  "searchLibraryPrompt": "Пошук у вашій бібліотеці",
+  "searchLibraryPrompt": "Пошук у Бібліотеці",
   "@searchLibraryPrompt": {
     "description": "Shown on the desktop Search page when the Library scope has no search words yet"
   },
@@ -553,7 +881,7 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "Історія переглядів",
+  "appearanceHistoryView": "Вигляд бібліотеки",
   "@appearanceHistoryView": {
     "description": "Layout style for history"
   },
@@ -774,7 +1102,7 @@
   "@optionsUpdateChannelPreview": {
     "description": "Include beta/preview updates"
   },
-  "optionsUpdateChannelWarning": "Тестовий реліз може містити помилки або неповні функції",
+  "optionsUpdateChannelWarning": "Бета реліз може містити помилки або неповні функції",
   "@optionsUpdateChannelWarning": {
     "description": "Warning about preview channel"
   },
@@ -831,7 +1159,7 @@
   "@storeInstall": {
     "description": "Install extension button"
   },
-  "storeInstalled": "Встановлені",
+  "storeInstalled": "Встановлено",
   "@storeInstalled": {
     "description": "Already installed badge"
   },
@@ -944,7 +1272,7 @@
   "@aboutSquiglyDesc": {
     "description": "Credit for the Squigly resolver"
   },
-  "aboutAppDescription": "Шукайте музичні метадані, керуйте розширеннями та впорядковуйте свою бібліотеку.",
+  "aboutAppDescription": "Пошук метаданих музики, керування розширеннями та впорядкування бібліотеки.",
   "@aboutAppDescription": {
     "description": "App description in header card"
   },
@@ -1241,7 +1569,7 @@
   "@dialogDownload": {
     "description": "Confirm button in Download All dialog"
   },
-  "previewPlay": "Відтворити попередній",
+  "previewPlay": "Попереднє відтворення",
   "@previewPlay": {
     "description": "Tooltip for the button that plays a short track preview snippet"
   },
@@ -1310,7 +1638,7 @@
   "@dialogDeleteSelectedTitle": {
     "description": "Dialog title - delete selected items"
   },
-  "dialogDeleteSelectedMessage": "Видалити {count} {count, plural, =1{трек} other{треків}} з історії?\n\nЦе також видалить файли з пам'яті.",
+  "dialogDeleteSelectedMessage": "Видалити {count} {count, plural, one{трек} few{треки} many{треків} other{треків}} з історії?\n\nЦе також видалить файли з пам'яті.",
   "@dialogDeleteSelectedMessage": {
     "description": "Dialog message - delete selected tracks",
     "placeholders": {
@@ -1381,11 +1709,11 @@
   "@duplicatesEmpty": {
     "description": "Shown when the duplicate review sheet finds nothing"
   },
-  "duplicatesKeepBest": "Залишити краще",
+  "duplicatesKeepBest": "Залишити найкращі",
   "@duplicatesKeepBest": {
     "description": "Button that deletes all but the highest-quality copy in a duplicate group"
   },
-  "duplicatesKeepBestAll": "Зробити найкращим для всіх",
+  "duplicatesKeepBestAll": "Залишити найкращі для всіх",
   "@duplicatesKeepBestAll": {
     "description": "Button that keeps the highest-quality copy in every duplicate group and deletes the rest"
   },
@@ -1470,7 +1798,7 @@
   "@snackbarHistoryCleared": {
     "description": "Snackbar - history deleted"
   },
-  "snackbarDeletedTracks": "Видалено {count} {count, plural, =1{трек} other{треків}}",
+  "snackbarDeletedTracks": "Видалено {count} {count, plural, one{трек} few{треки} many{треків} other{треків}}",
   "@snackbarDeletedTracks": {
     "description": "Snackbar - tracks deleted",
     "placeholders": {
@@ -2021,7 +2349,7 @@
   "@lyricsModeExternal": {
     "description": "Lyrics mode option - separate LRC file"
   },
-  "lyricsModeExternalSubtitle": "Окремий файл .lrc для плеєрів, таких як Samsung Music",
+  "lyricsModeExternalSubtitle": "Окремий файл .lrc для програвачів, таких як Samsung Music",
   "@lyricsModeExternalSubtitle": {
     "description": "Subtitle for external option"
   },
@@ -2086,7 +2414,16 @@
       }
     }
   },
-  "tracksCount": "{count, plural, =1{1 трек} other{{count} треків}}",
+  "libraryArtistGrouping": "Групування виконавців",
+  "libraryTrackArtist": "Виконавець треку",
+  "libraryAllArtistCredits": "Усі виконавці",
+  "albumQualityUpTo": "До {quality}",
+  "albumMixedFormats": "Різні формати",
+  "albumMixedQuality": "Різна якість",
+  "albumUnknownQuality": "Невідома якість",
+  "tracksCount": "{count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треку}}",
+  "albumFooterLength": "{count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треку}}, {minutes, plural, one{{minutes} хвилина} few{{minutes} хвилини} many{{minutes} хвилин} other{{minutes} хвилини}}",
+  "libraryArtistAlbumsAndSongs": "{albumCount, plural, one{{albumCount} альбом} few{{albumCount} альбоми} many{{albumCount} альбомів} other{{albumCount} альбому}}, {count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треку}}",
   "@tracksCount": {
     "description": "Track count display",
     "placeholders": {
@@ -2283,7 +2620,7 @@
   "@dateYesterday": {
     "description": "Relative date - yesterday"
   },
-  "dateDaysAgo": "{count} Днів тому",
+  "dateDaysAgo": "{count, plural, =1{1 день тому} one{{count} день тому} few{{count} дні тому} other{{count} днів тому}}",
   "@dateDaysAgo": {
     "description": "Relative date - days ago",
     "placeholders": {
@@ -2292,7 +2629,7 @@
       }
     }
   },
-  "dateWeeksAgo": "{count} Тижнів тому",
+  "dateWeeksAgo": "{count, plural, =1{1 тиждень тому} one{{count} тиждень тому} few{{count} тижні тому} other{{count} тижнів тому}}",
   "@dateWeeksAgo": {
     "description": "Relative date - weeks ago",
     "placeholders": {
@@ -2301,7 +2638,7 @@
       }
     }
   },
-  "dateMonthsAgo": "{count} Місяців тому",
+  "dateMonthsAgo": "{count, plural, =1{1 місяць тому} one{{count} місяць тому} few{{count} місяці тому} other{{count} місяців тому}}",
   "@dateMonthsAgo": {
     "description": "Relative date - months ago",
     "placeholders": {
@@ -2593,7 +2930,7 @@
   "@qualityHiResFlac": {
     "description": "Quality option - high resolution FLAC"
   },
-  "qualityHiResFlacSubtitle": "24-біт / до 96 кГц",
+  "qualityHiResFlacSubtitle": "24-bit / до 96kHz",
   "@qualityHiResFlacSubtitle": {
     "description": "Technical spec for hi-res"
   },
@@ -2601,7 +2938,7 @@
   "@qualityHiResFlacMax": {
     "description": "Quality option - maximum resolution FLAC"
   },
-  "qualityHiResFlacMaxSubtitle": "24-біт / до 192 кГц",
+  "qualityHiResFlacMaxSubtitle": "24-bit / до 192kHz",
   "@qualityHiResFlacMaxSubtitle": {
     "description": "Technical spec for hi-res max"
   },
@@ -2635,7 +2972,7 @@
   "@downloadAutoConvertBitrate": {
     "description": "Automatic conversion bitrate setting"
   },
-  "downloadAutoConvertBitrateSubtitle": "Вища якість зберігає більше деталей, але створює більші файли.",
+  "downloadAutoConvertBitrateSubtitle": "Вищий бітрейт зберігає більше деталей, але збільшує розмір файлів.",
   "@downloadAutoConvertBitrateSubtitle": {
     "description": "Automatic conversion bitrate picker explanation"
   },
@@ -2707,7 +3044,7 @@
   "@appearanceHeroAnimations": {
     "description": "Toggle for shared-element (Hero) transitions"
   },
-  "appearanceHeroAnimationsSubtitle": "Анімація переходу між екранами, наприклад, під час відкриття плеєра",
+  "appearanceHeroAnimationsSubtitle": "Анімація переходу між екранами, наприклад, під час відкриття програвача",
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
@@ -2824,7 +3161,7 @@
   "@downloadedAlbumDeleteSelected": {
     "description": "Button - delete selected tracks"
   },
-  "downloadedAlbumDeleteMessage": "Видалити {count} {count, plural, =1{трек} other{треків}} з цього альбому?\n\nЦе також призведе до видалення файлів зі сховища.",
+  "downloadedAlbumDeleteMessage": "Видалити {count} {count, plural, one{трек} few{треки} many{треків} other{треків}} з цього альбому?\n\nЦе також призведе до видалення файлів зі сховища.",
   "@downloadedAlbumDeleteMessage": {
     "description": "Delete confirmation with count",
     "placeholders": {
@@ -2842,11 +3179,11 @@
       }
     }
   },
-  "downloadedAlbumTapToSelect": "Натисніть на треки, щоб вибрати",
+  "downloadedAlbumTapToSelect": "Торкніться треків, щоб вибрати",
   "@downloadedAlbumTapToSelect": {
     "description": "Selection hint"
   },
-  "downloadedAlbumDeleteCount": "Видалити {count} {count, plural, =1{трек} other{треків}}",
+  "downloadedAlbumDeleteCount": "Видалити {count} {count, plural, one{трек} few{треки} many{треків} other{треків}}",
   "@downloadedAlbumDeleteCount": {
     "description": "Delete button text with count",
     "placeholders": {
@@ -3131,7 +3468,7 @@
   "@libraryRemoveFolderMessage": {
     "description": "Confirmation shown before removing a library source"
   },
-  "libraryUnreadableFiles": "{count, plural, =1{не вдалося прочитати 1 файл} other{{count} не вдалося прочитати файли}}",
+  "libraryUnreadableFiles": "{count, plural, one{Не вдалося прочитати {count} файл} few{Не вдалося прочитати {count} файли} many{Не вдалося прочитати {count} файлів} other{Не вдалося прочитати {count} файлів}}",
   "@libraryUnreadableFiles": {
     "description": "Count of files the last scan of a library folder skipped because it could not read them",
     "placeholders": {
@@ -3144,7 +3481,7 @@
   "@libraryUnreadableFilesTitle": {
     "description": "Title of the list of files a library scan could not read, and the action that opens it"
   },
-  "libraryUnreadableFilesSubtitle": "Ці файли не додано до бібліотеки. Вони можуть бути пошкоджені, недозавантажені або заблоковані сховищем.",
+  "libraryUnreadableFilesSubtitle": "Ці файли не були додані до вашої бібліотеки. Вони можуть бути пошкоджені, ще завантажуватися або бути заблокованими додатком сховища.",
   "@libraryUnreadableFilesSubtitle": {
     "description": "Explanation above the list of files a library scan could not read"
   },
@@ -3152,7 +3489,7 @@
   "@libraryUnreadableFilesAction": {
     "description": "Subtitle of the library folder action that lists unreadable files"
   },
-  "libraryUnreadableFilesMore": "{count, plural, =1{+1 файл не додано до списку} other{{count} файлів не вказано у списку}}",
+  "libraryUnreadableFilesMore": "{count, plural, one{Ще {count} файл не вказано у списку} few{Ще {count} файли не вказано у списку} many{Ще {count} файлів не вказано у списку} other{Ще {count} файлів не вказано у списку}}",
   "@libraryUnreadableFilesMore": {
     "description": "Note below the unreadable files list when the scan skipped more files than it lists",
     "placeholders": {
@@ -3241,7 +3578,7 @@
   "@libraryAboutDescription": {
     "description": "Description of local library feature"
   },
-  "libraryTracksUnit": "{count, plural, =1{трек} other{треків}}",
+  "libraryTracksUnit": "{count, plural, one{трек} few{треки} many{треків} other{треків}}",
   "@libraryTracksUnit": {
     "description": "Unit label for tracks count (without the number itself)",
     "placeholders": {
@@ -3250,7 +3587,7 @@
       }
     }
   },
-  "libraryFilesUnit": "{count, plural, =1{файл} other{файлів}}",
+  "libraryFilesUnit": "{count, plural, one{файл} few{файли} many{файлів} other{файлів}}",
   "@libraryFilesUnit": {
     "description": "Unit label for files count during library scanning",
     "placeholders": {
@@ -3457,7 +3794,7 @@
   "@timeJustNow": {
     "description": "Relative time - less than a minute ago"
   },
-  "timeMinutesAgo": "{count, plural, =1{1 хвилину тому} other{{count} хвилин тому}}",
+  "timeMinutesAgo": "{count, plural, one{{count} хвилину тому} few{{count} хвилини тому} many{{count} хвилин тому} other{{count} хвилин тому}}",
   "@timeMinutesAgo": {
     "description": "Relative time - minutes ago",
     "placeholders": {
@@ -3466,7 +3803,7 @@
       }
     }
   },
-  "timeHoursAgo": "{count, plural, =1{1 годину тому} other{{count} годин тому}}",
+  "timeHoursAgo": "{count, plural, one{{count} годину тому} few{{count} години тому} many{{count} годин тому} other{{count} годин тому}}",
   "@timeHoursAgo": {
     "description": "Relative time - hours ago",
     "placeholders": {
@@ -4314,7 +4651,7 @@
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"
   },
-  "collectionPlaylistTracks": "{count, plural, =1{1 трек} other{{count} треків}}",
+  "collectionPlaylistTracks": "{count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треків}}",
   "@collectionPlaylistTracks": {
     "description": "Track count label for custom playlists",
     "placeholders": {
@@ -4323,7 +4660,7 @@
       }
     }
   },
-  "collectionArtistCount": "{count, plural, =1{1 виконавець} other{{count} виконавці}}",
+  "collectionArtistCount": "{count, plural, one{{count} виконавець} few{{count} виконавці} many{{count} виконавців} other{{count} виконавців}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",
     "placeholders": {
@@ -4374,7 +4711,7 @@
   "@collectionWishlistEmptyTitle": {
     "description": "Wishlist empty state title"
   },
-  "collectionWishlistEmptySubtitle": "Натисніть + на треках, щоб зберегти те, що ви хочете завантажити пізніше",
+  "collectionWishlistEmptySubtitle": "Натисніть + біля треків, щоб зберегти те, що ви хочете завантажити пізніше",
   "@collectionWishlistEmptySubtitle": {
     "description": "Wishlist empty state subtitle"
   },
@@ -4496,7 +4833,7 @@
   "@collectionPlaylistRemoveCover": {
     "description": "Bottom sheet action to remove custom cover image from a playlist"
   },
-  "selectionConvertCount": "Конвертувати {count} {count, plural, =1{трек} other{треків}}",
+  "selectionConvertCount": "Конвертувати {count} {count, plural, =1{трек} few{треки} many{треків} other{треку}}",
   "@selectionConvertCount": {
     "description": "Convert button text with count in selection mode",
     "placeholders": {
@@ -4513,7 +4850,7 @@
   "@selectionBatchConvertConfirmTitle": {
     "description": "Confirmation dialog title for batch conversion"
   },
-  "selectionBatchConvertConfirmMessage": "Конвертувати {count} {count, plural, =1{трек} other{треків}} у {format} з {bitrate}?\n\nОригінальні файли будуть видалені після конвертації.",
+  "selectionBatchConvertConfirmMessage": "Конвертувати {count} {count, plural, one{трек} few{треки} many{треків} other{треку}} у {format} з {bitrate}?\n\n\nОригінальні файли будуть видалені після конвертації.",
   "@selectionBatchConvertConfirmMessage": {
     "description": "Confirmation dialog message for batch conversion",
     "placeholders": {
@@ -4694,7 +5031,7 @@
   "@settingsBackup": {
     "description": "Settings menu item - backup and restore page"
   },
-  "settingsBackupSubtitle": "Перемістити вашу бібліотеку, історію та налаштування на новий пристрій",
+  "settingsBackupSubtitle": "Перенесіть свою бібліотеку, історію та налаштування на новий пристрій",
   "@settingsBackupSubtitle": {
     "description": "Subtitle for backup and restore settings item"
   },
@@ -4774,7 +5111,7 @@
   "@backupContentsSettings": {
     "description": "Backup contents row label for settings"
   },
-  "backupContentsHistory": "{count} історію {count, plural, =1{елемент} other{елементи}}",
+  "backupContentsHistory": "{count} {count, plural, one{елемент} few{елементи} many{елементів} other{елемента}} історії",
   "@backupContentsHistory": {
     "description": "Backup contents row for history count",
     "placeholders": {
@@ -4783,7 +5120,7 @@
       }
     }
   },
-  "backupContentsLiked": "{count} вподобали {count, plural, =1{трек} other{треків}}",
+  "backupContentsLiked": "{count} вподобали {count, plural, one{трек} few{треки} many{треків} other{треку}}",
   "@backupContentsLiked": {
     "description": "Backup contents row for liked tracks count",
     "placeholders": {
@@ -4792,7 +5129,7 @@
       }
     }
   },
-  "backupContentsWishlist": "{count} список бажань {count, plural, =1{трек} other{треків}}",
+  "backupContentsWishlist": "{count} список бажань {count, plural, one{трек} few{треки} many{треків} other{треку}}",
   "@backupContentsWishlist": {
     "description": "Backup contents row for wishlist tracks count",
     "placeholders": {
@@ -4801,7 +5138,7 @@
       }
     }
   },
-  "backupContentsPlaylists": "{count, plural, =1{1 список треків} other{{count} списки треків}}",
+  "backupContentsPlaylists": "{count, plural, one{{count} список відтворення} few{{count} списки відтворення} many{{count} списків відтворення} other{{count} списку відтворення}}",
   "@backupContentsPlaylists": {
     "description": "Backup contents row for playlist count",
     "placeholders": {
@@ -4810,7 +5147,7 @@
       }
     }
   },
-  "backupContentsArtists": "{count, plural, =1{1 улюблений виконавець} other{{count} улюблені виконавці}}",
+  "backupContentsArtists": "{count, plural, one{{count} улюблений виконавець} few{{count} улюблені виконавці} many{{count} улюблених виконавців} other{{count} улюбленого виконавця}}",
   "@backupContentsArtists": {
     "description": "Backup contents row for favorite artists count",
     "placeholders": {
@@ -4819,7 +5156,7 @@
       }
     }
   },
-  "backupContentsExtensions": "{count, plural, =1{1 розширення} other{{count} розширення}}",
+  "backupContentsExtensions": "{count, plural, one{{count} розширення} few{{count} розширення} many{{count} розширень} other{{count} розширення}}",
   "@backupContentsExtensions": {
     "description": "Backup contents row for installed extensions count",
     "placeholders": {
@@ -4836,7 +5173,7 @@
   "@backupIncludeSecretsDescription": {
     "description": "Explanation for the include-credentials toggle"
   },
-  "backupExtensionsRestoreFailed": "{count} {count, plural, =1{розширення} other{розширень}} не вдалося перевстановити. Встановіть їх вручну з репозиторію.",
+  "backupExtensionsRestoreFailed": "Не вдалося перевстановити {count} {count, plural, one{розширення} few{розширення} many{розширень} other{розширення}}. Встановіть їх вручну з репозиторію.",
   "@backupExtensionsRestoreFailed": {
     "description": "Snackbar/hint when some extensions failed to reinstall during restore",
     "placeholders": {
@@ -5137,7 +5474,7 @@
   "@cacheRefresh": {
     "description": "Tooltip for refresh button on cache management page"
   },
-  "dialogDownloadPlaylistsMessage": "Завантажити {trackCount} {trackCount, plural, =1{трек} other{треків}} із {playlistCount} {playlistCount, plural, =1{список треків} other{списки треків}}?",
+  "dialogDownloadPlaylistsMessage": "Завантажити {trackCount} {trackCount, plural, one{трек} few{треки} many{треків} other{треку}} із {playlistCount} {playlistCount, plural, one{списку відтворення} few{списків відтворення} many{списків відтворення} other{списку відтворення}}?",
   "@dialogDownloadPlaylistsMessage": {
     "description": "Dialog message for bulk playlist download confirmation",
     "placeholders": {
@@ -5149,7 +5486,7 @@
       }
     }
   },
-  "bulkDownloadPlaylistsButton": "Завантажити {count} {count, plural, =1{список треків} other{списки треків}}",
+  "bulkDownloadPlaylistsButton": "Завантажити {count} {count, plural, one{список відтворення} few{списки відтворення} many{списків відтворення} other{списку відтворення}}",
   "@bulkDownloadPlaylistsButton": {
     "description": "Button label for bulk downloading selected playlists",
     "placeholders": {
@@ -5212,7 +5549,7 @@
   "@editMetadataAutoFillApply": {
     "description": "Button label for applying the previewed metadata"
   },
-  "editMetadataAutoFillDoneFromSource": "Заповнено {count} {count, plural, =1{поле} other{поля}} з {source}",
+  "editMetadataAutoFillDoneFromSource": "Заповнено {count} {count, plural, one{поле} few{поля} many{полів} other{поля}} із {source}",
   "@editMetadataAutoFillDoneFromSource": {
     "description": "Snackbar confirming fields applied from a selected metadata source",
     "placeholders": {
@@ -5272,7 +5609,7 @@
   "@lyricsPickerNotFound": {
     "description": "A lyrics provider returned nothing for this track"
   },
-  "lyricsPickerLineCount": "{count, plural, =1{1 рядок} other{{count} рядки}}",
+  "lyricsPickerLineCount": "{count, plural, one{{count} рядок} few{{count} рядки} many{{count} рядків} other{{count} рядка}}",
   "@lyricsPickerLineCount": {
     "description": "Number of lyric lines in a provider's result",
     "placeholders": {
@@ -5350,7 +5687,7 @@
   "@queueFilteringIndicator": {
     "description": "Shown while filter results are being computed"
   },
-  "queueTrackCount": "{count, plural, =1{1 трек} other{{count} треків}}",
+  "queueTrackCount": "{count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треку}}",
   "@queueTrackCount": {
     "description": "Track count label with plural support",
     "placeholders": {
@@ -5359,7 +5696,7 @@
       }
     }
   },
-  "queueAlbumCount": "{count, plural, =1{1 альбом} other{{count} альбомів}}",
+  "queueAlbumCount": "{count, plural, one{{count} альбом} few{{count} альбоми} many{{count} альбомів} other{{count} альбому}}",
   "@queueAlbumCount": {
     "description": "Album count label with plural support",
     "placeholders": {
@@ -5429,7 +5766,7 @@
   "@audioAnalysisTitle": {
     "description": "Title for audio analysis section"
   },
-  "audioAnalysisDescription": "Перевірити якість без втрат за допомогою спектрального аналізу",
+  "audioAnalysisDescription": "Перевірити якість без втрат \"lossless\" за допомогою спектрального аналізу",
   "@audioAnalysisDescription": {
     "description": "Description for audio analysis tap-to-analyze prompt"
   },
@@ -5453,10 +5790,11 @@
   "@audioAnalysisDecodedFormat": {
     "description": "Decoded sample format metric label"
   },
-  "audioAnalysisBitDepth": "Глибина бітів",
+  "audioAnalysisBitDepth": "Бітова глибина",
   "@audioAnalysisBitDepth": {
     "description": "Bit depth metric label"
   },
+  "audioAnalysisChannelNumber": "Кан. {channel}",
   "audioAnalysisChannels": "Канали",
   "@audioAnalysisChannels": {
     "description": "Channels metric label"
@@ -5546,7 +5884,7 @@
   "@hiResCheckVerdictFakeCertain": {
     "description": "Verdict: an exact fingerprint (padded bits or upsampling pattern) proves the file is not real Hi-Res"
   },
-  "hiResCheckReasonSampleHold": "Кожен відлік повторюється: підвищення частоти дискретизації шляхом дублювання\n",
+  "hiResCheckReasonSampleHold": "Кожен відлік повторюється: підвищення частоти дискретизації шляхом дублювання",
   "@hiResCheckReasonSampleHold": {
     "description": "Reason: sample-and-hold upsampling detected"
   },
@@ -5827,7 +6165,7 @@
   "@notifAllDownloadsComplete": {
     "description": "Notification title when all downloads finish successfully"
   },
-  "notifTracksDownloadedSuccess": "{count, plural, =1{1 трек успішно завантажено} other{{count} треки успішно завантажено}}",
+  "notifTracksDownloadedSuccess": "{count, plural, one{Успішно завантажено {count} трек} few{Успішно завантажено {count} треки} many{Успішно завантажено {count} треків} other{Успішно завантажено {count} треку}}",
   "@notifTracksDownloadedSuccess": {
     "description": "Notification body for queue complete - how many tracks were downloaded",
     "placeholders": {
@@ -5836,7 +6174,7 @@
       }
     }
   },
-  "notifDownloadsFinishedBody": "{completed, plural, =1{завантажено 1 трек} other{{completed} завантажені треки}}, {failed, plural, =1{1 помилка} other{{failed} помилка}}",
+  "notifDownloadsFinishedBody": "{completed, plural, one{Завантажено {completed} трек} few{Завантажено {completed} треки} many{Завантажено {completed} треків} other{Завантажено {completed} треку}}, {failed, plural, one{{failed} з помилкою} few{{failed} з помилками} many{{failed} з помилками} other{{failed} з помилки}}",
   "@notifDownloadsFinishedBody": {
     "description": "Notification body when queue finishes with failures",
     "placeholders": {
@@ -5852,7 +6190,7 @@
   "@notifDownloadsCanceledTitle": {
     "description": "Notification title when downloads are canceled by the user"
   },
-  "notifDownloadsCanceledBody": "{count, plural, =1{1 завантаження скасовано} other{{count} завантаження скасовано}}",
+  "notifDownloadsCanceledBody": "{count, plural, one{Користувач скасував {count} завантаження} few{Користувач скасував {count} завантаження} many{Користувач скасував {count} завантажень} other{Користувач скасував {count} завантаження}}",
   "@notifDownloadsCanceledBody": {
     "description": "Notification body when downloads are canceled by the user",
     "placeholders": {
@@ -5911,7 +6249,7 @@
       }
     }
   },
-  "notifLibraryScanErrors": "{count} Помилок",
+  "notifLibraryScanErrors": "{count, plural, =1{1 помилка} one{{count} помилка} few{{count} помилки} other{{count} помилок}}",
   "@notifLibraryScanErrors": {
     "description": "Library scan complete suffix - error count",
     "placeholders": {
@@ -5940,7 +6278,7 @@
   "@notifLibraryScanPaused": {
     "description": "Notification title when the user pauses a library scan"
   },
-  "notifLibraryScanPausedBody": "{count} Файли проскановано. Відновіть роботу в налаштуваннях локальної бібліотеки, щоб продовжити з цього місця.",
+  "notifLibraryScanPausedBody": "Проскановано файлів: {count}. Відновіть процес у налаштуваннях «Локальної бібліотеки», щоб продовжити з цього місця.",
   "@notifLibraryScanPausedBody": {
     "description": "Notification body for a paused library scan - files scanned so far",
     "placeholders": {
@@ -6298,7 +6636,7 @@
       }
     }
   },
-  "a11yOpenItemCount": "Відтворити {title}, {count} {count, plural, =1{item} other{items}}",
+  "a11yOpenItemCount": "Відкрити {title}, {count} {count, plural, =1{елемент} few{елементи} many{елементів} other{елемента}}",
   "@a11yOpenItemCount": {
     "description": "Accessibility label for opening a grouped item with count",
     "placeholders": {
@@ -6519,7 +6857,7 @@
   "@libraryFilterMetadataMissingLabel": {
     "description": "Filter option - items missing record label"
   },
-  "collectionDeletePlaylistsMessage": "Видалити {count} {count, plural, =1{список треків} other{списки треків}}?",
+  "collectionDeletePlaylistsMessage": "Видалити {count} {count, plural, one{список відтворення} few{списки відтворення} many{списків відтворення} other{списку відтворення}}?",
   "@collectionDeletePlaylistsMessage": {
     "description": "Confirmation message for deleting selected playlists",
     "placeholders": {
@@ -6528,7 +6866,7 @@
       }
     }
   },
-  "collectionPlaylistsDeleted": "{count} {count, plural, =1{список треків} other{списки треків}} видалити",
+  "collectionPlaylistsDeleted": "Видалено {count} {count, plural, one{список відтворення} few{списки відтворення} many{списків відтворення} other{списку відтворення}}",
   "@collectionPlaylistsDeleted": {
     "description": "Snackbar after deleting selected playlists",
     "placeholders": {
@@ -6537,7 +6875,7 @@
       }
     }
   },
-  "collectionAddedTracksToPlaylist": "Додано {count} {count, plural, =1{трек} other{треків}} до {playlistName}",
+  "collectionAddedTracksToPlaylist": "Додано {count} {count, plural, one{трек} few{треки} many{треків} other{треку}} до {playlistName}",
   "@collectionAddedTracksToPlaylist": {
     "description": "Snackbar after adding multiple tracks to a playlist",
     "placeholders": {
@@ -6549,7 +6887,7 @@
       }
     }
   },
-  "collectionAddedTracksToPlaylistWithExisting": "Додано {count} {count, plural, =1{трек} other{треків}} до {playlistName} ({alreadyCount} вже є у списку відтворення)",
+  "collectionAddedTracksToPlaylistWithExisting": "Додано {count} {count, plural, one{трек} few{треки} many{треків} other{треку}} до {playlistName} ({alreadyCount} вже у списку відтворення)",
   "@collectionAddedTracksToPlaylistWithExisting": {
     "description": "Snackbar after adding multiple tracks to a playlist when some were already present",
     "placeholders": {
@@ -6564,7 +6902,7 @@
       }
     }
   },
-  "itemCount": "{count} {count, plural, =1{елемент} other{елементи}}",
+  "itemCount": "{count} {count, plural, one{елемент} few{елементи} many{елементів} other{елемента}}",
   "@itemCount": {
     "description": "Generic item count label",
     "placeholders": {
@@ -6638,7 +6976,7 @@
       }
     }
   },
-  "storeExtensionsCount": "{count} {count, plural, =1{розширення} other{розширень}}",
+  "storeExtensionsCount": "{count} {count, plural, one{розширення} few{розширення} many{розширень} other{розширення}}",
   "@storeExtensionsCount": {
     "description": "Store extension result count",
     "placeholders": {
@@ -6686,7 +7024,7 @@
   "@libraryScanCancelledSubtitle": {
     "description": "Library scan status subtitle after cancellation"
   },
-  "libraryDownloadsHistoryExcluded": "{count} З історії завантажень (виключено зі списку)",
+  "libraryDownloadsHistoryExcluded": "{count} З історії завантажень (вилучено зі списку)",
   "@libraryDownloadsHistoryExcluded": {
     "description": "Library count note for downloaded history items excluded from the local list",
     "placeholders": {
@@ -6711,7 +7049,7 @@
   "@extensionServiceHealth": {
     "description": "Extension capability label for service health checks"
   },
-  "extensionHealthChecksConfigured": "{count} {count, plural, =1{перевірка} other{перевірок}} налаштований",
+  "extensionHealthChecksConfigured": "Налаштовано {count} {count, plural, =1{перевірку} few{перевірки} many{перевірок} other{перевірки}}",
   "@extensionHealthChecksConfigured": {
     "description": "Extension service health check count",
     "placeholders": {
@@ -6749,7 +7087,7 @@
   "@extensionCustomUrlHandlingShareHint": {
     "description": "Extension detail hint explaining share-to-app URL handling"
   },
-  "extensionSettingsCount": "{count} {count, plural, =1{налаштування} other{налаштувань}}",
+  "extensionSettingsCount": "{count} {count, plural, one{налаштування} few{налаштування} many{налаштувань} other{налаштування}}",
   "@extensionSettingsCount": {
     "description": "Count of settings exposed by an extension quality option",
     "placeholders": {
@@ -7025,7 +7363,7 @@
       }
     }
   },
-  "nowPlayingSleepTimerMinutes": "{minutes, plural, =1{1 хвилина} other{{minutes} хвилин}}",
+  "nowPlayingSleepTimerMinutes": "{minutes, plural, one{{minutes} хвилина} few{{minutes} хвилини} many{{minutes} хвилин} other{{minutes} хвилини}}",
   "@nowPlayingSleepTimerMinutes": {
     "description": "Duration choice for the playback sleep timer",
     "placeholders": {
@@ -7055,11 +7393,11 @@
   "@nowPlayingOpenInExternalPlayer": {
     "description": "Menu item to open the current track in an external player"
   },
-  "nowPlayingHideVolume": "Hide volume",
+  "nowPlayingHideVolume": "Сховати гучність",
   "@nowPlayingHideVolume": {
     "description": "Now Playing menu item that removes the volume slider from the player"
   },
-  "nowPlayingShowVolume": "Show volume",
+  "nowPlayingShowVolume": "Показати гучність",
   "@nowPlayingShowVolume": {
     "description": "Now Playing menu item that brings the volume slider back to the player"
   },
@@ -7099,11 +7437,11 @@
   "@nowPlayingTranslateLyrics": {
     "description": "Player lyrics menu action that translates the current lyrics with the user's AI provider"
   },
-  "nowPlayingCancelTranslation": "Cancel Translation",
+  "nowPlayingCancelTranslation": "Скасувати переклад",
   "@nowPlayingCancelTranslation": {
     "description": "Player lyrics menu action that stops an AI lyrics translation in progress"
   },
-  "nowPlayingTranslatingLyrics": "Translating lyrics, {percent}%",
+  "nowPlayingTranslatingLyrics": "Переклад тексту пісні, {percent}%",
   "@nowPlayingTranslatingLyrics": {
     "description": "Tooltip and screen reader label of the lyrics menu button while an AI translation runs",
     "placeholders": {
@@ -7112,11 +7450,11 @@
       }
     }
   },
-  "lyricsTranslateSheetTitle": "Translate Into",
+  "lyricsTranslateSheetTitle": "Перекласти на",
   "@lyricsTranslateSheetTitle": {
     "description": "Title of the sheet that picks the language to translate the current lyrics into"
   },
-  "lyricsTranslateSheetSubtitle": "The lyrics are sent to {provider}.",
+  "lyricsTranslateSheetSubtitle": "Текст пісні надіслано до {provider}.",
   "@lyricsTranslateSheetSubtitle": {
     "description": "Notice under the translate sheet title naming the AI provider that receives the lyrics",
     "placeholders": {
@@ -7134,7 +7472,7 @@
       }
     }
   },
-  "lyricsTranslateAlreadyIn": "These lyrics are already in {language}",
+  "lyricsTranslateAlreadyIn": "Цей текст пісні вже є такою мовою: {language}",
   "@lyricsTranslateAlreadyIn": {
     "description": "Snackbar after an AI translation returned every line unchanged; language is the target language's own name",
     "placeholders": {
@@ -7143,59 +7481,59 @@
       }
     }
   },
-  "lyricsAiTranslation": "AI Translation",
+  "lyricsAiTranslation": "ШІ Переклад",
   "@lyricsAiTranslation": {
     "description": "Lyrics settings row and page title for translating lyrics with the user's own AI provider"
   },
-  "lyricsAiTranslationOff": "Not set up",
+  "lyricsAiTranslationOff": "Не налаштовано",
   "@lyricsAiTranslationOff": {
     "description": "Subtitle of the AI Translation settings row before a provider is configured"
   },
-  "lyricsAiTranslationNotice": "Lyrics you translate are sent to the provider you choose, using your own API key. The provider's terms and pricing apply. Translations are saved on this device and never change your lyric files.",
+  "lyricsAiTranslationNotice": "Тексти пісень, які ви перекладаєте, надсилаються вибраному вами провайдеру з використанням вашого власного API-ключа. Діють умови та тарифи цього провайдера. Переклади зберігаються на цьому пристрої й ніколи не змінюють ваші файли з текстами.",
   "@lyricsAiTranslationNotice": {
     "description": "Privacy notice at the top of the AI translation settings page"
   },
-  "lyricsAiSectionProvider": "Provider",
+  "lyricsAiSectionProvider": "Провайдер",
   "@lyricsAiSectionProvider": {
     "description": "AI translation settings section for the provider, key and model"
   },
-  "lyricsAiSectionTranslation": "Translation",
+  "lyricsAiSectionTranslation": "Переклад",
   "@lyricsAiSectionTranslation": {
     "description": "AI translation settings section for the target language and behavior"
   },
-  "lyricsAiProvider": "Provider",
+  "lyricsAiProvider": "Провайдер",
   "@lyricsAiProvider": {
     "description": "AI translation setting that picks the AI service"
   },
-  "lyricsAiProviderCustom": "Custom Server",
+  "lyricsAiProviderCustom": "Користувацький сервер",
   "@lyricsAiProviderCustom": {
     "description": "AI provider choice for a self-hosted or other OpenAI-compatible server"
   },
-  "lyricsAiProviderCustomSubtitle": "Any OpenAI-compatible server, such as Ollama or LM Studio",
+  "lyricsAiProviderCustomSubtitle": "Будь-який OpenAI сумісний сервер, наприклад Ollama або LM Studio",
   "@lyricsAiProviderCustomSubtitle": {
     "description": "Subtitle of the custom AI provider choice"
   },
-  "lyricsAiBaseUrl": "Server URL",
+  "lyricsAiBaseUrl": "URL-адреса сервера",
   "@lyricsAiBaseUrl": {
     "description": "AI translation setting for the address of a custom OpenAI-compatible server"
   },
-  "lyricsAiBaseUrlInvalid": "Enter a URL that starts with http:// or https://",
+  "lyricsAiBaseUrlInvalid": "Введіть URL-адресу, що починається з http:// або https://",
   "@lyricsAiBaseUrlInvalid": {
     "description": "Validation error for the custom AI server URL"
   },
-  "lyricsAiNotSet": "Not set",
+  "lyricsAiNotSet": "Не задано",
   "@lyricsAiNotSet": {
     "description": "Subtitle of an AI translation setting that has no value yet"
   },
-  "lyricsAiApiKey": "API Key",
+  "lyricsAiApiKey": "API-ключ",
   "@lyricsAiApiKey": {
     "description": "AI translation setting for the user's API key"
   },
-  "lyricsAiApiKeyOptional": "Optional for local servers",
+  "lyricsAiApiKeyOptional": "Необов'язково для локальних серверів",
   "@lyricsAiApiKeyOptional": {
     "description": "Subtitle of the API key setting for a custom server without a key"
   },
-  "lyricsAiApiKeySaved": "Saved, ends in {suffix}",
+  "lyricsAiApiKeySaved": "Збережено, закінчується на {suffix}",
   "@lyricsAiApiKeySaved": {
     "description": "Subtitle of the API key setting showing only its last characters",
     "placeholders": {
@@ -7204,7 +7542,7 @@
       }
     }
   },
-  "lyricsAiApiKeyDescription": "Kept in this device's secure storage and only sent to {provider}.",
+  "lyricsAiApiKeyDescription": "Зберігається в захищеному сховищі цього пристрою та надсилається лише до {provider}.",
   "@lyricsAiApiKeyDescription": {
     "description": "Explanation in the API key sheet",
     "placeholders": {
@@ -7213,11 +7551,11 @@
       }
     }
   },
-  "lyricsAiModel": "Model",
+  "lyricsAiModel": "Модель",
   "@lyricsAiModel": {
     "description": "AI translation setting for the model id"
   },
-  "lyricsAiModelDefault": "Default ({model})",
+  "lyricsAiModelDefault": "За замовчуванням ({model})",
   "@lyricsAiModelDefault": {
     "description": "Subtitle of the model setting when the provider's default model is used",
     "placeholders": {
@@ -7230,35 +7568,35 @@
   "@lyricsAiModelHint": {
     "description": "Hint of the model id text field"
   },
-  "lyricsAiModelUseDefault": "Use Default",
+  "lyricsAiModelUseDefault": "За замовчуванням",
   "@lyricsAiModelUseDefault": {
     "description": "Action in the model sheet that returns to the provider's default model"
   },
-  "lyricsAiModelLoad": "Load Models",
+  "lyricsAiModelLoad": "Завантажити моделі",
   "@lyricsAiModelLoad": {
     "description": "Button in the model sheet that lists the models the provider offers"
   },
-  "lyricsAiModelsEmpty": "The provider listed no models",
+  "lyricsAiModelsEmpty": "Провайдер не надав жодної моделі",
   "@lyricsAiModelsEmpty": {
     "description": "Shown in the model sheet when the provider's model list is empty"
   },
-  "lyricsAiTestConnection": "Test Connection",
+  "lyricsAiTestConnection": "Перевірити з'єднання",
   "@lyricsAiTestConnection": {
     "description": "AI translation settings action that translates one line to check the key and model"
   },
-  "lyricsAiTestConnectionSubtitle": "Translates one line to check the key and model",
+  "lyricsAiTestConnectionSubtitle": "Перекладає один рядок для перевірки ключа та моделі",
   "@lyricsAiTestConnectionSubtitle": {
     "description": "Subtitle of the test connection action"
   },
-  "lyricsAiTestSuccess": "The connection works",
+  "lyricsAiTestSuccess": "З'єднання працює",
   "@lyricsAiTestSuccess": {
     "description": "Snackbar after a successful AI translation connection test"
   },
-  "lyricsAiTargetLanguage": "Translate Into",
+  "lyricsAiTargetLanguage": "Перекладати на",
   "@lyricsAiTargetLanguage": {
     "description": "AI translation setting for the target language"
   },
-  "lyricsAiTargetLanguageApp": "App language ({language})",
+  "lyricsAiTargetLanguageApp": "Мова додатка ({language})",
   "@lyricsAiTargetLanguageApp": {
     "description": "Target language choice that follows the app language",
     "placeholders": {
@@ -7267,39 +7605,39 @@
       }
     }
   },
-  "lyricsAiInstruction": "Extra Instruction",
+  "lyricsAiInstruction": "Додаткова інструкція",
   "@lyricsAiInstruction": {
     "description": "AI translation setting for optional guidance added to the translation request"
   },
-  "lyricsAiInstructionNone": "None",
+  "lyricsAiInstructionNone": "Немає",
   "@lyricsAiInstructionNone": {
     "description": "Subtitle of the extra instruction setting when it is empty"
   },
-  "lyricsAiInstructionHint": "For example: keep the rhymes where you can",
+  "lyricsAiInstructionHint": "Наприклад: зберігай риму, де це можливо",
   "@lyricsAiInstructionHint": {
     "description": "Hint of the extra instruction text field"
   },
-  "lyricsAiAutoTranslate": "Translate Automatically",
+  "lyricsAiAutoTranslate": "Перекладати автоматично",
   "@lyricsAiAutoTranslate": {
     "description": "AI translation switch that translates lyrics as they open"
   },
-  "lyricsAiAutoTranslateSubtitle": "Translates synced lyrics that have no translation when you open them, using your provider's quota",
+  "lyricsAiAutoTranslateSubtitle": "Автоматично перекладає неперекладені синхронізовані тексти під час відкриття внаслідок квоти вашого провайдера",
   "@lyricsAiAutoTranslateSubtitle": {
     "description": "Subtitle of the automatic AI translation switch"
   },
-  "lyricsAiRomanize": "Add Romanization",
+  "lyricsAiRomanize": "Додати романізацію",
   "@lyricsAiRomanize": {
     "description": "AI translation switch that also asks for romanized lyrics"
   },
-  "lyricsAiRomanizeSubtitle": "Shows how lyrics in other alphabets are sung, such as romaji for Japanese or pinyin for Chinese",
+  "lyricsAiRomanizeSubtitle": "Also romanizes the lines this device can't, such as Japanese kanji, Thai or Arabic",
   "@lyricsAiRomanizeSubtitle": {
     "description": "Subtitle of the AI romanization switch"
   },
-  "lyricsAiClearCache": "Clear Saved Translations",
+  "lyricsAiClearCache": "Очистити збережені переклади",
   "@lyricsAiClearCache": {
     "description": "AI translation settings action that deletes saved translations"
   },
-  "lyricsAiClearCacheSubtitle": "{count, plural, =0{Немає збережених перекладів} =1{1 пісня} other{{count} пісень}}",
+  "lyricsAiClearCacheSubtitle": "{count, plural, =0{Немає збережених перекладів} one{{count} пісня} few{{count} пісні} many{{count} пісень} other{{count} пісні}}",
   "@lyricsAiClearCacheSubtitle": {
     "description": "Subtitle of the clear saved translations action",
     "placeholders": {
@@ -7308,63 +7646,63 @@
       }
     }
   },
-  "lyricsAiClearCacheConfirm": "Clear saved translations?",
+  "lyricsAiClearCacheConfirm": "Очистити збережені переклади?",
   "@lyricsAiClearCacheConfirm": {
     "description": "Title of the confirmation before deleting saved AI translations"
   },
-  "lyricsAiClearCacheMessage": "Songs will need to be translated again, which uses your provider's quota.",
+  "lyricsAiClearCacheMessage": "Пісні доведеться перекладати знову, що використає квоту вашого провайдера.",
   "@lyricsAiClearCacheMessage": {
     "description": "Message of the confirmation before deleting saved AI translations"
   },
-  "lyricsAiClearCacheDone": "Saved translations cleared",
+  "lyricsAiClearCacheDone": "Збережені переклади очищено",
   "@lyricsAiClearCacheDone": {
     "description": "Snackbar after deleting saved AI translations"
   },
-  "lyricsAiErrorNotConfigured": "Set up AI translation in Lyrics settings first",
+  "lyricsAiErrorNotConfigured": "Спочатку налаштуйте ШІ-переклад у налаштуваннях текстів пісень",
   "@lyricsAiErrorNotConfigured": {
     "description": "AI translation error when no provider, key or model is set"
   },
-  "lyricsAiErrorInvalidKey": "The provider did not accept the API key",
+  "lyricsAiErrorInvalidKey": "Провайдер не прийняв API-ключ",
   "@lyricsAiErrorInvalidKey": {
     "description": "AI translation error for a rejected API key"
   },
-  "lyricsAiErrorRateLimited": "The provider is limiting requests. Try again in a moment",
+  "lyricsAiErrorRateLimited": "Провайдер обмежує кількість запитів",
   "@lyricsAiErrorRateLimited": {
     "description": "AI translation error when the provider rate limits the requests"
   },
-  "lyricsAiErrorQuota": "Your provider account is out of credit or quota",
+  "lyricsAiErrorQuota": "На вашому рахунку провайдера закінчилися кошти або квота",
   "@lyricsAiErrorQuota": {
     "description": "AI translation error for an exhausted quota or billing problem"
   },
-  "lyricsAiErrorNetwork": "Could not reach the provider. Check your connection",
+  "lyricsAiErrorNetwork": "Не вдалося зв’язатися з провайдером",
   "@lyricsAiErrorNetwork": {
     "description": "AI translation error when the provider cannot be reached"
   },
-  "lyricsAiErrorTimeout": "The provider took too long to answer",
+  "lyricsAiErrorTimeout": "Провайдер занадто довго не відповідав",
   "@lyricsAiErrorTimeout": {
     "description": "AI translation error when a request times out"
   },
-  "lyricsAiErrorModelNotFound": "The provider does not offer this model",
+  "lyricsAiErrorModelNotFound": "Модель не підтримується цим провайдером",
   "@lyricsAiErrorModelNotFound": {
     "description": "AI translation error for an unknown model id"
   },
-  "lyricsAiErrorRefused": "The model declined to translate these lyrics",
+  "lyricsAiErrorRefused": "Модель відхилила запит на переклад цього тексту",
   "@lyricsAiErrorRefused": {
     "description": "AI translation error when the model refuses the request"
   },
-  "lyricsAiErrorTruncated": "The model's answer was cut off. Try another model",
+  "lyricsAiErrorTruncated": "Відповідь моделі обірвалася. Спробуйте іншу модель",
   "@lyricsAiErrorTruncated": {
     "description": "AI translation error when the reply hit the output limit"
   },
-  "lyricsAiErrorBadResponse": "The model's answer could not be read. Try another model",
+  "lyricsAiErrorBadResponse": "Не вдалося розпізнати відповідь моделі. Спробуйте іншу модель",
   "@lyricsAiErrorBadResponse": {
     "description": "AI translation error when the reply is not the expected JSON"
   },
-  "lyricsAiErrorService": "The provider had a problem. Try again later",
+  "lyricsAiErrorService": "У провайдера виникла проблема. Спробуйте пізніше",
   "@lyricsAiErrorService": {
     "description": "AI translation error for other provider failures"
   },
-  "lyricsAiErrorNoLyrics": "These lyrics have nothing to translate",
+  "lyricsAiErrorNoLyrics": "У цьому тексті немає чого перекладати",
   "@lyricsAiErrorNoLyrics": {
     "description": "AI translation error when the lyrics have no translatable lines"
   },
@@ -7401,27 +7739,27 @@
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"
   },
-  "linkDevicesTitle": "Devices",
+  "linkDevicesTitle": "Пристрої",
   "@linkDevicesTitle": {
     "description": "Mornye Link: title and button tooltip of the phone sheet that controls the paired desktop app"
   },
-  "linkConnectionConnected": "Connected",
+  "linkConnectionConnected": "Під’єднано",
   "@linkConnectionConnected": {
     "description": "Mornye Link: the phone is connected to the paired desktop"
   },
-  "linkConnectionConnecting": "Connecting",
+  "linkConnectionConnecting": "Під’єднання",
   "@linkConnectionConnecting": {
     "description": "Mornye Link: the phone is connecting to the paired desktop"
   },
-  "linkConnectionDisconnected": "Not connected",
+  "linkConnectionDisconnected": "Не під’єднано",
   "@linkConnectionDisconnected": {
     "description": "Mornye Link: the paired desktop cannot be reached"
   },
-  "linkThisPhone": "This phone",
+  "linkThisPhone": "Цей телефон",
   "@linkThisPhone": {
     "description": "Mornye Link: the phone's own row in the Devices sheet; choosing it plays music here again"
   },
-  "linkPlayingOn": "Playing on {name}",
+  "linkPlayingOn": "Відтворюється на {name}",
   "@linkPlayingOn": {
     "description": "Mornye Link: shown in the player while the paired desktop plays in the phone's place",
     "placeholders": {
@@ -7430,7 +7768,7 @@
       }
     }
   },
-  "linkDesktopDownloads": "Downloads on {name}",
+  "linkDesktopDownloads": "Завантаження на {name}",
   "@linkDesktopDownloads": {
     "description": "Mornye Link: heading of the paired desktop's download queue",
     "placeholders": {
@@ -7439,7 +7777,7 @@
       }
     }
   },
-  "linkHandoffStarted": "Playing on {name}",
+  "linkHandoffStarted": "Відтворюється на {name}",
   "@linkHandoffStarted": {
     "description": "Mornye Link: the paired desktop took over the phone's queue",
     "placeholders": {
@@ -7448,7 +7786,7 @@
       }
     }
   },
-  "linkHandoffSending": "Sending this song to {name}...",
+  "linkHandoffSending": "Надсилання цієї пісні на {name}...",
   "@linkHandoffSending": {
     "description": "Mornye Link: the phone uploads the current song, which the paired desktop lacks, before it plays there",
     "placeholders": {
@@ -7457,7 +7795,7 @@
       }
     }
   },
-  "linkHandoffMissing": "Playing on {name}. Not found there: {titles}",
+  "linkHandoffMissing": "Відтворюється на {name}. Не знайдено там: {titles}",
   "@linkHandoffMissing": {
     "description": "Mornye Link: the paired desktop took over the phone's queue but lacks some tracks, listed by title",
     "placeholders": {
@@ -7469,7 +7807,7 @@
       }
     }
   },
-  "linkHandoffNotFound": "{name} has none of these tracks",
+  "linkHandoffNotFound": "На {name} немає жодного з цих треків",
   "@linkHandoffNotFound": {
     "description": "Mornye Link: the paired desktop has none of the tracks in the phone's queue",
     "placeholders": {
@@ -7478,11 +7816,11 @@
       }
     }
   },
-  "linkHandoffNothingPlaying": "Nothing is playing on this phone",
+  "linkHandoffNothingPlaying": "На цьому телефоні нічого не відтворюється",
   "@linkHandoffNothingPlaying": {
     "description": "Mornye Link: Play on desktop needs a track playing on the phone"
   },
-  "linkContinueSkipped": "Not on this phone: {titles}",
+  "linkContinueSkipped": "Немає на цьому телефоні: {titles}",
   "@linkContinueSkipped": {
     "description": "Mornye Link: tracks of the desktop queue the phone could not play, listed by title",
     "placeholders": {
@@ -7491,11 +7829,11 @@
       }
     }
   },
-  "linkContinueNotFound": "None of these tracks are on this phone",
+  "linkContinueNotFound": "На цьому телефоні немає жодного з цих треків",
   "@linkContinueNotFound": {
     "description": "Mornye Link: the phone has none of the tracks of the desktop queue"
   },
-  "linkRequestFailed": "Could not reach {name}",
+  "linkRequestFailed": "Немає зв’язку з {name}",
   "@linkRequestFailed": {
     "description": "Mornye Link: a request to the paired desktop failed",
     "placeholders": {
@@ -7504,7 +7842,7 @@
       }
     }
   },
-  "linkDownloadOnDesktop": "Download on {name}",
+  "linkDownloadOnDesktop": "Завантажити на {name}",
   "@linkDownloadOnDesktop": {
     "description": "Mornye Link: queues a track, album or link for download in the paired desktop app",
     "placeholders": {
@@ -7513,7 +7851,7 @@
       }
     }
   },
-  "linkDownloadQueuedOnDesktop": "{count, plural, =1{Queued 1 track on {name}} other{Queued {count} tracks on {name}}}",
+  "linkDownloadQueuedOnDesktop": "{count, plural, one{Додано в чергу {count} трек на {name}} few{Додано в чергу {count} треки на {name}} many{Додано в чергу {count} треків на {name}} other{Додано в чергу {count} треки на {name}}}",
   "@linkDownloadQueuedOnDesktop": {
     "description": "Mornye Link: the paired desktop queued downloads",
     "placeholders": {
@@ -7525,7 +7863,7 @@
       }
     }
   },
-  "linkOpenOnDesktop": "Open on {name}",
+  "linkOpenOnDesktop": "Відкрити на {name}",
   "@linkOpenOnDesktop": {
     "description": "Mornye Link: opens a shared link in the paired desktop app",
     "placeholders": {
@@ -7534,7 +7872,7 @@
       }
     }
   },
-  "linkOpenedOnDesktop": "Opened on {name}",
+  "linkOpenedOnDesktop": "Відкрито на {name}",
   "@linkOpenedOnDesktop": {
     "description": "Mornye Link: the paired desktop opened the link",
     "placeholders": {
@@ -7543,7 +7881,7 @@
       }
     }
   },
-  "linkSendToDesktop": "Send to {name}",
+  "linkSendToDesktop": "Надіслати на {name}",
   "@linkSendToDesktop": {
     "description": "Mornye Link: action on a shared link that offers to open or download it on the paired desktop",
     "placeholders": {
@@ -7552,15 +7890,15 @@
       }
     }
   },
-  "linkSaveToPhone": "Save to this phone",
+  "linkSaveToPhone": "Зберегти на цей телефон",
   "@linkSaveToPhone": {
     "description": "Mornye Link: downloads songs of the paired desktop's library into the phone's download folder"
   },
-  "linkSavingToPhone": "Saving to this phone",
+  "linkSavingToPhone": "Зберігається на цьому телефоні",
   "@linkSavingToPhone": {
     "description": "Mornye Link: title of the progress dialog while desktop songs are saved to the phone"
   },
-  "linkSavedToPhone": "{count, plural, =1{Saved 1 song to this phone} other{Saved {count} songs to this phone}}",
+  "linkSavedToPhone": "{count, plural, one{Збережено {count} пісню на цей телефон} few{Збережено {count} пісні на цей телефон} many{Збережено {count} пісень на цей телефон} other{Збережено {count} пісні на цей телефон}}",
   "@linkSavedToPhone": {
     "description": "Mornye Link: desktop songs were saved to the phone",
     "placeholders": {
@@ -7569,7 +7907,7 @@
       }
     }
   },
-  "linkSaveToPhoneFailed": "{count, plural, =1{1 song could not be saved} other{{count} songs could not be saved}}",
+  "linkSaveToPhoneFailed": "{count, plural, one{Не вдалося зберегти {count} пісню} few{Не вдалося зберегти {count} пісні} many{Не вдалося зберегти {count} пісень} other{Не вдалося зберегти {count} пісні}}",
   "@linkSaveToPhoneFailed": {
     "description": "Mornye Link: some desktop songs could not be saved to the phone",
     "placeholders": {
@@ -7578,11 +7916,11 @@
       }
     }
   },
-  "linkSaveToPhoneCancelled": "Saving stopped",
+  "linkSaveToPhoneCancelled": "Збереження зупинено",
   "@linkSaveToPhoneCancelled": {
     "description": "Mornye Link: the listener cancelled saving desktop songs to the phone"
   },
-  "linkTransferPhoneReceiving": "{count, plural, =1{Saving {title} from {name}} other{Saving {count} songs from {name}}}",
+  "linkTransferPhoneReceiving": "Збереження з {name}: {count} {count, plural, one{пісня {title}} few{пісні} many{пісень} other{пісні}}",
   "@linkTransferPhoneReceiving": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying songs from the paired computer into its download folder; title is the song's title when there is one song",
     "placeholders": {
@@ -7597,7 +7935,7 @@
       }
     }
   },
-  "linkTransferPhoneOffered": "{count, plural, =1{{name} is sending {title} to this phone} other{{name} is sending {count} songs to this phone}}",
+  "linkTransferPhoneOffered": "{name} надсилає на цей телефон {count} {count, plural, one{пісню {title}} few{пісні} many{пісень} other{пісні}}",
   "@linkTransferPhoneOffered": {
     "description": "Mornye Link: snackbar when the paired computer starts sending songs to the phone; title is the song's title when there is one song",
     "placeholders": {
@@ -7612,11 +7950,11 @@
       }
     }
   },
-  "linkTransferPhoneView": "View",
+  "linkTransferPhoneView": "Переглянути",
   "@linkTransferPhoneView": {
     "description": "Mornye Link: snackbar action that opens the list of song transfers"
   },
-  "linkTransferPhoneWith": "Transfer with {name}",
+  "linkTransferPhoneWith": "Передача з {name}",
   "@linkTransferPhoneWith": {
     "description": "Mornye Link: tooltip and sheet title of a playlist's button that sends its songs to the paired computer or saves the computer's songs to the phone",
     "placeholders": {
@@ -7625,7 +7963,7 @@
       }
     }
   },
-  "linkTransferPhoneNothing": "None of these songs are on {name}",
+  "linkTransferPhoneNothing": "На {name} немає жодної з цих пісень",
   "@linkTransferPhoneNothing": {
     "description": "Mornye Link: Save to this phone found none of the chosen songs in the paired computer's library",
     "placeholders": {
@@ -7634,7 +7972,7 @@
       }
     }
   },
-  "linkSendSending": "{count, plural, =1{Sending {title} to {name}} other{Sending {count} songs to {name}}}",
+  "linkSendSending": "Надсилання на {name}: {count} {count, plural, one{пісня {title}} few{пісні} many{пісень} other{пісні}}",
   "@linkSendSending": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying its own songs to the paired computer; title is the song's title when there is one song",
     "placeholders": {
@@ -7649,7 +7987,7 @@
       }
     }
   },
-  "linkSendNothing": "None of these songs can be sent to {name}",
+  "linkSendNothing": "Жодну з цих пісень не можна надіслати на {name}",
   "@linkSendNothing": {
     "description": "Mornye Link: none of the chosen songs is a file on this phone in a format the paired computer takes",
     "placeholders": {
@@ -7658,19 +7996,19 @@
       }
     }
   },
-  "linkDownloadStatusQueued": "Waiting",
+  "linkDownloadStatusQueued": "Очікування",
   "@linkDownloadStatusQueued": {
     "description": "Mornye Link: a download on the paired desktop has not started"
   },
-  "linkDownloadStatusDownloading": "Downloading",
+  "linkDownloadStatusDownloading": "Завантаження",
   "@linkDownloadStatusDownloading": {
     "description": "Mornye Link: a download on the paired desktop is running"
   },
-  "linkDownloadStatusDone": "Done",
+  "linkDownloadStatusDone": "Готово",
   "@linkDownloadStatusDone": {
     "description": "Mornye Link: a download on the paired desktop finished"
   },
-  "linkDownloadStatusFailed": "Failed",
+  "linkDownloadStatusFailed": "Не вдалося",
   "@linkDownloadStatusFailed": {
     "description": "Mornye Link: a download on the paired desktop failed"
   },
@@ -7759,7 +8097,7 @@
   "@snackbarAddedToQueueGeneric": {
     "description": "Snackbar when a track is added to the playback queue without naming it"
   },
-  "selectionDeletePlaylistsCount": "Видалити {count} {count, plural, =1{список треків} other{списки треків}}",
+  "selectionDeletePlaylistsCount": "Видалити {count} {count, plural, one{список відтворення} few{списки відтворення} many{списків відтворення} other{списку відтворення}}",
   "@selectionDeletePlaylistsCount": {
     "description": "Button label for deleting multiple selected playlists",
     "placeholders": {
@@ -8112,11 +8450,11 @@
     "description": "Selected state of the compact favorite action"
   },
   "autoMixDescription": "Поєднуйте композиції за допомогою синхронізації ритму та зміни темпу зі збереженням висоти тону. Використовує плавний перехід crossfade, якщо синхронізація ритму неможлива.",
-  "gaplessPlayback": "Gapless playback",
+  "gaplessPlayback": "Відтворення без затримки",
   "@gaplessPlayback": {
     "description": "Playback settings switch that starts the next song the moment one ends"
   },
-  "gaplessPlaybackDescription": "Start the next song the moment one ends, without silence between them. AutoMix replaces it while on.",
+  "gaplessPlaybackDescription": "Щойно закінчиться перша пісня, друга розпочне грати без тиші між ними. Не працює поли ввімкнено Автомікс.",
   "@gaplessPlaybackDescription": {
     "description": "Subtitle of the Gapless playback switch"
   },
@@ -8124,19 +8462,19 @@
   "@playerCoverStyle": {
     "description": "Settings section choosing how the player shows cover art"
   },
-  "landscapeLyricsArtwork": "Album art beside lyrics",
+  "landscapeLyricsArtwork": "Обкладинка біля тексту",
   "@landscapeLyricsArtwork": {
     "description": "Switch choosing album artwork instead of track details alongside lyrics in landscape"
   },
-  "landscapeLyricsArtworkDescription": "Show album art instead of track details in the Material landscape player",
+  "landscapeLyricsArtworkDescription": "Показує обкладинку замість інформації про трек у горизонтальному програвачі Material",
   "@landscapeLyricsArtworkDescription": {
     "description": "Subtitle explaining the Material landscape lyrics layout setting"
   },
-  "compactPlayer": "Compact player",
+  "compactPlayer": "Компактний програвач",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"
   },
-  "compactPlayerDescription": "When lyrics are left alone, shrink the player to a slim bar so the lyrics get more room. A tap brings the full player back",
+  "compactPlayerDescription": "Коли тексти залишаються наодинці, зменште програвач до тонкої панелі, щоб тексти отримали більше місця. Дотик відновить повну версію",
   "@compactPlayerDescription": {
     "description": "Subtitle of the compact player setting"
   },
@@ -8144,7 +8482,7 @@
   "@playerCoverStyleDefault": {
     "description": "Cover art style: artwork card above the controls"
   },
-  "playerCoverStyleCard": "Card",
+  "playerCoverStyleCard": "Картка",
   "@playerCoverStyleCard": {
     "description": "Cover art style: artwork as a card above the controls (full screen is the default)"
   },
@@ -8188,7 +8526,7 @@
   "autoplayResetLearningConfirmTitle": "Скинути налаштування рекомендацій?",
   "autoplayResetLearningConfirmMessage": "Автовідтворення скидає історію ваших прослуховувань і пропускає треки. Цю дію не можна скасувати.",
   "autoplayResetLearningConfirm": "Скинути",
-  "autoplayLearningProgress": "Ranking tunes to you after {minimum} Autoplay songs ({count} so far)",
+  "autoplayLearningProgress": "Рейтинг пісень для вас сформується після {minimum} треків Автозапуску (зараз: {count})",
   "@autoplayLearningProgress": {
     "description": "How many Autoplay songs the listener has kept or skipped before ranking may learn from them",
     "placeholders": {
@@ -8202,11 +8540,11 @@
       }
     }
   },
-  "autoplayLearningWaiting": "Standard ranking until you both keep and skip recent Autoplay songs",
+  "autoplayLearningWaiting": "Стандартний рейтинг до тих пір, поки ви не почнете і залишати, і пропускати нещодавні пісні Автовідтворення",
   "@autoplayLearningWaiting": {
     "description": "Ranking cannot be checked yet because the latest Autoplay songs were all kept or all skipped"
   },
-  "autoplayLearningTuned": "Tuned to you: {learned}% accurate on your latest songs (standard {starting}%)",
+  "autoplayLearningTuned": "Налаштовано під вас: точність {learned}% на ваших останніх піснях (стандартна: {starting}%)",
   "@autoplayLearningTuned": {
     "description": "Autoplay uses learned ranking, which orders the latest kept and skipped songs better than the standard ranking",
     "placeholders": {
@@ -8218,7 +8556,7 @@
       }
     }
   },
-  "autoplayLearningStandard": "Standard ranking: tuning was not more accurate on your latest songs ({learned}% vs {starting}%)",
+  "autoplayLearningStandard": "Стандартне ранжування: персональне налаштування не виявилося точнішим на ваших останніх піснях ({learned}% проти {starting}%)",
   "@autoplayLearningStandard": {
     "description": "Autoplay keeps the standard ranking because the learned one did not order the latest songs better",
     "placeholders": {
@@ -8230,14 +8568,14 @@
       }
     }
   },
-  "songAnalysis": "Song analysis",
+  "songAnalysis": "Аналіз пісень",
   "@songAnalysis": {
     "description": "Switch that analyzes how each Library song sounds, on the device, for Autoplay"
   },
-  "songAnalysisDescription": "Learn how each Library song sounds, privately on this device, so Autoplay picks songs that sound like what you play and flow into each other.",
-  "songAnalysisOnlyWhileCharging": "Only while charging",
-  "songAnalysisOnlyWhileChargingDescription": "Analyze the Library only while this phone charges. The song playing is analyzed either way.",
-  "songAnalysisProgress": "{analyzed} of {total} songs analyzed",
+  "songAnalysisDescription": "Додаток приватно на цьому пристрої вивчає звучання кожної пісні з Бібліотеки, щоб автовідтворення добирало схожі за звучанням треки, які плавно переходять один в одного.",
+  "songAnalysisOnlyWhileCharging": "Лише під час заряджання",
+  "songAnalysisOnlyWhileChargingDescription": "Аналізувати бібліотеку лише під час заряджання телефона. Поточна пісня аналізується в будь-якому разі.",
+  "songAnalysisProgress": "Проаналізовано {analyzed} із {total} пісень",
   "@songAnalysisProgress": {
     "description": "How many Library songs song analysis has described so far",
     "placeholders": {
@@ -8251,10 +8589,10 @@
       }
     }
   },
-  "songAnalysisClear": "Clear song analysis",
-  "songAnalysisClearConfirmTitle": "Clear song analysis?",
-  "songAnalysisClearConfirmMessage": "Autoplay forgets how your songs sound. While song analysis is on, your Library is analyzed again.",
-  "songAnalysisClearConfirm": "Clear",
+  "songAnalysisClear": "Очистити аналіз пісень",
+  "songAnalysisClearConfirmTitle": "Очистити аналіз пісень?",
+  "songAnalysisClearConfirmMessage": "Автовідтворення забуває, як звучать ваші пісні. Поки ввімкнено аналіз пісень, ваша Бібліотека аналізується заново.",
+  "songAnalysisClearConfirm": "Очистити",
   "profileTitle": "Профіль",
   "profileSetUp": "Налаштуйте свій профіль",
   "profileEdit": "Редагувати ім'я та фотографію",
@@ -8289,7 +8627,7 @@
       }
     }
   },
-  "homeContinueListening": "Продовжити відтворення",
+  "homeContinueListening": "Продовжити прослуховування",
   "@homeContinueListening": {
     "description": "Home section header for the track currently loaded in the player"
   },
@@ -8305,15 +8643,15 @@
   "@homeShortcuts": {
     "description": "Home section header for quick links to player tools"
   },
-  "homeMixesForYou": "Mixes for you",
+  "homeMixesForYou": "Мікси для Вас",
   "@homeMixesForYou": {
     "description": "Home section header for daily mixes made from the user's own Library songs"
   },
-  "homeMixFavoritesTitle": "Favorites Mix",
+  "homeMixFavoritesTitle": "Улюблений мікс",
   "@homeMixFavoritesTitle": {
     "description": "Title of the daily mix of the user's most played songs and songs like them"
   },
-  "homeMixGenreTitle": "{genre} Mix",
+  "homeMixGenreTitle": "Мікс: {genre}",
   "@homeMixGenreTitle": {
     "description": "Title of a daily mix of one genre from the user's Library, e.g. 'Hip-Hop Mix'",
     "placeholders": {
@@ -8322,7 +8660,7 @@
       }
     }
   },
-  "homeMixArtistTitle": "{artist} Mix",
+  "homeMixArtistTitle": "Мікс: {artist}",
   "@homeMixArtistTitle": {
     "description": "Title of a daily mix built around one artist and similar songs from the user's Library",
     "placeholders": {
@@ -8331,7 +8669,7 @@
       }
     }
   },
-  "homeMixDecadeTitle": "{decade}s Mix",
+  "homeMixDecadeTitle": "Мікс: {decade}ті",
   "@homeMixDecadeTitle": {
     "description": "Title of a daily mix of songs released in one decade, e.g. '2010s Mix'; decade is the decade's first year",
     "placeholders": {
@@ -8340,15 +8678,15 @@
       }
     }
   },
-  "homeMixFreshTitle": "New Additions Mix",
+  "homeMixFreshTitle": "Мікс нещодавно доданого",
   "@homeMixFreshTitle": {
     "description": "Title of the daily mix of songs added to the user's Library in the last month"
   },
-  "homeMixRediscoverTitle": "Rediscover Mix",
+  "homeMixRediscoverTitle": "Мікс добре забутого",
   "@homeMixRediscoverTitle": {
     "description": "Title of the daily mix of songs the user played often months ago but not lately"
   },
-  "homeMixDiscoverTitle": "Discover Mix",
+  "homeMixDiscoverTitle": "Мікс відкриттів",
   "@homeMixDiscoverTitle": {
     "description": "Title of the daily mix of Library songs the user has never played, from their favorite genres"
   },
@@ -8361,7 +8699,7 @@
       }
     }
   },
-  "homeMixArtistsTwo": "{first} and {second}",
+  "homeMixArtistsTwo": "{first} Та {second}",
   "@homeMixArtistsTwo": {
     "description": "Subtitle of a daily mix with two main artists, e.g. 'Tyler, The Creator and Frank Ocean'",
     "placeholders": {
@@ -8373,7 +8711,7 @@
       }
     }
   },
-  "homeMixArtistsMore": "{first}, {second} and more",
+  "homeMixArtistsMore": "{first} {second} Та інші",
   "@homeMixArtistsMore": {
     "description": "Subtitle of a daily mix with three or more main artists, naming the first two, e.g. 'Tyler, The Creator, Frank Ocean and more'",
     "placeholders": {
@@ -8473,11 +8811,11 @@
   "@homeMixGenreDangdut": {
     "description": "Genre name (Indonesian popular music) used in a daily mix title such as 'Dangdut Mix'"
   },
-  "homeMixUpdatedDaily": "Made from your Library, updated daily",
+  "homeMixUpdatedDaily": "Створено на основі вашої Бібліотеки, оновлюється щодня",
   "@homeMixUpdatedDaily": {
     "description": "Note in a daily mix's header explaining where its songs come from"
   },
-  "homeMixSaveAsPlaylist": "Save as playlist",
+  "homeMixSaveAsPlaylist": "Зберегти як список відтворення",
   "@homeMixSaveAsPlaylist": {
     "description": "Action that saves a daily mix's songs into one of the user's playlists"
   },
@@ -8489,7 +8827,7 @@
   "listeningStatsRecord": "Запис прослуховувань",
   "listeningStatsDescription": "Зберігається лише на цьому пристрої, починаючи відтепер. Враховується лише вбудований програвач; паузи, буферизація та перемотування не додають часу прослуховування. Прослуховування зараховується після 30 секунд.",
   "listeningStatsEmpty": "Увімкніть музику у вбудованому програвачі, щоб розпочати підсумок вашого прослуховування. Попередні прослуховування відновити неможливо.",
-  "listeningStatsDays": "{days} Дні",
+  "listeningStatsDays": "{days} Днів",
   "@listeningStatsDays": {
     "placeholders": {
       "days": {
@@ -8505,7 +8843,7 @@
       }
     }
   },
-  "listeningStatsTotals": "{plays, plural, =1{1 відтворення} other{{plays} відтворень}} · {tracks, plural, =1{1 трек} other{{tracks} треків}} · {days, plural, =1{1 активний день} other{{days} активних днів}}",
+  "listeningStatsTotals": "{plays, plural, one{{plays} відтворення} few{{plays} відтворення} many{{plays} відтворень} other{{plays} відтворення}} · {tracks, plural, one{{tracks} трек} few{{tracks} треки} many{{tracks} треків} other{{tracks} треку}} · {days, plural, one{{days} активний день} few{{days} active дні} many{{days} активних днів} other{{days} активного дня}}",
   "@listeningStatsTotals": {
     "placeholders": {
       "plays": {
@@ -8577,7 +8915,7 @@
       }
     }
   },
-  "listeningRewindHours": "{hours, plural, =1{Це приблизно 1 година музики} other{Це приблизно {hours} годин музики}}",
+  "listeningRewindHours": "{hours, plural, one{Це близько {hours} години музики} few{Це близько {hours} годин музики} many{Це близько {hours} годин музики} other{Це близько {hours} години музики}}",
   "@listeningRewindHours": {
     "placeholders": {
       "hours": {
@@ -8611,9 +8949,9 @@
       }
     }
   },
-  "listeningRewindArtistsTitle": "Чергування виконавців",
-  "listeningRewindTopTrackTitle": "Ваш найкраща пісня",
-  "listeningRewindPlays": "{plays, plural, =1{1 відтворювався} other{{plays} відтворювань}}",
+  "listeningRewindArtistsTitle": "Часто слухаєте",
+  "listeningRewindTopTrackTitle": "Ваша найкраща пісня",
+  "listeningRewindPlays": "{plays, plural, one{{plays} відтворення} few{{plays} відтворення} many{{plays} відтворень} other{{plays} відтворення}}",
   "@listeningRewindPlays": {
     "placeholders": {
       "plays": {
@@ -8624,7 +8962,7 @@
   "listeningRewindTracksTitle": "Часто прослуховувані",
   "listeningRewindTopAlbumTitle": "Твій улюблений альбом",
   "listeningRewindNewArtistsTitle": "Нові відкриття",
-  "listeningRewindNewArtistsBody": "{count, plural, =1{Знайдено 1 нового виконавця} other{Знайдено {count} нов. виконавця ці ців}}",
+  "listeningRewindNewArtistsBody": "{count, plural, one{Ви знайшли {count} нового виконавця} few{Ви знайшли {count} нових виконавців} many{Ви знайшли {count} нових виконавців} other{Ви знайшли {count} нового виконавця}}",
   "@listeningRewindNewArtistsBody": {
     "placeholders": {
       "count": {
@@ -8636,7 +8974,7 @@
   "listeningRewindPeakDay": "Найактивніший день",
   "listeningRewindFavoriteDay": "Улюблений день",
   "listeningRewindStreak": "Рекордна серія",
-  "listeningRewindStreakDays": "{days, plural, =1{1 день} other{{days} днів підряд}}",
+  "listeningRewindStreakDays": "{days, plural, one{{days} день поспіль} few{{days} дні поспіль} many{{days} днів поспіль} other{{days} дня поспіль}}",
   "@listeningRewindStreakDays": {
     "placeholders": {
       "days": {
@@ -8712,7 +9050,7 @@
   },
   "listeningRewindMonthlyArtistsTitle": "Виконавець місяця",
   "listeningRewindLoyalTitle": "Завжди поруч",
-  "listeningRewindLoyalBody": "{days, plural, =1{Разом із вами 1 день} other{З вами протягом {days} різних днів}}",
+  "listeningRewindLoyalBody": "{days, plural, one{Разом із вами протягом {days} дня} few{Разом із вами протягом {days} днів} many{Разом із вами протягом {days} днів} other{Разом із вами протягом {days} дня}}",
   "@listeningRewindLoyalBody": {
     "placeholders": {
       "days": {
@@ -8786,12 +9124,12 @@
   "playbackOnHeadphonesConnectedDescription": "Відновлювати відтворення поточної пісні під час підключення дротових або Bluetooth-навушників. Відключення призупиняє відтворення. Тільки для вбудованого програвача.",
   "appearanceCustomFont": "Користувацький шрифт",
   "appearanceCustomFontSubtitle": "Імпорт файлу TTF або OTF (до 10 МБ). Перевизначає шрифт теми та системи.",
-  "appearanceCustomFontInvalid": "Не вдалося завантажити цей шрифт. Виберіть дійсний файл формату TTF або OTF розміром до 10 МБ.",
+  "appearanceCustomFontInvalid": "Не вдалося завантажити цей шрифт. Виберіть дійсний файл формату TTF або OTF розміром до 10 MB.",
   "appearanceCustomFontReset": "Використовуйте шрифт теми",
   "equalizerTitle": "Еквалайзер",
   "equalizerDescription": "5–31 Смуговий, Тембр, Передпідсилювач / Динаміка",
   "equalizerEnable": "Увімкнути еквалайзер",
-  "equalizerBands": "Смуги",
+  "equalizerBands": "Смуг",
   "equalizerTone": "Тембр і Стерео",
   "equalizerPreamp": "Передпідсилювач",
   "equalizerBass": "Низькі частоти",
@@ -8869,7 +9207,7 @@
   "audioInfoSampleRate": "Частота дискретизації",
   "audioInfoBitDepth": "Розрядність",
   "audioInfoChannels": "Канали",
-  "audioInfoChannelCount": "{count, plural, =1{Моно} =2{Стерео} other{{count} канали}}",
+  "audioInfoChannelCount": "{count, plural, =1{Моно} =2{Стерео} few{{count} канали} many{{count} каналів} other{{count} каналу}}",
   "@audioInfoChannelCount": {
     "placeholders": {
       "count": {
@@ -8877,7 +9215,7 @@
       }
     }
   },
-  "audioInfoBitrate": "Швидкість потоку",
+  "audioInfoBitrate": "Бітрейт",
   "audioInfoDuration": "Тривалість",
   "audioInfoFileSize": "Розмір файлу",
   "audioInfoCompression": "Компресія",
@@ -8893,7 +9231,7 @@
   "audioInfoLocationLocal": "Пам’ять пристрою",
   "audioInfoLocationShared": "Загальна тека",
   "audioInfoLocationNetwork": "Мережеве сховище",
-  "audioInfoLocationLink": "{device} via Mornye Link",
+  "audioInfoLocationLink": "{device} Через Mornye Link",
   "@audioInfoLocationLink": {
     "description": "Audio info location of a song played from a paired computer or phone over Mornye Link; device is that device's name",
     "placeholders": {
@@ -8963,15 +9301,15 @@
   },
   "audioInfoOutputRate": "Вихідна частота дискретизації",
   "audioInfoOutputFormat": "Вихідний формат",
-  "audioInfoBluetoothFormat": "Bluetooth codec format",
+  "audioInfoBluetoothFormat": "Формат кодека Bluetooth",
   "@audioInfoBluetoothFormat": {
     "description": "Negotiated Bluetooth transport format, separate from Android PCM mixer properties"
   },
-  "audioInfoAndroidNotReported": "Not reported by Android",
-  "audioInfoSystemDefaultRate": "System default sample rate",
-  "audioInfoAndroidPcmRates": "Android PCM sample rates",
-  "audioInfoAndroidPcmFormats": "Android PCM formats",
-  "audioInfoSystemDefaultBuffer": "System default buffer",
+  "audioInfoAndroidNotReported": "Не передається системою Android",
+  "audioInfoSystemDefaultRate": "Стандартна частота дискретизації системи",
+  "audioInfoAndroidPcmRates": "Частоти дискретизації PCM в Android",
+  "audioInfoAndroidPcmFormats": "Формати PCM в Android",
+  "audioInfoSystemDefaultBuffer": "Стандартний буфер системи",
   "audioInfoDeviceRates": "Частоти дискретизації пристрою",
   "audioInfoDeviceFormats": "Формати пристрою",
   "audioInfoAnyRate": "Усі",
@@ -8989,25 +9327,25 @@
   "audioInfoCopied": "Інформацію про аудіо скопійовано",
   "lyricsTextSize": "Розмір тексту пісні",
   "lyricsTextPreview": "Слідкуйте за кожним рядком своєї улюбленої пісні",
-  "lyricsBlur": "Lyrics blur",
+  "lyricsBlur": "Розмиття тексту пісні",
   "@lyricsBlur": {
     "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
   },
-  "lyricsBlurSubtitle": "How much the lines around the current one soften",
-  "lyricsBlurOff": "Off",
+  "lyricsBlurSubtitle": "Ступінь розмиття рядків навколо поточного",
+  "lyricsBlurOff": "Вимкнено",
   "@lyricsBlurOff": {
     "description": "Value of the lyrics blur slider at zero"
   },
-  "lyricsOffset": "Lyrics timing",
+  "lyricsOffset": "Таймінг тексту пісні",
   "@lyricsOffset": {
     "description": "Setting: move synced lyrics earlier or later than playback"
   },
-  "lyricsOffsetSubtitle": "Show synced lyrics later or earlier, for example when Bluetooth audio arrives late",
-  "lyricsOffsetNone": "In sync",
+  "lyricsOffsetSubtitle": "Показувати синхронізований текст пізніше або раніше, наприклад, якщо звук через Bluetooth надходить із затримкою",
+  "lyricsOffsetNone": "Синхронізовано",
   "@lyricsOffsetNone": {
     "description": "Value of the lyrics timing slider at zero"
   },
-  "lyricsOffsetLater": "{seconds} s later",
+  "lyricsOffsetLater": "На {seconds} с пізніше",
   "@lyricsOffsetLater": {
     "description": "Value of the lyrics timing slider when lyrics follow playback late",
     "placeholders": {
@@ -9017,7 +9355,7 @@
       }
     }
   },
-  "lyricsOffsetEarlier": "{seconds} s earlier",
+  "lyricsOffsetEarlier": "На {seconds} с раніше",
   "@lyricsOffsetEarlier": {
     "description": "Value of the lyrics timing slider when lyrics run ahead of playback",
     "placeholders": {
@@ -9094,7 +9432,7 @@
   "@desktopDropToImport": {
     "description": "Overlay shown while music files or folders are dragged over the desktop window"
   },
-  "desktopDropImported": "Додати {count} {count, plural, =1{теку} other{тек}} до вашої бібліотеки",
+  "desktopDropImported": "Додавання {count} {count, plural, one{теки} few{тек} many{тек} other{теки}} до вашої бібліотеки",
   "@desktopDropImported": {
     "description": "Snackbar after dropping music onto the desktop window; the folders are scanned into the library",
     "placeholders": {
@@ -9122,6 +9460,11 @@
   "desktopWindowed": "Віконний",
   "desktopWindowFullscreen": "На весь екран",
   "desktopWindowBorderless": "Без рамок",
+  "desktopTitleBarAutoHide": "Автоховання заголовка вікна без рамок",
+  "desktopTitleBarAutoHideHint": "Наведіть вказівник на верхній край вікна, щоб показати елементи керування.",
+  "desktopTitleBarNever": "Ніколи",
+  "desktopTitleBarNowPlaying": "Лише в «Зараз відтворюється»",
+  "desktopTitleBarAlways": "Завжди",
   "desktopExitFullscreen": "Вийти з повноекранного режиму",
   "desktopMinimizeWindow": "Згорнути вікно",
   "desktopZoomWindow": "Розгорнути вікно",
@@ -9158,27 +9501,27 @@
   "@desktopDownloadsCancel": {
     "description": "Tooltip of the button that cancels one download in the desktop downloads popover"
   },
-  "linkDesktopSettingsTitle": "Mornye on your phone",
+  "linkDesktopSettingsTitle": "Mornye на вашому телефоні",
   "@linkDesktopSettingsTitle": {
     "description": "Desktop Settings page that shares this computer's library with the Mornye phone app over the local network"
   },
-  "linkDesktopSettingsSubtitle": "Stream your library and control playback from your phone",
+  "linkDesktopSettingsSubtitle": "Слухайте музику з бібліотеки й керуйте відтворенням із телефона",
   "@linkDesktopSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your phone entry in desktop Settings"
   },
-  "linkDesktopEnableTitle": "Share with Mornye on your phone",
+  "linkDesktopEnableTitle": "Надати доступ Mornye на телефоні",
   "@linkDesktopEnableTitle": {
     "description": "Switch that turns on the local server phones connect to"
   },
-  "linkDesktopEnableSubtitle": "Your phone can browse, play and download through this computer on your local network",
+  "linkDesktopEnableSubtitle": "Через цей комп’ютер у локальній мережі можна переглядати, відтворювати й завантажувати музику на телефоні",
   "@linkDesktopEnableSubtitle": {
     "description": "Subtitle of the switch that shares the library with phones, while it is off"
   },
-  "linkDesktopStatusStarting": "Starting",
+  "linkDesktopStatusStarting": "Запуск",
   "@linkDesktopStatusStarting": {
     "description": "Status of the phone link server while it starts"
   },
-  "linkDesktopStatusRunning": "On, {count, plural, =0{no phone connected} =1{1 phone connected} other{{count} phones connected}}",
+  "linkDesktopStatusRunning": "Увімкнено, {count, plural, =0{немає підключених телефонів} one{підключено {count} телефон} few{підключено {count} телефони} many{підключено {count} телефонів} other{підключено {count} телефона}}",
   "@linkDesktopStatusRunning": {
     "description": "Status of the phone link server while it runs, with the number of connected phones",
     "placeholders": {
@@ -9187,7 +9530,7 @@
       }
     }
   },
-  "linkDesktopStatusFailed": "Could not start: {error}",
+  "linkDesktopStatusFailed": "Не вдалося запустити: {error}",
   "@linkDesktopStatusFailed": {
     "description": "Status of the phone link server when it failed to start",
     "placeholders": {
@@ -9196,35 +9539,35 @@
       }
     }
   },
-  "linkDesktopFirewallHint": "Your computer may ask whether Mornye can accept incoming network connections. Allow it so your phone can connect.",
+  "linkDesktopFirewallHint": "Якщо комп’ютер запитає, чи може Mornye приймати вхідні мережеві з’єднання, надайте дозвіл, щоб телефон міг підключитися.",
   "@linkDesktopFirewallHint": {
     "description": "Hint shown while the phone link server is on, about the operating system firewall prompt"
   },
-  "linkDesktopSectionComputer": "This computer",
+  "linkDesktopSectionComputer": "Цей комп’ютер",
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
-  "linkDesktopDeviceName": "Name",
+  "linkDesktopDeviceName": "Назва",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
   },
-  "linkDesktopDeviceNameHint": "Phones show this name when they find this computer",
+  "linkDesktopDeviceNameHint": "Телефони показуватимуть цю назву, коли знайдуть комп’ютер",
   "@linkDesktopDeviceNameHint": {
     "description": "Helper text of the field that renames this computer for phones"
   },
-  "linkDesktopAddress": "Address",
+  "linkDesktopAddress": "Адреса",
   "@linkDesktopAddress": {
     "description": "Row that shows the network addresses phones and Subsonic apps connect to"
   },
-  "linkDesktopSecurityCode": "Security code",
+  "linkDesktopSecurityCode": "Код безпеки",
   "@linkDesktopSecurityCode": {
     "description": "Row that shows the short certificate fingerprint phones compare while pairing"
   },
-  "linkDesktopSecurityCodeHint": "Your phone shows the same code when it pairs",
+  "linkDesktopSecurityCodeHint": "Під час створення пари на телефоні з’явиться той самий код",
   "@linkDesktopSecurityCodeHint": {
     "description": "Subtitle explaining the security code row"
   },
-  "linkDesktopCatalogSongs": "{count, plural, =1{1 song shared} other{{count} songs shared}}",
+  "linkDesktopCatalogSongs": "{count, plural, one{Доступна {count} пісня} few{Доступні {count} пісні} many{Доступно {count} пісень} other{Доступно {count} пісні}}",
   "@linkDesktopCatalogSongs": {
     "description": "How many Library songs phones can see",
     "placeholders": {
@@ -9233,27 +9576,27 @@
       }
     }
   },
-  "linkDesktopSectionPhones": "Phones",
+  "linkDesktopSectionPhones": "Телефони",
   "@linkDesktopSectionPhones": {
     "description": "Section of the phone link settings that lists paired phones"
   },
-  "linkDesktopPairPhone": "Pair a phone",
+  "linkDesktopPairPhone": "Створити пару з телефоном",
   "@linkDesktopPairPhone": {
     "description": "Row and dialog title that shows a code to pair a phone with this computer"
   },
-  "linkDesktopPairPhoneSubtitle": "Show a code to enter on your phone",
+  "linkDesktopPairPhoneSubtitle": "Показати код для введення на телефоні",
   "@linkDesktopPairPhoneSubtitle": {
     "description": "Subtitle of the Pair a phone row"
   },
-  "linkDesktopNoDevices": "No phones paired yet",
+  "linkDesktopNoDevices": "Ще немає спарених телефонів",
   "@linkDesktopNoDevices": {
     "description": "Shown in the paired phones list when it is empty"
   },
-  "linkDesktopDeviceConnected": "Connected",
+  "linkDesktopDeviceConnected": "Підключено",
   "@linkDesktopDeviceConnected": {
     "description": "Status of a paired phone that is connected now"
   },
-  "linkDesktopDeviceLastSeen": "Last seen {date}",
+  "linkDesktopDeviceLastSeen": "Востаннє в мережі {date}",
   "@linkDesktopDeviceLastSeen": {
     "description": "Status of a paired phone that is not connected",
     "placeholders": {
@@ -9262,19 +9605,20 @@
       }
     }
   },
-  "linkDesktopDeviceNeverSeen": "Not connected yet",
+  "linkDesktopDeviceNeverSeen": "Ще не підключено",
   "@linkDesktopDeviceNeverSeen": {
     "description": "Status of a paired device that never connected"
   },
-  "linkDesktopSubsonicApp": "Subsonic app",
+  "linkPermissionsLimited": "Обмежений доступ",
+  "linkDesktopSubsonicApp": "Застосунок Subsonic",
   "@linkDesktopSubsonicApp": {
     "description": "Label of a paired device that is a third-party Subsonic app"
   },
-  "linkDesktopRevoke": "Remove",
+  "linkDesktopRevoke": "Вилучити",
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
-  "linkDesktopRevokeTitle": "Remove {name}?",
+  "linkDesktopRevokeTitle": "Вилучити {name}?",
   "@linkDesktopRevokeTitle": {
     "description": "Title of the dialog that confirms removing a paired device",
     "placeholders": {
@@ -9283,11 +9627,11 @@
       }
     }
   },
-  "linkDesktopRevokeMessage": "It has to pair again before it can connect to this computer.",
+  "linkDesktopRevokeMessage": "Для підключення до цього комп’ютера потрібно буде знову створити пару.",
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
-  "linkDesktopRevoked": "{name} removed",
+  "linkDesktopRevoked": "Вилучено {name}",
   "@linkDesktopRevoked": {
     "description": "Snackbar after removing a paired device",
     "placeholders": {
@@ -9296,27 +9640,27 @@
       }
     }
   },
-  "linkDesktopSectionOtherApps": "Other apps",
+  "linkDesktopSectionOtherApps": "Інші застосунки",
   "@linkDesktopSectionOtherApps": {
     "description": "Section of the phone link settings for third-party Subsonic apps"
   },
-  "linkDesktopAddSubsonicApp": "Add another Subsonic app",
+  "linkDesktopAddSubsonicApp": "Додати інший застосунок Subsonic",
   "@linkDesktopAddSubsonicApp": {
     "description": "Row and dialog title that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAddSubsonicAppSubtitle": "Create a key for a Subsonic player on another device",
+  "linkDesktopAddSubsonicAppSubtitle": "Створити ключ для програвача Subsonic на іншому пристрої",
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
-  "linkDesktopAppName": "App name",
+  "linkDesktopAppName": "Назва застосунку",
   "@linkDesktopAppName": {
     "description": "Field label for the name of a third-party Subsonic app"
   },
-  "linkDesktopCreateKey": "Create key",
+  "linkDesktopCreateKey": "Створити ключ",
   "@linkDesktopCreateKey": {
     "description": "Button that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAppKeyTitle": "Connect {name}",
+  "linkDesktopAppKeyTitle": "Підключити {name}",
   "@linkDesktopAppKeyTitle": {
     "description": "Title of the dialog that shows the details for a new Subsonic app key",
     "placeholders": {
@@ -9325,23 +9669,23 @@
       }
     }
   },
-  "linkDesktopAppKeyMessage": "Enter these details in the app. The key is shown only now.",
+  "linkDesktopAppKeyMessage": "Введіть ці дані в застосунку. Ключ показується лише один раз.",
   "@linkDesktopAppKeyMessage": {
     "description": "Message of the dialog that shows a new Subsonic app key"
   },
-  "linkDesktopServerAddress": "Server address",
+  "linkDesktopServerAddress": "Адреса сервера",
   "@linkDesktopServerAddress": {
     "description": "Label of the server address a Subsonic app connects to"
   },
-  "linkDesktopUsername": "Username",
+  "linkDesktopUsername": "Ім’я користувача",
   "@linkDesktopUsername": {
     "description": "Label of the username a Subsonic app uses"
   },
-  "linkDesktopApiKey": "Password or API key",
+  "linkDesktopApiKey": "Пароль або ключ API",
   "@linkDesktopApiKey": {
     "description": "Label of the key a Subsonic app uses as its password or API key"
   },
-  "linkDesktopCopy": "Copy {label}",
+  "linkDesktopCopy": "Скопіювати «{label}»",
   "@linkDesktopCopy": {
     "description": "Tooltip of a copy button next to a value",
     "placeholders": {
@@ -9350,11 +9694,11 @@
       }
     }
   },
-  "linkDesktopPairInstructions": "Open Mornye on your phone, choose this computer and enter this code.",
+  "linkDesktopPairInstructions": "Відкрийте Mornye на телефоні, виберіть цей комп’ютер і введіть цей код.",
   "@linkDesktopPairInstructions": {
     "description": "Instructions in the pairing dialog above the code"
   },
-  "linkDesktopPairCheckCode": "Check that your phone shows security code {code}.",
+  "linkDesktopPairCheckCode": "Переконайтеся, що на телефоні відображається код безпеки {code}.",
   "@linkDesktopPairCheckCode": {
     "description": "Line in the pairing dialog asking to compare the short certificate fingerprint",
     "placeholders": {
@@ -9363,7 +9707,7 @@
       }
     }
   },
-  "linkDesktopPairExpires": "The code expires in {time}",
+  "linkDesktopPairExpires": "Код втратить чинність через {time}",
   "@linkDesktopPairExpires": {
     "description": "Countdown in the pairing dialog, as minutes and seconds",
     "placeholders": {
@@ -9372,7 +9716,7 @@
       }
     }
   },
-  "linkDesktopPaired": "Paired with {name}",
+  "linkDesktopPaired": "Створено пару з {name}",
   "@linkDesktopPaired": {
     "description": "Snackbar after a phone paired",
     "placeholders": {
@@ -9381,35 +9725,35 @@
       }
     }
   },
-  "linkDesktopPairExpired": "The code expired. Pair again to get a new one.",
+  "linkDesktopPairExpired": "Термін дії коду минув. Почніть створення пари знову, щоб отримати новий код.",
   "@linkDesktopPairExpired": {
     "description": "Snackbar when the pairing code expired"
   },
-  "linkDesktopPairAttempts": "Too many wrong codes. Pair again to get a new one.",
+  "linkDesktopPairAttempts": "Забагато невдалих спроб. Почніть створення пари знову, щоб отримати новий код.",
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
-  "linkDesktopPairFailed": "Could not start pairing",
+  "linkDesktopPairFailed": "Не вдалося почати створення пари",
   "@linkDesktopPairFailed": {
     "description": "Snackbar when the pairing code could not be created"
   },
-  "linkDesktopDevicesTitle": "Phones",
+  "linkDesktopDevicesTitle": "Телефони",
   "@linkDesktopDevicesTitle": {
     "description": "Tooltip of the player bar button and title of its popover that list connected phones"
   },
-  "linkDesktopPhoneNothingPlaying": "Nothing playing",
+  "linkDesktopPhoneNothingPlaying": "Нічого не відтворюється",
   "@linkDesktopPhoneNothingPlaying": {
     "description": "Shown for a connected phone that plays nothing"
   },
-  "linkDesktopContinueOnPhone": "Continue on phone",
+  "linkDesktopContinueOnPhone": "Продовжити на телефоні",
   "@linkDesktopContinueOnPhone": {
     "description": "Button that moves the desktop queue and position to a phone and pauses the desktop"
   },
-  "linkDesktopOpenOnPhone": "Open a link on phone",
+  "linkDesktopOpenOnPhone": "Відкрити посилання на телефоні",
   "@linkDesktopOpenOnPhone": {
     "description": "Button that sends a link to a phone to open"
   },
-  "linkDesktopOpenLinkTitle": "Open a link on {name}",
+  "linkDesktopOpenLinkTitle": "Відкрити посилання на {name}",
   "@linkDesktopOpenLinkTitle": {
     "description": "Title of the dialog that sends a link to a phone",
     "placeholders": {
@@ -9418,15 +9762,15 @@
       }
     }
   },
-  "linkDesktopOpenLinkLabel": "Link",
+  "linkDesktopOpenLinkLabel": "Посилання",
   "@linkDesktopOpenLinkLabel": {
     "description": "Field label for the link to open on a phone"
   },
-  "linkDesktopOpen": "Open",
+  "linkDesktopOpen": "Відкрити",
   "@linkDesktopOpen": {
     "description": "Button that sends the link to the phone"
   },
-  "linkDesktopSentToPhone": "Sent to {name}",
+  "linkDesktopSentToPhone": "Надіслано на {name}",
   "@linkDesktopSentToPhone": {
     "description": "Snackbar after something was sent to a phone",
     "placeholders": {
@@ -9435,15 +9779,15 @@
       }
     }
   },
-  "linkDesktopNotDelivered": "The phone did not receive it",
+  "linkDesktopNotDelivered": "Телефон не отримав це",
   "@linkDesktopNotDelivered": {
     "description": "Snackbar when a message could not reach a phone"
   },
-  "linkDesktopNothingToContinue": "Nothing is playing on this computer",
+  "linkDesktopNothingToContinue": "На цьому комп’ютері нічого не відтворюється",
   "@linkDesktopNothingToContinue": {
     "description": "Snackbar when Continue on phone is used without a current song"
   },
-  "linkTransferDesktopSendTo": "Send to {name}",
+  "linkTransferDesktopSendTo": "Надіслано на {name}",
   "@linkTransferDesktopSendTo": {
     "description": "Mornye Link desktop: song menu action that copies this computer's songs to the connected phone {name}",
     "placeholders": {
@@ -9452,11 +9796,11 @@
       }
     }
   },
-  "linkTransferDesktopSaveHere": "Save to this computer",
+  "linkTransferDesktopSaveHere": "Зберегти на цей комп’ютер",
   "@linkTransferDesktopSaveHere": {
     "description": "Mornye Link desktop: song menu action that copies a connected phone's songs into this computer's download folder"
   },
-  "linkTransferDesktopSendingSong": "Sending \"{title}\" to {name}",
+  "linkTransferDesktopSendingSong": "Надсилання \"{title}\" на {name}",
   "@linkTransferDesktopSendingSong": {
     "description": "Mornye Link desktop: snackbar when one song starts copying to the phone {name}",
     "placeholders": {
@@ -9468,7 +9812,7 @@
       }
     }
   },
-  "linkTransferDesktopSendingSongs": "{count, plural, =1{Sending 1 song to {name}} other{Sending {count} songs to {name}}}",
+  "linkTransferDesktopSendingSongs": "{count, plural, one{Надсилання {count} пісні на {name}} few{Надсилання {count} пісень на {name}} many{Надсилання {count} пісень на {name}} other{Надсилання {count} пісень на {name}}}",
   "@linkTransferDesktopSendingSongs": {
     "description": "Mornye Link desktop: snackbar when songs start copying to the phone {name}",
     "placeholders": {
@@ -9480,7 +9824,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSong": "Receiving \"{title}\" from {name}",
+  "linkTransferDesktopReceivingSong": "Отримання \"{title}\" із {name}",
   "@linkTransferDesktopReceivingSong": {
     "description": "Mornye Link desktop: snackbar when one song of the phone {name} starts copying to this computer",
     "placeholders": {
@@ -9492,7 +9836,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSongs": "{count, plural, =1{Receiving 1 song from {name}} other{Receiving {count} songs from {name}}}",
+  "linkTransferDesktopReceivingSongs": "{count, plural, one{Отримання {count} пісні з {name}} few{Отримання {count} пісень з {name}} many{Отримання {count} пісень з {name}} other{Отримання {count} пісень з {name}}}",
   "@linkTransferDesktopReceivingSongs": {
     "description": "Mornye Link desktop: snackbar when songs of the phone {name} start copying to this computer",
     "placeholders": {
@@ -9504,15 +9848,15 @@
       }
     }
   },
-  "linkTransferDesktopView": "View",
+  "linkTransferDesktopView": "Переглянути",
   "@linkTransferDesktopView": {
     "description": "Mornye Link desktop: snackbar action that opens the list of song transfers"
   },
-  "linkTransferDesktopNothingToSend": "None of these songs can be sent right now",
+  "linkTransferDesktopNothingToSend": "Жодну з цих пісень зараз не можна надіслати",
   "@linkTransferDesktopNothingToSend": {
     "description": "Mornye Link desktop: snackbar when Send to phone finds no song file on this computer to send"
   },
-  "linkTransferDesktopNothingToSave": "None of these songs can be saved right now",
+  "linkTransferDesktopNothingToSave": "Жодну з цих пісень зараз не можна надіслати",
   "@linkTransferDesktopNothingToSave": {
     "description": "Mornye Link desktop: snackbar when Save to this computer finds no song of a connected phone"
   },
@@ -9544,11 +9888,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on your computer",
+  "linkSettingsTitle": "Mornye on other devices",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control your computer's library",
+  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9556,95 +9900,93 @@
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on your computer to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired computers",
+  "linkPairedSection": "Paired devices",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
-  "linkPhoneSection": "This phone",
+  "linkPhoneSection": "Цей телефон",
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the computer",
+  "linkShareSongsTitle": "Show songs on the other device",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the computer's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the computer's playback",
+  "linkFollowDesktopTitle": "Follow the other device's playback",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "When the computer starts playing, this phone shows and controls it",
+  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
-  "linkNearbySection": "On this network",
+  "linkNearbySection": "У цій мережі",
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for computers...",
+  "linkSearching": "Looking for devices...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No computers found",
+  "linkPhoneHostTitle": "Надати доступ іншим телефонам",
+  "linkDesktopTrustNetworkTitle": "Довіряти цій мережі",
+  "linkDesktopTrustNetworkSubtitle": "Нові телефони в цій мережі створюватимуть пару без PIN-коду й підтвердження. Довіреною стане лише поточна мережа комп’ютера. В інших мережах потрібне підтвердження. Щоб довіряти іншій мережі, вимкніть і знову ввімкніть цей параметр.",
+  "linkHideDisconnectedTitle": "Приховувати пісні за відсутності з’єднання",
+  "linkHideDisconnectedSubtitle": "Пісні зі спареного пристрою зникають із бібліотеки, коли пристрій відключено, і повертаються після підключення",
+  "linkHideDisconnectedNeedsSongs": "Спочатку ввімкніть показ пісень зі спарених пристроїв.",
+  "linkNoneFoundTitle": "Пристроїв не знайдено",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings.",
+  "linkNoneFound": "У налаштуваннях Mornye на комп’ютері ввімкніть «Надати доступ Mornye на телефоні» або на іншому телефоні ввімкніть «Надати доступ іншим телефонам».",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
-  "linkAddManually": "Add by address",
+  "linkAddManually": "Додати за адресою",
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Computer address",
+  "linkManualHost": "Device address",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
-  "linkManualPort": "Port",
+  "linkManualPort": "Порт",
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on your computer shows its address and port where you turn on sharing.",
+  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
-  "linkContinue": "Continue",
+  "linkContinue": "Продовжити",
   "@linkContinue": {
     "description": "Dialog action that continues to the PIN step after typing an address"
   },
-  "linkStateConnected": "Connected",
+  "linkStateConnected": "Під’єднано",
   "@linkStateConnected": {
     "description": "Status of the paired computer that is connected"
   },
-  "linkStateConnecting": "Connecting...",
+  "linkStateConnecting": "Під’єднання...",
   "@linkStateConnecting": {
     "description": "Status of the paired computer while the phone connects to it"
   },
-  "linkStateDisconnected": "Not connected",
+  "linkStateDisconnected": "Не під’єднано",
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
-  "linkStateInactive": "Tap to use this computer",
-  "@linkStateInactive": {
-    "description": "Status of a paired computer other than the one in use; tapping it makes it the one in use"
-  },
-  "linkActive": "In use",
-  "@linkActive": {
-    "description": "Label next to the paired computer the phone currently uses, shown when several are paired"
-  },
-  "linkForget": "Forget",
+  "linkForget": "Забути",
   "@linkForget": {
     "description": "Action that unpairs a computer from this phone"
   },
-  "linkForgetTitle": "Forget {name}?",
+  "linkForgetTitle": "Забути {name}?",
   "@linkForgetTitle": {
     "description": "Title of the dialog confirming that a paired computer is forgotten",
     "placeholders": {
@@ -9653,15 +9995,15 @@
       }
     }
   },
-  "linkForgetMessage": "This phone stops connecting to it. You can pair again later.",
+  "linkForgetMessage": "Цей телефон перестане підключатися до нього. Ви зможете виконати повторне сполучення пізніше.",
   "@linkForgetMessage": {
     "description": "Explanation in the forget computer dialog"
   },
-  "linkForgetRemoveLibrary": "Also remove its music from Library",
+  "linkForgetRemoveLibrary": "Також вилучити його музику з Бібліотеки",
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
-  "linkPinTitle": "Pair with {name}",
+  "linkPinTitle": "Сполучити з {name}",
   "@linkPinTitle": {
     "description": "Title of the dialog asking for the pairing PIN",
     "placeholders": {
@@ -9670,15 +10012,15 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on your computer.",
+  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
-  "linkPinField": "PIN",
+  "linkPinField": "PIN-код",
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "Your computer shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -9687,15 +10029,15 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on your computer to show a PIN.",
+  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
-  "linkPair": "Pair",
+  "linkPair": "Сполучити",
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
-  "linkPaired": "Paired with {name}. Its music is being added to Library.",
+  "linkPaired": "Сполучено з {name}. Його музика додається до Бібліотеки.",
   "@linkPaired": {
     "description": "Message after pairing succeeded",
     "placeholders": {
@@ -9704,35 +10046,35 @@
       }
     }
   },
-  "linkPairAgain": "Pair again",
+  "linkPairAgain": "Сполучити знову",
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
-  "linkTransfersTitle": "Transfers",
+  "linkTransfersTitle": "Передавання",
   "@linkTransfersTitle": {
     "description": "Mornye Link: title of the list of songs copied between this device and a linked phone or computer, and of the rows that open it"
   },
-  "linkTransfersInProgress": "In progress",
+  "linkTransfersInProgress": "Виконується",
   "@linkTransfersInProgress": {
     "description": "Section of the Transfers list for transfers that are running or waiting their turn"
   },
-  "linkTransfersFinished": "Finished",
+  "linkTransfersFinished": "Завершено",
   "@linkTransfersFinished": {
     "description": "Section of the Transfers list for transfers that stopped: done, stopped by someone or failed"
   },
-  "linkTransfersClearFinished": "Clear finished",
+  "linkTransfersClearFinished": "Очистити завершені",
   "@linkTransfersClearFinished": {
     "description": "Action that removes the finished transfers from the Transfers list; the copied songs stay"
   },
-  "linkTransfersEmptyTitle": "No transfers yet",
+  "linkTransfersEmptyTitle": "Передавань ще немає",
   "@linkTransfersEmptyTitle": {
     "description": "Title of the empty Transfers list, also the status of the row that opens it while there is none"
   },
-  "linkTransfersEmptyMessage": "Send or save songs from a song's menu, an album or a selection.",
+  "linkTransfersEmptyMessage": "Надсилайте або зберігайте пісні з меню пісні, альбому чи вибраного.",
   "@linkTransfersEmptyMessage": {
     "description": "Hint under the empty Transfers list naming where a transfer starts (the Send to and Save to this device actions)"
   },
-  "linkTransfersSending": "Sending {count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSending": "Надсилання {count, plural, one{{count} пісні} few{{count} пісень} many{{count} пісень} other{{count} пісень}} на {name}",
   "@linkTransfersSending": {
     "description": "Title of a running or waiting transfer that copies this device's songs to a linked device",
     "placeholders": {
@@ -9744,7 +10086,7 @@
       }
     }
   },
-  "linkTransfersReceiving": "Receiving {count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersReceiving": "Отримання {count, plural, one{{count} пісні} few{{count} пісень} many{{count} пісень} other{{count} пісень}} з {name}",
   "@linkTransfersReceiving": {
     "description": "Title of a running or waiting transfer that copies a linked device's songs to this device",
     "placeholders": {
@@ -9756,7 +10098,7 @@
       }
     }
   },
-  "linkTransfersSendingSong": "Sending {title} to {name}",
+  "linkTransfersSendingSong": "Надсилання {title} на {name}",
   "@linkTransfersSendingSong": {
     "description": "Title of a running or waiting transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9768,7 +10110,7 @@
       }
     }
   },
-  "linkTransfersReceivingSong": "Receiving {title} from {name}",
+  "linkTransfersReceivingSong": "Отримання {title} із {name}",
   "@linkTransfersReceivingSong": {
     "description": "Title of a running or waiting transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -9780,7 +10122,7 @@
       }
     }
   },
-  "linkTransfersSongsTo": "{count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSongsTo": "{count, plural, one{{count} пісня} few{{count} пісні} many{{count} пісень} other{{count} пісні}} на {name}",
   "@linkTransfersSongsTo": {
     "description": "Title of a finished transfer from this device to a linked one; its outcome shows below",
     "placeholders": {
@@ -9792,7 +10134,7 @@
       }
     }
   },
-  "linkTransfersSongsFrom": "{count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersSongsFrom": "{count, plural, one{{count} пісня} few{{count} пісні} many{{count} пісень} other{{count} пісні}} з {name}",
   "@linkTransfersSongsFrom": {
     "description": "Title of a finished transfer from a linked device to this one; its outcome shows below",
     "placeholders": {
@@ -9804,7 +10146,7 @@
       }
     }
   },
-  "linkTransfersSongTo": "{title} to {name}",
+  "linkTransfersSongTo": "{title} На {name}",
   "@linkTransfersSongTo": {
     "description": "Title of a finished transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9816,7 +10158,7 @@
       }
     }
   },
-  "linkTransfersSongFrom": "{title} from {name}",
+  "linkTransfersSongFrom": "{title} З {name}",
   "@linkTransfersSongFrom": {
     "description": "Title of a finished transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -9828,7 +10170,7 @@
       }
     }
   },
-  "linkTransfersPosition": "{position} of {total}",
+  "linkTransfersPosition": "{position} З {total}",
   "@linkTransfersPosition": {
     "description": "Which song of a running transfer is being copied, for example '3 of 12'",
     "placeholders": {
@@ -9849,11 +10191,11 @@
       }
     }
   },
-  "linkTransfersWaiting": "Waiting",
+  "linkTransfersWaiting": "Очікування",
   "@linkTransfersWaiting": {
     "description": "Status of a transfer or song that waits for the ones before it"
   },
-  "linkTransfersSavedCount": "{count, plural, other{{count} saved}}",
+  "linkTransfersSavedCount": "{count, plural, other{{count} збережено}}",
   "@linkTransfersSavedCount": {
     "description": "Outcome of a finished transfer: how many songs were copied",
     "placeholders": {
@@ -9862,7 +10204,7 @@
       }
     }
   },
-  "linkTransfersAlreadyThereCount": "{count, plural, other{{count} already there}}",
+  "linkTransfersAlreadyThereCount": "{count, plural, other{{count} уже є}}",
   "@linkTransfersAlreadyThereCount": {
     "description": "Outcome of a finished transfer: how many songs the receiving device already had, so they were not copied again",
     "placeholders": {
@@ -9871,7 +10213,7 @@
       }
     }
   },
-  "linkTransfersFailedCount": "{count, plural, other{{count} failed}}",
+  "linkTransfersFailedCount": "{count, plural, other{{count} не вдалося}}",
   "@linkTransfersFailedCount": {
     "description": "Outcome of a finished transfer: how many songs could not be copied",
     "placeholders": {
@@ -9880,7 +10222,7 @@
       }
     }
   },
-  "linkTransfersStopped": "{done, plural, =0{Stopped} other{Stopped after {done} of {total}}}",
+  "linkTransfersStopped": "{done, plural, =0{Зупинено} other{Зупинено після {done} із {total}}}",
   "@linkTransfersStopped": {
     "description": "Outcome of a transfer someone stopped, with how many of its songs were finished",
     "placeholders": {
@@ -9892,15 +10234,15 @@
       }
     }
   },
-  "linkTransfersReasonDisconnected": "Connection lost",
+  "linkTransfersReasonDisconnected": "З’єднання втрачено",
   "@linkTransfersReasonDisconnected": {
     "description": "Why a transfer failed: the devices lost their connection"
   },
-  "linkTransfersReasonNoFolder": "Choose a download folder first",
+  "linkTransfersReasonNoFolder": "Спочатку виберіть теку для завантажень",
   "@linkTransfersReasonNoFolder": {
     "description": "Why a transfer to this device failed: no download folder is set"
   },
-  "linkTransfersReasonNoFolderPeer": "{name} has no download folder",
+  "linkTransfersReasonNoFolderPeer": "Для {name} не вибрано теку для завантажень",
   "@linkTransfersReasonNoFolderPeer": {
     "description": "Why a transfer to the linked device failed: that device has no download folder set",
     "placeholders": {
@@ -9909,39 +10251,39 @@
       }
     }
   },
-  "linkTransfersReasonBusy": "Busy, try again later",
+  "linkTransfersReasonBusy": "Зайнято, повторіть спробу пізніше",
   "@linkTransfersReasonBusy": {
     "description": "Why a transfer failed: the receiving device could not take it now"
   },
-  "linkTransfersReasonError": "Something went wrong",
+  "linkTransfersReasonError": "Щось пішло не так",
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
-  "linkTransfersSongSaved": "Saved",
+  "linkTransfersSongSaved": "Збережено",
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
-  "linkTransfersSongAlreadyThere": "Already there",
+  "linkTransfersSongAlreadyThere": "Уже є",
   "@linkTransfersSongAlreadyThere": {
     "description": "State of one song in a transfer: the receiving device already had it"
   },
-  "linkTransfersSongFailed": "Failed",
+  "linkTransfersSongFailed": "Помилка",
   "@linkTransfersSongFailed": {
     "description": "State of one song in a transfer: it could not be copied"
   },
-  "linkTransfersSongCopying": "Copying",
+  "linkTransfersSongCopying": "Копіювання",
   "@linkTransfersSongCopying": {
     "description": "State of the song a transfer copies right now"
   },
-  "linkTransfersSongNotCopied": "Not copied",
+  "linkTransfersSongNotCopied": "Не скопійовано",
   "@linkTransfersSongNotCopied": {
     "description": "State of a song a stopped or failed transfer did not reach"
   },
-  "linkTransfersStop": "Stop transfer",
+  "linkTransfersStop": "Зупинити передавання",
   "@linkTransfersStop": {
     "description": "Tooltip of the button that stops a running or waiting transfer; songs already copied stay"
   },
-  "linkTransfersActiveCount": "{count, plural, =1{1 transfer} other{{count} transfers}}",
+  "linkTransfersActiveCount": "{count, plural, one{{count} передавання} few{{count} передавання} many{{count} передавань} other{{count} передавань}}",
   "@linkTransfersActiveCount": {
     "description": "Status of the row that opens the Transfers list while several transfers run, followed by their progress",
     "placeholders": {
@@ -9950,7 +10292,7 @@
       }
     }
   },
-  "linkTransfersFinishedCount": "{count, plural, =1{1 transfer finished} other{{count} transfers finished}}",
+  "linkTransfersFinishedCount": "{count, plural, one{{count} завершена передача} few{{count} завершені передачі} many{{count} завершених передач} other{{count} завершені передачі}}",
   "@linkTransfersFinishedCount": {
     "description": "Status of the row that opens the Transfers list when none runs: how many finished since the app opened",
     "placeholders": {
@@ -9959,67 +10301,67 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on your computer and try again.",
+  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on your computer. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
-  "linkErrorTooManyAttempts": "Too many attempts. Wait a moment, then try again.",
+  "linkErrorTooManyAttempts": "Забагато спроб. Зачекайте трохи, а потім спробуйте ще раз.",
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Computer not verified",
+  "linkErrorCertificateTitle": "Device not verified",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The computer's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "This computer runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The computer could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The computer did not answer in time. Try again.",
+  "linkErrorTimeout": "The device did not answer in time. Try again.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
-  "linkErrorInvalidAddress": "Enter a valid address and port, such as 192.168.1.20 and 47710.",
+  "linkErrorInvalidAddress": "Введіть дійсну адресу та порт, наприклад 192.168.1.20 і 47710.",
   "@linkErrorInvalidAddress": {
     "description": "Error for an address or port that cannot be used"
   },
-  "linkErrorFailed": "Pairing failed. Try again.",
+  "linkErrorFailed": "Не вдалося виконати сполучення. Спробуйте ще раз.",
   "@linkErrorFailed": {
     "description": "Generic pairing error"
   },
-  "linkLocalNetworkTitle": "Local network access needed",
+  "linkLocalNetworkTitle": "Потрібен доступ до локальної мережі",
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your computer and connect to it.",
+  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
-  "linkLocalNetworkAllow": "Allow access",
+  "linkLocalNetworkAllow": "Надати доступ",
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Not on Wi-Fi",
+  "linkWifiOffTitle": "Немає Wi-Fi",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as your computer.",
+  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
-  "linkIssueUnauthorized": "{name} no longer accepts this phone. Pair again to reconnect.",
+  "linkIssueUnauthorized": "{name} Більше не приймає цей телефон. Виконайте сполучення знову, щоб відновити під’єднання.",
   "@linkIssueUnauthorized": {
     "description": "Notice when the paired computer refuses the phone's key",
     "placeholders": {
@@ -10028,7 +10370,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that computer.",
+  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10037,7 +10379,7 @@
       }
     }
   },
-  "linkIssueIncompatible": "Update Mornye on this phone and on {name} to connect.",
+  "linkIssueIncompatible": "• Оновіть Mornye на цьому телефоні та на {name}, щоб під’єднатися.",
   "@linkIssueIncompatible": {
     "description": "Notice when the paired computer speaks another protocol version",
     "placeholders": {
@@ -10046,58 +10388,58 @@
       }
     }
   },
-  "playlistEditOrder": "Edit order",
+  "playlistEditOrder": "Змінити порядок",
   "@playlistEditOrder": {
     "description": "Playlist header action and page title for reordering the playlist's tracks"
   },
-  "playlistEditOrderDescription": "Drag a track by its handle, or touch and hold it, to move it.",
+  "playlistEditOrderDescription": "Перетягніть трек за маркер або натисніть і утримуйте його, щоб перемістити.",
   "@playlistEditOrderDescription": {
     "description": "Explanation at the top of the playlist reorder page"
   },
-  "playlistEditOrderSaved": "Playlist order saved",
-  "collectionOrderSaved": "Song order saved",
-  "collectionOrderChanged": "This collection changed while editing. Please reorder it again.",
-  "collectionOrderSaveFailed": "Could not save the song order. Try again.",
+  "playlistEditOrderSaved": "Порядок у списку відтворення збережено",
+  "collectionOrderSaved": "Порядок пісень збережено",
+  "collectionOrderChanged": "Ця добірка змінилася під час редагування. Змініть порядок іще раз.",
+  "collectionOrderSaveFailed": "Не вдалося зберегти порядок пісень. Спробуйте ще раз.",
   "@playlistEditOrderSaved": {
     "description": "Snackbar after saving a new playlist track order"
   },
-  "playlistCreateEmpty": "Empty playlist",
+  "playlistCreateEmpty": "Порожній список відтворення",
   "@playlistCreateEmpty": {
     "description": "Create playlist option that starts with no tracks"
   },
-  "playlistCreateEmptySubtitle": "Add tracks later from any list",
+  "playlistCreateEmptySubtitle": "Додайте треки пізніше з будь-якого списку",
   "@playlistCreateEmptySubtitle": {
     "description": "Subtitle of the empty playlist option"
   },
-  "playlistCreateFromFolder": "From a folder",
+  "playlistCreateFromFolder": "З теки",
   "@playlistCreateFromFolder": {
     "description": "Create playlist option that uses the tracks of one Library folder"
   },
-  "playlistCreateFromFolderSubtitle": "Every track in one folder of your Library",
+  "playlistCreateFromFolderSubtitle": "Keep tracks in sync with a folder when your Library is scanned",
   "@playlistCreateFromFolderSubtitle": {
     "description": "Subtitle of the create playlist from folder option"
   },
-  "playlistImportFile": "Import playlist file",
+  "playlistImportFile": "Імпортувати файл списку відтворення",
   "@playlistImportFile": {
     "description": "Create playlist option that imports an M3U or CSV file"
   },
-  "playlistImportFileSubtitle": "M3U, M3U8 or CSV, matched to files on this device",
+  "playlistImportFileSubtitle": "M3U, M3U8 або CSV із зіставленням із файлами на цьому пристрої",
   "@playlistImportFileSubtitle": {
     "description": "Subtitle of the import playlist file option"
   },
-  "playlistFolderPickerTitle": "Choose a folder",
+  "playlistFolderPickerTitle": "Виберіть теку",
   "@playlistFolderPickerTitle": {
     "description": "Title of the sheet listing Library folders to turn into a playlist"
   },
-  "playlistFolderPickerEmptyTitle": "No folders yet",
+  "playlistFolderPickerEmptyTitle": "Тек ще немає",
   "@playlistFolderPickerEmptyTitle": {
     "description": "Title of the empty folder picker when no Library folder has tracks"
   },
-  "playlistFolderPickerEmpty": "No scanned tracks yet. Add a Library folder and scan it first.",
+  "playlistFolderPickerEmpty": "Просканованих треків ще немає. Спочатку додайте теку Бібліотеки та проскануйте її.",
   "@playlistFolderPickerEmpty": {
     "description": "Shown when no Library folder has tracks to create a playlist from"
   },
-  "playlistCreatedWithTracks": "Created {name} with {count, plural, =1{1 track} other{{count} tracks}}",
+  "playlistCreatedWithTracks": "Створено {name} із {count, plural, one{{count} треком} few{{count} треками} many{{count} треками} other{{count} треками}}",
   "@playlistCreatedWithTracks": {
     "description": "Snackbar after creating a playlist from a folder",
     "placeholders": {
@@ -10109,7 +10451,7 @@
       }
     }
   },
-  "playlistImportResult": "Imported {count, plural, =1{1 track} other{{count} tracks}} into {name}, {matched} matched to files on this device",
+  "playlistImportResult": "Імпортовано {count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треки}} у {name}, із них {matched} знайдено у файлах на цьому пристрої",
   "@playlistImportResult": {
     "description": "Snackbar after importing a playlist file; matched counts tracks linked to a local file",
     "placeholders": {
@@ -10124,187 +10466,187 @@
       }
     }
   },
-  "playlistImportNoTracks": "No tracks found in this file",
+  "playlistImportNoTracks": "У цьому файлі треків не знайдено",
   "@playlistImportNoTracks": {
     "description": "Snackbar when an imported playlist file has no entries"
   },
-  "playlistImportFailed": "Could not read this playlist file",
+  "playlistImportFailed": "Не вдалося прочитати цей файл списку відтворення",
   "@playlistImportFailed": {
     "description": "Snackbar when reading or parsing an imported playlist file fails"
   },
-  "recognizeTitle": "Identify Song",
+  "recognizeTitle": "Розпізнати пісню",
   "@recognizeTitle": {
     "description": "Title of the screen that identifies a song playing nearby through the microphone (keep short)"
   },
-  "recognizeSearchTooltip": "Identify a song playing nearby",
+  "recognizeSearchTooltip": "Розпізнати пісню, що грає поруч",
   "@recognizeSearchTooltip": {
     "description": "Tooltip of the microphone button in the search field that opens song identification"
   },
-  "recognizeIdleTitle": "What's playing?",
+  "recognizeIdleTitle": "Що зараз грає?",
   "@recognizeIdleTitle": {
     "description": "Headline of the song identification screen before listening starts"
   },
-  "recognizeIdleMessage": "Hold your device near the music, then tap to listen.",
+  "recognizeIdleMessage": "Піднесіть пристрій ближче до джерела музики, а потім торкніться, щоб почати прослуховування.",
   "@recognizeIdleMessage": {
     "description": "Hint under the headline before listening starts"
   },
-  "recognizeStartListening": "Start listening",
+  "recognizeStartListening": "Почати прослуховування",
   "@recognizeStartListening": {
     "description": "Accessible name of the large microphone button that starts listening"
   },
-  "recognizeServiceNote": "A sound fingerprint is sent to Shazam to find the song. The recording stays on your device.",
+  "recognizeServiceNote": "Звуковий відбиток надсилається до Shazam, щоб знайти пісню. Запис залишається на вашому пристрої.",
   "@recognizeServiceNote": {
     "description": "Privacy note on the identification screen; Shazam is the recognition service and must not be translated"
   },
-  "recognizeListening": "Listening…",
+  "recognizeListening": "Слухаю…",
   "@recognizeListening": {
     "description": "Status while the microphone listens for a song"
   },
-  "recognizeListeningMessage": "Keep the music playing near your device.",
+  "recognizeListeningMessage": "Тримайте пристрій біля музики, поки вона грає.",
   "@recognizeListeningMessage": {
     "description": "Hint while the microphone listens"
   },
-  "recognizeSearching": "Searching…",
+  "recognizeSearching": "Шукаю…",
   "@recognizeSearching": {
     "description": "Status after listening stops while the last answer is on its way"
   },
-  "recognizeNoMatchTitle": "No match found",
+  "recognizeNoMatchTitle": "Збігів не знайдено",
   "@recognizeNoMatchTitle": {
     "description": "Title when the recognition service did not know the song"
   },
-  "recognizeNoMatchMessage": "Try again closer to the music, or when it's louder.",
+  "recognizeNoMatchMessage": "Спробуйте ще раз ближче музики або коли вона гратиме голосніше.",
   "@recognizeNoMatchMessage": {
     "description": "Hint when no song was found"
   },
-  "recognizeTryAgain": "Try Again",
+  "recognizeTryAgain": "Спробуйте ще раз",
   "@recognizeTryAgain": {
     "description": "Button that starts listening again after no match or an error"
   },
-  "recognizeQuietTitle": "Couldn't hear the music",
+  "recognizeQuietTitle": "Не вдалося почути музику",
   "@recognizeQuietTitle": {
     "description": "Title when the microphone captured too little or too quiet audio to identify"
   },
-  "recognizeQuietMessage": "Move closer to the music and try again.",
+  "recognizeQuietMessage": "Підійдіть ближче до джерела музики та спробуйте ще раз.",
   "@recognizeQuietMessage": {
     "description": "Hint when the captured audio was too quiet or short"
   },
-  "recognizeNetworkTitle": "No connection",
+  "recognizeNetworkTitle": "Немає з’єднання",
   "@recognizeNetworkTitle": {
     "description": "Title when identification failed because the network is unreachable"
   },
-  "recognizeNetworkMessage": "Check your internet connection and try again.",
+  "recognizeNetworkMessage": "Перевірте з’єднання з інтернетом і спробуйте ще раз.",
   "@recognizeNetworkMessage": {
     "description": "Hint when identification failed because of the network"
   },
-  "recognizeRateLimitedTitle": "Too many tries",
+  "recognizeRateLimitedTitle": "Забагато спроб",
   "@recognizeRateLimitedTitle": {
     "description": "Title when the recognition service asked to slow down"
   },
-  "recognizeRateLimitedMessage": "Wait a minute, then try again.",
+  "recognizeRateLimitedMessage": "Зачекайте хвилину, а потім спробуйте ще раз.",
   "@recognizeRateLimitedMessage": {
     "description": "Hint when the recognition service rate limited the app"
   },
-  "recognizeUnavailableTitle": "Identification unavailable",
+  "recognizeUnavailableTitle": "Розпізнавання недоступне",
   "@recognizeUnavailableTitle": {
     "description": "Title when the recognition service failed or answered unexpectedly"
   },
-  "recognizeUnavailableMessage": "The recognition service didn't answer. Try again later.",
+  "recognizeUnavailableMessage": "Служба розпізнавання не відповіла. Спробуйте ще раз пізніше.",
   "@recognizeUnavailableMessage": {
     "description": "Hint when the recognition service failed"
   },
-  "recognizeMicrophoneTitle": "Microphone unavailable",
+  "recognizeMicrophoneTitle": "Мікрофон недоступний",
   "@recognizeMicrophoneTitle": {
     "description": "Title when the microphone could not record"
   },
-  "recognizeMicrophoneMessage": "No microphone is available, or another app is using it.",
+  "recognizeMicrophoneMessage": "Мікрофон недоступний або його використовує інший додаток.",
   "@recognizeMicrophoneMessage": {
     "description": "Hint when the microphone could not record"
   },
-  "recognizePermissionTitle": "Microphone access is off",
+  "recognizePermissionTitle": "Доступ до мікрофона вимкнено",
   "@recognizePermissionTitle": {
     "description": "Title when microphone permission was denied"
   },
-  "recognizePermissionMessage": "Mornye uses the microphone only while you identify a song.",
+  "recognizePermissionMessage": "Mornye використовує мікрофон лише тоді, коли ви розпізнаєте пісню.",
   "@recognizePermissionMessage": {
     "description": "Explanation when microphone permission was denied"
   },
-  "recognizePermissionAllow": "Allow Microphone",
+  "recognizePermissionAllow": "Надати доступ до мікрофона",
   "@recognizePermissionAllow": {
     "description": "Button that asks for microphone permission again"
   },
-  "recognizePlay": "Play in Mornye",
+  "recognizePlay": "Відтворити в Mornye",
   "@recognizePlay": {
     "description": "Button that plays the identified song from the downloads or library"
   },
-  "recognizeSearch": "Search in Mornye",
+  "recognizeSearch": "Пошук у Mornye",
   "@recognizeSearch": {
     "description": "Button that searches for the identified song when it is not in the library"
   },
-  "recognizeOpenInShazam": "Open in Shazam",
+  "recognizeOpenInShazam": "Відкрити в Shazam",
   "@recognizeOpenInShazam": {
     "description": "Button that opens the identified song on the Shazam website; Shazam must not be translated"
   },
-  "recognizeListenAgain": "Listen Again",
+  "recognizeListenAgain": "Слухати знову",
   "@recognizeListenAgain": {
     "description": "Button that starts a new identification from a result"
   },
-  "recognizeHistory": "Recently Identified",
+  "recognizeHistory": "Нещодавно розпізнані",
   "@recognizeHistory": {
     "description": "Section header for the list of songs identified before"
   },
-  "recognizeClearHistory": "Clear identified songs",
+  "recognizeClearHistory": "Очистити розпізнані пісні",
   "@recognizeClearHistory": {
     "description": "Tooltip of the header button that clears the identification history"
   },
-  "recognizeClearHistoryMessage": "Remove every song from this list?",
+  "recognizeClearHistoryMessage": "Вилучити всі пісні з цього списку?",
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
-  "collectionSuggestionsTitle": "Suggested songs",
+  "collectionSuggestionsTitle": "Рекомендовані пісні",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"
   },
-  "collectionSuggestionsRelated": "Based on the songs above",
+  "collectionSuggestionsRelated": "На основі пісень вище",
   "@collectionSuggestionsRelated": {
     "description": "Line under the suggestions heading when an extension suggested songs like the album's or playlist's"
   },
-  "collectionSuggestionsByArtists": "More from these artists",
+  "collectionSuggestionsByArtists": "Більше від цих виконавців",
   "@collectionSuggestionsByArtists": {
     "description": "Line under the suggestions heading when the songs were found by searching the album's or playlist's artists"
   },
-  "collectionSuggestionsRefresh": "Suggest other songs",
+  "collectionSuggestionsRefresh": "Запропонувати інші пісні",
   "@collectionSuggestionsRefresh": {
     "description": "Tooltip of the button that loads other suggestions"
   },
-  "collectionSuggestionsAddHere": "Add to this playlist",
+  "collectionSuggestionsAddHere": "Додати до списку відтворення",
   "@collectionSuggestionsAddHere": {
     "description": "Tooltip of the button that adds a suggested song to the user's playlist shown above"
   },
-  "sectionExistingDownloads": "Existing Files",
+  "sectionExistingDownloads": "Наявні файли",
   "@sectionExistingDownloads": {
     "description": "Files settings section header for actions on already-downloaded files"
   },
-  "reorganizeLibraryTitle": "Apply Rules to Existing Files",
+  "reorganizeLibraryTitle": "Застосувати правила до наявних файлів",
   "@reorganizeLibraryTitle": {
     "description": "Files settings action that moves and renames already-downloaded tracks to match the current folder and filename rules"
   },
-  "reorganizeLibrarySubtitle": "Move and rename downloads and Local Library files in your download folder so they follow the folder and filename rules above",
+  "reorganizeLibrarySubtitle": "Перемістити та перейменувати завантаження й файли локальної Бібліотеки у вашій теці завантажень відповідно до правил іменування тек і файлів вище",
   "@reorganizeLibrarySubtitle": {
     "description": "Subtitle of the apply-rules-to-existing-files action"
   },
-  "reorganizeLibraryScanning": "Checking your files…",
+  "reorganizeLibraryScanning": "Перевірка ваших файлів…",
   "@reorganizeLibraryScanning": {
     "description": "Shown while Mornye works out which downloaded files need to move"
   },
-  "reorganizeLibraryBusy": "Wait for active downloads to finish before reorganizing files",
+  "reorganizeLibraryBusy": "Дочекайтеся завершення активних завантажень перед упорядкуванням файлів",
   "@reorganizeLibraryBusy": {
     "description": "Snackbar when the user tries to reorganize files while downloads are running"
   },
-  "reorganizeLibraryNothingTitle": "Already Organized",
+  "reorganizeLibraryNothingTitle": "Усе вже впорядковано",
   "@reorganizeLibraryNothingTitle": {
     "description": "Dialog title when every downloaded file already follows the rules"
   },
-  "reorganizeLibraryNothingMessage": "{count, plural, =0{There are no tracks in your download folder to reorganize. Files Mornye did not download are included once the folder is added and scanned in Local Library.} =1{The track in your download folder already follows the current rules.} other{All {count} tracks in your download folder already follow the current rules.}}",
+  "reorganizeLibraryNothingMessage": "{count, plural, =0{У вашій теці завантажень немає треків для впорядкування. Файли, які Mornye не завантажував, враховуються після додавання та сканування цієї теки в локальній Бібліотеці.} =1{Трек у вашій теці завантажень уже відповідає поточним правилам.} other{Усі треки у вашій теці завантажень {count} уже відповідають поточним правилам.}}",
   "@reorganizeLibraryNothingMessage": {
     "description": "Dialog message when there is nothing to move",
     "placeholders": {
@@ -10313,7 +10655,7 @@
       }
     }
   },
-  "reorganizeLibraryConfirmTitle": "Reorganize {count} {count, plural, =1{file} other{files}}?",
+  "reorganizeLibraryConfirmTitle": "Впорядкувати {count} {count, plural, one{файл} few{файли} many{файлів} other{файли}}?",
   "@reorganizeLibraryConfirmTitle": {
     "description": "Confirmation dialog title before moving files",
     "placeholders": {
@@ -10322,15 +10664,15 @@
       }
     }
   },
-  "reorganizeLibraryConfirmMessage": "These tracks will be moved or renamed to match your current Files settings, using their tags. Lyrics (.lrc) files next to them move too, and folders left empty are removed.",
+  "reorganizeLibraryConfirmMessage": "Ці треки буде переміщено або перейменовано відповідно до ваших поточних налаштувань розділу «Файли» з використанням їхніх тегів. Файли текстів пісень (.lrc) поруч із ними також перемістяться, а порожні теки буде видалено.",
   "@reorganizeLibraryConfirmMessage": {
     "description": "Confirmation dialog body before moving files"
   },
-  "reorganizeLibraryExamples": "For example:",
+  "reorganizeLibraryExamples": "Наприклад:",
   "@reorganizeLibraryExamples": {
     "description": "Label above a few sample moves in the reorganize confirmation dialog"
   },
-  "reorganizeLibraryMoreChanges": "…and {count} more",
+  "reorganizeLibraryMoreChanges": "…і ще {count}",
   "@reorganizeLibraryMoreChanges": {
     "description": "Shown under the sample moves when more files will be moved",
     "placeholders": {
@@ -10339,7 +10681,7 @@
       }
     }
   },
-  "reorganizeLibraryAlreadyOrganized": "{count} {count, plural, =1{track already matches} other{tracks already match}} and will stay where {count, plural, =1{it is} other{they are}}.",
+  "reorganizeLibraryAlreadyOrganized": "{count} {count, plural, one{файл уже відповідає структурі} few{файли вже відповідають структурі} many{файлів уже відповідають структурі} other{файли вже відповідають структурі}} й {count, plural, one{залишиться на місці} few{залишаться на місці} many{залишаться на місці} other{залишаться на місці}}.",
   "@reorganizeLibraryAlreadyOrganized": {
     "description": "Note in the reorganize confirmation dialog",
     "placeholders": {
@@ -10348,7 +10690,7 @@
       }
     }
   },
-  "reorganizeLibraryOutsideFolder": "{count} {count, plural, =1{track is} other{tracks are}} stored outside the current download folder and will be left alone.",
+  "reorganizeLibraryOutsideFolder": "{count} {count, plural, one{трек зберігається} few{треки зберігаються} many{треків зберігаються} other{треки зберігаються}} поза поточною текою завантажень і залишиться без змін.",
   "@reorganizeLibraryOutsideFolder": {
     "description": "Note in the reorganize confirmation dialog",
     "placeholders": {
@@ -10357,7 +10699,7 @@
       }
     }
   },
-  "reorganizeLibraryMissing": "{count} {count, plural, =1{file} other{files}} could not be found and will be skipped.",
+  "reorganizeLibraryMissing": "{count} {count, plural, one{файл не знайдено, його} few{файли не знайдено, їх} many{файлів не знайдено, їх} other{файли не знайдено, їх}} буде пропущено.",
   "@reorganizeLibraryMissing": {
     "description": "Note in the reorganize confirmation dialog",
     "placeholders": {
@@ -10366,7 +10708,7 @@
       }
     }
   },
-  "reorganizeLibraryUntagged": "{count} {count, plural, =1{file has} other{files have}} no artist tag and will be left alone.",
+  "reorganizeLibraryUntagged": "{count} {count, plural, one{файл не має тегу виконавця і залишиться} few{файли не мають тегу виконавця і залишаться} many{файлів не мають тегу виконавця і залишаться} other{файли не мають тегу виконавця і залишаться}} без змін.",
   "@reorganizeLibraryUntagged": {
     "description": "Note in the reorganize confirmation dialog about scanned files without tags",
     "placeholders": {
@@ -10375,31 +10717,31 @@
       }
     }
   },
-  "reorganizeLibraryScanHint": "Files Mornye did not download are only included after their folder is added and scanned in Local Library.",
+  "reorganizeLibraryScanHint": "Файли, які Mornye не завантажував, враховуються лише після додавання та сканування їхньої теки в локальній Бібліотеці.",
   "@reorganizeLibraryScanHint": {
     "description": "Hint in the reorganize confirmation dialog about which files are covered"
   },
-  "reorganizeLibraryKeepsPlaylistFolders": "Your folder rule uses the playlist name, which Mornye doesn't keep for past downloads, so files stay in their current folder and are only renamed.",
+  "reorganizeLibraryKeepsPlaylistFolders": "У вашому правилі для тек використовується назва списку відтворення, яку Mornye не зберігає для минулих завантажень, тому файли залишаться у своїй поточній теці та будуть лише перейменовані.",
   "@reorganizeLibraryKeepsPlaylistFolders": {
     "description": "Warning in the reorganize confirmation dialog when the folder rule depends on the playlist"
   },
-  "reorganizeLibraryDropsPlaylistFolders": "Mornye doesn't keep which playlist a past download came from, so tracks inside playlist folders will be moved out of them.",
+  "reorganizeLibraryDropsPlaylistFolders": "Mornye не зберігає дані про те, з якого списку відтворення походить минуле завантаження, тому треки в теках списків відтворення буде переміщено з них.",
   "@reorganizeLibraryDropsPlaylistFolders": {
     "description": "Warning in the reorganize confirmation dialog when playlist folders are enabled"
   },
-  "reorganizeLibrarySafNote": "Your download folder was picked through Android's folder picker, so each file is copied to its new place and then removed. This can take a while for a large library.",
+  "reorganizeLibrarySafNote": "Вашу теку завантажень було вибрано через засіб вибору тек Android, тому кожен файл спочатку копіюється на нове місце, а потім видаляється. Для великої бібліотеки це може тривати певний час.",
   "@reorganizeLibrarySafNote": {
     "description": "Note in the reorganize confirmation dialog in Android SAF storage mode"
   },
-  "reorganizeLibraryConfirmAction": "Move Files",
+  "reorganizeLibraryConfirmAction": "Перемістити файли",
   "@reorganizeLibraryConfirmAction": {
     "description": "Confirm button of the reorganize dialog"
   },
-  "reorganizeLibraryMoving": "Moving files",
+  "reorganizeLibraryMoving": "Переміщення файлів",
   "@reorganizeLibraryMoving": {
     "description": "Title of the progress dialog while files are moved"
   },
-  "reorganizeLibraryDone": "Moved {moved} of {total} {total, plural, =1{file} other{files}}",
+  "reorganizeLibraryDone": "Переміщено {moved} із {total} {total, plural, one{файлу} few{файлів} many{файлів} other{файлів}}",
   "@reorganizeLibraryDone": {
     "description": "Snackbar after reorganizing files",
     "placeholders": {
@@ -10411,7 +10753,7 @@
       }
     }
   },
-  "reorganizeLibraryDoneWithFailures": "Moved {moved} of {total} {total, plural, =1{file} other{files}} · {failed} failed",
+  "reorganizeLibraryDoneWithFailures": "Переміщено {moved} із {total} {total, plural, one{файлу} few{файлів} many{файлів} other{файлів}} · помилок: {failed}",
   "@reorganizeLibraryDoneWithFailures": {
     "description": "Snackbar after reorganizing files when some moves failed",
     "placeholders": {
@@ -10426,7 +10768,7 @@
       }
     }
   },
-  "reorganizeLibraryFailed": "Couldn't reorganize your files: {error}",
+  "reorganizeLibraryFailed": "Не вдалося впорядкувати ваші файли: {error}",
   "@reorganizeLibraryFailed": {
     "description": "Snackbar when planning or applying the reorganization fails",
     "placeholders": {

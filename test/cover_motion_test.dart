@@ -214,7 +214,7 @@ void main() {
         expect(layerAlpha(tester), closeTo(0.08, 0.001));
         expect(
           RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
-          SystemMouseCursors.click,
+          SystemMouseCursors.basic,
         );
 
         await mouse.down(tester.getCenter(find.byKey(_artKey)));

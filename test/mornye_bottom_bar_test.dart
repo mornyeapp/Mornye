@@ -991,7 +991,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 48));
     expect(tester.getTopLeft(search), isNot(corner));
     expect(tester.widget(hidden), same(tabs));
-    await tester.pumpAndSettle();
+    // The buttons should finish settling within another third of a second.
+    final frames = await tester.pumpAndSettle(
+      const Duration(microseconds: 8333),
+    );
+    expect(frames, lessThanOrEqualTo(40));
     chrome.expand();
     await tester.pumpAndSettle();
     expect(find.byType(MornyeTabBar), findsOneWidget);

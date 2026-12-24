@@ -13,6 +13,8 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Whether [text] reads as a feed link rather than a search term.
 bool looksLikeFeedLink(String text) {
@@ -28,11 +30,12 @@ bool looksLikeFeedLink(String text) {
       value.startsWith('podcast:');
 }
 
-/// A length as "1 h 5 min" or "42 min".
+/// A length as "1 h 5 min", "1 h" or "42 min".
 String podcastLengthLabel(BuildContext context, Duration length) {
   final l10n = context.l10n;
   final minutes = (length.inSeconds / 60).ceil();
   if (minutes < 60) return l10n.podcastMinutes(minutes < 1 ? 1 : minutes);
+  if (minutes % 60 == 0) return l10n.profileHours('${minutes ~/ 60}');
   return l10n.podcastHoursMinutes(minutes ~/ 60, minutes % 60);
 }
 
@@ -148,19 +151,18 @@ class PodcastArtwork extends StatelessWidget {
     final link = url;
     if (link == null || !link.startsWith('http')) return placeholder(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final side = size ?? constraints.biggest.shortestSide;
-        return CachedCoverImage(
-          imageUrl: link,
-          width: size,
-          height: size,
-          borderRadius: radius,
-          memCacheWidth: side.isFinite ? (side * ratio).round() : null,
-          placeholder: (context, _) => placeholder(context),
-          errorWidget: (context, _, _) => placeholder(context),
-        );
-      },
+    Widget cover(double side) => CachedCoverImage(
+      imageUrl: link,
+      width: size,
+      height: size,
+      borderRadius: radius,
+      memCacheWidth: side.isFinite ? (side * ratio).round() : null,
+      placeholder: (context, _) => placeholder(context),
+      errorWidget: (context, _, _) => placeholder(context),
+    );
+    if (size case final size?) return cover(size);
+    return settledDecodeLayout(
+      (context, constraints) => cover(constraints.biggest.shortestSide),
     );
   }
 }
@@ -184,7 +186,7 @@ class PodcastSectionTitle extends StatelessWidget {
 
   // One heading for the three pages of the Radio tab.
   @override
-  Widget build(BuildContext context) => RadioSectionHeading(
+  Widget build(BuildContext context) => MediaSectionHeading(
     title: title,
     inset: inset,
     onShowAll: onShowAll,
@@ -196,6 +198,13 @@ class PodcastSectionTitle extends StatelessWidget {
 double podcastPageInset(BuildContext context) => context.isMornye
     ? 20 + radioDesktopShift(context)
     : context.tokens.gapLg + 4;
+
+/// Where the Podcasts page's shelves and grids start: the page margin in
+/// the refreshed Material look, whose headings stand at the title's 24.
+double podcastShelfInset(BuildContext context) =>
+    materialRefreshedLayout(context)
+    ? radioShelfInset(context)
+    : podcastPageInset(context);
 
 /// Plays episodes from a list on screen, the visible list as the queue.
 class PodcastEpisodePlayer {

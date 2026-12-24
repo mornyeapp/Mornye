@@ -17,7 +17,6 @@ const _customMaxDimension = 1024;
 /// A name without a picture is looked up again after this long.
 const artistPictureLookupInterval = Duration(days: 30);
 
-/// What is kept for one Library artist's portrait.
 class ArtistPictureRecord {
   const ArtistPictureRecord({this.custom, this.found, this.lookedUp});
 

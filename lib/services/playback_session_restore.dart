@@ -185,6 +185,114 @@ prepareRestoredPlaybackMedia(
   );
 }
 
+/// The songs of a stored [session] that can still play, with the index and
+/// position they start at; null when none is left.
+Future<
+  ({
+    List<PlayableMedia> items,
+    int index,
+    Duration position,
+    List<int> originalOrder,
+    bool changed,
+  })?
+>
+_prepareStoredQueue(
+  MusicPlayerRuntime runtime,
+  Map<String, dynamic> session,
+) async {
+  final rawMedia = session['media'];
+  if (rawMedia is! List) return null;
+  final iosDocumentsPath = runtime.dependencies.isIOS
+      ? (await getApplicationDocumentsDirectory()).path
+      : null;
+  final prepared = await prepareRestoredPlaybackMedia(
+    rawMedia,
+    iosDocumentsPath: iosDocumentsPath,
+    recoverSource: runtime.dependencies.isAndroid
+        ? (media) => runtime.dependencies.recoverMovedDownload(
+            media.source,
+            media.id,
+            runtime.settings,
+          )
+        : null,
+    loadLibraryCoverPath: (media) async {
+      final database = runtime.dependencies.libraryDatabase;
+      final row = await database.getById(media.id);
+      if (row != null) return row['coverPath'] as String?;
+      final matches = await database.findByTrackAndArtist(
+        media.title,
+        media.artist,
+      );
+      for (final row in matches) {
+        if (row['filePath'] == media.source) {
+          return row['coverPath'] as String?;
+        }
+      }
+      return null;
+    },
+  );
+  final (:items, :keptOriginalIndices, :artworkRelocated, :sourceRelocated) =
+      prepared;
+  if (items.isEmpty) return null;
+
+  // Remap the saved index onto the surviving list; if the current track
+  // itself was dropped, land on the nearest earlier survivor at 0:00.
+  final savedIndex = (session['index'] as num?)?.toInt() ?? 0;
+  var index = 0;
+  for (var i = 0; i < keptOriginalIndices.length; i++) {
+    if (keptOriginalIndices[i] <= savedIndex) index = i;
+  }
+  return (
+    items: items,
+    index: index,
+    position: keptOriginalIndices[index] != savedIndex
+        ? Duration.zero
+        : Duration(milliseconds: (session['positionMs'] as num?)?.toInt() ?? 0),
+    originalOrder: [
+      for (final i in keptOriginalIndices)
+        ((rawMedia[i] as Map)['queueOriginalIndex'] as num?)?.toInt() ?? i,
+    ],
+    changed:
+        items.length != rawMedia.length || artworkRelocated || sourceRelocated,
+  );
+}
+
+/// Plays the queue that something else last played over, from where it
+/// stood, and keeps the queue playing now in its place. False when none of
+/// its songs can be found any more, which also drops it.
+Future<bool> playPreviousQueue(MusicPlayerRuntime runtime) async {
+  final handler = runtime.handler;
+  if (handler == null || runtime.settings.playerMode != 'internal') {
+    return false;
+  }
+  try {
+    final session = await handler.storedPreviousQueue();
+    final generation = handler.queueGeneration;
+    final stored = session == null
+        ? null
+        : await _prepareStoredQueue(runtime, session);
+    if (stored == null) {
+      handler.forgetPreviousQueue();
+      return false;
+    }
+    // Something else started meanwhile: the later choice stays.
+    if (handler.isDisposed || handler.queueGeneration != generation) {
+      return true;
+    }
+    await handler.swapQueue(
+      items: stored.items,
+      index: stored.index,
+      position: stored.position,
+      shuffle: session!['shuffle'] == true,
+      originalOrder: stored.originalOrder,
+    );
+    return true;
+  } catch (error) {
+    _log.w('Failed to go back to the previous queue: $error');
+    return false;
+  }
+}
+
 Future<bool> restorePlaybackSession(
   MusicPlayerRuntime runtime, {
   bool fromResume = false,
@@ -198,64 +306,12 @@ Future<bool> restorePlaybackSession(
         : await database.getPlaybackSession();
     if (session == null) return false;
 
-    Future<void> clear() => fromResume
-        ? database.clearPlaybackResume()
-        : database.clearPlaybackSession();
-
-    final rawMedia = session['media'];
-    if (rawMedia is! List) {
-      await clear();
+    final stored = await _prepareStoredQueue(runtime, session);
+    if (stored == null) {
+      await (fromResume
+          ? database.clearPlaybackResume()
+          : database.clearPlaybackSession());
       return false;
-    }
-
-    final iosDocumentsPath = runtime.dependencies.isIOS
-        ? (await getApplicationDocumentsDirectory()).path
-        : null;
-    final prepared = await prepareRestoredPlaybackMedia(
-      rawMedia,
-      iosDocumentsPath: iosDocumentsPath,
-      recoverSource: runtime.dependencies.isAndroid
-          ? (media) => runtime.dependencies.recoverMovedDownload(
-              media.source,
-              media.id,
-              runtime.settings,
-            )
-          : null,
-      loadLibraryCoverPath: (media) async {
-        final database = runtime.dependencies.libraryDatabase;
-        final row = await database.getById(media.id);
-        if (row != null) return row['coverPath'] as String?;
-        final matches = await database.findByTrackAndArtist(
-          media.title,
-          media.artist,
-        );
-        for (final row in matches) {
-          if (row['filePath'] == media.source) {
-            return row['coverPath'] as String?;
-          }
-        }
-        return null;
-      },
-    );
-    final (:items, :keptOriginalIndices, :artworkRelocated, :sourceRelocated) =
-        prepared;
-    if (items.isEmpty) {
-      await clear();
-      return false;
-    }
-
-    // Remap the saved index onto the surviving list; if the current track
-    // itself was dropped, land on the nearest earlier survivor at 0:00.
-    final savedIndex = (session['index'] as num?)?.toInt() ?? 0;
-    var index = 0;
-    for (var i = 0; i < keptOriginalIndices.length; i++) {
-      if (keptOriginalIndices[i] <= savedIndex) index = i;
-    }
-    var position = Duration(
-      milliseconds: (session['positionMs'] as num?)?.toInt() ?? 0,
-    );
-    if (keptOriginalIndices[index] != savedIndex) {
-      position = Duration.zero;
     }
 
     if (runtime.settings.playerMode != 'internal') return false;
@@ -266,18 +322,12 @@ Future<bool> restorePlaybackSession(
       return false;
     }
     await handler.restoreSession(
-      items: items,
-      index: index,
-      position: position,
+      items: stored.items,
+      index: stored.index,
+      position: stored.position,
       shuffle: session['shuffle'] == true,
-      originalOrder: [
-        for (final i in keptOriginalIndices)
-          ((rawMedia[i] as Map)['queueOriginalIndex'] as num?)?.toInt() ?? i,
-      ],
-      queueNeedsRewrite:
-          items.length != rawMedia.length ||
-          artworkRelocated ||
-          sourceRelocated,
+      originalOrder: stored.originalOrder,
+      queueNeedsRewrite: stored.changed,
       replaceStoppedQueue: fromResume,
       repeatMode: AudioServiceRepeatMode.values.firstWhere(
         (mode) => mode.name == session['repeat'],
@@ -285,8 +335,8 @@ Future<bool> restorePlaybackSession(
       ),
     );
     _log.i(
-      'Restored playback session: ${items.length} track(s), paused at '
-      '${position.inSeconds}s',
+      'Restored playback session: ${stored.items.length} track(s), paused at '
+      '${stored.position.inSeconds}s',
     );
     return handler.mediaItem.value != null;
   } catch (e) {

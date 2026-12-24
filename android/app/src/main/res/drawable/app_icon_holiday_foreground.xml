@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The holiday icon's mark in a Santa hat, its tip in the snow. The launcher shows the middle 512 units. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <group
+        android:translateX="128"
+        android:translateY="128">
+        <group
+            android:scaleX="5.7344"
+            android:scaleY="5.7344"
+            android:translateX="-30.72"
+            android:translateY="20.749">
+            <path
+                android:pathData="M50,27V68M38,57L50,69L62,57M35,36V46M65,36V46"
+                android:strokeColor="#BBEBEC"
+                android:strokeWidth="7"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+        </group>
+        <group
+            android:rotation="-8"
+            android:scaleX="0.86"
+            android:scaleY="0.86"
+            android:translateX="254"
+            android:translateY="186">
+            <!-- A gap in the background color parts the hat from the stem. -->
+            <path
+                android:pathData="M-50,0C-50,-58 -22,-104 22,-104C64,-104 92,-70 98,-24L70,-10L50,0zM-44,-20H44a20,20 0 0,1 0,40H-44a20,20 0 0,1 0,-40zM64,-8a22,22 0 1,0 44,0a22,22 0 1,0 -44,0z"
+                android:strokeColor="#1E4E4F"
+                android:strokeWidth="16"
+                android:strokeLineJoin="round" />
+            <path
+                android:pathData="M-50,0C-50,-58 -22,-104 22,-104C64,-104 92,-70 98,-24L70,-10L50,0z"
+                android:fillColor="#E2493F" />
+            <path
+                android:pathData="M24,-60C50,-58 66,-42 71,-18L52,-8C50,-32 42,-48 24,-60z"
+                android:fillColor="#B8322B" />
+            <path
+                android:pathData="M-44,-20H44a20,20 0 0,1 0,40H-44a20,20 0 0,1 0,-40zM64,-8a22,22 0 1,0 44,0a22,22 0 1,0 -44,0z"
+                android:fillColor="#FFFFFF" />
+        </group>
+        <path
+            android:pathData="M-128,462C-90,462 -40,454.7 0,440C60,418 124,420 176,434C206,442 218,414 256,412C294,410 308,440 344,430C380,420 462,432 512,448C552,460.8 600,468 640,468V640H-128z"
+            android:fillColor="#FFFFFF" />
+    </group>
+</vector>

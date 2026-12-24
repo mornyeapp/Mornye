@@ -38,7 +38,7 @@ void main() {
       count,
       (index) => {
         'id': 'track-$index',
-        'name': 'Lagu $index — 日本語',
+        'name': 'Song $index · 日本語',
         'external_links': {'example': 'https://example.invalid/track/$index'},
       },
     ),

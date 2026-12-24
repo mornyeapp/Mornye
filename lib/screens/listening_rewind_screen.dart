@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show File;
+import 'dart:io' show File, Platform;
 import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart'
@@ -9,18 +9,20 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EShapeKind;
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus, XFile;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/listening_rewind_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/lyrics_share_screen.dart'
+    show LyricsCardSaver, saveShareCardWithSystemDialog;
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/widget_capture.dart';
 import 'package:mornye/widgets/app_action_button.dart';
@@ -32,13 +34,18 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show
+        DesktopTitleBarColor,
         DesktopWindowDragArea,
         desktopTitleBarHeightFor,
         desktopTitleBarInContentFor,
         desktopWindowControlsWidthFor,
         desktopWindowFullScreen;
+import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settled_blur.dart';
@@ -193,9 +200,13 @@ class _MonthlyRewindBanner extends StatelessWidget {
     final foreground = colors.onSurface;
     final accent = mornye ? colors.primary : colors.tertiary;
     final onAccent = mornye ? colors.onPrimary : colors.onTertiary;
+    // A Material phone matches the Library's boxed rows: their surface, the
+    // second line and chevron one step quieter than the title.
+    final phone = materialPhoneLayout(context);
+    final quiet = phone ? colors.onSurfaceVariant : foreground;
     return AppContentCard(
       margin: margin,
-      color: colors.surfaceContainerHigh,
+      color: phone ? settingsGroupColor(context) : colors.surfaceContainerHigh,
       shape: RoundedRectangleBorder(
         borderRadius: context.tokens.borderRadiusCard,
       ),
@@ -227,12 +238,12 @@ class _MonthlyRewindBanner extends StatelessWidget {
                     l10n.listeningRewindMonthlyReady,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(color: foreground),
+                    style: textTheme.bodyMedium?.copyWith(color: quiet),
                   ),
                 ],
               ),
             ),
-            AppIcon(Icons.chevron_right, color: foreground),
+            AppIcon(Icons.chevron_right, color: quiet),
           ],
         ),
       ),
@@ -240,8 +251,13 @@ class _MonthlyRewindBanner extends StatelessWidget {
   }
 }
 
-/// The once-a-year invitation: a gradient poster with the year set large
-/// behind the title and expressive shapes scattered around it.
+/// From this width the yearly banner has room to set its ghost year before
+/// the Play button instead of under it.
+const double _yearlyBannerRoomyWidth = 600;
+
+/// The once-a-year invitation: a poster with the year set large behind the
+/// title. Material fills it with one tonal colour; Mornye and TV keep a
+/// gradient with an expressive shape beside the year.
 class _YearlyRewindBanner extends StatelessWidget {
   const _YearlyRewindBanner({this.margin});
 
@@ -253,10 +269,124 @@ class _YearlyRewindBanner extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final year = '${DateTime.now().year}';
-    final foreground = colors.onPrimary;
+    final tonal = materialRefreshedLayout(context);
+    final foreground = tonal ? colors.onPrimaryContainer : colors.onPrimary;
     final radius = context.isMornye
         ? BorderRadius.circular(28)
         : context.tokens.borderRadiusCard;
+    void open() => openListeningRewind(context, ListeningRewindPeriod.year);
+    Widget content({bool roomy = false}) => Stack(
+      children: [
+        PositionedDirectional(
+          // Ends 16 dp short of the Play button, which then cuts no digit.
+          end: roomy ? 20 + 48 + 16 : -8,
+          bottom: -28,
+          child: ExcludeSemantics(
+            child: Text(
+              year,
+              style: textTheme.displayLarge?.copyWith(
+                fontSize: 112,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                color: foreground.withValues(alpha: tonal ? 0.08 : 0.16),
+              ),
+            ),
+          ),
+        ),
+        if (!tonal)
+          PositionedDirectional(
+            end: 96,
+            top: -18,
+            child: AppShapeBadge(
+              kind: AppShapes.badge,
+              size: 64,
+              color: foreground.withValues(alpha: 0.12),
+              child: const SizedBox.shrink(),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        AppIcon(
+                          Icons.auto_awesome,
+                          size: 18,
+                          color: foreground,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          l10n.listeningRewindYearEyebrow,
+                          style: textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                            color: foreground,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      l10n.listeningRewindYearTitle(year),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: foreground,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.listeningRewindYearBanner,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: foreground.withValues(alpha: 0.9),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: tonal ? colors.primary : foreground,
+                  shape: const CircleBorder(),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: AppIcon(
+                    Icons.play_arrow_rounded,
+                    color: tonal ? colors.onPrimary : colors.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (tonal) {
+      // Spans the list's column like the rows below it.
+      return Padding(
+        padding: margin ?? EdgeInsets.zero,
+        child: LayoutBuilder(
+          builder: (context, constraints) => ExpressivePressable(
+            color: colors.primaryContainer,
+            shape: RoundedRectangleBorder(borderRadius: radius),
+            onTap: open,
+            child: content(
+              roomy: constraints.maxWidth >= _yearlyBannerRoomyWidth,
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: margin ?? EdgeInsets.zero,
       child: Material(
@@ -270,104 +400,7 @@ class _YearlyRewindBanner extends StatelessWidget {
               colors: [colors.primary, colors.tertiary],
             ),
           ),
-          child: InkWell(
-            onTap: () =>
-                openListeningRewind(context, ListeningRewindPeriod.year),
-            child: Stack(
-              children: [
-                PositionedDirectional(
-                  end: -8,
-                  bottom: -28,
-                  child: ExcludeSemantics(
-                    child: Text(
-                      year,
-                      style: textTheme.displayLarge?.copyWith(
-                        fontSize: 112,
-                        height: 1,
-                        fontWeight: FontWeight.w900,
-                        color: foreground.withValues(alpha: 0.16),
-                      ),
-                    ),
-                  ),
-                ),
-                PositionedDirectional(
-                  end: 96,
-                  top: -18,
-                  child: AppShapeBadge(
-                    kind: AppShapes.badge,
-                    size: 64,
-                    color: foreground.withValues(alpha: 0.12),
-                    child: const SizedBox.shrink(),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                AppIcon(
-                                  Icons.auto_awesome,
-                                  size: 18,
-                                  color: foreground,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  l10n.listeningRewindYearEyebrow,
-                                  style: textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.4,
-                                    color: foreground,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              l10n.listeningRewindYearTitle(year),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: foreground,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              l10n.listeningRewindYearBanner,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: foreground.withValues(alpha: 0.9),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: foreground,
-                          shape: const CircleBorder(),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: AppIcon(
-                            Icons.play_arrow_rounded,
-                            color: colors.primary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          child: InkWell(onTap: open, child: content()),
         ),
       ),
     );
@@ -388,22 +421,25 @@ class ListeningRewindScreen extends ConsumerWidget {
     final foreground = mornye ? Colors.white : colors.onSurface;
     Widget message(String text) =>
         _RewindMessage(text: text, foreground: foreground);
-    return Scaffold(
-      backgroundColor: background,
-      body: rewind.when(
-        loading: () => Center(child: AppLoadingIndicator(color: foreground)),
-        error: (_, _) => message(context.l10n.listeningRewindLoadError),
-        data: (rewind) => rewind.isEmpty
-            ? message(
-                ref.watch(
-                      settingsProvider.select(
-                        (s) => s.listeningStatisticsEnabled,
-                      ),
-                    )
-                    ? context.l10n.listeningRewindEmpty
-                    : context.l10n.listeningRewindRecordingOff,
-              )
-            : _RewindStory(rewind: rewind, period: period),
+    return DesktopTopRowPage(
+      color: background,
+      child: Scaffold(
+        backgroundColor: background,
+        body: rewind.when(
+          loading: () => Center(child: AppLoadingIndicator(color: foreground)),
+          error: (_, _) => message(context.l10n.listeningRewindLoadError),
+          data: (rewind) => rewind.isEmpty
+              ? message(
+                  ref.watch(
+                        settingsProvider.select(
+                          (s) => s.listeningStatisticsEnabled,
+                        ),
+                      )
+                      ? context.l10n.listeningRewindEmpty
+                      : context.l10n.listeningRewindRecordingOff,
+                )
+              : _RewindStory(rewind: rewind, period: period),
+        ),
       ),
     );
   }
@@ -467,7 +503,7 @@ class _RewindMessage extends StatelessWidget {
         ),
         PositionedDirectional(
           top: 8,
-          end: 8,
+          end: math.max(8, DesktopWindowButtonRoom.trailingOf(context)),
           child: _CloseButton(color: foreground),
         ),
       ],

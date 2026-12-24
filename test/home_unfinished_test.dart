@@ -27,6 +27,7 @@ import 'package:mornye/providers/music_recognition_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
+import 'package:mornye/providers/wishlist_owned_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/music_recognition_screen.dart';
@@ -58,7 +59,13 @@ const _track = Track(
 
 CollectionTrackEntry _wish(int index) => CollectionTrackEntry(
   key: 'example-provider:song-$index',
-  track: _track,
+  track: Track(
+    id: 'example-provider:song-$index',
+    name: 'Song',
+    artistName: 'Artist',
+    albumName: 'Album',
+    duration: 180,
+  ),
   addedAt: DateTime.utc(2026),
 );
 
@@ -144,16 +151,26 @@ void main() {
           homeRecognitionLookupProvider.overrideWithValue(
             _Lookup(songs: {'Kept|Artist'}),
           ),
+          librarySongLookupProvider.overrideWithValue(
+            (songs) async => [
+              for (final song in songs)
+                song.spotifyId == 'example-provider:song-0',
+            ],
+          ),
         ],
       );
       addTearDown(container.dispose);
       container.listen(homeUnfinishedProvider, (_, _) {});
+      // Nothing is said about the Wishlist before the Library has answered.
+      expect(container.read(homeUnfinishedProvider).wishlist, 0);
+      await container.read(wishlistOwnedKeysProvider.future);
       await container.read(homeIncompleteAlbumCountProvider.future);
       await container.read(homeRecognizedMissingProvider.future);
       expect(
         container.read(homeUnfinishedProvider),
         const HomeUnfinished(
-          wishlist: 2,
+          // One of the two is in the Library.
+          wishlist: 1,
           incompleteAlbums: 3,
           recognized: 1,
           failedDownloads: 1,
@@ -226,7 +243,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(find.text(_title), findsOneWidget);
-      expect(find.text('2 songs on your wishlist'), findsOneWidget);
+      expect(find.text('2 wishlist songs you do not have yet'), findsOneWidget);
       expect(find.text('1 download failed'), findsOneWidget);
       expect(find.textContaining('missing songs'), findsNothing);
       expect(find.textContaining('recognized'), findsNothing);
@@ -236,7 +253,7 @@ void main() {
       await _settle(tester);
       expect(harness.queue.retries, [false]);
       expect(find.text('1 download failed'), findsNothing);
-      expect(find.text('2 songs on your wishlist'), findsOneWidget);
+      expect(find.text('2 wishlist songs you do not have yet'), findsOneWidget);
 
       harness.collections.setWishlist(const []);
       await _settle(tester);
@@ -274,7 +291,7 @@ void main() {
         await _settle(tester);
       }
 
-      await tester.tap(find.text('1 song on your wishlist'));
+      await tester.tap(find.text('1 wishlist song you do not have yet'));
       await _settle(tester);
       expect(
         tester
@@ -359,15 +376,16 @@ void main() {
 
       answer.complete();
       await _settle(tester);
-      expect(find.text('2 missing songs in 1 album'), findsOneWidget);
+      // Material's prompt reads both lines as one message.
+      expect(find.textContaining('2 missing songs in 1 album'), findsOneWidget);
       expect(
-        find.text('2 albums were not found in the edition you have'),
+        find.textContaining('2 albums were not found in the edition you have'),
         findsOneWidget,
       );
 
       await tester.tap(find.text('Download 2 songs'));
       await _settle(tester);
-      expect(find.text('2 missing songs in 1 album'), findsNothing);
+      expect(find.textContaining('2 missing songs in 1 album'), findsNothing);
       // The harness has no extension to download with, and the flow says so.
       expect(find.text('No extensions with download provider'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -397,9 +415,12 @@ void main() {
 
       await tester.tap(find.byType(HeaderCircleButton));
       await _settle(tester);
-      expect(find.text('No missing songs were found'), findsOneWidget);
       expect(
-        find.text('1 album was not found in the edition you have'),
+        find.textContaining('No missing songs were found'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('1 album was not found in the edition you have'),
         findsOneWidget,
       );
       expect(find.textContaining('Download 0'), findsNothing);
@@ -427,7 +448,7 @@ void main() {
       expect(tester.takeException(), isNull);
       final row = tester.getSize(
         find.ancestor(
-          of: find.text('1 song on your wishlist'),
+          of: find.text('1 wishlist song you do not have yet'),
           matching: find.byType(InkWell),
         ),
       );
@@ -574,6 +595,10 @@ class _Harness {
       localLibraryProvider.overrideWith(_Local.new),
       recentAccessProvider.overrideWith(_Recent.new),
       libraryMixesProvider.overrideWith((ref) async => const []),
+      libraryMixesStartupProvider.overrideWithBuild((ref, notifier) => true),
+      librarySongLookupProvider.overrideWithValue(
+        (songs) async => List.filled(songs.length, false),
+      ),
       homeTopPicksProvider.overrideWith((ref) async => const <ExploreItem>[]),
       homeRecentlyAddedProvider.overrideWith(
         (ref) async => (items: const <UnifiedLibraryItem>[], trackCount: 0),

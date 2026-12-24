@@ -398,6 +398,40 @@ void main() {
     );
   }
 
+  test('a tag taken out of the file leaves the stored history', () async {
+    final item = _track(
+      'kept',
+    ).copyWith(genre: 'Rock', trackNumber: 3, label: 'Label');
+    final db = _MutationDatabase(item);
+    db.releaseWrite.complete();
+    final container = ProviderContainer(
+      overrides: [
+        downloadHistoryProvider.overrideWith(
+          () => _HistoryNotifier(db, db.rows.values),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container
+        .read(downloadHistoryProvider.notifier)
+        .updateMetadataForItem(
+          id: item.id,
+          trackName: item.trackName,
+          artistName: item.artistName,
+          albumName: item.albumName,
+          genre: '',
+          trackNumber: 0,
+        );
+    for (final stored in [
+      db.rows[item.id]!,
+      container.read(downloadHistoryProvider).items.single,
+    ]) {
+      expect(stored.genre, isNull);
+      expect(stored.trackNumber, isNull);
+      expect(stored.label, 'Label');
+    }
+  });
+
   test('delayed maintenance preserves newer metadata edits', () async {
     final original = _track('kept').copyWith(composer: 'Old composer');
     final db = _MutationDatabase(original);

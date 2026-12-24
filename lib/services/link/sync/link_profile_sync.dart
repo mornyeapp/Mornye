@@ -256,7 +256,6 @@ final linkProfileAccessProvider = Provider<LinkProfileAccess>(
   LinkProfileAccess.new,
 );
 
-/// This device's profile sync state.
 final linkProfileSyncProvider = Provider<LinkSoundSync>(
   (ref) => LinkSoundSync(
     access: ref.watch(linkProfileAccessProvider),
@@ -280,7 +279,6 @@ final linkProfileSyncOptionProvider =
       ),
     );
 
-/// The profile group ("Sync profile").
 final linkProfileSyncGroup = LinkSyncGroup(
   op: LinkSoundSyncOps.profile,
   scope: LinkSyncScopes.profile,
@@ -291,10 +289,9 @@ final linkProfileSyncGroup = LinkSyncGroup(
   carrier: linkProfileCarrierProvider,
 );
 
-/// Runs the profile group on phones; the app root keeps it alive.
-final linkProfileSyncRunnerProvider =
-    NotifierProvider<LinkPreferenceSyncRunner, void>(
-      () => LinkPreferenceSyncRunner(linkProfileSyncGroup),
+final linkProfileSyncRunnerForServerProvider = NotifierProvider.autoDispose
+    .family<LinkPreferenceSyncRunner, void, String>(
+      (serverId) => LinkPreferenceSyncRunner(linkProfileSyncGroup, serverId),
     );
 
 /// Registers the profile exchange on the host's [router] and watches this

@@ -29,7 +29,8 @@ enum HomeSection {
   /// The person's Hi-Res albums, while a DAC or exclusive output plays.
   hiRes,
 
-  /// The Material mixes shelf; Mornye shows the mixes in [topPicks].
+  /// The Material mixes shelf, which leads the Top Picks on a computer;
+  /// Mornye shows the mixes in [topPicks].
   mixes,
   recentlyAdded,
 
@@ -120,6 +121,16 @@ class HomeLayout {
       ordered.insert(at, section);
     }
     return ordered;
+  }
+
+  /// [sections] on a Material computer, where the [HomeSection.mixes] section
+  /// holds the Top Picks: they lead Home until the person sets an order.
+  List<HomeSection> get computerSections {
+    final sections = this.sections;
+    if (order.isNotEmpty) return sections;
+    sections.remove(HomeSection.mixes);
+    return sections
+      ..insert(sections.indexOf(HomeSection.topPicks) + 1, HomeSection.mixes);
   }
 
   bool shows(HomeSection section) => offByDefault.contains(section)

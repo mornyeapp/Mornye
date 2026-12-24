@@ -20,7 +20,6 @@ internal fun NativeDownloadFinalizer.finalizeDecryption(
         .ifBlank { input.result.optString("decryption_key", "").trim() }
     if (key.isEmpty()) return
 
-    val inputFormat = descriptor?.optString("input_format", "")?.trim().orEmpty().ifBlank { "mov" }
     val requestedOutputExt = descriptor?.optString("output_extension", "")?.trim().orEmpty()
     val preferredExt = resolvePreferredDecryptionExtension(state.filePath, requestedOutputExt)
     val localInput = materializeForFFmpeg(context, input, state)
@@ -48,19 +47,26 @@ internal fun NativeDownloadFinalizer.finalizeDecryption(
             for ((candidateOutput, mapAudioOnly, forceMov) in attempts) {
                 val stagedOutput = stagedConversionPath(candidateOutput)
                 try {
-                    val audioMap = if (mapAudioOnly) "-map 0:a " else ""
                     // Force the flac muxer when the target extension is
                     // .flac. Without this override FFmpeg keeps the ISO-BMFF
                     // stream layout, producing FLAC-in-MP4 under a .flac
                     // filename which downstream native FLAC tag writers
                     // cannot read.
-                    val muxerOverride = when {
-                        forceMov -> "-f mov "
-                        candidateOutput.lowercase(Locale.ROOT).endsWith(".flac") -> "-f flac "
-                        else -> ""
+                    val muxer = when {
+                        forceMov -> "mov"
+                        candidateOutput.lowercase(Locale.ROOT).endsWith(".flac") -> "flac"
+                        else -> null
                     }
-                    val command = "-v error -decryption_key ${q(candidate)} -f $inputFormat -i ${q(localInput)} ${audioMap}-c copy ${muxerOverride}${q(stagedOutput)} -y"
-                    val result = runFFmpeg(command, shouldCancel)
+                    val arguments = buildList {
+                        addAll(listOf("-v", "error", "-protocol_whitelist", "file"))
+                        addAll(listOf("-decryption_key", candidate))
+                        addAll(listOf("-f", "mov", "-i", localInput))
+                        if (mapAudioOnly) addAll(listOf("-map", "0:a"))
+                        addAll(listOf("-c", "copy"))
+                        if (muxer != null) addAll(listOf("-f", muxer))
+                        addAll(listOf(stagedOutput, "-y"))
+                    }
+                    val result = runFFmpegArguments(arguments.toTypedArray(), shouldCancel)
                     lastOutput = result.second
                     if (result.first && File(stagedOutput).exists() &&
                         promoteStagedConversion(stagedOutput, candidateOutput)

@@ -4,7 +4,7 @@ import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart'
-    show ValueListenable, ValueNotifier, compute, visibleForTesting;
+    show ValueListenable, ValueNotifier, compute, setEquals, visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:mornye/services/playback_notification.dart';
@@ -17,6 +17,7 @@ import 'package:audio_session/audio_session.dart'
 import 'package:mornye/services/listening_statistics.dart' show ListeningTrack;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/app_state_database.dart';
+import 'package:mornye/services/app_icon_service.dart' show AppIconService;
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_library_browser.dart';
@@ -63,6 +64,7 @@ import 'package:mornye/services/music_haptics.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/playback_artwork.dart';
+import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/utils/windows_path_identity.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
@@ -88,6 +90,7 @@ part 'music_player_formats.dart';
 part 'music_player_failures.dart';
 part 'music_player_gapless.dart';
 part 'music_player_prefetch.dart';
+part 'music_player_previous_queue.dart';
 
 final _log = AppLogger('MusicPlayer');
 
@@ -227,6 +230,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   );
   late final _MusicCovers _covers = _MusicCovers(this);
   late final _MusicAutoplay _autoplay;
+  late final _previousQueue = _PreviousQueue(this);
   late final MusicHaptics _haptics;
   bool _completing = false;
   double _normalizationVolume = 1;
@@ -327,6 +331,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   bool _userPaused = false;
   // Position saved with the restored session; applied on the first play().
   Duration? _pendingRestorePosition;
+
+  /// The song being deleted was playing, so the one after it plays too.
+  bool _playsAfterDeletion = false;
   bool _restoringSession = false;
   int _switchingGeneration = 0;
   Duration _lastBroadcastPosition = Duration.zero;
@@ -894,18 +901,19 @@ class MusicPlayerHandler extends BaseAudioHandler
                   state == PlaybackDeckState.disposed)) {
             return;
           }
-          if (state == PlaybackDeckState.completed && _shouldIgnoreComplete) {
+          if (state == PlaybackDeckState.completed) {
+            // Only _onComplete knows whether the queue has ended. Reporting
+            // a deck's end here tells Android Auto the session paused and
+            // releases the service wake lock even during a gapless handoff.
             if (_userPaused || _interruptionActive) {
               _broadcastState(playerState: PlaybackDeckState.paused);
+            } else if (_currentKind.isLive && !_shouldIgnoreComplete) {
+              // A station that ends dropped its connection and reconnects.
+              _broadcastState(
+                playerState: PlaybackDeckState.playing,
+                loading: true,
+              );
             }
-            return;
-          }
-          // A station that ends dropped its connection; it reconnects.
-          if (state == PlaybackDeckState.completed && _currentKind.isLive) {
-            _broadcastState(
-              playerState: PlaybackDeckState.playing,
-              loading: true,
-            );
             return;
           }
           _broadcastState(playerState: state);
@@ -978,15 +986,21 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// it was, as pressing Play once or twice does, before reporting it.
   bool _reloadAfterServerDied(Object error) {
     if (!'$error'.contains('MEDIA_ERROR_SERVER_DIED') ||
-        _serverDiedReloads >= _serverDiedReloadLimit ||
         _index < 0 ||
         _index >= _media.length) {
       return false;
     }
+    final position = playbackState.value.position;
+    if (_userPaused) {
+      // A paused song stays silent; Play loads it again from there.
+      _sourceReady = false;
+      _pendingRestorePosition = position;
+      return true;
+    }
+    if (_serverDiedReloads >= _serverDiedReloadLimit) return false;
     _serverDiedReloads++;
     final generation = _playRequestGeneration;
     final index = _index;
-    final position = playbackState.value.position;
     _log.w('The media server died; reloading ${mediaItem.value?.title}');
     unawaited(
       Future<void>.delayed(_serverDiedReloadDelay, () {
@@ -1542,7 +1556,8 @@ class MusicPlayerHandler extends BaseAudioHandler
             ? AudioProcessingState.loading
             : _mapProcessingState(state),
         errorCode: failed ? 1 : null,
-        errorMessage: _playbackError?.toString(),
+        // The system can show this text too.
+        errorMessage: failed ? userFacingErrorMessage(_playbackError) : null,
         playing: playing,
         queueIndex: _index >= 0 ? _index : null,
         speed: _sessionSpeed,
@@ -2105,7 +2120,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// is a random queued song, not an Autoplay addition, other than the one
   /// that just finished.
   int _repeatPassStart() {
-    if (!_shuffle) return 0;
+    if (!_shuffle || !_currentKind.isSong) return 0;
     final candidates = [
       for (var i = 0; i < _media.length; i++)
         if (i != _index && !_media[i].autoplay) i,
@@ -2118,7 +2133,12 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// shuffle mode each pass plays in a new order that opens with [start],
   /// so the queue does not loop through the same order again.
   int _beginRepeatPass(int start) {
-    if (!_shuffle || start < 0 || start >= _media.length) return 0;
+    if (!_shuffle ||
+        !_currentKind.isSong ||
+        start < 0 ||
+        start >= _media.length) {
+      return 0;
+    }
     _shuffleQueue(start);
     _markSessionQueueChanged();
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
@@ -2187,6 +2207,16 @@ class MusicPlayerHandler extends BaseAudioHandler
     await _persistSession(position: position);
   }
 
+  /// The queue's songs in the order before shuffling, from each song's stored
+  /// place in it; the play order when [ranks] do not fit the queue.
+  List<MediaItem> _orderFromRanks(List<int>? ranks) {
+    final order = [for (var i = 0; i < _queueItems.length; i++) i];
+    if (ranks?.length == order.length) {
+      order.sort((a, b) => ranks![a].compareTo(ranks[b]));
+    }
+    return order.map((i) => _queueItems[i]).toList();
+  }
+
   /// Restores a persisted session paused: queue and current track become
   /// visible (mini player included) without loading any source; the first
   /// play() prepares the source directly at the saved position.
@@ -2230,14 +2260,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         ..addAll(items.map(_toMediaItem));
       _index = index.clamp(0, items.length - 1);
       _shuffle = shuffle;
-      _originalQueueOrder = null;
-      if (shuffle) {
-        final order = [for (var i = 0; i < items.length; i++) i];
-        if (originalOrder?.length == items.length) {
-          order.sort((a, b) => originalOrder![a].compareTo(originalOrder[b]));
-        }
-        _originalQueueOrder = order.map((i) => _queueItems[i]).toList();
-      }
+      _originalQueueOrder = shuffle ? _orderFromRanks(originalOrder) : null;
       _repeatMode = repeatMode;
       _pendingRestorePosition = position > Duration.zero ? position : null;
       _sourceReady = false;
@@ -2473,16 +2496,20 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// [startPaused] the song loads there without a sound, as for a device
   /// that must start at an agreed instant. Without [initialPosition] an
   /// episode or audiobook file resumes from its stored progress and a song
-  /// starts at zero; a given position, zero included, is used as is.
+  /// starts at zero; a given position, zero included, is used as is. With
+  /// [linked] the queue comes from a linked device and is never kept as this
+  /// device's previous queue.
   Future<void> setQueueAndPlay(
     List<PlayableMedia> items, {
     int initialIndex = 0,
     Duration? initialPosition,
     bool? shuffle,
     bool startPaused = false,
+    bool linked = false,
   }) async {
     if (items.isEmpty) return;
-    _replaceQueue(items, initialIndex, shuffle);
+    _replaceQueue(items, initialIndex, shuffle, linked: linked);
+    _previousQueue.settle();
     await _playIndex(
       _index,
       startPosition: initialPosition ?? Duration.zero,
@@ -2491,11 +2518,53 @@ class MusicPlayerHandler extends BaseAudioHandler
     );
   }
 
+  /// Whether something played over a queue that can be gone back to, now and
+  /// at each change.
+  Stream<bool> get previousQueueAvailable => Stream<bool>.multi((listener) {
+    final available = _previousQueue.available;
+    void report() => listener.add(available.value ?? false);
+    available.addListener(report);
+    listener.onCancel = () => available.removeListener(report);
+    report();
+    unawaited(_previousQueue.look());
+  });
+
+  /// The stored previous queue. A list still loading takes the place of the
+  /// queue it replaces first.
+  Future<Map<String, dynamic>?> storedPreviousQueue() async {
+    if (_pendingQueue != null) await _ensureQueue();
+    return _sessionWriter.previous();
+  }
+
+  void forgetPreviousQueue() => _previousQueue.swap(null);
+
+  /// Plays a stored queue from where it stood and keeps the queue playing
+  /// now for the way back.
+  Future<void> swapQueue({
+    required List<PlayableMedia> items,
+    required int index,
+    required Duration position,
+    required bool shuffle,
+    List<int>? originalOrder,
+  }) async {
+    if (_disposed || items.isEmpty) return;
+    final current = _previousQueue.snapshot(single: true);
+    _replaceQueue(items, index, shuffle);
+    if (shuffle) {
+      _originalQueueOrder = _orderFromRanks(originalOrder);
+      _markSessionQueueChanged();
+    }
+    _previousQueue.swap(current);
+    await _playIndex(_index, startPosition: position, resumeStored: false);
+  }
+
   void _replaceQueue(
     List<PlayableMedia> items,
     int initialIndex,
-    bool? shuffle,
-  ) {
+    bool? shuffle, {
+    bool linked = false,
+  }) {
+    _previousQueue.leave(linked: linked);
     _cancelPendingQueue();
     _autoplay.reset();
     _playRequestGeneration++;
@@ -2511,7 +2580,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     // An explicit mode accompanies a queue already in play order, as when
     // playback moves between devices. Adopt it without shuffling a second time.
     if (shuffle != null) _shuffle = shuffle;
-    if (_shuffle && shuffle == null) _shuffleQueue();
+    // The mode is kept for songs; episodes and book files play in order.
+    if (_shuffle && shuffle == null && _currentKind.isSong) {
+      _shuffleQueue();
+    }
     _markSessionQueueChanged();
     _playHistory.clear();
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
@@ -2616,6 +2688,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     } finally {
       if (!pending.isCompleted) {
         _pendingQueue = null;
+        _previousQueue.settle();
         pending.complete(true);
         unawaited(_autoplay.fill());
       }
@@ -2697,6 +2770,27 @@ class MusicPlayerHandler extends BaseAudioHandler
     unawaited(_persistSession(position: playbackState.value.position));
   }
 
+  /// Puts [items] before every entry of the queue, as the songs before the
+  /// picked one of a Play another device sent in parts. What plays stays.
+  Future<void> prependAll(List<PlayableMedia> items) async {
+    if (items.isEmpty) return;
+    if (_pendingQueue != null && !await _ensureQueue()) return;
+    if (_disposed || _media.isEmpty || _index < 0) return;
+    final queued = [for (final item in items) _toMediaItem(item)];
+    _media.insertAll(0, items);
+    _queueItems.insertAll(0, queued);
+    _originalQueueOrder?.insertAll(0, queued);
+    final delta = items.length;
+    _index += delta;
+    for (var i = 0; i < _playHistory.length; i++) {
+      _playHistory[i] += delta;
+    }
+    _markSessionQueueChanged();
+    queue.add(List<MediaItem>.unmodifiable(_queueItems));
+    _broadcastState();
+    unawaited(_persistSession(position: playbackState.value.position));
+  }
+
   /// Queues a copy of [item], a queue entry found by identity, right after
   /// the current song, leaving the entry where it is (unless
   /// `queueNoDuplicates` moves it, as any Play next does). False when [item]
@@ -2764,6 +2858,110 @@ class MusicPlayerHandler extends BaseAudioHandler
     final index = _compactQueue(drop, dismiss: true);
     if (index == null) return;
     _index = index;
+    _markSessionQueueChanged();
+    unawaited(_cancelTransitions());
+    queue.add(List<MediaItem>.unmodifiable(_queueItems));
+    _broadcastState();
+    unawaited(_persistSession(position: playbackState.value.position));
+  }
+
+  /// Call before [removeQueuedItems] takes [items] away: the result puts back
+  /// those that are gone, in their old places, also once playback moved on,
+  /// songs were added or shuffle changed. Another queue ends it.
+  void Function() undoRemovalOf(Iterable<MediaItem> items) {
+    final generation = _queueGeneration;
+    final removed = Set<MediaItem>.identity()..addAll(items);
+    final order = List.of(_queueItems);
+    final original = List.of(_originalQueueOrder ?? order);
+    final media = Map<MediaItem, PlayableMedia>.identity();
+    for (var i = 0; i < order.length; i++) {
+      media[order[i]] = _media[i];
+    }
+    return () {
+      if (_disposed || generation != _queueGeneration || _index < 0) return;
+      _putBack(removed, order: order, original: original, media: media);
+    };
+  }
+
+  void _putBack(
+    Set<MediaItem> removed, {
+    required List<MediaItem> order,
+    required List<MediaItem> original,
+    required Map<MediaItem, PlayableMedia> media,
+  }) {
+    final now = Set<MediaItem>.identity()..addAll(_queueItems);
+    if (removed.every(now.contains)) return;
+    // A cover or tag read since then swapped an entry for a new one.
+    final joined = Set<MediaItem>.identity()
+      ..addAll(_queueItems)
+      ..removeAll(order);
+    for (var i = 0; i < order.length; i++) {
+      final item = order[i];
+      if (now.contains(item) || removed.contains(item)) continue;
+      final renewed = joined.where((entry) => entry.id == item.id).firstOrNull;
+      if (renewed == null) continue;
+      joined.remove(renewed);
+      order[i] = renewed;
+      original[original.indexWhere((entry) => identical(entry, item))] =
+          renewed;
+    }
+    // Autoplay's additions that have not played yet go behind them again.
+    final suggested = Set<MediaItem>.identity();
+    for (var i = 0; i < _queueItems.length; i++) {
+      media[_queueItems[i]] = _media[i];
+      if (i > _index && _media[i].autoplay) suggested.add(_queueItems[i]);
+    }
+
+    /// [before] as far as it is in the queue again, with each song that
+    /// joined since after the one it follows in [current].
+    List<MediaItem> merge(List<MediaItem> before, List<MediaItem> current) {
+      final known = Set<MediaItem>.identity()..addAll(before);
+      final first = <MediaItem>[];
+      final last = <MediaItem>[];
+      final after = Map<MediaItem, List<MediaItem>>.identity();
+      var follows = first;
+      for (final item in current) {
+        if (known.contains(item)) {
+          follows = after[item] = [];
+        } else {
+          (suggested.contains(item) ? last : follows).add(item);
+        }
+      }
+      return [
+        ...first,
+        for (final item in before)
+          if (now.contains(item) || removed.contains(item)) ...[
+            item,
+            ...?after[item],
+          ],
+        ...last,
+      ];
+    }
+
+    final current = _queueItems[_index];
+    final played = [for (final i in _playHistory) _queueItems[i]];
+    final shuffledOrder = _originalQueueOrder;
+    final merged = merge(shuffledOrder == null ? original : order, _queueItems);
+    if (shuffledOrder != null) {
+      _originalQueueOrder = merge(original, shuffledOrder);
+    }
+    for (final item in removed) {
+      if (media[item] case final song?) _autoplay.allow(song);
+    }
+    final places = Map<MediaItem, int>.identity();
+    for (var i = 0; i < merged.length; i++) {
+      places[merged[i]] = i;
+    }
+    _queueItems
+      ..clear()
+      ..addAll(merged);
+    _media
+      ..clear()
+      ..addAll([for (final item in merged) media[item]!]);
+    _index = places[current]!;
+    _playHistory
+      ..clear()
+      ..addAll([for (final item in played) places[item]!]);
     _markSessionQueueChanged();
     unawaited(_cancelTransitions());
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
@@ -2890,6 +3088,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     final generation = ++_playRequestGeneration;
     _sourceReady = false;
     _heldPaused = false;
+    _playsAfterDeletion = false;
     _playbackError = null;
     // Advance the requested index synchronously so consecutive Next taps do
     // not all target the same song while AutoMix/source preparation awaits.
@@ -3670,12 +3869,20 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
 
     _completing = true;
+    final generation = _playRequestGeneration;
     try {
       _runtime.personalization.finish();
       // An episode or audiobook file heard to its end counts as finished.
       _saveProgress(_current, Duration.zero, finished: true);
       if (await _gapless.handoff()) return;
       await _progressWrite;
+      // A media button or a loss of audio focus can take over while the
+      // outgoing track finishes. Its completion must not undo that request.
+      if (_disposed ||
+          generation != _playRequestGeneration ||
+          _shouldIgnoreComplete) {
+        return;
+      }
       await _onComplete();
     } finally {
       _completing = false;
@@ -3860,6 +4067,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     _switchingGeneration = 0;
     _userPaused = true;
+    _playsAfterDeletion = false;
     if (_currentKind.isLive) _livePausedAt = _positionClock.elapsed;
     await _player.cancelPreparation();
     await _cancelTransitions();
@@ -3989,6 +4197,8 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// for Home's Resume, as after a dismissed notification.
   @override
   Future<void> onTaskRemoved() async {
+    // A new launcher icon removes the old entry's task, not the person.
+    if (AppIconService.taskRemovalFromIconChange()) return;
     if (_settings.stopWhenClearedFromRecents) await stop();
   }
 
@@ -3997,6 +4207,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   @override
   Future<void> stop({bool keepResume = true}) async {
     _cancelPendingQueue();
+    _previousQueue.settle();
     _runtime.personalization.finish();
     unawaited(_runtime.personalization.flush());
     unawaited(_runtime.taste.flush());
@@ -4095,6 +4306,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     if (_index < _media.length - 1) {
       await _playIndex(_index + 1, userSkip: true);
+    } else if (_repeatMode == AudioServiceRepeatMode.all &&
+        _currentKind.isSong) {
+      // As the song's own end does.
+      await _playIndex(_beginRepeatPass(_repeatPassStart()), userSkip: true);
     }
   }
 
@@ -4120,19 +4335,17 @@ class MusicPlayerHandler extends BaseAudioHandler
     // A station has no start to go back to: Previous is the item before.
     if (_currentKind.isLive) return _previousItem();
     if (position > const Duration(seconds: 3)) {
-      await _player.seek(Duration.zero);
-      _broadcastPosition(Duration.zero, force: true);
+      await seek(Duration.zero);
       _runtime.personalization.replayed();
       return;
     }
-    if (_shuffle) {
+    if (_shuffle && _currentKind.isSong) {
       if (_playHistory.length >= 2) {
         _playHistory.removeLast();
         final prev = _playHistory.last;
         await _playIndex(prev, recordHistory: false, userSkip: true);
       } else {
-        await _player.seek(Duration.zero);
-        _broadcastPosition(Duration.zero, force: true);
+        await seek(Duration.zero);
       }
       _runtime.personalization.replayed();
       return;
@@ -4146,7 +4359,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// The item before the current one, in play order under shuffle, without
   /// first going back to the start of this one.
   Future<void> _previousItem() async {
-    if (_shuffle) {
+    if (_shuffle && _currentKind.isSong) {
       if (_playHistory.length < 2) return;
       _playHistory.removeLast();
       await _playIndex(_playHistory.last, recordHistory: false, userSkip: true);
@@ -4192,24 +4405,47 @@ class MusicPlayerHandler extends BaseAudioHandler
     Map<String, dynamic>? extras,
   ]) async {
     if (MediaLibraryBrowser.isBrowserId(mediaId)) {
-      await _playBrowserQueue(await _runtime.browser.queueFor(mediaId));
+      await playBrowserItem(mediaId);
       return;
     }
     final index = _media.indexWhere((m) => m.id == mediaId);
     if (index >= 0) await _playIndex(index);
   }
 
-  /// Plays a spoken request. Without words it resumes the queue, or shuffles
-  /// the Library when there is none, whatever the setting says.
+  /// Plays a [MediaLibraryBrowser] item; false when it holds no songs.
+  Future<bool> playBrowserItem(String id) async {
+    final queue = await _runtime.browser.queueFor(id);
+    await _playBrowserQueue(queue);
+    return queue != null;
+  }
+
+  /// Goes on with a song from another device; false when it is not here.
+  Future<bool> continueSong(
+    String title,
+    String artist,
+    Duration position,
+  ) async {
+    final song = await _runtime.browser.songNamed(title, artist);
+    if (song == null) return false;
+    await setQueueAndPlay([song], initialPosition: position);
+    return true;
+  }
+
   @override
-  Future<void> playFromSearch(
-    String query, [
-    Map<String, dynamic>? extras,
-  ]) async {
-    if (query.trim().isEmpty) return _play(spoken: true);
-    await _playBrowserQueue(
-      await _runtime.browser.queueForSearch(query, extras),
-    );
+  Future<void> playFromSearch(String query, [Map<String, dynamic>? extras]) =>
+      playSpoken(query, extras);
+
+  /// Plays a spoken request; false when it finds no music. Without words it
+  /// resumes the queue, or shuffles the Library when there is none, whatever
+  /// the setting says.
+  Future<bool> playSpoken(String query, [Map<String, dynamic>? extras]) async {
+    if (query.trim().isEmpty) {
+      await _play(spoken: true);
+      return _media.isNotEmpty;
+    }
+    final queue = await _runtime.browser.queueForSearch(query, extras);
+    await _playBrowserQueue(queue);
+    return queue != null;
   }
 
   Future<void> _playBrowserQueue(BrowserQueue? queue) async {
@@ -4383,6 +4619,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         ? ++_playRequestGeneration
         : _playRequestGeneration;
     if (isCurrent) {
+      _playsAfterDeletion = playbackState.value.playing;
       _sourceReady = false;
       _userPaused = true;
       _pendingRestorePosition = playbackState.value.position;
@@ -4431,7 +4668,16 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_media.isEmpty) {
       reaction = stop(keepResume: false);
     } else if (removed.wasCurrent) {
-      reaction = _playIndex(removed.nextIndex.clamp(0, _media.length - 1));
+      // A failed delete leaves the player paused. A later notification from
+      // another device must not reuse that attempt's playback state.
+      final wasPlaying =
+          playbackState.value.playing ||
+          (_playsAfterDeletion &&
+              _dependencies.sourceDeletionEvents.isDeleting(target));
+      reaction = _playIndex(
+        removed.nextIndex.clamp(0, _media.length - 1),
+        startPaused: !wasPlaying,
+      );
     } else {
       _index = removed.nextIndex.clamp(0, _media.length - 1);
       _broadcastState();

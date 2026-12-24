@@ -474,11 +474,30 @@ class UpdateChecker {
         if (latestParts[i] < currentParts[i]) return false;
       }
 
-      final latestHasSuffix = latest.contains('-');
-      final currentHasSuffix = current.contains('-');
+      final latestDash = latest.indexOf('-');
+      final currentDash = current.indexOf('-');
+      if (currentDash < 0) return false;
+      if (latestDash < 0) return true;
 
-      if (!latestHasSuffix && currentHasSuffix) return true;
-
+      // Two previews of one version: words by name, numbers by value.
+      final part = RegExp(r'\d+|[a-z]+');
+      List<String> parts(String version, int dash) => [
+        for (final match in part.allMatches(
+          version.substring(dash + 1).toLowerCase(),
+        ))
+          match[0]!,
+      ];
+      final latestSuffix = parts(latest, latestDash);
+      final currentSuffix = parts(current, currentDash);
+      for (var i = 0; i < latestSuffix.length; i++) {
+        if (i >= currentSuffix.length) return true;
+        final latestNumber = int.tryParse(latestSuffix[i]);
+        final currentNumber = int.tryParse(currentSuffix[i]);
+        final order = latestNumber != null && currentNumber != null
+            ? latestNumber.compareTo(currentNumber)
+            : latestSuffix[i].compareTo(currentSuffix[i]);
+        if (order != 0) return order > 0;
+      }
       return false;
     } catch (e) {
       _log.e('Error comparing versions: $e');

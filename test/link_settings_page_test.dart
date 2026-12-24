@@ -6,18 +6,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/screens/settings/link_computer_permissions_page.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
 import 'package:mornye/screens/settings/link_phone_host_section.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
+import 'package:mornye/services/code_scanner.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_metadata_update.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -41,6 +46,21 @@ Widget _app(Widget home, {bool mornye = false}) => MaterialApp(
   theme: mornye ? MornyeTheme.build(Brightness.light) : null,
   home: home,
 );
+
+class _Scanner implements CodeScanner {
+  /// What the next scans answer: a text, null, or an error to throw.
+  final answers = <Object?>[];
+
+  @override
+  Future<bool> isAvailable() async => true;
+
+  @override
+  Future<String?> scan({required String hint, required String close}) async {
+    final answer = answers.removeAt(0);
+    if (answer is Exception) throw answer;
+    return answer as String?;
+  }
+}
 
 /// Opens [dialog] from a button and keeps what it popped in [results]. The
 /// Mornye dialog chrome reads providers, hence the scope.
@@ -347,13 +367,17 @@ void main() {
       bool mornye = false,
       bool localNetworkAllowed = true,
       bool onWifi = true,
+      CodeScanner? scanner,
     }) async {
       final harness = LinkClientHarness()
         ..localNetworkAllowed = localNetworkAllowed
         ..onWifi = onWifi;
       await tester.pumpWidget(
         ProviderScope(
-          overrides: harness.overrides,
+          overrides: [
+            ...harness.overrides,
+            if (scanner != null) codeScannerProvider.overrideWithValue(scanner),
+          ],
           child: _app(const LinkSettingsPage(), mornye: mornye),
         ),
       );
@@ -409,6 +433,64 @@ void main() {
       );
 
       testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: a computer row opens what it may do',
+        (tester) async {
+          await pumpPage(tester, mornye: mornye);
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          );
+          final record = await container
+              .read(linkClientControllerProvider.notifier)
+              .pair(linkTestTarget('a'), '123456');
+          await _settle(tester);
+          final row = find.byKey(
+            LinkComputerPermissionsItem.rowKey(record.serverId),
+          );
+          await tester.scrollUntilVisible(row, 300);
+          await tester.ensureVisible(row);
+          await tester.pump();
+          expect(
+            find.descendant(
+              of: row,
+              matching: find.text(_l10n.linkComputerPermissionsSubtitle),
+            ),
+            findsOneWidget,
+          );
+          await tester.tap(row);
+          // The page slides in.
+          for (var i = 0; i < 4; i++) {
+            await _settle(tester);
+          }
+          final page = find.byType(LinkComputerPermissionsPage);
+          expect(page, findsOneWidget);
+          expect(
+            find.descendant(
+              of: page,
+              matching: find.text(
+                _l10n.linkComputerPermissionsIntro('Desktop a'),
+              ),
+            ),
+            findsOneWidget,
+          );
+          final player = find.byKey(
+            LinkComputerPermissionsPage.switchKey(LinkPermission.player),
+          );
+          await tester.ensureVisible(player);
+          await tester.pump();
+          await tester.tap(player);
+          await _settle(tester);
+          final computers = container.read(linkComputerPermissionsProvider);
+          expect(
+            computers.allows(record.serverId, LinkPermission.player),
+            isFalse,
+          );
+          expect(computers.allows('other', LinkPermission.player), isTrue);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+        },
+      );
+
+      testWidgets(
         '${mornye ? 'Mornye' : 'Material'}: pairs a nearby computer',
         (tester) async {
           final harness = await pumpPage(tester, mornye: mornye);
@@ -447,9 +529,32 @@ void main() {
           expect(harness.sessions.single.server.serverId, 'b');
           expect(harness.sessions.single.server.typedAddress, isFalse);
 
-          // What this phone does with the computer shows once paired.
-          expect(find.text(_l10n.linkPhoneSection), findsOneWidget);
-          expect(find.text(_l10n.linkShareSongsTitle), findsOneWidget);
+          // What this phone does with the computer shows once paired; in
+          // Material it sits on the Sharing and sync part.
+          if (mornye) {
+            expect(find.text(_l10n.linkPhoneSection), findsOneWidget);
+          } else {
+            // The row can sit below the fold, where the list has not built it.
+            final part = find.text(_l10n.linkPartSharing);
+            await tester.scrollUntilVisible(
+              part,
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.pump();
+            await tester.tap(part);
+            for (var i = 0; i < 15; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+            expect(find.text(_l10n.linkPartTheirSongs), findsOneWidget);
+          }
+          final share = find.text(_l10n.linkShareSongsTitle);
+          await tester.scrollUntilVisible(
+            share,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(share, findsOneWidget);
           final computerSongs = find.text(_l10n.linkShowComputerSongsTitle);
           await tester.ensureVisible(computerSongs);
           await tester.pump();
@@ -462,10 +567,14 @@ void main() {
           );
           expect(harness.bridge.librarySources.values, everyElement(isFalse));
           expect(harness.sessions.single.disposed, isFalse);
-          // The greyed switch below says why.
+          // Mornye greys the switch below and says why; Material hides it.
           expect(
             find.text(_l10n.linkHideDisconnectedNeedsSongs),
-            findsOneWidget,
+            mornye ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.text(_l10n.linkHideDisconnectedTitle),
+            mornye ? findsOneWidget : findsNothing,
           );
           await tester.tap(computerSongs);
           await _settle(tester);
@@ -475,7 +584,11 @@ void main() {
 
           // Lossless unless the listener asks for smaller copies.
           final compress = find.text(_l10n.linkCompressUploadsTitle);
-          await tester.ensureVisible(compress);
+          await tester.scrollUntilVisible(
+            compress,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.pump();
           expect(
             prefs.getBool(LinkPhoneOptionsNotifier.compressUploadsKey),
@@ -489,7 +602,11 @@ void main() {
           );
 
           final follow = find.text(_l10n.linkFollowDesktopTitle);
-          await tester.ensureVisible(follow);
+          await tester.scrollUntilVisible(
+            follow,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.pump();
           await tester.tap(follow);
           await _settle(tester);
@@ -504,48 +621,149 @@ void main() {
         },
       );
 
-      String requestCode() {
-        final fingerprint = linkTestFingerprint('b');
-        return '${fingerprint.substring(0, 4)} ${fingerprint.substring(4, 8)}';
-      }
-
       testWidgets(
-        '${mornye ? 'Mornye' : 'Material'}: asks the host at once when it takes requests',
+        '${mornye ? 'Mornye' : 'Material'}: pairs once both people say the codes match',
         (tester) async {
           final harness = await pumpPage(tester, mornye: mornye);
           final hold = harness.pairing.requestHold = Completer<void>();
           harness.pairing.targets['10.0.0.3'] = linkTestTarget(
             'b',
             host: '10.0.0.3',
-            features: const [LinkHostFeatures.pairRequest],
+            features: const [LinkHostFeatures.pairCompare],
           );
           harness.browser.resolve('b', '10.0.0.3');
           await _settle(tester);
 
           await tester.tap(find.text('Desktop b'));
           await _settle(tester);
-          // No method chooser: the waiting dialog opens with the code.
+          // No method chooser: the dialog opens with the code.
           expect(find.byType(LinkPairRequestDialog), findsOneWidget);
           expect(
-            find.text(_l10n.linkPairRequestPending('Desktop b', requestCode())),
+            find.text(_l10n.linkPairCompareMessage('Desktop b')),
             findsOneWidget,
           );
+          expect(find.text('483 920'), findsOneWidget);
           expect(find.text(_l10n.linkPairUsePin), findsOneWidget);
           expect(find.text(_l10n.dialogCancel), findsOneWidget);
 
+          // The computer says it approved: this phone still asks here.
           hold.complete();
           await _settle(tester);
+          expect(find.byType(LinkPairRequestDialog), findsOneWidget);
+          expect(harness.sessions, isEmpty);
 
+          await tester.tap(find.text(_l10n.linkPairCompareMatch));
+          await _settle(tester);
           expect(find.byType(LinkPairRequestDialog), findsNothing);
           expect(harness.pairing.pins, isEmpty);
-          expect(harness.pairing.requestPending, [true, false]);
           expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
           expect(harness.sessions.single.server.serverId, 'b');
         },
       );
 
       testWidgets(
-        '${mornye ? 'Mornye' : 'Material'}: a declined request offers Retry, not the waiting line',
+        '${mornye ? 'Mornye' : 'Material'}: waits for the computer once the codes match here',
+        (tester) async {
+          final harness = await pumpPage(tester, mornye: mornye);
+          final hold = harness.pairing.requestHold = Completer<void>();
+          harness.pairing.targets['10.0.0.3'] = linkTestTarget(
+            'b',
+            host: '10.0.0.3',
+            features: const [LinkHostFeatures.pairCompare],
+          );
+          harness.browser.resolve('b', '10.0.0.3');
+          await _settle(tester);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          await tester.tap(find.text(_l10n.linkPairCompareMatch));
+          await _settle(tester);
+          expect(
+            find.text(_l10n.linkPairCompareWaiting('Desktop b')),
+            findsOneWidget,
+          );
+          expect(find.text('483 920'), findsOneWidget);
+          expect(find.text(_l10n.linkPairCompareMatch), findsNothing);
+          expect(harness.sessions, isEmpty);
+
+          hold.complete();
+          await _settle(tester);
+          expect(find.byType(LinkPairRequestDialog), findsNothing);
+          expect(harness.sessions.single.server.serverId, 'b');
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: the code fits a phone on its side',
+        (tester) async {
+          tester.view.physicalSize = const Size(740, 360);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final hold = Completer<void>();
+          await tester.pumpWidget(
+            _dialogHost(
+              LinkPairRequestDialog(
+                serverName: 'Studio PC',
+                onPair:
+                    ({
+                      required cancellation,
+                      required onCode,
+                      required confirm,
+                    }) {
+                      onCode('483920');
+                      return hold.future;
+                    },
+              ),
+              [],
+              mornye: mornye,
+            ),
+          );
+          await tester.tap(find.text('open'));
+          await _settle(tester);
+          // In sight without scrolling, or someone agrees to a code unseen.
+          // The title takes two lines here, as a long name would.
+          expect(find.text('483 920').hitTestable(), findsOneWidget);
+          expect(find.byKey(const ValueKey('link-pair-agree')), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: a computer that let this phone in unasked needs a yes here',
+        (tester) async {
+          final harness = await pumpPage(tester, mornye: mornye);
+          harness.pairing
+            ..requestCompared = false
+            ..targets['10.0.0.3'] = linkTestTarget(
+              'b',
+              host: '10.0.0.3',
+              features: const [LinkHostFeatures.pairCompare],
+            );
+          harness.browser.resolve('b', '10.0.0.3');
+          await _settle(tester);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          expect(
+            find.text(_l10n.linkPairUncompared('Desktop b')),
+            findsOneWidget,
+          );
+          expect(harness.sessions, isEmpty);
+          await tester.tap(find.text(_l10n.dialogCancel));
+          await _settle(tester);
+          expect(harness.sessions, isEmpty);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          await tester.tap(find.byKey(const ValueKey('link-pair-agree')));
+          await _settle(tester);
+          expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
+          expect(harness.sessions.single.server.serverId, 'b');
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: a declined request offers Retry, not the code',
         (tester) async {
           final harness = await pumpPage(tester, mornye: mornye);
           harness.pairing
@@ -553,7 +771,7 @@ void main() {
             ..targets['10.0.0.3'] = linkTestTarget(
               'b',
               host: '10.0.0.3',
-              features: const [LinkHostFeatures.pairRequest],
+              features: const [LinkHostFeatures.pairCompare],
             );
           harness.browser.resolve('b', '10.0.0.3');
           await _settle(tester);
@@ -561,10 +779,7 @@ void main() {
           await tester.tap(find.text('Desktop b'));
           await _settle(tester);
           expect(find.text(_l10n.linkPairRequestDenied), findsOneWidget);
-          expect(
-            find.text(_l10n.linkPairRequestPending('Desktop b', requestCode())),
-            findsNothing,
-          );
+          expect(find.text('483 920'), findsNothing);
           expect(find.text(_l10n.dialogCancel), findsNothing);
           expect(find.text(_l10n.dialogClose), findsOneWidget);
 
@@ -573,6 +788,8 @@ void main() {
           await tester.tap(find.text(_l10n.dialogRetry));
           await _settle(tester);
           expect(harness.pairing.requestCancellations, hasLength(2));
+          await tester.tap(find.text(_l10n.linkPairCompareMatch));
+          await _settle(tester);
           expect(find.byType(LinkPairRequestDialog), findsNothing);
           expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
         },
@@ -586,7 +803,7 @@ void main() {
           harness.pairing.targets['10.0.0.3'] = linkTestTarget(
             'b',
             host: '10.0.0.3',
-            features: const [LinkHostFeatures.pairRequest],
+            features: const [LinkHostFeatures.pairCompare],
           );
           harness.browser.resolve('b', '10.0.0.3');
           await _settle(tester);
@@ -616,14 +833,15 @@ void main() {
           harness.pairing.targets['10.0.0.3'] = linkTestTarget(
             'b',
             host: '10.0.0.3',
-            features: const [LinkHostFeatures.pairRequest],
+            features: const [LinkHostFeatures.pairCompare],
           );
           harness.browser.resolve('b', '10.0.0.3');
           await _settle(tester);
 
           await tester.tap(find.text('Desktop b'));
           await _settle(tester);
-          expect(find.byType(LinkPairRequestDialog), findsOneWidget);
+          await tester.tap(find.text(_l10n.linkPairCompareMatch));
+          await _settle(tester);
           final cancellation = harness.pairing.requestCancellations.single;
           expect(cancellation.isCancelled, isFalse);
 
@@ -640,6 +858,51 @@ void main() {
         },
       );
     }
+
+    testWidgets('a host that pairs in the old way needs an update', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester);
+      harness.pairing.targets['10.0.0.3'] = linkTestTarget(
+        'b',
+        host: '10.0.0.3',
+        features: const ['pair.request'],
+        canPair: false,
+      );
+      harness.browser.resolve('b', '10.0.0.3');
+      await _settle(tester);
+      await tester.tap(find.text('Desktop b'));
+      await _settle(tester);
+      expect(find.text(_l10n.linkErrorHostOutdated), findsOneWidget);
+      expect(find.byType(LinkPairRequestDialog), findsNothing);
+      expect(find.byType(LinkPinDialog), findsNothing);
+      expect(harness.pairing.devices, isEmpty);
+    });
+
+    testWidgets('a pairing that cannot be saved says so and can go on', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester);
+      harness.pairing
+        ..targets['10.0.0.3'] = linkTestTarget('b', host: '10.0.0.3')
+        ..pairFailure = StateError('storage is locked');
+      harness.browser.resolve('b', '10.0.0.3');
+      await _settle(tester);
+      await tester.tap(find.text('Desktop b'));
+      await _settle(tester);
+      await tester.enterText(find.byKey(LinkPinDialog.fieldKey), '123456');
+      await tester.pump();
+      await tester.tap(find.text(_l10n.linkPair));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text(_l10n.linkErrorFailed), findsOneWidget);
+      await tester.tap(find.text(_l10n.dialogCancel));
+      await _settle(tester);
+      await _settle(tester);
+      expect(find.byType(LinkPinDialog), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
 
     testWidgets('warns when the certificate does not match', (tester) async {
       final harness = await pumpPage(tester);
@@ -727,7 +990,11 @@ void main() {
           await _settle(tester);
           await _settle(tester);
           expect(backend.calls, contains('start:Test phone'));
-          expect(backend.startFeatures, isEmpty);
+          expect(backend.startFeatures, [
+            LinkQueueControl.hostRemoveMany,
+            ...LinkTransferFeatures.all,
+            LinkHostFeatures.connectDevices,
+          ]);
           expect(find.byKey(LinkPhoneHostSection.contentKey), findsOneWidget);
           expect(find.text(_l10n.linkDesktopStatusRunning(0)), findsOneWidget);
           expect(find.text('Test phone'), findsOneWidget);
@@ -823,11 +1090,20 @@ void main() {
       testWidgets(
         '${mornye ? 'Mornye' : 'Material'}: a tap beside Add by address keeps it',
         (tester) async {
+          // A phone, so the Material row layout applies.
+          tester.view.physicalSize = const Size(412, 915);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
           await pumpPage(tester, mornye: mornye);
           final add = find.text(_l10n.linkAddManually);
           await tester.scrollUntilVisible(add, 300);
           await tester.ensureVisible(add);
           await tester.pump();
+          // A Material phone ends the nearby group with it as a row.
+          expect(
+            find.byKey(const ValueKey('link-add-manually')),
+            mornye ? findsNothing : findsOneWidget,
+          );
           await tester.tap(add);
           await _settle(tester);
           await tester.enterText(
@@ -846,6 +1122,98 @@ void main() {
         },
       );
     }
+
+    for (final mornye in [false, true]) {
+      final style = mornye ? 'Mornye' : 'Material';
+      final scan = find.byKey(const ValueKey('link-scan-code'));
+
+      Future<void> tapScan(WidgetTester tester) async {
+        await tester.scrollUntilVisible(scan, 300);
+        await tester.ensureVisible(scan);
+        await tester.pump();
+        await tester.tap(scan);
+        await _settle(tester);
+      }
+
+      testWidgets('$style: a scanned code pairs without the PIN dialog', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final scanner = _Scanner();
+        final harness = await pumpPage(
+          tester,
+          mornye: mornye,
+          scanner: scanner,
+        );
+        harness.pairing.targets['192.168.18.5'] = linkTestTarget(
+          'a',
+          host: '192.168.18.5',
+        );
+        scanner.answers.add(
+          LinkPairingCode(
+            fingerprint: linkTestFingerprint('a'),
+            secret: '0f' * 16,
+            serverId: 'a',
+            port: 47710,
+            hosts: const ['192.168.18.5'],
+          ).encode(),
+        );
+        await tapScan(tester);
+        expect(find.byType(LinkPinDialog), findsNothing);
+        expect(harness.pairing.methods, [LinkPairingMethod.qr]);
+        expect(harness.sessions.single.server.serverId, 'a');
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      });
+
+      testWidgets('$style: a scan that gives no code pairs nothing', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final scanner = _Scanner();
+        final harness = await pumpPage(
+          tester,
+          mornye: mornye,
+          scanner: scanner,
+        );
+        for (final (answer, message) in [
+          (null, null),
+          ('https://example.com', _l10n.linkScanUnknown),
+          (
+            const CodeScannerException(CodeScannerError.permission),
+            _l10n.linkScanPermission,
+          ),
+          (
+            const CodeScannerException(CodeScannerError.failed),
+            _l10n.linkScanFailed,
+          ),
+        ]) {
+          scanner.answers.add(answer);
+          await tapScan(tester);
+          if (message != null) expect(find.text(message), findsOneWidget);
+          // Let the message time out before the next one.
+          await tester.pump(const Duration(seconds: 6));
+          await _settle(tester);
+        }
+        expect(harness.pairing.probes, isEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      });
+    }
+
+    testWidgets('offers no scan where the device cannot', (tester) async {
+      await pumpPage(tester);
+      await tester.scrollUntilVisible(find.text(_l10n.linkAddManually), 300);
+      expect(find.byKey(const ValueKey('link-scan-code')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
 
     testWidgets('says when a paired computer was forgotten', (tester) async {
       await pumpPage(tester);
@@ -869,6 +1237,120 @@ void main() {
       await _settle(tester);
       expect(container.read(linkClientControllerProvider).servers, isEmpty);
       expect(find.text(_l10n.linkForgotten(name)), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('each computer row separates connection and destination', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final harness = await pumpPage(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LinkSettingsPage)),
+      );
+      final controller = container.read(linkClientControllerProvider.notifier);
+      await controller.pair(linkTestTarget('a'), '123456');
+      await controller.pair(linkTestTarget('b', host: '10.0.0.3'), '654321');
+      await controller.pair(linkTestTarget('c', host: '10.0.0.4'), '987654');
+      await _settle(tester);
+      final a = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'a',
+      );
+      final b = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'b',
+      );
+      a.emit(LinkConnectionState.connected);
+      b.emit(LinkConnectionState.connected);
+      await controller.setActive('b');
+      await _settle(tester);
+
+      final rowA = find.ancestor(
+        of: find.text('Desktop a'),
+        matching: find.byType(SettingsItem),
+      );
+      final rowB = find.ancestor(
+        of: find.text('Desktop b'),
+        matching: find.byType(SettingsItem),
+      );
+      final rowC = find.ancestor(
+        of: find.text('Desktop c'),
+        matching: find.byType(SettingsItem),
+      );
+      expect(
+        find.descendant(
+          of: rowA,
+          matching: find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: rowB,
+          matching: find.text('${_l10n.linkStateConnected} · 10.0.0.3'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: rowC,
+          matching: find.text('${_l10n.linkStateDisconnected} · 10.0.0.4'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.widget<SettingsItem>(rowA).onTap, isNull);
+      expect(tester.widget<SettingsItem>(rowC).onTap, isNotNull);
+      await tester.tap(find.text('Desktop c'));
+      await _settle(tester);
+      expect(
+        harness.sessions
+            .singleWhere((session) => session.server.serverId == 'c')
+            .calls,
+        contains('reconnect'),
+      );
+      expect(container.read(linkClientControllerProvider).activeServerId, 'b');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('a paired computer needs no activation in Link settings', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final harness = await pumpPage(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LinkSettingsPage)),
+      );
+      final record = await container
+          .read(linkClientControllerProvider.notifier)
+          .pair(linkTestTarget('a'), '123456');
+      await _settle(tester);
+      harness.sessions.single.emit(LinkConnectionState.connected);
+      await _settle(tester);
+
+      // Connecting made it current on its own; the row has nothing to pick.
+      expect(container.read(linkClientControllerProvider).activeServerId, 'a');
+      expect(
+        find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
+        findsOneWidget,
+      );
+      final row = find.ancestor(
+        of: find.text(record.name),
+        matching: find.byType(SettingsItem),
+      );
+      expect(tester.widget<SettingsItem>(row).onTap, isNull);
+      await tester.tap(find.text(record.name));
+      await _settle(tester);
+      // Connecting made it current on its own; the row has nothing to pick.
+      expect(container.read(linkClientControllerProvider).activeServerId, 'a');
+      expect(
+        find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     });
@@ -931,8 +1413,13 @@ void main() {
           expect(find.byType(LinkRowAction), findsNWidgets(3));
 
           // The home network still works, so a warning rather than an error.
+          // Every paired host keeps its own notice; Den's is the public one.
           final card = tester.widget<SettingsInfoCard>(
-            find.byType(SettingsInfoCard),
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is SettingsInfoCard &&
+                  widget.message == _l10n.linkPublicIdentityMessage('Den'),
+            ),
           );
           expect(card.tone, SettingsInfoTone.warning);
           expect(card.title, _l10n.linkPublicIdentityTitle);
@@ -1148,11 +1635,11 @@ void main() {
             ),
           );
           await _settle(tester);
-          await ProviderScope.containerOf(
-                tester.element(find.byType(LinkSettingsPage)),
-              )
-              .read(linkClientControllerProvider.notifier)
-              .pair(linkTestTarget('a'), '123456');
+          final controller = ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          ).read(linkClientControllerProvider.notifier);
+          await controller.pair(linkTestTarget('a'), '123456');
+          await controller.setActive('a');
           await _settle(tester);
           final row = find.byKey(const ValueKey('link-metadata-update-row'));
           expect(find.text('Desktop a'), findsOneWidget);

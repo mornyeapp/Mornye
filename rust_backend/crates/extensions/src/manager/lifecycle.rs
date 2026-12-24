@@ -18,8 +18,7 @@ impl ExtensionManager {
         let runtime = self
             .environment
             .load_registered_with_lease(
-                &entry.manifest_json,
-                &source,
+                entry.package_source(&source),
                 self.limits.clone(),
                 mode,
                 lease,

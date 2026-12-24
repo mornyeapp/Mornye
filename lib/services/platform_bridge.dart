@@ -150,6 +150,19 @@ class PlatformBridge {
     return await _channel.invokeMethod<bool>('isCharging') ?? false;
   }
 
+  /// Opens the same native editor as the Android launcher's Edit action.
+  static Future<bool> openPlayerWidgetSettings() async {
+    try {
+      return await _channel.invokeMethod<bool>('openPlayerWidgetSettings') ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (e) {
+      _log.w('Player widget editor unavailable: $e');
+      return false;
+    }
+  }
+
   /// Android API level without collecting unrelated device information.
   static Future<int?> getAndroidSdkVersion() async {
     try {
@@ -377,7 +390,8 @@ class PlatformBridge {
   static Future<Map<String, dynamic>> linkSetCatalog(String path) async =>
       _linkMap(await _channel.invokeMethod('linkSetCatalog', {'path': path}));
 
-  /// Opens a pairing window: `pin`, `expiresMs` and `fingerprint`.
+  /// Opens a pairing window: `pin`, `expiresMs`, `fingerprint`, and for the
+  /// code to scan `secret`, `serverId` and `addresses`.
   static Future<Map<String, dynamic>> linkBeginPairing() async =>
       _linkMap(await _channel.invokeMethod('linkBeginPairing'));
 
@@ -394,6 +408,17 @@ class PlatformBridge {
 
   static Future<void> linkRevoke(String deviceId) =>
       _invokeVoid('linkRevoke', {'deviceId': deviceId});
+
+  /// Sets what a paired device may do; returns the `permissions` in force.
+  static Future<Map<String, dynamic>> linkSetPermissions(
+    String deviceId,
+    List<String> permissions,
+  ) async => _linkMap(
+    await _channel.invokeMethod('linkSetPermissions', {
+      'deviceId': deviceId,
+      'permissions': permissions,
+    }),
+  );
 
   /// Mints a key for a third-party Subsonic app: `deviceId` and `apiKey`.
   static Future<Map<String, dynamic>> linkCreateKey(String name) async =>
@@ -1251,6 +1276,23 @@ class PlatformBridge {
   static Future<bool> safExists(String uri) =>
       _invokeAs('safExists', {'uri': uri});
 
+  static Future<int?> safFreeBytes(String treeUri) =>
+      _channel.invokeMethod<int>('safFreeBytes', {'tree_uri': treeUri});
+
+  static Future<String?> safTransferFile({
+    required String treeUri,
+    required String relativeDir,
+    required String name,
+    required String source,
+    String? playlistHeader,
+  }) => _channel.invokeMethod<String>('safTransferFile', {
+    'tree_uri': treeUri,
+    'relative_dir': relativeDir,
+    'file_name': name,
+    'src_path': source,
+    'playlist_header': ?playlistHeader,
+  });
+
   /// Lists playable documents for a temporary queue, without indexing a source.
   static Future<List<dynamic>> listSafAudioFiles(String treeUri) async =>
       await _channel.invokeMethod<List<dynamic>>('listSafAudioFiles', {
@@ -1923,19 +1965,22 @@ class PlatformBridge {
     'queue_count': queueCount,
   });
 
-  static Future<void> stopDownloadService() =>
-      _invokeVoid('stopDownloadService');
+  /// Leaves a notice with Resume behind while [pausedSongs] wait.
+  static Future<void> stopDownloadService({int pausedSongs = 0}) =>
+      _invokeVoid('stopDownloadService', {'paused_songs': pausedSongs});
 
   /// Keeps user-started work of [kind] alive with the screen off: an Android
   /// foreground service, or an iOS background-task grace period. Returns
-  /// whether the platform accepted it.
+  /// whether the platform accepted it. [labels] name the buttons and states
+  /// of the app's own Live Activity on iOS.
   static Future<bool> startBackgroundWork(
     String kind, {
     required String title,
     String text = '',
     VoidCallback? onCancel,
+    Map<String, String>? labels,
   }) async {
-    if (Platform.isIOS && onCancel != null) {
+    if (onCancel != null) {
       _ensureBackendEventHandler();
       _backgroundCancellations[kind] = onCancel;
     }
@@ -1943,22 +1988,34 @@ class PlatformBridge {
       'kind': kind,
       'title': title,
       'text': text,
+      'cancellable': onCancel != null,
+      'labels': ?labels,
     });
     return started ?? false;
   }
 
+  /// Stops the work of [kind] as its own Cancel button does.
+  static bool cancelBackgroundWork(String kind) {
+    final cancel = _backgroundCancellations.remove(kind);
+    cancel?.call();
+    return cancel != null;
+  }
+
   /// Returns whether the system task still owns this progress.
-  /// [progress] is a percentage, or negative while indeterminate.
+  /// [progress] is a percentage, or negative while indeterminate. [detail]
+  /// stands in for [text] where the percentage has its own place.
   static Future<bool> updateBackgroundWork(
     String kind, {
     required String title,
     String text = '',
+    String? detail,
     int progress = -1,
   }) async =>
       await _channel.invokeMethod<bool>('updateBackgroundWork', {
         'kind': kind,
         'title': title,
         'text': text,
+        'detail': ?detail,
         'progress': progress,
       }) ??
       false;
@@ -1988,6 +2045,7 @@ class PlatformBridge {
     required int total,
     required int queueCount,
     String status = 'downloading',
+    ({int done, int total, int percent}) run = (done: 0, total: 0, percent: 0),
   }) => _invokeVoid('updateDownloadServiceProgress', {
     'track_name': trackName,
     'artist_name': artistName,
@@ -1995,24 +2053,71 @@ class PlatformBridge {
     'total': total,
     'queue_count': queueCount,
     'status': status,
+    'run_done': run.done,
+    'run_total': run.total,
+    'run_percent': run.percent,
   });
 
   static Future<bool> isDownloadServiceRunning() =>
       _invokeAs('isDownloadServiceRunning');
 
-  /// iOS only: keep in-flight downloads running briefly after backgrounding.
-  static Future<void> beginBackgroundDownloadTask() async {
-    if (!Platform.isIOS) return;
+  /// iOS only: keep in-flight downloads running after backgrounding, briefly
+  /// or, from iOS 26, until they end. Returns whether a Live Activity shows
+  /// their progress: the system's under [title], or the app's own, which
+  /// shows [activity].
+  static Future<bool> beginBackgroundDownloadTask({
+    required String title,
+    Map<String, Object?> activity = const {},
+  }) async {
+    if (!Platform.isIOS) return false;
     try {
-      await _channel.invokeMethod('beginBackgroundDownloadTask');
-    } catch (_) {}
+      return await _channel.invokeMethod<bool>('beginBackgroundDownloadTask', {
+            'title': title,
+            ...activity,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
   }
 
-  /// iOS only: stop the background-time extension (queue finished or paused).
-  static Future<void> endBackgroundDownloadTask() async {
+  /// iOS only: [progress] is a percentage of the whole run. Returns whether
+  /// a Live Activity still shows it.
+  static Future<bool> updateBackgroundDownloadTask({
+    required String title,
+    required String text,
+    required int progress,
+    Map<String, Object?> activity = const {},
+  }) async =>
+      await _channel.invokeMethod<bool>('updateBackgroundDownloadTask', {
+        'title': title,
+        'text': text,
+        'progress': progress,
+        ...activity,
+      }) ??
+      false;
+
+  /// iOS only: gives the app's own Live Activity the cover of the song.
+  /// Without a [picture] it asks whether there is a place for one.
+  static Future<bool> setBackgroundDownloadCover([Uint8List? picture]) async =>
+      await _channel.invokeMethod<bool>('setBackgroundDownloadCover', {
+        'picture': ?picture,
+      }) ??
+      false;
+
+  /// iOS only: stop the background-time extension; [success] is false for a
+  /// queue that stopped before its end. While [pausedSongs] wait, the app's
+  /// own Live Activity stays with a Resume.
+  static Future<void> endBackgroundDownloadTask({
+    bool success = true,
+    int pausedSongs = 0,
+  }) async {
     if (!Platform.isIOS) return;
     try {
-      await _channel.invokeMethod('endBackgroundDownloadTask');
+      await _channel.invokeMethod('endBackgroundDownloadTask', {
+        'success': success,
+        'paused_songs': pausedSongs,
+      });
     } catch (_) {}
   }
 

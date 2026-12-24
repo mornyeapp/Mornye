@@ -101,11 +101,10 @@ internal suspend fun MainActivity.handleEditFileMetadata(call: MethodCall, resul
                     val obj = JSONObject(raw)
                     val method = obj.optString("method", "")
                     if (method == "ffmpeg") {
-                        // MP3/Opus: Dart needs to FFmpeg the temp file, then call writeTempToSaf
+                        // Dart cleans up the temp file after FFmpeg and writeTempToSaf.
                         obj.put("temp_path", tempPath)
                         obj.put("saf_uri", filePath)
                         return@withContext obj.toString()
-                        // Note: temp file NOT deleted here - Dart will clean up after FFmpeg + writeTempToSaf
                     }
                     if (!writeUriFromPath(uri, tempPath)) {
                         try { File(tempPath).delete() } catch (_: Exception) {}
@@ -251,12 +250,11 @@ internal suspend fun MainActivity.handleReEnrichFile(call: MethodCall, result: M
 
                     val method = obj.optString("method", "")
                     if (method == "ffmpeg") {
-                        // MP3/Opus: Dart handles FFmpeg on temp file, then writes back
+                        // Dart cleans up the temp file after FFmpeg and writeTempToSaf.
                         obj.put("temp_path", tempPath)
                         obj.put("saf_uri", filePath)
                         retainedForFfmpeg = true
                         return@withContext obj.toString()
-                        // Dart cleans up after FFmpeg + writeTempToSaf.
                     }
 
                     if (!writeUriFromPath(uri, tempPath)) {

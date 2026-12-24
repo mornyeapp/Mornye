@@ -16,7 +16,6 @@ class AudiobookChapterReader {
   final AudiobookDatabase _database;
   final AudiobookProbe _probe;
 
-  /// The chapters of part [partIndex] of [book].
   Future<List<MediaChapter>> ofPart(Audiobook book, int partIndex) async {
     final part = book.partAt(partIndex);
     if (part == null) return const [];

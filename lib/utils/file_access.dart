@@ -5,6 +5,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/source_deletion_events.dart';
@@ -179,60 +180,39 @@ Future<String> validateOrFixIosPath(
   return musicDir.path;
 }
 
-class IosPathValidationResult {
-  final bool isValid;
-  final String? errorReason;
+/// Why a folder picked on iOS cannot be used.
+enum IosFolderProblem {
+  notAFolder,
+  iCloudDrive,
+  appFolder;
 
-  const IosPathValidationResult({required this.isValid, this.errorReason});
+  String message(AppLocalizations l10n) => switch (this) {
+    notAFolder => l10n.errorInvalidFolderSelected,
+    iCloudDrive => l10n.setupIcloudNotSupported,
+    appFolder => l10n.setupAppFolderNotAllowed,
+  };
 }
 
-/// Validates an iOS path and returns detailed information about the result.
+/// What is wrong with an iOS path, or null when it can be used.
 /// A bookmark supplied by the native picker grants access independently of
 /// the folder's path shape. Actual access is checked when resolving that grant.
-IosPathValidationResult validateIosPath(String path, {String bookmark = ''}) {
-  if (path.isEmpty) {
-    return const IosPathValidationResult(
-      isValid: false,
-      errorReason: 'Path is empty',
-    );
-  }
+IosFolderProblem? validateIosPath(String path, {String bookmark = ''}) {
+  if (!path.startsWith('/')) return IosFolderProblem.notAFolder;
 
-  if (!path.startsWith('/')) {
-    return const IosPathValidationResult(
-      isValid: false,
-      errorReason:
-          'Invalid path format. Please choose a local folder from Files.',
-    );
-  }
-
-  if (bookmark.trim().isNotEmpty) {
-    return const IosPathValidationResult(isValid: true);
-  }
+  if (bookmark.trim().isNotEmpty) return null;
 
   if (_iosContainerRootPattern.hasMatch(path)) {
-    return const IosPathValidationResult(
-      isValid: false,
-      errorReason:
-          'Cannot write to app container root. Please choose a subfolder like Documents.',
-    );
+    return IosFolderProblem.appFolder;
   }
 
   if (path.contains('Mobile Documents') ||
       path.contains('CloudDocs') ||
       path.contains('com~apple~CloudDocs')) {
-    return const IosPathValidationResult(
-      isValid: false,
-      errorReason:
-          'iCloud Drive is not supported. Please choose a local folder.',
-    );
+    return IosFolderProblem.iCloudDrive;
   }
 
   if (_iosNestedLegacyDocumentsPattern.hasMatch(path)) {
-    return const IosPathValidationResult(
-      isValid: false,
-      errorReason:
-          'Invalid iOS app folder path. Please choose App Documents or another local folder.',
-    );
+    return IosFolderProblem.appFolder;
   }
 
   final containerPattern = RegExp(
@@ -243,15 +223,11 @@ IosPathValidationResult validateIosPath(String path, {String bookmark = ''}) {
   if (match != null) {
     final remainingPath = path.substring(match.end);
     if (remainingPath.isEmpty || remainingPath == '/') {
-      return const IosPathValidationResult(
-        isValid: false,
-        errorReason:
-            'Cannot write to app container root. Please use the default folder or choose a different location.',
-      );
+      return IosFolderProblem.appFolder;
     }
   }
 
-  return const IosPathValidationResult(isValid: true);
+  return null;
 }
 
 class FileAccessStat {

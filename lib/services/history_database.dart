@@ -379,6 +379,44 @@ class HistoryDatabase {
     );
   }
 
+  Future<List<Map<String, dynamic>>> artworkPage(String? after) async {
+    final db = await database;
+    final rows = await db.query(
+      'history',
+      where: after == null ? null : 'id > ?',
+      whereArgs: after == null ? null : [after],
+      orderBy: 'id',
+      limit: 128,
+    );
+    return rows.map(_dbRowToJson).toList();
+  }
+
+  /// A file can be removed, replaced or edited while its art is read.
+  Future<Set<String>> fillMissingArtwork(
+    Map<String, ({String file, String cover})> changes,
+  ) async {
+    if (changes.isEmpty) return const {};
+    final db = await database;
+    return _writeTransaction(db, (txn) async {
+      final batch = txn.batch();
+      for (final entry in changes.entries) {
+        batch.update(
+          'history',
+          {'cover_url': entry.value.cover},
+          where:
+              "id = ? AND file_path = ? AND (cover_url IS NULL OR TRIM(cover_url) = '')",
+          whereArgs: [entry.key, entry.value.file],
+        );
+      }
+      final counts = await batch.commit();
+      final ids = changes.keys.toList();
+      return {
+        for (var i = 0; i < counts.length; i++)
+          if (counts[i] == 1) ids[i],
+      };
+    });
+  }
+
   Future<List<Map<String, dynamic>>> getAll({int? limit, int? offset}) async {
     final db = await database;
     final rows = await db.query(
@@ -671,6 +709,8 @@ class HistoryDatabase {
           ? ', sort_album'
           : '';
 
+      // CROSS JOIN keeps the candidates outside: left to choose, SQLite reads
+      // the whole table for a full chunk instead of seeking each value.
       final rows = await db.rawQuery('''
         WITH candidates(request_index, priority, lookup_kind, lookup_value) AS (
           VALUES ${candidateRows.join(', ')}
@@ -678,25 +718,25 @@ class HistoryDatabase {
           SELECT c.request_index, c.priority, h.id, h.file_path, h.origin_file_path,
                  h.sort_added $albumColumn
           FROM candidates c
-          JOIN history h ON h.spotify_id = c.lookup_value
+          CROSS JOIN history h ON h.spotify_id = c.lookup_value
           WHERE c.lookup_kind = 'spotify_id'
           UNION ALL
           SELECT c.request_index, c.priority, h.id, h.file_path, h.origin_file_path,
                  h.sort_added $albumColumn
           FROM candidates c
-          JOIN history h ON h.spotify_id_norm = c.lookup_value
+          CROSS JOIN history h ON h.spotify_id_norm = c.lookup_value
           WHERE c.lookup_kind = 'spotify_id_norm'
           UNION ALL
           SELECT c.request_index, c.priority, h.id, h.file_path, h.origin_file_path,
                  h.sort_added $albumColumn
           FROM candidates c
-          JOIN history h ON h.isrc_norm = c.lookup_value
+          CROSS JOIN history h ON h.isrc_norm = c.lookup_value
           WHERE c.lookup_kind = 'isrc_norm'
           UNION ALL
           SELECT c.request_index, c.priority, h.id, h.file_path, h.origin_file_path,
                  h.sort_added $albumColumn
           FROM candidates c
-          JOIN history h ON h.match_key = c.lookup_value
+          CROSS JOIN history h ON h.match_key = c.lookup_value
           WHERE c.lookup_kind = 'match_key'
         )
         SELECT request_index, id, file_path, origin_file_path $albumColumn

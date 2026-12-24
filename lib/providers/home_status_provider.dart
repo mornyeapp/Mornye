@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
@@ -29,6 +33,32 @@ typedef HomeQueueSummary = ({
 final homeStatusClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
+
+/// Lets a test see the day turn: test runs go without its timer.
+@visibleForTesting
+bool debugHomeDayTurns = false;
+
+/// The date today, read again at midnight and when the app returns, so what
+/// Home picks or counts by the day never stays on an earlier one.
+final homeTodayProvider = Provider<DateTime>((ref) {
+  final now = ref.watch(homeStatusClockProvider)();
+  final today = DateTime(now.year, now.month, now.day);
+  if (!debugHomeDayTurns && Platform.environment.containsKey('FLUTTER_TEST')) {
+    return today;
+  }
+  final turns = Timer(
+    DateTime(now.year, now.month, now.day + 1).difference(now) +
+        const Duration(seconds: 1),
+    ref.invalidateSelf,
+  );
+  // A sleeping phone holds the timer back: the return reads the day too.
+  final returns = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(() {
+    turns.cancel();
+    returns.dispose();
+  });
+  return today;
+});
 
 /// History entries that finished after [since] and no later than [until].
 int countHomeArrivals(
@@ -138,7 +168,7 @@ final homeArrivalsProvider = Provider<HomeArrivals>((ref) {
 /// Songs that finished downloading today, among the loaded recent history.
 final homeFinishedTodayProvider = Provider<int>((ref) {
   final items = ref.watch(downloadHistoryProvider.select((s) => s.items));
-  return countFinishedOnDay(items, ref.read(homeStatusClockProvider)());
+  return countFinishedOnDay(items, ref.watch(homeTodayProvider));
 });
 
 /// Waiting, downloading and finalizing songs.

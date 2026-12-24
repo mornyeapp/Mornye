@@ -295,7 +295,11 @@ class _FolderListState extends State<_FolderList> {
     } catch (e) {
       _log.e('Folder picker failed: $e');
       if (!mounted) return;
-      setState(() => _browseNotice = l10n.snackbarFolderPickerFailed('$e'));
+      setState(
+        () => _browseNotice = l10n.snackbarFolderPickerFailed(
+          l10n.errorMessage(e),
+        ),
+      );
       return;
     }
     if (dir == null || dir.isEmpty || !mounted) return;

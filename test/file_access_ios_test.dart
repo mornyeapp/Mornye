@@ -7,27 +7,27 @@ void main() {
         '/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Music';
 
     test('a Files grant takes precedence over the legacy path restriction', () {
-      expect(validateIosPath(cloud).isValid, isFalse);
+      expect(validateIosPath(cloud), IosFolderProblem.iCloudDrive);
       expect(
-        validateIosPath(cloud, bookmark: 'native-access-bookmark').isValid,
-        isTrue,
+        validateIosPath(cloud, bookmark: 'native-access-bookmark'),
+        isNull,
       );
-      expect(validateIosPath(cloud, bookmark: '   ').isValid, isFalse);
+      expect(validateIosPath(cloud, bookmark: '   '), isNotNull);
     });
 
     test('a bookmark still requires an absolute nonempty path', () {
       for (final path in ['', 'relative/Music']) {
         expect(
-          validateIosPath(path, bookmark: 'native-access-bookmark').isValid,
-          isFalse,
+          validateIosPath(path, bookmark: 'native-access-bookmark'),
+          IosFolderProblem.notAFolder,
         );
       }
     });
 
     test('unbookmarked local folders retain their path validation', () {
       const container = '/private/var/mobile/Containers/Data/Application/ABC';
-      expect(validateIosPath(container).isValid, isFalse);
-      expect(validateIosPath('$container/Documents/Music').isValid, isTrue);
+      expect(validateIosPath(container), IosFolderProblem.appFolder);
+      expect(validateIosPath('$container/Documents/Music'), isNull);
     });
   });
 

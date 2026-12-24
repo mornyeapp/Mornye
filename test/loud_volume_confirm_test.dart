@@ -308,7 +308,9 @@ void main() {
                 : AppTheme.light(),
             localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.sound,
+            ),
           ),
         ),
       );

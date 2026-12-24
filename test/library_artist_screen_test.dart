@@ -11,9 +11,15 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_artist_screen.dart';
+import 'package:mornye/screens/mornye_library_screen.dart'
+    show LibraryBrowseArtwork;
 import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
@@ -75,8 +81,9 @@ Future<(_Player, ProviderContainer)> _pump(
   WidgetTester tester, {
   required bool mornye,
   bool songs = false,
+  Size size = const Size(390, 844),
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final player = _Player();
@@ -126,6 +133,17 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
+  for (final (mornye, edge) in [(false, 16.0), (true, 20.0)]) {
+    testWidgets('an artist\'s albums start on the page edge '
+        '(Mornye: $mornye)', (tester) async {
+      await _pump(tester, mornye: mornye);
+      final cover = tester.getRect(find.byType(LibraryBrowseArtwork));
+      expect(cover.left, edge);
+      final title = tester.widget<Text>(find.text('First Album'));
+      expect(title.style?.fontWeight, mornye ? isNull : FontWeight.w600);
+    });
+  }
+
   for (final mornye in [false, true]) {
     testWidgets('an artist opens on their albums and switches to all their '
         'songs (Mornye: $mornye)', (tester) async {
@@ -172,4 +190,21 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Material computer starts the view pills on the page edge', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pump(tester, mornye: false, size: const Size(1000, 700));
+
+    final toggle = find.byType(LibraryViewToggle);
+    final edge = 16 + wideListInset(tester.element(toggle));
+    final fill = find.descendant(
+      of: find.byType(LibraryPill).first,
+      matching: find.byType(ExpressivePressable),
+    );
+    expect(tester.getRect(fill.first).left, edge);
+    expect(tester.takeException(), isNull);
+  });
 }

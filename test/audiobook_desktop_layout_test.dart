@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,16 +16,19 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_view_data.dart';
+import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/audiobooks/audiobooks_view.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/radio/media_wall.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
 import 'support/fixed_settings.dart';
+import 'support/tooltip_finder.dart';
 
 class _NoDatabase implements Database {
   @override
@@ -220,13 +224,6 @@ void main() {
       expect(find.text('File missing'), findsOne);
     });
 
-    testWidgets('Continue rows carry a 34 pt cover', (tester) async {
-      await _pump(tester, const AudiobooksView());
-      expect(find.byType(TrackCard), findsNothing);
-      final row = _rowOf('Novel').first;
-      expect(tester.getSize(row).height, DesktopMediaRowLayout.coverHeight);
-    });
-
     testWidgets('an empty library is a gray line', (tester) async {
       await _pump(
         tester,
@@ -237,6 +234,103 @@ void main() {
       expect(find.byType(NetworkDesktopNote), findsOne);
     });
   });
+
+  for (final mornye in [false, true]) {
+    group('${mornye ? 'Mornye' : 'Material'} computer wall', () {
+      setUp(() => debugDesktopPlatformOverride = true);
+      tearDown(() => debugDesktopPlatformOverride = null);
+
+      Audiobook book(String title, String author) => Audiobook(
+        id: audiobookIdFor('/storage/books/$title'),
+        folderId: _folder.id,
+        rootSource: '/storage/books/$title',
+        title: title,
+        author: author,
+        parts: [
+          AudiobookPart(
+            index: 0,
+            source: '/storage/books/$title/1.mp3',
+            title: 'Part',
+            duration: const Duration(hours: 2),
+          ),
+        ],
+        addedAt: DateTime(2026, 2),
+      );
+      final state = AudiobooksState(
+        isLoaded: true,
+        folders: [_folder],
+        books: [
+          book('Harbour', 'Other'),
+          book('Lantern', 'other'),
+          _book,
+          book('Nameless', ''),
+        ],
+      );
+      List<String> shown(WidgetTester tester) => [
+        for (final cover in tester.widgetList<AudiobookCover>(
+          find.byType(AudiobookCover),
+        ))
+          cover.book.title,
+      ];
+      Finder inColumn(String label) => find.descendant(
+        of: find.byKey(const ValueKey('media-wall-column')),
+        matching: find.text(label),
+      );
+      const page = Scaffold(body: AudiobooksView());
+
+      testWidgets('leads with the book to go on with', (tester) async {
+        await _pump(tester, page, mornye: mornye, state: state);
+        expect(shown(tester).first, 'Novel');
+        expect(shown(tester), hasLength(4));
+        // Three files of half an hour, less what is heard of the second.
+        expect(find.text('1 h 15 min left'), findsOneWidget);
+        final covers = find.byType(AudiobookCover);
+        expect(
+          tester.getSize(covers.first).width,
+          greaterThan(tester.getSize(covers.last).width * 2),
+        );
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('the column narrows to the started books or an author', (
+        tester,
+      ) async {
+        await _pump(tester, page, mornye: mornye, state: state);
+        await tester.tap(inColumn('Continue'));
+        await tester.pumpAndSettle();
+        expect(shown(tester), ['Novel']);
+        // Two spellings are one author; no name makes no row.
+        await tester.tap(inColumn('Other'));
+        await tester.pumpAndSettle();
+        expect(shown(tester), ['Harbour', 'Lantern']);
+        await tester.tap(inColumn('All books'));
+        await tester.pumpAndSettle();
+        expect(shown(tester), hasLength(4));
+      });
+
+      testWidgets('shows what is left and Play under the pointer, and opens '
+          'the book on a click', (tester) async {
+        await _pump(tester, page, mornye: mornye, state: state);
+        final tile = find.byType(MediaWallTile).at(1);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(tile));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: tile, matching: find.text('2 h')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: tile, matching: findByTooltip('Start')),
+          findsOneWidget,
+        );
+        await tester.tapAt(tester.getTopLeft(tile) + const Offset(40, 30));
+        await tester.pumpAndSettle();
+        expect(find.byType(AudiobookScreen), findsOneWidget);
+      });
+    });
+  }
 
   testWidgets('a phone keeps its cards', (tester) async {
     await _pump(tester, AudiobookScreen(bookId: _book.id));

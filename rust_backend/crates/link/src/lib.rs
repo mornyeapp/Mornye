@@ -12,6 +12,7 @@
 
 pub mod bridge;
 pub mod catalog;
+mod compare;
 pub mod subsonic;
 pub mod types;
 
@@ -19,8 +20,11 @@ mod api;
 mod auth;
 mod files;
 mod mdns;
+mod pair_client;
 mod pair_requests;
 mod pairing;
+mod pake;
+mod permissions;
 mod server;
 mod source;
 mod store;
@@ -29,6 +33,7 @@ mod ws;
 
 pub use catalog::Catalog;
 pub use files::received_dir;
+pub use permissions::{FEATURE as PERMISSIONS_FEATURE, Permission, Permissions};
 pub use server::Tuning;
 pub use subsonic::embeds_picture;
 pub use types::{Device, Host, HostError, LinkConfig, Shared};
@@ -45,10 +50,14 @@ use tokio_util::task::TaskTracker;
 /// Shown when the app passes no name.
 const DEFAULT_NAME: &str = "Mornye";
 /// Platform of keys minted for third-party Subsonic apps.
-const SUBSONIC_PLATFORM: &str = "subsonic";
-/// The feature that turns on `pair/request` and `pair/wait`: a host answers
-/// them only when it announces it.
-pub const PAIR_REQUEST_FEATURE: &str = "pair.request";
+pub(crate) const SUBSONIC_PLATFORM: &str = "subsonic";
+/// The feature every server announces: it pairs through `pair/start` and
+/// `pair/finish`. Versions before 5.6.0 do not, and cannot pair with this one.
+pub const PAIR_EXCHANGE_FEATURE: &str = "pair.pake";
+/// The feature that turns on `pair/request`, `pair/reveal` and `pair/wait`:
+/// a host answers them only when it announces it. Versions before 5.6.0 knew
+/// it as `pair.request`, without a code that is safe to compare.
+pub const PAIR_COMPARE_FEATURE: &str = "pair.compare";
 
 /// A running server. Dropping it stops it, like [`LinkServer::stop`].
 pub struct LinkServer {
@@ -119,7 +128,11 @@ impl LinkServer {
         let state = Arc::new(State {
             shared,
             store,
-            pairing: pairing::Pairing::new(tuning.pairing_ttl, tuning.pair_interval),
+            pairing: pairing::Pairing::new(
+                tuning.pairing_ttl,
+                tuning.pair_interval,
+                tuning.pair_session_ttl,
+            ),
             pair_requests: pair_requests::PairRequests::new(tuning.pair_request_ttl),
             clients: ws::Clients::default(),
             fingerprint: identity.fingerprint,
@@ -216,11 +229,12 @@ impl LinkServer {
         };
         drop(previous);
         let message = json!({"type": "catalog.changed", "version": version, "songs": songs});
-        self.state.clients.send(None, &message.to_string());
+        self.state.push(None, &message);
         Ok(json!({"songs": songs, "version": version}))
     }
 
-    /// Opens a pairing window: `{"pin","expiresMs","fingerprint"}`.
+    /// Opens a pairing window: `{"pin","secret","expiresMs","fingerprint",
+    /// "serverId","addresses"}`, everything the code to scan needs.
     /// `linkPairingEnded {"reason":"expired"}` follows if nobody pairs.
     pub fn begin_pairing(&self) -> Result<Value, String> {
         let opened = self.state.pairing.begin()?;
@@ -241,8 +255,11 @@ impl LinkServer {
         }
         Ok(json!({
             "pin": opened.pin,
+            "secret": opened.secret,
             "expiresMs": opened.expires_ms,
             "fingerprint": self.state.fingerprint,
+            "serverId": self.state.shared.server_id,
+            "addresses": self.state.addresses(),
         }))
     }
 
@@ -255,7 +272,7 @@ impl LinkServer {
     }
 
     /// "Trust this network": new phones in these subnets (`192.168.1.0/24`)
-    /// pair through `pair/request` without asking; empty turns it off.
+    /// pair through `pair/reveal` without asking; empty turns it off.
     /// Loopback, link-local and public subnets are skipped.
     pub fn set_trusted_networks(&self, subnets: &[String]) {
         let subnets = pair_requests::parse_subnets(subnets.iter().map(String::as_str));
@@ -322,10 +339,26 @@ impl LinkServer {
         Ok(json!({"deviceId": record.device_id, "apiKey": record.api_key}))
     }
 
-    /// Pushes `message` to `device_id`, or to every client. Returns how many
+    /// Replaces what `device_id` may do: `{"permissions": [names]}`, each with
+    /// what it needs. A connected device that understands permissions is
+    /// told at once; every later request and push follows the new set.
+    pub fn set_permissions(&self, device_id: &str, granted: Permissions) -> Result<Value, String> {
+        let record = self
+            .state
+            .store
+            .set_permissions(device_id, granted)?
+            .ok_or_else(|| format!("No paired device {device_id}"))?;
+        self.state
+            .clients
+            .tell_permissions(device_id, &record.permissions().names());
+        Ok(record.permissions_json())
+    }
+
+    /// Pushes `message` to `device_id`, or to every client, leaving out the
+    /// clients whose permissions do not allow its `type`. Returns how many
     /// clients it was queued for.
     pub fn send(&self, device_id: Option<&str>, message: Value) -> usize {
-        self.state.clients.send(device_id, &message.to_string())
+        self.state.push(device_id, &message)
     }
 
     fn shutdown(&mut self) {
@@ -371,4 +404,15 @@ pub fn stored_devices(state_dir: &Path) -> Result<Value, String> {
 /// `linkRevoke` while the server is stopped.
 pub fn revoke_stored(state_dir: &Path, device_id: &str) -> Result<(), String> {
     store::revoke_stored(state_dir, device_id)
+}
+
+/// [`LinkServer::set_permissions`] while the server is stopped.
+pub fn set_permissions_stored(
+    state_dir: &Path,
+    device_id: &str,
+    granted: Permissions,
+) -> Result<Value, String> {
+    let record = store::set_permissions_stored(state_dir, device_id, granted)?
+        .ok_or_else(|| format!("No paired device {device_id}"))?;
+    Ok(record.permissions_json())
 }

@@ -13,6 +13,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/desktop/desktop_volume_scroll.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/loud_volume_guard.dart';
 import 'package:mornye/services/music_playback_deck.dart';
@@ -38,8 +39,8 @@ class PlayerVolumeControl extends ConsumerStatefulWidget {
   /// Mornye only: the tint of the slider and glyphs over the player artwork.
   final Color foreground;
 
-  /// Mornye only: the desktop player's small capsule, with the slider and
-  /// one loud speaker glyph after it.
+  /// The desktop player's small form, with one speaker glyph: after the
+  /// slider in the Mornye capsule, before it in the Material island.
   final bool compact;
 
   /// Mornye only: the player bar's volume pill, a bare track; the pill's
@@ -258,7 +259,7 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
             },
       child: Padding(
         // The compact track starts 12 pt in; the speaker ends 12.5 pt in.
-        padding: widget.trackOnly
+        padding: widget.trackOnly || (widget.compact && !context.isMornye)
             ? EdgeInsets.zero
             : widget.compact
             ? const EdgeInsetsDirectional.fromSTEB(12, 0, 12.5, 0)
@@ -363,10 +364,14 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
 
     return Row(
       children: [
-        AppIcon(
-          value <= 0 ? Icons.volume_mute_rounded : Icons.volume_down_rounded,
-          size: 20,
-          color: colors.onSurfaceVariant,
+        // The speaker pops to muted and back as the level reaches zero.
+        GlyphSwap(
+          value: value <= 0,
+          child: AppIcon(
+            value <= 0 ? Icons.volume_mute_rounded : Icons.volume_down_rounded,
+            size: 20,
+            color: colors.onSurfaceVariant,
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -393,12 +398,14 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        AppIcon(
-          Icons.volume_up_rounded,
-          size: 20,
-          color: colors.onSurfaceVariant,
-        ),
+        if (!widget.compact) ...[
+          const SizedBox(width: 8),
+          AppIcon(
+            Icons.volume_up_rounded,
+            size: 20,
+            color: colors.onSurfaceVariant,
+          ),
+        ],
       ],
     );
   }

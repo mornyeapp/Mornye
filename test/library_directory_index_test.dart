@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/library_database_models.dart';
+import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/services/library_directory_index.dart';
 
 LibraryDirectoryEntry _entry(
@@ -26,6 +28,26 @@ List<String> _songs(LibraryDirectory folder) => [
 ];
 
 void main() {
+  test('a paired phone without a connection reads as its Library folder', () {
+    LocalLibrarySource source(String path, String name) =>
+        LocalLibrarySource(id: path, path: path, displayName: name);
+    final names = networkRootNames([
+      source('/music', 'Music'),
+      source('network://link-phone-1/', 'My phone'),
+      source('network://nas/Albums', 'Albums'),
+      source('network://unnamed', ' '),
+    ]);
+    // A folder inside a server does not name the server.
+    expect(names, {'link-phone-1': 'My phone'});
+    expect(
+      libraryFileLocation(
+        'network://link-phone-1/song.flac',
+        networkNames: names,
+      )?.rootLabel,
+      'My phone',
+    );
+  });
+
   group('libraryFileLocation', () {
     test('reads plain paths on every platform', () {
       final unix = libraryFileLocation('/home/me/Music/Album/01 Song.flac')!;

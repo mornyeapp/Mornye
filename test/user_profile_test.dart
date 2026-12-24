@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -14,6 +15,8 @@ import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/screens/settings/profile_edit_page.dart';
+import 'package:mornye/screens/settings/profile_share_screen.dart'
+    show profileDuration;
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/library_database.dart';
@@ -67,6 +70,27 @@ final _emptyRecord = [
 ];
 
 void main() {
+  testWidgets('a whole hour of listening has no decimal', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (inner) {
+            context = inner;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    const hour = 3600000;
+    expect(profileDuration(context, 59 * 60000), '59 min');
+    expect(profileDuration(context, 2 * hour), '2 h');
+    expect(profileDuration(context, 2 * hour + hour ~/ 2), '2.5 h');
+    expect(profileDuration(context, 12 * hour + hour ~/ 4), '12 h');
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
   late UserProfileStore store;
@@ -104,6 +128,68 @@ void main() {
       expect(await File(second.photoPath!).exists(), isFalse);
     },
   );
+
+  test('a profile without a photo is ready on the first frame', () async {
+    await store.save(name: 'Listener');
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        userProfileStoreProvider.overrideWithValue(store),
+        initialProfilePreferencesProvider.overrideWithValue(prefs),
+      ],
+    );
+    addTearDown(container.dispose);
+    expect(container.read(userProfileProvider).value?.name, 'Listener');
+    await store.save(name: 'Updated');
+    container.invalidate(userProfileProvider);
+    expect(container.read(userProfileNameProvider), 'Updated');
+  });
+
+  for (final missing in [false, true]) {
+    test(
+      'the greeting does not wait for avatar I/O (missing: $missing)',
+      () async {
+        final saved = await store.save(name: 'Listener', photo: Uint8List(1));
+        if (missing) await File(saved.photoPath!).delete();
+        final directoryReady = Completer<Directory>();
+        var requests = 0;
+        final slow = UserProfileStore(
+          documents: () {
+            requests++;
+            return directoryReady.future;
+          },
+        );
+        final prefs = await SharedPreferences.getInstance();
+        final container = ProviderContainer(
+          overrides: [
+            userProfileStoreProvider.overrideWithValue(slow),
+            initialProfilePreferencesProvider.overrideWithValue(prefs),
+          ],
+        );
+        addTearDown(container.dispose);
+        final greetings = <String>[];
+        container.listen(
+          userProfileNameProvider,
+          (_, name) => greetings.add(name),
+          fireImmediately: true,
+        );
+        expect(greetings, ['Listener']);
+        expect(container.read(userProfileProvider).isLoading, isTrue);
+        expect(container.read(userProfileProvider).hasValue, isFalse);
+        final ready = container.read(userProfileProvider.future);
+        directoryReady.complete(directory);
+        final verified = await ready;
+        expect(verified.photoPath, missing ? isNull : saved.photoPath);
+        expect(verified.photoEditedMs, saved.photoEditedMs);
+        expect(requests, 1);
+        await container.pump();
+        expect(greetings, ['Listener']);
+        await container.read(userProfileProvider.notifier).save(name: '');
+        await container.pump();
+        expect(greetings, ['Listener', '']);
+      },
+    );
+  }
 
   test('stored photo follows relocated documents directory', () async {
     final profile = await store.save(
@@ -468,6 +554,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the profile initial stays until the first decoded photo', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final photo = File(p.join(directory.path, 'avatar-1.png'));
+    final provider = ResizeImage.resizeIfNeeded(40, null, FileImage(photo));
+    final key = await provider.obtainKey(ImageConfiguration.empty);
+    final cache = PaintingBinding.instance.imageCache;
+    final ready = Completer<ImageInfo>();
+    cache.putIfAbsent(key, () => OneFrameImageStreamCompleter(ready.future));
+    addTearDown(() => cache.evict(key));
+    Widget avatar(String? path) => MaterialApp(
+      home: Center(
+        child: ProfileAvatar(name: 'Listener', photoPath: path),
+      ),
+    );
+    await tester.pumpWidget(avatar(null));
+    final before = tester.getRect(find.byType(ClipOval));
+    expect(find.text('L'), findsOneWidget);
+    await tester.pumpWidget(avatar(photo.path));
+    expect(find.text('L'), findsOneWidget);
+    expect(tester.getRect(find.byType(ClipOval)), before);
+
+    final image = (await tester.runAsync(
+      () => createTestImage(width: 40, height: 40),
+    ))!;
+    ready.complete(ImageInfo(image: image));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('L'), findsNothing);
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
+    expect(tester.getRect(find.byType(ClipOval)), before);
+  });
 
   testWidgets('Home avatar opens Settings and reflects the saved name', (
     tester,

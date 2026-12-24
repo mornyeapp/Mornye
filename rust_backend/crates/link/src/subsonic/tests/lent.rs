@@ -216,6 +216,46 @@ async fn lent_files_are_bounded_and_a_returned_one_frees_its_place() {
 }
 
 #[tokio::test]
+async fn a_lent_song_is_proven_without_holding_its_lease() {
+    use super::media::until;
+    use crate::subsonic::media::test_hashing::{Hold, begun};
+    let bytes = audio(10_000);
+    let (mut fixture, _held) = lent(&bytes);
+    fixture.shared.leases = Leases::new(1, Duration::from_millis(50));
+    let etag = fixture
+        .raw("download", &[("id", "s")], HeaderMap::new())
+        .await
+        .header("etag")
+        .expect("a validator")
+        .to_owned();
+    let uri = std::path::Path::new(URI);
+    let held = Hold::new(uri);
+    let proof = fixture.raw(
+        "download",
+        &[("id", "s")],
+        headers(&[
+            ("range", "bytes=9999-"),
+            ("if-range", &etag),
+            ("want-repr-digest", "sha-256=1"),
+        ]),
+    );
+    let check = async {
+        until(|| begun(uri) == 1).await;
+        // The one lease there is plays the song meanwhile.
+        let playing = fixture
+            .raw("stream", &[("id", "s")], HeaderMap::new())
+            .await;
+        assert_eq!(playing.status, 200);
+        drop(held);
+    };
+    let (reply, ()) = tokio::join!(proof, check);
+    assert_eq!(reply.status, 206);
+    assert_eq!(reply.body.as_ref(), &bytes[9_999..]);
+    assert!(reply.header("repr-digest").is_some());
+    returned(&fixture, 3);
+}
+
+#[tokio::test]
 async fn a_lent_song_downloads_under_its_document_name() {
     let bytes = audio(1000);
     let (fixture, _held) = lent(&bytes);

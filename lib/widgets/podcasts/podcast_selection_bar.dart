@@ -39,11 +39,15 @@ class PodcastSelectionBar extends ConsumerWidget {
     final downloaded = <PodcastEpisodeView>[];
     if (followed) {
       for (final view in selected) {
-        final state = ref.watch(podcastDownloadStateProvider(view.id));
-        if (state.phase == PodcastDownloadPhase.done ||
-            (state.phase == PodcastDownloadPhase.none && view.isDownloaded)) {
+        final (phase, active) = ref.watch(
+          podcastDownloadStateProvider(
+            view.id,
+          ).select((state) => (state.phase, state.isActive)),
+        );
+        if (phase == PodcastDownloadPhase.done ||
+            (phase == PodcastDownloadPhase.none && view.isDownloaded)) {
           downloaded.add(view);
-        } else if (!state.isActive) {
+        } else if (!active) {
           toDownload.add(view);
         }
       }
@@ -62,6 +66,7 @@ class PodcastSelectionBar extends ConsumerWidget {
             // As the row's own control: no downloads before a follow.
             if (!followed)
               SelectionActionButton(
+                id: SelectionActionId.download,
                 icon: Icons.download_outlined,
                 label: l10n.podcastDownloadNeedsFollow,
                 onPressed: null,
@@ -69,6 +74,7 @@ class PodcastSelectionBar extends ConsumerWidget {
               )
             else ...[
               SelectionActionButton(
+                id: SelectionActionId.download,
                 icon: Icons.download_outlined,
                 label: l10n.podcastSelectionDownloadCount(toDownload.length),
                 onPressed: toDownload.isEmpty
@@ -78,6 +84,7 @@ class PodcastSelectionBar extends ConsumerWidget {
               ),
               if (downloaded.isNotEmpty)
                 SelectionActionButton(
+                  id: SelectionActionId.removeDownload,
                   icon: Icons.delete_outline,
                   label: l10n.podcastSelectionRemoveDownloadCount(
                     downloaded.length,

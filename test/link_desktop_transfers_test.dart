@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/link/desktop/link_arriving_files.dart';
 import 'package:mornye/services/link/desktop/link_catalog_index.dart';
 import 'package:mornye/services/link/desktop/link_desktop_transfers.dart';
 import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 import 'package:mornye/services/link/link_host_router.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 
@@ -81,7 +83,10 @@ void main() {
 
   LinkTransfers store() => container.read(linkTransfersProvider.notifier);
 
-  LinkDesktopTransfers transfers() {
+  LinkDesktopTransfers transfers({
+    Duration window = const Duration(seconds: 30),
+    bool Function(String deviceId)? withheld,
+  }) {
     var ids = 0;
     final engine = LinkDesktopTransfers(
       store: store,
@@ -98,11 +103,13 @@ void main() {
       connected: connected.contains,
       deviceName: (deviceId) => deviceId == _phone ? 'Pixel' : deviceId,
       isPhone: (deviceId) async => deviceId.startsWith('phone-'),
+      withheld: withheld,
       covers: (_) async => {coverId: '/covers/$coverId.jpg'},
       onSaved: savedFrom.add,
       onOffer: offered.add,
       now: () => clock,
       newId: () => _transferId(++ids),
+      reconnectWindow: window,
     );
     engines.add(engine);
     return engine;
@@ -137,6 +144,7 @@ void main() {
     List<Object?> songs, {
     Object? transferId,
     String deviceId = _phone,
+    bool wait = false,
   }) {
     final router = LinkHostRouter();
     engine.register(router);
@@ -149,6 +157,7 @@ void main() {
           '_method': 'POST',
           'transferId': transferId ?? _transferId(0x51),
           'songs': songs,
+          if (wait) 'wait': true,
         },
       ),
     );
@@ -394,6 +403,458 @@ void main() {
       expect(sent, hasLength(before));
     });
 
+    group('a phone that offered with wait', () {
+      /// Song 2's first fetch hangs, as a download cut off by a drop.
+      void hangOnce(int i) {
+        var hung = false;
+        fetch = (name, onProgress) {
+          if (name.startsWith(_fileId(i)) && !hung) {
+            hung = true;
+            return Completer<String>().future;
+          }
+          return Future.value(receivedFile(name));
+        };
+      }
+
+      void drop(LinkDesktopTransfers engine) {
+        connected.clear();
+        engine.keepConnected(const {});
+      }
+
+      void back(LinkDesktopTransfers engine) {
+        connected
+          ..clear()
+          ..add(_phone);
+        engine.keepConnected(const {_phone});
+      }
+
+      test('waits through a drop and goes on with the song it was '
+          'copying', () async {
+        hangOnce(2);
+        final engine = transfers();
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson(), song(2).toJson()], wait: true);
+        await until(() => fetched.length == 2);
+
+        drop(engine);
+        await until(() => store().byId(id)!.status.waiting);
+        final status = store().byId(id)!.status;
+        expect(status.state, LinkTransferState.running);
+        expect(status.index, 1);
+        final quiet = sent.length;
+        await pumpEventQueue();
+        // The phone hears nothing while it is away.
+        expect(sent, hasLength(quiet));
+
+        back(engine);
+        await until(() => finished(id));
+        expect(store().byId(id)!.status.state, LinkTransferState.done);
+        expect(store().byId(id)!.status.saved, 2);
+        // The song saved before the drop is not asked for again.
+        expect(fetched, [
+          '${_fileId(1)}.flac',
+          '${_fileId(2)}.flac',
+          '${_fileId(2)}.flac',
+        ]);
+        expect(downloads.records, hasLength(2));
+        expect(statuses(id).last['state'], 'done');
+      });
+
+      test(
+        'asks once more for a song whose upload failed after the drop',
+        () async {
+          var calls = 0;
+          fetch = (name, _) async {
+            calls++;
+            // The upload cut off by the drop, then its late failure.
+            if (calls == 1) return Completer<String>().future;
+            if (calls == 2) throw const LinkException('unavailable', 'broke');
+            return receivedFile(name);
+          };
+          final engine = transfers();
+          final id = _transferId(0x51);
+          await offer(engine, [song(1).toJson()], wait: true);
+          await until(() => fetched.isNotEmpty);
+          drop(engine);
+          await until(() => store().byId(id)!.status.waiting);
+          back(engine);
+          await until(() => finished(id));
+          expect(store().byId(id)!.status.saved, 1);
+          expect(fetched, hasLength(3));
+
+          // Without a drop a failed song fails at once.
+          calls = 1;
+          fetched.clear();
+          await offer(
+            engine,
+            [song(2).toJson()],
+            transferId: _transferId(0x52),
+            wait: true,
+          );
+          await until(() => finished(_transferId(0x52)));
+          expect(store().byId(_transferId(0x52))!.status.failed, [0]);
+          expect(fetched, hasLength(1));
+        },
+      );
+
+      test('asks once more for a song whose upload broke off, only when the '
+          'phone sent it resumable', () async {
+        for (final resumable in [true, false]) {
+          var calls = 0;
+          fetch = (name, _) async {
+            // The phone keeps what it sent; the next try sends the rest.
+            if (++calls == 1) {
+              throw LinkUploadBrokeOff('unavailable', 'stalled', resumable);
+            }
+            return receivedFile(name);
+          };
+          fetched.clear();
+          final engine = transfers();
+          final id = _transferId(resumable ? 0x51 : 0x52);
+          await offer(engine, [song(1).toJson()], transferId: id, wait: true);
+          await until(() => finished(id));
+          final status = store().byId(id)!.status;
+          expect(status.saved, resumable ? 1 : 0, reason: '$resumable');
+          expect(fetched, hasLength(resumable ? 2 : 1));
+        }
+
+        // Save to this computer goes by the same mark, whatever the phone.
+        for (final resumable in [true, false]) {
+          var calls = 0;
+          fetch = (name, _) async {
+            if (++calls == 1) {
+              throw LinkUploadBrokeOff('unavailable', 'stalled', resumable);
+            }
+            return receivedFile(name);
+          };
+          fetched.clear();
+          final saving = transfers().receive(_phone, [
+            (song: song(1), coverPath: null),
+          ]).single;
+          await until(() => finished(saving.id));
+          final status = store().byId(saving.id)!.status;
+          expect(
+            status.failed,
+            resumable ? isEmpty : [0],
+            reason: '$resumable',
+          );
+          expect(fetched, hasLength(resumable ? 2 : 1));
+        }
+      });
+
+      test('asks for a song once more at most, through a drop and a '
+          'broken upload', () async {
+        var calls = 0;
+        fetch = (name, _) async {
+          // Song 1 cut off by the drop, then broken off twice; song 2 broken
+          // off once.
+          if (++calls == 1) return Completer<String>().future;
+          if (calls <= 4) {
+            throw const LinkUploadBrokeOff('unavailable', 'stalled', true);
+          }
+          return receivedFile(name);
+        };
+        final engine = transfers();
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson(), song(2).toJson()], wait: true);
+        await until(() => fetched.isNotEmpty);
+        drop(engine);
+        await until(() => store().byId(id)!.status.waiting);
+        back(engine);
+        await until(() => finished(id));
+        final status = store().byId(id)!.status;
+        expect(status.failed, [0]);
+        // The next song has an ask of its own.
+        expect(status.saved, 1);
+        expect(fetched, [
+          '${_fileId(1)}.flac',
+          '${_fileId(1)}.flac',
+          '${_fileId(1)}.flac',
+          '${_fileId(2)}.flac',
+          '${_fileId(2)}.flac',
+        ]);
+      });
+
+      test('a computer out of room stops the transfer as no_space', () async {
+        fetch = (name, _) async =>
+            throw const LinkUploadBrokeOff(linkTransferNoSpace, 'full');
+        final engine = transfers();
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson(), song(2).toJson()], wait: true);
+        await until(() => finished(id));
+        final status = store().byId(id)!.status;
+        expect(status.state, LinkTransferState.failed);
+        expect(status.reason, linkTransferNoSpace);
+        expect(fetched, hasLength(1));
+      });
+
+      test('fails once the window passes without the phone', () async {
+        hangOnce(1);
+        final engine = transfers(window: const Duration(milliseconds: 30));
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson()], wait: true);
+        await until(() => fetched.isNotEmpty);
+        drop(engine);
+        await until(() => finished(id));
+        final status = store().byId(id)!.status;
+        expect(status.state, LinkTransferState.failed);
+        expect(status.reason, 'disconnected');
+        expect(status.waiting, isFalse);
+
+        // The phone, whose own window ran later, offers it again: it goes
+        // on here with the song it was copying, and can be stopped again.
+        back(engine);
+        await offer(engine, [song(1).toJson()], wait: true);
+        await until(() => finished(id));
+        expect(store().byId(id)!.status.state, LinkTransferState.done);
+        expect(statuses(id).last['state'], 'done');
+        expect(downloads.records, hasLength(1));
+      });
+
+      test(
+        'a phone whose songs this computer no longer takes ends its '
+        'transfers at once, waiting or back, and is not asked again',
+        () async {
+          final withheld = <String>{};
+          hangOnce(1);
+          final engine = transfers(withheld: withheld.contains);
+          final id = _transferId(0x51);
+          await offer(engine, [song(1).toJson(), song(2).toJson()], wait: true);
+          await until(() => fetched.isNotEmpty);
+          drop(engine);
+          await until(() => store().byId(id)!.status.waiting);
+          // Narrowed while the phone is away: it does not wait 30 s for it.
+          withheld.add(_phone);
+          engine.refuseWithheld();
+          var status = store().byId(id)!.status;
+          expect(status.state, LinkTransferState.failed);
+          expect(status.reason, linkHostForbiddenCode);
+          expect(status.waiting, isFalse);
+          // The phone retries its own songs: none of them was copied.
+          expect(store().byId(id)!.retryable, [0, 1]);
+          back(engine);
+          await pumpEventQueue();
+          expect(fetched, hasLength(1));
+
+          // Back from a drop, a song refused here or by the phone is not
+          // asked for once more, nor are the songs after it.
+          for (final (error, reason) in [
+            (
+              const LinkException(linkHostForbiddenCode, 'withheld'),
+              linkHostForbiddenCode,
+            ),
+            (const LinkRefused('stream'), linkForbiddenCode),
+          ]) {
+            withheld.clear();
+            fetched.clear();
+            var calls = 0;
+            fetch = (name, _) async {
+              if (++calls == 1) return Completer<String>().future;
+              throw error;
+            };
+            final next = _transferId(reason == linkForbiddenCode ? 0x53 : 0x52);
+            await offer(
+              engine,
+              [song(3).toJson(), song(4).toJson()],
+              transferId: next,
+              wait: true,
+            );
+            await until(() => fetched.isNotEmpty);
+            drop(engine);
+            await until(() => store().byId(next)!.status.waiting);
+            back(engine);
+            await until(() => finished(next));
+            status = store().byId(next)!.status;
+            expect(status.reason, reason);
+            expect(fetched, hasLength(2), reason: reason);
+            expect(store().byId(next)!.retryable, [0, 1]);
+            expect(statuses(next).last['reason'], reason);
+          }
+        },
+      );
+
+      test('a transfer given up a day ago or by another phone stays '
+          'failed', () async {
+        hangOnce(1);
+        final engine = transfers(window: const Duration(milliseconds: 30));
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson()], wait: true);
+        await until(() => fetched.isNotEmpty);
+        drop(engine);
+        await until(() => finished(id));
+
+        connected.add('phone-2');
+        await expectLater(
+          offer(engine, [song(1).toJson()], deviceId: 'phone-2', wait: true),
+          throwsA(linkError('invalid')),
+        );
+        clock = clock.add(linkTransferRevivable + const Duration(minutes: 1));
+        back(engine);
+        await offer(engine, [song(1).toJson()], wait: true);
+        await until(() => statuses(id).last['state'] == 'failed');
+        await pumpEventQueue();
+        expect(store().byId(id)!.status.state, LinkTransferState.failed);
+        expect(fetched, hasLength(1));
+      });
+
+      test('a transfer taken up again stops when cancelled', () async {
+        hangOnce(1);
+        final engine = transfers(window: const Duration(milliseconds: 30));
+        final id = _transferId(0x51);
+        fetch = (name, _) => Completer<String>().future;
+        await offer(engine, [song(1).toJson()], wait: true);
+        await until(() => fetched.isNotEmpty);
+        drop(engine);
+        await until(() => finished(id));
+        back(engine);
+        await offer(engine, [song(1).toJson()], wait: true);
+        await until(() => fetched.length == 2);
+        store().cancel(id);
+        await until(() => finished(id));
+        expect(store().byId(id)!.status.state, LinkTransferState.cancelled);
+      });
+
+      test('goes on when the phone offers it again', () async {
+        hangOnce(1);
+        final engine = transfers();
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson()], wait: true);
+        await until(() => fetched.isNotEmpty);
+        drop(engine);
+        await until(() => store().byId(id)!.status.waiting);
+        // The phone is back before the host list says so.
+        connected.add(_phone);
+        expect(await offer(engine, [song(1).toJson()], wait: true), {
+          'accepted': 1,
+        });
+        await until(() => finished(id));
+        expect(store().byId(id)!.status.state, LinkTransferState.done);
+      });
+
+      test('lets other phones run while it waits', () async {
+        hangOnce(1);
+        final engine = transfers();
+        await offer(
+          engine,
+          [song(1).toJson()],
+          transferId: _transferId(0x51),
+          wait: true,
+        );
+        await until(() => fetched.isNotEmpty);
+        connected
+          ..clear()
+          ..add('phone-2');
+        engine.keepConnected(const {'phone-2'});
+        await offer(
+          engine,
+          [song(3).toJson()],
+          transferId: _transferId(0x52),
+          deviceId: 'phone-2',
+        );
+        await until(() => finished(_transferId(0x52)));
+        expect(store().byId(_transferId(0x51))!.status.waiting, isTrue);
+
+        back(engine);
+        await until(() => finished(_transferId(0x51)));
+        expect(
+          store().byId(_transferId(0x51))!.status.state,
+          LinkTransferState.done,
+        );
+      });
+
+      test('a queued one waits too, and cancel still ends it', () async {
+        final engine = transfers();
+        fetch = (name, _) => Completer<String>().future;
+        await offer(
+          engine,
+          [song(1).toJson()],
+          transferId: _transferId(0x51),
+          wait: true,
+        );
+        await offer(
+          engine,
+          [song(2).toJson()],
+          transferId: _transferId(0x52),
+          wait: true,
+        );
+        await until(() => fetched.isNotEmpty);
+        drop(engine);
+        await until(() => store().byId(_transferId(0x52))!.status.waiting);
+        expect(
+          store().byId(_transferId(0x52))!.status.state,
+          LinkTransferState.queued,
+        );
+        store().cancel(_transferId(0x52));
+        expect(
+          store().byId(_transferId(0x52))!.status.state,
+          LinkTransferState.cancelled,
+        );
+      });
+
+      test('has no Retry here: the phone retries its own songs', () async {
+        fetch = (name, _) async => throw const LinkException('unavailable');
+        final engine = transfers();
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson()], wait: true);
+        await until(() => finished(id));
+        expect(store().byId(id)!.status.failed, [0]);
+        expect(store().canRetry(id), isFalse);
+      });
+    });
+
+    test('a full disk stops the transfer as no_space', () async {
+      downloads.recordError = const FileSystemException(
+        'Write failed',
+        '/music/song.flac',
+        OSError('No space left on device', 28),
+      );
+      final engine = transfers();
+      final id = _transferId(0x51);
+      await offer(engine, [song(1).toJson(), song(2).toJson()]);
+      await until(() => finished(id));
+      final status = store().byId(id)!.status;
+      expect(status.state, LinkTransferState.failed);
+      expect(status.reason, linkTransferNoSpace);
+      expect(status.failed, [0]);
+      expect(fetched, hasLength(1));
+      expect(statuses(id).last['reason'], linkTransferNoSpace);
+    });
+
+    test('Save to this computer waits for the phone and Retry asks again '
+        'for the failed songs only', () async {
+      fetch = (name, _) async {
+        if (name.startsWith(_fileId(1)) && fetched.length == 1) {
+          throw const LinkException('unavailable', 'not_found');
+        }
+        return receivedFile(name);
+      };
+      final engine = transfers();
+      final first = engine.receive(_phone, [
+        (song: song(1), coverPath: null),
+        (song: song(2), coverPath: null),
+      ]).single;
+      await until(() => finished(first.id));
+      expect(store().byId(first.id)!.status.failed, [0]);
+      expect(store().canRetry(first.id), isTrue);
+
+      // Without the phone nothing starts, and the list says why.
+      connected.clear();
+      expect(await store().retry(first.id), LinkRetryRefusal.disconnected);
+      connected.add(_phone);
+      expect(await store().retry(first.id), isNull);
+      expect(store().byId(first.id), isNull);
+      final again = container.read(linkTransfersProvider).single;
+      expect(again.status.total, 1);
+      await until(() => finished(again.id));
+      expect(again.entries.single.title, 'Song 1');
+      expect(fetched, [
+        '${_fileId(1)}.flac',
+        '${_fileId(2)}.flac',
+        '${_fileId(1)}.flac',
+      ]);
+      expect(downloads.records, hasLength(2));
+    });
+
     test('reports byte progress at most four times a second', () async {
       fetch = (name, onProgress) async {
         for (var i = 1; i <= 10; i++) {
@@ -523,8 +984,25 @@ void main() {
       );
     });
 
-    test('fails when the phone is gone', () async {
-      final engine = transfers();
+    Map<String, dynamic> phoneStatus(
+      String transferId,
+      LinkTransferState state, {
+      int total = 2,
+      int index = 0,
+      List<int> failed = const [],
+    }) => {
+      'type': LinkMessageTypes.transfersStatus,
+      ...LinkTransferStatus(
+        transferId: transferId,
+        state: state,
+        total: total,
+        index: index,
+        failed: failed,
+      ).toJson(),
+    };
+
+    test('waits for a phone that is gone, then fails', () async {
+      final engine = transfers(window: const Duration(milliseconds: 30));
       delivered = 0;
       final undelivered = (await engine.send(_phone, [outgoing(1)])).single;
       expect(store().byId(undelivered.id)!.status.reason, 'disconnected');
@@ -532,9 +1010,254 @@ void main() {
       delivered = 1;
       final active = (await engine.send(_phone, [outgoing(2)])).single;
       engine.keepConnected({'phone-2'});
-      final status = store().byId(active.id)!.status;
+      var status = store().byId(active.id)!.status;
+      expect(status.state, LinkTransferState.queued);
+      expect(status.waiting, isTrue);
+      await until(() => finished(active.id));
+      status = store().byId(active.id)!.status;
       expect(status.state, LinkTransferState.failed);
       expect(status.reason, 'disconnected');
+      expect(status.waiting, isFalse);
+    });
+
+    test('a phone back in time clears the wait and goes on', () async {
+      final engine = transfers();
+      final transfer = (await engine.send(_phone, [
+        outgoing(1),
+        outgoing(2),
+      ])).single;
+      engine.onMessage(
+        _phone,
+        phoneStatus(transfer.id, LinkTransferState.running, index: 1),
+      );
+      engine.keepConnected(const {});
+      expect(store().byId(transfer.id)!.status.waiting, isTrue);
+      engine.keepConnected(const {_phone});
+      expect(store().byId(transfer.id)!.status.waiting, isFalse);
+      expect(store().byId(transfer.id)!.status.index, 1);
+      engine.onMessage(
+        _phone,
+        phoneStatus(transfer.id, LinkTransferState.done, index: 2),
+      );
+      expect(store().byId(transfer.id)!.status.state, LinkTransferState.done);
+    });
+
+    test('a transfer the phone finished after the wait ended still ends '
+        'finished', () async {
+      final engine = transfers(window: const Duration(milliseconds: 20));
+      final transfer = (await engine.send(_phone, [
+        outgoing(1),
+        outgoing(2),
+      ])).single;
+      engine.keepConnected(const {});
+      await until(() => finished(transfer.id));
+      expect(store().byId(transfer.id)!.status.state, LinkTransferState.failed);
+
+      // Another phone cannot finish it.
+      engine.onMessage(
+        'phone-2',
+        phoneStatus(transfer.id, LinkTransferState.done, index: 2),
+      );
+      expect(store().byId(transfer.id)!.status.state, LinkTransferState.failed);
+      engine.keepConnected(const {_phone});
+      engine.onMessage(
+        _phone,
+        phoneStatus(
+          transfer.id,
+          LinkTransferState.done,
+          index: 2,
+          failed: const [1],
+        ),
+      );
+      final status = store().byId(transfer.id)!.status;
+      expect(status.state, LinkTransferState.done);
+      expect(status.failed, [1]);
+      // It took its one late status.
+      engine.onMessage(
+        _phone,
+        phoneStatus(transfer.id, LinkTransferState.running, index: 1),
+      );
+      expect(store().byId(transfer.id)!.status.state, LinkTransferState.done);
+    });
+
+    test('a transfer retried after the wait ended is not taken up by the '
+        'phone\'s later status', () async {
+      final engine = transfers(window: const Duration(milliseconds: 20));
+      final transfer = (await engine.send(_phone, [outgoing(1)])).single;
+      engine.keepConnected(const {});
+      await until(() => finished(transfer.id));
+      engine.keepConnected(const {_phone});
+      expect(await store().retry(transfer.id), isNull);
+      // A phone still running it stops it.
+      expect(sent.last.message, {
+        'type': LinkMessageTypes.transfersCancel,
+        'transferId': transfer.id,
+      });
+      final again = container.read(linkTransfersProvider).single;
+      engine.onMessage(
+        _phone,
+        phoneStatus(transfer.id, LinkTransferState.running, total: 1),
+      );
+      expect(store().byId(transfer.id), isNull);
+      expect(container.read(linkTransfersProvider).single.id, again.id);
+    });
+
+    test('a Retry of some of its songs leaves the transfer running on the '
+        'phone, which still finishes it here', () async {
+      final engine = transfers(window: const Duration(milliseconds: 20));
+      final transfer = (await engine.send(_phone, [
+        outgoing(1),
+        outgoing(2),
+      ])).single;
+      engine.keepConnected(const {});
+      await until(() => finished(transfer.id));
+      engine.keepConnected(const {_phone});
+      expect(store().retryableOf(transfer.id), [0, 1]);
+      final before = sent.length;
+      expect(await store().retry(transfer.id, [0]), isNull);
+      expect(sent.sublist(before).map((entry) => entry.message['type']), [
+        LinkMessageTypes.transfersOffer,
+      ]);
+      // The phone went on with the other song and says so.
+      engine.onMessage(
+        _phone,
+        phoneStatus(transfer.id, LinkTransferState.running, index: 1),
+      );
+      expect(
+        store().byId(transfer.id)!.status.state,
+        LinkTransferState.running,
+      );
+    });
+
+    test(
+      'a phone that retried a transfer given up here ends it for good',
+      () async {
+        fetch = (name, _) => Completer<String>().future;
+        final engine = transfers(window: const Duration(milliseconds: 20));
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson()], transferId: id, wait: true);
+        await until(() => fetched.isNotEmpty);
+        connected.clear();
+        engine.keepConnected(const {});
+        await until(() => finished(id));
+        connected.add(_phone);
+        engine.keepConnected(const {_phone});
+        engine.onMessage(_phone, {
+          'type': LinkMessageTypes.transfersCancel,
+          'transferId': id,
+        });
+        fetched.clear();
+        await offer(engine, [song(1).toJson()], transferId: id, wait: true);
+        await pumpEventQueue();
+        expect(store().byId(id)!.status.state, LinkTransferState.failed);
+        expect(fetched, isEmpty);
+      },
+    );
+
+    test('a cancel the phone could not hear reaches it once back', () async {
+      final engine = transfers();
+      final transfer = (await engine.send(_phone, [outgoing(1)])).single;
+      engine.keepConnected(const {});
+      delivered = 0;
+      store().cancel(transfer.id);
+      await pumpEventQueue();
+      expect(
+        store().byId(transfer.id)!.status.state,
+        LinkTransferState.cancelled,
+      );
+      delivered = 1;
+      final before = sent.length;
+      engine.keepConnected(const {_phone});
+      expect(sent.sublist(before).single.message, {
+        'type': LinkMessageTypes.transfersCancel,
+        'transferId': transfer.id,
+      });
+      engine.keepConnected(const {_phone});
+      expect(sent, hasLength(before + 1));
+    });
+
+    test('Retry offers only the failed songs again', () async {
+      final engine = transfers();
+      final transfer = (await engine.send(_phone, [
+        outgoing(1),
+        outgoing(2),
+      ])).single;
+      engine.onMessage(
+        _phone,
+        phoneStatus(
+          transfer.id,
+          LinkTransferState.done,
+          index: 2,
+          failed: const [0],
+        ),
+      );
+      expect(store().retryableOf(transfer.id), [0]);
+      final before = sent.length;
+      expect(await store().retry(transfer.id), isNull);
+      final [offer, replaced] = [
+        for (final entry in sent.sublist(before)) entry.message,
+      ];
+      expect(offer['type'], LinkMessageTypes.transfersOffer);
+      expect(offer['transferId'], isNot(transfer.id));
+      expect(offer['songs'], [outgoing(1).song.toJson()]);
+      expect(store().byId(transfer.id), isNull);
+      // The transfer it replaces ends on the phone too.
+      expect(replaced, {
+        'type': LinkMessageTypes.transfersCancel,
+        'transferId': transfer.id,
+      });
+
+      // A phone that does not take the offer leaves the failed row.
+      final failed = (await engine.send(_phone, [outgoing(3)])).single;
+      engine.onMessage(
+        _phone,
+        phoneStatus(failed.id, LinkTransferState.failed, total: 1),
+      );
+      final rows = container.read(linkTransfersProvider).length;
+      delivered = 0;
+      expect(await store().retry(failed.id), LinkRetryRefusal.disconnected);
+      expect(store().byId(failed.id), isNotNull);
+      expect(store().canRetry(failed.id), isTrue);
+      // The offer that went nowhere leaves no row of its own.
+      expect(container.read(linkTransfersProvider), hasLength(rows));
+    });
+
+    test('closing ends waiting, queued and running transfers here, without '
+        'a Retry that could do nothing', () async {
+      fetch = (name, _) => Completer<String>().future;
+      final engine = transfers();
+      await offer(
+        engine,
+        [song(1).toJson()],
+        transferId: _transferId(0x51),
+        wait: true,
+      );
+      await offer(
+        engine,
+        [song(2).toJson()],
+        transferId: _transferId(0x52),
+        wait: true,
+      );
+      await until(() => fetched.isNotEmpty);
+      connected.clear();
+      engine.keepConnected(const {});
+      await until(() => store().byId(_transferId(0x51))!.status.waiting);
+      connected.add(_phone);
+      final saving = engine.receive(_phone, [
+        (song: song(3), coverPath: null),
+      ]).single;
+      final sending = (await engine.send(_phone, [outgoing(4)])).single;
+
+      engine.close();
+      for (final id in [_transferId(0x51), _transferId(0x52), saving.id]) {
+        final status = store().byId(id)!.status;
+        expect(status.state, LinkTransferState.failed, reason: id);
+        expect(status.reason, 'disconnected');
+        expect(status.waiting, isFalse);
+        expect(store().canRetry(id), isFalse);
+      }
+      expect(store().byId(sending.id)!.status.state, LinkTransferState.failed);
+      expect(store().canRetry(sending.id), isFalse);
     });
   });
 }

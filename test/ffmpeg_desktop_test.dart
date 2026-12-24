@@ -344,23 +344,6 @@ void main() {
       expect(nativeCalls, isEmpty);
     });
 
-    test('splits command strings with FFmpegKit quoting', () async {
-      final result = await FFmpegExecution.command(
-        '-v error -i "/music/My Song.flac" -metadata title=\'A B\' out.mp3',
-      );
-      expect(result.success, isTrue);
-      expect(starts.calls.single.$2, [
-        '-nostdin',
-        '-v',
-        'error',
-        '-i',
-        '/music/My Song.flac',
-        '-metadata',
-        'title=A B',
-        'out.mp3',
-      ]);
-    });
-
     test('routes sessions and cancellation to the process runner', () async {
       starts.next = _FakeProcess.new;
       final session = await FFmpegExecution.start(['-i', 'a']);

@@ -6,7 +6,6 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
@@ -14,14 +13,19 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart'
     show DesktopSidebar;
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show desktopTitleBarHeight, desktopWindowFullScreen;
+    show
+        DesktopTitleBarColor,
+        desktopTitleBarHeightFor,
+        desktopWindowFullScreen;
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
@@ -94,10 +98,28 @@ void closeDesktopNowPlaying() {
   if (desktopWindowFullScreen.value) desktopInspectorPanel.value = null;
 }
 
-/// Whether the inspector floats over the content in a window [windowWidth]
-/// wide, which is narrower than [desktopInspectorBesideBreakpoint].
+/// The narrowest page Material keeps beside its inspector; with less room
+/// the inspector floats over the page as a side sheet.
+const double desktopInspectorMinPaneWidth = 560;
+
+/// Whether Material's inspector floats over a content area [areaWidth]
+/// wide, so the page beside it is never narrower than
+/// [desktopInspectorMinPaneWidth].
+bool materialInspectorFloats(double areaWidth) =>
+    areaWidth - desktopInspectorWidth < desktopInspectorMinPaneWidth;
+
+/// Where the shell last laid the inspector: true over the content, null
+/// until a shell lays it out.
+bool? _inspectorFloats;
+
+/// Records where the shell placed the inspector, for Escape and shelves.
+void reportDesktopInspectorFloats(bool floats) => _inspectorFloats = floats;
+
+/// Whether the inspector floats over the content: as the shell last laid
+/// it out, or before that, in a window [windowWidth] narrower than
+/// [desktopInspectorBesideBreakpoint].
 bool desktopInspectorOverlays(double windowWidth) =>
-    windowWidth < desktopInspectorBesideBreakpoint;
+    _inspectorFloats ?? windowWidth < desktopInspectorBesideBreakpoint;
 
 /// Whether Escape or Back has a player layer to close in a window
 /// [windowWidth] wide.
@@ -166,12 +188,36 @@ class DesktopInspector extends ConsumerWidget {
       DesktopInspectorPanel.upNext => l10n.nowPlayingUpNext,
     };
 
+    // At the window's right edge the window buttons sit over the panel's top.
+    final buttonRoom = DesktopWindowButtonRoom.trailingOf(context);
+
     Widget content(BuildContext context) {
       final colorScheme = Theme.of(context).colorScheme;
+      final close = AppIconButton(
+        key: const ValueKey('desktop-inspector-close'),
+        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+        color: colorScheme.onSurfaceVariant,
+        icon: AppIcon(mornye ? CupertinoIcons.xmark : Icons.close),
+        onPressed: () => desktopInspectorPanel.value = null,
+      );
+      final underButtons = buttonRoom > 0;
       final header = Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 8, 4),
+        padding: underButtons
+            ? EdgeInsetsDirectional.fromSTEB(
+                8,
+                4,
+                buttonRoom,
+                math.max(
+                  4,
+                  desktopTitleBarHeightFor(context) -
+                      4 -
+                      context.tokens.minTouchTarget,
+                ),
+              )
+            : const EdgeInsetsDirectional.fromSTEB(20, 8, 8, 4),
         child: Row(
           children: [
+            if (underButtons) ...[close, const SizedBox(width: 4)],
             Expanded(
               child: Semantics(
                 header: true,
@@ -185,28 +231,32 @@ class DesktopInspector extends ConsumerWidget {
                 ),
               ),
             ),
-            AppIconButton(
-              key: const ValueKey('desktop-inspector-close'),
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              color: colorScheme.onSurfaceVariant,
-              icon: AppIcon(mornye ? CupertinoIcons.xmark : Icons.close),
-              onPressed: () => desktopInspectorPanel.value = null,
-            ),
+            if (!underButtons) close,
           ],
         ),
       );
       final Widget body;
       if (!hasTrack) {
+        Widget note(Color color) => Text(
+          l10n.nowPlayingNothingPlaying,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: color),
+        );
         body = Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text(
-              l10n.nowPlayingNothingPlaying,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
+            // Mornye's side pane takes the page's artwork tint.
+            child: mornye && !glass
+                ? ValueListenableBuilder<Color?>(
+                    valueListenable: ShellNavigationService.chromeSurface,
+                    builder: (context, tint, _) => note(
+                      inspectorSecondaryTextOn(
+                        colorScheme,
+                        DesktopSidebar.panelColor(context, tint),
+                      ),
+                    ),
+                  )
+                : note(colorScheme.onSurfaceVariant),
           ),
         );
       } else {
@@ -226,13 +276,17 @@ class DesktopInspector extends ConsumerWidget {
       }
       // The player capsule's toggles close Mornye's panel, which has no
       // header. Beside the content, Up Next sets its mode buttons in the
-      // title bar row and lyrics start under it.
+      // title bar row and lyrics start under it. Window buttons in that row
+      // move both under them.
       if (mornye) {
-        final top = glass
+        final queue = panel == DesktopInspectorPanel.upNext && hasTrack;
+        final top = underButtons
+            ? desktopTitleBarHeightFor(context) + (queue ? 2 : 0)
+            : glass
             ? 12.0
-            : panel == DesktopInspectorPanel.upNext && hasTrack
+            : queue
             ? 8.0
-            : desktopTitleBarHeight;
+            : desktopTitleBarHeightFor(context);
         return Padding(
           padding: EdgeInsets.only(top: top),
           child: body,
@@ -247,7 +301,7 @@ class DesktopInspector extends ConsumerWidget {
       );
     }
 
-    final Widget panelSurface;
+    Widget panelSurface;
     final mornyeContent = Material(
       type: MaterialType.transparency,
       child: Builder(builder: content),
@@ -266,6 +320,15 @@ class DesktopInspector extends ConsumerWidget {
           child: mornyeContent,
         ),
       );
+      if (buttonRoom > 0) {
+        // Light window buttons over the dark glass in either appearance.
+        panelSurface = DesktopTitleBarColor(
+          layer: 1,
+          ownTitleBarOnly: true,
+          color: const Color(0xff363636),
+          child: panelSurface,
+        );
+      }
     } else if (mornye) {
       // Beside the content it is a side panel in the sidebar's material,
       // tinted with it.
@@ -282,19 +345,57 @@ class DesktopInspector extends ConsumerWidget {
         child: mornyeContent,
       );
     } else {
+      // Over the page it is a side sheet, a step up from the panel beside it.
       final colorScheme = Theme.of(context).colorScheme;
       panelSurface = Material(
-        color: colorScheme.surfaceContainerLow,
+        color: overlay
+            ? colorScheme.surfaceContainer
+            : colorScheme.surfaceContainerLow,
         child: Builder(builder: content),
+      );
+    }
+
+    final towardPage = Offset(
+      Directionality.of(context) == TextDirection.rtl ? 4 : -4,
+      0,
+    );
+    if (!mornye) {
+      // Beside the page the tone alone sets it apart; over the page its
+      // leading corners round and a shadow falls on the page.
+      final radius = Radius.circular(context.tokens.radiusSheet);
+      return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: title,
+        child: Container(
+          key: ValueKey('desktop-inspector-${panel.name}'),
+          width: desktopInspectorWidth,
+          clipBehavior: Clip.antiAlias,
+          decoration: overlay
+              ? BoxDecoration(
+                  borderRadius: BorderRadiusDirectional.horizontal(
+                    start: radius,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.shadow.withValues(alpha: 0.2),
+                      blurRadius: 24,
+                      offset: towardPage,
+                    ),
+                  ],
+                )
+              : const BoxDecoration(),
+          child: NoScrollbars(child: panelSurface),
+        ),
       );
     }
 
     // Mornye's edge is one device pixel on a Retina screen, as measured.
     final divider = BorderSide(
-      color: mornye
-          ? MornyeTheme.metadataDividerColor(context)
-          : Theme.of(context).colorScheme.outlineVariant,
-      width: mornye ? 0.5 : 1,
+      color: MornyeTheme.metadataDividerColor(context),
+      width: 0.5,
     );
     return Semantics(
       container: true,
@@ -302,31 +403,21 @@ class DesktopInspector extends ConsumerWidget {
       label: title,
       child: Container(
         key: ValueKey('desktop-inspector-${panel.name}'),
-        width: glass
-            ? mornyeGlassInspectorWidth
-            : mornye
-            ? mornyeInspectorWidth
-            : desktopInspectorWidth,
+        width: glass ? mornyeGlassInspectorWidth : mornyeInspectorWidth,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          border: overlay && !mornye
-              ? null
-              : BorderDirectional(
-                  start: overlay
-                      ? BorderSide(color: Colors.white.withValues(alpha: 0.1))
-                      : divider,
-                ),
-          // The shadow falls toward the content the Mornye glass pane floats
-          // over; Material relies on its container tier.
-          boxShadow: overlay && mornye
+          border: BorderDirectional(
+            start: overlay
+                ? BorderSide(color: Colors.white.withValues(alpha: 0.1))
+                : divider,
+          ),
+          // The shadow falls toward the content the glass pane floats over.
+          boxShadow: overlay
               ? [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.18),
                     blurRadius: 24,
-                    offset: Offset(
-                      Directionality.of(context) == TextDirection.rtl ? 4 : -4,
-                      0,
-                    ),
+                    offset: towardPage,
                   ),
                 ]
               : null,
@@ -353,11 +444,12 @@ AppMotionSpec desktopInspectorMotion(BuildContext context) => context.isMornye
 /// Material's [desktopInspectorMotion] spring, for an opening that goes on
 /// from the pane's own velocity.
 SpringDescription _inspectorSpring() =>
-    MotionPace.spring(M3EMotion.expressiveSpatialDefault.toDescription());
+    MotionPace.spring(Springs.expressiveDefaultSpatial);
 
 /// Opens and closes [panel] with motion, keeping the last panel on screen
-/// while it leaves. Beside the content the pane grows from the trailing
-/// edge and pushes the content aside; as an [overlay] it slides in over it.
+/// while it leaves. Beside the content Mornye's pane grows from the trailing
+/// edge and pushes the content aside, while Material's takes its width at
+/// once and slides into it; as an [overlay] it slides in over the content.
 /// Switching between panels cross-fades.
 class DesktopInspectorTransition extends StatefulWidget {
   const DesktopInspectorTransition({
@@ -518,14 +610,25 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
         final value = widget.overlay
             ? math.max(0.0, spring)
             : spring.clamp(0.0, 1.0);
+        final mornye = context.isMornye;
+        final translation = Offset((1 - value) * (rtl ? -1 : 1), 0);
         if (widget.overlay) {
-          final translation = Offset((1 - value) * (rtl ? -1 : 1), 0);
           // An opacity layer would hide the backdrop from Mornye's glass.
           return FractionalTranslation(
             translation: translation,
-            child: context.isMornye
+            child: mornye
                 ? child
                 : Opacity(opacity: value.clamp(0.0, 1.0), child: child),
+          );
+        }
+        if (!mornye) {
+          // Material's pane takes its full width at once, so the page beside
+          // it lays out once, and the panel slides into it.
+          return ClipRect(
+            child: FractionalTranslation(
+              translation: translation,
+              child: Opacity(opacity: value, child: child),
+            ),
           );
         }
         return ClipRect(
@@ -538,6 +641,23 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
       },
     );
   }
+}
+
+/// [scheme]'s secondary text on [fill], moved toward its primary text where
+/// a page's artwork tint on the side pane leaves it under 4.5:1.
+@visibleForTesting
+Color inspectorSecondaryTextOn(ColorScheme scheme, Color fill) {
+  double contrast(Color text) {
+    final x = text.computeLuminance();
+    final y = fill.computeLuminance();
+    return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+  }
+
+  var text = scheme.onSurfaceVariant;
+  for (var step = 1; step <= 10 && contrast(text) < 4.5; step++) {
+    text = Color.lerp(scheme.onSurfaceVariant, scheme.onSurface, step / 10)!;
+  }
+  return text;
 }
 
 /// The current track's lyrics, loaded on their own so the inspector works

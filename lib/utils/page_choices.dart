@@ -1,0 +1,56 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Small choices made on a page itself and kept on this device. [restore]
+/// runs before the first frame, so a page opens with them; without it the
+/// pages use their defaults and keep nothing.
+abstract final class PageChoices {
+  static const _gridExtentKey = 'library_grid_extent';
+  static const _radioCountryKey = 'radio_popular_country';
+  static const _audiobookSortKey = 'audiobook_sort';
+  static const _miniPlayerLyricsKey = 'desktop_mini_player_lyrics';
+
+  static SharedPreferences? _prefs;
+
+  static void restore(SharedPreferences prefs) => _prefs = prefs;
+
+  @visibleForTesting
+  static void debugReset() => _prefs = null;
+
+  /// The widest a cover of the Library's grids gets, in dp.
+  static double? get libraryGridExtent => _prefs?.getDouble(_gridExtentKey);
+  static set libraryGridExtent(double? extent) => _save(
+    (prefs) => extent == null
+        ? prefs.remove(_gridExtentKey)
+        : prefs.setDouble(_gridExtentKey, extent),
+  );
+
+  /// The country of Radio's popular stations: null follows the listener's,
+  /// empty is worldwide.
+  static String? get radioCountry => _prefs?.getString(_radioCountryKey);
+  static set radioCountry(String? code) => _save(
+    (prefs) => code == null
+        ? prefs.remove(_radioCountryKey)
+        : prefs.setString(_radioCountryKey, code),
+  );
+
+  /// The name of the audiobook grid's order.
+  static String? get audiobookSort => _prefs?.getString(_audiobookSortKey);
+  static set audiobookSort(String? name) => _save(
+    (prefs) => name == null
+        ? prefs.remove(_audiobookSortKey)
+        : prefs.setString(_audiobookSortKey, name),
+  );
+
+  /// Whether the computer's mini player shows lyrics.
+  static bool get miniPlayerLyrics =>
+      _prefs?.getBool(_miniPlayerLyricsKey) ?? false;
+  static set miniPlayerLyrics(bool shown) =>
+      _save((prefs) => prefs.setBool(_miniPlayerLyricsKey, shown));
+
+  static void _save(Future<bool> Function(SharedPreferences prefs) write) {
+    if (_prefs case final prefs?) unawaited(write(prefs));
+  }
+}

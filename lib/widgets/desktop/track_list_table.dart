@@ -9,6 +9,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -47,8 +48,13 @@ class TrackListTable extends ConsumerStatefulWidget {
     this.showHeader = true,
     this.numbered = true,
     this.numberColumn = true,
+    this.numbers,
     this.showQuality,
   });
+
+  /// The number of each row with artwork where it is not its place in
+  /// [tracks], such as a found song's place in the whole list.
+  final List<int>? numbers;
 
   /// Whether the quality column shows. Null shows it when a song names a
   /// quality; a table that continues another passes that table's answer.
@@ -143,6 +149,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         widget.rowActionPinned != oldWidget.rowActionPinned ||
         widget.showRowMenu != oldWidget.showRowMenu ||
         widget.numbered != oldWidget.numbered ||
+        !listEquals(widget.numbers, oldWidget.numbers) ||
         !listEquals(widget.covers, oldWidget.covers) ||
         !listEquals(widget.artworkSources, oldWidget.artworkSources) ||
         !listEquals(widget.tracks, oldWidget.tracks) ||
@@ -168,6 +175,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
       final track = tracks[i];
       final cover = _Artwork(
         url: covers != null ? covers[i] : track.coverUrl,
+        songFile: widget.artworkSources?[i],
         title: track.name,
         onSave: onSaveCover == null ? null : () => widget.onSaveCover?.call(i),
       );
@@ -191,7 +199,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           number: !widget.numbered
               ? null
               : showArtwork
-              ? i + 1
+              ? (widget.numbers?[i] ?? i + 1)
               : tracks[i].trackNumber,
           disc: tracks[i].discNumber,
           title: tracks[i].name,
@@ -266,6 +274,13 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           final index = _indexById[id];
           if (index != null) widget.onActivate(index);
         },
+        songDrag: (id) => SongDrag.row<int>(
+          id,
+          songs: _indexById,
+          selectedIds: widget.selectedIds,
+          title: (index) => widget.tracks[index].name,
+          track: (index) => widget.tracks[index],
+        ),
         onContextMenu: (id, position) {
           final index = _indexById[id];
           if (index == null) return;
@@ -285,9 +300,15 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
 }
 
 class _Artwork extends StatelessWidget {
-  const _Artwork({required this.url, required this.title, this.onSave});
+  const _Artwork({
+    required this.url,
+    required this.title,
+    this.songFile,
+    this.onSave,
+  });
 
   final String? url;
+  final String? songFile;
   final String title;
 
   /// Saves the cover on a long press.
@@ -296,12 +317,10 @@ class _Artwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = this.url;
-    if (url == null || url.isEmpty) {
-      return const TrackCoverPlaceholder(size: 32);
-    }
     // Collection tracks can carry a local artwork path.
     final image = LocalOrNetworkCoverImage(
-      url: url,
+      url: url ?? '',
+      songFile: songFile,
       width: 32,
       height: 32,
       borderRadius: BorderRadius.circular(4),
@@ -310,7 +329,7 @@ class _Artwork extends StatelessWidget {
       placeholder: (_) => const TrackCoverPlaceholder(size: 32),
     );
     final onSave = this.onSave;
-    if (onSave == null) return image;
+    if (onSave == null || url == null || url.isEmpty) return image;
     return Semantics(
       label:
           '${context.l10n.dialogDownload} '

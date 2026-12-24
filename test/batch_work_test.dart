@@ -11,6 +11,7 @@ class _Notifications extends Fake implements NotificationService {
   final events = <String>[];
   final results = <int, String>{};
   final updates = <int, String>{};
+  final details = <int, String?>{};
   Completer<void>? writing;
   bool deny = false;
 
@@ -38,11 +39,13 @@ class _Notifications extends Fake implements NotificationService {
     required String title,
     required String body,
     required int progress,
+    String? detail,
   }) async {
     if (deny) throw StateError('denied');
     await writing?.future;
     events.add('progress $progress');
     updates[id] = body;
+    details[id] = detail;
   }
 
   @override
@@ -98,6 +101,7 @@ void main() {
         notifications.updates.values.single,
         contains('3 / 3  •  66%\nLast'),
       );
+      expect(notifications.details.values.single, '3/3 • Last');
       expect(
         notifications.results.keys.single,
         notifications.updates.keys.single,

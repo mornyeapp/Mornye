@@ -29,7 +29,6 @@ class PodcastEpisodeRecord {
   String get id => episode.id;
 }
 
-/// Stored per-show counts.
 @immutable
 class PodcastShowCounts {
   const PodcastShowCounts({this.episodes = 0, this.newEpisodes = 0});

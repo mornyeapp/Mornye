@@ -24,7 +24,6 @@ class _Settings extends SettingsNotifier {
   @override
   AppSettings build() => AppSettings(
     downloadDirectory: _directory,
-    // Start with all fallback providers deselected.
     downloadFallbackExtensionIds: const [],
     embedMetadata: false,
     saveDownloadHistory: false,

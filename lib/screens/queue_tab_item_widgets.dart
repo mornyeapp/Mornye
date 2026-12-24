@@ -1,6 +1,33 @@
 part of 'queue_tab.dart';
 
-final _libraryRowDateFormats = <String, DateFormat>{};
+final _libraryRowDateFormats = <(String, bool), DateFormat>{};
+
+/// A Material phone or tablet: boxed dense song rows, the phone's grid
+/// cells and plain section headers. A computer keeps its pointer layouts.
+bool _touchLibrary(BuildContext context) =>
+    materialRefreshedLayout(context) && !isDesktopPlatform;
+
+/// A Material computer: pointer layouts, sized for a wide pane.
+bool _computerLibrary(BuildContext context) =>
+    materialRefreshedLayout(context) && isDesktopPlatform;
+
+/// Artists and Genres on a Material computer: two columns from 840, three
+/// from 1400. Keep the same section list until a breakpoint changes.
+Widget _browseColumns(
+  BuildContext context, {
+  required Widget Function(BuildContext context, int columns) builder,
+}) {
+  if (!_computerLibrary(context)) return builder(context, 1);
+  return SliverLayoutInfoBuilder<int>(
+    select: (constraints) {
+      final width = constraints.crossAxisExtent;
+      if (width >= 1400) return 3;
+      if (width >= 840) return 2;
+      return 1;
+    },
+    builder: builder,
+  );
+}
 
 /// The striped desktop Songs table's columns, before any are hidden.
 const _stripedSongColumns = [
@@ -23,11 +50,15 @@ final _songTableSorts = <String, TrackTableSort>{
     },
 };
 
-/// "May 5, 14:30" in the app language, for the date on a Library row.
-String libraryRowDate(BuildContext context, DateTime date) {
+/// "May 5, 14:30" in the app language, for the date on a Library row, or
+/// "May 5" without the [time].
+String libraryRowDate(BuildContext context, DateTime date, {bool time = true}) {
   final locale = Localizations.localeOf(context).toLanguageTag();
   return _libraryRowDateFormats
-      .putIfAbsent(locale, () => DateFormat.MMMd(locale).addPattern('Hm', ', '))
+      .putIfAbsent((locale, time), () {
+        final day = DateFormat.MMMd(locale);
+        return time ? day.addPattern('Hm', ', ') : day;
+      })
       .format(date);
 }
 
@@ -76,7 +107,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       bottomPadding: bottomPadding,
       flacEligibleCount: flacEligibleCount,
       onQueueFlac: () => _queueSelectedLocalAsFlac(unifiedItems),
-      onReEnrich: () => _reEnrichSelectedFromQueue(unifiedItems),
+      onReEnrich: (task) => _reEnrichSelectedFromQueue(unifiedItems, task),
       onConvert: () => _showBatchConvertSheet(context, unifiedItems),
       onReplayGain: ({required remove}) =>
           _runBatchReplayGain(unifiedItems, remove: remove),
@@ -144,11 +175,18 @@ extension _QueueTabItemWidgets on _QueueTabState {
                 onLongPress: () => _showDownloadItemMenu(context, item),
                 onContextMenu: (position) =>
                     _showDownloadItemMenu(context, item, position: position),
-                leading: isCompleted
-                    ? Hero(
-                        tag: 'cover_${item.id}',
-                        transitionOnUserGestures: heroFollowsBackSwipe(context),
-                        child: _buildCoverArt(item, colorScheme),
+                // Material keeps the hero in place, off until the song is
+                // done, so the cover's ring can leave instead of remounting.
+                leading: isCompleted || materialRefreshedLayout(context)
+                    ? HeroMode(
+                        enabled: isCompleted,
+                        child: Hero(
+                          tag: 'cover_${item.id}',
+                          transitionOnUserGestures: heroFollowsBackSwipe(
+                            context,
+                          ),
+                          child: _buildCoverArt(item, colorScheme),
+                        ),
                       )
                     : _buildCoverArt(item, colorScheme),
                 title: item.track.name,
@@ -523,6 +561,12 @@ extension _QueueTabItemWidgets on _QueueTabState {
   /// Download error messages are stored as fixed English sentinels on the
   /// item (so code can match on them); translate the known ones for display.
   String _localizedDownloadError(BuildContext context, String raw) {
+    if (raw.startsWith('SERVER_BUSY')) {
+      return context.l10n.downloadServerBusy;
+    }
+    if (raw.contains('CLOCK_SKEW')) {
+      return context.l10n.downloadClockSkew;
+    }
     if (raw == safPermissionLostErrorMessage) {
       return context.l10n.downloadErrorSafPermissionLost;
     }
@@ -602,34 +646,46 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final coverSize = _queueCoverSize();
     final radius = BorderRadius.circular(8);
 
-    final cover = item.track.coverUrl != null
-        ? CachedCoverImage(
-            imageUrl: item.track.coverUrl!,
-            width: coverSize,
-            height: coverSize,
-            borderRadius: radius,
-          )
-        : Container(
-            width: coverSize,
-            height: coverSize,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: radius,
-            ),
-            child: AppIcon(
-              Icons.music_note,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          );
+    final cover = LocalOrNetworkCoverImage(
+      url: item.track.coverUrl ?? '',
+      width: coverSize,
+      height: coverSize,
+      borderRadius: radius,
+      placeholder: (_) => TrackCoverPlaceholder(size: coverSize),
+    );
 
     final isDownloading =
         item.status == DownloadStatus.downloading ||
         item.status == DownloadStatus.finalizing;
-    if (!isDownloading) return cover;
-
     final progress = item.progress.clamp(0.0, 1.0);
     final indeterminate =
         item.status == DownloadStatus.finalizing || progress <= 0;
+    if (materialRefreshedLayout(context)) {
+      // The scrim and ring come and go with the row's control beside them.
+      return SizedBox(
+        width: coverSize,
+        height: coverSize,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            cover,
+            _DownloadCoverScrim(shown: isDownloading, radius: radius),
+            Center(
+              child: DownloadStateSwitcher(
+                state: isDownloading ? item.status : 'idle',
+                child: isDownloading
+                    ? _DownloadCoverProgress(
+                        size: coverSize * 0.6,
+                        determinate: !indeterminate,
+                      )
+                    : SizedBox.square(dimension: coverSize * 0.6),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (!isDownloading) return cover;
 
     return SizedBox(
       width: coverSize,
@@ -994,7 +1050,69 @@ extension _QueueTabItemWidgets on _QueueTabState {
     }
   }
 
+  /// How many information columns a tablet's song row sets before Play:
+  /// the album, then from 840dp the quality and length as well.
+  int _songRowColumns(BuildContext context) {
+    if (!_touchLibrary(context) || materialPhoneLayout(context)) return 0;
+    return MediaQuery.widthOf(context) >= expandedLayoutBreakpoint ? 3 : 1;
+  }
+
+  /// Fixed widths, so the columns line up down the list.
+  Widget _songRowColumnCells(
+    BuildContext context,
+    UnifiedLibraryItem item,
+    int count,
+  ) {
+    final seconds = item.historyItem?.duration ?? item.localItem?.duration;
+    final quality = item.qualityForMode(_libraryQualityLabelMode);
+    final gap = context.tokens.gapLg;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: (MediaQuery.widthOf(context) * 0.18).clamp(140.0, 260.0),
+          child: Text(item.albumName),
+        ),
+        if (count > 1) ...[
+          SizedBox(width: gap),
+          SizedBox(width: 96, child: Text(quality ?? '')),
+          SizedBox(width: gap),
+          SizedBox(
+            width: 44,
+            child: Text(
+              seconds != null && seconds > 0 ? formatClock(seconds) : '',
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// A phone's Filter tool: the badge counts the active filters, and a long
+  /// press clears them.
+  ToolButton _filterTool(BuildContext context) => ToolButton(
+    // A filter added bumps the badge as a new download bumps the bar's.
+    icon: AnimatedBadge(
+      count: _activeFilterCount,
+      child: Badge(
+        isLabelVisible: _activeFilterCount > 0,
+        label: RollingCountText('$_activeFilterCount'),
+        child: const AppIcon(Icons.filter_list),
+      ),
+    ),
+    tooltip: context.l10n.libraryFilterTitle,
+    onPressed: (_) => _showFilterSheet(context),
+    onLongPress: _activeFilterCount > 0 ? _resetFilters : null,
+  );
+
   Widget _buildFilterButton(BuildContext context) {
+    if (materialPhoneLayout(context)) {
+      return _phoneTools(context, [_filterTool(context)]);
+    }
     return GestureDetector(
       onLongPress: _activeFilterCount > 0 ? _resetFilters : null,
       child: ExpressiveButton(
@@ -1017,6 +1135,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     UnifiedLibraryItem item,
     ColorScheme colorScheme, [
     double? size,
+    double radius = 8,
   ]) {
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     // Grid badges line up with the card's other corner overlays.
@@ -1027,7 +1146,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       artist: item.artistName,
       album: item.albumName,
       size: size,
-      radius: size == null ? 0 : 8,
+      radius: size == null ? 0 : radius,
       child: child,
     );
 
@@ -1044,6 +1163,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
               colorScheme,
               isDownloaded,
               size,
+              radius,
             ),
           ),
         ),
@@ -1054,7 +1174,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
       item: item,
       inset: badgeInset,
       child: artwork(
-        _buildUnifiedCoverImageInner(item, colorScheme, isDownloaded, size),
+        _buildUnifiedCoverImageInner(
+          item,
+          colorScheme,
+          isDownloaded,
+          size,
+          radius,
+        ),
       ),
     );
   }
@@ -1064,7 +1190,9 @@ extension _QueueTabItemWidgets on _QueueTabState {
     ColorScheme colorScheme,
     bool isDownloaded, [
     double? size,
+    double radius = 8,
   ]) {
+    final corners = BorderRadius.circular(radius);
     final cacheSize = size != null ? (size * 2).toInt() : 200;
     final iconSize = size != null ? size * 0.4 : 32.0;
 
@@ -1076,7 +1204,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         final recovered = _resolveDownloadedEmbeddedCoverPath(item.filePath);
         if (recovered != null) {
           return ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: corners,
             child: Image.file(
               File(recovered),
               width: size,
@@ -1099,10 +1227,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         width: size,
         height: size,
         decoration: size != null
-            ? BoxDecoration(
-                color: bgColor,
-                borderRadius: BorderRadius.circular(8),
-              )
+            ? BoxDecoration(color: bgColor, borderRadius: corners)
             : null,
         color: size != null ? null : bgColor,
         child: Center(
@@ -1145,7 +1270,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       );
       if (embeddedCoverPath != null) {
         return ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: corners,
           child: Image.file(
             File(embeddedCoverPath),
             width: size,
@@ -1176,7 +1301,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         width: size,
         height: size,
         memCacheWidth: cacheSize,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: corners,
         placeholder: (context, url) => buildPlaceholder(),
         errorWidget: (context, url, error) => buildPlaceholder(),
       );
@@ -1184,7 +1309,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
 
     if (item.localCoverPath != null && item.localCoverPath!.isNotEmpty) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: corners,
         child: Image.file(
           File(item.localCoverPath!),
           width: size,
@@ -1203,10 +1328,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     if (size != null) {
       return buildPlaceholder();
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: buildPlaceholder(),
-    );
+    return ClipRRect(borderRadius: corners, child: buildPlaceholder());
   }
 
   /// A tap on a library song outside selection mode: opens its metadata, or
@@ -1344,6 +1466,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
               rows: table.rows,
               uniformRowHeight: true,
               libraryLayout: striped,
+              // In line with the pills and tools above it.
+              materialMargin: 16,
               // The striped table shows quality last, as nothing else on the
               // page does.
               columns: striped
@@ -1373,6 +1497,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
                 if (striped) return play();
                 songRowTap(ref, openDetails: openAction(item), play: play)();
               },
+              songDrag: (id) => SongDrag.libraryRow(
+                id,
+                songs: byId,
+                selectedIds: _selectedIds,
+              ),
               onContextMenu: (id, position) {
                 final item = byId[id];
                 if (item == null) return;
@@ -1449,24 +1578,26 @@ extension _QueueTabItemWidgets on _QueueTabState {
             },
             leading: _buildUnifiedCoverImage(item, colorScheme, 32),
             titleTrailing: Builder(
-              builder: (context) => SongRowButton(
-                playButton: _LibraryPlaybackButton(
-                  playbackKey: _libraryPlaybackKey(item),
-                  playTooltip: context.l10n.a11yPlayTrackByArtist(
-                    item.trackName,
-                    item.artistName,
-                  ),
-                  // Cached rows must use the current page and sort order.
-                  onPlay: () => _playLibraryItem(
-                    item,
-                    _songTableByMode[filterMode]?.items ?? items,
-                  ),
-                  inline: true,
-                ),
-                onOpenDetails: () =>
-                    (_songTableByMode[filterMode]?.openAction ?? openAction)(
+              builder: (context) => RowActionReveal(
+                child: SongRowButton(
+                  playButton: _LibraryPlaybackButton(
+                    playbackKey: _libraryPlaybackKey(item),
+                    playTooltip: context.l10n.a11yPlayTrackByArtist(
+                      item.trackName,
+                      item.artistName,
+                    ),
+                    // Cached rows must use the current page and sort order.
+                    onPlay: () => _playLibraryItem(
                       item,
-                    )(),
+                      _songTableByMode[filterMode]?.items ?? items,
+                    ),
+                    inline: true,
+                  ),
+                  onOpenDetails: () =>
+                      (_songTableByMode[filterMode]?.openAction ?? openAction)(
+                        item,
+                      )(),
+                ),
               ),
             ),
             playback: mediaItemPlaybackUiProvider(_libraryPlaybackKey(item)),
@@ -1501,8 +1632,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
     ColorScheme colorScheme, {
     PinnedRowMeasurements? measure,
   }) {
-    final dateStr = libraryRowDate(context, item.addedAt);
-
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     final quality = item.qualityForMode(_libraryQualityLabelMode);
     final sourceLabel = isDownloaded
@@ -1518,6 +1647,27 @@ extension _QueueTabItemWidgets on _QueueTabState {
       builder: (context) {
         final textColor = DefaultTextStyle.of(context).style.color;
         final status = offlineAvailabilityLabel(context, item);
+        // The time gives its room to where a server's song is kept.
+        final dateStr = libraryRowDate(
+          context,
+          item.addedAt,
+          time: status == null,
+        );
+        if (_touchLibrary(context)) {
+          // A wide tablet's row shows the quality in its own column.
+          final qualityShown = _songRowColumns(context) < 3;
+          return _plainLibrarySongSubtitle(
+            context,
+            item,
+            textColor: textColor,
+            details: [
+              if (qualityShown && quality != null && quality.isNotEmpty)
+                quality,
+              ?status,
+            ].join(' · '),
+            measure: measure,
+          );
+        }
         // Artist lookups use the user's search provider, independent of the
         // history service the audio was downloaded from.
         Widget artist() => ClickableArtistName(
@@ -1567,6 +1717,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
             if (status != null) ...[
               const SizedBox(width: 8),
               Flexible(
+                flex: 2,
                 child: Text(
                   status,
                   maxLines: 1,
@@ -1591,6 +1742,46 @@ extension _QueueTabItemWidgets on _QueueTabState {
         );
       },
     );
+  }
+
+  /// The one supporting line of a Material phone's song row: the artist,
+  /// then [details] (quality, status) as plain text after a middle dot. The
+  /// month headers already carry the date.
+  Widget _plainLibrarySongSubtitle(
+    BuildContext context,
+    UnifiedLibraryItem item, {
+    required Color? textColor,
+    required String details,
+    PinnedRowMeasurements? measure,
+  }) {
+    final style = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(color: textColor);
+    Widget line() => LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          Flexible(
+            child: ClickableArtistName(
+              artistName: item.artistName,
+              coverUrl: item.coverUrl,
+              style: style,
+            ),
+          ),
+          if (details.isNotEmpty)
+            // The artist keeps at least half the line.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+              child: Text(
+                ' · $details',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            ),
+        ],
+      ),
+    );
+    return measure?.reuse((item.artistName, details), line) ?? line();
   }
 
   Widget _buildUnifiedLibraryItem(
@@ -1618,14 +1809,24 @@ extension _QueueTabItemWidgets on _QueueTabState {
       localNavigationIndex: localNavigationIndex,
     );
     final playbackKey = _libraryPlaybackKey(item);
+    // A Material phone's or tablet's box is dense, with the round-two cover.
+    final phone = _touchLibrary(context);
+    final columns = _songRowColumns(context);
     final leading = Hero(
       tag: 'cover_lib_${item.id}',
       transitionOnUserGestures: heroFollowsBackSwipe(context),
-      child: _buildUnifiedCoverImage(
-        item,
-        colorScheme,
-        context.tokens.coverList,
-      ),
+      child: phone
+          ? _buildUnifiedCoverImage(
+              item,
+              colorScheme,
+              materialRowCoverSize,
+              materialRowCoverRadius,
+            )
+          : _buildUnifiedCoverImage(
+              item,
+              colorScheme,
+              context.tokens.coverList,
+            ),
     );
     final subtitle = _librarySongSubtitle(context, item, colorScheme);
     void play() => _playLibraryItem(item, libraryItems);
@@ -1653,13 +1854,20 @@ extension _QueueTabItemWidgets on _QueueTabState {
             onOpenDetails: open,
           );
         }
+        final missing = AppIcon(
+          Icons.error_outline,
+          color: colorScheme.error,
+          size: 20,
+        );
         return Tooltip(
           message: context.l10n.queueDownloadedFileMissing,
-          child: AppIcon(
-            Icons.error_outline,
-            color: colorScheme.error,
-            size: 20,
-          ),
+          // In line with the play controls of the other rows.
+          child: phone
+              ? SizedBox.square(
+                  dimension: context.tokens.minTouchTarget,
+                  child: Center(child: missing),
+                )
+              : missing,
         );
       },
     );
@@ -1668,6 +1876,10 @@ extension _QueueTabItemWidgets on _QueueTabState {
       bool playing = false,
       QueueSwipeActions? swipe,
     }) => TrackCard(
+      dense: phone,
+      leadingRadius: phone
+          ? BorderRadius.circular(materialRowCoverRadius)
+          : null,
       isSelectionMode: _isSelectionMode,
       isSelected: isSelected,
       isCurrent: current,
@@ -1689,6 +1901,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       leading: leading,
       title: item.trackName,
       subtitle: subtitle,
+      columns: columns > 0 ? _songRowColumnCells(context, item, columns) : null,
       trailing: trailing,
       queueSwipe: swipe,
     );
@@ -1749,132 +1962,182 @@ extension _QueueTabItemWidgets on _QueueTabState {
           : open(),
     );
 
-    return TrackGridCard(
-      isSelected: _isSelectionMode && isSelected,
-      semanticLabel: context.l10n.a11yTrackByArtist(
-        item.trackName,
-        item.artistName,
-      ),
-      onTap: isDesktopPlatform
-          ? () => _desktopLibraryItemClick(item, libraryItems, tap)
-          : _isSelectionMode
-          ? () => _toggleSelection(item.id)
-          : tap,
-      onContextMenu: (position) => _showLibraryItemMenu(
-        context,
-        item,
-        libraryItems,
-        position,
-        onOpenDetails: open,
-      ),
-      onLongPress: onLongPress,
-      cover: Hero(
-        tag: 'cover_lib_${item.id}',
-        transitionOnUserGestures: heroFollowsBackSwipe(context),
-        child: _buildUnifiedCoverImage(item, colorScheme),
-      ),
-      overlays: [
-        if (!_isSelectionMode)
-          PositionedDirectional(
-            end: 4,
-            top: 4,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              // The glyph tells the sources apart; the badge stays neutral.
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: context.tokens.borderRadiusBadge,
-              ),
-              child: AppIcon(
-                isDownloaded ? Icons.download_done : Icons.folder,
-                size: 12,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        if (quality != null && quality.isNotEmpty)
-          PositionedDirectional(
-            start: 4,
-            end: _isSelectionMode ? 4 : 28,
-            top: 4,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _buildLibraryQualityBadge(context, colorScheme, quality),
-            ),
-          ),
-        // A desktop click selects, so the play button stays during selection.
-        if (!_isSelectionMode || isDesktopPlatform)
-          PositionedDirectional(
-            end: 4,
-            bottom: 4,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: fileExistsListenable,
-              builder: (context, fileExists, child) {
-                if (fileExists) {
-                  return SongRowButton(
-                    playButton: _LibraryPlaybackButton(
-                      playbackKey: playbackKey,
-                      playTooltip: context.l10n.a11yPlayTrackByArtist(
-                        item.trackName,
-                        item.artistName,
-                      ),
-                      onPlay: play,
-                      grid: true,
-                    ),
-                    onOpenDetails: open,
-                    size: SongRowButtonSize.grid,
-                  );
-                }
-                return Tooltip(
-                  message: context.l10n.queueDownloadedFileMissing,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: colorScheme.errorContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: AppIcon(
-                      Icons.error_outline,
-                      color: colorScheme.error,
-                      size: 14,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        if (_isSelectionMode)
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? colorScheme.primary.withValues(alpha: 0.3)
-                    : Colors.transparent,
-                borderRadius: context.tokens.borderRadiusThumb,
-              ),
-            ),
-          ),
-        if (_isSelectionMode)
-          PositionedDirectional(
-            end: 4,
-            top: 4,
-            child: AnimatedSelectionCheckbox(
-              selected: isSelected,
-              colorScheme: colorScheme,
-              size: 24,
-              unselectedColor: colorScheme.surface,
-            ),
-          ),
-      ],
-      title: item.trackName,
-      // Not the history service: see the list row above.
-      subtitle: ClickableArtistName(
-        artistName: item.artistName,
-        coverUrl: item.coverUrl,
-        style: Theme.of(
+    return RowActionHost(
+      pinned: _isSelectionMode && isSelected,
+      child: TrackGridCard(
+        isSelected: _isSelectionMode && isSelected,
+        semanticLabel: context.l10n.a11yTrackByArtist(
+          item.trackName,
+          item.artistName,
+        ),
+        onTap: isDesktopPlatform
+            ? () => _desktopLibraryItemClick(item, libraryItems, tap)
+            : _isSelectionMode
+            ? () => _toggleSelection(item.id)
+            : tap,
+        onContextMenu: (position) => _showLibraryItemMenu(
           context,
-        ).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
+          item,
+          libraryItems,
+          position,
+          onOpenDetails: open,
+        ),
+        onLongPress: onLongPress,
+        cover: Hero(
+          tag: 'cover_lib_${item.id}',
+          transitionOnUserGestures: heroFollowsBackSwipe(context),
+          child: _buildUnifiedCoverImage(item, colorScheme),
+        ),
+        overlays: [
+          if (!_isSelectionMode)
+            PositionedDirectional(
+              end: 4,
+              top: 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                // The glyph tells the sources apart; the badge stays neutral.
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest,
+                  borderRadius: context.tokens.borderRadiusBadge,
+                ),
+                child: AppIcon(
+                  isDownloaded ? Icons.download_done : Icons.folder,
+                  size: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          if (quality != null && quality.isNotEmpty)
+            PositionedDirectional(
+              start: 4,
+              end: _isSelectionMode ? 4 : 28,
+              top: 4,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _buildLibraryQualityBadge(context, colorScheme, quality),
+              ),
+            ),
+          // A desktop click selects, so the play button stays during selection.
+          if (!_isSelectionMode || isDesktopPlatform)
+            PositionedDirectional(
+              end: 4,
+              bottom: 4,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: fileExistsListenable,
+                builder: (context, fileExists, child) {
+                  if (fileExists) {
+                    final button = SongRowButton(
+                      playButton: _LibraryPlaybackButton(
+                        playbackKey: playbackKey,
+                        playTooltip: context.l10n.a11yPlayTrackByArtist(
+                          item.trackName,
+                          item.artistName,
+                        ),
+                        onPlay: play,
+                        grid: true,
+                      ),
+                      onOpenDetails: open,
+                      size: SongRowButtonSize.grid,
+                    );
+                    if (!RowActionHost.enabled(context)) return button;
+                    // On a computer it shows under the pointer, as the album
+                    // grid's does, and stays for the current song.
+                    return Consumer(
+                      builder: (context, ref, child) => RowActionReveal(
+                        pinned: ref.watch(
+                          mediaItemPlaybackUiProvider(
+                            playbackKey,
+                          ).select((playback) => playback.isCurrent),
+                        ),
+                        child: child!,
+                      ),
+                      child: button,
+                    );
+                  }
+                  return Tooltip(
+                    message: context.l10n.queueDownloadedFileMissing,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: AppIcon(
+                        Icons.error_outline,
+                        color: colorScheme.error,
+                        size: 14,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          if (_isSelectionMode)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? colorScheme.primary.withValues(alpha: 0.3)
+                      : Colors.transparent,
+                  borderRadius: context.tokens.borderRadiusThumb,
+                ),
+              ),
+            ),
+          if (_isSelectionMode || materialRefreshedLayout(context))
+            PositionedDirectional(
+              end: 4,
+              top: 4,
+              child: SelectionCheckSwap(
+                shown: _isSelectionMode,
+                size: 24,
+                check: AnimatedSelectionCheckbox(
+                  selected: isSelected,
+                  colorScheme: colorScheme,
+                  size: 24,
+                  unselectedColor: colorScheme.surface,
+                ),
+              ),
+            ),
+        ],
+        title: item.trackName,
+        // Not the history service: see the list row above.
+        subtitle: ClickableArtistName(
+          artistName: item.artistName,
+          coverUrl: item.coverUrl,
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
+        ),
       ),
+    );
+  }
+}
+
+/// A running download's dark scrim over its cover, fading in and out on the
+/// download switcher's fade; nothing paints while it is gone.
+class _DownloadCoverScrim extends StatelessWidget {
+  const _DownloadCoverScrim({required this.shown, required this.radius});
+
+  final bool shown;
+  final BorderRadius radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = DownloadStateSwitcher.fadeOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: shown ? 1 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : fade.duration,
+      // Flipped, so it leaves as the switcher's reversed control does.
+      curve: shown ? fade.curve : fade.leaving.flipped,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
+      ),
+      builder: (context, value, child) => value <= 0
+          ? const SizedBox.shrink()
+          : Opacity(opacity: value.clamp(0.0, 1.0), child: child),
     );
   }
 }
@@ -2018,14 +2281,15 @@ class _LibraryPlaybackButton extends ConsumerWidget {
     // Material draws a filled tonal icon button: a solid role pair rather
     // than a faded primary container.
     final material = !context.isMornye;
+    final glyph = Icon(
+      icon,
+      color: material ? colorScheme.onSecondaryContainer : colorScheme.primary,
+    );
     return AppIconButton(
       onPressed: onPressed,
-      icon: Icon(
-        icon,
-        color: material
-            ? colorScheme.onSecondaryContainer
-            : colorScheme.primary,
-      ),
+      icon: material
+          ? GlyphSwap(value: playback.isPlaying, child: symbolIconWidget(glyph))
+          : glyph,
       tooltip: tooltip,
       style: IconButton.styleFrom(
         minimumSize: Size.square(context.tokens.minTouchTarget),

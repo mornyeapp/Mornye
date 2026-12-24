@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton;
@@ -77,6 +78,12 @@ void main() {
     testWidgets('selection grid retains conditional actions ($mornye)', (
       tester,
     ) async {
+      // Material shows the panel only on a TV; elsewhere it has the
+      // floating bar.
+      if (!mornye) {
+        debugAndroidTvOverride = true;
+        addTearDown(() => debugAndroidTvOverride = null);
+      }
       var queued = false;
       var converted = false;
       for (final (selectedCount, eligibleCount, canQueue) in [
@@ -96,7 +103,7 @@ void main() {
               onClose: () {},
               onToggleSelectAll: () {},
               bottomPadding: 0,
-              onReEnrich: () {},
+              onReEnrich: (_) {},
               onConvert: () => converted = true,
               onReplayGain: ({required remove}) {},
               onDelete: () {},
@@ -115,7 +122,7 @@ void main() {
         expect(queue, hasQueue ? findsOneWidget : findsNothing);
         expect(
           find.byType(SelectionActionButton),
-          findsNWidgets(hasQueue ? 5 : 4),
+          findsNWidgets(hasQueue ? 7 : 6),
         );
         await tester.tap(
           find.byWidgetPredicate(
@@ -133,54 +140,57 @@ void main() {
       }
     });
 
-    testWidgets('desktop delete leads the Remove RG row ($mornye)', (
-      tester,
-    ) async {
-      debugDesktopPlatformOverride = true;
-      addTearDown(() => debugDesktopPlatformOverride = null);
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      var deleted = false;
-      await tester.pumpWidget(
-        _app(
-          mornye,
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: LibraryTrackSelectionBar(
-              selectedCount: 1,
-              allSelected: false,
-              onClose: () {},
-              onToggleSelectAll: () {},
-              bottomPadding: 0,
-              onReEnrich: () {},
-              onConvert: () {},
-              onReplayGain: ({required remove}) {},
-              onDelete: () => deleted = true,
+    // A Material computer has the floating bar, with Delete under More.
+    if (mornye) {
+      testWidgets('desktop delete leads the Remove RG row', (tester) async {
+        debugDesktopPlatformOverride = true;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        var deleted = false;
+        await tester.pumpWidget(
+          _app(
+            mornye,
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: LibraryTrackSelectionBar(
+                selectedCount: 1,
+                allSelected: false,
+                onClose: () {},
+                onToggleSelectAll: () {},
+                bottomPadding: 0,
+                onReEnrich: (_) {},
+                onConvert: () {},
+                onReplayGain: ({required remove}) {},
+                onDelete: () => deleted = true,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      Rect button(IconData icon) => tester.getRect(
-        find.byWidgetPredicate(
-          (widget) => widget is SelectionActionButton && widget.icon == icon,
-        ),
-      );
-      final delete = button(Icons.delete_outline);
-      final removeGain = button(Icons.remove_circle_outline);
-      expect(delete.top, removeGain.top);
-      expect(delete.height, removeGain.height);
-      expect(delete.right, lessThan(removeGain.left));
-      final lowest = tester
-          .widgetList<SelectionActionButton>(find.byType(SelectionActionButton))
-          .map((widget) => button(widget.icon).top)
-          .reduce((a, b) => a > b ? a : b);
-      expect(lowest, delete.top);
-      await tester.tap(find.text('Delete 1 track'));
-      expect(deleted, isTrue);
-      expect(tester.takeException(), isNull);
-    });
+        );
+        await tester.pumpAndSettle();
+        Rect button(IconData icon) => tester.getRect(
+          find.byWidgetPredicate(
+            (widget) => widget is SelectionActionButton && widget.icon == icon,
+          ),
+        );
+        final delete = button(Icons.delete_outline);
+        final removeGain = button(Icons.remove_circle_outline);
+        expect(delete.top, removeGain.top);
+        expect(delete.height, removeGain.height);
+        expect(delete.right, lessThan(removeGain.left));
+        final lowest = tester
+            .widgetList<SelectionActionButton>(
+              find.byType(SelectionActionButton),
+            )
+            .map((widget) => button(widget.icon).top)
+            .reduce((a, b) => a > b ? a : b);
+        expect(lowest, delete.top);
+        await tester.tap(find.text('Delete 1 track'));
+        expect(deleted, isTrue);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('a computer selection bar is small capsules only in Mornye '
         '($mornye)', (tester) async {
@@ -202,7 +212,7 @@ void main() {
               onClose: () => closed = true,
               onToggleSelectAll: () => toggled = true,
               bottomPadding: 0,
-              onReEnrich: () {},
+              onReEnrich: (_) {},
               onConvert: () {},
               onReplayGain: ({required remove}) {},
               onDelete: () {},
@@ -218,7 +228,7 @@ void main() {
         return;
       }
       // Every action is a 28 pt capsule; delete keeps a gray one, in red.
-      expect(capsules, findsNWidgets(5));
+      expect(capsules, findsNWidgets(7));
       for (final capsule in capsules.evaluate()) {
         expect(capsule.size!.height, DesktopPushButton.height);
       }

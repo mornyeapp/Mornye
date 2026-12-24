@@ -188,7 +188,7 @@ Future<void> _albumRowTapTest(
   required bool tapPlays,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(430, 1200);
+  tester.view.physicalSize = const Size(430, 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final playback = _Playback();

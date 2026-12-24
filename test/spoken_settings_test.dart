@@ -37,14 +37,16 @@ Future<ProviderContainer> _pump(
   WidgetTester tester,
   Widget page, {
   bool mornye = false,
+  Locale? locale,
   AppSettings settings = const AppSettings(),
   bool permission = true,
   int downloadsSize = 0,
   List<String>? asked,
   List<({String folder, String label})?>? folders,
+  Size size = const Size(400, 900),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(400, 900);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
@@ -67,6 +69,7 @@ Future<ProviderContainer> _pump(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
+        locale: locale,
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -102,6 +105,19 @@ Future<AppLocalizations> _l10n(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'Ukrainian podcast settings use the localized heading and controls',
+    (tester) async {
+      const locale = Locale('uk');
+      await _pump(tester, const PodcastsSettingsPage(), locale: locale);
+      final uk = lookupAppLocalizations(locale);
+      expect(find.text(uk.settingsSpokenSection), findsWidgets);
+      expect(find.text(uk.settingsRadioTab), findsOneWidget);
+      expect(find.text(uk.settingsPodcastAutoRefresh), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
 
@@ -156,7 +172,8 @@ void main() {
       await _tap(tester, 'Episode folder');
       expect(settings().podcastFolder, '/files/podcasts');
       expect(settings().podcastFolderLabel, 'Podcasts');
-      expect(find.text('Podcasts'), findsOneWidget);
+      // The section above the row has the same name.
+      expect(find.widgetWithText(SettingsItem, 'Podcasts'), findsOneWidget);
 
       await _tap(tester, 'Keep new episodes in the app');
       expect(settings().podcastFolder, isEmpty);
@@ -165,7 +182,27 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the Radio tab is off until switched on ($style)', (
+    testWidgets(
+      'a tablet says where Settings goes for the Radio tab ($style)',
+      (tester) async {
+        debugDesktopPlatformOverride = false;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        await _pump(
+          tester,
+          const PodcastsSettingsPage(),
+          mornye: mornye,
+          size: const Size(900, 1200),
+        );
+        // Only a Material tablet gives the tab Settings' place in the bar.
+        expect(
+          find.textContaining('profile button'),
+          mornye ? findsNothing : findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('the Radio tab is on until switched off ($style)', (
       tester,
     ) async {
       debugDesktopPlatformOverride = false;
@@ -176,13 +213,12 @@ void main() {
         mornye: mornye,
       );
       AppSettings settings() => container.read(settingsProvider);
-      expect(settings().showsRadioTab, isFalse);
-      // Only a Material phone gives the tab Settings' place in the bar.
-      expect(
-        find.textContaining('profile button'),
-        mornye ? findsNothing : findsOneWidget,
-      );
+      expect(settings().showsRadioTab, isTrue);
+      // A phone never lists Settings in the bar, so the tab moves nothing.
+      expect(find.textContaining('profile button'), findsNothing);
 
+      await _tap(tester, 'Radio tab');
+      expect(settings().showsRadioTab, isFalse);
       await _tap(tester, 'Radio tab');
       expect(settings().showsRadioTab, isTrue);
       // Another app playing the music leaves nothing for the tab to play.
@@ -282,7 +318,7 @@ void main() {
         '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
       final container = await _pump(
         tester,
-        const PlaybackSettingsPage(),
+        const PlaybackSettingsPage(section: PlaybackSettingsSection.controls),
         mornye: mornye,
       );
       AppSettings settings() => container.read(settingsProvider);

@@ -84,6 +84,20 @@ void main() {
     expect(_buttonBelow(tester), isTrue);
   });
 
+  testWidgets('a Material phone row keeps the settings rows\' 20 dp edge', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // A phone group's width, with a short button that still fits beside.
+    await tester.pumpWidget(_row(width: 368, buttonWidth: 116));
+
+    expect(tester.getRect(find.byType(ExtensionAvatar)).left, 20);
+    expect(tester.getRect(find.byKey(_buttonKey)).right, 368 - 20);
+    expect(_buttonBelow(tester), isFalse);
+  });
+
   testWidgets('a wide row keeps the button beside the text', (tester) async {
     await tester.pumpWidget(_row(width: 700));
 

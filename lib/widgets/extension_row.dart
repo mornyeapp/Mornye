@@ -153,45 +153,50 @@ class ExtensionRow extends StatelessWidget {
       ],
     );
 
+    // Material keeps the 20 dp edge of the settings rows around it.
+    final edge = desktop || materialRefreshedLayout(context)
+        ? tokens.rowPaddingH
+        : tokens.gapLg;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: desktop ? tokens.rowPaddingH : tokens.gapLg,
-              vertical: desktop ? tokens.rowPaddingV : tokens.gapMd,
+        ConnectedRowPress(
+          enabled: onTap != null,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: edge,
+                vertical: desktop ? tokens.rowPaddingV : tokens.gapMd,
+              ),
+              child: trailing == null || trailingWidth == null
+                  ? content(false)
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final titleWidth =
+                            constraints.maxWidth -
+                            (avatar == null
+                                ? 0
+                                : ExtensionAvatar.size + tokens.gapLg) -
+                            trailingWidth -
+                            tokens.gapMd;
+                        final minWidth = MediaQuery.textScalerOf(
+                          context,
+                        ).scale(minTitleWidth);
+                        return content(titleWidth < minWidth);
+                      },
+                    ),
             ),
-            child: trailing == null || trailingWidth == null
-                ? content(false)
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final titleWidth =
-                          constraints.maxWidth -
-                          (avatar == null
-                              ? 0
-                              : ExtensionAvatar.size + tokens.gapLg) -
-                          trailingWidth -
-                          tokens.gapMd;
-                      final minWidth = MediaQuery.textScalerOf(
-                        context,
-                      ).scale(minTitleWidth);
-                      return content(titleWidth < minWidth);
-                    },
-                  ),
           ),
         ),
         if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
             thickness: 1,
-            indent: desktop
-                ? tokens.rowPaddingH
-                : avatar == null
-                ? tokens.gapLg
-                : ExtensionAvatar.size + tokens.gapLg * 2,
-            endIndent: desktop ? tokens.rowPaddingH : tokens.gapLg,
+            indent: desktop || avatar == null
+                ? edge
+                : edge + ExtensionAvatar.size + tokens.gapLg,
+            endIndent: edge,
             color: colorScheme.outlineVariant.withValues(alpha: 0.3),
           ),
       ],

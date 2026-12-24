@@ -4,7 +4,6 @@ import 'dart:io' show Platform;
 /// builds so Dart AOT can tree-shake desktop-only dependencies and UI paths.
 const bool kMornyeMobileBuild = bool.fromEnvironment('MORNYE_MOBILE');
 
-/// Overrides [isDesktopPlatform] in tests.
 bool? debugDesktopPlatformOverride;
 
 // `flutter test` runs on a desktop host; tests see a mobile app unless they

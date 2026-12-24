@@ -14,6 +14,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/autoplay_personalization.dart';
 import 'package:mornye/services/autoplay_history.dart';
@@ -210,6 +211,21 @@ class _CastDeck extends _Deck {
   Future<void> dispose() async {
     await states.close();
     await completions.close();
+    await super.dispose();
+  }
+}
+
+class _AlbumDeck extends _CastDeck {
+  final positions = StreamController<Duration>.broadcast();
+
+  @override
+  Stream<Duration> get onPositionChanged => positions.stream;
+  @override
+  Future<bool> setNextDeck(PlaybackDeck? next) async => false;
+
+  @override
+  Future<void> dispose() async {
+    await positions.close();
     await super.dispose();
   }
 }
@@ -2374,6 +2390,29 @@ void main() {
       expect(store.preview?['media'], containsPair('id', _track.id));
     });
   }
+
+  test('a new launcher icon closing the task does not stop the song', () async {
+    final decks = <_Deck>[];
+    final runtime = _runtime(
+      settings: const AppSettings(stopWhenClearedFromRecents: true),
+      decks: decks,
+    );
+    final handler = await runtime.initialize();
+    await handler.setQueueAndPlay([_track]);
+    addTearDown(AppIconService.debugReset);
+    AppIconService();
+    const channel = MethodChannel('com.zarz.mornye/app_icon');
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(const MethodCall('taskRemovalAhead')),
+          (_) {},
+        );
+
+    await handler.onTaskRemoved();
+    expect(decks.single.state, PlaybackDeckState.playing);
+    expect(handler.playbackState.value.playing, isTrue);
+  });
 
   test(
     'external startup does not initialize the internal player or restore a session',
@@ -4856,6 +4895,40 @@ void main() {
     });
   }
 
+  for (final paused in [false, true]) {
+    test('the song after a deleted one keeps playback '
+        '${paused ? 'paused' : 'playing'}', () async {
+      final events = SourceDeletionEvents();
+      final handler = await _runtime(sourceDeletionEvents: events).initialize();
+      const next = PlayableMedia(
+        id: 'next',
+        source: '/next.flac',
+        title: 'Next',
+        artist: '',
+      );
+      const last = PlayableMedia(
+        id: 'last',
+        source: '/last.flac',
+        title: 'Last',
+        artist: '',
+      );
+      await handler.setQueueAndPlay([_track, next, last]);
+      if (paused) await handler.pause();
+
+      expect(await events.delete(_track.source, () async => true), isTrue);
+      expect(handler.mediaItem.value?.id, 'next');
+      expect(handler.playbackState.value.playing, !paused);
+
+      expect(await events.delete(next.source, () async => true), isTrue);
+      expect(handler.mediaItem.value?.id, 'last');
+      expect(handler.playbackState.value.playing, !paused);
+
+      await handler.play();
+      expect(handler.playbackState.value.playing, isTrue);
+      expect(handler.mediaItem.value?.id, 'last');
+    });
+  }
+
   test('failed decoder release keeps the current song resumable', () async {
     final directory = await Directory.systemTemp.createTemp('held-deletion-');
     addTearDown(() => directory.delete(recursive: true));
@@ -4897,6 +4970,35 @@ void main() {
       expect(handler.playbackState.value.position.inSeconds, 12);
     },
   );
+
+  for (final retry in [true, false]) {
+    test(
+      'a rejected deletion stays paused on later removal (retry: $retry)',
+      () async {
+        final events = SourceDeletionEvents();
+        final handler = await _runtime(
+          sourceDeletionEvents: events,
+        ).initialize();
+        const next = PlayableMedia(
+          id: 'next',
+          source: '/next.flac',
+          title: 'Next',
+          artist: '',
+        );
+        await handler.setQueueAndPlay([_track, next]);
+        expect(await events.delete(_track.source, () async => false), isFalse);
+        expect(handler.playbackState.value.playing, isFalse);
+
+        if (retry) {
+          expect(await events.delete(_track.source, () async => true), isTrue);
+        } else {
+          await events.publish(_track.source);
+        }
+        expect(handler.mediaItem.value?.id, 'next');
+        expect(handler.playbackState.value.playing, isFalse);
+      },
+    );
+  }
 
   test(
     'Play cannot reopen the current file while deletion releases it',
@@ -5335,6 +5437,91 @@ void main() {
     });
   });
 
+  group('Android Auto album playback', () {
+    late _AlbumDeck deck;
+    late _Deck incoming;
+    late _Session session;
+    late MusicPlayerHandler handler;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      deck = _AlbumDeck();
+      incoming = _Deck();
+      session = _Session();
+      final runtime = _runtime(
+        isAndroid: true,
+        session: session,
+        libraryDatabase: _BrowsedLibrary(),
+        historyDatabase: _NoHistory(),
+        createDeck: (id) => id == 'music-player' ? deck : incoming,
+      );
+      handler = await runtime.initialize();
+      final album = (await handler.getChildren(
+        MediaLibraryBrowser.albumsId,
+      )).single;
+      final songs = await handler.getChildren(album.id);
+      await handler.playFromMediaId(songs.first.id);
+    });
+
+    test('the session ends only when the last song finishes', () async {
+      final states = <PlaybackState>[];
+      final subscription = handler.playbackState.listen(states.add);
+      addTearDown(subscription.cancel);
+      for (final next in ['b', 'c']) {
+        deck.complete();
+        await _settle();
+        expect(handler.mediaItem.value?.id, next);
+        expect(deck.state, PlaybackDeckState.playing);
+      }
+      expect(states.map((s) => s.playing), everyElement(isTrue));
+      deck.complete();
+      await _settle();
+      expect(handler.mediaItem.value?.id, 'c');
+      expect(states.last.processingState, AudioProcessingState.completed);
+      expect(states.last.playing, isFalse);
+    });
+
+    Future<void> prepareNext() async {
+      deck.positions.add(const Duration(seconds: 55));
+      await _settle();
+      expect(incoming.sources, ['/album/b.flac']);
+    }
+
+    for (final prepared in [false, true]) {
+      test('Pause at song end wins (prepared: $prepared)', () async {
+        if (prepared) await prepareNext();
+        deck.complete();
+        await handler.pause();
+        await _settle();
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(deck.state, PlaybackDeckState.paused);
+        expect(deck.sources, ['/album/a.flac']);
+        if (prepared) expect(incoming.disposals, 1);
+      });
+
+      test('Next at song end advances once (prepared: $prepared)', () async {
+        if (prepared) await prepareNext();
+        deck.complete();
+        await handler.skipToNext();
+        await _settle();
+        expect(handler.mediaItem.value?.id, 'b');
+        expect(deck.sources, ['/album/a.flac', '/album/b.flac']);
+        if (prepared) expect(incoming.disposals, 1);
+      });
+    }
+
+    test('losing audio focus at the track boundary still pauses', () async {
+      deck.complete();
+      session.interruptions.add(
+        AudioInterruptionEvent(true, AudioInterruptionType.unknown),
+      );
+      await _settle();
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(deck.sources, ['/album/a.flac']);
+    });
+  });
+
   test('a media browser plays the album a song was chosen from', () async {
     final runtime = _runtime(
       libraryDatabase: _BrowsedLibrary(),
@@ -5379,7 +5566,7 @@ void main() {
       );
       final handler = await runtime.initialize();
 
-      await handler.playFromSearch('song b');
+      expect(await handler.playSpoken('song b'), isTrue);
       expect(handler.queue.value.map((item) => item.id), ['b']);
       expect(handler.playbackState.value.playing, isTrue);
 

@@ -1,11 +1,8 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -42,7 +39,6 @@ const _limitedResult = <String, dynamic>{
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.zarz.mornye/backend');
-  final capture = GlobalKey();
   var calls = 0;
 
   setUpAll(() async {
@@ -80,6 +76,7 @@ void main() {
     Brightness brightness = Brightness.light,
     double textScale = 1,
     String path = '/music/track.flac',
+    bool reduceMotion = false,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -95,10 +92,11 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: RepaintBoundary(key: capture, child: child),
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: reduceMotion,
+          ),
+          child: child!,
         ),
         home: Scaffold(
           body: SingleChildScrollView(
@@ -109,20 +107,6 @@ void main() {
       ),
     );
     await tester.pump();
-  }
-
-  Future<void> captureCard(WidgetTester tester, String name) async {
-    if (!const bool.fromEnvironment('CAPTURE_HIRES_CARD')) return;
-    await tester.runAsync(() async {
-      final boundary =
-          capture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final image = await boundary.toImage(pixelRatio: 2);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      await File(
-        '/tmp/mornye-hires-$name.png',
-      ).writeAsBytes(data!.buffer.asUint8List());
-      image.dispose();
-    });
   }
 
   for (final mornye in [true, false]) {
@@ -143,7 +127,11 @@ void main() {
         expect(tester.getSize(button).width, greaterThan(300));
         expect(tester.getCenter(button).dx, closeTo(195, 1));
         expect(find.byType(M3ECard), mornye ? findsNothing : findsOneWidget);
-        await captureCard(tester, '$name-idle');
+        // A Material card grows to its report rather than jumping.
+        expect(
+          find.ancestor(of: button, matching: find.byType(AnimatedSize)),
+          mornye ? findsNothing : findsOneWidget,
+        );
 
         await tester.tap(find.text('Check'));
         await tester.pumpAndSettle();
@@ -160,13 +148,23 @@ void main() {
         expect(rowValue.left, greaterThan(rowLabel.right));
         expect(rowValue.right, closeTo(354, 1));
         expect(tester.takeException(), isNull);
-        await captureCard(tester, '$name-result');
         await tester.tap(findByTooltip('Re-analyze'));
         await tester.pumpAndSettle();
         expect(calls, 2);
       });
     }
   }
+
+  testWidgets('reduced motion shows the Material report at once', (
+    tester,
+  ) async {
+    await openCard(tester, mornye: false, reduceMotion: true);
+    expect(find.byType(AnimatedSize), findsNothing);
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+    expect(find.text('Limited bandwidth'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final mornye in [true, false]) {
     testWidgets('large text stays readable ($mornye)', (tester) async {

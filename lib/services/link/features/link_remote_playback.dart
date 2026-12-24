@@ -15,6 +15,7 @@ import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_mirrored_playback.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_playback_details.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
@@ -41,6 +42,10 @@ class LinkPlaysOnDesktop extends Notifier<bool> {
     // Whether the desktop played when last heard from on this connection.
     bool? desktopPlaying;
     void heard(LinkPlayerState? desktop) {
+      if (!ref.mounted ||
+          !identical(ref.read(linkPhoneClientProvider), client)) {
+        return;
+      }
       final was = desktopPlaying;
       final now = desktopPlaying =
           desktop != null && desktop.playing && desktop.track != null;
@@ -58,6 +63,7 @@ class LinkPlaysOnDesktop extends Notifier<bool> {
     // keeps the desktop.
     var connection = client.connectionState;
     var connects = 0;
+    ref.onDispose(() => connects++);
     Future<void> readDesktop() async {
       final attempt = ++connects;
       try {
@@ -90,6 +96,10 @@ class LinkPlaysOnDesktop extends Notifier<bool> {
       }
     });
     ref.onDispose(connections.cancel);
+    final regranted = linkOnRegranted(client, const {
+      LinkPermission.player,
+    }, () => unawaited(readDesktop()));
+    ref.onDispose(() => regranted?.cancel());
     Future<void> pauseDesktop() async {
       try {
         await client.post(
@@ -202,6 +212,10 @@ final linkRemotePlaybackProvider = Provider<LinkRemotePlayback?>((ref) {
       await local.playAll(items, initialIndex: index);
     },
     covers: runtime.dependencies.coverStore,
+    prefetchMetadata: runtime.dependencies.readNetworkMetadata,
+    removesMany: () =>
+        client.server.features?.contains(LinkQueueControl.hostRemoveMany) ??
+        false,
     arriving: handoff.takeArriving(),
     initialItem: ref.read(localMediaItemProvider).value,
     initialState: runtime.handler?.playbackState.value,
@@ -267,8 +281,10 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
     required super.covers,
     Future<void> Function(List<PlayableMedia> items, int index)? playHere,
     Future<PlayableMedia?> Function(TrackRef, PlayableMedia?)? details,
+    Future<void> Function(String source)? prefetchMetadata,
     TrackRef? arriving,
     Duration arrivalWait = linkHandoffArrivalWait,
+    bool Function()? removesMany,
     super.extractArtwork,
     super.initialItem,
     super.initialState,
@@ -279,17 +295,76 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
        _handoff = handoff,
        _playHere = playHere,
        _details = details,
-       _arriving = arriving {
+       _prefetchMetadata = prefetchMetadata,
+       _arriving = arriving,
+       _removesMany = removesMany {
     if (arriving != null) _arrivalTimer = Timer(arrivalWait, _stopWaiting);
   }
 
   final LinkDesktopRemote _remote;
   final LinkHandoff _handoff;
+  final bool Function()? _removesMany;
+
+  /// A computer that announces it removes several entries in one command.
+  @override
+  bool get removesMany => _removesMany?.call() ?? false;
 
   /// Plays a pick the desktop cannot play, such as a station, on the phone.
   final Future<void> Function(List<PlayableMedia> items, int index)? _playHere;
   final Future<PlayableMedia?> Function(TrackRef, PlayableMedia?)? _details;
   LinkConnectionState? _connection;
+
+  // Warm the player's lyrics cache only for songs on this desktop. Give
+  // the current song first use of the shared network metadata reader.
+  final Future<void> Function(String source)? _prefetchMetadata;
+  String? _nextSource;
+  String? _prefetched;
+  Timer? _prefetchTimer;
+  bool _readingAhead = false;
+
+  @override
+  void onNextSong(String? source) {
+    if (_nextSource != source) {
+      _prefetchTimer?.cancel();
+      _prefetchTimer = null;
+      _nextSource = source;
+    }
+    if (_prefetchMetadata == null ||
+        source == null ||
+        source == _prefetched ||
+        _readingAhead ||
+        _prefetchTimer != null ||
+        !source.startsWith('network://')) {
+      return;
+    }
+    _prefetchTimer = Timer(
+      const Duration(seconds: 1),
+      () => _readAhead(source),
+    );
+  }
+
+  Future<void> _readAhead(String source) async {
+    _prefetchTimer = null;
+    final client = _handoff.client;
+    if (disposed ||
+        client.connectionState != LinkConnectionState.connected ||
+        linkDesktopSongId(source, client.server) == null) {
+      return;
+    }
+    if (client case LinkHostPermissionsClient(:final hostPermissions?)) {
+      if (!hostPermissions.contains(LinkPermission.catalog)) return;
+    }
+    _readingAhead = true;
+    _prefetched = source;
+    try {
+      await _prefetchMetadata!(source);
+    } on Object {
+      // The player can still read the tags when the song starts.
+    } finally {
+      _readingAhead = false;
+      if (!disposed) onNextSong(_nextSource);
+    }
+  }
 
   /// The song just moved to the desktop. The state the desktop reports until
   /// it names this song is older, so it waits in [_held] and the player keeps
@@ -330,6 +405,7 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
   @override
   void dispose() {
     _arrivalTimer?.cancel();
+    _prefetchTimer?.cancel();
     super.dispose();
   }
 

@@ -7,6 +7,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 
 class AutoplayRandomnessSlider extends ConsumerStatefulWidget {
@@ -92,6 +93,9 @@ class _AutoplayRandomnessSliderState
         ],
       ),
     );
-    return SettingsSearchTarget(label: l10n.autoplayRandomness, child: content);
+    return SettingsSearchTarget(
+      label: l10n.autoplayRandomness,
+      child: SliderHoldScope(child: content),
+    );
   }
 }

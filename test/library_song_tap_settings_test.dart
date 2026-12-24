@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/album_track_time.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -54,6 +55,9 @@ Future<ProviderContainer> _pumpPage(
     ],
   );
   addTearDown(container.dispose);
+  // A Material phone keeps the row in one part of the page; other layouts
+  // ignore the part and show every row.
+  final l10n = await AppLocalizations.delegate.load(const Locale('en'));
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -61,7 +65,7 @@ Future<ProviderContainer> _pumpPage(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const LibrarySettingsPage(),
+        home: LibrarySettingsPage(section: librarySectionFor(l10n, target)),
       ),
     ),
   );
@@ -146,6 +150,34 @@ void main() {
       expect(
         jsonDecode(prefs.getString('app_settings')!),
         containsPair('showAlbumTrackFormat', true),
+      );
+    });
+
+    testWidgets('artist grouping is searchable and persists ($mornye)', (
+      tester,
+    ) async {
+      const title = 'Artist grouping';
+      final container = await _pumpPage(tester, mornye: mornye, target: title);
+      final l10n = tester.element(find.text(title)).l10n;
+      expect(
+        SettingsSearchCatalog(l10n).library
+            .singleWhere((entry) => entry.title == title)
+            .matches(SettingsSearchQuery('various artists')),
+        isTrue,
+      );
+      expect(find.text(l10n.trackAlbumArtist), findsOneWidget);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.libraryTrackArtist));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(settingsProvider).libraryArtistGrouping,
+        LibraryArtistGrouping.track,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        jsonDecode(prefs.getString('app_settings')!),
+        containsPair('libraryArtistGrouping', 'track'),
       );
     });
 

@@ -46,6 +46,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // A phone shows the tag card first, so the row can start off screen.
+      await tester.scrollUntilVisible(
+        find.text('Artist Tag Mode'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Single joined value'), findsOneWidget);
       await tester.tap(find.text('Artist Tag Mode'));
       await tester.pumpAndSettle();

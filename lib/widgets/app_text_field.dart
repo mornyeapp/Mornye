@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/widgets/control_surface.dart';
 
 /// Text input for Material dialogs, sheets and settings. Expressive builds use
 /// the M3E text field; Mornye and reduced motion keep the plain field with
@@ -77,27 +78,29 @@ class AppTextField extends StatelessWidget {
     ValueChanged<String>? onChanged,
     FocusNode? formFocusNode,
   }) => MaterialExpressiveScope(
-    child: M3ETextField(
-      // The dependency retains its initial controller for its lifetime.
-      key: ObjectKey(fieldController ?? controller),
-      controller: fieldController ?? controller,
-      label: label,
-      placeholder: hint,
-      leading: leading,
-      errorText: formError ?? errorText,
-      variant: outlined
-          ? M3ETextFieldVariant.outlined
-          : M3ETextFieldVariant.filled,
-      keyboardType: keyboardType,
-      textInputAction: textInputAction,
-      inputFormatters: inputFormatters,
-      maxLines: maxLines,
-      maxLength: maxLength,
-      autofocus: autofocus,
-      onChanged: onChanged ?? this.onChanged,
-      onSubmitted: onSubmitted,
-      focusNode: formFocusNode,
-      onTapOutside: formFocusNode != null ? (_) {} : null,
+    child: _ShownFieldFill(
+      child: M3ETextField(
+        // The dependency retains its initial controller for its lifetime.
+        key: ObjectKey(fieldController ?? controller),
+        controller: fieldController ?? controller,
+        label: label,
+        placeholder: hint,
+        leading: leading,
+        errorText: formError ?? errorText,
+        variant: outlined
+            ? M3ETextFieldVariant.outlined
+            : M3ETextFieldVariant.filled,
+        keyboardType: keyboardType,
+        textInputAction: textInputAction,
+        inputFormatters: inputFormatters,
+        maxLines: maxLines,
+        maxLength: maxLength,
+        autofocus: autofocus,
+        onChanged: onChanged ?? this.onChanged,
+        onSubmitted: onSubmitted,
+        focusNode: formFocusNode,
+        onTapOutside: formFocusNode != null ? (_) {} : null,
+      ),
     ),
   );
 
@@ -112,7 +115,7 @@ class AppTextField extends StatelessWidget {
         );
     // A long error wraps instead of ending in an ellipsis.
     final decoration = base.errorMaxLines == null
-        ? base.copyWith(errorMaxLines: 3)
+        ? base.copyWith(errorMaxLines: 6)
         : base;
     if (validator != null) {
       return _PlainTextFormField(field: this, decoration: decoration);
@@ -130,6 +133,27 @@ class AppTextField extends StatelessWidget {
       onSubmitted: onSubmitted,
       scrollPadding: scrollPadding,
       autocorrect: autocorrect,
+    );
+  }
+}
+
+/// Gives the field a fill that shows where its own is the dialog's or the
+/// box's colour, as in a light dialog.
+class _ShownFieldFill extends StatelessWidget {
+  const _ShownFieldFill({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = M3ETheme.of(context);
+    final fill = restingFieldFill(context, strong: true);
+    if (fill == theme.colorScheme.surfaceContainerHighest) return child;
+    return M3ETheme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(surfaceContainerHighest: fill),
+      ),
+      child: child,
     );
   }
 }

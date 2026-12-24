@@ -28,14 +28,17 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
+import 'package:mornye/widgets/player_lyrics.dart' show SyncedLyricsView;
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lyrics_translation_provider_test.dart' show MemoryLyricsAiKeyStore;
+import 'support/pump_frames.dart';
 
 class _Lyrics extends PlayerMetadataController {
   _Lyrics(this._value);
@@ -152,6 +155,27 @@ Widget _app({
   ),
 );
 
+/// Scrolls the settings page until [row] is built, then to its middle, clear
+/// of the pinned top bar.
+Future<void> _reveal(
+  WidgetTester tester,
+  Finder row, {
+  double step = 200,
+}) async {
+  await tester.scrollUntilVisible(
+    row,
+    step,
+    scrollable: find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.zarz.mornye/backend');
@@ -243,6 +267,116 @@ void main() {
       });
     }
   }
+
+  testWidgets('a finished translation leaves an open lyrics menu open', (
+    tester,
+  ) async {
+    final playback = StreamController<PlaybackState>.broadcast();
+    addTearDown(playback.close);
+    final metadata = _Lyrics(_lyrics);
+    addTearDown(metadata.dispose);
+    final answer = Completer<void>();
+    final reports = <bool>[];
+    await tester.pumpWidget(
+      _app(
+        mornye: true,
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(
+              lyricsAiModel: 'gpt-4.1-mini',
+              lyricsTranslationLanguage: 'de',
+            ),
+          ),
+          playbackStateProvider.overrideWith((ref) => playback.stream),
+          currentMediaItemProvider.overrideWith(_MediaItems.new),
+          lyricsAiKeyStoreProvider.overrideWithValue(
+            MemoryLyricsAiKeyStore({'openai': 'sk-test-1234'}),
+          ),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          lyricsAiHttpClientProvider.overrideWithValue(
+            () => MockClient((request) async {
+              await answer.future;
+              return _translated(request, 'de:');
+            }),
+          ),
+        ],
+        home: Scaffold(
+          body: Center(
+            child: LyricsOptionsButton(
+              metadata: metadata,
+              colorScheme: const ColorScheme.dark(),
+              onOpenChanged: reports.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final options = find.byKey(const ValueKey('lyrics-language-options'));
+    await tester.tap(options);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Translate to Deutsch'));
+    await pumpFrames(tester);
+    expect(reports.last, isFalse);
+
+    await tester.tap(options);
+    await pumpFrames(tester);
+    expect(find.text('Cancel Translation'), findsOneWidget);
+    expect(reports.last, isTrue);
+    answer.complete();
+    await pumpFrames(tester);
+    expect(reports.last, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the lyrics options button eases into its open fill', (
+    tester,
+  ) async {
+    final metadata = _Lyrics(_lyrics);
+    addTearDown(metadata.dispose);
+    await tester.pumpWidget(
+      _app(
+        mornye: false,
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(lyricsAiModel: 'gpt-4.1-mini'),
+          ),
+          lyricsAiKeyStoreProvider.overrideWithValue(
+            MemoryLyricsAiKeyStore({'openai': 'sk-test-1234'}),
+          ),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+        ],
+        home: Scaffold(
+          body: Center(
+            child: LyricsOptionsButton(
+              metadata: metadata,
+              colorScheme: const ColorScheme.dark(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final options = find.byKey(const ValueKey('lyrics-language-options'));
+    double fill() => tester
+        .widget<IconButton>(
+          find.descendant(of: options, matching: find.byType(IconButton)),
+        )
+        .style!
+        .backgroundColor!
+        .resolve({})!
+        .a;
+    expect(fill(), moreOrLessEquals(0.16, epsilon: 0.01));
+
+    await tester.tap(options);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    // Midway between the resting veil and the open fill.
+    expect(fill(), allOf(greaterThan(0.17), lessThan(0.84)));
+    await tester.pumpAndSettle();
+    expect(fill(), moreOrLessEquals(0.85, epsilon: 0.01));
+    expect(tester.takeException(), isNull);
+  });
 
   for (final mornye in [false, true]) {
     testWidgets('lyrics options honor accessible navigation opt-in ($mornye)', (
@@ -355,6 +489,69 @@ void main() {
       expect(options.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    for (final (height, desktop) in [
+      (900.0, true),
+      (320.0, true),
+      (320.0, false),
+    ]) {
+      testWidgets('synced lines in a $height dp pane and the options '
+          '(desktop: $desktop, $mornye)', (tester) async {
+        debugDesktopPlatformOverride = desktop;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        tester.view.physicalSize = Size(420, height);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final metadata = _Lyrics(_lyrics);
+        final preview = PlaybackSeekPreview();
+        addTearDown(metadata.dispose);
+        addTearDown(preview.dispose);
+        await tester.pumpWidget(
+          _app(
+            mornye: mornye,
+            overrides: [
+              initialSettingsProvider.overrideWithValue(
+                const AppSettings(lyricsAiModel: 'gpt-4.1-mini'),
+              ),
+              playbackStateProvider.overrideWith(
+                (ref) => const Stream<PlaybackState>.empty(),
+              ),
+              currentMediaItemProvider.overrideWith(_MediaItems.new),
+              lyricsAiKeyStoreProvider.overrideWithValue(
+                MemoryLyricsAiKeyStore({'openai': 'sk-test-1234'}),
+              ),
+              lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+            ],
+            home: Scaffold(
+              body: PlayerLyricsSection(
+                metadata: metadata,
+                seekPreview: preview,
+                colorScheme: const ColorScheme.dark(),
+                isActive: true,
+                options: LyricsOptionsButton(
+                  metadata: metadata,
+                  colorScheme: const ColorScheme.dark(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final pane = tester.getRect(find.byType(PlayerLyricsSection));
+        final lines = tester.getRect(find.byType(SyncedLyricsView));
+        final options = tester.getRect(
+          find.byKey(const ValueKey('lyrics-language-options')),
+        );
+        // A short Material pane on a computer ends its lines above the
+        // button; a phone's player keeps its own layout.
+        if (height < 360 && desktop && !mornye) {
+          expect(lines.bottom, lessThanOrEqualTo(options.top));
+        } else {
+          expect(lines.bottom, pane.bottom);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     for (final desktop in [false, true]) {
       testWidgets('lyrics options fade and reveal without interrupting a menu '
@@ -510,17 +707,17 @@ void main() {
           .receive(
             SharedLyricsTranslation(
               sourceHash: LyricsTranslationSource.of(_lyrics).hash,
-              language: 'id',
+              language: 'es',
               updatedMs: 1,
               result: const LyricsTranslationResult([
-                'Halo di sana',
-                'Dunia yang indah',
+                'Hola a todos',
+                'Un mundo hermoso',
               ]),
             ),
           );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Halo di sana', findRichText: true),
+        find.textContaining('Hola a todos', findRichText: true),
         findsWidgets,
       );
       expect(tester.takeException(), isNull);
@@ -604,6 +801,13 @@ void main() {
             scrollable: find.byType(Scrollable).last,
           );
           await tester.tap(german);
+          if (!mornye) {
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 16));
+            // The check moves to the language before the sheet closes.
+            expect(tester.widget<AppSheetOption>(german).selected, isTrue);
+            expect(requests, isEmpty);
+          }
         } else {
           // The language from settings needs no sheet.
           await tester.tap(find.text('Translate to Deutsch'));
@@ -1090,6 +1294,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a Material phone shows every option without an expander', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        mornye: false,
+        overrides: [
+          initialSettingsProvider.overrideWithValue(const AppSettings()),
+          lyricsAiKeyStoreProvider.overrideWithValue(MemoryLyricsAiKeyStore()),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+        ],
+        home: const LyricsAiTranslationPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final row in [
+      find.text('Extra Instruction'),
+      find.text('Files'),
+      find.byKey(const ValueKey('lyrics-ai-save-to')),
+      find.text('Save Automatically'),
+      find.byKey(const ValueKey('lyrics-ai-translate-downloads')),
+      find.byKey(const ValueKey('lyrics-ai-clear')),
+    ]) {
+      await _reveal(tester, row);
+      expect(row.hitTestable(), findsOneWidget);
+    }
+    // Clearing saved translations is the page's last row.
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('lyrics-ai-clear'))).dy,
+      greaterThan(
+        tester
+            .getTopLeft(
+              find.byKey(const ValueKey('lyrics-ai-translate-downloads')),
+            )
+            .dy,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('settings save the key and test the connection ($mornye)', (
       tester,
@@ -1119,7 +1367,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('sent to the provider'), findsOneWidget);
+      // A phone shows the notice in short.
+      expect(
+        find.textContaining(
+          mornye ? 'sent to the provider' : 'go to your provider',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('OpenAI'), findsOneWidget);
       expect(find.text('Default (gpt-6-luna)'), findsOneWidget);
       // Greyed without a key, and says so.
@@ -1136,9 +1390,15 @@ void main() {
           .opacity;
       expect(dimOf('lyrics-ai-test'), 0.5);
       // Nothing saved yet, so nothing to clear.
+      await _reveal(tester, find.byKey(const ValueKey('lyrics-ai-clear')));
       expect(find.text('No saved translations'), findsOneWidget);
       expect(dimOf('lyrics-ai-clear'), 0.5);
 
+      await _reveal(
+        tester,
+        find.byKey(const ValueKey('lyrics-ai-api-key')),
+        step: -200,
+      );
       await tester.tap(find.byKey(const ValueKey('lyrics-ai-api-key')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), ' sk-abcdef5678 ');

@@ -55,6 +55,11 @@
     public <init>();
 }
 
+# The code scanner's library creates its parts from names in the manifest.
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+}
+
 # Flutter's fragment builders instantiate this class through reflection.
 -keep,allowoptimization class com.zarz.mornye.MainActivity$ImpellerAwareFlutterFragment {
     public <init>();

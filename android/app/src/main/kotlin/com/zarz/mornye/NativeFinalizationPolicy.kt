@@ -421,12 +421,17 @@ internal object NativeFinalizationPolicy {
             ?: currentFileName
     }
 
+    /** What an extension may ask for; anything else falls back to the input. */
+    private val decryptionExtensions = setOf(
+        ".flac", ".m4a", ".mp4", ".mp3", ".opus", ".ogg", ".aac", ".ac3", ".eac3", ".wav",
+    )
+
     fun resolvePreferredDecryptionExtension(
         inputPath: String,
         requested: String,
     ): String {
         val normalizedRequest = normalizeExtension(requested)
-        if (normalizedRequest.isNotBlank()) return normalizedRequest
+        if (normalizedRequest in decryptionExtensions) return normalizedRequest
         val lower = inputPath.lowercase(Locale.ROOT)
         return when {
             lower.endsWith(".m4a") -> ".flac"

@@ -20,6 +20,7 @@ import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/link_fakes.dart';
@@ -108,6 +109,8 @@ void main() {
   late _StuckTransport transport;
 
   setUp(() {
+    // An offer waits for what this phone lets its computers do.
+    SharedPreferences.setMockInitialValues({});
     client = FakeLinkClient();
     transport = _StuckTransport();
   });

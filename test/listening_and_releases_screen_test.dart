@@ -8,16 +8,23 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
+import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/weekly_releases_screen.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
+import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -69,7 +76,12 @@ void main() {
               widget.title is Text &&
               (widget.title! as Text).data == 'Artist',
         );
-        await tester.scrollUntilVisible(artistTile, 150);
+        // The page's own list, past a wide pane's period pills.
+        await tester.scrollUntilVisible(
+          artistTile,
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         final artistArtwork = find.descendant(
           of: artistTile,
@@ -183,7 +195,11 @@ void main() {
           ('Old', false, null),
         ]) {
           final row = tile(title, artist: artist);
-          await tester.scrollUntilVisible(row, 150);
+          await tester.scrollUntilVisible(
+            row,
+            150,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.pumpAndSettle();
           if (artist && expected == null) {
             expect(artwork(row), findsNothing);
@@ -276,9 +292,359 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Could not check new releases.'), findsOneWidget);
+    // Said as the failure row's plain title.
+    expect(find.text('Could not check new releases'), findsOneWidget);
     expect(find.textContaining('Pull to refresh'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('a Material phone joins Rewind to the switch and keeps the '
+      'totals card neutral', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          listeningSummaryProvider.overrideWith(
+            (ref, period) async => ListeningSummary.fromRows([
+              {
+                'day': '2026-10-01',
+                'track_key': 'one',
+                'title': 'One',
+                'artist': 'Artist',
+                'album': 'Album',
+                'milliseconds': 120000,
+                'plays': 1,
+              },
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ListeningStatisticsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final group = find.ancestor(
+      of: find.text('Record listening'),
+      matching: find.byType(SettingsGroup),
+    );
+    expect(
+      find.descendant(of: group, matching: find.text('Rewind')),
+      findsOneWidget,
+    );
+    expect(find.byType(ListeningRewindEntry), findsNothing);
+    final primary = Theme.of(
+      tester.element(find.text('2 min')),
+    ).colorScheme.primaryContainer;
+    expect(
+      find.ancestor(
+        of: find.text('2 min'),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is AppContentCard && widget.color == primary,
+        ),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (label, size, computer) in [
+    ('tablet', const Size(1000, 900), false),
+    ('computer', const Size(1200, 900), true),
+  ]) {
+    testWidgets('a Material $label takes the phone totals, pills and the '
+        'two ranked lists side by side', (tester) async {
+      debugDesktopPlatformOverride = computer ? true : null;
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      final days = <int>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            listeningSummaryProvider.overrideWith((ref, period) async {
+              days.add(period.days);
+              return ListeningSummary.fromRows([
+                {
+                  'day': '2026-10-01',
+                  'track_key': 'one',
+                  'title': 'One',
+                  'artist': 'Artist',
+                  'album': 'Album',
+                  'milliseconds': 120000,
+                  'plays': 1,
+                },
+              ]);
+            }),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ListeningStatisticsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Rewind joins the switch, and the totals stay on the quiet fill.
+      final group = find.ancestor(
+        of: find.text('Record listening'),
+        matching: find.byType(SettingsGroup),
+      );
+      expect(
+        find.descendant(of: group, matching: find.text('Rewind')),
+        findsOneWidget,
+      );
+      // The total leads; the rows below repeat the minutes.
+      final total = find.text('2 min').first;
+      final colors = Theme.of(tester.element(total)).colorScheme;
+      expect(
+        find.ancestor(
+          of: total,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is AppContentCard &&
+                widget.color == colors.primaryContainer,
+          ),
+        ),
+        findsNothing,
+      );
+      expect(tester.widget<Text>(total).style?.color, colors.primary);
+      // The period is pills sized to their labels, at the start.
+      expect(find.byType(LibraryPill), findsNWidgets(3));
+      final week = find.byKey(const ValueKey('listening-period-7'));
+      final month = find.byKey(const ValueKey('listening-period-30'));
+      expect(tester.widget<LibraryPill>(week).selected, isTrue);
+      expect(tester.getSize(week).width, lessThan(size.width / 3));
+      await tester.tap(month);
+      await tester.pumpAndSettle();
+      expect(tester.widget<LibraryPill>(month).selected, isTrue);
+      expect(days.last, 30);
+      // Top artists and Top tracks stand side by side.
+      final artists = tester.getTopLeft(find.text('Top artists'));
+      final tracks = tester.getTopLeft(find.text('Top tracks'));
+      expect(tracks.dy, artists.dy);
+      expect(tracks.dx, greaterThan(artists.dx + 300));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final state in ['loading', 'failed', 'empty', 'loaded']) {
+    testWidgets('a wide Material window keeps the $state statistics on the '
+        'edges of the switch group', (tester) async {
+      debugDesktopPlatformOverride = true;
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            listeningSummaryProvider.overrideWith((ref, period) async {
+              switch (state) {
+                case 'loading':
+                  return Completer<ListeningSummary>().future;
+                case 'failed':
+                  throw StateError('offline');
+                case 'empty':
+                  return ListeningSummary.fromRows(const []);
+              }
+              return ListeningSummary.fromRows([
+                {
+                  'day': '2026-10-01',
+                  'track_key': 'one',
+                  'title': 'One',
+                  'artist': 'Artist',
+                  'album': 'Album',
+                  'milliseconds': 120000,
+                  'plays': 1,
+                },
+              ]);
+            }),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ListeningStatisticsScreen(),
+          ),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      Rect surface(Finder of, Type type) => tester.getRect(
+        find.ancestor(of: of, matching: find.byType(type)).first,
+      );
+      // The page already centers its content, so the group sits on the
+      // same edges as the cards, pills and rows below it.
+      final group = surface(find.text('Rewind'), Material);
+      void spans(Rect rect) =>
+          expect((rect.left, rect.right), (group.left, group.right));
+      expect(group.left, 96);
+      expect(
+        tester
+            .getRect(
+              find.descendant(
+                of: find.byKey(const ValueKey('listening-period-7')),
+                matching: find.byType(ExpressivePressable),
+              ),
+            )
+            .left,
+        group.left,
+      );
+      switch (state) {
+        case 'loading':
+          spans(surface(find.byType(SkeletonBox).first, DecoratedBox));
+        case 'failed':
+          spans(
+            tester.getRect(
+              find
+                  .descendant(
+                    of: find.byType(ErrorCard),
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first,
+            ),
+          );
+        case 'empty':
+          spans(surface(find.text('0 min'), DecoratedBox));
+        case 'loaded':
+          spans(surface(find.text('2 min').first, DecoratedBox));
+          spans(surface(find.text('Oct 1'), Material));
+          expect(
+            tester.getTopLeft(find.text('Recent listening days · minutes')).dx,
+            group.left + 16,
+          );
+          // The two ranked lists share the group's width.
+          expect(surface(find.text('Artist').first, Material).left, group.left);
+          expect(surface(find.text('One'), Material).right, group.right);
+          expect(
+            tester.getTopLeft(find.text('Top artists')).dx,
+            group.left + 16,
+          );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (label, size, mornye) in [
+    ('Material phone', const Size(393, 851), false),
+    ('Material tablet', const Size(800, 1280), false),
+    ('Mornye phone', const Size(393, 851), true),
+  ]) {
+    testWidgets('a $label starts the loading headings where the figures put '
+        'them', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final summary = Completer<ListeningSummary>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            listeningSummaryProvider.overrideWith(
+              (ref, period) => summary.future,
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.light) : ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ListeningStatisticsScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      // Short enough to show where it sits in a phone's width.
+      final heading = find.text('Top artists');
+      expect(find.byType(SkeletonBox), findsWidgets);
+      final loading = tester.getTopLeft(heading).dx;
+      summary.complete(
+        ListeningSummary.fromRows([
+          {
+            'day': '2026-10-01',
+            'track_key': 'one',
+            'title': 'One',
+            'artist': 'Artist',
+            'album': 'Album',
+            'milliseconds': 120000,
+            'plays': 1,
+          },
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SkeletonBox), findsNothing);
+      await tester.scrollUntilVisible(
+        heading,
+        300,
+        scrollable: find
+            .byWidgetPredicate(
+              (widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      expect(loading, tester.getTopLeft(heading).dx);
+      expect(loading, 32);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a Material tablet keeps the failure row on the switch '
+      'group\'s edges', (tester) async {
+    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          listeningSummaryProvider.overrideWith(
+            (ref, period) async => throw StateError('offline'),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ListeningStatisticsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The tonal row has no margin of its own, so it lines up with the
+    // group above it; a margin on it would pull it inside.
+    final group = tester.getRect(
+      find
+          .ancestor(of: find.text('Rewind'), matching: find.byType(Material))
+          .first,
+    );
+    final row = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(ErrorCard),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    expect(row.top, greaterThan(group.bottom));
+    expect((row.left, row.right), (group.left, group.right));
+    expect(tester.takeException(), isNull);
   });
 
   _desktopReleaseTests();
@@ -375,6 +741,47 @@ void _desktopReleaseTests() {
     await pump(tester, mornye: false, feed: feed);
     expect(find.byType(DesktopAlbumTile), findsNothing);
     expect(find.byType(ListTile), findsWidgets);
+  });
+
+  testWidgets('a Material phone boxes releases with the artist and date on '
+      'one line', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final date = DateTime.now().subtract(const Duration(days: 1));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          weeklyReleasesProvider.overrideWith(
+            (ref, refresh) async => WeeklyReleaseFeed([
+              for (final n in [1, 2])
+                WeeklyRelease(
+                  id: '$n',
+                  name: 'Release $n',
+                  artist: 'Artist',
+                  providerId: 'provider-a',
+                  date: date,
+                ),
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const WeeklyReleasesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ListTile), findsNothing);
+    final rows = tester.widgetList<TrackCard>(find.byType(TrackCard));
+    expect(rows, hasLength(2));
+    expect(rows.map((row) => row.style), everyElement(TrackCardStyle.filled));
+    expect(find.textContaining('Artist · '), findsNWidgets(2));
+    // The note sits under the title's 24.
+    expect(tester.getTopLeft(find.textContaining('Recent albums')).dx, 24);
+    expect(tester.takeException(), isNull);
   });
 }
 

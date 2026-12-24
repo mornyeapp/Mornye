@@ -6,6 +6,9 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
   /// Whether [source] is a paired computer or phone over Mornye Link.
   final bool link;
 
+  /// Whether that device is a phone.
+  final bool phone;
+
   /// Files the last finished scan of [source] could not read.
   final LibraryScanFailures? failures;
   final bool isScanning;
@@ -23,6 +26,7 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
   const _LibrarySourceSettingsItem({
     required this.source,
     this.link = false,
+    this.phone = false,
     required this.failures,
     required this.isScanning,
     required this.isFinalizing,
@@ -54,7 +58,9 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
     if (diff.inHours < 1) return context.l10n.timeMinutesAgo(diff.inMinutes);
     if (diff.inDays < 1) return context.l10n.timeHoursAgo(diff.inHours);
     if (diff.inDays < 7) return context.l10n.dateDaysAgo(diff.inDays);
-    return '${value.day}/${value.month}/${value.year}';
+    return DateFormat.yMMMd(
+      Localizations.localeOf(context).toLanguageTag(),
+    ).format(value);
   }
 
   Future<void> _showActions(BuildContext context) async {
@@ -214,7 +220,9 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
       enabled: enabled,
       child: SettingsItem(
         icon: link
-            ? Icons.computer
+            ? phone
+                  ? Icons.phone_android
+                  : Icons.computer
             : source.path.startsWith('network://')
             ? Icons.dns_outlined
             : source.isRemovable
@@ -352,8 +360,9 @@ class _LibraryHeroCard extends StatelessWidget {
     if (diff.inHours < 1) return context.l10n.timeMinutesAgo(diff.inMinutes);
     if (diff.inDays < 1) return context.l10n.timeHoursAgo(diff.inHours);
     if (diff.inDays < 7) return context.l10n.dateDaysAgo(diff.inDays);
-
-    return '${lastScannedAt!.day}/${lastScannedAt!.month}/${lastScannedAt!.year}';
+    return DateFormat.yMMMd(
+      Localizations.localeOf(context).toLanguageTag(),
+    ).format(lastScannedAt!);
   }
 
   String _scanStatus(BuildContext context) => scanIsFinalizing
@@ -445,6 +454,163 @@ class _LibraryHeroCard extends StatelessWidget {
     );
   }
 
+  /// The big count. Material rolls it to each new value, so a scan counts
+  /// up and a finished one settles on the library's size.
+  Widget _count(BuildContext context, int count) {
+    final theme = Theme.of(context);
+    if (!materialRefreshedLayout(context)) {
+      return Text(
+        count.toString(),
+        style: TextStyle(
+          fontSize: 48,
+          fontWeight: FontWeight.bold,
+          color: theme.colorScheme.onSurface,
+          height: 1.0,
+          letterSpacing: -2,
+        ),
+      );
+    }
+    final motion = AppMotion.surface(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: count.toDouble(), end: count.toDouble()),
+      duration: motion.duration,
+      curve: motion.curve,
+      builder: (context, value, _) => Text(
+        value.round().toString(),
+        style: theme.textTheme.headlineMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: theme.colorScheme.onSurface,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+
+  /// Material's summary: the count and the scan line in one group
+  /// box, as Storage & Cache heads its page.
+  Widget _buildPhone(
+    BuildContext context, {
+    required int displayCount,
+    required bool indeterminate,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final note = theme.textTheme.bodyMedium?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    final file = scanCurrentFile?.trim() ?? '';
+    return SettingsGroup(
+      connected: true,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.rowPaddingH,
+            vertical: tokens.gapLg,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (isScanning) ...[
+                Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 14,
+                      child: scanIsPaused
+                          ? AppIcon(
+                              Icons.pause_rounded,
+                              size: 14,
+                              color: colorScheme.primary,
+                            )
+                          : const AppLoadingIndicator(size: 14, strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      scanIsPaused
+                          ? context.l10n.libraryScanPaused
+                          : context.l10n.libraryScanning,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+              ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  _count(context, displayCount),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      isScanning
+                          ? context.l10n.libraryFilesUnit(scannedFiles)
+                          : context.l10n.libraryTracksUnit(displayCount),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (!isScanning && excludedDownloadedCount > 0)
+                Text(
+                  context.l10n.libraryDownloadsHistoryExcluded(
+                    excludedDownloadedCount,
+                  ),
+                  style: note,
+                ),
+              const SizedBox(height: 12),
+              if (isScanning) ...[
+                AppProgressIndicator.linear(
+                  value: indeterminate
+                      ? null
+                      : scanTotalFiles > 0
+                      ? scanProgress / 100
+                      : 0,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                const SizedBox(height: 8),
+                Text(_scanStatus(context), style: note),
+                if (!scanIsFinalizing && file.isNotEmpty)
+                  Text(
+                    file,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: note,
+                  ),
+              ] else ...[
+                Row(
+                  children: [
+                    AppIcon(
+                      Icons.history,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        context.l10n.libraryLastScanned(
+                          _formatLastScanned(context),
+                        ),
+                        style: note,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -480,6 +646,13 @@ class _LibraryHeroCard extends StatelessWidget {
           displayCount: displayCount,
           indeterminate: showIndeterminateProgress,
         ),
+      );
+    }
+    if (materialRefreshedLayout(context)) {
+      return _buildPhone(
+        context,
+        displayCount: displayCount,
+        indeterminate: showIndeterminateProgress,
       );
     }
 
@@ -599,16 +772,7 @@ class _LibraryHeroCard extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    displayCount.toString(),
-                    style: TextStyle(
-                      fontSize: 48,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurface,
-                      height: 1.0,
-                      letterSpacing: -2,
-                    ),
-                  ),
+                  child: _count(context, displayCount),
                 ),
                 const SizedBox(height: 4),
                 Text(

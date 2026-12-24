@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/album_gap_fill.dart';
@@ -10,6 +12,7 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/album_track_metadata.dart';
+import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/provider_resource_ids.dart';
 import 'package:mornye/utils/string_utils.dart';
 
@@ -20,6 +23,8 @@ typedef AlbumGapFinder =
       required void Function(int done, int total) onProgress,
       required bool Function() cancelled,
     });
+
+final _log = AppLogger('AlbumGapFill');
 
 /// The catalogs asked per album, so one no catalog knows costs few requests.
 const _catalogsPerAlbum = 3;
@@ -35,37 +40,90 @@ const LibraryBrowseRequest _everyIncompleteAlbum = (
 );
 
 final albumGapFinderProvider = Provider<AlbumGapFinder>(
-  (ref) => ({required onProgress, required cancelled}) async {
-    final catalogs = metadataLookupOrder(
-      extensionState: ref.read(extensionProvider),
-      allMetadataProviders: ref
-          .read(extensionProvider.notifier)
-          .getAllMetadataProviders(),
-      searchProvider: ref.read(settingsProvider).searchProvider,
-    ).take(_catalogsPerAlbum).toList(growable: false);
-    if (catalogs.isEmpty) return null;
-    final albums = await _loadAlbumGaps(ref);
-    onProgress(0, albums.length);
-    return findMissingAlbumSongs(
-      albums,
-      cancelled: cancelled,
-      onProgress: (done) => onProgress(done, albums.length),
-      lookUp: (album) => lookUpAlbumGap(
-        album,
-        providers: catalogs,
-        search: (providerId, query) => PlatformBridge.customSearchWithExtension(
-          providerId,
-          query,
-          options: const {'filter': 'album', 'limit': 20},
-        ),
-        songs: _catalogAlbumSongs,
-      ),
-    );
-  },
+  (ref) => _finder(ref, () => _loadAlbumGaps(ref)),
 );
 
-/// Every incomplete album once, with the places both the downloads and the
-/// scanned songs hold.
+/// The same search for one album.
+final oneAlbumGapFinderProvider = Provider.autoDispose
+    .family<AlbumGapFinder, AlbumGap>(
+      (ref, album) => _finder(ref, () async => [album]),
+    );
+
+/// An album of the Library by its `album_key`, with the names to show.
+typedef LibraryAlbumId = ({String key, String name, String artist});
+
+/// The album when its tags say that songs are missing, else null.
+final libraryAlbumGapProvider = FutureProvider.autoDispose
+    .family<AlbumGap?, LibraryAlbumId>((ref, album) async {
+      final includeLocal = ref.watch(
+        settingsProvider.select((s) => s.localLibraryEnabled),
+      );
+      ref.watch(downloadHistoryProvider.select((s) => s.loadedIndexVersion));
+      if (includeLocal) {
+        ref.watch(localLibraryProvider.select((s) => s.loadedIndexVersion));
+      }
+      try {
+        final completeness = await LibraryDatabase.instance
+            .getAlbumCompleteness(album.key, includeLocal: includeLocal);
+        if (completeness?.status != 'incomplete') return null;
+        return await _albumGap(
+          album,
+          expected: completeness!.expected,
+          includeLocal: includeLocal,
+        );
+      } catch (error) {
+        _log.w('Could not check an album for missing songs: $error');
+        return null;
+      }
+    });
+
+AlbumGapFinder _finder(Ref ref, Future<List<AlbumGap>> Function() load) =>
+    ({required onProgress, required cancelled}) async {
+      final catalogs = metadataLookupOrder(
+        extensionState: ref.read(extensionProvider),
+        allMetadataProviders: ref
+            .read(extensionProvider.notifier)
+            .getAllMetadataProviders(),
+        searchProvider: ref.read(settingsProvider).searchProvider,
+      ).take(_catalogsPerAlbum).toList(growable: false);
+      if (catalogs.isEmpty) return null;
+      final albums = await load();
+      onProgress(0, albums.length);
+      return findMissingAlbumSongs(
+        albums,
+        cancelled: cancelled,
+        onProgress: (done) => onProgress(done, albums.length),
+        lookUp: (album) => lookUpAlbumGap(
+          album,
+          providers: catalogs,
+          search: (providerId, query) =>
+              PlatformBridge.customSearchWithExtension(
+                providerId,
+                query,
+                options: const {'filter': 'album', 'limit': 20},
+              ),
+          songs: _catalogAlbumSongs,
+        ),
+      );
+    };
+
+/// Both the downloads and the scanned songs of [album] hold places.
+Future<AlbumGap> _albumGap(
+  LibraryAlbumId album, {
+  required int? expected,
+  required bool includeLocal,
+}) async => AlbumGap.fromRows(
+  name: album.name,
+  artist: album.artist,
+  expected: expected,
+  rows: [
+    ...await HistoryDatabase.instance.getAlbumSlotRows(album.key),
+    if (includeLocal)
+      ...await LibraryDatabase.instance.getAlbumSlotRows(album.key),
+  ],
+);
+
+/// Every incomplete album once.
 Future<List<AlbumGap>> _loadAlbumGaps(Ref ref) async {
   final includeLocal = ref.read(settingsProvider).localLibraryEnabled;
   final page = await ref.read(libraryBrowsePageLoaderProvider)((
@@ -79,15 +137,10 @@ Future<List<AlbumGap>> _loadAlbumGaps(Ref ref) async {
   for (final entry in page.entries) {
     if (!seen.add(entry.key)) continue;
     albums.add(
-      AlbumGap.fromRows(
-        name: entry.name,
-        artist: entry.artist,
+      await _albumGap(
+        (key: entry.key, name: entry.name, artist: entry.artist),
         expected: entry.completeness?.expected,
-        rows: [
-          ...await HistoryDatabase.instance.getAlbumSlotRows(entry.key),
-          if (includeLocal)
-            ...await LibraryDatabase.instance.getAlbumSlotRows(entry.key),
-        ],
+        includeLocal: includeLocal,
       ),
     );
   }

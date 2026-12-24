@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/explore_provider.dart';
+import 'package:mornye/providers/home_status_provider.dart';
 import 'package:mornye/services/listening_statistics.dart' show listeningDay;
 import 'package:mornye/utils/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,8 +84,8 @@ final homeTopPicksExtensionProvider = Provider<String?>(
 final homeTopPicksProvider = FutureProvider<List<ExploreItem>>((ref) async {
   final extensionId = ref.watch(homeTopPicksExtensionProvider);
   if (extensionId == null) return const [];
+  final day = listeningDay(ref.watch(homeTodayProvider));
   final prefs = await SharedPreferences.getInstance();
-  final day = listeningDay(DateTime.now());
   final cached = _decode(prefs.getString(_cacheKey));
   final usable = cached?.extensionId == extensionId ? cached : null;
   if (usable != null && usable.day == day) return usable.items;

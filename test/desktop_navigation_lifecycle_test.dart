@@ -110,7 +110,6 @@ void main() {
         ShellTab.library,
       ]);
 
-      // Navigate back to library
       expect(ShellNavigationService.navigateBack(), isTrue);
       expect(ShellNavigationService.currentTabForTesting, ShellTab.library);
       expect(ShellNavigationService.canNavigateForward, isTrue);
@@ -118,7 +117,6 @@ void main() {
         ShellTab.settings,
       ]);
 
-      // Navigate back to home
       expect(ShellNavigationService.navigateBack(), isTrue);
       expect(ShellNavigationService.currentTabForTesting, ShellTab.home);
       expect(ShellNavigationService.canNavigateBack, isFalse);
@@ -127,14 +125,12 @@ void main() {
         ShellTab.library,
       ]);
 
-      // Navigate forward to library
       expect(ShellNavigationService.navigateForward(), isTrue);
       expect(ShellNavigationService.currentTabForTesting, ShellTab.library);
       expect(ShellNavigationService.forwardHistoryForTesting, [
         ShellTab.settings,
       ]);
 
-      // New navigation clears forward stack
       ShellNavigationService.recordTabVisit(ShellTab.search);
       expect(ShellNavigationService.currentTabForTesting, ShellTab.search);
       expect(ShellNavigationService.canNavigateForward, isFalse);
@@ -203,13 +199,11 @@ void main() {
       'Non-Home initial tab does not record false Home visit and returns correctly with Back',
       () {
         ShellNavigationService.resetHistory();
-        // First recorded visit establishes initial tab without false history
         ShellNavigationService.recordTabVisit(ShellTab.library);
         expect(ShellNavigationService.canNavigateBack, isFalse);
         expect(ShellNavigationService.backHistoryForTesting, isEmpty);
         expect(ShellNavigationService.currentTabForTesting, ShellTab.library);
 
-        // Navigating elsewhere pushes the actual initial tab
         ShellNavigationService.recordTabVisit(ShellTab.settings);
         expect(ShellNavigationService.canNavigateBack, isTrue);
         expect(ShellNavigationService.backHistoryForTesting, [
@@ -217,13 +211,11 @@ void main() {
         ]);
         expect(ShellNavigationService.currentTabForTesting, ShellTab.settings);
 
-        // Back returns to the actual initial tab
         expect(ShellNavigationService.navigateBack(), isTrue);
         expect(ShellNavigationService.currentTabForTesting, ShellTab.library);
         expect(ShellNavigationService.canNavigateBack, isFalse);
         expect(ShellNavigationService.canNavigateForward, isTrue);
 
-        // Forward returns to settings
         expect(ShellNavigationService.navigateForward(), isTrue);
         expect(ShellNavigationService.currentTabForTesting, ShellTab.settings);
         expect(ShellNavigationService.canNavigateBack, isTrue);
@@ -264,7 +256,6 @@ void main() {
         ),
       );
 
-      // Back history exists
       expect(ShellNavigationService.canNavigateBack, isTrue);
       expect(ShellNavigationService.currentTabForTesting, ShellTab.library);
     });
@@ -292,7 +283,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(focusNode.hasFocus, isTrue);
 
-        // Escape unfocuses text input first
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
 
@@ -325,21 +315,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Open the dialog
         await tester.tap(find.text('Open Dialog'));
         await tester.pumpAndSettle();
 
         expect(find.text('Test Dialog'), findsOneWidget);
         expect(desktopWindowMode.value, DesktopWindowMode.fullscreen);
 
-        // Press Escape -> Dialog dismisses first! Fullscreen remains intact.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
 
         expect(find.text('Test Dialog'), findsNothing);
         expect(desktopWindowMode.value, DesktopWindowMode.fullscreen);
 
-        // Next Escape -> Leaves fullscreen to windowed
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
 
@@ -362,14 +349,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // First Escape: closes Now Playing player layer back to shell
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
 
         expect(desktopNowPlayingOpen.value, isFalse);
         expect(desktopWindowMode.value, DesktopWindowMode.fullscreen);
 
-        // Second Escape: exits Fullscreen to windowed mode
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
 
@@ -415,12 +400,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Push detail page
         await tester.tap(find.text('Go to Detail'));
         await tester.pumpAndSettle();
         expect(find.text('Detail Page'), findsOneWidget);
 
-        // Escape pops detail page first! Does not navigate tab back.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
 
@@ -548,7 +531,6 @@ void main() {
           ),
         );
 
-        // App starts directly on Library without visiting Home
         ShellNavigationService.resetHistory(initialTab: ShellTab.library);
         currentActiveTab = ShellTab.library;
 
@@ -562,7 +544,6 @@ void main() {
 
         expect(ShellNavigationService.canNavigateBack, isFalse);
 
-        // User visits Settings
         ShellNavigationService.recordTabVisit(ShellTab.settings);
         currentActiveTab = ShellTab.settings;
         await tester.pumpAndSettle();
@@ -576,13 +557,11 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        // Back returns to Library
         await back();
         expect(currentActiveTab, ShellTab.library);
         // Back history is now exhausted: cannot go back to a non-existent Home
         expect(ShellNavigationService.canNavigateBack, isFalse);
 
-        // Next Back does not change tab
         await back();
         expect(currentActiveTab, ShellTab.library);
       },
@@ -622,7 +601,6 @@ void main() {
         final center = tester.getCenter(find.text('Mouse Test Page'));
         final pointer = TestPointer(1, PointerDeviceKind.mouse);
 
-        // Down with Mouse Button 4 (kBackMouseButton = 0x08)
         await tester.sendEventToBinding(
           pointer.down(center, buttons: kBackMouseButton),
         );
@@ -630,11 +608,9 @@ void main() {
         await tester.sendEventToBinding(pointer.up());
         await tester.pumpAndSettle();
 
-        // Navigated backward from settings to library
         expect(currentActiveTab, ShellTab.library);
         expect(ShellNavigationService.canNavigateForward, isTrue);
 
-        // Down with Mouse Button 5 (kForwardMouseButton = 0x10)
         await tester.sendEventToBinding(
           pointer.down(center, buttons: kForwardMouseButton),
         );
@@ -642,7 +618,6 @@ void main() {
         await tester.sendEventToBinding(pointer.up());
         await tester.pumpAndSettle();
 
-        // Navigated forward from library to settings
         expect(currentActiveTab, ShellTab.settings);
         expect(ShellNavigationService.canNavigateForward, isFalse);
       },
@@ -680,7 +655,6 @@ void main() {
       final center = tester.getCenter(find.text('Mouse Hold Page'));
       final pointer = TestPointer(2, PointerDeviceKind.mouse);
 
-      // Down with Mouse Button 4
       await tester.sendEventToBinding(
         pointer.down(center, buttons: kBackMouseButton),
       );
@@ -688,7 +662,6 @@ void main() {
 
       expect(currentActiveTab, ShellTab.library);
 
-      // Move while held: should NOT trigger another back navigation!
       await tester.sendEventToBinding(
         pointer.move(center + const Offset(10, 10), buttons: kBackMouseButton),
       );
@@ -703,7 +676,6 @@ void main() {
 
       expect(currentActiveTab, ShellTab.library);
 
-      // Release
       await tester.sendEventToBinding(pointer.up());
       await tester.pumpAndSettle();
 
@@ -732,7 +704,6 @@ void main() {
       final sliderFinder = find.byType(Slider);
       expect(sliderFinder, findsOneWidget);
 
-      // Tap slider with primary mouse button
       final topLeft = tester.getTopLeft(sliderFinder);
       final bottomRight = tester.getBottomRight(sliderFinder);
       final target = Offset(
@@ -743,7 +714,6 @@ void main() {
       await tester.tapAt(target);
       await tester.pumpAndSettle();
 
-      // Value updated properly via primary button click
       expect(sliderVal, greaterThan(0.7));
     });
   });
@@ -846,7 +816,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Browser Back key on desktop platform
       await tester.sendKeyEvent(
         LogicalKeyboardKey.browserBack,
         platform: 'windows',
@@ -857,7 +826,6 @@ void main() {
       expect(currentActiveTab, ShellTab.home);
       expect(ShellNavigationService.canNavigateForward, isTrue);
 
-      // Browser Forward key on desktop platform
       await tester.sendKeyEvent(
         LogicalKeyboardKey.browserForward,
         platform: 'windows',

@@ -1,11 +1,32 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/extension_auth_launcher.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/utils/download_error_type.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'a silent session returned by preflight needs no browser or callback',
+    () async {
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'getExtensionPendingAuth');
+        return {'authenticated': true};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final result = openVerificationAndAwaitGrant(
+        'example.a',
+        browserMode: 'external',
+      );
+      expect(await result.timeout(const Duration(seconds: 2)), isTrue);
+    },
+  );
+
   test('typed provider auth errors override misleading verification text', () {
     for (final type in [
       'authentication_error',

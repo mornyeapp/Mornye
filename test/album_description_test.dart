@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show desktopReadingMaxWidth;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/widgets/album_description.dart';
@@ -11,6 +13,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -233,13 +236,68 @@ void main() {
     });
   }
 
-  testWidgets('under a sheet edge the text adds no space above itself', (
+  testWidgets('a phone boxes the notes as a row that gives under a press', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(393, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    Future<({double top, double height})> text({required bool edge}) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: AlbumDescription(
+            title: 'Example Album',
+            description: List.filled(6, 'Songs about the sea.').join(' '),
+            underSheetEdge: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final box = find.byKey(const ValueKey('album-description-box'));
+    expect(box, findsOneWidget);
+    // A box in the rows' fill, not a rule under loose text.
+    expect(find.byType(Divider), findsNothing);
+    final surface = find.descendant(
+      of: box,
+      matching: find.byType(ExpressivePressable),
+    );
+    final rest = tester.getRect(surface).width;
+    final gesture = await tester.startGesture(tester.getCenter(surface));
+    await tester.pump(kPressTimeout);
+    await tester.pump(const Duration(milliseconds: 200));
+    final material = find.descendant(
+      of: surface,
+      matching: find.byType(Material),
+    );
+    final pressed = tester.getRect(material.first).width;
+    expect(pressed, lessThan(rest));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    // The reading sheet takes the app's sheet title and keeps Close.
+    expect(
+      find.byKey(const ValueKey('album-description-sheet')),
+      findsOneWidget,
+    );
+    expect(find.byType(HeaderCircleButton), findsNothing);
+    await tester.tap(findByTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectionArea), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a wide window keeps the notes box at the list column\'s start '
+      'a reading length long, and under a sheet edge it adds no space above '
+      'itself', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1440, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<Rect> box({required bool edge}) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData(),
@@ -256,16 +314,25 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final rect = tester.getRect(find.text('A short description.'));
-      return (top: rect.top, height: rect.height);
+      return tester.getRect(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('album-description-box')),
+              matching: find.byType(ExpressivePressable),
+            )
+            .first,
+      );
     }
 
-    final plain = await text(edge: false);
-    final tight = await text(edge: true);
+    final plain = await box(edge: false);
+    final tight = await box(edge: true);
     expect(plain.top, 8);
-    // No padding above, and the first line gives up its own space above.
     expect(tight.top, 0);
-    expect(tight.height, lessThan(plain.height));
+    // The list's centred 1280 dp column and its 16 dp row margin; a
+    // computer keeps the lines to a reading length.
+    expect(plain.left, 80 + 16);
+    expect(plain.right, 80 + 16 + desktopReadingMaxWidth);
+    expect(find.byType(Divider), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -16,8 +16,6 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 
-import 'support/tooltip_finder.dart';
-
 class _Settings extends SettingsNotifier {
   @override
   AppSettings build() => const AppSettings();
@@ -102,6 +100,9 @@ Future<_Collections> _pump(
   return collections;
 }
 
+/// The queue header's menu, which holds its actions.
+final _more = find.byKey(const ValueKey('queue-more'));
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -117,7 +118,9 @@ void main() {
             MediaItem(id: name, title: name, artist: 'Artist'),
         ],
       );
-      await tester.tap(findByTooltip('Save queue as playlist'));
+      await tester.tap(_more);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save queue as playlist'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Evening'));
       await tester.pump();
@@ -146,18 +149,13 @@ void main() {
         mornye: mornye,
         queue: [MediaItem(id: 'one', title: 'One', artist: 'Artist')],
       );
-      expect(findByTooltip('Save queue as playlist'), findsOneWidget);
+      expect(_more, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('an empty queue has nothing to save ($mornye)', (tester) async {
       await _pump(tester, mornye: mornye, queue: const []);
-      final save = findByTooltip('Save queue as playlist');
-      if (save.evaluate().isNotEmpty) {
-        await tester.tap(save, warnIfMissed: false);
-        await tester.pumpAndSettle();
-      }
-      expect(find.text('Evening'), findsNothing);
+      expect(_more, findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

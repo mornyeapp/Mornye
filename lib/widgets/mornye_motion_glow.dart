@@ -60,25 +60,28 @@ class MornyeMotionGlow extends ConsumerStatefulWidget {
 
   /// How far into the fade the one colour starts: under the part of the soft
   /// copy that hides the artwork, so its upper edge is never seen.
-  static const colourStart = 0.55;
+  static const colourStart = 0.4;
 
   /// Ease into the blur over the sharp art, then ease out over the sampled
   /// colour. The narrow opaque section hides the start of the colour layer.
-  static LinearGradient _mask(double tailOpacity) => LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    stops: const [0, 0.12, 0.4, 0.53, 0.57, 0.67, 0.9, 1],
-    colors: [
-      Colors.transparent,
-      const Color(0x1f000000),
-      const Color(0xdf000000),
+  static LinearGradient _mask(double tailOpacity) {
+    final into = mornyeEasedGradient(
+      Colors.black.withValues(alpha: 0),
       Colors.black,
+      end: colourStart - 0.02,
+    );
+    final out = mornyeEasedGradient(
       Colors.black,
-      Colors.black.withValues(alpha: ui.lerpDouble(0.87, 1, tailOpacity)!),
-      Colors.black.withValues(alpha: ui.lerpDouble(0.12, 1, tailOpacity)!),
       Colors.black.withValues(alpha: tailOpacity),
-    ],
-  );
+      start: colourStart + 0.02,
+    );
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: [...into.stops!, ...out.stops!],
+      colors: [...into.colors, ...out.colors],
+    );
+  }
 
   static final softMask = _mask(0);
   static final softImmersiveMask = _mask(1);

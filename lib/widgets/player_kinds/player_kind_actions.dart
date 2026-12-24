@@ -95,7 +95,10 @@ Future<void> markPlayerEpisodePlayed(
         .read(podcastRepositoryProvider)
         .findEpisode(item.id);
     if (episode != null) {
-      await ref.read(podcastActionsProvider).markPlayed(episode, true);
+      // Below, for another device's episode too.
+      await ref
+          .read(podcastActionsProvider)
+          .markPlayed(episode, true, movePlayer: false);
     } else {
       await ref
           .read(podcastProgressStoreProvider)

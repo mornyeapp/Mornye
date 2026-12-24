@@ -10,7 +10,7 @@ import 'dart:io';
 ///    whose generated body is identical to English, letting Dart AOT drop
 ///    thousands of duplicate fallback getters and methods.
 /// 3. Language-only intermediate classes (`es`, `pt`, `zh`) are omitted when
-///    only a country variant (`es_ES`, `pt_PT`, `zh_CN`) is enabled.
+///    only regional variants are enabled. The first variant is the default.
 ///
 /// Usage:
 /// ```sh
@@ -25,6 +25,25 @@ Future<void> main(List<String> args) async {
   final projectRoot = File.fromUri(Platform.script).parent.parent;
   await generateCompactL10n(projectRoot: projectRoot);
 }
+
+/// [translation] without the spaces and line breaks translators left around
+/// a text, and without empty texts, which fall back to English.
+Map<String, dynamic> cleanTranslation(
+  Map<String, dynamic> english,
+  Map<String, dynamic> translation,
+) {
+  bool padded(Object? text) => text is String && text != text.trim();
+  return {
+    for (final MapEntry(:key, :value) in translation.entries)
+      if (key.startsWith('@') || value is! String)
+        key: value
+      else if (value.trim().isNotEmpty)
+        key: padded(english[key]) ? value : value.trim(),
+  };
+}
+
+Map<String, dynamic> _readArb(File file) =>
+    jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
 
 Future<void> generateCompactL10n({required Directory projectRoot}) async {
   final supportedFile = File(
@@ -69,16 +88,24 @@ Future<void> generateCompactL10n({required Directory projectRoot}) async {
     // Map language -> country variants among active locales.
     final activeSet = activeCodes.toSet();
     final countryOnlyLangs = <String, String>{};
+    final english = _readArb(File('${arbSourceDir.path}/app_en.arb'));
     for (final code in activeCodes) {
       final src = File('${arbSourceDir.path}/app_$code.arb');
       if (!src.existsSync()) {
         throw StateError('Missing ARB for active locale "$code": ${src.path}');
       }
-      src.copySync('${tempArb.path}/app_$code.arb');
+      final copy = File('${tempArb.path}/app_$code.arb');
+      if (code == 'en') {
+        src.copySync(copy.path);
+      } else {
+        copy.writeAsStringSync(
+          jsonEncode(cleanTranslation(english, _readArb(src))),
+        );
+      }
       if (code.contains('_')) {
         final lang = code.split('_').first;
         if (!activeSet.contains(lang)) {
-          countryOnlyLangs[lang] = code;
+          countryOnlyLangs.putIfAbsent(lang, () => code);
           File(
             '${tempArb.path}/app_$lang.arb',
           ).writeAsStringSync(jsonEncode({'@@locale': lang}));

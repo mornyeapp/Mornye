@@ -12,7 +12,6 @@ const podcastUserAgent = '${AppInfo.appName}/${AppInfo.version}';
 String podcastHash16(String value) =>
     sha1.convert(utf8.encode(value)).toString().substring(0, 16);
 
-/// The id of the show whose feed is [feedUrl].
 String podcastShowId(String feedUrl) => 'podcast:${podcastHash16(feedUrl)}';
 
 /// The 16 hex digits of a show id, used in episode ids and folder names.
@@ -105,6 +104,7 @@ class PodcastShow {
     this.language,
     this.categories = const [],
     this.explicit = false,
+    this.serial = false,
     this.subscribedAt,
     this.lastRefreshed,
     this.etag,
@@ -123,6 +123,9 @@ class PodcastShow {
   final String? language;
   final List<String> categories;
   final bool explicit;
+
+  /// The feed asks for its episodes to be heard in order.
+  final bool serial;
   final DateTime? subscribedAt;
   final DateTime? lastRefreshed;
 
@@ -159,6 +162,7 @@ class PodcastShow {
     language: language ?? this.language,
     categories: categories ?? this.categories,
     explicit: explicit ?? this.explicit,
+    serial: serial,
     subscribedAt: subscribedAt ?? this.subscribedAt,
     lastRefreshed: lastRefreshed ?? this.lastRefreshed,
     etag: clearValidators ? etag : etag ?? this.etag,
@@ -179,6 +183,7 @@ class PodcastShow {
     language: language,
     categories: categories,
     explicit: explicit,
+    serial: serial,
     lastRefreshed: lastRefreshed,
     etag: etag,
     lastModified: lastModified,
@@ -195,6 +200,7 @@ class PodcastShow {
     if (language != null) 'language': language,
     if (categories.isNotEmpty) 'categories': categories,
     if (explicit) 'explicit': true,
+    if (serial) 'serial': true,
     if (subscribedAt != null)
       'subscribedAt': subscribedAt!.toUtc().toIso8601String(),
     if (lastRefreshed != null)
@@ -224,6 +230,7 @@ class PodcastShow {
           if (category is String) category,
       ],
       explicit: json['explicit'] == true,
+      serial: json['serial'] == true,
       subscribedAt: _date(json['subscribedAt']),
       lastRefreshed: _date(json['lastRefreshed']),
       etag: json['etag'] as String?,

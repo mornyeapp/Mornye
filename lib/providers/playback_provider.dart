@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/track.dart';
@@ -207,9 +208,11 @@ class PlaybackController extends Notifier<PlaybackState> {
       final handler = await player.ensureInitialized();
       if (!ref.mounted || request.isCompleted) return;
       if (handler == null) return await _openPath(song.source);
-      if (player.remote case final remote?) {
+      if (player.pickTarget case final remote?) {
         final queue = await load(request.future);
-        if (!ref.mounted || request.isCompleted || player.remote != remote) {
+        if (!ref.mounted ||
+            request.isCompleted ||
+            player.pickTarget != remote) {
           return;
         }
         return await remote.playAll(
@@ -257,8 +260,9 @@ class PlaybackController extends Notifier<PlaybackState> {
     await _openExternal(recovered ?? path);
   }
 
+  /// Plays [tracks] from [startIndex], or from the next one with a file.
   /// [startPath] is a file already found for the start track; it plays even
-  /// if the batch lookup misses that track.
+  /// if the lookup misses that track.
   Future<void> playTrackList(
     List<Track> tracks, {
     int startIndex = 0,
@@ -266,87 +270,89 @@ class PlaybackController extends Notifier<PlaybackState> {
   }) async {
     if (tracks.isEmpty) return;
     _cancelQueueRequest();
+    final request = _queueRequest = Completer<void>();
 
     final safeStart = startIndex.clamp(0, tracks.length - 1);
-    if (ref.read(settingsProvider).playerMode != 'internal') {
-      var skippedCueVirtualTrack = false;
-      // External playback opens one file. Resolve only candidates actually
-      // visited, preserving the original forward/wrap fallback order.
-      for (var offset = 0; offset < tracks.length; offset++) {
-        final index = (safeStart + offset) % tracks.length;
-        final path =
-            (await resolveTrackFilePaths([tracks[index]])).single ??
-            (offset == 0 ? startPath : null);
-        if (path == null) continue;
-        if (isCueVirtualPath(path)) {
-          skippedCueVirtualTrack = true;
-          continue;
-        }
-        await _openExternal(path);
-        return;
-      }
-      throw Exception(
-        skippedCueVirtualTrack
-            ? cueVirtualTrackRequiresSplitMessage
-            : 'No local audio file is available to open. Download the track first.',
-      );
-    }
-    final resolvedPaths = [...await resolveTrackFilePaths(tracks)];
-    if (startPath != null) resolvedPaths[safeStart] ??= startPath;
-
     if (await _useInternalPlayer()) {
-      final queue = <PlayableMedia>[];
-      int? initialIndex;
-      for (var index = 0; index < tracks.length; index++) {
-        final track = tracks[index];
-        final resolvedPath = resolvedPaths[index];
-        if (resolvedPath == null) continue;
+      final first = await _firstPlayable(
+        tracks,
+        safeStart,
+        startPath,
+        wanted: () => ref.mounted && !request.isCompleted,
+      );
+      if (!ref.mounted || request.isCompleted) return;
+      if (first == null) {
+        throw Exception(
+          'No local audio file is available to play. Download the track first.',
+        );
+      }
+      final song = playableFromTrack(tracks[first.index], first.path);
+      _log.d('Playing "${song.title}" from a list of ${tracks.length}');
+      return playWithQueue(song, (_) async {
+        if (!ref.mounted) return null;
+        final paths = await resolveTrackFilePaths(tracks);
         // Keep the playlist's original order so Previous can reach earlier
         // tracks and reaching its end still respects the player's repeat mode.
-        if (index >= safeStart) initialIndex ??= queue.length;
-        queue.add(playableFromTrack(track, resolvedPath));
-      }
-
-      if (queue.isNotEmpty) {
-        _log.d('Playing ${queue.length} tracks in the internal player');
-        await ref
-            .read(musicPlayerControllerProvider)
-            .playAll(queue, initialIndex: initialIndex ?? 0);
-        return;
-      }
-      throw Exception(
-        'No local audio file is available to play. Download the track first.',
-      );
+        final items = <PlayableMedia>[];
+        var index = 0;
+        for (var i = 0; i < tracks.length; i++) {
+          if (i == first.index) {
+            index = items.length;
+            items.add(song);
+          } else if (paths[i] case final path?) {
+            items.add(playableFromTrack(tracks[i], path));
+          }
+        }
+        return (items: items, index: index);
+      });
     }
 
     var skippedCueVirtualTrack = false;
+    // External playback opens one file. Resolve only candidates actually
+    // visited, preserving the original forward/wrap fallback order.
     for (var offset = 0; offset < tracks.length; offset++) {
       final index = (safeStart + offset) % tracks.length;
-      final track = tracks[index];
-      final resolvedPath = resolvedPaths[index];
-      if (resolvedPath == null) {
-        continue;
-      }
-      if (isCueVirtualPath(resolvedPath)) {
+      final path =
+          (await resolveTrackFilePaths([tracks[index]])).single ??
+          (offset == 0 ? startPath : null);
+      if (path == null) continue;
+      if (isCueVirtualPath(path)) {
         skippedCueVirtualTrack = true;
         continue;
       }
-
-      _log.d(
-        'Opening first available external track for list playback: '
-        '"${track.name}" by ${track.artistName} -> $resolvedPath',
-      );
-      await _openExternal(resolvedPath);
+      await _openExternal(path);
       return;
     }
-
-    if (skippedCueVirtualTrack) {
-      throw Exception(cueVirtualTrackRequiresSplitMessage);
-    }
-
     throw Exception(
-      'No local audio file is available to open. Download the track first.',
+      skippedCueVirtualTrack
+          ? cueVirtualTrackRequiresSplitMessage
+          : 'No local audio file is available to open. Download the track first.',
     );
+  }
+
+  /// The first of [tracks] with a file, from [start] on and else from the
+  /// top. The start song is looked up on its own; past missing ones the
+  /// groups grow, so a list with no files at all still takes few lookups.
+  Future<({int index, String path})?> _firstPlayable(
+    List<Track> tracks,
+    int start,
+    String? startPath, {
+    required bool Function() wanted,
+  }) async {
+    for (final (from, end) in [(start, tracks.length), (0, start)]) {
+      var size = 1;
+      for (var at = from; at < end; size *= 8) {
+        final next = min(at + size, end);
+        final paths = await resolveTrackFilePaths(tracks.sublist(at, next));
+        if (!wanted()) return null;
+        for (var i = 0; i < paths.length; i++) {
+          final path = paths[i] ?? (at + i == start ? startPath : null);
+          if (path != null) return (index: at + i, path: path);
+        }
+        at = next;
+      }
+    }
+    return null;
   }
 
   /// Public wrapper so non-playback features (e.g. M3U export) reuse the

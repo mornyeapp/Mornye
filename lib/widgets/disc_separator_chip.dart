@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 /// "Disc N" chip with a trailing hairline, shown between disc groups in
 /// album track lists.
@@ -20,6 +21,22 @@ class DiscSeparatorChip extends StatelessWidget {
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+    // A Material phone or tablet heads each disc with quiet text in line
+    // with the content of the run under it.
+    if (!isDesktopPlatform) {
+      return Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(28, 20, 16, 4),
+          child: Text(
+            context.l10n.downloadedAlbumDiscHeader(discNumber),
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       );

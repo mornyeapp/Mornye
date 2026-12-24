@@ -14,6 +14,7 @@
 		<string>fr</string>
 		<string>hi</string>
 		<string>id</string>
+		<string>it</string>
 		<string>ja</string>
 		<string>ko</string>
 		<string>nl</string>
@@ -61,6 +62,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>PlayerWidgetAppGroup</key>
 	<string>$(PLAYER_WIDGET_APP_GROUP)</string>
 	<key>UILaunchStoryboardName</key>
@@ -104,6 +107,8 @@
 	
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to your music servers and network storage, and cast to speakers and TVs, to browse and play your music.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the code on your computer or another phone to pair it with this device.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Listen to music playing nearby to identify the song. Only a sound fingerprint leaves your device.</string>
 	<key>NSBonjourServices</key>

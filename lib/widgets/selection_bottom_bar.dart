@@ -4,19 +4,35 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart' show SteadyPageRoute;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton, DesktopTextAction;
+import 'package:mornye/widgets/desktop/desktop_selection_line.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart'
     show desktopDetailBottomInset;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_snack_bar.dart' show messageLift;
+import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart'
+    show FloatingChrome, FloatingChromeFrame, FloatingChromeSurface;
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/selection_quick_actions.dart'
+    show splitSelectionActions;
+import 'package:mornye/widgets/sheet_drag.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/l10n/l10n.dart';
 
 /// Hosts selection bars above the shell navigation while keeping modal routes
@@ -43,6 +59,34 @@ class SelectionOverlayHost extends StatefulWidget {
   static double messageLiftOf(BuildContext context) =>
       _maybeOf(context)?._messageLift() ?? 0;
 
+  /// Height of the shell's bottom chrome (mini player and navigation bar)
+  /// a selection bar covers. Zero where no bottom bar is known.
+  static double chromeHeightOf(BuildContext context) {
+    final below = _maybeOf(
+      context,
+    )?.widget.bottomBarKey?.currentContext?.findRenderObject();
+    if (below is! RenderBox || !below.hasSize) return 0;
+    return below.size.height;
+  }
+
+  /// Where the shell's floating chrome sits, read under its bottom bar.
+  static FloatingChromeFrame? chromeFrameOf(BuildContext context) => _maybeOf(
+    context,
+  )?.widget.bottomBarKey?.currentContext?.getInheritedWidgetOfExactType();
+
+  /// The global top of a shown selection bar's box. Null without one, and
+  /// for an [over] that is part of the bar.
+  static double? barTopOf(BuildContext context, {RenderObject? over}) {
+    final host = _maybeOf(context);
+    if (host == null || host._owner == null) return null;
+    final bar = host._barKey.currentContext?.findRenderObject();
+    if (bar is! RenderBox || !bar.attached || !bar.hasSize) return null;
+    for (var inside = over; inside != null; inside = inside.parent) {
+      if (inside == bar) return null;
+    }
+    return bar.localToGlobal(Offset.zero).dy;
+  }
+
   @override
   State<SelectionOverlayHost> createState() => _SelectionOverlayHostState();
 }
@@ -52,12 +96,25 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
   WidgetBuilder? _builder;
   final _barKey = GlobalKey();
 
+  /// A Material phone bar playing its exit, and the bar it last built, which
+  /// is not built again: its page may no longer hold a selection.
+  SelectionOverlayController? _leavingOwner;
+  Widget? _leavingBar;
+  Widget? _lastBar;
+  bool _exits = false;
+  bool _routeIsCurrent = true;
+
   double _messageLift() {
     // The owner is cleared at once; the bar's box lives one frame longer.
     if (_owner == null || _builder == null) return 0;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return 0;
     final bar = _barKey.currentContext?.findRenderObject();
-    final below = widget.bottomBarKey?.currentContext?.findRenderObject();
     if (bar is! RenderBox || !bar.hasSize) return 0;
+    if (widget.bottomBarKey == null && materialRefreshedLayout(context)) {
+      // A computer's toolbar stands above the player, as messages do.
+      return math.max(0, bar.size.height - messageLift.value);
+    }
+    final below = widget.bottomBarKey?.currentContext?.findRenderObject();
     if (below is! RenderBox || !below.hasSize) return 0;
     return math.max(0, bar.size.height - below.size.height);
   }
@@ -69,16 +126,31 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     _update(() {
       _owner = owner;
       _builder = builder;
+      _leavingOwner = null;
+      _leavingBar = null;
     });
   }
 
-  void hide(SelectionOverlayController owner) {
-    if (_owner != owner) return;
+  /// A Material phone bar plays its exit unless [animate] is off, as when
+  /// its page goes away.
+  void hide(SelectionOverlayController owner, {bool animate = true}) {
+    if (_owner != owner) {
+      if (_leavingOwner == owner && !animate) _left();
+      return;
+    }
+    final leave = animate && _exits && _routeIsCurrent && _lastBar != null;
     _update(() {
+      _leavingOwner = leave ? owner : null;
+      _leavingBar = leave ? _lastBar : null;
       _owner = null;
       _builder = null;
     });
   }
+
+  void _left() => _update(() {
+    _leavingOwner = null;
+    _leavingBar = null;
+  });
 
   /// A screen can remove its bar from dispose while Flutter has locked the
   /// tree. Clear ownership immediately, then rebuild after that frame so the
@@ -105,23 +177,45 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     // hidden toolbar intercepting taps during the modal transition. The stored
     // builder is kept so the selection returns if the modal is dismissed.
     final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    // The refreshed Material bar stays mounted, hidden, under its own More
+    // sheet, so the action picked there still runs with a live context.
+    final keepCovered = materialRefreshedLayout(context);
+    _exits = keepCovered && !MediaQuery.disableAnimationsOf(context);
+    _routeIsCurrent = routeIsCurrent;
+    if (!routeIsCurrent) {
+      // A bar covered while it leaves has left; it does not come back.
+      _leavingOwner = null;
+      _leavingBar = null;
+    }
+    final shown = owner != null && builder != null;
+    final barOwner = shown ? owner : _leavingOwner;
+    final bar = shown
+        ? _lastBar = _BarMaterial(child: Builder(builder: builder))
+        : routeIsCurrent
+        ? _leavingBar
+        : null;
     return Stack(
       fit: StackFit.expand,
       children: [
-        widget.child,
-        if (routeIsCurrent && owner != null && builder != null)
+        _ChromeCover(covered: shown && routeIsCurrent, child: widget.child),
+        if ((routeIsCurrent || keepCovered) && barOwner != null && bar != null)
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             child: KeyedSubtree(
               key: _barKey,
-              child: KeyedSubtree(
-                key: ObjectKey(owner),
-                child: AnimatedSelectionBottomBar(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: Builder(builder: builder),
+              child: Offstage(
+                offstage: !routeIsCurrent,
+                child: TickerMode(
+                  enabled: routeIsCurrent,
+                  child: KeyedSubtree(
+                    key: ObjectKey(barOwner),
+                    child: AnimatedSelectionBottomBar(
+                      leaving: !shown,
+                      onLeft: _left,
+                      child: bar,
+                    ),
                   ),
                 ),
               ),
@@ -130,6 +224,107 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
       ],
     );
   }
+}
+
+/// Whether a selection bar covers the shell's bottom chrome.
+class _ChromeCover extends InheritedWidget {
+  const _ChromeCover({required this.covered, required super.child});
+
+  final bool covered;
+
+  @override
+  bool updateShouldNotify(_ChromeCover oldWidget) =>
+      covered != oldWidget.covered;
+}
+
+/// The shell's bottom chrome on a Material phone. It fades out under a
+/// selection bar as the bar fades in, and back as the bar leaves, so the
+/// two rows of controls are not read through each other.
+class SelectionCoveredChrome extends StatefulWidget {
+  const SelectionCoveredChrome({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<SelectionCoveredChrome> createState() => _SelectionCoveredChromeState();
+}
+
+class _SelectionCoveredChromeState extends State<SelectionCoveredChrome>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, value: 1);
+  late final _sink = _controller.drive(
+    Tween<Offset>(
+      begin: const Offset(0, AnimatedSelectionBottomBar.rise),
+      end: Offset.zero,
+    ),
+  );
+  CurvedAnimation? _curve;
+  bool? _covered;
+
+  static const _fallback = AppMotionSpec(
+    Duration(milliseconds: 150),
+    Curves.easeOut,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered =
+        context.dependOnInheritedWidgetOfExactType<_ChromeCover>()?.covered ??
+        false;
+    if (covered == _covered) return;
+    final first = _covered == null;
+    _covered = covered;
+    if (first || MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = covered ? 0 : 1;
+      return;
+    }
+    if (materialRefreshedLayout(context)) {
+      // On the bar's own clock and curve, the other way: the chrome fades
+      // and sinks as the bar fades in and rises, so they read as one move.
+      final motion = covered
+          ? AnimatedSelectionBottomBar.fadeIn(context)
+          : AnimatedSelectionBottomBar.fadeOut(context);
+      _curve?.dispose();
+      _curve = null;
+      _controller.animateTo(
+        covered ? 0 : 1,
+        duration: motion.duration,
+        curve: motion.curve,
+      );
+      return;
+    }
+    // Out fastest first under the arriving bar, back on the effects spring
+    // as it leaves.
+    final motion = covered
+        ? AppMotion.effectsFast(context, _fallback)
+        : AppMotion.effects(context, _fallback);
+    _curve?.dispose();
+    _curve = CurvedAnimation(
+      parent: _controller,
+      curve: motion.curve,
+      reverseCurve: motion.leaving,
+    );
+    _controller
+      ..duration = motion.duration
+      ..reverseDuration = motion.duration;
+    covered ? _controller.reverse() : _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _curve?.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _curve ?? _controller,
+    child: materialRefreshedLayout(context)
+        ? SlideTransition(position: _sink, child: widget.child)
+        : widget.child,
+  );
 }
 
 /// Mounts a selection bar in [SelectionOverlayHost]. Screens rendered outside
@@ -175,18 +370,15 @@ class SelectionOverlayController {
         right: 0,
         bottom: 0,
         child: AnimatedSelectionBottomBar(
-          child: Material(
-            color: Colors.transparent,
-            child: _builder!(overlayContext),
-          ),
+          child: _BarMaterial(child: _builder!(overlayContext)),
         ),
       ),
     );
     Overlay.of(context, rootOverlay: true).insert(_entry!);
   }
 
-  void hide() {
-    _host?.hide(this);
+  void hide({bool animate = true}) {
+    _host?.hide(this, animate: animate);
     _host = null;
     _entry?.remove();
     _entry = null;
@@ -194,15 +386,53 @@ class SelectionOverlayController {
   }
 
   /// Call from the host `State.dispose`; an entry left in the root overlay
-  /// outlives the screen that created it.
-  void dispose() => hide();
+  /// outlives the screen that created it. The bar goes at once.
+  void dispose() => hide(animate: false);
+}
+
+/// The transparent Material under a selection bar. Under the refreshed
+/// Material bar it lets taps through where the bar draws nothing, as while
+/// it hides under its own More sheet.
+class _BarMaterial extends StatelessWidget {
+  const _BarMaterial({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
+      ? Material(type: MaterialType.transparency, child: child)
+      : Material(color: Colors.transparent, child: child);
 }
 
 /// Entrance animation shared by selection bars mounted in the root overlay.
+/// A bar that is [leaving] plays the entrance's way back, fastest first, and
+/// then calls [onLeft]; it takes no taps meanwhile.
 class AnimatedSelectionBottomBar extends StatefulWidget {
-  const AnimatedSelectionBottomBar({super.key, required this.child});
+  const AnimatedSelectionBottomBar({
+    super.key,
+    required this.child,
+    this.leaving = false,
+    this.onLeft,
+  });
 
   final Widget child;
+  final bool leaving;
+  final VoidCallback? onLeft;
+
+  /// How far below its place, in its own heights, the bar rises from.
+  static const rise = 0.08;
+
+  /// The bar's fade in, on the effects spring.
+  static AppMotionSpec fadeIn(BuildContext context) => AppMotion.effects(
+    context,
+    const AppMotionSpec(Duration(milliseconds: 240), Curves.easeOutCubic),
+  );
+
+  /// The bar's fade out, fastest first.
+  static AppMotionSpec fadeOut(BuildContext context) => AppMotion.effectsFast(
+    context,
+    const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+  );
 
   @override
   State<AnimatedSelectionBottomBar> createState() =>
@@ -210,8 +440,16 @@ class AnimatedSelectionBottomBar extends StatefulWidget {
 }
 
 class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _controller;
+  late final AnimationController _leave = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      if (status.isCompleted) widget.onLeft?.call();
+    });
+  late final _leaveCurve = CurvedAnimation(
+    parent: _leave,
+    curve: Curves.linear,
+  );
   late final Animation<Offset> _slideAnimation;
   late final Animation<double> _fadeAnimation;
 
@@ -219,6 +457,22 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this);
+  }
+
+  @override
+  void didUpdateWidget(AnimatedSelectionBottomBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.leaving == oldWidget.leaving) return;
+    if (!widget.leaving) {
+      _leave.reverse();
+      return;
+    }
+    // Out on the effects spring, fastest first, back the way it rose.
+    final motion = AnimatedSelectionBottomBar.fadeOut(context);
+    _leaveCurve.curve = motion.curve;
+    _leave
+      ..duration = motion.duration
+      ..forward();
   }
 
   @override
@@ -233,10 +487,7 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
       const AppMotionSpec(Duration.zero, Curves.linear),
       mornye: MornyeMotion.standard,
     );
-    final fade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 240), Curves.easeOutCubic),
-    );
+    final fade = AnimatedSelectionBottomBar.fadeIn(context);
     final length = slide.duration > fade.duration
         ? slide.duration
         : fade.duration;
@@ -248,21 +499,32 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
             curve: motion.curve,
           );
     _controller.duration = length;
-    _slideAnimation = Tween<Offset>(
-      begin: slide.duration == Duration.zero
-          ? Offset.zero
-          : const Offset(0, 0.08),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: within(slide)));
-    _fadeAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _controller, curve: within(fade)));
+    final rise = slide.duration == Duration.zero
+        ? Offset.zero
+        : const Offset(0, AnimatedSelectionBottomBar.rise);
+    _slideAnimation = _Leaving<Offset>(
+      first: Tween<Offset>(
+        begin: rise,
+        end: Offset.zero,
+      ).animate(CurvedAnimation(parent: _controller, curve: within(slide))),
+      next: Tween<Offset>(begin: Offset.zero, end: rise).animate(_leaveCurve),
+      combine: (entered, left) => entered + left,
+    );
+    _fadeAnimation = _Leaving<double>(
+      first: Tween<double>(
+        begin: 0,
+        end: 1,
+      ).animate(CurvedAnimation(parent: _controller, curve: within(fade))),
+      next: _leaveCurve,
+      combine: (entered, left) => entered * (1 - left),
+    );
     _controller.forward();
   }
 
   @override
   void dispose() {
+    _leaveCurve.dispose();
+    _leave.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -271,12 +533,22 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
   Widget build(BuildContext context) {
     final slide = SlideTransition(
       position: _slideAnimation,
-      child: widget.child,
+      child: IgnorePointer(ignoring: widget.leaving, child: widget.child),
     );
     // An opacity layer isolates Mornye's glass BackdropFilter during entrance.
     if (context.isMornye) return slide;
     return FadeTransition(opacity: _fadeAnimation, child: slide);
   }
+}
+
+/// The entrance, with the exit played over it.
+class _Leaving<T> extends CompoundAnimation<T> {
+  _Leaving({required super.first, required super.next, required this.combine});
+
+  final T Function(T entered, T left) combine;
+
+  @override
+  T get value => combine(first.value, next.value);
 }
 
 /// Shared chrome for the multi-select bottom bar: rounded surface, drag
@@ -310,6 +582,27 @@ class SelectionBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (materialRefreshedLayout(context)) {
+      final entries = _phoneBarEntries(context, children);
+      if (entries != null && entries.isNotEmpty && isDesktopPlatform) {
+        return DesktopSelectionLine(
+          selectedCount: selectedCount,
+          allSelected: allSelected,
+          onClose: onClose,
+          onToggleSelectAll: onToggleSelectAll,
+          entries: entries,
+        );
+      }
+      if (entries != null && entries.isNotEmpty) {
+        return _MaterialPhoneSelectionBar(
+          selectedCount: selectedCount,
+          allSelected: allSelected,
+          onClose: onClose,
+          onToggleSelectAll: onToggleSelectAll,
+          entries: entries,
+        );
+      }
+    }
     final tokens = context.tokens;
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -480,10 +773,15 @@ class SelectionBottomBar extends StatelessWidget {
         ),
       );
       if (isDesktopPlatform) {
-        // No navigation bar sits under a desktop page, so the toolbar
-        // floats on its own without the backdrop.
+        // The toolbar floats on its own without the backdrop, above the
+        // player, whose room the page's padding tells.
         return Padding(
-          padding: const EdgeInsets.all(floatingMargin),
+          padding: EdgeInsets.fromLTRB(
+            floatingMargin,
+            floatingMargin,
+            floatingMargin,
+            math.max(floatingMargin, MediaQuery.viewPaddingOf(context).bottom),
+          ),
           child: toolbar,
         );
       }
@@ -569,6 +867,470 @@ class SelectionBottomBar extends StatelessWidget {
   }
 }
 
+/// The actions in [children] for the Material phone bar: each a
+/// [SelectionActionButton] or a [SelectionActionSource]. Null when a child
+/// is not one the bar can lay out, so the screen keeps the panel.
+List<Object>? _phoneBarEntries(BuildContext context, List<Widget> children) {
+  final entries = <Object>[];
+  bool walk(Widget? widget) => switch (widget) {
+    null || Text() => true,
+    SelectionActionButton() || SelectionActionSource() => () {
+      entries.add(widget);
+      return true;
+    }(),
+    DestructiveSelectionButton(
+      :final count,
+      :final colorScheme,
+      :final onPressed,
+      :final label,
+    ) =>
+      () {
+        entries.add(
+          SelectionActionButton(
+            icon: Icons.delete_outline,
+            label:
+                label ??
+                (count > 0
+                    ? context.l10n.downloadedAlbumDeleteCount(count)
+                    : context.l10n.downloadedAlbumSelectToDelete),
+            onPressed: count > 0 ? onPressed : null,
+            colorScheme: colorScheme,
+            destructive: true,
+            id: SelectionActionId.delete,
+          ),
+        );
+        return true;
+      }(),
+    SelectionActionGrid(:final children) ||
+    Flex(:final children) ||
+    Wrap(:final children) => children.every(walk),
+    SingleChildRenderObjectWidget(:final child) => walk(child),
+    ProxyWidget(:final child) => walk(child),
+    _ => false,
+  };
+  return children.every(walk) ? entries : null;
+}
+
+/// The Material phone's selection bar: one floating shape over the shell's
+/// chrome with close, the count and Select all, then the most used actions
+/// as a button group. Other actions open from More, grouped in a sheet.
+class _MaterialPhoneSelectionBar extends StatefulWidget {
+  const _MaterialPhoneSelectionBar({
+    required this.selectedCount,
+    required this.allSelected,
+    required this.onClose,
+    required this.onToggleSelectAll,
+    required this.entries,
+  });
+
+  final int selectedCount;
+  final bool allSelected;
+  final VoidCallback onClose;
+  final VoidCallback onToggleSelectAll;
+  final List<Object> entries;
+
+  @override
+  State<_MaterialPhoneSelectionBar> createState() =>
+      _MaterialPhoneSelectionBarState();
+}
+
+class _MaterialPhoneSelectionBarState
+    extends State<_MaterialPhoneSelectionBar> {
+  /// The faded band above the bar's solid backdrop.
+  static const _fade = 24.0;
+
+  /// The widest the bar grows with no shell chrome to match, as the
+  /// download sheet on a computer.
+  static const _wideMaxWidth = 640.0;
+
+  bool _sheetOpen = false;
+
+  /// Drops a "(n)" that repeats the selection count, which the title shows.
+  String _plain(String label) {
+    final suffix = ' (${widget.selectedCount})';
+    return label.endsWith(suffix)
+        ? label.substring(0, label.length - suffix.length)
+        : label;
+  }
+
+  @override
+  Widget build(BuildContext context) => Consumer(
+    builder: (context, ref, _) => _build(
+      context,
+      [
+        for (final entry in widget.entries)
+          if (entry is SelectionActionSource)
+            ...entry.selectionActions(context, ref)
+          else
+            entry as SelectionActionButton,
+      ],
+      // The person's choice of buttons in view.
+      ref.watch(settingsProvider.select((s) => s.selectionBarOrder)),
+    ),
+  );
+
+  Widget _build(
+    BuildContext context,
+    List<SelectionActionButton> actions,
+    List<String> order,
+  ) {
+    final (:inBar, more: groups) = splitSelectionActions(actions, order: order);
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final l10n = context.l10n;
+    final header = LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          ExpressiveIconButton(
+            onPressed: widget.onClose,
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            icon: const Icon(Icons.close),
+          ),
+          SizedBox(width: tokens.gapXs),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              // The changed digits roll as songs are picked.
+              child: RollingCountText(
+                l10n.selectionSelected(widget.selectedCount),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.45),
+            child: ExpressiveButton(
+              text: true,
+              onPressed: widget.onToggleSelectAll,
+              child: Text(
+                widget.allSelected ? l10n.actionDeselect : l10n.actionSelectAll,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final slots = [
+      for (final action in inBar)
+        (
+          icon: action.icon,
+          label: _plain(action.label),
+          onPressed: action.onPressed,
+          destructive: action.destructive,
+        ),
+      if (groups.isNotEmpty)
+        (
+          icon: Icons.more_horiz,
+          label: MaterialLocalizations.of(context).moreButtonTooltip,
+          onPressed: () => _openMore(groups, actions),
+          destructive: false,
+        ),
+    ];
+    final actionRow = LayoutBuilder(
+      builder: (context, constraints) {
+        final spacing = tokens.gapSm;
+        // A lone action or a pair stays a button's width, centred.
+        final width = math.min(
+          112.0,
+          (constraints.maxWidth - spacing * (slots.length - 1)) / slots.length,
+        );
+        // Every label gets the tallest one's box so the pills line up, as
+        // measured at the width a pressed neighbour squeezes it to.
+        final labelStyle = DefaultTextStyle.of(
+          context,
+        ).style.merge(theme.textTheme.labelMedium);
+        var labelHeight = 0.0;
+        for (final slot in slots) {
+          final painter = TextPainter(
+            text: TextSpan(text: slot.label, style: labelStyle),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            ellipsis: '\u2026',
+          )..layout(maxWidth: width * 0.85);
+          labelHeight = math.max(labelHeight, painter.height.ceilToDouble());
+          painter.dispose();
+        }
+        // A new set of slots starts at its widths rather than animating
+        // there, which would overflow the row on the way.
+        return ExpressiveButtonGroup(
+          key: ValueKey((slots.length, width)),
+          spacing: spacing,
+          slotWidth: width,
+          children: [
+            for (final slot in slots)
+              _PhoneBarAction(
+                icon: slot.icon,
+                label: slot.label,
+                onPressed: slot.onPressed,
+                destructive: slot.destructive,
+                width: width,
+                labelHeight: labelHeight,
+              ),
+          ],
+        );
+      },
+    );
+
+    final bar = FloatingChromeSurface(
+      borderRadius: BorderRadius.circular(tokens.radiusSheet),
+      blur: false,
+      child: MediaQuery.removePadding(
+        context: context,
+        removeBottom: true,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            tokens.gapXs,
+            tokens.gapXs,
+            tokens.gapXs,
+            tokens.gapMd,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              header,
+              SizedBox(height: tokens.gapXs),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: tokens.gapSm),
+                child: actionRow,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    // The solid backdrop covers the shell's mini player and navigation bar,
+    // so one floating shape shows, and blocks taps on them. Where the bar
+    // sits in the root overlay, above every route, it hides under its own
+    // More sheet.
+    // On a tablet the bar takes the chrome's place: past the rail, as wide.
+    final frame = SelectionOverlayHost.chromeFrameOf(context);
+    final maxWidth = frame == null
+        ? _wideMaxWidth
+        : (frame.maxWidth ?? double.infinity) - 2 * FloatingChrome.sideMargin;
+    return IgnorePointer(
+      ignoring: _sheetOpen,
+      child: Opacity(
+        opacity: _sheetOpen ? 0 : 1,
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(start: frame?.start ?? 0),
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            child: CustomPaint(
+              painter: _BackdropPainter(color: scheme.surface, fade: _fade),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight:
+                      SelectionOverlayHost.chromeHeightOf(context) + _fade,
+                ),
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      FloatingChrome.sideMargin,
+                      _fade,
+                      FloatingChrome.sideMargin,
+                      FloatingChrome.bottomMargin +
+                          MediaQuery.viewPaddingOf(context).bottom,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxWidth),
+                      child: bar,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMore(
+    List<List<SelectionActionButton>> groups,
+    List<SelectionActionButton> actions,
+  ) async {
+    final scheme = Theme.of(context).colorScheme;
+    setState(() => _sheetOpen = true);
+    final picked = await showAppBottomSheet<VoidCallback>(
+      context: context,
+      useRootNavigator: true,
+      title: context.l10n.selectionSelected(widget.selectedCount),
+      builder: (sheetContext) => SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: sheetContext.tokens.gapLg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, group) in groups.indexed) ...[
+              if (index > 0) SizedBox(height: sheetContext.tokens.gapSm),
+              AppSheetOptions(
+                children: [
+                  for (final action in group)
+                    () {
+                      final onPressed = action.onPressed;
+                      final danger = action.destructive && onPressed != null;
+                      return AppSheetOption(
+                        leading: Icon(
+                          action.icon,
+                          color: danger ? scheme.error : null,
+                        ),
+                        title: Text(
+                          _plain(action.label),
+                          style: danger ? TextStyle(color: scheme.error) : null,
+                        ),
+                        enabled: onPressed != null,
+                        onTap: onPressed == null
+                            ? null
+                            : () => Navigator.pop(sheetContext, onPressed),
+                      );
+                    }(),
+                ],
+              ),
+            ],
+            // The bar's buttons are the person's to choose.
+            SizedBox(height: sheetContext.tokens.gapSm),
+            AppSheetOptions(
+              children: [
+                AppSheetOption(
+                  key: const ValueKey('selection-buttons-customize'),
+                  leading: const Icon(Icons.tune),
+                  title: Text(sheetContext.l10n.selectionButtonsCustomize),
+                  onTap: () =>
+                      Navigator.pop(sheetContext, () => _customize(actions)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _sheetOpen = false);
+    picked?.call();
+  }
+
+  /// The page that chooses the bar's buttons, over the whole app; it draws
+  /// this bar with [actions], what it offers now.
+  void _customize(List<SelectionActionButton> actions) =>
+      Navigator.of(context, rootNavigator: true).push(
+        SteadyPageRoute<void>(
+          builder: (_) => SelectionButtonsPage(offered: actions),
+        ),
+      );
+}
+
+/// One action of the phone bar: a tonal pill with the icon over a short
+/// label, which takes taps too. A pressed pill widens in its group.
+class _PhoneBarAction extends StatelessWidget {
+  const _PhoneBarAction({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    required this.destructive,
+    required this.width,
+    required this.labelHeight,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool destructive;
+  final double width;
+  final double labelHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final slot = ExpressiveButtonGroupSlot.widthOf(context) ?? width;
+    final enabled = onPressed != null;
+    return SizedBox(
+      width: slot,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExpressiveIconButton(
+            icon: Icon(icon),
+            tooltip: label,
+            onPressed: onPressed,
+            width: slot,
+            foregroundColor: destructive
+                ? scheme.onErrorContainer
+                : scheme.onSecondaryContainer,
+            backgroundColor: destructive
+                ? scheme.errorContainer
+                : scheme.secondaryContainer,
+          ),
+          SizedBox(height: context.tokens.gapXs),
+          // The button already carries the label for screen readers.
+          ExcludeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onPressed,
+              child: SizedBox(
+                width: slot,
+                height: labelHeight,
+                child: RollingCountText(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: !enabled
+                        ? scheme.onSurface.withValues(alpha: 0.38)
+                        : destructive
+                        ? scheme.error
+                        : scheme.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fades the page into [color] over the top [fade] pixels, solid below.
+class _BackdropPainter extends CustomPainter {
+  const _BackdropPainter({required this.color, required this.fade});
+
+  final Color color;
+  final double fade;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: 0), color],
+          stops: [0, (fade / size.height).clamp(0.0, 1.0)],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BackdropPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.fade != fade;
+}
+
 /// Keeps selection alive when the actions are tucked away. One downward
 /// gesture collapses the actions; only a new gesture on the compact header
 /// dismisses selection. Action scrolling never hides the header.
@@ -638,21 +1400,44 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
       final previous = _pull;
       _pull = (_pull + delta).clamp(0.0, _actionHeight);
       _expansion.value = 1 - _pull / _actionHeight;
+      _reportPull(_pull, armed: _pull >= _foldThreshold);
       // A single pull can reach the compact state, but cannot cancel it.
       return delta < 0 ? delta - (_pull - previous) : 0;
     }
     _pull = (_pull + delta).clamp(-_actionHeight, double.infinity);
     _expansion.value = (-_pull / _actionHeight).clamp(0.0, 1.0);
     _offset.value = _pull.clamp(0.0, double.infinity);
+    _reportPull(
+      _pull,
+      armed: _pull < 0
+          ? -_pull >= _foldThreshold
+          : _offset.value >= _closeThreshold,
+    );
     return 0;
   }
 
+  /// How far a still release must have pulled to fold or open the actions.
+  double get _foldThreshold => (_actionHeight * 0.25).clamp(64.0, 120.0);
+
+  /// How far down a still release must have pulled the compact panel to
+  /// end the selection.
+  double get _closeThreshold =>
+      ((context.size?.height ?? 0) * 0.25).clamp(64, 120).toDouble();
+
+  // The handle's bend: the refreshed Material style only.
+  final _sheetDrag = SheetDrag();
+  void _reportPull(double pull, {required bool armed}) {
+    if (!materialRefreshedLayout(context)) return;
+    _sheetDrag.move(pull, armed: armed);
+  }
+
   bool _settle(double velocity) {
+    _sheetDrag.release();
     if (_closing) return true;
     final fromExpanded = _dragFromExpanded;
     if (fromExpanded == null) return false;
     _dragFromExpanded = null;
-    final threshold = (_actionHeight * 0.25).clamp(64.0, 120.0);
+    final threshold = _foldThreshold;
     if (fromExpanded) {
       final collapse =
           velocity > 700 || (velocity >= -700 && _pull >= threshold);
@@ -668,15 +1453,15 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
     final height = context.size?.height ?? 0;
     _closing =
         velocity > 700 ||
-        (velocity >= -700 && _offset.value >= (height * 0.25).clamp(64, 120));
+        (velocity >= -700 && _offset.value >= _closeThreshold);
     _animateToRest(_closing ? height : 0, velocity: velocity);
     return true;
   }
 
-  /// The style's slow spatial spring, critically damped in both styles.
+  /// The style's slow spatial spring, paced like the rest of the panel.
   SpringDescription get _spring => context.isMornye
       ? MornyeMotion.slowSpring
-      : MotionPace.spring(M3EMotion.expressiveSpatialSlow.toDescription());
+      : MotionPace.spring(Springs.expressiveSlowSpatial);
 
   /// Tucks the actions away or brings them back. A drag hands over its
   /// [velocity] in pixels a second, downward positive; otherwise the
@@ -709,6 +1494,7 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
   }
 
   void _cancelDrag() {
+    _sheetDrag.release();
     final fromExpanded = _dragFromExpanded;
     _dragFromExpanded = null;
     if (fromExpanded != null) _setExpanded(fromExpanded);
@@ -770,14 +1556,20 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
     _scroll.dispose();
     _offset.dispose();
     _expansion.dispose();
+    _sheetDrag.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _offset,
-    builder: (_, child) =>
-        Transform.translate(offset: Offset(0, _offset.value), child: child),
+    builder: (_, child) => SheetDragScope(
+      drag: _sheetDrag,
+      child: Transform.translate(
+        offset: Offset(0, _offset.value),
+        child: child,
+      ),
+    ),
     child: widget.surfaceBuilder(
       ConstrainedBox(
         constraints: BoxConstraints(

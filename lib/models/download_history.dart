@@ -188,6 +188,13 @@ class DownloadHistoryItem {
             (json['replayGainMetadataScanVersion'] as num?)?.toInt() ?? 0,
       );
 
+  /// Empties [fields], which [copyWith] cannot: it keeps what it gets as null.
+  DownloadHistoryItem without(Iterable<String> fields) =>
+      DownloadHistoryItem.fromJson({
+        ...toJson(),
+        for (final field in fields) field: null,
+      }).copyWith(originAvailable: originAvailable);
+
   DownloadHistoryItem copyWith({
     String? trackName,
     String? artistName,

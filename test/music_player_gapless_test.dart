@@ -44,6 +44,34 @@ void main() {
     expect(AppSettings.fromJson(off.toJson()).gaplessPlayback, isFalse);
   });
 
+  for (final chained in [true, false]) {
+    test('the media session stays playing (gapless: $chained)', () async {
+      AudioplayersPlaybackDeck.debugChainsPlayers = chained;
+      setGaplessEnabled(chained);
+      await _playNearTheEnd();
+      if (chained) {
+        await _until(() => native.nextPlayers['music-player'] != null);
+      }
+      final states = <PlaybackState>[];
+      final subscription = handler.playbackState.listen(states.add);
+      addTearDown(subscription.cancel);
+
+      await native.complete('music-player');
+      await _until(() {
+        final state = handler.playbackState.value;
+        return state.queueIndex == 1 &&
+            state.playing &&
+            state.processingState == AudioProcessingState.ready;
+      });
+      expect(handler.mediaItem.value?.id, 'two');
+      expect(states.map((s) => s.playing), everyElement(isTrue));
+      expect(
+        states.map((s) => s.processingState),
+        isNot(contains(AudioProcessingState.completed)),
+      );
+    });
+  }
+
   test('the next song loads before the end and starts on completion', () async {
     setGaplessEnabled(true);
     await _playNearTheEnd();

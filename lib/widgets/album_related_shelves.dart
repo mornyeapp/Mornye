@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
@@ -8,8 +6,8 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/album_related_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
-import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/track_provider.dart' show ArtistAlbum;
+import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart'
@@ -35,7 +33,10 @@ import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/track_card.dart' show connectedRunTitleInset;
+import 'package:mornye/widgets/tv_navigation.dart';
 
 /// "More by" shelf under a catalog album's songs: the artist's other albums
 /// from the album's metadata provider, read only once the shelf is built
@@ -99,8 +100,12 @@ class CatalogAlbumRelatedShelves extends ConsumerWidget {
       albumId: albumId,
       albumName: albumName,
     );
+    final source = catalogArtistAlbumsProvider(request);
+    if (CardEntrance.openingOf(context) && !ref.read(source.exists)) {
+      return const _NoShelves();
+    }
     final albums = ref
-        .watch(catalogArtistAlbumsProvider(request))
+        .watch(source)
         .maybeWhen(data: (value) => value, orElse: () => const <ArtistAlbum>[]);
     if (albums.isEmpty) return const _NoShelves();
     final l10n = context.l10n;
@@ -194,10 +199,16 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final artist = artistName.trim();
-    final moreBy = artist.isEmpty
+    // Keep existing matches visible during a zoom, without starting another
+    // database query for a section that has nothing to show yet.
+    final opening = CardEntrance.openingOf(context);
+    final byArtist = artist.isEmpty
+        ? null
+        : libraryBrowseProvider(libraryArtistAlbumsRequest(artist));
+    final moreBy = byArtist == null || (opening && !ref.read(byArtist.exists))
         ? const <LibraryBrowseEntry>[]
         : ref
-              .watch(libraryBrowseProvider(libraryArtistAlbumsRequest(artist)))
+              .watch(byArtist)
               .maybeWhen(
                 data: (state) => otherLibraryAlbums(
                   state.entries,
@@ -206,23 +217,28 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
                 ),
                 orElse: () => const <LibraryBrowseEntry>[],
               );
-    final playlists = playlistsWithTracks(
-      ref.watch(libraryCollectionsProvider.select((state) => state.playlists)),
-      {for (final track in tracks) trackCollectionKey(track)},
-    );
+    final playlists = opening && !ref.read(libraryCollectionsProvider.exists)
+        ? const <UserPlaylistCollection>[]
+        : playlistsWithTracks(
+            ref.watch(
+              libraryCollectionsProvider.select((state) => state.playlists),
+            ),
+            {for (final track in tracks) trackCollectionKey(track)},
+          );
     final genre = mostCommonGenre(genres) ?? '';
-    final similar = genre.isEmpty
+    final byGenre = genre.isEmpty
+        ? null
+        : libraryGenreAlbumsProvider(
+            LibraryGenreAlbumsRequest(
+              genre: genre,
+              albumName: albumName,
+              artist: artist,
+            ),
+          );
+    final similar = byGenre == null || (opening && !ref.read(byGenre.exists))
         ? const <LibraryBrowseEntry>[]
         : ref
-              .watch(
-                libraryGenreAlbumsProvider(
-                  LibraryGenreAlbumsRequest(
-                    genre: genre,
-                    albumName: albumName,
-                    artist: artist,
-                  ),
-                ),
-              )
+              .watch(byGenre)
               .maybeWhen(
                 data: (value) => value,
                 orElse: () => const <LibraryBrowseEntry>[],
@@ -255,7 +271,7 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
                   subtitle: l10n.tracksCount(playlist.trackCount),
                   semanticLabel: playlist.name,
                   cover: (context, size) =>
-                      _PlaylistCover(playlist: playlist, size: size),
+                      PlaylistCover(playlist: playlist, size: size),
                   onTap: () => pushCardPage<void>(
                     context,
                     (_) => LibraryTracksFolderScreen(
@@ -380,6 +396,10 @@ class _ShelvesSliver extends StatelessWidget {
 /// Cover geometry of the shelves: the artist page's album rows in Material,
 /// Home's shelf covers in Mornye.
 ({double cover, double gap, double radius}) _geometry(BuildContext context) {
+  // A Material phone shelf card: 148 dp covers, radius 16, 12 dp apart.
+  if (!context.isMornye && !isDesktopPlatform) {
+    return (cover: 148.0, gap: 12.0, radius: 16.0);
+  }
   if (!context.isMornye) {
     return (
       cover: artistAlbumTileSize(context),
@@ -440,8 +460,9 @@ class _AlbumShelf extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
+          // A Material phone sets the heading over the first cover.
           padding: EdgeInsetsDirectional.fromSTEB(
-            titleStart,
+            !mornye && !isDesktopPlatform ? edge : titleStart,
             24,
             mornye ? titleStart : inset + 8,
             mornye ? 8 : 4,
@@ -492,7 +513,11 @@ class _CaptionStyles {
               color: colors.onSurface,
               // Small regular type under a cover in Mornye, as on Home.
               fontSize: mornye ? 13 : null,
-              fontWeight: mornye ? FontWeight.w400 : FontWeight.w500,
+              fontWeight: mornye
+                  ? FontWeight.w400
+                  : isDesktopPlatform
+                  ? FontWeight.w500
+                  : FontWeight.w600,
             ),
       ),
       coverCaptionStyle(
@@ -543,10 +568,12 @@ class _ShelfHeading extends StatelessWidget {
             ),
     );
     final onShowAll = this.onShowAll;
+    // A Material phone links with a chevron after the title, as Mornye does.
+    final materialPhone = !context.isMornye && !isDesktopPlatform;
     if (onShowAll == null) {
       return Semantics(header: true, child: heading);
     }
-    if (!context.isMornye) {
+    if (!context.isMornye && !materialPhone) {
       return Row(
         children: [
           Expanded(child: Semantics(header: true, child: heading)),
@@ -574,19 +601,29 @@ class _ShelfHeading extends StatelessWidget {
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
+          child: TvTapTarget(
             behavior: HitTestBehavior.opaque,
             onTap: onShowAll,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
+              constraints: BoxConstraints(minHeight: materialPhone ? 48 : 44),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                spacing: desktop ? 1 : 4,
+                spacing: desktop
+                    ? 1
+                    : materialPhone
+                    ? 2
+                    : 4,
                 children: [
                   Flexible(child: heading),
                   Icon(
-                    mornyeArrowForward,
-                    size: desktop ? 16 : 17,
+                    materialPhone
+                        ? Icons.chevron_right_rounded
+                        : mornyeArrowForward,
+                    size: desktop
+                        ? 16
+                        : materialPhone
+                        ? 24
+                        : 17,
                     color: colors.onSurfaceVariant,
                   ),
                 ],
@@ -664,13 +701,21 @@ class _ShelfCard extends StatelessWidget {
         child: context.isMornye
             ? MouseRegion(
                 cursor: SystemMouseCursors.click,
-                child: GestureDetector(
+                child: TvTapTarget(
                   behavior: HitTestBehavior.opaque,
                   onTap: item.onTap,
                   child: body,
                 ),
               )
-            : InkWell(onTap: item.onTap, borderRadius: radius, child: body),
+            // A phone's card gives under a press, as Home's shelf tiles do.
+            : PhonePressable(
+                builder: (context, pressed) => InkWell(
+                  onTap: item.onTap,
+                  onHighlightChanged: pressed,
+                  borderRadius: radius,
+                  child: body,
+                ),
+              ),
       ),
     );
   }
@@ -706,60 +751,6 @@ class _CatalogCover extends StatelessWidget {
         ),
         errorWidget: (context, _, _) => fallback,
       ),
-    );
-  }
-}
-
-/// A playlist's cover as the playlist picker draws it: its own picture,
-/// else its first song's cover where this device can load it.
-class _PlaylistCover extends ConsumerWidget {
-  const _PlaylistCover({required this.playlist, required this.size});
-
-  final UserPlaylistCollection playlist;
-  final double size;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = Theme.of(context).colorScheme;
-    final cacheWidth = _decodeWidth(context, size);
-    Widget fallback(BuildContext context) => ColoredBox(
-      color: colors.surfaceContainerHighest,
-      child: Center(
-        child: AppIcon.adaptive(
-          Icons.queue_music,
-          size: 40,
-          color: colors.onSurfaceVariant,
-        ),
-      ),
-    );
-    final custom = playlist.coverImagePath;
-    if (custom != null && custom.isNotEmpty) {
-      return Image.file(
-        File(custom),
-        fit: BoxFit.cover,
-        cacheWidth: cacheWidth,
-        filterQuality: FilterQuality.low,
-        errorBuilder: (context, _, _) => fallback(context),
-      );
-    }
-    final first = playlist.previewCover;
-    final cover = collectionCoverIsPortable(first) || playlist.trackCount == 0
-        ? first
-        : ref
-              .watch(
-                playlistCoverProvider((
-                  id: playlist.id,
-                  cover: first,
-                  updatedAt: null,
-                )),
-              )
-              .maybeWhen(data: (cover) => cover, orElse: () => first);
-    if (cover == null || cover.isEmpty) return fallback(context);
-    return LocalOrNetworkCoverImage(
-      url: cover,
-      localCacheWidth: cacheWidth,
-      networkCacheWidth: cacheWidth,
-      placeholder: fallback,
     );
   }
 }

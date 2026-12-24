@@ -11,6 +11,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -66,6 +67,7 @@ Future<void> showAlbumTrackSortMenu(
   void pick(AlbumTrackSort next) => choices.setSort(albumKey, next);
   await showHeaderMenu(
     button,
+    choiceTitle: l10n.albumSortSongs,
     groups: [
       [
         ContextMenuAction(
@@ -151,17 +153,20 @@ class _CustomOrderListState extends ConsumerState<_CustomOrderList> {
     padding: const EdgeInsets.only(bottom: 16),
     itemCount: _songs.length,
     onReorderItem: _move,
+    onReorderStart: reorderPickUpTick(context),
     // The list's own lift, inside the proxy that follows a scaled page.
     proxyDecorator: (child, index, animation) => ScaledDragProxy(
       animation: animation,
-      child: AnimatedBuilder(
-        animation: animation,
-        child: child,
-        builder: (context, child) => Material(
-          elevation: 6 * Curves.easeInOut.transform(animation.value),
-          child: child,
-        ),
-      ),
+      child: materialRefreshedLayout(context)
+          ? ReorderLift(animation: animation, child: child)
+          : AnimatedBuilder(
+              animation: animation,
+              child: child,
+              builder: (context, child) => Material(
+                elevation: 6 * Curves.easeInOut.transform(animation.value),
+                child: child,
+              ),
+            ),
     ),
     itemBuilder: (context, index) => context.isMornye && isDesktopPlatform
         ? _desktopRow(context, index)

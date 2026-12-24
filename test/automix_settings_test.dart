@@ -47,7 +47,7 @@ void main() {
       slider.onChanged!(45);
       await tester.pump();
       expect(container.read(settingsProvider).autoMixDuration, 5);
-      expect(find.text('45 s'), findsOneWidget);
+      expect(find.text('45 seconds'), findsOneWidget);
       slider.onChangeEnd!(45);
       await tester.pump();
       expect(container.read(settingsProvider).autoMixDuration, 45);
@@ -202,12 +202,14 @@ void main() {
         expect(context.isMornye, mornye);
         final selected = tester
             .widgetList<AppSheetOption>(find.byType(AppSheetOption))
-            .singleWhere((option) => option.trailing != null);
+            .singleWhere((option) => option.selected == true);
         expect((selected.title as Text).data, 'Auto');
-        expect(
-          (selected.trailing as Icon).color,
-          Theme.of(context).colorScheme.primary,
-        );
+        if (mornye) {
+          expect(
+            (selected.trailing! as Icon).color,
+            Theme.of(context).colorScheme.primary,
+          );
+        }
         final custom = find.descendant(
           of: find.byType(AppBottomSheet),
           matching: find.text('Custom'),
@@ -215,6 +217,19 @@ void main() {
         await tester.ensureVisible(custom);
         await tester.pumpAndSettle();
         await tester.tap(custom);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        if (!mornye) {
+          // Material checks the pick before its sheet closes.
+          expect(find.byType(AppBottomSheet), findsOneWidget);
+          expect(
+            tester
+                .widgetList<AppSheetOption>(find.byType(AppSheetOption))
+                .singleWhere((option) => option.selected == true)
+                .title,
+            isA<Text>().having((text) => text.data, 'data', 'Custom'),
+          );
+        }
         await tester.pumpAndSettle();
         expect(
           container.read(settingsProvider).autoMixEffect,

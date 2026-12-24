@@ -266,6 +266,33 @@ void main() {
       expect(await run(history), (relinked: 1, missing: 0));
       expect(history.rows['copied']!.filePath, newUri('Copied.opus'));
     });
+
+    for (final (folder, name) in [
+      ('Music/Old/', '100% Song.opus'),
+      ('Music/Old/', 'Part 1:100% Song.opus'),
+      ('', 'Part 2:100% Song.opus'),
+    ]) {
+      test('are found by the name in their address ($name)', () async {
+        storage(oldFolder: 'missing', copied: {name, '100% Song.opus'});
+        final history = _History([
+          DownloadHistoryItem(
+            id: 'unnamed',
+            trackName: 'Song',
+            artistName: 'Artist',
+            albumName: 'Album',
+            filePath:
+                '$newTree/document/phone%3A${Uri.encodeComponent('$folder$name')}',
+            service: 'example',
+            downloadedAt: DateTime.utc(2026, 1, 1),
+            storageMode: 'saf',
+            downloadTreeUri: newTree,
+          ),
+        ]);
+
+        expect(await run(history), (relinked: 1, missing: 0));
+        expect(history.rows['unnamed']!.filePath, newUri(name));
+      });
+    }
   });
 
   test('reports nothing when every download is in place', () async {

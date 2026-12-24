@@ -24,8 +24,11 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EButton;
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/tool_button_group.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -257,14 +260,58 @@ void main() {
     return shuffleButton(tester, mornye: mornye);
   }
 
+  /// Material's Library pages are pills on every size, tablets included.
   Future<void> openTab(WidgetTester tester, String label) async {
-    await tester.tap(
-      find.descendant(of: find.byType(TabBar), matching: find.text(label)),
+    final pill = find.descendant(
+      of: find.byKey(const ValueKey('library-page-pills')),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is LibraryPill && widget.label == label,
+      ),
     );
+    expect(pill, findsOneWidget, reason: label);
+    await tester.ensureVisible(pill);
+    await tester.pump();
+    await tester.tap(pill);
     await settle(tester, 40);
   }
 
   for (final desktop in [false, true]) {
+    testWidgets('the Songs grid watches playback for a details button only '
+        'on a computer (desktop: $desktop)', (tester) async {
+      final playback = mediaItemPlaybackUiProvider((
+        id: 'song-0',
+        path: '/music/song-0.flac',
+      ));
+      var playing = true;
+      await pumpLibrary(
+        tester,
+        desktop: desktop,
+        viewMode: 'grid',
+        songCount: 1,
+        overrides: [
+          playback.overrideWith(
+            (ref) => (isCurrent: true, isPlaying: playing, isLoading: false),
+          ),
+        ],
+      );
+      final button = find.byType(TrackGridPlayButton).hitTestable();
+      final container = ProviderScope.containerOf(tester.element(button));
+      expect(tester.widget<TrackGridPlayButton>(button).icon, Icons.pause);
+      expect(container.read(playback.exists), isTrue);
+      playing = false;
+      container.invalidate(playback);
+      await settle(tester, 5);
+      expect(tester.widget<TrackGridPlayButton>(button).icon, Icons.play_arrow);
+
+      container
+          .read(settingsProvider.notifier)
+          .setLibrarySongTap(AppSettings.librarySongTapPlay);
+      await settle(tester, 5);
+      expect(tester.widget<TrackGridPlayButton>(button).compact, isTrue);
+      // Only a computer needs to keep the current song's button pinned.
+      expect(container.read(playback.exists), desktop);
+    });
+
     for (final mornye in [false, true]) {
       final views = mornye ? ['list'] : ['list', 'grid'];
       for (final viewMode in views) {
@@ -375,11 +422,12 @@ void main() {
       );
       final l10n = l10nOf(tester);
       await tester.tap(find.text(l10n.libraryFilterTitle).hitTestable());
-      await settle(tester, 10);
+      await settle(tester, 20);
       await tester.tap(find.text(l10n.libraryFilterDownloaded).last);
       await tester.ensureVisible(find.text(l10n.libraryFilterApply));
+      await tester.pump();
       await tester.tap(find.text(l10n.libraryFilterApply));
-      await settle(tester, 10);
+      await settle(tester, 20);
 
       await tester.tap(shuffleButton(tester, mornye: mornye));
       await settle(tester, 10);
@@ -405,6 +453,53 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a phone keeps Apply at the foot of the filters and fills '
+      'their chips', (tester) async {
+    await pumpLibrary(tester);
+    tester.view.physicalSize = const Size(393, 851);
+    await settle(tester, 10);
+    final l10n = l10nOf(tester);
+    // On a phone Filters is an icon segment of the tool group.
+    await tester.tap(
+      find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is M3EButton &&
+                widget.tooltip == l10n.libraryFilterTitle,
+          )
+          .hitTestable(),
+    );
+    await settle(tester, 10);
+    final apply = find.text(l10n.libraryFilterApply);
+    expect(apply, findsOneWidget);
+    // Apply sits outside the scrolling choices, in reach without scrolling.
+    expect(
+      find.ancestor(of: apply, matching: find.byType(SingleChildScrollView)),
+      findsNothing,
+    );
+    // A quiet chip takes the step a group takes on the sheet, so it shows.
+    final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+    final scheme = Theme.of(tester.element(apply)).colorScheme;
+    final chip = find.ancestor(
+      of: find.text(l10n.libraryFilterDownloaded).last,
+      matching: find.byType(AppChoiceChip),
+    );
+    final fills = tester
+        .widgetList<Material>(
+          find.descendant(of: chip, matching: find.byType(Material)),
+        )
+        .map((material) => material.color)
+        .whereType<Color>()
+        .where((color) => color.a > 0);
+    expect(sheet.backgroundColor, scheme.surfaceContainerLow);
+    expect(fills, contains(scheme.surfaceContainerHigh));
+    await tester.tap(find.text(l10n.libraryFilterDownloaded).last);
+    await tester.tap(apply);
+    await settle(tester, 10);
+    expect(apply, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Material shows Shuffle on Songs only', (tester) async {
     await pumpLibrary(tester);
@@ -505,8 +600,8 @@ void main() {
           // The field shows at the top, so the header repeats nothing.
           expect(action, findsNothing);
 
-          // Mornye on a computer keeps the field in the toolbar.
-          if (desktop && mornye) {
+          // A computer keeps the field in the toolbar.
+          if (desktop) {
             outer.jumpTo(outer.position.maxScrollExtent);
             await settle(tester, 10);
             expect(action, findsNothing);

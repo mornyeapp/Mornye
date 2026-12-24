@@ -15,8 +15,8 @@ import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
 /// What a still cover in the Mornye player ends in, the look moving artwork
-/// has ([MornyeMotionGlow]): the cover turns soft where it fades, then
-/// settles into one colour taken from its lower edge.
+/// has ([MornyeMotionGlow]): the cover turns softer and softer where it
+/// fades, then settles into one colour taken from its lower edge.
 ///
 /// A cover does not change, so both are drawn once into a small image per
 /// cover and page size, and no filter runs on the frames after that. Every
@@ -34,6 +34,7 @@ class MornyeCoverGlow extends StatefulWidget {
     super.key,
     required this.artUri,
     required this.visible,
+    this.preload = false,
     this.squareArtwork = true,
     this.artworkAspectRatio,
     this.fadeStart = 0.58,
@@ -45,6 +46,12 @@ class MornyeCoverGlow extends StatefulWidget {
   /// False behind lyrics and the queue, and while the artwork is a video.
   /// The glow then keeps what it last drew until it is back.
   final bool visible;
+
+  /// Read the cover behind lyrics or Up Next so its glow is ready as the
+  /// panel closes. Card and video covers never need this readback.
+  final bool preload;
+
+  bool get _needsCover => visible || preload;
 
   final bool squareArtwork;
   final double? artworkAspectRatio;
@@ -146,7 +153,12 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
   @override
   void didUpdateWidget(MornyeCoverGlow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.artUri != widget.artUri) _resolve();
+    // Keep an existing glow through its fade. A skipped cover is requested
+    // if the player switches to still full-screen art on the same song.
+    if (oldWidget.artUri != widget.artUri ||
+        (!oldWidget._needsCover && widget._needsCover && _stream == null)) {
+      _resolve();
+    }
   }
 
   @override
@@ -177,7 +189,7 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
   /// next cover decodes. A cover that is still being fetched is asked for
   /// once more when it is [stored].
   void _resolve({bool stored = false}) {
-    final source = widget.artUri;
+    final source = widget._needsCover ? widget.artUri : null;
     final provider = coverImageProvider(
       source,
       cacheWidth: PlayerArtwork.miniCacheWidth,
@@ -268,6 +280,15 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
     super.dispose();
   }
 
+  /// The part of a [width] by [height] cover that fills [artwork].
+  static Rect _shownPart(int width, int height, Size artwork) {
+    final size = Size(width.toDouble(), height.toDouble());
+    return Alignment.center.inscribe(
+      applyBoxFit(BoxFit.cover, size, artwork).source,
+      Offset.zero & size,
+    );
+  }
+
   /// The average of the cover's lower edge as it shows on the page, shaded
   /// as the video's one colour is, and no lighter than [_brightest].
   static Color _lowerEdgeColour(
@@ -276,11 +297,7 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
     required int height,
     required Size artwork,
   }) {
-    final size = Size(width.toDouble(), height.toDouble());
-    final shown = Alignment.center.inscribe(
-      applyBoxFit(BoxFit.cover, size, artwork).source,
-      Offset.zero & size,
-    );
+    final shown = _shownPart(width, height, artwork);
     final left = shown.left.floor().clamp(0, width);
     final right = shown.right.ceil().clamp(left, width);
     final bottom = shown.bottom.ceil().clamp(0, height);
@@ -313,6 +330,23 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
     return colour();
   }
 
+  /// The copies of the cover that grow softer down the page: how far each is
+  /// blurred, in logical pixels, and where in the fade it comes in over the
+  /// one before it. One strong blur over the sharp cover would show as a
+  /// band; from copy to copy the change is too small to see.
+  static const _copies = [
+    (sigma: 3.0, from: 0.0, to: 0.4),
+    (sigma: 10.0, from: 0.15, to: 0.65),
+    (sigma: 28.0, from: 0.35, to: 0.9),
+    (sigma: 80.0, from: 0.6, to: 1.2),
+  ];
+
+  /// How far below the cover's edge the copies run into the one colour, as a
+  /// share of the fade. The lowest strip of the cover ([_edgeStrip] of its
+  /// height) is stretched over it, so nothing of the picture shows twice.
+  static const _reach = 0.9;
+  static const _edgeStrip = 0.05;
+
   /// Draws the glow of [art] for a page of [page], from [fadeTop] to the end
   /// of the page, at a quarter of the physical resolution: nothing in it is
   /// finer than the blur. This canvas has no transform, so every length and
@@ -328,63 +362,89 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
     final scale = dpr / 4;
     final width = math.max(1, (page.width * scale).ceil());
     final height = math.max(1, ((page.height - fadeTop) * scale).ceil());
+    final bounds = Offset.zero & Size(width.toDouble(), height.toDouble());
+    // Whole pixels: a last row covered in part would show as a line.
+    final fade = math.max(
+      1.0,
+      ((artworkHeight - fadeTop) * scale).roundToDouble(),
+    );
     // The cover laid out as the sharp one, which starts above this image.
-    final artwork = Rect.fromLTWH(
+    final artwork = Rect.fromLTRB(0, -fadeTop * scale, bounds.right, fade);
+    final soft = Rect.fromLTRB(
       0,
-      -fadeTop * scale,
-      width.toDouble(),
-      artworkHeight * scale,
+      0,
+      bounds.right,
+      math.min(bounds.bottom, (fade * (1 + _reach)).ceilToDouble()),
     );
-    // Whole pixels: a last row the box covered in part would keep part of
-    // the soft copy under the mask and show as a line at the cover's edge.
-    final soft = Rect.fromLTWH(
-      0,
-      0,
-      width.toDouble(),
-      math.max(1, ((artworkHeight - fadeTop) * scale).roundToDouble()),
-    );
-    // Starts under the part of the soft copy that hides the cover, so its
-    // upper edge is never seen.
-    final oneColour = Rect.fromLTRB(
-      0,
-      soft.height * MornyeMotionGlow.colourStart,
-      width.toDouble(),
-      height.toDouble(),
-    );
-    final sigma = MornyeMotionGlow.softSigma * scale;
+    Shader eased(Color from, Color to, double start, double end) =>
+        mornyeEasedGradient(from, to).createShader(
+          Rect.fromLTRB(0, start, bounds.right, math.max(start + 1, end)),
+        );
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..drawRect(oneColour, Paint()..color = colour)
-      // The soft copy comes in over the sharp cover and leaves again over
-      // the one colour.
-      ..saveLayer(soft, Paint())
-      ..clipRect(soft)
-      ..saveLayer(
-        soft,
-        Paint()
-          ..imageFilter = ui.ImageFilter.blur(
-            sigmaX: sigma,
-            sigmaY: sigma,
-            tileMode: TileMode.clamp,
-          ),
-      )
-      ..clipRect(soft);
-    paintImage(
-      canvas: canvas,
-      rect: artwork,
-      image: art,
-      fit: BoxFit.cover,
-      filterQuality: FilterQuality.low,
+    final canvas = Canvas(recorder);
+    final shown = _shownPart(art.width, art.height, artwork.size);
+    final paint = Paint()..filterQuality = FilterQuality.low;
+    for (final copy in _copies) {
+      final sigma = copy.sigma * scale;
+      canvas
+        ..saveLayer(soft, Paint())
+        ..clipRect(soft)
+        ..saveLayer(
+          soft,
+          Paint()
+            ..imageFilter = ui.ImageFilter.blur(
+              sigmaX: sigma,
+              sigmaY: sigma,
+              tileMode: TileMode.clamp,
+            ),
+        )
+        ..clipRect(soft)
+        ..drawImageRect(art, shown, artwork, paint);
+      // Turned over, so the strip goes on from the cover's last row.
+      if (soft.bottom > fade) {
+        canvas
+          ..save()
+          ..translate(0, soft.bottom)
+          ..scale(1, -1)
+          ..drawImageRect(
+            art,
+            Rect.fromLTRB(
+              shown.left,
+              shown.bottom - shown.height * _edgeStrip,
+              shown.right,
+              shown.bottom,
+            ),
+            Rect.fromLTRB(0, 0, bounds.right, soft.bottom - fade),
+            paint,
+          )
+          ..restore();
+      }
+      canvas
+        ..restore()
+        ..drawRect(
+          soft,
+          Paint()
+            ..blendMode = BlendMode.dstIn
+            ..shader = eased(
+              Colors.white.withValues(alpha: 0),
+              Colors.white,
+              fade * copy.from,
+              fade * copy.to,
+            ),
+        )
+        ..restore();
+    }
+    // Then the one colour, whole where the copies end.
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = eased(
+          colour.withValues(alpha: 0),
+          colour,
+          fade * MornyeMotionGlow.colourStart,
+          soft.bottom,
+        ),
     );
-    canvas
-      ..restore()
-      ..drawRect(
-        soft,
-        Paint()
-          ..blendMode = BlendMode.dstIn
-          ..shader = MornyeMotionGlow.softMask.createShader(soft),
-      )
-      ..restore();
     final picture = recorder.endRecording();
     try {
       return picture.toImageSync(width, height);

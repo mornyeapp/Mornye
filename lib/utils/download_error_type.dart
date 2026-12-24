@@ -5,10 +5,13 @@ import 'package:mornye/models/download_item.dart';
 DownloadErrorType? downloadErrorTypeFromBackend(String? errorType) =>
     switch (errorType?.trim().toLowerCase()) {
       'not_found' => DownloadErrorType.notFound,
-      'rate_limit' => DownloadErrorType.rateLimit,
+      'rate_limit' || 'rate_limited' => DownloadErrorType.rateLimit,
       'network' => DownloadErrorType.network,
       'permission' => DownloadErrorType.permission,
       'verification_required' => DownloadErrorType.verificationRequired,
+      'server_busy' ||
+      'transfer_pending' ||
+      'clock_skew' ||
       'authentication_error' ||
       'provider_auth_failed' ||
       'request_auth_invalid' ||

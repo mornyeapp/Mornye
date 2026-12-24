@@ -6,11 +6,13 @@ import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
+import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 
@@ -99,7 +101,7 @@ class MaterialPlayerBackdrop extends StatelessWidget {
             duration: motion.duration,
             curve: motion.curve,
             child: Hero(
-              tag: kNowPlayingArtworkHeroTag,
+              tag: playerCoverHeroTag(context),
               createRectTween: NowPlayingRoute.coverFlightOf(context),
               // On the route's own time, as the surface moves.
               curve: Curves.linear,
@@ -167,11 +169,10 @@ class MaterialPlayerBackdrop extends StatelessWidget {
 }
 
 /// The cover whole down to [fadeStart] of its height, then fading out.
-LinearGradient _fade(double fadeStart) => LinearGradient(
-  begin: Alignment.topCenter,
-  end: Alignment.bottomCenter,
-  stops: [0, fadeStart, 1],
-  colors: const [Colors.white, Colors.white, Colors.transparent],
+LinearGradient _fade(double fadeStart) => mornyeEasedGradient(
+  Colors.white,
+  Colors.white.withValues(alpha: 0),
+  start: fadeStart,
 );
 
 /// Top of the band [_fade] changes: a whole device pixel at least one pixel
@@ -194,7 +195,7 @@ class _FadedArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    return Stack(
+    final cover = Stack(
       fit: StackFit.passthrough,
       children: [
         ClipRect(
@@ -209,6 +210,14 @@ class _FadedArtwork extends StatelessWidget {
           ),
         ),
       ],
+    );
+    // The phone player moves and clips the cover every frame. Keep its
+    // fade inside that transform so only changes to the artwork repaint it.
+    return PlayerMorphPart(
+      role: PlayerMorphRole.cover,
+      child: playerGrowsByParts(context)
+          ? RepaintBoundary(child: cover)
+          : cover,
     );
   }
 }
@@ -291,13 +300,22 @@ class _RenderFadeBand extends RenderProxyBox {
     }
     final top = _fadeTop(size.height, _fadeStart, _devicePixelRatio);
     final band = Rect.fromLTRB(0, top, size.width, size.height);
+    // A hard clip can keep the last row while an antialiased mask ending
+    // at the same fractional pixel leaves part of the video showing.
+    // Extend only the transparent end of the mask past the clip.
+    final mask = Rect.fromLTRB(
+      0,
+      top,
+      size.width,
+      size.height + 1 / _devicePixelRatio,
+    );
     // The layer draws the shader from the band's corner, so the gradient's
     // box starts above it, where the cover's box starts.
     layer = (layer ?? ShaderMaskLayer())
       ..shader = _fade(
         _fadeStart,
       ).createShader(Rect.fromLTWH(0, -top, size.width, size.height))
-      ..maskRect = band.shift(offset)
+      ..maskRect = mask.shift(offset)
       ..blendMode = BlendMode.dstIn;
     context.pushLayer(layer!, (context, offset) {
       _clip.layer = context.pushClipRect(

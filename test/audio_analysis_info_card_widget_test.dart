@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/audio_analysis_cache.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/audio_analysis_widget.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -81,4 +84,46 @@ void main() {
     expect(find.text('Bit Depth: '), findsOneWidget);
     expect(find.text('24-bit'), findsOneWidget);
   });
+
+  for (final mornye in [false, true]) {
+    for (final phone in [true, false]) {
+      testWidgets('the ${mornye ? 'Mornye' : 'Material'} entry box on '
+          '${phone ? 'a phone' : 'a tablet'}', (tester) async {
+        tester.view
+          ..physicalSize = phone ? const Size(390, 844) : const Size(800, 1280)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: AudioAnalysisCard(filePath: '${root.path}/none.flac'),
+              ),
+            ),
+          ),
+        );
+        final title = find.text('Audio Quality Analysis');
+        for (var i = 0; i < 50 && title.evaluate().isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+        expect(title, findsOneWidget);
+        final shape =
+            tester.widget<AppContentCard>(find.byType(AppContentCard)).shape
+                as RoundedRectangleBorder;
+        // A Material box matches the groups around it at every size.
+        expect(shape.side.style, mornye ? BorderStyle.solid : BorderStyle.none);
+        // The box that starts the analysis gives under a press.
+        expect(
+          find.ancestor(of: title, matching: find.byType(ExpressivePressable)),
+          mornye ? findsNothing : findsOneWidget,
+        );
+      });
+    }
+  }
 }

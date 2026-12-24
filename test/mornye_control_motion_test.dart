@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
+import 'package:mornye/widgets/repainting_shader_mask.dart';
 
 /// The Mornye controls a finger moves keep the finger's velocity when let
 /// go, and go on from their own velocity when a new value interrupts them.
@@ -13,7 +15,11 @@ void main() {
     late int selected;
     late StateSetter update;
 
-    Future<void> pumpPill(WidgetTester tester, {bool reduced = false}) async {
+    Future<void> pumpPill(
+      WidgetTester tester, {
+      bool reduced = false,
+      bool masked = false,
+    }) async {
       selected = 0;
       await tester.pumpWidget(
         MaterialApp(
@@ -30,6 +36,7 @@ void main() {
                     return MornyeSelectionPill(
                       labels: const ['A', 'B', 'C'],
                       selectedIndex: selected,
+                      selectionColor: masked ? Colors.blue : null,
                       padding: EdgeInsets.zero,
                       onChanged: (value) => update(() => selected = value),
                       itemBuilder: (_, index, _) =>
@@ -80,6 +87,33 @@ void main() {
 
       await tester.pumpAndSettle();
       expect(pill(tester), -1);
+    });
+
+    testWidgets('the masks rest while the spring passes the end slot', (
+      tester,
+    ) async {
+      await pumpPill(tester, masked: true);
+      final mask = tester.widget<RepaintingShaderMask>(
+        find.byType(RepaintingShaderMask).first,
+      );
+      var requests = 0;
+      void repaint() => requests++;
+      mask.repaint.addListener(repaint);
+      addTearDown(() => mask.repaint.removeListener(repaint));
+      update(() => selected = 2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(requests, greaterThan(0));
+      requests = 0;
+      for (var frame = 0; frame < 24; frame++) {
+        await tester.pump(const Duration(microseconds: 8333));
+        expect(pill(tester), 1);
+      }
+      expect(requests, 0);
+      update(() => selected = 1);
+      await tester.pumpAndSettle();
+      expect(requests, greaterThan(0));
+      expect(pill(tester), 0);
     });
 
     Future<double> furthestAfterRelease(
@@ -210,6 +244,61 @@ void main() {
         await tester.pumpAndSettle();
         expect(pill(tester), 1);
         expect(lift, 0);
+      });
+
+      testWidgets('Reduce Motion stops a moving pill and its lens', (
+        tester,
+      ) async {
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        await pumpLens(tester, masked: true);
+        update(() => selected = 2);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(pill(tester), inExclusiveRange(-1, 1));
+        expect(lift, greaterThan(0));
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        await tester.pump();
+        expect(pill(tester), 1);
+        expect(lift, 0);
+        expect(tester.binding.transientCallbackCount, 0);
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+        await tester.pump();
+        expect(lift, 0);
+        expect(tester.binding.transientCallbackCount, 0);
+        update(() => selected = 0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(lift, greaterThan(0));
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('the pill rests without carrying a transparent lens', (
+        tester,
+      ) async {
+        addTearDown(() => MotionPace.speed = 1);
+        const frame = Duration(microseconds: 8333);
+        final counts = <int>[];
+        for (final speed in [1.0, 0.5]) {
+          MotionPace.speed = speed;
+          await pumpLens(tester, masked: true);
+          update(() => selected = 2);
+          await tester.pump();
+          var frames = 0;
+          while (tester.binding.hasScheduledFrame) {
+            await tester.pump(frame);
+            if (lift > 0) expect((lift * 255).round(), greaterThan(0));
+            expect(++frames, lessThan(300));
+          }
+          expect(lift, 0);
+          expect(pill(tester), 1);
+          counts.add(frames);
+        }
+        // At 120 Hz the default spring should be idle within 800 ms.
+        expect(counts.first, lessThanOrEqualTo(96));
+        expect(counts.last, closeTo(2 * counts.first, 2));
       });
 
       testWidgets('sliding a fully lifted lens only repaints its slots', (

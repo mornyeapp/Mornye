@@ -21,5 +21,24 @@ extension AppLocalizationsX on BuildContext {
   String friendlyError(
     Object? error, {
     String fallback = defaultUserFacingErrorMessage,
-  }) => userFacingErrorMessage(error, fallback: fallback);
+  }) => l10n.errorMessage(error, fallback: fallback);
+}
+
+extension LocalizedErrorMessage on AppLocalizations {
+  /// [userFacingErrorMessage], with the sentences it gives for common
+  /// failures in this language.
+  String errorMessage(
+    Object? error, {
+    String fallback = defaultUserFacingErrorMessage,
+  }) {
+    final message = userFacingErrorMessage(error, fallback: fallback);
+    return switch (message) {
+      defaultUserFacingErrorMessage => errorOperationFailed,
+      connectionErrorMessage => errorNoConnection,
+      timedOutErrorMessage => networkErrorTimeout,
+      cancelledErrorMessage => errorCancelled,
+      keyringErrorMessage => errorKeyringUnavailable,
+      _ => message,
+    };
+  }
 }

@@ -8,13 +8,17 @@ import 'package:flutter/gestures.dart' show HorizontalDragGestureRecognizer;
 import 'package:flutter/physics.dart'
     show Simulation, SpringSimulation, Tolerance;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/card_entrance.dart';
+import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// A card whose tap opens a page with [pushCardPage]. In the Mornye style on
-/// phones and tablets that page zooms out of this card.
+/// phones and tablets that page zooms out of this card, and on a Material
+/// Android phone it grows out of it.
 class MornyeZoomSource extends StatefulWidget {
   const MornyeZoomSource({super.key, this.radius = 0, required this.child});
 
@@ -71,20 +75,29 @@ TappedCard takeTappedCard() {
 }
 
 /// The route a card opens its page on: a zoom out of the [MornyeZoomSource]
-/// just tapped (or [card]) in the Mornye style on phones and tablets, and
-/// the usual push elsewhere or when no card was tapped.
+/// just tapped (or [card]) in the Mornye style on phones and tablets, a page
+/// growing out of it on a Material Android phone, and the usual push
+/// elsewhere or when no card on screen was tapped.
 PageRoute<T> cardPageRoute<T>(
   NavigatorState navigator,
   WidgetBuilder builder, {
   TappedCard? card,
 }) {
   final source = (card ?? takeTappedCard())._source;
+  final bounds = isDesktopPlatform ? null : source?.bounds;
   if (source == null ||
-      isDesktopPlatform ||
-      source.bounds == null ||
-      !source.context.isMornye ||
+      bounds == null ||
       !identical(Navigator.maybeOf(source.context), navigator)) {
     return SteadyPageRoute<T>(builder: builder);
+  }
+  if (!source.context.isMornye) {
+    return _materialGrows(source.context, navigator, bounds)
+        ? MaterialCardPageRoute<T>(
+            builder: builder,
+            cardBounds: () => source.bounds,
+            cardRadius: source.widget.radius,
+          )
+        : SteadyPageRoute<T>(builder: builder);
   }
   return MornyeZoomPageRoute<T>(
     builder: builder,
@@ -93,7 +106,24 @@ PageRoute<T> cardPageRoute<T>(
   );
 }
 
-/// Pushes [builder]'s page on [cardPageRoute].
+/// Whether a Material page grows out of [card]: on an Android phone, whose
+/// pages follow the system back swipe, and only from a card on screen.
+bool _materialGrows(BuildContext context, NavigatorState navigator, Rect card) {
+  if (!materialPhoneLayout(context) ||
+      Theme.of(context).platform != TargetPlatform.android) {
+    return false;
+  }
+  final space = navigator.overlay?.context.findRenderObject();
+  if (space is! RenderBox || !space.hasSize) return false;
+  final shown = MatrixUtils.transformRect(
+    space.getTransformTo(null),
+    Offset.zero & space.size,
+  );
+  // Most of it in sight: a card mostly scrolled away opens the usual way.
+  final seen = card.intersect(shown);
+  return !seen.isEmpty && seen.height >= card.height / 2;
+}
+
 Future<T?> pushCardPage<T>(
   BuildContext context,
   WidgetBuilder builder, {
@@ -117,8 +147,6 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
   }) : _cardBounds = cardBounds;
 
   final WidgetBuilder builder;
-
-  /// The card's corner radius.
   final double cardRadius;
 
   /// The card's bounds on screen, null once it is gone.
@@ -144,10 +172,14 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
   static const Tolerance _settled = Tolerance(distance: 0.002, velocity: 0.02);
 
   bool _dragging = false;
+  bool _entered = false;
 
   /// Where a back swipe let the page go, until it rests.
   double? _releasedAt;
   double _releaseVelocity = 0;
+
+  /// Back may interrupt either the opening fade or a returning swipe.
+  double? _poppedAt;
 
   /// The value of the route's animation for a system back swipe at
   /// [progress].
@@ -173,6 +205,7 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
 
   // A swipe's release ends where the page rests; a later close zooms again.
   void _settle(AnimationStatus status) {
+    if (status.isCompleted) _entered = true;
     if (!status.isAnimating && !_dragging) _releasedAt = null;
   }
 
@@ -220,7 +253,7 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       primaryRouteAnimation: kAlwaysCompleteAnimation,
       secondaryRouteAnimation: secondaryAnimation,
       linearTransition: navigator?.userGestureInProgress ?? false,
-      child: child,
+      child: CardEntrance(opening: !_entered, child: child),
     ),
   );
 
@@ -241,7 +274,9 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       _releasedAt = controller!.value;
       navigator?.didStopUserGesture();
     }
-    return super.didPop(result);
+    final popped = super.didPop(result);
+    if (popped) _poppedAt = controller!.value;
+    return popped;
   }
 
   @override
@@ -312,10 +347,7 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
     final card = _cardBounds() ?? _lastCard;
     _lastCard = card;
     if (card == null || space == null || !space.attached) return null;
-    return Rect.fromPoints(
-      space.globalToLocal(card.topLeft),
-      space.globalToLocal(card.bottomRight),
-    );
+    return MatrixUtils.inverseTransformRect(space.getTransformTo(null), card);
   }
 
   /// The whole page at the card's width, its top on the card's.
@@ -343,11 +375,15 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       lerpDouble(cardRadius, _roundest, t)!,
       math.max(inset, cardRadius * (1 - t)),
     );
-    final from = closing ? _goneAt : 0.0;
+    // A partially open page leaves from the opacity it reached. Keep the
+    // exit slope and shorten just the invisible tail of an early close.
+    final from = closing
+        ? _goneAt * ((_poppedAt ?? 1) / _solidAt).clamp(0.0, 1.0)
+        : 0.0;
     return _Pose(
       rect,
       math.max(radius, 0),
-      ((t - from) / (_solidAt - from)).clamp(0.0, 1.0),
+      ((t - from) / (closing ? _solidAt - _goneAt : _solidAt)).clamp(0.0, 1.0),
     );
   }
 
@@ -377,12 +413,15 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
     if (_dragging) return _swipePose(controller.value, size, direction);
     final t = controller.value.clamp(0.0, 1.0);
     final released = _releasedAt;
-    if (released != null && controller.status == AnimationStatus.forward) {
-      return _Pose.lerp(
-        _swipePose(released, size, direction),
-        full,
-        released >= 1 ? 1 : ((t - released) / (1 - released)).clamp(0.0, 1.0),
-      );
+    final popped = _poppedAt;
+    _Pose? swiped;
+    if (released != null) {
+      swiped = _swipePose(released, size, direction);
+      final at = popped ?? t;
+      if (at > released) {
+        swiped = _Pose.lerp(swiped, full, (at - released) / (1 - released));
+      }
+      if (popped == null) return swiped;
     }
     var card = _cardIn(space);
     // A card off the screen: the page shrinks toward the middle instead.
@@ -393,7 +432,7 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
         height: size.height / 2,
       );
     }
-    if (released == null) {
+    if (swiped == null || popped == null) {
       return _zoomPose(
         t,
         card,
@@ -401,8 +440,7 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
         closing: controller.status == AnimationStatus.reverse,
       );
     }
-    final swiped = _swipePose(released, size, direction);
-    final way = released <= 0 ? 0.0 : (t / released).clamp(0.0, 1.0);
+    final way = popped <= 0 ? 0.0 : (t / popped).clamp(0.0, 1.0);
     final onCard = _cardPose(card, size);
     return _Pose(
       Rect.lerp(onCard.rect, swiped.rect, way)!,

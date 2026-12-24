@@ -1,6 +1,7 @@
 import 'package:audio_service/audio_service.dart' show PlaybackState;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/link/desktop/link_phone_playback.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -55,6 +56,8 @@ void main() {
             theme: mornye
                 ? MornyeTheme.build(Brightness.light)
                 : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
               body: StreamBuilder<PlaybackState>(
                 stream: playback.playbackStates,

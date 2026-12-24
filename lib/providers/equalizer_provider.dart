@@ -4,18 +4,42 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/equalizer_filter_text.dart';
+import 'package:mornye/models/equalizer_output.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/providers/lyrics_output_offset_provider.dart'
+    show lyricsOutputSourceProvider;
+import 'package:mornye/services/lyrics_output.dart' show LyricsOutput;
 import 'package:mornye/services/playback_equalizer.dart';
+
+/// What went wrong with the stored equalizer settings.
+enum EqualizerStorageError { read, save }
 
 class EqualizerState {
   const EqualizerState({
-    this.settings = const EqualizerSettings(),
+    this.general = const EqualizerSettings(),
     this.presets = const [],
+    this.outputs = const {},
+    this.output,
     this.error,
   });
-  final EqualizerSettings settings;
+
+  /// The setting of every output without its own.
+  final EqualizerSettings general;
   final List<EqualizerPreset> presets;
-  final String? error;
+
+  /// The outputs with their own setting by key, bound longest ago first.
+  final Map<String, EqualizerOutput> outputs;
+
+  /// The output music plays on now; null where it is not known, such as on
+  /// a computer.
+  final LyricsOutput? output;
+  final EqualizerStorageError? error;
+
+  /// The own setting of the output playing now, if it has one.
+  EqualizerOutput? get own => outputs[output?.key];
+
+  /// The setting that plays, which is also the one the page edits.
+  EqualizerSettings get settings => own?.settings ?? general;
 }
 
 /// Saving or importing a preset while [EqualizerController.maxPresets] other
@@ -29,7 +53,11 @@ final equalizerProvider = NotifierProvider<EqualizerController, EqualizerState>(
 );
 
 class EqualizerController extends Notifier<EqualizerState> {
+  /// The general setting and the presets.
   static const storageKey = 'playback_equalizer_v1';
+
+  /// The outputs with their own setting (see [encodeEqualizerOutputs]).
+  static const outputsStorageKey = 'playback_equalizer_outputs_v1';
 
   /// The most custom presets kept, as [savePreset] enforces.
   static const maxPresets = 100;
@@ -41,15 +69,92 @@ class EqualizerController extends Notifier<EqualizerState> {
   late Future<void> _loading;
   final _deletedPresets = <String>{};
 
+  /// [EqualizerState.outputs] as they were last read or written.
+  Map<String, EqualizerOutput> _storedOutputs = const {};
+
   @override
   EqualizerState build() {
+    // Heard from the source itself, as a provider's news can wait for a
+    // frame, which a phone in a pocket does not draw.
+    final source = ref.watch(lyricsOutputSourceProvider);
+    void outputChanged() => _follow(source.value);
+    source.addListener(outputChanged);
     ref.onDispose(() {
+      source.removeListener(outputChanged);
       _disposed = true;
       _saveTimer?.cancel();
       if (!_saving && _pending != null) unawaited(_save());
     });
     _loading = _load();
-    return const EqualizerState();
+    return EqualizerState(output: source.value);
+  }
+
+  /// Plays the setting of [output], the one music plays on from now on.
+  void _follow(LyricsOutput? output) {
+    if (output == state.output) return;
+    state = EqualizerState(
+      general: state.general,
+      presets: state.presets,
+      outputs: state.outputs,
+      output: output,
+      error: state.error,
+    );
+    playbackEqualizer.value = state.settings;
+  }
+
+  /// The state with these changes and, unless given, no [error].
+  EqualizerState _changed({
+    EqualizerSettings? general,
+    List<EqualizerPreset>? presets,
+    Map<String, EqualizerOutput>? outputs,
+    EqualizerStorageError? error,
+  }) => EqualizerState(
+    general: general ?? state.general,
+    presets: presets ?? state.presets,
+    outputs: outputs ?? state.outputs,
+    output: state.output,
+    error: error,
+  );
+
+  /// Whether the general setting was changed before it was read.
+  bool get _editedEarly => !identical(state.general, const EqualizerSettings());
+
+  /// Takes the [stored] outputs in. An edit made before they were known
+  /// belongs to the output playing now, if that has its own setting.
+  void _loadOutputs(Map<String, EqualizerOutput> stored) {
+    _storedOutputs = stored;
+    final own = stored[state.output?.key];
+    final early = state.outputs;
+    state = own != null && _editedEarly && early.isEmpty
+        ? _changed(
+            general: const EqualizerSettings(),
+            outputs: {
+              ...stored,
+              own.output.key: EqualizerOutput(own.output, state.general),
+            },
+          )
+        : _changed(outputs: early.isEmpty ? stored : {...stored, ...early});
+    if (_pending != null) _pending = state;
+    playbackEqualizer.value = state.settings;
+  }
+
+  /// Reads the stored form; throws when it is damaged.
+  static ({EqualizerSettings general, List<EqualizerPreset> presets}) _parse(
+    String raw,
+  ) {
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    return (
+      general: EqualizerSettings.fromJson(
+        Map<String, dynamic>.from(data['settings'] as Map),
+      ),
+      presets: (data['presets'] as List? ?? const [])
+          .take(maxPresets)
+          .map(
+            (v) =>
+                EqualizerPreset.fromJson(Map<String, dynamic>.from(v as Map)),
+          )
+          .toList(growable: false),
+    );
   }
 
   Future<void> _load() async {
@@ -57,30 +162,25 @@ class EqualizerController extends Notifier<EqualizerState> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(storageKey);
-      if (_disposed || raw == null) return;
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      final settings = EqualizerSettings.fromJson(
-        Map<String, dynamic>.from(data['settings'] as Map),
+      final outputs = decodeEqualizerOutputs(
+        prefs.getString(outputsStorageKey),
       );
-      final presets = (data['presets'] as List? ?? const [])
-          .take(100)
-          .map(
-            (v) =>
-                EqualizerPreset.fromJson(Map<String, dynamic>.from(v as Map)),
-          )
-          .toList(growable: false);
+      if (_disposed) return;
+      if (outputs.isNotEmpty) _loadOutputs(outputs);
+      if (raw == null) return;
+      final stored = _parse(raw);
       if (revision == _revision) {
-        state = EqualizerState(settings: settings, presets: presets);
+        state = _changed(general: stored.general, presets: stored.presets);
       } else {
         final merged = {
-          for (final preset in presets) preset.name: preset,
+          for (final preset in stored.presets) preset.name: preset,
           for (final preset in state.presets) preset.name: preset,
         };
         for (final name in _deletedPresets) {
           merged.remove(name);
         }
-        state = EqualizerState(
-          settings: state.settings,
+        state = _changed(
+          general: _editedEarly ? null : stored.general,
           presets: merged.values.take(100).toList(),
         );
         _pending = state;
@@ -88,9 +188,7 @@ class EqualizerController extends Notifier<EqualizerState> {
       playbackEqualizer.value = state.settings;
     } catch (_) {
       if (!_disposed && revision == _revision) {
-        state = const EqualizerState(
-          error: 'Could not read saved equalizer settings.',
-        );
+        state = _changed(error: EqualizerStorageError.read);
       }
     }
   }
@@ -98,7 +196,39 @@ class EqualizerController extends Notifier<EqualizerState> {
   /// Completes once the saved settings were read (or failed to read).
   Future<void> ensureLoaded() => _loading;
 
+  /// Changes the setting that plays: the output's own, else the general one.
   void update(EqualizerSettings settings) => _commit(settings, state.presets);
+
+  /// Gives the output playing now its own setting, starting as what plays.
+  void bindOutput() {
+    final output = state.output;
+    if (output == null || state.own != null) return;
+    _keep(
+      _changed(
+        outputs: _capped({
+          ...state.outputs,
+          output.key: EqualizerOutput(output, state.settings),
+        }),
+      ),
+    );
+  }
+
+  /// [outputs] without those bound longest ago past [kMaxEqualizerOutputs].
+  static Map<String, EqualizerOutput> _capped(
+    Map<String, EqualizerOutput> outputs,
+  ) {
+    while (outputs.length > kMaxEqualizerOutputs) {
+      outputs.remove(outputs.keys.first);
+    }
+    return outputs;
+  }
+
+  /// Forgets the setting kept under [key]; its output follows the general
+  /// one again.
+  void forgetOutput(String key) {
+    if (!state.outputs.containsKey(key)) return;
+    _keep(_changed(outputs: {...state.outputs}..remove(key)));
+  }
 
   /// Replaces the custom presets with [presets] (Mornye Link sound sync).
   /// The curve playing now stays as it is.
@@ -109,6 +239,42 @@ class EqualizerController extends Notifier<EqualizerState> {
     }
     _deletedPresets.removeAll(names);
     _commit(state.settings, presets.take(maxPresets).toList());
+  }
+
+  /// Puts back the general curve and the presets of a backup, as they are
+  /// stored. A preset made here under another name stays; a damaged entry
+  /// changes nothing.
+  Future<void> restoreFromBackup(String saved) async {
+    await _loading;
+    if (_disposed) return;
+    final ({EqualizerSettings general, List<EqualizerPreset> presets}) restored;
+    try {
+      restored = _parse(saved);
+    } catch (_) {
+      return;
+    }
+    final names = {for (final preset in restored.presets) preset.name};
+    _deletedPresets.removeAll(names);
+    _keep(
+      _changed(
+        general: restored.general,
+        presets: List.unmodifiable(
+          [
+            ...restored.presets,
+            ...state.presets.where((preset) => !names.contains(preset.name)),
+          ].take(maxPresets),
+        ),
+      ),
+    );
+  }
+
+  /// Puts back the outputs of a backup, as they are stored. An output bound
+  /// only on this device keeps its setting.
+  Future<void> restoreOutputsFromBackup(String saved) async {
+    await _loading;
+    final restored = decodeEqualizerOutputs(saved);
+    if (_disposed || restored.isEmpty) return;
+    _keep(_changed(outputs: _capped({...state.outputs, ...restored})));
   }
 
   void applyPreset(EqualizerPreset preset) =>
@@ -201,15 +367,29 @@ class EqualizerController extends Notifier<EqualizerState> {
   }
 
   void _commit(EqualizerSettings settings, List<EqualizerPreset> presets) {
-    _revision++;
-    state = EqualizerState(
-      settings: settings,
-      presets: identical(presets, state.presets)
-          ? presets
-          : List.unmodifiable(presets),
+    final own = state.own;
+    _keep(
+      _changed(
+        general: own == null ? settings : null,
+        outputs: own == null || identical(settings, own.settings)
+            ? null
+            : {
+                ...state.outputs,
+                own.output.key: EqualizerOutput(own.output, settings),
+              },
+        presets: identical(presets, state.presets)
+            ? presets
+            : List.unmodifiable(presets),
+      ),
     );
-    playbackEqualizer.value = settings;
-    _pending = state;
+  }
+
+  /// Takes [next] over, plays it and saves it shortly after.
+  void _keep(EqualizerState next) {
+    _revision++;
+    state = next;
+    playbackEqualizer.value = next.settings;
+    _pending = next;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 350), () {
       if (!_saving) unawaited(_save());
@@ -223,18 +403,25 @@ class EqualizerController extends Notifier<EqualizerState> {
       final prefs = await SharedPreferences.getInstance();
       while (_pending != null) {
         final value = _serialize(_pending!);
+        final outputs = _pending!.outputs;
         _pending = null;
         if (!await prefs.setString(storageKey, value)) {
           throw StateError('Write failed');
         }
+        if (identical(outputs, _storedOutputs)) continue;
+        if (!await (outputs.isEmpty
+            ? prefs.remove(outputsStorageKey)
+            : prefs.setString(
+                outputsStorageKey,
+                encodeEqualizerOutputs(outputs),
+              ))) {
+          throw StateError('Write failed');
+        }
+        _storedOutputs = outputs;
       }
     } catch (_) {
       if (!_disposed) {
-        state = EqualizerState(
-          settings: state.settings,
-          presets: state.presets,
-          error: 'Could not save equalizer settings.',
-        );
+        state = _changed(error: EqualizerStorageError.save);
       }
     } finally {
       _saving = false;
@@ -242,7 +429,7 @@ class EqualizerController extends Notifier<EqualizerState> {
   }
 
   String _serialize(EqualizerState snapshot) => jsonEncode({
-    'settings': snapshot.settings.toJson(),
+    'settings': snapshot.general.toJson(),
     'presets': snapshot.presets.map((v) => v.toJson()).toList(),
   });
 }

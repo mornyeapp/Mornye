@@ -54,9 +54,11 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
         this.context,
         content: Text(this.context.l10n.snackbarMetadataSaved),
       );
+      Map<String, dynamic>? tags;
       try {
         final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
         if (!mounted || sourcePath != cleanFilePath) return;
+        if (refreshed['error'] == null) tags = refreshed;
         final refreshedLyrics = refreshed['lyrics']?.toString().trim() ?? '';
         final refreshedInstrumental = isInstrumentalLyricsMarker(
           refreshedLyrics,
@@ -92,7 +94,7 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
       if (!_isNetworkItem) await _refreshEmbeddedCoverPreview(force: true);
       if (!mounted || sourcePath != cleanFilePath) return;
       _markMetadataChanged();
-      await _syncDownloadHistoryMetadata();
+      await _syncDownloadHistoryMetadata(tags: tags, previous: initialValues);
     }
   }
 

@@ -22,6 +22,7 @@ Future<void> _pump(
   required ThemeData theme,
   TextDirection direction = TextDirection.ltr,
   double inset = 0,
+  VoidCallback? onCellLongPress,
 }) => tester.pumpWidget(
   MaterialApp(
     theme: theme,
@@ -31,14 +32,19 @@ Future<void> _pump(
       textDirection: direction,
       child: Align(
         alignment: Alignment.topLeft,
-        child: SizedBox.square(
-          dimension: 160,
-          child: OfflineAvailabilityCover(
-            item: item,
-            inset: inset,
-            child: const SizedBox.square(
-              key: ValueKey('cover'),
-              dimension: 160,
+        // Stands for the Library cell, whose long press starts a selection.
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: onCellLongPress,
+          child: SizedBox.square(
+            dimension: 160,
+            child: OfflineAvailabilityCover(
+              item: item,
+              inset: inset,
+              child: const SizedBox.square(
+                key: ValueKey('cover'),
+                dimension: 160,
+              ),
             ),
           ),
         ),
@@ -111,6 +117,40 @@ void main() {
       expect(icon.fill, 1);
     });
   }
+
+  testWidgets('a long press on the cover belongs to the cell, the badge keeps '
+      'its label', (tester) async {
+    var cellPresses = 0;
+    await _pump(
+      tester,
+      _item(server),
+      theme: ThemeData(),
+      inset: 4,
+      onCellLongPress: () => cellPresses++,
+    );
+    final label = AppLocalizations.of(
+      tester.element(find.byType(OfflineAvailabilityCover)),
+    ).offlineServerOnly;
+    final tooltip = find.descendant(
+      of: find.byType(Overlay),
+      matching: find.text(label),
+    );
+
+    await tester.longPress(find.byKey(const ValueKey('cover')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(cellPresses, 1);
+    expect(tooltip, findsNothing);
+
+    final badge = find.ancestor(
+      of: find.byType(AppIcon),
+      matching: find.byType(DecoratedBox),
+    );
+    await tester.longPress(badge.first);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tooltip, findsOneWidget);
+    expect(cellPresses, 1);
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+  });
 
   testWidgets('a song only on this device shows no badge', (tester) async {
     await _pump(tester, _item('/music/song.flac'), theme: ThemeData());

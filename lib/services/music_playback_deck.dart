@@ -375,6 +375,9 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   final bool _platformChainsPlayers;
   bool get _chainsPlayers => debugChainsPlayers ?? _platformChainsPlayers;
   bool _equalizerDisposed = false;
+
+  // Effects use getDuration() to wait for native player creation without
+  // changing playback.
   static const _effects = MethodChannel('xyz.luan/audioplayers');
   bool _equalizerSent = false;
   bool get appliesEqualizer => !_direct && equalizerApplied(_ordinary.playerId);
@@ -420,7 +423,6 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       return;
     }
     try {
-      // Public API waits for native player creation without changing playback.
       if (!_equalizerSent) await _ordinary.getDuration();
       if (_disposed || _equalizerDisposed) return;
       // A higher raise lowers the player first and a lower one waits for the
@@ -493,7 +495,6 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     if (enabled == _spatialAudioSent) return;
     _spatialAudioSent = enabled;
     try {
-      // Public API waits for native player creation without changing playback.
       await _ordinary.getDuration();
       if (_disposed) return;
       await _effects
@@ -530,7 +531,6 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     if (pitch == _pitchSent) return;
     _pitchSent = pitch;
     try {
-      // Public API waits for native player creation without changing playback.
       await _ordinary.getDuration();
       if (_disposed) return;
       await _effects
@@ -951,10 +951,11 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
               : const UsbAudioStatus(reason: 'route_changed'),
         );
       case 'dropouts':
-        // Short gaps the output played through, for the same log.
+        // A late refill can leave the bus empty even if every packet arrived.
+        final drains = event['queueDrains'];
         _log.w(
-          'Native output: ${event['count']} USB transfers lost so far, '
-          'each a short gap',
+          'Native output: ${event['count'] ?? 0} USB transfers lost so far'
+          '${drains is int ? ', USB queue drains=$drains' : ''}',
         );
       case 'complete':
         _timer?.cancel();

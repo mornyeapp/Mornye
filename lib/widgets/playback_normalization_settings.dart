@@ -5,6 +5,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 
 /// Gain mode and pre-amp shown under the volume normalization switch.
@@ -46,7 +47,7 @@ class _PlaybackNormalizationSettingsState
       '${_referenceLufs + preamp}',
     );
 
-    return Padding(
+    final settings = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -83,6 +84,7 @@ class _PlaybackNormalizationSettingsState
             min: -15,
             max: 6,
             divisions: 21,
+            detent: 0,
             label: '${_signed(preamp)} dB',
             semanticLabel: l10n.playbackNormalizationPreamp,
             onChanged: widget.enabled
@@ -106,5 +108,6 @@ class _PlaybackNormalizationSettingsState
         ],
       ),
     );
+    return SliderHoldScope(child: settings);
   }
 }

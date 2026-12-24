@@ -1,12 +1,12 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye_symbols/symbols.dart';
 import 'package:mornye/theme/material_symbols.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 Widget _host(Widget child, {bool mornye = false, bool reduceMotion = false}) {
   return MaterialApp(
@@ -92,6 +92,42 @@ void main() {
     expect(identical(symbolIconWidget(other), other), isTrue);
   });
 
+  testWidgets('a swapping glyph keeps the symbol of its glyph', (tester) async {
+    const key = ValueKey('swap');
+    final swapped = symbolIconWidget(
+      const GlyphSwap(
+        key: key,
+        value: true,
+        kind: GlyphSwapKind.love,
+        child: Icon(Icons.favorite, size: 20),
+      ),
+    );
+    expect(swapped, isA<GlyphSwap>());
+    swapped as GlyphSwap;
+    expect(swapped.key, key);
+    expect(swapped.value, isTrue);
+    expect(swapped.kind, GlyphSwapKind.love);
+    expect(swapped.child, isA<AppIcon>());
+    expect((swapped.child as AppIcon).icon, Icons.favorite);
+    // Anything else in the swap stays as it is.
+    const spinner = GlyphSwap(value: 1, child: SizedBox());
+    expect(identical(symbolIconWidget(spinner), spinner), isTrue);
+    // Mornye draws the Cupertino glyph, as for the glyph alone.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.light),
+        home: AppIconButton(
+          onPressed: () {},
+          icon: const GlyphSwap(value: true, child: Icon(Icons.favorite)),
+        ),
+      ),
+    );
+    final glyph = tester.widget<Icon>(
+      find.descendant(of: find.byType(GlyphSwap), matching: find.byType(Icon)),
+    );
+    expect(glyph.icon, CupertinoIcons.heart_fill);
+  });
+
   testWidgets('AppIconButton uses the expressive button for default sizes', (
     tester,
   ) async {
@@ -105,23 +141,13 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(M3EIconButton), findsOneWidget);
-    // M3EIconButton builds its own IconButton; no other may be built.
+    expect(find.byType(IconButton), findsOneWidget);
     expect(
-      find.byType(IconButton),
-      findsExactly(
-        tester
-            .widgetList(
-              find.descendant(
-                of: find.byType(M3EIconButton),
-                matching: find.byType(IconButton),
-              ),
-            )
-            .length,
-      ),
+      IconButtonTheme.variantOf(tester.element(find.byType(IconButton))),
+      StyleVariant.material3Expressive,
     );
     expect(_drawnIcon(tester).icon, Symbols.close_rounded);
-    await tester.tap(find.byType(M3EIconButton));
+    await tester.tap(find.byType(IconButton));
     await tester.pumpAndSettle();
     expect(taps, 1);
   });
@@ -137,7 +163,10 @@ void main() {
 
     await tester.pumpWidget(_host(button(padding: EdgeInsets.zero)));
     expect(find.byType(IconButton), findsOneWidget);
-    expect(find.byType(M3EIconButton), findsNothing);
+    expect(
+      IconButtonTheme.variantOf(tester.element(find.byType(IconButton))),
+      StyleVariant.material3,
+    );
 
     // MaterialApp animates theme changes; settle before reading the theme.
     await tester.pumpWidget(_host(button(), mornye: true));

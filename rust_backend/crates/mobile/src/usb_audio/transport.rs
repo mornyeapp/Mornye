@@ -3,6 +3,7 @@
 use super::{
     UsbHardwareVolume, UsbOutputFormat,
     descriptors::{self, Alternate, Endpoint, PacketClock},
+    framing::{BASE_TRANSFERS, MAX_PACKETS, TransferWindow},
     losses::{self, Losses, Outcome},
     settle,
     volume::{self, Volume},
@@ -25,6 +26,7 @@ struct State {
     flush: u64,
     flushed: u64,
     lost: u64,
+    queue_drains: u64,
     error: Option<String>,
     volume: UsbHardwareVolume,
     volume_requests: VecDeque<VolumeRequest>,
@@ -188,6 +190,9 @@ impl Output {
     pub fn lost_transfers(&self) -> u64 {
         self.shared.0.lock().unwrap().lost
     }
+    pub fn queue_drains(&self) -> u64 {
+        self.shared.0.lock().unwrap().queue_drains
+    }
     pub fn close(&self) {
         {
             let mut s = self.shared.0.lock().unwrap();
@@ -229,9 +234,13 @@ impl Drop for Output {
     }
 }
 
+fn usb_error(code: i32) -> String {
+    format!("USB error {code}")
+}
+
 fn check(code: i32) -> Result<(), String> {
     if code < 0 {
-        Err(format!("USB error {code}"))
+        Err(usb_error(code))
     } else {
         Ok(())
     }
@@ -271,7 +280,7 @@ impl Slot {
         handle: *mut usb::libusb_device_handle,
         address: u8,
         lengths: &[usize],
-    ) -> Result<(), String> {
+    ) -> Result<(), i32> {
         // SAFETY: Box and Vec allocations never move/resize while pending;
         // lengths are checked against the endpoint capacity before submission.
         unsafe {
@@ -289,7 +298,10 @@ impl Slot {
             for (i, n) in lengths.iter().enumerate() {
                 (*(*self.transfer).iso_packet_desc.as_mut_ptr().add(i)).length = *n as u32;
             }
-            check(usb::libusb_submit_transfer(self.transfer))?;
+            let code = usb::libusb_submit_transfer(self.transfer);
+            if code < 0 {
+                return Err(code);
+            }
         }
         self.pending = true;
         self.submitted = true;
@@ -402,9 +414,10 @@ impl Session {
                 s.release();
                 continue;
             }
-            let packets = (4000 / s.interval).clamp(1, 32) as usize;
-            for _ in 0..4 {
-                s.slots.push(Slot::new(packets, s.endpoint.max_packet)?);
+            let window = TransferWindow::new(s.interval, s.feedback.is_some());
+            for _ in 0..window.slots {
+                s.slots
+                    .push(Slot::new(window.packets, s.endpoint.max_packet)?);
             }
             if let Some(ep) = &s.feedback {
                 s.feedback_slot = Some(Slot::new(1, ep.max_packet)?);
@@ -617,7 +630,7 @@ impl Session {
     }
     fn run(&mut self, shared: &Shared) -> Result<(), String> {
         let frame = self.format.subslot as usize * self.format.channels as usize;
-        let packets = (4000 / self.interval).clamp(1, 32) as usize;
+        let mut window = TransferWindow::new(self.interval, self.feedback.is_some());
         let mut clock = PacketClock::new(self.format.sample_rate, self.interval);
         let mut marker = 0x05;
         let mut last_feedback = Instant::now();
@@ -664,6 +677,10 @@ impl Session {
                     slot.music_frames = 0;
                     slot.submitted = false;
                 }
+                if let Some(slot) = &mut self.feedback_slot {
+                    slot.submitted = false;
+                }
+                window = TransferWindow::new(self.interval, self.feedback.is_some());
                 clock = PacketClock::new(self.format.sample_rate, self.interval);
                 marker = 0x05;
                 started = false;
@@ -680,24 +697,32 @@ impl Session {
             }
             if let (Some(ep), Some(slot)) = (&self.feedback, &mut self.feedback_slot) {
                 if !slot.pending {
-                    if slot.actual() > 0
-                        && slot.success()
-                        && clock.feedback(
-                            &slot.bytes[..slot.actual().min(slot.bytes.len())],
-                            self.high_speed,
-                            self.interval,
-                        )
-                    {
-                        last_feedback = Instant::now();
+                    if slot.submitted {
+                        let valid = slot.success()
+                            && clock.feedback(
+                                &slot.bytes[..slot.actual().min(slot.bytes.len())],
+                                self.high_speed,
+                                self.interval,
+                            );
+                        if valid {
+                            last_feedback = Instant::now();
+                        }
+                        window.feedback(valid && clock.feedback_near_nominal());
                     }
-                    slot.submit(self.handle, ep.address, &[ep.max_packet])?;
+                    slot.submit(self.handle, ep.address, &[ep.max_packet])
+                        .map_err(usb_error)?;
                 }
                 if last_feedback.elapsed() > Duration::from_secs(2) {
                     return Err("USB feedback stopped or invalid".into());
                 }
             }
+            // Account for every completion even when the window shrinks and
+            // some slots will stay idle for several rounds.
+            let mut in_flight = 0;
+            let mut completed_music = false;
             for slot in &mut self.slots {
                 if slot.pending {
+                    in_flight += 1;
                     continue;
                 }
                 if slot.submitted {
@@ -714,17 +739,27 @@ impl Session {
                         }
                     }
                     s.frames += slot.music_frames;
+                    completed_music |= slot.music_frames > 0;
                     slot.music_frames = 0;
+                    slot.submitted = false;
                 }
-                let mut packet_lengths = [0usize; 32];
-                let lengths = &mut packet_lengths[..packets];
-                for length in lengths.iter_mut() {
-                    *length = clock.next() * frame;
-                }
+            }
+            // A delayed worker can find every transfer completed successfully
+            // with more music ready to send. Exclude startup and the song tail.
+            if in_flight == 0 && completed_music && !s.bytes.is_empty() {
+                s.queue_drains += 1;
+            }
+            let mut packet_lengths = [0usize; MAX_PACKETS];
+            let lengths = &mut packet_lengths[..window.packets];
+            for slot in self.slots.iter_mut().filter(|slot| !slot.pending) {
+                let Some((total, next_clock)) =
+                    window.plan(in_flight, s.bytes.len(), frame, &clock, lengths)
+                else {
+                    break;
+                };
                 if lengths.iter().any(|n| *n > self.endpoint.max_packet) {
                     return Err("USB feedback exceeded endpoint capacity".into());
                 }
-                let total: usize = lengths.iter().sum();
                 let available = total.min(s.bytes.len()) / frame * frame;
                 {
                     let (first, second) = s.bytes.as_slices();
@@ -733,15 +768,32 @@ impl Session {
                     slot.bytes[first_len..available]
                         .copy_from_slice(&second[..available - first_len]);
                 }
-                s.bytes.drain(..available);
+                let mut next_marker = marker;
                 super::framing::finish_transfer(
                     &mut slot.bytes[..total],
                     available,
                     &self.format,
-                    &mut marker,
+                    &mut next_marker,
                 );
+                if let Err(code) = slot.submit(self.handle, self.endpoint.address, lengths) {
+                    // Some controllers cannot queue another transfer. Retry
+                    // its exact samples at the old depth, never on detach.
+                    if in_flight >= BASE_TRANSFERS
+                        && matches!(
+                            code,
+                            usb::constants::LIBUSB_ERROR_IO | usb::constants::LIBUSB_ERROR_NO_MEM
+                        )
+                    {
+                        window.restrict();
+                        break;
+                    }
+                    return Err(usb_error(code));
+                }
+                s.bytes.drain(..available);
+                marker = next_marker;
+                clock = next_clock;
                 slot.music_frames = (available / frame) as u64;
-                slot.submit(self.handle, self.endpoint.address, lengths)?;
+                in_flight += 1;
             }
         }
         self.drain();

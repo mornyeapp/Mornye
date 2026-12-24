@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/download_history.dart';
+import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/collection_track_files_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -23,7 +25,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 /// Every read the databases ran, with the rows it returned.
 final _reads = <({String sql, Object? arguments, int rows})>[];
 
-/// Rows of playlist songs read.
 int _playlistRowsRead() => _reads
     .where((read) => read.sql.contains('SELECT track_json FROM'))
     .fold(0, (sum, read) => sum + read.rows);
@@ -390,4 +391,51 @@ void main() {
       expect(_libraryKeysAsked(), lessThanOrEqualTo(2 * 16));
     },
   );
+
+  testWidgets('a changed playlist keeps the cover it had until its new one '
+      'is known', (tester) async {
+    await tester.runAsync(() async {
+      await _addPlaylist('mix', [_track(1), _track(2)]);
+      await _addLibrarySong(1, _loadable);
+    });
+    final (:container, library: _) = _container();
+    final shown = <String?>[];
+    Future<void> show(int day) => tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: Consumer(
+          builder: (context, ref, _) {
+            shown.add(
+              watchPlaylistCover(
+                ref,
+                UserPlaylistCollection(
+                  id: 'mix',
+                  name: 'mix',
+                  createdAt: DateTime.utc(2026),
+                  updatedAt: DateTime.utc(2026, 1, day),
+                  tracks: const [],
+                  tracksLoaded: false,
+                  trackKeys: {'track-1', 'track-2'},
+                ),
+              ),
+            );
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    await show(1);
+    for (var i = 0; i < 40 && shown.last == null; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(shown, [null, _loadable]);
+
+    await show(2);
+    expect(shown.last, _loadable);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

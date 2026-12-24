@@ -183,6 +183,110 @@ void main() {
     );
   }
 
+  testWidgets('copies without tags leave no empty badge or lone dot', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          localLibraryProvider.overrideWith(_Library.new),
+          duplicateReviewGroupsLoaderProvider.overrideWithValue(
+            () async => const [
+              IsrcDuplicateGroup(
+                isrc: 'ISRC0',
+                entries: [
+                  IsrcDuplicateEntry(
+                    id: 'a',
+                    source: 'local',
+                    trackName: 'Track',
+                    artistName: '',
+                    filePath: '/music/a',
+                  ),
+                  IsrcDuplicateEntry(
+                    id: 'b',
+                    source: 'local',
+                    trackName: 'Track',
+                    artistName: '',
+                    filePath: '/music/b.mp3',
+                    bitrate: 320,
+                    format: 'mp3',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => DuplicateReviewSheet.show(context),
+                child: const Text('Review'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect(find.text('ISRC0'), findsOneWidget);
+    // The library stores kbps, so this is not "0k".
+    expect(
+      tester.widget<AudioQualityBadge>(find.byType(AudioQualityBadge)).label,
+      '320k MP3',
+    );
+  });
+
+  testWidgets('a Material phone keeps Keep best for all quiet', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          localLibraryProvider.overrideWith(_Library.new),
+          duplicateReviewGroupsLoaderProvider.overrideWithValue(
+            () async => _groups(TargetPlatform.android, count: 2),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => DuplicateReviewSheet.show(context),
+                child: const Text('Review'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    final colors = Theme.of(tester.element(sheet)).colorScheme;
+    // The sheet's own colour, so the boxed groups show on it.
+    expect(
+      tester.widget<BottomSheet>(sheet).backgroundColor,
+      colors.surfaceContainerLow,
+    );
+    // The action that deletes copies is an outline, not a red slab.
+    final keepAll = tester.widget<ExpressiveButton>(
+      find.widgetWithText(ExpressiveButton, 'Keep best for all'),
+    );
+    expect(keepAll.outlined, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
     testWidgets('duplicate query can retry on $platform', (tester) async {
       debugDesktopPlatformOverride = true;

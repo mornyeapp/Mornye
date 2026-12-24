@@ -40,8 +40,10 @@ class _Remote extends Fake implements RemotePlayback {
 class _Player extends MusicPlayerController {
   final calls = <(String, int)>[];
 
+  /// A chosen device takes the songs before it plays in this one's place,
+  /// so [remote] stays null.
   @override
-  RemotePlayback? remote;
+  RemotePlayback? pickTarget;
 
   @override
   Future<MusicPlayerHandler?> ensureInitialized() async => _Handler();
@@ -144,7 +146,7 @@ void main() {
     'a remote search sends one complete queue and matches by file',
     () async {
       final remote = _Remote();
-      player.remote = remote;
+      player.pickTarget = remote;
       final ready = Completer<List<LibraryPlaybackSong>>();
       final session = ProviderContainer(
         overrides: [
@@ -176,7 +178,7 @@ void main() {
     'a failed list lookup keeps the visible matches around the song',
     () async {
       final remote = _Remote();
-      player.remote = remote;
+      player.pickTarget = remote;
       final session = ProviderContainer(
         overrides: [
           settingsProvider.overrideWith(_Settings.new),

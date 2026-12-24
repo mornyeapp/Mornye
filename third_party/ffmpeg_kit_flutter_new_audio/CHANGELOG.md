@@ -1,3 +1,9 @@
+## 4.0.1
+
+* Updated the Android audio AAR to 3.0.1 and the iOS bundle to 9.1.1-audio.
+* Preserved arguments containing spaces or quotes when reading a saved session.
+* Kept full output sizes above 2 GB in Android statistics.
+
 ## 4.0.0
 
 * Updated the mobile libraries to FFmpeg 9.1.

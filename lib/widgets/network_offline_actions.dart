@@ -12,6 +12,8 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
+import 'package:mornye/services/link/features/link_save_offline.dart'
+    show LinkOfflineProgress;
 import 'package:mornye/providers/deleted_library_files.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/utils/file_access.dart' show deleteFile, fileExists;
@@ -24,6 +26,8 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/services/link/link_library_jobs.dart';
 
 export 'package:mornye/services/network_offline_saver.dart'
@@ -187,7 +191,8 @@ Future<void> saveNetworkOffline(
 ) async {
   final controller = ref.read(networkOfflineProvider.notifier);
   final root = Navigator.of(context, rootNavigator: true).context;
-  if (ref.read(networkOfflineProvider) == null) {
+  final running = ref.read(networkOfflineProvider) != null;
+  if (!running) {
     if (!items.any((item) => networkOfflineOrigin(item) != null)) {
       showAppSnackBar(context, content: Text(context.l10n.offlineNoSongs));
       return;
@@ -220,16 +225,67 @@ Future<void> saveNetworkOffline(
     }());
   }
   if (!root.mounted) return;
+  if (materialRefreshedLayout(root)) {
+    await showPromptSheet<void>(
+      context: root,
+      builder: (_) => _OfflineProgress(alreadyRunning: running),
+    );
+    return;
+  }
   await showAppBottomSheet<void>(
     context: root,
     useRootNavigator: true,
     title: root.l10n.offlineSaving,
-    builder: (_) => const _OfflineProgress(),
+    builder: (_) => _OfflineProgress(alreadyRunning: running),
   );
 }
 
+/// The refreshed Material progress sheet of a save or an upload: the
+/// badge, the title, the bar with the count and the song, then Cancel.
+class NetworkProgressPrompt extends StatelessWidget {
+  const NetworkProgressPrompt({
+    super.key,
+    required this.title,
+    this.message,
+    required this.icon,
+    required this.progress,
+    required this.onCancel,
+  });
+
+  final String title;
+  final String? message;
+  final IconData icon;
+  final LinkOfflineProgress? progress;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = this.progress;
+    return PromptSheet(
+      title: title,
+      message: message,
+      icon: icon,
+      footer: PromptProgress(
+        value: progress?.fraction,
+        label: '${progress?.done ?? 0} / ${progress?.total ?? 0}',
+        detail: progress?.title,
+        semanticsLabel: title,
+      ),
+      actions: [
+        AppDialogAction(
+          onPressed: onCancel,
+          child: Text(context.l10n.dialogCancel),
+        ),
+      ],
+    );
+  }
+}
+
 class _OfflineProgress extends ConsumerStatefulWidget {
-  const _OfflineProgress();
+  const _OfflineProgress({required this.alreadyRunning});
+
+  /// Opened for songs an earlier save keeps waiting: they were not added.
+  final bool alreadyRunning;
 
   @override
   ConsumerState<_OfflineProgress> createState() => _OfflineProgressState();
@@ -249,11 +305,25 @@ class _OfflineProgressState extends ConsumerState<_OfflineProgress> {
         }
       });
     }
+    void cancel() => ref.read(networkOfflineProvider.notifier).cancel();
+    final message = widget.alreadyRunning
+        ? context.l10n.offlineAlreadySaving
+        : null;
+    if (materialRefreshedLayout(context)) {
+      return NetworkProgressPrompt(
+        title: context.l10n.offlineSaving,
+        message: message,
+        icon: Icons.download_for_offline_outlined,
+        progress: progress,
+        onCancel: cancel,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (message != null) ...[Text(message), const SizedBox(height: 16)],
           Text(
             progress?.title ?? '',
             maxLines: 2,
@@ -264,10 +334,7 @@ class _OfflineProgressState extends ConsumerState<_OfflineProgress> {
           const SizedBox(height: 8),
           Text('${progress?.done ?? 0} / ${progress?.total ?? 0}'),
           const SizedBox(height: 16),
-          AppSheetOption(
-            title: Text(context.l10n.dialogCancel),
-            onTap: () => ref.read(networkOfflineProvider.notifier).cancel(),
-          ),
+          AppSheetOption(title: Text(context.l10n.dialogCancel), onTap: cancel),
         ],
       ),
     );
@@ -329,9 +396,13 @@ class OfflineAvailabilityCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = offlineAvailabilityLabel(context, item);
     if (label == null) return child;
-    return Tooltip(
-      message: label,
-      child: Stack(children: [child, badge]),
+    // The label rides on the badge, so a long press on the picture stays
+    // the cell's.
+    return Stack(
+      children: [
+        child,
+        OfflineAvailabilityBadge(item: item, inset: inset, tooltip: true),
+      ],
     );
   }
 }
@@ -343,10 +414,15 @@ class OfflineAvailabilityBadge extends StatelessWidget {
     super.key,
     required this.item,
     this.inset = 0,
+    this.tooltip = false,
   });
 
   final UnifiedLibraryItem item;
   final double inset;
+
+  /// Shows the label on hover or a long press on the badge; a mark in flight
+  /// needs none.
+  final bool tooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -354,25 +430,26 @@ class OfflineAvailabilityBadge extends StatelessWidget {
     if (label == null) return const SizedBox.shrink();
     final local = item.historyItem?.originFilePath != null;
     final colors = Theme.of(context).colorScheme;
+    final mark = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        shape: BoxShape.circle,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: AppIcon.adaptive(
+          local ? Icons.offline_pin : Icons.cloud,
+          size: 14,
+          fill: 1,
+          color: colors.onSecondaryContainer,
+          semanticLabel: label,
+        ),
+      ),
+    );
     return PositionedDirectional(
       bottom: inset,
       start: inset,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.secondaryContainer,
-          shape: BoxShape.circle,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: AppIcon.adaptive(
-            local ? Icons.offline_pin : Icons.cloud,
-            size: 14,
-            fill: 1,
-            color: colors.onSecondaryContainer,
-            semanticLabel: label,
-          ),
-        ),
-      ),
+      child: tooltip ? Tooltip(message: label, child: mark) : mark,
     );
   }
 }

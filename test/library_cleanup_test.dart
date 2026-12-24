@@ -313,10 +313,16 @@ void main() {
     });
 
     test('rereads songs without a cover once', () async {
+      final large = File('${covers.path}/cover_content_large.png');
+      final handle = await large.open(mode: FileMode.write);
+      await handle.truncate(5 << 20);
+      await handle.close();
+      await File('${covers.path}/c.jpg').writeAsBytes([1]);
       for (final (id, path, cover) in [
         ('none', '/music/a.flac', null),
         ('empty', 'content://tree/b.flac', ''),
         ('covered', '/music/c.flac', '${covers.path}/c.jpg'),
+        ('large', 'content://tree/large.flac', large.path),
         ('network', 'network://nas/d.flac', null),
       ]) {
         await database.rawInsert(
@@ -325,11 +331,14 @@ void main() {
         );
       }
 
-      expect(await markCoverlessLibraryRowsOnce(database), 2);
+      Future<int> mark({required bool android}) =>
+          markLibraryRowsForCoverReread(covers, database, android: android);
+      expect(await mark(android: false), 2);
       expect(await snapshot(), {
         'none': -1,
         'empty': -1,
         'covered': 1000,
+        'large': 1000,
         'network': 1000,
       });
 
@@ -337,7 +346,15 @@ void main() {
       await database.rawUpdate(
         'UPDATE library SET audio_metadata_scan_version = 4',
       );
-      expect(await markCoverlessLibraryRowsOnce(database), 0);
+      expect(await mark(android: false), 0);
+      expect(await mark(android: true), 3);
+      expect(await snapshot(), containsPair('large', -1));
+      expect(await snapshot(), containsPair('covered', 1000));
+      expect(await large.exists(), isTrue);
+      await database.rawUpdate(
+        'UPDATE library SET audio_metadata_scan_version = 4',
+      );
+      expect(await mark(android: true), 0);
       expect(await markCoverlessLibraryRows(database), 2);
     });
   });
@@ -435,6 +452,24 @@ void main() {
       expect(db.limits.skip(1), everyElement(256));
     },
   );
+
+  test('looking for missing rows tells their ids and removes none', () async {
+    final db = _CleanupDatabase();
+    for (var i = 0; i < 300; i++) {
+      db.add(i.toString().padLeft(4, '0'), 'file-$i');
+    }
+    final missing = <String>[];
+    final removed = await cleanupMissingLibraryRows(
+      db,
+      onMissing: missing.addAll,
+      checkPaths: (paths) async => {
+        for (final path in paths) path: path != 'file-3' && path != 'file-299',
+      },
+    );
+    expect(removed, 0);
+    expect(missing, ['0003', '0299']);
+    expect(db.rows, hasLength(300));
+  });
 
   test(
     'cleanup retains repaired paths, newly added rows and unavailable sources',

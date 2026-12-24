@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -19,6 +20,7 @@ import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 
 /// The Play together choice of the Devices sheet, a [SettingsItem] so it
@@ -36,6 +38,15 @@ SettingsItem linkPlayTogetherItem(
   final colorScheme = Theme.of(context).colorScheme;
   final (state, trailing) = switch (together.phase) {
     LinkTogetherPhase.active => ('on', check),
+    // Refreshed Material starts with a busy row's spinner, the arrow's size,
+    // as a device the music moves to does.
+    LinkTogetherPhase.starting when materialRefreshedLayout(context) => (
+      'starting',
+      AppLoadingIndicator(
+        size: context.tokens.rowChevronSize,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    ),
     LinkTogetherPhase.starting => (
       'starting',
       const SizedBox.square(
@@ -187,10 +198,11 @@ class LinkDesktopPlayTogether extends StatelessWidget {
   }
 }
 
-/// Opens and closes a group of the Devices sheet that only shows while Play
-/// together runs; [child] is null while it is closed. It slides open on the
-/// slow spatial spring, which stops at its size because the rows below move
-/// with it, and fades in on the effects spring; closing is shorter.
+/// Opens and closes a part of a Link page, such as a group of the Devices
+/// sheet that only shows while Play together runs; [child] is null while it
+/// is closed, and a child of a new key fades over the last. It slides open
+/// on the slow spatial spring and fades in on the effects spring.
+/// Closing is shorter.
 class LinkTogetherReveal extends StatelessWidget {
   const LinkTogetherReveal({super.key, required this.child});
 
@@ -214,6 +226,8 @@ class LinkTogetherReveal extends StatelessWidget {
         : AppMotion.spatial(context, exit);
     final fadeIn = AppMotion.effects(context, entrance);
     final fadeOut = AppMotion.effectsFast(context, exit);
+    // The leaving child paints past the shown one, trimmed to the closing
+    // size, so it fades as it goes instead of vanishing.
     final switcher = AnimatedSwitcher(
       duration: fadeIn.duration,
       reverseDuration: fadeOut.duration,
@@ -223,6 +237,7 @@ class LinkTogetherReveal extends StatelessWidget {
       // the leaving one fades.
       layoutBuilder: (current, previous) => Stack(
         alignment: AlignmentDirectional.topStart,
+        clipBehavior: Clip.none,
         children: [
           for (final child in previous)
             PositionedDirectional(top: 0, start: 0, end: 0, child: child),
@@ -234,13 +249,15 @@ class LinkTogetherReveal extends StatelessWidget {
     // With reduced motion the size changes at once. A size animation of no
     // length would finish inside its own layout, which the framework
     // rejects.
-    if (size.duration == Duration.zero) return switcher;
-    return AnimatedSize(
-      duration: size.duration,
-      curve: size.curve,
-      alignment: AlignmentDirectional.topStart,
-      child: switcher,
-    );
+    final Widget reveal = size.duration == Duration.zero
+        ? switcher
+        : AnimatedSize(
+            duration: size.duration,
+            curve: size.curve,
+            alignment: AlignmentDirectional.topStart,
+            child: switcher,
+          );
+    return ClipRect(child: reveal);
   }
 }
 
@@ -278,54 +295,57 @@ class _TimingGroupState extends ConsumerState<_TimingGroup> {
             horizontal: tokens.rowPaddingH,
             vertical: tokens.rowPaddingV,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SliderValueHeader(
-                title: l10n.linkPlayTogetherTiming,
-                value: label,
-              ),
-              AppSlider(
-                key: const ValueKey('link-together-timing-slider'),
-                value: shift.toDouble(),
-                min: -max.toDouble(),
-                max: max.toDouble(),
-                centered: true,
-                label: label,
-                semanticLabel: l10n.linkPlayTogetherTiming,
-                semanticFormatterCallback: (value) =>
-                    linkPlayTogetherTimingLabel(l10n, _rounded(value)),
-                onChanged: (value) => setState(() => _draft = _rounded(value)),
-                // The expressive slider ends with the value it last built
-                // with, which a quick release can leave behind the drag.
-                onChangeEnd: (value) {
-                  unawaited(
-                    ref
-                        .read(linkPlayTogetherProvider.notifier)
-                        .setShift(_draft ?? _rounded(value)),
-                  );
-                  setState(() => _draft = null);
-                },
-              ),
-              DefaultTextStyle(
-                style: small,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: Text(l10n.linkPlayTogetherEarlier)),
-                    SizedBox(width: tokens.gapMd),
-                    Expanded(
-                      child: Text(
-                        l10n.linkPlayTogetherLater,
-                        textAlign: TextAlign.end,
-                      ),
-                    ),
-                  ],
+          child: SliderHoldScope(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SliderValueHeader(
+                  title: l10n.linkPlayTogetherTiming,
+                  value: label,
                 ),
-              ),
-              SizedBox(height: tokens.gapSm),
-              Text(l10n.linkPlayTogetherTimingHint, style: small),
-            ],
+                AppSlider(
+                  key: const ValueKey('link-together-timing-slider'),
+                  value: shift.toDouble(),
+                  min: -max.toDouble(),
+                  max: max.toDouble(),
+                  centered: true,
+                  label: label,
+                  semanticLabel: l10n.linkPlayTogetherTiming,
+                  semanticFormatterCallback: (value) =>
+                      linkPlayTogetherTimingLabel(l10n, _rounded(value)),
+                  onChanged: (value) =>
+                      setState(() => _draft = _rounded(value)),
+                  // The expressive slider ends with the value it last built
+                  // with, which a quick release can leave behind the drag.
+                  onChangeEnd: (value) {
+                    unawaited(
+                      ref
+                          .read(linkPlayTogetherProvider.notifier)
+                          .setShift(_draft ?? _rounded(value)),
+                    );
+                    setState(() => _draft = null);
+                  },
+                ),
+                DefaultTextStyle(
+                  style: small,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: Text(l10n.linkPlayTogetherEarlier)),
+                      SizedBox(width: tokens.gapMd),
+                      Expanded(
+                        child: Text(
+                          l10n.linkPlayTogetherLater,
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: tokens.gapSm),
+                Text(l10n.linkPlayTogetherTimingHint, style: small),
+              ],
+            ),
           ),
         ),
       ],

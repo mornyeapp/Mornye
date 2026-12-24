@@ -9,8 +9,10 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/screens/artist_screen.dart';
 import 'package:mornye/screens/weekly_releases_screen.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -24,9 +26,11 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 class FavoriteArtistsScreen extends ConsumerWidget {
   const FavoriteArtistsScreen({super.key});
@@ -90,6 +94,10 @@ class FavoriteArtistsScreen extends ConsumerWidget {
       );
     }
 
+    if (materialPhoneLayout(context)) {
+      return _phonePage(context, ref, artists, providerName);
+    }
+
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -110,68 +118,172 @@ class FavoriteArtistsScreen extends ConsumerWidget {
               ],
             ),
           ),
-          if (artists.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: EmptyState(
-                icon: Icons.favorite,
-                title: context.l10n.collectionFavoriteArtistsEmptyTitle,
-                message: context.l10n.collectionFavoriteArtistsEmptySubtitle,
-              ),
-            )
-          else
-            SliverPadding(
-              padding: EdgeInsets.symmetric(
-                horizontal: wideListInset(context) + (mornye ? 0 : 16),
-              ),
-              sliver: SliverList.separated(
-                itemCount: artists.length,
-                separatorBuilder: (_, _) => mornye
-                    ? const Divider(height: 1)
-                    : const SizedBox(height: 2),
-                itemBuilder: (context, index) {
-                  final artist = artists[index];
-                  final tile = ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    leading: _ArtistThumbnail(artist: artist),
-                    title: Text(
-                      artist.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle:
-                        artist.providerId == null || artist.providerId!.isEmpty
-                        ? null
-                        : Text(
-                            extensionNames[artist.providerId] ??
-                                artist.providerId!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                    trailing: AppIconButton(
-                      tooltip: context.l10n.artistOptionRemoveFromFavorites,
-                      icon: Icon(Icons.favorite, color: colorScheme.error),
-                      onPressed: () => _removeArtist(context, ref, artist),
-                    ),
-                    onTap: () => _openArtist(context, artist),
-                  );
-                  if (mornye) return tile;
-                  return Material(
-                    color: settingsGroupColor(context),
-                    clipBehavior: Clip.antiAlias,
-                    borderRadius: connectedRowRadius(
-                      context,
-                      first: index == 0,
-                      last: index == artists.length - 1,
-                    ),
-                    child: tile,
-                  );
-                },
-              ),
+          // The empty state fades in over the last artist taken out.
+          ...fadeLoadedState(
+            context,
+            loading: artists.isNotEmpty,
+            key: const ValueKey('favorite-artists-state'),
+            [
+              if (artists.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.favorite,
+                    title: context.l10n.collectionFavoriteArtistsEmptyTitle,
+                    message:
+                        context.l10n.collectionFavoriteArtistsEmptySubtitle,
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: wideListInset(context) + (mornye ? 0 : 16),
+                  ),
+                  sliver: SliverList.separated(
+                    itemCount: artists.length,
+                    separatorBuilder: (_, _) => mornye
+                        ? const Divider(height: 1)
+                        : const SizedBox(height: 2),
+                    itemBuilder: (context, index) {
+                      final artist = artists[index];
+                      final tile = ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        leading: _ArtistThumbnail(artist: artist),
+                        title: Text(
+                          artist.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle:
+                            artist.providerId == null ||
+                                artist.providerId!.isEmpty
+                            ? null
+                            : Text(
+                                extensionNames[artist.providerId] ??
+                                    artist.providerId!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                        trailing: AppIconButton(
+                          tooltip: context.l10n.artistOptionRemoveFromFavorites,
+                          icon: Icon(Icons.favorite, color: colorScheme.error),
+                          onPressed: () => _removeArtist(context, ref, artist),
+                        ),
+                        onTap: () => _openArtist(context, artist),
+                      );
+                      if (mornye) return tile;
+                      return Material(
+                        color: settingsGroupColor(context),
+                        clipBehavior: Clip.antiAlias,
+                        borderRadius: connectedRowRadius(
+                          context,
+                          first: index == 0,
+                          last: index == artists.length - 1,
+                        ),
+                        child: tile,
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+          const NavBarSliverSpacer(),
+        ],
+      ),
+    );
+  }
+
+  /// A Material phone: New releases as one short row, then the artists as
+  /// a connected run of the Library's 52dp artist rows.
+  Widget _phonePage(
+    BuildContext context,
+    WidgetRef ref,
+    List<CollectionArtistEntry> artists,
+    String? Function(CollectionArtistEntry artist) providerName,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final tokens = context.tokens;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(title: context.l10n.collectionFavoriteArtists),
+          SliverToBoxAdapter(
+            child: SettingsGroup(
+              children: [
+                SettingsItem(
+                  icon: Icons.new_releases_outlined,
+                  title: context.l10n.weeklyReleases,
+                  showDivider: false,
+                  onTap: () => Navigator.of(context).push(
+                    slidePageRoute<void>(page: const WeeklyReleasesScreen()),
+                  ),
+                ),
+              ],
             ),
+          ),
+          ...fadeLoadedState(
+            context,
+            loading: artists.isNotEmpty,
+            key: const ValueKey('favorite-artists-state'),
+            [
+              if (artists.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.favorite,
+                    title: context.l10n.collectionFavoriteArtistsEmptyTitle,
+                    message:
+                        context.l10n.collectionFavoriteArtistsEmptySubtitle,
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.only(top: tokens.gapLg),
+                  sliver: SliverList.builder(
+                    itemCount: artists.length,
+                    itemBuilder: (context, index) {
+                      final artist = artists[index];
+                      final provider = providerName(artist);
+                      return TrackCardSegment.at(
+                        key: ValueKey(artist.key),
+                        index: index,
+                        count: artists.length,
+                        child: TrackCard(
+                          style: TrackCardStyle.filled,
+                          leading: _ArtistThumbnail(
+                            artist: artist,
+                            size: materialRowCoverSize,
+                          ),
+                          leadingWidth: materialRowCoverSize,
+                          title: artist.name,
+                          subtitle: provider == null
+                              ? null
+                              : Text(
+                                  provider,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                          trailing: AppIconButton(
+                            tooltip:
+                                context.l10n.artistOptionRemoveFromFavorites,
+                            icon: Icon(
+                              Icons.favorite,
+                              color: colorScheme.error,
+                            ),
+                            onPressed: () =>
+                                _removeArtist(context, ref, artist),
+                          ),
+                          onTap: () => _openArtist(context, artist),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
           const NavBarSliverSpacer(),
         ],
       ),
@@ -538,6 +650,7 @@ class _DesktopArtistPhoto extends StatelessWidget {
     if (imageUrl == null || imageUrl.isEmpty) return placeholder;
     return CachedNetworkImage(
       imageUrl: imageUrl,
+      cacheKey: coverCacheKey(imageUrl, width: 440),
       fit: BoxFit.cover,
       memCacheWidth: 440,
       cacheManager: CoverCacheManager.instance,
@@ -550,22 +663,27 @@ class _DesktopArtistPhoto extends StatelessWidget {
 class _ArtistThumbnail extends StatelessWidget {
   final CollectionArtistEntry artist;
 
-  const _ArtistThumbnail({required this.artist});
+  /// The side: the phone row cover takes 52.
+  final double size;
+
+  const _ArtistThumbnail({required this.artist, this.size = 56});
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final imageUrl = artist.imageUrl;
+    final decoded = (size * 2).round();
     return AppShapeClip(
       kind: AppShapes.artist,
       child: imageUrl != null && imageUrl.isNotEmpty
           ? CachedNetworkImage(
               imageUrl: imageUrl,
-              width: 56,
-              height: 56,
+              cacheKey: coverCacheKey(imageUrl, width: decoded),
+              width: size,
+              height: size,
               fit: BoxFit.cover,
-              memCacheWidth: 112,
-              memCacheHeight: 112,
+              memCacheWidth: decoded,
+              memCacheHeight: decoded,
               cacheManager: CoverCacheManager.instance,
               errorWidget: (_, _, _) => _placeholder(colorScheme),
             )
@@ -575,8 +693,8 @@ class _ArtistThumbnail extends StatelessWidget {
 
   Widget _placeholder(ColorScheme colorScheme) {
     return Container(
-      width: 56,
-      height: 56,
+      width: size,
+      height: size,
       color: colorScheme.surfaceContainerHighest,
       child: AppIcon.adaptive(
         Icons.person,

@@ -100,6 +100,8 @@ and "null" are typed channel values. Arguments are map keys unless noted.
 | `getSafFileModTimes` | URI to last-modified millis for `uris` | SAF | JSON text |
 | `safCreateFromPath` | Creates or reuses a document and copies `src_path` into it | SAF | string URI or null |
 | `safCreateIfAbsentFromPath` | Publishes `src_path` only when the name is free | SAF | JSON text or null |
+| `safFreeBytes` | Reports available bytes on the volume containing `tree_uri` when the provider exposes it | SAF | integer or null |
+| `safTransferFile` | Copies `src_path` to `relative_dir` and `file_name` under `tree_uri`. Only a matching `playlist_header` permits updating a playlist. | SAF | `copied`, `same` or `conflict` |
 | `safCreateUniqueFromPath` | Publishes under a unique name (`preserved_suffix`) | SAF | JSON text or null |
 | `safCreateCollisionAwareFromPath` | Publishes as `clean_file_name` or `variant_file_name` | SAF | JSON text or null |
 | `writeTempToSaf` | Copies `temp_path` to `saf_uri`, then deletes the temp file | SAF | JSON text `{success, error}` |

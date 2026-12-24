@@ -129,7 +129,6 @@ String? linkFileLyricsText(Object? value) {
 String linkPhoneSourceId(String deviceId) =>
     'link-phone-${sha256.convert(utf8.encode(deviceId)).toString().substring(0, 16)}';
 
-/// Whether [id] is a [linkPhoneSourceId].
 bool isLinkPhoneSourceId(String id) =>
     RegExp(r'^link-phone-[0-9a-f]{16}$').hasMatch(id);
 
@@ -250,7 +249,6 @@ final _transferId = RegExp(r'^[0-9a-f]{32}$');
 bool isLinkTransferId(String? value) =>
     value != null && _transferId.hasMatch(value);
 
-/// A new random transfer id.
 String newLinkTransferId([Random? random]) {
   final source = random ?? Random.secure();
   return [
@@ -402,6 +400,7 @@ class LinkTransferStatus {
     this.skipped = const [],
     this.failed = const [],
     this.reason,
+    this.waiting = false,
   });
 
   final String transferId;
@@ -419,6 +418,10 @@ class LinkTransferStatus {
 
   /// Why the whole transfer failed, a short code.
   final String? reason;
+
+  /// An active transfer holds until the connection is back (contract 13.8);
+  /// older peers ignore it and read the state alone.
+  final bool waiting;
 
   int get saved => index - skipped.length - failed.length;
 
@@ -440,6 +443,7 @@ class LinkTransferStatus {
     List<int>? skipped,
     List<int>? failed,
     String? reason,
+    bool? waiting,
   }) => LinkTransferStatus(
     transferId: transferId,
     state: state ?? this.state,
@@ -450,6 +454,7 @@ class LinkTransferStatus {
     skipped: skipped ?? this.skipped,
     failed: failed ?? this.failed,
     reason: reason ?? this.reason,
+    waiting: (waiting ?? this.waiting) && (state ?? this.state).active,
   );
 
   Map<String, dynamic> toJson() => {
@@ -462,6 +467,7 @@ class LinkTransferStatus {
     if (skipped.isNotEmpty) 'skipped': skipped,
     if (failed.isNotEmpty) 'failed': failed,
     if (reason != null) 'reason': reason,
+    if (waiting && state.active) 'waiting': true,
   };
 
   /// Null without a valid [transferId], [state] and [total].
@@ -490,9 +496,65 @@ class LinkTransferStatus {
       skipped: indexes(json['skipped']),
       failed: indexes(json['failed']),
       reason: _string(json['reason']),
+      waiting: json['waiting'] == true && state.active,
     );
   }
 }
+
+// Resumable transfers (contract 13.8). Every ability here is opt-in: a
+// host that does not announce it in `features` has none of it.
+
+/// Transfer abilities a host announces in its `features`.
+abstract final class LinkTransferFeatures {
+  /// The host keeps a phone's incoming transfer through a drop of that phone
+  /// and goes on when it is back within [linkTransferReconnectWindow]. A
+  /// phone that offered with `"wait": true` keeps answering its file
+  /// requests meanwhile and posts the same offer again once back, which the
+  /// host answers by sending the transfer's status.
+  static const wait = 'transfers.wait';
+
+  /// The host's Subsonic `download` sends a strong `ETag` for the version of
+  /// the file and honours `If-Range` (contract 13.9), so a phone continues a
+  /// broken-off download from the bytes it holds, and only of that version.
+  static const downloadResume = 'download.resume';
+
+  /// The host keeps the bytes of a phone's upload that broke off, by device,
+  /// name, version and size, says how many it holds (`GET files/<name>` with
+  /// `version` and `size`) and takes the rest (`PUT` with `offset`), as
+  /// contract 13.10 has it.
+  static const uploadResume = 'upload.resume';
+
+  static const all = [wait, downloadResume, uploadResume];
+}
+
+/// Whether a host's announced [features] include the transfer ability
+/// [feature]; a host without a list has none.
+bool linkHostHasTransferFeature(List<String>? features, String feature) =>
+    features?.contains(feature) ?? false;
+
+/// How long a transfer waits for a dropped connection to come back before
+/// it fails as `disconnected`.
+const linkTransferReconnectWindow = Duration(minutes: 3);
+
+/// How long a transfer that gave up waiting can still be taken up again,
+/// when the other device went on with it after its own window.
+const linkTransferRevivable = Duration(days: 1);
+
+/// `reason` of a transfer stopped because the receiving device's storage is
+/// full; older peers show it as a general error.
+const linkTransferNoSpace = 'no_space';
+
+/// `files.preparing` `{name}`: a phone that hosts announcing
+/// [LinkTransferFeatures.uploadResume] asked for a song is still getting it
+/// ready (copying, hashing) and sends `files.sending` later. It comes every
+/// [linkFilesPreparingInterval]; each one gives the phone the host's answer
+/// time again.
+const linkFilesPreparing = 'files.preparing';
+const linkFilesPreparingInterval = Duration(seconds: 5);
+
+/// How long a device may take to prove a file joined from two tries: it
+/// reads all of it first, from a slow disk perhaps.
+const linkTransferProofTimeout = Duration(minutes: 10);
 
 /// Player command `action` values (`POST command` and the `command`
 /// message).
@@ -521,19 +583,126 @@ abstract final class LinkActions {
   static const playOnDesktop = 'play_on_desktop';
 }
 
-/// The pairing proof: HMAC-SHA256 keyed by the PIN over the certificate
-/// fingerprint the phone observed and its device id. A relay presenting
-/// another certificate cannot produce it.
-String linkPairingProof({
-  required String pin,
-  required String fingerprint,
-  required String deviceId,
-}) {
-  final message = 'mornye-link-pair-v1:${fingerprint.toLowerCase()}:$deviceId';
-  return Hmac(
-    sha256,
-    utf8.encode(pin),
-  ).convert(utf8.encode(message)).toString();
+/// Queue control of a phone from its host, with answers (2026-12-20). A
+/// phone that announces [phoneFeature] in [clientFeatures] takes `move`,
+/// `remove` and [enqueue] commands and answers each `command` that carries
+/// a [commandId] with [commandResult]. A host that announces
+/// [hostRemoveMany] takes `remove` with `indexes`.
+abstract final class LinkQueueControl {
+  /// Phone to host, first on each connection: `{"features":[...]}`.
+  static const clientFeatures = 'client.features';
+
+  /// In [clientFeatures]: the phone edits its queue for the host and
+  /// answers its commands.
+  static const phoneFeature = 'queue.control';
+
+  /// In [clientFeatures]: the permission names the phone itself grants
+  /// this host (section 20). Sent again when they change there.
+  static const allows = 'allows';
+
+  /// Host feature: `remove {"indexes"}` removes entries of one state at once.
+  static const hostRemoveMany = 'queue.remove.many';
+
+  /// Phone to host: a [LinkCommandResult].
+  static const commandResult = 'command.result';
+
+  /// `{"queue":[TrackRef],"next":bool}`: adds songs to the phone's queue,
+  /// after the current one when `next`.
+  static const enqueue = 'queue_add';
+
+  /// `{}`: removes every entry after the phone's current one.
+  static const clearUpcoming = 'queue_clear';
+
+  /// [enqueue] field: the songs go before every song in the queue, as the
+  /// ones before the picked song of a long Play.
+  static const atStart = 'start';
+
+  /// [enqueue] field: the id of the `play_queue` or first [enqueue] whose
+  /// songs this part continues. The phone adds it only while that queue is
+  /// still its queue, else refuses it [stale].
+  static const partOf = 'partOf';
+
+  /// `play_queue` and [enqueue] field: another device sent it through the
+  /// host. A locked queue refuses it [locked]; an empty one does not start.
+  static const relayed = 'relayed';
+
+  /// The `command` field naming it for its result and for retries.
+  static const commandId = 'commandId';
+
+  /// The `player.state` field that numbers its queue window, and the
+  /// `jump`, `move` and `remove` argument naming the window they index.
+  static const queueRev = 'queueRev';
+
+  /// Why a phone refused a command.
+  static const stale = 'stale';
+  static const gone = 'gone';
+  static const current = 'current';
+  static const unavailable = 'unavailable';
+  static const invalid = 'invalid';
+  static const unknown = 'unknown';
+  static const failed = 'failed';
+
+  /// The person locked this phone's queue: nothing [relayed] replaces it.
+  static const locked = 'locked';
+
+  /// No answer arrived in time, or the phone is not connected; from a
+  /// phone, the command did not finish in time and changed nothing.
+  static const timeout = 'timeout';
+}
+
+/// A new random command id: 32 lowercase hex characters.
+String newLinkCommandId([Random? random]) => newLinkTransferId(random);
+
+/// A phone's answer to a command ([LinkQueueControl.commandResult]).
+class LinkCommandResult {
+  const LinkCommandResult({
+    required this.ok,
+    this.reason,
+    this.added,
+    this.missing = const [],
+  });
+
+  const LinkCommandResult.refused(String this.reason, {this.missing = const []})
+    : ok = false,
+      added = null;
+
+  /// Delivered to a phone that does not answer: not known to be applied.
+  static const delivered = LinkCommandResult(ok: true);
+
+  final bool ok;
+
+  /// A [LinkQueueControl] refusal code when not [ok].
+  final String? reason;
+
+  /// How many songs went into the queue, for `queue_add` and `play_queue`.
+  final int? added;
+
+  /// Indexes of the sent songs the phone could not find.
+  final List<int> missing;
+
+  Map<String, dynamic> toJson(String commandId) => {
+    'type': LinkQueueControl.commandResult,
+    LinkQueueControl.commandId: commandId,
+    'ok': ok,
+    'reason': ?reason,
+    'added': ?added,
+    if (missing.isNotEmpty) 'missing': missing,
+  };
+
+  static LinkCommandResult fromJson(Map<String, dynamic> json) {
+    final missing = json['missing'];
+    return LinkCommandResult(
+      ok: json['ok'] == true,
+      reason: _string(json['reason']),
+      added: _int(json['added']),
+      missing: missing is List
+          ? [
+              for (final index in missing)
+                if (index is num) index.toInt(),
+            ]
+          : const [],
+    );
+  }
 }
 
 String? _string(Object? value) {
@@ -808,6 +977,7 @@ class LinkPlayerState {
     this.volume = 1,
     this.autoplay,
     this.autoMix,
+    this.queueRev,
   });
 
   /// At most this many queue entries around the current one are sent.
@@ -834,6 +1004,10 @@ class LinkPlayerState {
   final bool? autoplay;
   final bool? autoMix;
 
+  /// A phone's number for this [queue] window, which queue commands name
+  /// ([LinkQueueControl.queueRev]); null from other senders.
+  final int? queueRev;
+
   /// The position at [nowMs], advanced while playing.
   int positionAt(int nowMs) {
     if (!playing) return positionMs;
@@ -855,6 +1029,7 @@ class LinkPlayerState {
     'volume': volume,
     if (autoplay != null) 'autoplay': autoplay,
     if (autoMix != null) 'autoMix': autoMix,
+    LinkQueueControl.queueRev: ?queueRev,
   };
 
   static LinkPlayerState? fromJson(Object? json) {
@@ -877,6 +1052,7 @@ class LinkPlayerState {
       volume: ((json['volume'] as num?)?.toDouble() ?? 1).clamp(0, 1),
       autoplay: json['autoplay'] is bool ? json['autoplay'] as bool : null,
       autoMix: json['autoMix'] is bool ? json['autoMix'] as bool : null,
+      queueRev: _int(json[LinkQueueControl.queueRev]),
     );
   }
 }
@@ -919,10 +1095,71 @@ abstract final class LinkHostFeatures {
   /// This is opt-in: hosts must not treat a missing feature list as support.
   static const connectDevices = 'connect.devices';
 
-  /// Pairing that asks the host for approval instead of requiring a PIN.
-  static const pairRequest = 'pair.request';
+  /// Pairing with a key exchange (`pair/start`, `pair/finish`). The server
+  /// announces it itself; a host without it needs an update to pair.
+  static const pairExchange = 'pair.pake';
+
+  /// Pairing that asks the host's owner instead of requiring a PIN, with a
+  /// code to compare on both screens. Before 5.6.0 this was `pair.request`,
+  /// whose code proved nothing.
+  static const pairCompare = 'pair.compare';
 
   static const all = [downloads, open, libraryJobs];
+}
+
+/// Error codes of the built-in host when a request names another device
+/// (`target`) or moves playback (`transfer`), contract section 20. None is
+/// `not_found`, which phones read as an older host.
+abstract final class LinkDeviceErrors {
+  /// The device named is not connected.
+  static const away = 'device_away';
+
+  /// The request cannot go to another device.
+  static const unsupported = 'invalid';
+
+  /// The device cannot say it started (an older phone), may not play here,
+  /// or Play together runs.
+  static const cannotPlay = 'device_cannot_play';
+
+  /// The device did not answer in time; nothing moved.
+  static const noAnswer = 'device_no_answer';
+
+  /// The device does not let this host control its player.
+  static const refused = 'device_refused';
+
+  /// The device that plays does not let its music move from here.
+  static const sourceRefused = 'device_source_refused';
+
+  /// The device's queue is locked, so a move does not replace it.
+  static const locked = 'device_locked';
+
+  /// None of the songs plays on the device; nothing moved.
+  static const noneFound = 'device_none_found';
+
+  /// Nothing plays that could move.
+  static const nothing = 'device_nothing';
+
+  /// Another move is still waiting for its device.
+  static const busy = 'device_busy';
+
+  /// The device took the request but could not do it.
+  static const failed = 'device_failed';
+}
+
+/// `why` of a built-in host's `devices` row with `canPlay` false, contract
+/// section 20. A phone shows an unknown one as plain "can't play".
+abstract final class LinkDeviceWhy {
+  /// Play together runs on this host.
+  static const together = 'together';
+
+  /// The device is too old to say when it started.
+  static const update = 'update';
+
+  /// The device itself does not let this host control its player.
+  static const notAllowed = 'not_allowed';
+
+  /// This host does not let the device play (section 17).
+  static const offHere = 'off_here';
 }
 
 /// `GET /mornye/v1/info`.
@@ -937,6 +1174,7 @@ class LinkServerInfo {
     this.platform = '',
     this.features,
     this.publicEndpoint,
+    this.libraryId,
   });
 
   final String serverId;
@@ -957,6 +1195,10 @@ class LinkServerInfo {
   /// Public HTTPS endpoint the user may choose to save.
   final LinkPublicEndpoint? publicEndpoint;
 
+  /// The id of the library the host serves; see
+  /// [LinkServerRecord.libraryId].
+  final String? libraryId;
+
   Map<String, dynamic> toJson() => {
     'serverId': serverId,
     'name': name,
@@ -967,6 +1209,7 @@ class LinkServerInfo {
     if (platform.isNotEmpty) 'platform': platform,
     'features': ?features,
     if (publicEndpoint != null) 'public': publicEndpoint!.toJson(),
+    'libraryId': ?libraryId,
   };
 
   static LinkServerInfo? fromJson(Object? json) {
@@ -984,9 +1227,14 @@ class LinkServerInfo {
       platform: _string(json['platform']) ?? '',
       features: linkHostFeaturesFromJson(json['features']),
       publicEndpoint: LinkPublicEndpoint.fromJson(json['public']),
+      libraryId: linkLibraryIdFromJson(json['libraryId']),
     );
   }
 }
+
+/// The `libraryId` a host announced, or null when it sent none usable.
+String? linkLibraryIdFromJson(Object? value) =>
+    value is String && value.isNotEmpty && value.length <= 128 ? value : null;
 
 /// A host's announced `features`, or null when it sent no list.
 List<String>? linkHostFeaturesFromJson(Object? value) => value is List

@@ -6,8 +6,6 @@ import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
@@ -29,7 +27,12 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart'
     show shareOriginOf;
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// The longest side a cover is decoded at: larger pictures cost memory
 /// without showing more on any screen the app runs on.
@@ -80,15 +83,18 @@ Future<void> openCoverViewer(
       label: label,
       enter: enter,
       exit: exit,
-      builder: (_) => CoverViewer(
-        cover: cover,
-        songFile: songFile,
-        preview: preview,
-        title: title,
-        artist: artist,
-        origin: origin,
-        enter: enter,
-        exit: exit,
+      builder: (_) => DesktopTopRowPage(
+        color: Colors.black,
+        child: CoverViewer(
+          cover: cover,
+          songFile: songFile,
+          preview: preview,
+          title: title,
+          artist: artist,
+          origin: origin,
+          enter: enter,
+          exit: exit,
+        ),
       ),
     ),
   );
@@ -160,11 +166,16 @@ class CoverViewerTap extends StatelessWidget {
       onTap: open,
       child: MouseRegion(
         cursor: SystemMouseCursors.zoomIn,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: open,
-          child: child,
+        // The cover gives under the finger; the viewer opening out of it
+        // takes over a quick tap.
+        child: PhonePressGive(
+          tapBounce: false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: open,
+            child: child,
+          ),
         ),
       ),
     );
@@ -266,6 +277,9 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
   Offset _settleFrom = Offset.zero;
   Offset? _doubleTapAt;
   bool _dragging = false;
+
+  /// Whether this drag has passed [_noReturn] and ticked for it.
+  bool _armed = false;
   bool _zoomed = false;
   bool _chrome = true;
   bool _busy = false;
@@ -413,27 +427,41 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
   void _onInteractionStart(ScaleStartDetails details) {
     _settle.stop();
     _dragging = _dragDismisses && !_zoomed && details.pointerCount == 1;
+    _armed = false;
   }
 
   void _onInteractionUpdate(ScaleUpdateDetails details) {
     if (!_dragging) return;
     if (details.pointerCount > 1 || _zoomed) {
       _dragging = false;
+      _armed = false;
       _settleBack(Offset.zero);
       return;
     }
     _drag.value += details.focalPointDelta;
+    // Material ticks where letting go starts to close, not on the release.
+    if (materialRefreshedLayout(context)) {
+      final armed = _far(_drag.value);
+      if (armed && !_armed) HapticFeedback.lightImpact();
+      _armed = armed;
+    }
   }
+
+  /// Past here, letting go closes the viewer.
+  double get _noReturn => math.min(120.0, _viewport.height * 0.15);
+
+  bool _far(Offset offset) => offset.dy.abs() > _noReturn;
 
   void _onInteractionEnd(ScaleEndDetails details) {
     if (!_dragging) return;
     _dragging = false;
     final offset = _drag.value;
     final velocity = details.velocity.pixelsPerSecond;
-    final far = offset.dy.abs() > math.min(120.0, _viewport.height * 0.15);
+    final far = _far(offset);
     final flung = velocity.dy.abs() > 700 && velocity.dy.sign == offset.dy.sign;
     if (far || flung) {
-      HapticFeedback.lightImpact();
+      if (!_armed) HapticFeedback.lightImpact();
+      _armed = false;
       _close();
     } else {
       _settleBack(velocity);
@@ -457,9 +485,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
       SpringSimulation(
         context.isMornye
             ? MornyeMotion.standardSpring
-            : MotionPace.spring(
-                M3EMotion.expressiveSpatialDefault.toDescription(),
-              ),
+            : MotionPace.spring(Springs.expressiveDefaultSpatial),
         1,
         0,
         speed.clamp(-20.0, 20.0),
@@ -587,6 +613,29 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
     return Rect.fromCenter(center: area.center, width: width, height: height);
   }
 
+  /// The picture's corner at the point of no return.
+  static const _dragCorner = 28.0;
+
+  /// Material rounds the picture's corners as a drag takes it toward
+  /// closing, fully where letting go would close it. One tree throughout.
+  Widget _rounded(Widget picture) {
+    if (!materialRefreshedLayout(context) || !_dragDismisses) return picture;
+    return ValueListenableBuilder<Offset>(
+      valueListenable: _drag,
+      child: picture,
+      builder: (context, drag, picture) {
+        final reach = _noReturn <= 0
+            ? 0.0
+            : (drag.dy.abs() / _noReturn).clamp(0.0, 1.0);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(_dragCorner * reach),
+          clipBehavior: reach > 0 ? Clip.antiAlias : Clip.none,
+          child: picture,
+        );
+      },
+    );
+  }
+
   /// How far a drag has taken the picture toward closing, 0 to 1.
   double get _dragFraction => _viewport.height <= 0
       ? 0
@@ -684,53 +733,65 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
     final canAct = _full != null && !_busy;
     final share = !Platform.isLinux;
     final edge = detailHeaderEdgeInset(context);
-    return DecoratedBox(
-      // Keeps the buttons readable over a zoomed, bright picture.
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withValues(alpha: 0.45),
-            Colors.black.withValues(alpha: 0),
+    final bar = SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          math.max(edge + 4, DesktopWindowButtonRoom.leadingOf(context)),
+          8,
+          math.max(edge + 4, DesktopWindowButtonRoom.trailingOf(context)),
+          16,
+        ),
+        child: Row(
+          children: [
+            HeaderCircleButton(
+              icon: Icons.close,
+              tooltip: desktopTooltip(
+                context,
+                MaterialLocalizations.of(context).closeButtonTooltip,
+                DesktopCommand.dismiss,
+              ),
+              onPressed: _close,
+            ),
+            const Spacer(),
+            HeaderToolbarGroup(
+              children: [
+                if (share)
+                  HeaderCircleButton(
+                    key: _shareButton,
+                    icon: Icons.share,
+                    tooltip: l10n.trackMetadataShare,
+                    onPressed: canAct ? _share : null,
+                  ),
+                HeaderCircleButton(
+                  icon: Icons.save_alt,
+                  tooltip: l10n.coverViewerSave,
+                  onPressed: canAct ? _save : null,
+                ),
+              ],
+            ),
           ],
         ),
       ),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(edge + 4, 8, edge + 4, 16),
-          child: Row(
-            children: [
-              HeaderCircleButton(
-                icon: Icons.close,
-                tooltip: desktopTooltip(
-                  context,
-                  MaterialLocalizations.of(context).closeButtonTooltip,
-                  DesktopCommand.dismiss,
-                ),
-                onPressed: _close,
-              ),
-              const Spacer(),
-              HeaderToolbarGroup(
-                children: [
-                  if (share)
-                    HeaderCircleButton(
-                      key: _shareButton,
-                      icon: Icons.share,
-                      tooltip: l10n.trackMetadataShare,
-                      onPressed: canAct ? _share : null,
-                    ),
-                  HeaderCircleButton(
-                    icon: Icons.save_alt,
-                    tooltip: l10n.coverViewerSave,
-                    onPressed: canAct ? _save : null,
-                  ),
-                ],
-              ),
-            ],
+    );
+    // A page's bar frost, there only while a zoomed picture runs under it.
+    // The bar keeps its presses from the picture behind it.
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: AnimatedOpacity(
+              opacity: _zoomed ? 1 : 0,
+              duration: AppMotion.effectsFast(
+                context,
+                const AppMotionSpec(Duration.zero, Curves.linear),
+              ).duration,
+              child: const TopBarFrost(),
+            ),
           ),
-        ),
+          bar,
+        ],
       ),
     );
   }
@@ -790,7 +851,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
                               child: Semantics(
                                 image: true,
                                 label: _baseName,
-                                child: _picture(theme.colorScheme),
+                                child: _rounded(_picture(theme.colorScheme)),
                               ),
                             ),
                           ],

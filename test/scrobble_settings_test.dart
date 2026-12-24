@@ -41,6 +41,51 @@ Future<void> _close(WidgetTester tester, Scrobbler service) async {
 }
 
 void main() {
+  for (final (device, size) in [
+    ('phone', const Size(400, 900)),
+    ('tablet', const Size(1000, 900)),
+  ]) {
+    testWidgets('the form keeps its actions in order on a $device', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final service = ListenBrainzService(
+        api: FakeListenBrainzServer().api(),
+        store: MemoryScrobbleStore<ListenBrainzAccount>(enabled: false),
+      );
+      try {
+        await _pump(
+          tester,
+          ListenBrainzSettings(service: service),
+          mornye: false,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Connect ListenBrainz'));
+        await tester.pumpAndSettle();
+        Rect of(String label) =>
+            tester.getRect(find.widgetWithText(AppDialogAction, label));
+        final connect = of('Connect ListenBrainz');
+        final help = of('Open ListenBrainz settings');
+        final cancel = of('Cancel');
+        if (device == 'phone') {
+          // Stacked at full width, the safe one where the thumb rests.
+          expect(connect.width, 400 - 48);
+          expect(help.top, greaterThan(connect.bottom));
+          expect(cancel.top, greaterThan(help.bottom));
+        } else {
+          expect(cancel.left, greaterThan(help.right));
+          expect(cancel.center.dy, help.center.dy);
+          expect(connect.width, lessThan(400));
+        }
+        expect(tester.takeException(), isNull);
+      } finally {
+        await _close(tester, service);
+      }
+    });
+  }
+
   for (final mornye in [false, true]) {
     testWidgets('ListenBrainz signs in with a pasted token ($mornye)', (
       tester,

@@ -5,6 +5,8 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 
 Future<void> _openSheet(
   WidgetTester tester,
@@ -107,16 +109,37 @@ void main() {
     expect(results, [true]);
   });
 
-  testWidgets('Find metadata with no field chosen says to choose one', (
+  testWidgets('a Material phone saves from a wide button at the bottom', (
     tester,
   ) async {
+    await _openSheet(tester, [], []);
+    final save = find.widgetWithText(ExpressiveButton, 'Save');
+    // One Save only: the header no longer carries its own.
+    expect(save, findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    final box = tester.getRect(save);
+    expect(box.width, greaterThan(430 - 2 * 24));
+    expect(box.bottom, greaterThan(932 - 96));
+    expect(box.top, greaterThan(tester.getRect(_titleField).bottom));
+    // The section is a quiet label over the fields, with no card around.
+    expect(
+      find.ancestor(
+        of: find.text('Metadata'),
+        matching: find.byType(AppContentCard),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  Future<void> pumpEditor(WidgetTester tester, {ThemeData? theme}) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          theme: AppTheme.dark(),
+          theme: theme ?? AppTheme.dark(),
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
@@ -135,6 +158,75 @@ void main() {
     );
     // The embedded cover read never finishes here, so no pumpAndSettle.
     await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  for (final (name, theme) in [
+    ('dark', AppTheme.dark()),
+    ('light', AppTheme.light()),
+  ]) {
+    testWidgets('a field has the box of the choices above it ($name)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpEditor(tester, theme: theme);
+      final box = find
+          .ancestor(
+            of: find.text('Auto-fill from online'),
+            matching: find.byType(Material),
+          )
+          .first;
+      final choice = tester.widget<Material>(box);
+      final field = find.ancestor(
+        of: _titleField,
+        matching: find.byType(InputDecorator),
+      );
+      final decoration = tester.widget<InputDecorator>(field).decoration;
+      final border = decoration.enabledBorder! as OutlineInputBorder;
+      expect(decoration.fillColor, choice.color);
+      expect(border.borderRadius, choice.borderRadius);
+      expect(border.borderSide, BorderSide.none);
+      final rect = tester.getRect(field);
+      final choiceRect = tester.getRect(box);
+      expect(rect.size, choiceRect.size);
+      expect(rect.left, choiceRect.left);
+      // Its text starts where the choice's and its own label do.
+      final start = tester.getRect(find.text('Auto-fill from online')).left;
+      expect(tester.getRect(_titleField).left, start);
+      expect(tester.getRect(find.text('Title')).left, start);
+      final node = tester.getSemantics(_titleField);
+      expect(node.label, 'Title');
+      expect(node.flagsCollection.isTextField, isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('auto-fill opens from the box a choice has ($name)', (
+      tester,
+    ) async {
+      await pumpEditor(tester, theme: theme);
+      Finder box(String text) => find
+          .ancestor(of: find.text(text), matching: find.byType(Material))
+          .first;
+      final section = tester.widget<Material>(box('Auto-fill from online'));
+      final sectionBox = tester.getRect(box('Auto-fill from online'));
+      expect(sectionBox.height, greaterThanOrEqualTo(48));
+
+      await tester.tap(find.text('Auto-fill from online'));
+      await tester.pump(const Duration(milliseconds: 500));
+      const source = 'Automatic (provider priority)';
+      final choice = tester.widget<Material>(box(source));
+      expect(choice.color, section.color);
+      expect(choice.borderRadius, section.borderRadius);
+      final choiceBox = tester.getRect(box(source));
+      expect(choiceBox.size, sectionBox.size);
+      expect(choiceBox.left, sectionBox.left);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('Find metadata with no field chosen says to choose one', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
     await tester.tap(find.text('Auto-fill from online'));
     await tester.pump(const Duration(milliseconds: 500));
     final findButton = find.text('Find metadata');

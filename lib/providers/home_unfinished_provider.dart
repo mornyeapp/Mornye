@@ -8,6 +8,7 @@ import 'package:mornye/providers/library_mixes_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_recognition_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/wishlist_owned_provider.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/music_recognition_library.dart';
@@ -30,6 +31,7 @@ class HomeUnfinished {
     this.failedDownloads = 0,
   });
 
+  /// Wishlist songs with no Library entry.
   final int wishlist;
   final int incompleteAlbums;
 
@@ -161,47 +163,9 @@ class _IndexedRecognitionLibrary implements BatchRecognitionLibrary {
       }
     }
     final matched = List<bool>.filled(history.length, false);
-    if (requests.isNotEmpty) {
-      final historyHits = await ref
-          .read(downloadHistoryProvider.notifier)
-          .hasExistingBatchAsync(requests);
-      for (var i = 0; i < historyHits.length; i++) {
-        if (historyHits[i]) matched[owners[i]] = true;
-      }
-    }
-    if (_includeLocal) {
-      final localRequests = <LocalLibraryBatchLookupRequest>[];
-      final localOwners = <int>[];
-      for (var i = 0; i < requests.length; i++) {
-        if (matched[owners[i]]) continue;
-        final request = requests[i];
-        localRequests.add(
-          LocalLibraryBatchLookupRequest(
-            isrc: request.isrc,
-            trackName: request.trackName,
-            artistName: request.artistName,
-          ),
-        );
-        localOwners.add(owners[i]);
-      }
-      if (localRequests.isNotEmpty) {
-        final localHits = await LibraryDatabase.instance.findExistingBatch(
-          localRequests,
-        );
-        for (var i = 0; i < localHits.length; i++) {
-          final hit = localHits[i];
-          if (hit == null) continue;
-          // A song known by its ISRC alone is found by that, never by the
-          // empty title it shares with an untagged file.
-          final request = localRequests[i];
-          if (request.trackName.isEmpty &&
-              request.artistName.isEmpty &&
-              '${hit['isrc'] ?? ''}'.trim().toUpperCase() != request.isrc) {
-            continue;
-          }
-          matched[localOwners[i]] = true;
-        }
-      }
+    final found = await ref.read(librarySongLookupProvider)(requests);
+    for (var i = 0; i < found.length; i++) {
+      if (found[i]) matched[owners[i]] = true;
     }
     var missing = 0;
     for (final hit in matched) {
@@ -258,13 +222,25 @@ final homeRecognizedMissingProvider = FutureProvider.autoDispose<int>((
   );
 });
 
+/// Wishlist songs that are not in the Library yet. It asks the Library after
+/// startup, as [homeRecognizedMissingProvider] does.
+final homeWishlistMissingProvider = Provider.autoDispose<int>((ref) {
+  final wishlist = ref.watch(
+    libraryCollectionsProvider.select((s) => s.wishlist),
+  );
+  if (wishlist.isEmpty || !ref.watch(libraryMixesStartupProvider)) return 0;
+  final owned = ref.watch(wishlistOwnedKeysProvider);
+  // A lookup that fails leaves the Wishlist's own count.
+  final keys = owned.hasError ? const <String>{} : owned.value;
+  if (keys == null) return 0;
+  return wishlist.where((entry) => !keys.contains(entry.key)).length;
+});
+
 /// Every row's count. A count still loading reads as nothing, so its row
 /// appears once known instead of showing a placeholder.
 final homeUnfinishedProvider = Provider.autoDispose<HomeUnfinished>(
   (ref) => HomeUnfinished(
-    wishlist: ref.watch(
-      libraryCollectionsProvider.select((s) => s.wishlist.length),
-    ),
+    wishlist: ref.watch(homeWishlistMissingProvider),
     incompleteAlbums: ref.watch(
       homeIncompleteAlbumCountProvider.select((s) => s.value ?? 0),
     ),

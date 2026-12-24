@@ -367,8 +367,7 @@ class _MonthChart extends StatelessWidget {
       fontWeight: FontWeight.w600,
       color: accent.withValues(alpha: 0.8),
     );
-    // Each bar grows on the slow spatial spring, which stops at its height,
-    // one month after another; reduced motion draws them grown.
+    // Grow the bars in sequence. Reduced motion draws them at full height.
     final grow = AppMotion.spatialSlow(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),

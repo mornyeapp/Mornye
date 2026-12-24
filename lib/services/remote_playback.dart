@@ -48,6 +48,21 @@ abstract interface class RemotePlayback {
   Future<void> enqueue(List<PlayableMedia> items, {bool playNext = false});
 }
 
+/// A [RemotePlayback] whose queue edits can be refused or batched.
+abstract interface class RemoteQueueEditing {
+  /// Whether the device takes queue reorders and removals now, starting
+  /// with the current answer.
+  Stream<bool> get queueEditable;
+
+  /// Removes [items], entries of the queue [RemotePlayback.queues] reports,
+  /// in one change on the device.
+  Future<void> removeQueueItems(List<MediaItem> items);
+
+  /// Removes every entry after the current one, including those the queue
+  /// shown here leaves out when the device takes that in one command.
+  Future<void> clearUpcoming();
+}
+
 /// A song file being sent to a [RemotePlayback]: [sent] of [total] bytes.
 class RemoteTransfer {
   const RemoteTransfer({required this.sent, required this.total});

@@ -1,5 +1,8 @@
 package com.zarz.mornye
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 
@@ -41,11 +44,40 @@ internal object AndroidLibraryCovers {
         }
     }
 
+    // The descriptor reader returns the original when a full decode would
+    // exceed its pixel budget. Sample it before Flutter opens the Library
+    // image. Keep the audio tag and the original used by the editor intact.
+    @Synchronized
+    private fun sampledThumbnail(data: ByteArray): ByteArray? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(data, 0, data.size, options)
+        if (options.outWidth <= 0 || options.outHeight <= 0) return null
+        options.inJustDecodeBounds = false
+        options.inSampleSize = 1
+        val dimension = maxOf(options.outWidth, options.outHeight)
+        while (dimension / options.inSampleSize > 800) options.inSampleSize *= 2
+        val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return null
+        return try {
+            val output = ByteArrayOutputStream()
+            val format = if (bitmap.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            if (bitmap.compress(format, 90, output)) output.toByteArray() else null
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     fun cache(directory: File?, cached: File?, bytes: ByteArray, mime: String): File? {
         if (directory == null) return cached
         if (bytes.isEmpty() && cached != null && cached.length() > 24L * 1024 * 1024) return cached
-        val data = if (bytes.isNotEmpty()) bytes else cached?.readBytes() ?: return null
-        if (data.isEmpty()) return null
+        val original = if (bytes.isNotEmpty()) bytes else cached?.readBytes() ?: return null
+        if (original.isEmpty()) return null
+        val data = if (original.size > (4 shl 20) && original.size <= (16 shl 20)) {
+            try {
+                sampledThumbnail(original) ?: original
+            } catch (_: RuntimeException) {
+                original
+            }
+        } else original
         val extension = if (data.size >= 4 && data[0] == 0x89.toByte() &&
             data[1] == 0x50.toByte() && data[2] == 0x4e.toByte() && data[3] == 0x47.toByte()
         ) {

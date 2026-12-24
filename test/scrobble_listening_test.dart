@@ -189,10 +189,10 @@ void main() {
     elapsed = const Duration(minutes: 5);
     listening.tick();
     listening.update(
-      track(artist: 'Artis tidak dikenal'),
+      track(artist: 'Artista desconocido'),
       state(),
       enabled: true,
-      unknownArtist: 'Artis tidak dikenal',
+      unknownArtist: 'Artista desconocido',
     );
     elapsed += const Duration(minutes: 5);
     listening.tick();

@@ -234,6 +234,78 @@ void main() {
     expect(session?['repeat'], 'all');
   });
 
+  test(
+    'an earlier database gains the previous queue beside what it held',
+    () async {
+      final path = '${root.path}/earlier.db';
+      final before = await AppStateDatabase.openWithFactory(
+        databaseFactoryFfi,
+        path,
+      );
+      final earlier = AppStateDatabase.withDatabase(before);
+      final errors = <Object>[];
+      final songs = [for (var i = 0; i < 3; i++) _song(i)];
+      Future<void> persist(AppStateDatabase to) =>
+          PlaybackSessionWriter(database: to, onError: errors.add).persist(
+            queue: () => (media: songs, originalIndices: null),
+            index: 2,
+            position: const Duration(seconds: 9),
+            shuffle: false,
+            repeatMode: 'none',
+          );
+      await persist(earlier);
+      await earlier.archivePlaybackSession(songs[2].toJson());
+      await persist(earlier);
+      // The database as version 5 left it.
+      await before.execute('DROP TABLE ${PlaybackResumeStore.previousTable}');
+      await before.execute('PRAGMA user_version = 5');
+      await before.close();
+
+      final opened = await AppStateDatabase.openWithFactory(
+        databaseFactoryFfi,
+        path,
+      );
+      addTearDown(opened.close);
+      final store = AppStateDatabase.withDatabase(opened);
+      final resume = await store.getPlaybackResumeSession();
+      expect(resume?['index'], 2);
+      expect(await store.hasPreviousQueue(), isFalse);
+      expect(await store.getPreviousQueue(), isNull);
+
+      final writer = PlaybackSessionWriter(
+        database: store,
+        onError: errors.add,
+      );
+      await writer.keepPrevious((
+        queue: (media: songs, originalIndices: [2, 0, 1]),
+        index: 1,
+        position: const Duration(seconds: 33),
+        shuffle: true,
+        repeatMode: 'all',
+      ));
+      expect(await store.hasPreviousQueue(), isTrue);
+      expect(await writer.previous(), {
+        'version': 2,
+        'media': jsonDecode(_legacyJson(songs, [2, 0, 1])),
+        'index': 1,
+        'positionMs': 33000,
+        'shuffle': true,
+        'repeat': 'all',
+      });
+      // Neither the queue playing nor what Home continues changed.
+      expect((await store.getPlaybackSession())?['positionMs'], 9000);
+      expect(await store.getPlaybackResumeSession(), resume);
+
+      await store.relocatePlaybackSource(songs[0].source, '/moved.flac');
+      final moved = (await store.getPreviousQueue())?['media'] as List;
+      expect((moved.first as Map)['source'], '/moved.flac');
+      await writer.clearPrevious();
+      expect(await store.hasPreviousQueue(), isFalse);
+      expect((await store.getPlaybackSession())?['index'], 2);
+      expect(errors, isEmpty);
+    },
+  );
+
   test('a database in another encoding stores the same text', () async {
     final other = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,

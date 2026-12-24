@@ -20,6 +20,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
+import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/album_related_shelves.dart'
     show openLibraryAlbum;
 import 'package:mornye/providers/library_song_reads.dart';
@@ -55,6 +56,7 @@ import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/track_table.dart'
     show albumRowSelectionColor;
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_artist_picture.dart';
@@ -67,7 +69,9 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/mornye_library_sections.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 /// [recent] is the desktop's Library root: albums by when they were added,
 /// in periods, as the reference app's Recently Added.
@@ -140,7 +144,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   bool get _artistSplit =>
       _artists && isDesktopPlatform && widget.artist == null;
 
-  /// Width of the split's artist list.
   static const _artistListWidth = 300.0;
 
   /// The artist a click chose in the split list.
@@ -188,7 +191,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   /// Recently Added's period headings after the first, whose name the
   /// toolbar shows; [_topPeriod] is the one scrolled under the toolbar.
   final _periodKeys = <GlobalKey>[];
-  int _topPeriod = 0;
+  final _topPeriod = ValueNotifier(0);
   bool _topPeriodQueued = false;
 
   /// The overview on phones and tablets, whose rows can be edited. Desktop
@@ -273,7 +276,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         break;
       }
     }
-    if (top != _topPeriod) setState(() => _topPeriod = top);
+    _topPeriod.value = top;
   }
 
   @override
@@ -281,6 +284,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     _debounce?.cancel();
     _edit.dispose();
     _editHeader.dispose();
+    _topPeriod.dispose();
     _scroll.dispose();
     _search.dispose();
     _artistListFocus.dispose();
@@ -1058,6 +1062,21 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     ),
   );
 
+  /// A Material phone's or tablet's artist page borrows this screen; its
+  /// albums take the measures of the Library's own grid.
+  bool get _materialTouch =>
+      materialRefreshedLayout(context) && !isDesktopPlatform;
+
+  double get _touchMargin => _materialTouch ? 16 : mornyePageMargin();
+
+  double _materialCaptionHeight(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    // As the Library's grid: 8 above the title and 4 to spare.
+    return textLineHeight(context, text.bodyMedium, 20) +
+        textLineHeight(context, text.bodySmall, 16) +
+        12;
+  }
+
   /// Album covers in a grid. Desktop covers start [top] under the toolbar
   /// band or a period's name.
   Widget _buildAlbumGrid(
@@ -1073,7 +1092,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             DesktopAlbumGrid.edge + listInset,
             0,
           )
-        : EdgeInsets.symmetric(horizontal: mornyePageMargin() + listInset),
+        : EdgeInsets.symmetric(horizontal: _touchMargin + listInset),
     sliver: SliverLayoutInfoBuilder(
       select: (constraints) => constraints.crossAxisExtent,
       builder: (context, crossAxisExtent) {
@@ -1081,7 +1100,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         // covers on tablets. Desktop windows take ~200pt covers 20pt apart
         // (209 at a 1400pt window, as the reference app), with two caption
         // lines for the title.
-        final spacing = 20.0;
+        final material = _materialTouch;
+        final spacing = material ? 12.0 : 20.0;
         final columns = (crossAxisExtent / 160).floor().clamp(2, 8);
         final width = (crossAxisExtent - spacing * (columns - 1)) / columns;
         final scaler = MediaQuery.textScalerOf(context);
@@ -1096,8 +1116,10 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               : SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   crossAxisSpacing: spacing,
-                  mainAxisSpacing: 16,
-                  mainAxisExtent: width + scaler.scale(16) * 3.2 + 24,
+                  mainAxisSpacing: material ? 20 : 16,
+                  mainAxisExtent: material
+                      ? width + _materialCaptionHeight(context)
+                      : width + scaler.scale(16) * 3.2 + 24,
                 ),
           itemCount: rows.length,
           itemBuilder: (context, index) {
@@ -1116,6 +1138,18 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    if (_artists) {
+      ref.listen(settingsProvider.select((s) => s.libraryArtistGrouping), (
+        _,
+        _,
+      ) {
+        setState(() {
+          _selectedArtist = null;
+          _rows = const [];
+        });
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      });
+    }
     // A source chosen here or on another Library page starts the list over.
     ref.listen(librarySourceProvider, (_, _) {
       if (!mounted || !_followsSource) return;
@@ -1144,13 +1178,10 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         ? ref.invalidate(libraryGenresProvider)
         : ref.invalidate(libraryBrowseProvider(_request));
     final periods = _recent ? _addedPeriods(_rows) : const <_AddedPeriod>[];
-    // Recently Added's toolbar names the period under it, as the reference's.
     final title =
         widget.artist ??
         (_recent
-            ? periods.isEmpty
-                  ? context.l10n.libraryRecentlyAdded
-                  : periods[_topPeriod.clamp(0, periods.length - 1)].name
+            ? context.l10n.libraryRecentlyAdded
             : _overview
             ? context.l10n.navLibrary
             : _artists
@@ -1243,11 +1274,16 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     }
     final toolbarSearch = widget.toolbarSearch;
     if (toolbarSearch != null) actions.add(toolbarSearch);
+    Widget pageHeader(String title) => AppSliverHeader.page(
+      title: title,
+      actions: actions,
+      desktopBand: !_artists && !_genres && !widget.embedded,
+    );
     final searchField = Padding(
       padding: EdgeInsets.fromLTRB(
-        mornyePageMargin() + listInset,
+        _touchMargin + listInset,
         8,
-        mornyePageMargin() + listInset,
+        _touchMargin + listInset,
         16,
       ),
       child: AppSearchField(
@@ -1287,7 +1323,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 titleTrailing: MornyeLibraryHeaderControls(
                   swap: _editHeader,
                   editing: _editing,
-                  onSearch: () => setState(() => _showSearch = !_showSearch),
+                  onSearch: _toggleSearch,
                   onEdit: () => _setEditing(true),
                   onDone: () => _setEditing(false),
                 ),
@@ -1300,12 +1336,18 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 actions: actions,
                 alignToContent: true,
               )
+            else if (_recent && widget.artist == null)
+              // Only the toolbar changes when a heading passes under it.
+              ValueListenableBuilder<int>(
+                valueListenable: _topPeriod,
+                builder: (_, top, _) => pageHeader(
+                  periods.isEmpty
+                      ? title
+                      : periods[top.clamp(0, periods.length - 1)].name,
+                ),
+              )
             else
-              AppSliverHeader.page(
-                title: title,
-                actions: actions,
-                desktopBand: !_artists && !_genres && !widget.embedded,
-              ),
+              pageHeader(title),
             AppRefreshIndicator.sliver(enabled: !searchingLibrary && !_editing),
             if (_showSearch)
               SliverToBoxAdapter(
@@ -1480,6 +1522,28 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                     ),
                   ),
                 ),
+              if (!_overview &&
+                  !_artists &&
+                  !_genres &&
+                  widget.artist == null &&
+                  _completeness == incompleteAlbumFilter &&
+                  _rows.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    // The button's own margin lines its text up with covers.
+                    padding: EdgeInsetsDirectional.only(
+                      start: isDesktopPlatform
+                          ? DesktopAlbumGrid.edge + listInset - 12
+                          : _touchMargin + listInset - 12,
+                      top: isDesktopPlatform ? 12 : 0,
+                      bottom: isDesktopPlatform ? 0 : 8,
+                    ),
+                    child: const Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: AlbumGapFillButton(),
+                    ),
+                  ),
+                ),
               if (widget.toolbar case final toolbar?)
                 SliverToBoxAdapter(child: toolbar)
               else if (widget.artist != null)
@@ -1558,6 +1622,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                             onContextMenu: (position) => showContextMenu(
                               context,
                               position: position,
+                              title: name,
                               groups: [
                                 [
                                   ContextMenuAction(
@@ -1638,7 +1703,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                         entry.trackCount,
                                       ),
                                     ),
-                                    trailing: const Icon(Icons.chevron_right),
+                                    trailing: const RowChevron(size: 24),
                                     onTap: open,
                                   ),
                           ),
@@ -1650,7 +1715,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                 : desktop
                                 ? colors.onSurface.withValues(alpha: 0.13)
                                 : null,
-                            indent: (desktop ? 64 : 96) + listInset,
+                            indent: (desktop ? 64 : 92) + listInset,
                             endIndent:
                                 (desktop ? 19 : mornyePageMargin()) + listInset,
                           ),
@@ -1867,6 +1932,12 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       } catch (_) {}
       if (!mounted) return;
     }
+    final gap = await readLibraryAlbumGap(ref, (
+      key: entry.key,
+      name: entry.name,
+      artist: entry.artist,
+    ));
+    if (!mounted) return;
     final l10n = context.l10n;
     final root = Navigator.of(context, rootNavigator: true).context;
     final player = ref.read(playerUiEnabledProvider) && items.isNotEmpty;
@@ -1880,6 +1951,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     showContextMenu(
       context,
       position: position,
+      title: entry.name,
+      subtitle: entry.artist,
       groups: [
         [
           ContextMenuAction(
@@ -1935,6 +2008,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               onSelected: () => enqueue(playNext: false),
             ),
           ],
+        albumGapMenuActions(context, ref, gap),
         [
           ContextMenuAction(
             icon: Icons.ios_share,
@@ -1948,6 +2022,67 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           ),
         ],
       ],
+    );
+  }
+
+  /// An album as the Library's own Material grid draws it.
+  Widget _materialAlbumTile(
+    LibraryBrowseEntry entry,
+    VoidCallback onTap, {
+    int? coverExtent,
+  }) {
+    final theme = Theme.of(context);
+    final radius = BorderRadius.circular(materialTileCoverRadius);
+    final completeness = entry.completeness;
+    return MornyeZoomSource(
+      radius: materialTileCoverRadius,
+      child: Semantics(
+        button: true,
+        child: ExpressivePressable.builder(
+          tapBounce:
+              !materialPhoneLayout(context) ||
+              theme.platform != TargetPlatform.android,
+          builder: (context, pressed) => ShelfTileInk(
+            onTap: onTap,
+            onHighlightChanged: pressed,
+            borderRadius: radius,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: ClipRRect(
+                    borderRadius: radius,
+                    child: LibraryBrowseArtwork(
+                      entry: entry,
+                      localCacheExtent: coverExtent,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  entry.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  completeness == null
+                      ? entry.artist
+                      : '${entry.artist} · ${completeness.badge}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1977,6 +2112,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         onTap: open,
         onLongPressUp: () => setState(() => _selectedAlbum = entry.key),
       );
+    }
+    if (_materialTouch) {
+      return _materialAlbumTile(entry, open, coverExtent: coverExtent);
     }
     return MornyeZoomSource(
       radius: 8,

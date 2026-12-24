@@ -409,6 +409,40 @@ void main() {
     expect(menu, findsNothing);
   });
 
+  testWidgets('moving the highlight rebuilds only the affected rows', (
+    tester,
+  ) async {
+    await openMenu(tester);
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(700, 500));
+    final labels = find.descendant(of: menu, matching: find.byType(Text));
+    final rows = labels.evaluate().toSet();
+    expect(rows, hasLength(5));
+    final rebuilt = <String>[];
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (rows.contains(element)) {
+        rebuilt.add((element.widget as Text).data!);
+      }
+    };
+    try {
+      await mouse.moveTo(tester.getCenter(find.text('Play')));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(highlighted(tester, 'Favorite'), isTrue);
+      await mouse.moveTo(const Offset(700, 500));
+      await tester.pump();
+      expect(highlighted(tester, 'Favorite'), isFalse);
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(rebuilt, unorderedEquals(['Play', 'Play', 'Favorite', 'Favorite']));
+  });
+
   testWidgets('a chosen row blinks, then the menu fades as its action runs', (
     tester,
   ) async {
@@ -672,6 +706,60 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(menu, findsNothing);
+  });
+
+  testWidgets('the arrow keys scroll a menu taller than the window', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showContextMenu(
+                context,
+                position: const Offset(100, 20),
+                groups: [
+                  [
+                    for (var i = 0; i < 20; i++)
+                      ContextMenuAction(
+                        icon: Icons.album,
+                        label: 'Row $i',
+                        onSelected: () {},
+                      ),
+                  ],
+                ],
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    // The pointer rests on the menu, where the rows pass under it.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(find.text('Row 0')));
+    await tester.pump();
+    for (var i = 0; i < 12; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+    }
+    expect(highlighted(tester, 'Row 12'), isTrue);
+    final panel = tester.getRect(menu);
+    expect(rowOf(tester, 'Row 12').bottom, lessThanOrEqualTo(panel.bottom));
+    for (var i = 0; i < 12; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+    }
+    expect(highlighted(tester, 'Row 0'), isTrue);
+    expect(rowOf(tester, 'Row 0').top, greaterThanOrEqualTo(panel.top));
   });
 
   testWidgets('Escape fades the menu out with its highlight', (tester) async {

@@ -496,7 +496,6 @@ class AutoplayRanker {
     }));
   }
 
-  /// The stored outcomes as rows, for a backup.
   Future<List<Map<String, Object?>>> backupOutcomes() => _readRows();
 
   /// Replaces every outcome with [rows] from a backup, then learns again.

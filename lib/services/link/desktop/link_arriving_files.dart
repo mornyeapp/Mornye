@@ -12,6 +12,16 @@ final _log = AppLogger('LinkArrivingFiles');
 /// (an error when the upload breaks off).
 typedef LinkArrival = ({String path, String url, Future<void> done});
 
+/// How a [LinkArrival] that started fails: the upload broke off or stalled,
+/// or the phone said it stopped sending.
+class LinkUploadBrokeOff extends LinkException {
+  const LinkUploadBrokeOff(super.code, [super.message, this.resumable = false]);
+
+  /// The phone sent it as a resumable upload, so a new try sends only the
+  /// rest (contract 13.10).
+  final bool resumable;
+}
+
 /// Lets the player stream [path] from [url] until [done] completes.
 typedef LinkArrivalRegistrar =
     void Function(
@@ -54,17 +64,25 @@ class LinkArrivingFiles {
 
   /// Expects `<fileId>.<ext>` of [size] bytes in [dir] and lets the player
   /// stream it until it is whole. Null for a name or size the desktop does
-  /// not take.
-  Future<LinkArrival?> expect(String dir, String name, int size) async {
+  /// not take. A [resumable] upload (contract 13.10) has a part file of its
+  /// own; a plain one never reads it, as it may hold another version.
+  Future<LinkArrival?> expect(
+    String dir,
+    String name,
+    int size, {
+    bool resumable = false,
+  }) async {
     if (_closed || dir.isEmpty || size <= 0 || !_validName(name)) return null;
     final server = await (_server ??= _bind());
     var arrival = _arrivals[name];
+    // One in flight keeps its kind: the upload under way fixed it.
     if (arrival == null || arrival.failed || arrival.dir != dir) {
       arrival?.close();
       arrival = _arrivals[name] = _Arrival(
         dir: dir,
         name: name,
         size: size,
+        resumable: resumable,
         poll: poll,
         patience: patience,
       );
@@ -82,6 +100,11 @@ class LinkArrivingFiles {
     if (arrival == null) return 0;
     return arrival._whole ? arrival.size : arrival._written;
   }
+
+  /// Ends the arrival of [name], not yet whole, as the phone said it stopped
+  /// sending: a part it kept for a later try would never grow.
+  void fail(String name, {required String code, required String reason}) =>
+      _arrivals[name]?._fail(reason, code: code);
 
   Future<void> close() async {
     _closed = true;
@@ -194,6 +217,7 @@ class _Arrival {
     required this.dir,
     required this.name,
     required this.size,
+    required this.resumable,
     required this.poll,
     required this.patience,
   }) : path = '$dir${Platform.pathSeparator}$name' {
@@ -207,8 +231,21 @@ class _Arrival {
   final String name;
   final String path;
   final int size;
+
+  /// Written into `.<name>.r<32 hex>.part`, else `.<name>.<hex>.part`.
+  final bool resumable;
   final Duration poll;
   final Duration patience;
+
+  static final _plainKey = RegExp(r'^[0-9a-f]+$');
+  static final _resumableKey = RegExp(r'^r[0-9a-f]{32}$');
+
+  /// How long a part that is gone may wait for the phone to say why, as a
+  /// full disk does, before it counts as broken off. A resumable part that
+  /// did not prove whole goes too, and the phone then sends the song whole:
+  /// that one waits for it as for any upload to start.
+  Duration get _vanishGrace => resumable ? patience : poll * 10;
+  DateTime? _goneSince;
 
   final _done = Completer<void>();
   late final Timer _timer;
@@ -266,19 +303,33 @@ class _Arrival {
         if (_sawPart) {
           // Gone between two looks: renamed into place, or removed after
           // the upload broke off.
-          return await File(path).exists()
-              ? _finish()
-              : _fail('The upload broke off');
+          if (await File(path).exists()) return _finish();
+          final gone = _goneSince ??= DateTime.now();
+          if (DateTime.now().difference(gone) >= _vanishGrace) {
+            return _fail('The upload broke off');
+          }
+          return;
         }
       } else {
         _sawPart = true;
         final written = await File(part).length();
+        // Back after it went: a fresh part, written from its start.
+        if (_goneSince != null || written < _written) {
+          _written = 0;
+          _grew = DateTime.now();
+        }
+        _goneSince = null;
         if (written > _written) {
           _written = written;
           _grew = DateTime.now();
         }
       }
-      if (DateTime.now().difference(_grew) > patience) {
+      // A whole resumable part is being proven: the computer reads all of
+      // it before it takes the name.
+      final limit = resumable && _written >= size
+          ? linkTransferProofTimeout
+          : patience;
+      if (DateTime.now().difference(_grew) > limit) {
         _fail('The upload stalled');
       }
     } on FileSystemException {
@@ -300,13 +351,20 @@ class _Arrival {
       return null;
     }
     final prefix = '.$name.';
+    final key = resumable ? _resumableKey : _plainKey;
     String? found;
     try {
       await for (final entry in Directory(dir).list(followLinks: false)) {
         final entryName = entry.uri.pathSegments.last;
         if (entry is File &&
             entryName.startsWith(prefix) &&
-            entryName.endsWith('.part')) {
+            entryName.endsWith('.part') &&
+            key.hasMatch(
+              entryName.substring(
+                prefix.length,
+                entryName.length - '.part'.length,
+              ),
+            )) {
           found = entry.path;
         }
       }
@@ -329,12 +387,11 @@ class _Arrival {
     if (!_done.isCompleted) _done.complete();
   }
 
-  void _fail(String reason) {
+  void _fail(String reason, {String code = 'unavailable'}) {
+    if (_done.isCompleted) return;
     _timer.cancel();
     _failed = true;
-    if (!_done.isCompleted) {
-      _done.completeError(LinkException('unavailable', reason));
-    }
+    _done.completeError(LinkUploadBrokeOff(code, reason, resumable));
   }
 
   void close() {

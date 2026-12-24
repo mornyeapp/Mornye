@@ -72,6 +72,14 @@ impl Control {
             .map_or_else(String::new, |operation| operation.item_id.clone())
     }
 
+    pub(crate) fn request_lease(&self) -> Option<Arc<super::RequestLease>> {
+        self.operation
+            .lock()
+            .expect("extension operation lock")
+            .as_ref()
+            .and_then(|operation| operation.lease.clone())
+    }
+
     pub(crate) fn check(&self) -> Result<(), ExtensionError> {
         #[cfg(test)]
         self.checks.fetch_add(1, Ordering::Relaxed);

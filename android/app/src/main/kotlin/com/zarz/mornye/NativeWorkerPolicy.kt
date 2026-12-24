@@ -10,6 +10,7 @@ internal object NativeWorkerPolicy {
     private const val MIN_RATE_LIMIT_DELAY_SECONDS = 5
     private const val MAX_RATE_LIMIT_DELAY_SECONDS = 300
 
+    private val rateLimitStatus = Regex("""\b429\b""")
     private val retryAfterPattern = Regex(
         """retry[- ]?after(?: seconds)?[:= ]+(\d+)""",
         RegexOption.IGNORE_CASE,
@@ -19,12 +20,19 @@ internal object NativeWorkerPolicy {
         errorType: String?,
         errorMessage: String?,
         attempts: Int,
+        retryAfterSeconds: Int? = null,
     ): Boolean {
         if (attempts >= MAX_RATE_LIMIT_RETRIES) return false
+        when (errorType?.trim()?.lowercase()) {
+            "clock_skew", "server_busy", "rate_limited", "verification_required", "transfer_pending" -> return false
+        }
+        val requested = retryAfterSeconds?.takeIf { it > 0 }
+            ?: retryAfterPattern.find(errorMessage.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+        if (requested != null && requested > MAX_RATE_LIMIT_DELAY_SECONDS) return false
         if (errorType.equals("rate_limit", ignoreCase = true)) return true
 
         val message = errorMessage.orEmpty()
-        return message.contains("429") ||
+        return rateLimitStatus.containsMatchIn(message) ||
             message.contains("rate limit", ignoreCase = true) ||
             message.contains("too many requests", ignoreCase = true)
     }
@@ -55,8 +63,8 @@ internal object NativeWorkerPolicy {
             return true
         }
         when (errorType?.trim()?.lowercase()) {
-            "authentication_error", "provider_auth_failed",
-            "request_auth_invalid", "provider_reauth_required" -> return false
+            "clock_skew", "server_busy", "rate_limited", "authentication_error", "provider_auth_failed",
+            "request_auth_invalid", "provider_reauth_required", "transfer_pending" -> return false
         }
         val message = errorMessage.orEmpty()
         return message.contains("verification required", ignoreCase = true) ||
@@ -76,6 +84,17 @@ internal object NativeWorkerPolicy {
         completed: Int,
         failed: Int,
     ): Boolean = !cancelRequested && completed + failed > 0
+
+    /**
+     * What a download notification shows of the progress; it is sent again only
+     * when this changes. Only a song alone and without an artist shows its size.
+     */
+    fun visibleProgress(run: RunProgress, showsSize: Boolean, progress: Long, total: Long): String {
+        val visible = "${run.done}/${run.total}:${run.percent}"
+        if (run.total > 1 || !showsSize) return visible
+        val tenthOfMb = 1024L * 1024L / 10L
+        return "$visible:${progress / tenthOfMb}:${total / tenthOfMb}"
+    }
 
     fun isTerminalStatus(status: String): Boolean =
         status == "completed" || status == "failed" || status == "skipped"

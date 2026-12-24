@@ -7,7 +7,6 @@ class DirectUsbHandover {
   /// How long after a hand-back Android may still report the DAC returning.
   static const settle = Duration(seconds: 5);
 
-  /// The clock, replaceable in tests.
   @visibleForTesting
   DateTime Function() now = DateTime.now;
 

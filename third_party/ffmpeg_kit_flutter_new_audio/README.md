@@ -25,7 +25,7 @@ Requires Flutter 3.41 or later.
 
 ```yaml
 dependencies:
-  ffmpeg_kit_flutter_new_audio: ^4.0.0
+  ffmpeg_kit_flutter_new_audio: ^4.0.1
 ```
 
 ```dart
@@ -138,7 +138,7 @@ The table lists the system and external libraries enabled in each package's Andr
 
 With Swift Package Manager, Xcode downloads the XCFrameworks and checks them against the checksums pinned in the package.
 
-The [`9.1-audio` release](https://github.com/sk3llo/ffmpeg_kit_flutter/releases/tag/9.1-audio) includes the frameworks and their dSYMs. This fork omits the upstream CocoaPods download scripts.
+The [`9.1.1-audio` release](https://github.com/sk3llo/ffmpeg_kit_flutter/releases/tag/9.1.1-audio) includes the frameworks and their dSYMs. This fork omits the upstream CocoaPods download scripts.
 
 ### Windows
 

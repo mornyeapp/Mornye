@@ -5,23 +5,25 @@ import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/library_lyrics_search_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/screens/downloaded_album_screen.dart';
-import 'package:mornye/screens/library_tracks_folder_screen.dart';
-import 'package:mornye/screens/local_album_screen.dart';
+import 'package:mornye/screens/library_hit_page.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_track_tile.dart' show AlbumTrackPlayButton;
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -32,9 +34,11 @@ import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
@@ -133,6 +137,24 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     librarySearchTrackProvider((source: hit.source, id: hit.id)).future,
   );
 
+  /// Lets the mouse drag a song, or the selection it belongs to.
+  Widget _dragSource(LibrarySearchHit hit, Widget child, {Key? key}) =>
+      SongDragSource(
+        key: key,
+        drag: SongDrag<Object>(
+          title: hit.title,
+          songs: () => _selected.containsKey(_itemId(hit))
+              ? [..._selected.values]
+              : [hit],
+          track: (song) async => switch (song) {
+            UnifiedLibraryItem() => song,
+            LibrarySearchHit() => await _resolve(song),
+            _ => null,
+          }?.toTrack(),
+        ),
+        child: child,
+      );
+
   Future<void> _toggleSelection(LibrarySearchHit hit) async {
     final id = _itemId(hit);
     if (_selected.containsKey(id)) {
@@ -228,10 +250,11 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         isActive: () => mounted,
         onComplete: _exitSelection,
       ),
-      onReEnrich: () => reEnrichLibraryTracks(
+      onReEnrich: (task) => reEnrichLibraryTracks(
         context,
         ref,
         items,
+        task: task,
         isActive: () => mounted,
         onSelectionHide: () async => _hideSelectionBar(),
         onSelectionRestore: _restoreSelectionBar,
@@ -311,10 +334,11 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         onPlay: () => _open(hit, play: true),
         onOpenDetails: () => _open(hit),
         onDone: _exitSelection,
-        onReEnrich: () => reEnrichLibraryTracks(
+        onReEnrich: (task) => reEnrichLibraryTracks(
           context,
           ref,
           items,
+          task: task,
           isActive: () => mounted,
           onSelectionHide: () async => _hideSelectionBar(),
           onSelectionRestore: _restoreSelectionBar,
@@ -390,45 +414,34 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               .playLibrarySong(item, list: widget.songList);
         case LibrarySearchKind.artists:
           widget.onOpenArtist(hit.title);
-        case LibrarySearchKind.playlists:
-          await pushPage<void>(
-            context,
-            (_) => LibraryTracksFolderScreen(
-              mode: LibraryTracksFolderMode.playlist,
-              playlistId: hit.id,
-            ),
-          );
-        case LibrarySearchKind.albums:
-          if (hit.source == 'local') {
-            await pushPage<void>(
-              context,
-              (_) => LocalAlbumScreen(
-                albumName: hit.title,
-                artistName: hit.artist,
-                coverPath: hit.cover,
-                loadTracks: () async => [
-                  for (final row
-                      in await LibraryDatabase.instance
-                          .getQueueLocalAlbumTracksByKey(hit.id))
-                    LocalLibraryItem.fromJson(row),
-                ],
-              ),
-            );
-          } else {
-            await pushPage<void>(
-              context,
-              (_) => DownloadedAlbumScreen(
-                albumName: hit.title,
-                artistName: hit.artist,
-                coverUrl: hit.cover,
-              ),
-            );
-          }
+        case LibrarySearchKind.playlists || LibrarySearchKind.albums:
+          await pushPage<void>(context, (_) => libraryHitPage(hit));
       }
     } catch (error) {
       if (!mounted) return;
       showCannotOpenFileSnackBar(context, error);
     }
+  }
+
+  /// The picture of [hit]. A playlist shows the cover its Library tile has,
+  /// also when its first song stores none.
+  Widget _cover(LibrarySearchHit hit, WidgetBuilder placeholder) {
+    Widget image(String? cover) => LocalOrNetworkCoverImage(
+      url: cover ?? '',
+      placeholder: placeholder,
+      songFile: hit.samplePath,
+    );
+    if (hit.kind != LibrarySearchKind.playlists) return image(hit.cover);
+    return Consumer(
+      builder: (context, ref, _) {
+        final playlist = ref.watch(
+          libraryCollectionsProvider.select((s) => s.playlistById(hit.id)),
+        );
+        return image(
+          playlist == null ? hit.cover : watchPlaylistCover(ref, playlist),
+        );
+      },
+    );
   }
 
   Widget _row(LibrarySearchHit hit) {
@@ -459,18 +472,11 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     if (context.isMornye && isDesktopPlatform) {
       // A computer's list row: a 34 pt cover, 13 pt title, 11 pt gray line.
       final gray = Theme.of(context).colorScheme.onSurfaceVariant;
-      final hasCover = hit.cover?.isNotEmpty == true;
       Widget emptyCover(BuildContext context) => ColoredBox(
         color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
         child: Center(child: Icon(icon, size: 16, color: gray)),
       );
-      final art = hasCover
-          ? LocalOrNetworkCoverImage(
-              url: hit.cover!,
-              placeholder: emptyCover,
-              songFile: hit.samplePath,
-            )
-          : emptyCover(context);
+      final art = _cover(hit, emptyCover);
       Widget row({MediaPlaybackUi? playback}) => Builder(
         key: playback == null ? key : null,
         builder: (context) => Padding(
@@ -516,58 +522,71 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       );
       if (!song) return row();
-      return Consumer(
+      return _dragSource(
+        hit,
         key: key,
-        builder: (context, ref, _) => row(
-          playback: ref.watch(
-            mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+        Consumer(
+          builder: (context, ref, _) => row(
+            playback: ref.watch(
+              mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+            ),
           ),
         ),
       );
     }
+    // A phone's boxes match the Library's: one line under the title, the
+    // tonal play circle, and the page arrow on rows that open a page.
+    final plain = materialPhoneLayout(context);
     Widget card({MediaPlaybackUi? playback, QueueSwipeActions? swipe}) =>
         TrackCard(
           key: playback == null ? key : null,
           style: collectionTrackCardStyle(context),
+          dense: plain,
+          leadingRadius: plain && hit.kind != LibrarySearchKind.artists
+              ? BorderRadius.circular(materialRowCoverRadius)
+              : null,
           leading: ClipRRect(
             borderRadius: BorderRadius.circular(
-              hit.kind == LibrarySearchKind.artists ? 28 : 8,
+              hit.kind == LibrarySearchKind.artists
+                  ? 28
+                  : plain
+                  ? materialRowCoverRadius
+                  : 8,
             ),
-            child: SizedBox.square(
-              dimension: 52,
-              child: hit.cover?.isNotEmpty == true
-                  ? LocalOrNetworkCoverImage(
-                      url: hit.cover!,
-                      placeholder: fallback,
-                      songFile: hit.samplePath,
-                    )
-                  : fallback(context),
-            ),
+            child: SizedBox.square(dimension: 52, child: _cover(hit, fallback)),
           ),
           title: hit.title,
           subtitle: Text(
             subtitle,
-            maxLines: 2,
+            maxLines: plain ? 1 : 2,
             overflow: TextOverflow.ellipsis,
           ),
           isCurrent: playback?.isCurrent ?? false,
           isPlaying: playback?.isPlaying ?? false,
           leadingArtwork: song,
+          leadingWidth: 52,
           trailing: song
               ? SongRowButton(
-                  playButton: AppIconButton(
-                    tooltip: playback?.isPlaying ?? false
-                        ? context.l10n.actionPause
-                        : context.l10n.tooltipPlay,
-                    icon: Icon(
-                      playback?.isPlaying ?? false
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                    ),
-                    onPressed: play(playback),
-                  ),
+                  playButton: plain
+                      ? AlbumTrackPlayButton(
+                          isPlaying: playback?.isPlaying ?? false,
+                          onPlay: play(playback),
+                        )
+                      : AppIconButton(
+                          tooltip: playback?.isPlaying ?? false
+                              ? context.l10n.actionPause
+                              : context.l10n.tooltipPlay,
+                          icon: Icon(
+                            playback?.isPlaying ?? false
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                          onPressed: play(playback),
+                        ),
                   onOpenDetails: () => _open(hit),
                 )
+              : plain
+              ? const RowChevron()
               : const Icon(Icons.chevron_right),
           // Long-press selects songs for the Library batch actions; while
           // selecting, song taps toggle and other results stay inert.
@@ -591,13 +610,46 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     if (!song) return card();
     // Song rows follow the file they play, so a track change rebuilds only
     // the rows involved.
-    return Consumer(
+    return _dragSource(
+      hit,
       key: key,
-      builder: (context, ref, _) => card(
-        playback: ref.watch(
-          mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+      Consumer(
+        builder: (context, ref, _) => card(
+          playback: ref.watch(
+            mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+          ),
+          swipe: resolvedLibraryItemQueueSwipe(ref, () => _resolve(hit)),
         ),
-        swipe: resolvedLibraryItemQueueSwipe(ref, () => _resolve(hit)),
+      ),
+    );
+  }
+
+  /// A kind's heading on a Material phone: plain text on the page margin.
+  /// The pills above open each kind alone.
+  Widget _phoneHeading(LibrarySearchKind kind, Widget? viewToggle) {
+    final tokens = context.tokens;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        tokens.gapLg,
+        tokens.gapLg,
+        tokens.gapLg,
+        tokens.gapXs,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                _label(kind),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+          ),
+          ?viewToggle,
+        ],
       ),
     );
   }
@@ -762,8 +814,9 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       ),
     );
     final radius = BorderRadius.circular(artist ? size / 2 : 8);
-    return SizedBox(
-      key: ValueKey('${hit.kind.name}:${hit.source}:${hit.id}'),
+    final key = ValueKey('${hit.kind.name}:${hit.source}:${hit.id}');
+    final tile = SizedBox(
+      key: song ? null : key,
       width: size,
       // On a computer the shared region opens the menu (on the press in
       // Mornye) and takes the menu key.
@@ -794,13 +847,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                     children: [
                       ClipRRect(
                         borderRadius: radius,
-                        child: hit.cover?.isNotEmpty == true
-                            ? LocalOrNetworkCoverImage(
-                                url: hit.cover!,
-                                placeholder: fallback,
-                                songFile: hit.samplePath,
-                              )
-                            : fallback(context),
+                        child: _cover(hit, fallback),
                       ),
                       if (selected) ...[
                         ClipRRect(
@@ -872,6 +919,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       ),
     );
+    return song ? _dragSource(hit, tile, key: key) : tile;
   }
 
   Widget _shelf(LibrarySearchKind kind, List<LibrarySearchHit> hits) {
@@ -1082,6 +1130,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               SliverToBoxAdapter(
                 child: context.isMornye && isDesktopPlatform
                     ? _desktopHeading(kind, viewToggle)
+                    : materialPhoneLayout(context)
+                    ? _phoneHeading(kind, viewToggle)
                     : ListTile(
                         contentPadding: context.isMornye
                             ? null
@@ -1099,8 +1149,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   ?viewToggle,
-                                  if (_kind == null)
-                                    const Icon(Icons.chevron_right),
+                                  if (_kind == null) const RowChevron(size: 24),
                                 ],
                               ),
                         onTap: _kind == null ? () => _select(kind) : null,
@@ -1349,24 +1398,43 @@ class _LibrarySearchChips extends StatelessWidget {
   final ValueChanged<LibrarySearchKind?> onSelect;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-    child: Row(
-      spacing: 8,
-      children: [
-        for (final kind in [null, ...LibrarySearchKind.values])
-          AppChoiceChip(
-            label: Text(
-              kind == null
-                  ? context.l10n.historyFilterAll
-                  : _kindLabel(context, kind),
+  Widget build(BuildContext context) {
+    String label(LibrarySearchKind? kind) => kind == null
+        ? context.l10n.historyFilterAll
+        : _kindLabel(context, kind);
+    if (materialPhoneLayout(context)) {
+      // The Library's own pills, each carrying 4dp of the gap on each side.
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        child: Row(
+          children: [
+            for (final kind in [null, ...LibrarySearchKind.values])
+              LibraryPill(
+                label: label(kind),
+                selection: this.kind == kind ? 1 : 0,
+                selected: this.kind == kind,
+                onTap: () => onSelect(kind),
+              ),
+          ],
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final kind in [null, ...LibrarySearchKind.values])
+            AppChoiceChip(
+              label: Text(label(kind)),
+              selected: this.kind == kind,
+              singleChoice: true,
+              onSelected: (_) => onSelect(kind),
             ),
-            selected: this.kind == kind,
-            singleChoice: true,
-            onSelected: (_) => onSelect(kind),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

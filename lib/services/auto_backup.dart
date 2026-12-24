@@ -12,7 +12,6 @@ final _log = AppLogger('AutoBackup');
 /// How many automatic backups a folder keeps; older ones are deleted.
 const autoBackupKeep = 3;
 
-/// How long a failed automatic backup waits before it is tried again.
 const autoBackupRetryDelay = Duration(hours: 1);
 
 /// The values of the `autoBackupFrequency` setting.
@@ -175,7 +174,6 @@ class SafBackupFolder implements AutoBackupFolder {
   }
 }
 
-/// What an automatic backup needs from the settings.
 typedef AutoBackupSettings = ({
   bool enabled,
   String frequency,
@@ -183,7 +181,6 @@ typedef AutoBackupSettings = ({
   String bookmark,
 });
 
-/// The outcome of the automatic backups so far.
 class AutoBackupStatus {
   const AutoBackupStatus({
     this.lastSuccess,

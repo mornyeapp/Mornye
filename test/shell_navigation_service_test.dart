@@ -10,6 +10,28 @@ List<ShellTab> _order({bool showRepo = false}) =>
     shellTabOrder(showRadio: false, showStore: showRepo, settingsTab: false);
 
 void main() {
+  testWidgets('a search asked for at launch waits for the shell', (
+    tester,
+  ) async {
+    ShellNavigationService.requestSearch(identify: true, atLaunch: true);
+    expect(ShellNavigationService.hasPendingSearchQuery, isFalse);
+    final owner = Object();
+    ShellNavigationService.registerTabSelectionHandler(
+      owner: owner,
+      handler: (_) =>
+          ShellNavigationService.syncState(currentTabIndex: 2, tabs: _order()),
+    );
+    addTearDown(
+      () => ShellNavigationService.unregisterTabSelectionHandler(owner),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(ShellNavigationService.hasPendingSearchQuery, isTrue);
+    expect(ShellNavigationService.takePendingIdentify(), isTrue);
+    expect(ShellNavigationService.takePendingIdentify(), isFalse);
+    expect(ShellNavigationService.takePendingSearchQuery(), isNull);
+  });
+
   for (final showRepo in [false, true]) {
     testWidgets('first search request reaches the lazy page (repo=$showRepo)', (
       tester,

@@ -12,6 +12,7 @@ import 'package:mornye/services/link/features/link_phone_library_sync.dart';
 import 'package:mornye/services/link/features/link_phone_sender.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 
@@ -296,6 +297,292 @@ void main() {
     client.connectionState = LinkConnectionState.disconnected;
     container.read(linkTransfersProvider.notifier).cancel(offline.id);
     expect(stored(offline.id).status.state, LinkTransferState.cancelled);
+  });
+
+  group('a desktop that waits through a drop', () {
+    late FakeLinkClient waiting;
+    late DateTime clock;
+
+    setUp(() {
+      sender.dispose();
+      clock = DateTime(2026, 10, 25);
+      waiting = FakeLinkClient(
+        server: linkTestServer.copyWith(
+          features: const [LinkTransferFeatures.wait],
+        ),
+        onPost: (op, body) => {'accepted': (body['songs'] as List).length},
+      );
+      sender = LinkPhoneSender(
+        transfers: container.read(linkTransfersProvider.notifier),
+        acquireWork: (transfer) async {
+          work.add('hold ${transfer.id}');
+          return () async => work.add('release ${transfer.id}');
+        },
+        newId: () => id(++ids),
+        now: () => clock,
+        reconnectWindow: const Duration(milliseconds: 80),
+      )..attach(waiting);
+    });
+
+    List<Map<String, dynamic>> offersTo() => [
+      for (final post in waiting.posts)
+        if (post.op == LinkOps.transfersOffer) post.body,
+    ];
+
+    void status(String transferId, LinkTransferState state, int index) =>
+        waiting.push({
+          'type': LinkMessageTypes.transfersStatus,
+          ...LinkTransferStatus(
+            transferId: transferId,
+            state: state,
+            total: 2,
+            index: index,
+          ).toJson(),
+        });
+
+    test('waits, keeps its files and offers again once back', () async {
+      final page = _page(2);
+      final transfer = (await sender.send(waiting, page)).single;
+      expect(offersTo().single['wait'], isTrue);
+      status(transfer.id, LinkTransferState.running, 1);
+
+      waiting.setConnection(LinkConnectionState.disconnected);
+      expect(stored(transfer.id).active, isTrue);
+      expect(stored(transfer.id).status.waiting, isTrue);
+      // The desktop may still ask for the song in flight.
+      expect(sender.fileNamed(page.songs.last.name), isNotNull);
+
+      waiting.setConnection(LinkConnectionState.connected);
+      await until(() => offersTo().length == 2);
+      final again = offersTo().last;
+      expect(again['transferId'], transfer.id);
+      expect(again['wait'], isTrue);
+      expect(again['songs'], offersTo().first['songs']);
+      await until(() => !stored(transfer.id).status.waiting);
+      expect(stored(transfer.id).status.index, 1);
+
+      status(transfer.id, LinkTransferState.done, 2);
+      expect(stored(transfer.id).status.state, LinkTransferState.done);
+    });
+
+    test('fails once the window passes without the desktop', () async {
+      final transfer = (await sender.send(waiting, _page(1))).single;
+      waiting.setConnection(LinkConnectionState.disconnected);
+      await until(() => !stored(transfer.id).active);
+      expect(stored(transfer.id).status.state, LinkTransferState.failed);
+      expect(stored(transfer.id).status.reason, 'disconnected');
+      expect(stored(transfer.id).status.waiting, isFalse);
+      waiting.setConnection(LinkConnectionState.connected);
+      await pumpEventQueue();
+      expect(offersTo(), hasLength(1));
+    });
+
+    test('a computer that stopped taking this phone\'s songs ends a waiting '
+        'transfer at once, as it refuses a new one', () async {
+      final transfer = (await sender.send(waiting, _page(1))).single;
+      waiting.setConnection(LinkConnectionState.disconnected);
+      waiting.onPost = (op, body) => const LinkRefused('transfers');
+      waiting.setConnection(LinkConnectionState.connected);
+      await until(() => !stored(transfer.id).active);
+      expect(stored(transfer.id).status.reason, linkForbiddenCode);
+      expect(offersTo(), hasLength(2));
+
+      await expectLater(
+        sender.send(waiting, _page(1)),
+        throwsA(isA<LinkRefused>()),
+      );
+      expect(stored(id(2)).status.reason, linkForbiddenCode);
+    });
+
+    test('a desktop that went on after this phone gave up takes the row '
+        'up again, and still gets its files', () async {
+      final page = _page(2);
+      final transfer = (await sender.send(waiting, page)).single;
+      waiting.setConnection(LinkConnectionState.disconnected);
+      await until(() => !stored(transfer.id).active);
+      expect(work.last, 'release ${transfer.id}');
+      waiting.setConnection(LinkConnectionState.connected);
+      // Its file list stays, though this phone's songs are not shared.
+      expect(sender.fileNamed(page.songs.last.name), isNotNull);
+
+      status(transfer.id, LinkTransferState.running, 1);
+      expect(stored(transfer.id).status.state, LinkTransferState.running);
+      await until(() => work.last == 'hold ${transfer.id}');
+      // It can be stopped again.
+      container.read(linkTransfersProvider.notifier).cancel(transfer.id);
+      expect(waiting.sent.last, {
+        'type': LinkMessageTypes.transfersCancel,
+        'transferId': transfer.id,
+      });
+      status(transfer.id, LinkTransferState.done, 2);
+      expect(stored(transfer.id).status.state, LinkTransferState.done);
+      expect(sender.fileNamed(page.songs.last.name), isNull);
+    });
+
+    test('a Retry replaces the given-up transfer on both devices', () async {
+      final page = _page(2);
+      final transfer = (await sender.send(waiting, page)).single;
+      waiting.setConnection(LinkConnectionState.disconnected);
+      await until(() => !stored(transfer.id).active);
+      waiting.setConnection(LinkConnectionState.connected);
+      final transfers = container.read(linkTransfersProvider.notifier);
+      expect(await transfers.retry(transfer.id), isNull);
+      // The desktop still holding it stops it.
+      expect(waiting.sent, [
+        {'type': LinkMessageTypes.transfersCancel, 'transferId': transfer.id},
+      ]);
+      final again = container.read(linkTransfersProvider).single;
+      expect(again.id, isNot(transfer.id));
+
+      // Its later word takes nothing up: no row, no hold, no Stop.
+      final holds = work.length;
+      status(transfer.id, LinkTransferState.running, 1);
+      await pumpEventQueue();
+      expect(transfers.byId(transfer.id), isNull);
+      expect(work, hasLength(holds));
+      expect(container.read(linkTransfersProvider).single.id, again.id);
+    });
+
+    test('a Retry of some of its songs leaves the transfer running on the '
+        'desktop', () async {
+      final transfer = (await sender.send(waiting, _page(2))).single;
+      waiting.setConnection(LinkConnectionState.disconnected);
+      await until(() => !stored(transfer.id).active);
+      waiting.setConnection(LinkConnectionState.connected);
+      final transfers = container.read(linkTransfersProvider.notifier);
+      expect(transfers.retryableOf(transfer.id), [0, 1]);
+      expect(await transfers.retry(transfer.id, [0]), isNull);
+      // The desktop may still be copying the other song.
+      expect(waiting.sent, isEmpty);
+      expect(transfers.byId(transfer.id), isNotNull);
+
+      // The last song left goes again too: now it is replaced.
+      expect(await transfers.retry(transfer.id), isNull);
+      expect(waiting.sent, [
+        {'type': LinkMessageTypes.transfersCancel, 'transferId': transfer.id},
+      ]);
+    });
+
+    test('a transfer taken up again after its row was cleared gets the row '
+        'back, with a Stop', () async {
+      final transfer = (await sender.send(waiting, _page(2))).single;
+      waiting.setConnection(LinkConnectionState.disconnected);
+      await until(() => !stored(transfer.id).active);
+      waiting.setConnection(LinkConnectionState.connected);
+      final transfers = container.read(linkTransfersProvider.notifier)
+        ..clearFinished();
+      expect(transfers.byId(transfer.id), isNull);
+
+      status(transfer.id, LinkTransferState.running, 1);
+      expect(stored(transfer.id).status.state, LinkTransferState.running);
+      expect(stored(transfer.id).entries, hasLength(2));
+      await until(() => work.last == 'hold ${transfer.id}');
+      transfers.cancel(transfer.id);
+      expect(waiting.sent.last, {
+        'type': LinkMessageTypes.transfersCancel,
+        'transferId': transfer.id,
+      });
+    });
+
+    test('a given-up transfer keeps its files for a day, and its last word '
+        'from the desktop ends it', () async {
+      final page = _page(1);
+      final first = (await sender.send(waiting, page)).single;
+      final second = (await sender.send(waiting, _page(2))).single;
+      waiting.setConnection(LinkConnectionState.disconnected);
+      await until(() => !stored(first.id).active && !stored(second.id).active);
+      waiting.setConnection(LinkConnectionState.connected);
+      status(second.id, LinkTransferState.cancelled, 0);
+      expect(stored(second.id).status.state, LinkTransferState.cancelled);
+      status(second.id, LinkTransferState.running, 0);
+      expect(stored(second.id).status.state, LinkTransferState.cancelled);
+
+      clock = clock.add(linkTransferRevivable + const Duration(minutes: 1));
+      expect(sender.fileNamed(page.songs.single.name), isNull);
+      status(first.id, LinkTransferState.running, 0);
+      expect(stored(first.id).status.state, LinkTransferState.failed);
+    });
+
+    test('a cancel made while away reaches the desktop once back', () async {
+      final transfer = (await sender.send(waiting, _page(1))).single;
+      waiting.setConnection(LinkConnectionState.disconnected);
+      container.read(linkTransfersProvider.notifier).cancel(transfer.id);
+      expect(stored(transfer.id).status.state, LinkTransferState.cancelled);
+      waiting.setConnection(LinkConnectionState.connected);
+      expect(waiting.sent.last, {
+        'type': LinkMessageTypes.transfersCancel,
+        'transferId': transfer.id,
+      });
+      await pumpEventQueue();
+      // A cancelled transfer is not offered again.
+      expect(offersTo(), hasLength(1));
+    });
+
+    test('Retry offers only the failed songs, to the same desktop', () async {
+      final page = _page(3);
+      final transfer = (await sender.send(waiting, page)).single;
+      waiting.push({
+        'type': LinkMessageTypes.transfersStatus,
+        ...LinkTransferStatus(
+          transferId: transfer.id,
+          state: LinkTransferState.done,
+          total: 3,
+          index: 3,
+          failed: const [1],
+        ).toJson(),
+      });
+      final transfers = container.read(linkTransfersProvider.notifier);
+      expect(transfers.canRetry(transfer.id), isTrue);
+      expect(await transfers.retry(transfer.id), isNull);
+      final retried = offersTo().last;
+      expect(retried['transferId'], isNot(transfer.id));
+      expect((retried['songs'] as List).single, page.songs[1].toJson());
+      // All its failed songs went again, so the stopped row gives way.
+      expect(transfers.byId(transfer.id), isNull);
+      expect(container.read(linkTransfersProvider).single.status.total, 1);
+
+      // Another desktop paired since: its songs are not offered there.
+      final failed = (await sender.send(waiting, _page(1))).single;
+      waiting.push({
+        'type': LinkMessageTypes.transfersStatus,
+        ...LinkTransferStatus(
+          transferId: failed.id,
+          state: LinkTransferState.failed,
+          total: 1,
+          reason: 'error',
+        ).toJson(),
+      });
+      // A refused retry leaves the failed row, and no row of its own.
+      final rows = container.read(linkTransfersProvider).length;
+      waiting.onPost = (op, body) => const LinkException('busy');
+      expect(await transfers.retry(failed.id), LinkRetryRefusal.refused);
+      expect(container.read(linkTransfersProvider), hasLength(rows));
+      expect(transfers.canRetry(failed.id), isTrue);
+      sender.attach(
+        FakeLinkClient(
+          server: const LinkServerRecord(
+            serverId: 'server-2',
+            name: 'Other PC',
+            connectionId: 'conn-2',
+            address: 'https://192.0.2.11:8443',
+            fingerprint: 'ef:01',
+          ),
+        ),
+      );
+      expect(await transfers.retry(failed.id), LinkRetryRefusal.disconnected);
+      expect(transfers.byId(failed.id)?.status.state, LinkTransferState.failed);
+    });
+  });
+
+  test('an older desktop is offered no wait and fails a transfer at once '
+      'when the session drops', () async {
+    final transfer = (await sender.send(client, _page(1))).single;
+    expect(offers().single.body.containsKey('wait'), isFalse);
+    client.setConnection(LinkConnectionState.disconnected);
+    expect(stored(transfer.id).status.state, LinkTransferState.failed);
+    client.setConnection(LinkConnectionState.connected);
+    await pumpEventQueue();
+    expect(offers(), hasLength(1));
   });
 
   test('only this phone\'s own files are offered', () async {

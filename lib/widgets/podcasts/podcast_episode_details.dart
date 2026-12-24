@@ -74,12 +74,60 @@ class PodcastEpisodeDetails extends ConsumerWidget {
     if (context.isMornye && isDesktopPlatform) {
       return _desktop(context, ref, chapters, list);
     }
+    final loading = chapters.isLoading && !chapters.hasValue;
+    Widget chapterRows() => SettingsGroup(
+      children: [
+        for (final chapter in list)
+          Semantics(
+            hint: l10n.podcastPlayFromChapter(chapter.title),
+            child: SettingsItem(
+              title: chapter.title,
+              trailing: Text(podcastClockLabel(chapter.start)),
+              onTap: () {
+                Navigator.of(context).maybePop();
+                ignorePodcastFuture(
+                  ref
+                      .read(podcastEpisodePlayerProvider)
+                      .playFrom(view, chapter.start),
+                );
+              },
+            ),
+          ),
+      ],
+    );
     return ListView(
       controller: controller,
       padding: EdgeInsets.only(bottom: tokens.gapXl),
       children: [
         if (facts.isNotEmpty) SettingsGroup(children: facts),
-        if (chapters.isLoading && !chapters.hasValue)
+        if (materialRefreshedLayout(context))
+          // Loading holds the loaded rows' heading, box and row height, and
+          // the chapters dissolve in over it.
+          SkeletonCrossfade(
+            child: loading
+                ? Column(
+                    key: const ValueKey('chapters-loading'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SettingsSectionHeader(title: l10n.podcastChapters),
+                      const _ChapterRowsSkeleton(),
+                    ],
+                  )
+                : list.isNotEmpty
+                ? Column(
+                    key: const ValueKey('chapters'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SettingsSectionHeader(title: l10n.podcastChapters),
+                      chapterRows(),
+                    ],
+                  )
+                : const SizedBox(
+                    key: ValueKey('no-chapters'),
+                    width: double.infinity,
+                  ),
+          )
+        else if (loading)
           Padding(
             padding: EdgeInsets.symmetric(horizontal: tokens.gapLg),
             child: ShimmerLoading(
@@ -99,26 +147,7 @@ class PodcastEpisodeDetails extends ConsumerWidget {
           )
         else if (list.isNotEmpty) ...[
           SettingsSectionHeader(title: l10n.podcastChapters),
-          SettingsGroup(
-            children: [
-              for (final chapter in list)
-                Semantics(
-                  hint: l10n.podcastPlayFromChapter(chapter.title),
-                  child: SettingsItem(
-                    title: chapter.title,
-                    trailing: Text(podcastClockLabel(chapter.start)),
-                    onTap: () {
-                      Navigator.of(context).maybePop();
-                      ignorePodcastFuture(
-                        ref
-                            .read(podcastEpisodePlayerProvider)
-                            .playFrom(view, chapter.start),
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
+          chapterRows(),
         ],
         if (episode.description.trim().isNotEmpty) ...[
           SettingsSectionHeader(title: l10n.podcastShowNotes),
@@ -238,6 +267,51 @@ class PodcastEpisodeDetails extends ConsumerWidget {
           heading(l10n.podcastShowNotes),
           PodcastNotesText(notes: episode.description, compact: true),
         ],
+      ],
+    );
+  }
+}
+
+/// Three chapter rows waiting for their file, in the loaded rows' box and
+/// row height.
+class _ChapterRowsSkeleton extends StatelessWidget {
+  const _ChapterRowsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return SettingsGroup(
+      children: [
+        for (var i = 0; i < 3; i++)
+          ShimmerLoading(
+            surface: settingsGroupColor(context),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.rowPaddingH,
+                vertical: tokens.rowPaddingV,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: tokens.rowMinHeight),
+                child: Row(
+                  children: [
+                    // An empty title line sets the loaded row's height.
+                    Text('', style: Theme.of(context).textTheme.bodyLarge),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: SkeletonBox(
+                          width: 120 + i * 36,
+                          height: 16,
+                          borderRadius: 4,
+                        ),
+                      ),
+                    ),
+                    const SkeletonBox(width: 40, height: 14, borderRadius: 4),
+                  ],
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

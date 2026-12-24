@@ -97,7 +97,16 @@ void main() {
             : const Size(430, 932);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        await _pumpHome(tester, mornye: mornye, mixes: [_mix]);
+        await _pumpHome(
+          tester,
+          mornye: mornye,
+          mixes: [_mix],
+          overrides: [
+            // A Material computer's Top Picks wait for the albums too.
+            if (desktop && !mornye)
+              homeLibraryAlbumsProvider.overrideWith((ref) async => const []),
+          ],
+        );
 
         final title = find.text('Hip-Hop Mix');
         await tester.scrollUntilVisible(
@@ -116,7 +125,10 @@ void main() {
           // Music's Home has no tools.
           expect(find.text('Shortcuts', skipOffstage: false), findsNothing);
         } else {
-          expect(find.text('Mixes for you'), findsOneWidget);
+          expect(
+            find.text(desktop ? 'Top Picks for You' : 'Mixes for you'),
+            findsOneWidget,
+          );
           expect(find.byType(LibraryMixCover), findsOneWidget);
           expect(find.byType(MornyeMixBanner), findsNothing);
         }
@@ -129,7 +141,12 @@ void main() {
         expect(find.textContaining('Made from your Library'), findsOneWidget);
         expect(find.text('Song 0'), findsOneWidget);
         if (desktop) {
-          expect(find.byType(SliverTrackTable), findsOneWidget);
+          // A genre can hold thousands of songs: a jump through them must
+          // not lay out every row on the way.
+          final table = tester.widget<SliverTrackTable>(
+            find.byType(SliverTrackTable),
+          );
+          expect(table.uniformRowHeight, isTrue);
         } else {
           expect(find.byType(TrackCard), findsWidgets);
           expect(findByTooltip('Save as playlist'), findsOneWidget);
@@ -149,6 +166,13 @@ void main() {
     final tickers = ValueNotifier(true);
     addTearDown(tickers.dispose);
     await _pumpHome(tester, mornye: true, mixes: [_mix], tickers: tickers);
+    // A phone mounts a shelf as it enters view.
+    await tester.scrollUntilVisible(
+      find.text('Hip-Hop Mix'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump(const Duration(seconds: 1));
     final banner = find.byType(MornyeMixBanner);
     expect(banner, findsOneWidget);
     final made = tester.widget<MornyeMixBanner>(banner);
@@ -376,12 +400,13 @@ void main() {
 
   testWidgets('Home leaves the section out without mixes', (tester) async {
     await _pumpHome(tester, mornye: false, mixes: const []);
-    expect(find.text('Shortcuts'), findsOneWidget);
+    // The refreshed Home shows its shortcuts as pills, without a heading.
+    expect(find.text('Equalizer'), findsOneWidget);
     expect(find.text('Mixes for you'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mixes arriving later open below Shortcuts', (tester) async {
+  testWidgets('mixes arriving later open below the shortcuts', (tester) async {
     late ProviderContainer container;
     await _pumpHome(
       tester,
@@ -390,7 +415,7 @@ void main() {
       onContainer: (value) => container = value,
     );
     expect(find.text('Mixes for you'), findsNothing);
-    final shortcutsBottom = tester.getBottomLeft(find.text('Shortcuts')).dy;
+    final shortcutsBottom = tester.getBottomLeft(find.text('Equalizer')).dy;
 
     container.read(_arrivingMixes.notifier).arrive([_mix]);
     await tester.pump();

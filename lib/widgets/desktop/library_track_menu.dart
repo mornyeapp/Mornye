@@ -3,15 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/track_redownload.dart';
+import 'package:mornye/services/link/link_protocol.dart'
+    show isLinkPhoneSourceId;
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/file_access.dart'
+    show isContentUri, stripCueTrackSuffix;
+import 'package:mornye/utils/saf_display_path.dart' show formatSafUriForDisplay;
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
@@ -40,7 +49,7 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
   VoidCallback? onPlay,
   VoidCallback? onOpenDetails,
   VoidCallback? onDone,
-  VoidCallback? onReEnrich,
+  void Function(ReEnrichTask task)? onReEnrich,
   VoidCallback? onConvert,
   VoidCallback? onDelete,
   String? playlistName,
@@ -50,6 +59,9 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
   final root = Navigator.of(context, rootNavigator: true).context;
   final count = items.length;
   final showPlayer = ref.read(playerUiEnabledProvider);
+  final trackInfo = count == 1 && onDone != null
+      ? libraryTrackInfoText(l10n, items.single)
+      : '';
   // Local files that are not FLAC yet, as the selection bar's Queue FLAC.
   final flacEligible = [
     for (final item in items)
@@ -117,6 +129,12 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
     ],
     desktopLinkTransferActions(context, ref, items, onDone: onDone),
     [
+      ?deviceTransferAction(
+        context,
+        items,
+        album: playlistName,
+        onDone: onDone,
+      ),
       if (items.any((item) => networkOfflineOrigin(item) != null))
         ContextMenuAction(
           icon: Icons.download_for_offline_outlined,
@@ -159,6 +177,15 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
             copyTrackText(root, trackAndArtistText(items.single.toTrack()));
           },
         ),
+        if (trackInfo.isNotEmpty)
+          ContextMenuAction(
+            icon: Icons.article_outlined,
+            label: l10n.trackOptionCopyTrackInfo,
+            onSelected: () {
+              onDone();
+              copyTrackText(root, trackInfo);
+            },
+          ),
         ?revealMenuAction(context, items.single.filePath, before: onDone),
         // Share and Favorite, as the reference app's song menu has.
         ContextMenuAction(
@@ -199,13 +226,26 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
             onComplete: () => onDone?.call(),
           ),
         ),
+      // One song has its own editor and lyrics on its details page.
+      if (onReEnrich != null && count > 1) ...[
+        ContextMenuAction(
+          icon: Icons.edit_outlined,
+          label: '${l10n.selectionEditDetails} ($count)',
+          onSelected: () => onReEnrich(ReEnrichTask.editDetails),
+        ),
+        ContextMenuAction(
+          icon: Icons.lyrics_outlined,
+          label: '${l10n.selectionFindLyrics} ($count)',
+          onSelected: () => onReEnrich(ReEnrichTask.findLyrics),
+        ),
+      ],
       if (onReEnrich != null)
         ContextMenuAction(
           icon: Icons.auto_fix_high_outlined,
           label: count == 1
               ? l10n.trackReEnrich
               : '${l10n.trackReEnrich} ($count)',
-          onSelected: onReEnrich,
+          onSelected: () => onReEnrich(ReEnrichTask.reEnrich),
         ),
       if (onConvert != null)
         ContextMenuAction(
@@ -247,6 +287,93 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ),
     ],
   ];
+}
+
+/// The menu of one library song where rows have no selection of their own.
+Future<void> showLibrarySongMenu(
+  BuildContext context,
+  WidgetRef ref,
+  UnifiedLibraryItem song,
+  Offset position, {
+  required VoidCallback onPlay,
+}) {
+  final page = Scaffold.of(context).context;
+  return showContextMenu(
+    context,
+    position: position,
+    title: song.trackName,
+    subtitle: song.artistName,
+    groups: libraryTrackMenuGroups(
+      context,
+      ref,
+      items: [song],
+      onPlay: onPlay,
+      onDone: () {},
+      onOpenDetails: () async {
+        await prepareTrackDetailsCover(
+          page,
+          song.filePath,
+          fallback: song.localCoverPath ?? song.coverUrl,
+        );
+        if (!page.mounted) return;
+        await pushPage<void>(
+          page,
+          (_) => TrackMetadataScreen(
+            item: song.historyItem,
+            localItem: song.localItem,
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// The clipboard text for one library song. No file access is needed.
+String libraryTrackInfoText(AppLocalizations l10n, UnifiedLibraryItem item) {
+  final duration = AlbumTrackTime.compact.label(
+    item.historyItem?.duration ?? item.localItem?.duration,
+  );
+  final fields = [
+    (l10n.editMetadataFieldTitle, item.trackName),
+    (l10n.trackArtist, item.artistName),
+    (l10n.trackAlbum, item.albumName),
+    (l10n.trackDuration, duration),
+    (l10n.desktopMenuFile, _trackFileName(item)),
+  ];
+  return [
+    for (final (label, value) in fields)
+      if (value != null && value.trim().isNotEmpty) '$label: ${value.trim()}',
+  ].join('\n');
+}
+
+/// Keep folders, query parameters and opaque phone document IDs private.
+String? _trackFileName(UnifiedLibraryItem item) {
+  String nameOf(String path) => path.replaceAll('\\', '/').split('/').last;
+  final saved = item.historyItem?.safFileName?.trim();
+  if (saved != null && saved.isNotEmpty) return nameOf(saved);
+  var path = stripCueTrackSuffix(item.filePath.trim());
+  if (path.startsWith('EXISTS:')) path = path.substring(7);
+  if (isContentUri(path)) {
+    final display = formatSafUriForDisplay(path);
+    if (display == path ||
+        display == '/storage/emulated/0' ||
+        display == 'SD Card') {
+      return null;
+    }
+    return nameOf(display);
+  }
+  if (!path.contains('://')) return nameOf(path);
+  final uri = Uri.tryParse(path);
+  if (uri == null ||
+      (uri.scheme != 'network' && uri.scheme != 'file') ||
+      isLinkPhoneSourceId(uri.host)) {
+    return null;
+  }
+  try {
+    return nameOf(uri.pathSegments.lastOrNull ?? '');
+  } on FormatException {
+    return null;
+  }
 }
 
 /// Favorite for one song row, in its own group before the delete actions

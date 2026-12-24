@@ -22,13 +22,19 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show MediaRowColumns, mediaRowColumns;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 class ConcertDetailScreen extends StatefulWidget {
   const ConcertDetailScreen({
@@ -312,12 +318,13 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                       )
                     else ...[
                       if (_detail.ticketUrl != null || hasSetList) ...[
-                        Row(
-                          spacing: 16,
-                          children: [
+                        _sideBySide(
+                          context,
+                          [
                             if (_detail.ticketUrl != null)
-                              Expanded(
-                                child: _action(
+                              (
+                                context.l10n.concertGetTickets,
+                                _action(
                                   context,
                                   CupertinoIcons.tickets_fill,
                                   context.l10n.concertGetTickets,
@@ -325,8 +332,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                                 ),
                               ),
                             if (hasSetList)
-                              Expanded(
-                                child: _action(
+                              (
+                                context.l10n.concertSetListButton,
+                                _action(
                                   context,
                                   CupertinoIcons.play_fill,
                                   context.l10n.concertSetListButton,
@@ -334,6 +342,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                                 ),
                               ),
                           ],
+                          gap: 16,
+                          labelStyle: _actionLabel,
+                          chrome: _actionChrome,
                         ),
                         const SizedBox(height: 20),
                       ],
@@ -351,7 +362,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                                   ? DateFormat.Hm(locale).format(date)
                                   : '',
                               CupertinoIcons.calendar_badge_plus,
-                              _detail.start == null ? null : _addToCalendar,
+                              _hasCalendar ? _addToCalendar : null,
                               context.l10n.concertAddToCalendar,
                             ),
                             const Divider(color: Colors.white24, height: 1),
@@ -420,14 +431,13 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                   child: SizedBox.square(
                                     dimension: 88,
-                                    child: _detail.setListCover == null
-                                        ? const AppIcon.adaptive(
+                                    child: LocalOrNetworkCoverImage(
+                                      url: _detail.setListCover ?? '',
+                                      placeholder: (_) =>
+                                          const AppIcon.adaptive(
                                             Icons.queue_music,
-                                          )
-                                        : CachedCoverImage(
-                                            imageUrl: _detail.setListCover!,
-                                            fit: BoxFit.cover,
                                           ),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -472,7 +482,6 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     final (venue, address) = _place;
     final hasTicket = _detail.ticketUrl != null;
     final hasSetList = _detail.setListId != null && widget.providerId != null;
-    final hasCalendar = _detail.start != null;
     final hasMap = _detail.mapUrl != null;
     final inset = wideListInset(context) + TrackTableLayout.albumListInset;
     final small = desktopArtistSmallStyle(theme);
@@ -504,7 +513,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
               ],
             ),
           )
-        : hasTicket || hasSetList || hasCalendar || hasMap
+        : hasTicket || hasSetList || _hasCalendar || hasMap
         ? Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 12,
@@ -522,7 +531,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                   label: l10n.concertSetListButton,
                   onPressed: _openSetList,
                 ),
-              if (hasCalendar)
+              if (_hasCalendar)
                 HeaderCircleButton(
                   tonal: true,
                   icon: CupertinoIcons.calendar_badge_plus,
@@ -643,21 +652,19 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                               ),
                               child: SizedBox.square(
                                 dimension: 34,
-                                child: _detail.setListCover == null
-                                    ? ColoredBox(
-                                        color: scheme.onSurface.withValues(
-                                          alpha: 0.06,
-                                        ),
-                                        child: AppIcon.adaptive(
-                                          Icons.queue_music,
-                                          size: 16,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                      )
-                                    : CachedCoverImage(
-                                        imageUrl: _detail.setListCover!,
-                                        fit: BoxFit.cover,
-                                      ),
+                                child: LocalOrNetworkCoverImage(
+                                  url: _detail.setListCover ?? '',
+                                  placeholder: (_) => ColoredBox(
+                                    color: scheme.onSurface.withValues(
+                                      alpha: 0.06,
+                                    ),
+                                    child: AppIcon.adaptive(
+                                      Icons.queue_music,
+                                      size: 16,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -694,6 +701,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
 
   Widget _materialPage(BuildContext context, String? source) {
     final scheme = Theme.of(context).colorScheme;
+    final frosted = materialRefreshedLayout(context);
     final textTheme = Theme.of(context).textTheme;
     final locale = Localizations.localeOf(context).toString();
     final date = widget.concert.date;
@@ -714,22 +722,31 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
       backgroundColor: scheme.surface,
       body: CustomScrollView(
         slivers: [
-          SliverAppBar(
-            pinned: true,
-            backgroundColor: scheme.surface,
-            actions: [
-              Builder(
-                builder: (context) => AppIconButton(
-                  icon: const Icon(Icons.share_outlined),
-                  tooltip: context.l10n.trackMetadataShare,
-                  onPressed: () => _share(context),
+          DesktopTopRow(
+            trailing: 4,
+            child: SliverAppBar(
+              pinned: true,
+              // The page passes under the bar, which frosts it.
+              backgroundColor: frosted ? Colors.transparent : scheme.surface,
+              scrolledUnderElevation: frosted ? 0 : null,
+              flexibleSpace: frosted
+                  ? const FrostedBarSpace(child: SizedBox.expand())
+                  : null,
+              actions: [
+                Builder(
+                  builder: (context) => AppIconButton(
+                    icon: const Icon(Icons.share_outlined),
+                    tooltip: context.l10n.trackMetadataShare,
+                    onPressed: () => _share(context),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 4),
-            ],
+                const SizedBox(width: 4),
+              ],
+            ),
           ),
-          SliverToBoxAdapter(
-            child: CoverPaletteBuilder(
+          ..._materialColumns(
+            context,
+            header: CoverPaletteBuilder(
               imageSource: source,
               builder: (context, palette) => Theme(
                 data: Theme.of(context).copyWith(colorScheme: palette),
@@ -828,37 +845,36 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                           ] else if (hasTicket || hasSetList) ...[
                             const SizedBox(height: 24),
                             // Tickets are the one filled action; the set list is tonal.
-                            Row(
-                              spacing: 12,
-                              children: [
-                                if (hasTicket)
-                                  Expanded(
-                                    child: ExpressiveButton(
-                                      onPressed: () =>
-                                          _openLink(_detail.ticketUrl!),
-                                      icon: const Icon(
-                                        Icons.confirmation_number_outlined,
-                                      ),
-                                      child: Text(
-                                        context.l10n.concertGetTickets,
-                                        textAlign: TextAlign.center,
-                                      ),
+                            _sideBySide(context, [
+                              if (hasTicket)
+                                (
+                                  context.l10n.concertGetTickets,
+                                  ExpressiveButton(
+                                    onPressed: () =>
+                                        _openLink(_detail.ticketUrl!),
+                                    icon: const Icon(
+                                      Icons.confirmation_number_outlined,
+                                    ),
+                                    child: Text(
+                                      context.l10n.concertGetTickets,
+                                      textAlign: TextAlign.center,
                                     ),
                                   ),
-                                if (hasSetList)
-                                  Expanded(
-                                    child: ExpressiveButton(
-                                      tonal: true,
-                                      onPressed: _openSetList,
-                                      icon: const Icon(Icons.queue_music),
-                                      child: Text(
-                                        context.l10n.concertSetListButton,
-                                        textAlign: TextAlign.center,
-                                      ),
+                                ),
+                              if (hasSetList)
+                                (
+                                  context.l10n.concertSetListButton,
+                                  ExpressiveButton(
+                                    tonal: true,
+                                    onPressed: _openSetList,
+                                    icon: const Icon(Icons.queue_music),
+                                    child: Text(
+                                      context.l10n.concertSetListButton,
+                                      textAlign: TextAlign.center,
                                     ),
                                   ),
-                              ],
-                            ),
+                                ),
+                            ]),
                           ],
                         ],
                       ),
@@ -867,105 +883,205 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                 ),
               ),
             ),
-          ),
-          if (!_loading) ...[
-            SliverToBoxAdapter(
-              child: SettingsGroup(
-                connected: true,
-                children: [
-                  ListTile(
-                    leading: const AppIcon(Icons.event_outlined),
-                    title: Text(
-                      '${DateFormat.yMMMMd(locale).format(date)} · '
-                      '${DateFormat.EEEE(locale).format(date)}',
+            details: [
+              if (!_loading) ...[
+                SettingsGroup(
+                  connected: true,
+                  children: [
+                    ListTile(
+                      leading: const AppIcon(Icons.event_outlined),
+                      title: Text(
+                        '${DateFormat.yMMMMd(locale).format(date)} · '
+                        '${DateFormat.EEEE(locale).format(date)}',
+                      ),
+                      subtitle: widget.concert.hasTime
+                          ? Text(DateFormat.Hm(locale).format(date))
+                          : null,
+                      trailing: _hasCalendar
+                          ? AppIconButton(
+                              icon: const Icon(Icons.edit_calendar_outlined),
+                              tooltip: context.l10n.concertAddToCalendar,
+                              onPressed: _addToCalendar,
+                            )
+                          : null,
                     ),
-                    subtitle: widget.concert.hasTime
-                        ? Text(DateFormat.Hm(locale).format(date))
-                        : null,
-                    trailing: _detail.start == null
-                        ? null
-                        : AppIconButton(
-                            icon: const Icon(Icons.edit_calendar_outlined),
-                            tooltip: context.l10n.concertAddToCalendar,
-                            onPressed: _addToCalendar,
-                          ),
-                  ),
-                  ListTile(
-                    leading: const AppIcon(Icons.place_outlined),
-                    title: Text(venue),
-                    subtitle: address.isEmpty ? null : Text(address),
-                    trailing: _detail.mapUrl == null
-                        ? null
-                        : AppIconButton(
-                            icon: const Icon(Icons.map_outlined),
-                            tooltip: context.l10n.concertOpenMaps,
-                            onPressed: () => _openLink(_detail.mapUrl!),
-                          ),
-                  ),
-                ],
-              ),
-            ),
-            if (_detail.attribution != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                  child: Text(
-                    _detail.attribution!,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                    ListTile(
+                      leading: const AppIcon(Icons.place_outlined),
+                      title: Text(venue),
+                      subtitle: address.isEmpty ? null : Text(address),
+                      trailing: _detail.mapUrl == null
+                          ? null
+                          : AppIconButton(
+                              icon: const Icon(Icons.map_outlined),
+                              tooltip: context.l10n.concertOpenMaps,
+                              onPressed: () => _openLink(_detail.mapUrl!),
+                            ),
+                    ),
+                  ],
+                ),
+                if (_detail.attribution != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                    child: Text(
+                      _detail.attribution!,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
-              ),
-            if (_failed)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: ErrorCard(
-                    error: context.l10n.concertDetailsUnavailable,
-                    colorScheme: scheme,
-                    onRetry: _load,
+                if (_failed)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: ErrorCard(
+                      error: context.l10n.concertDetailsUnavailable,
+                      inline: true,
+                      colorScheme: scheme,
+                      onRetry: _load,
+                    ),
                   ),
-                ),
-              ),
-            if (hasSetList)
-              ...settingsSectionSlivers(
-                title: context.l10n.concertSetList,
-                connected: true,
-                children: [
-                  ListTile(
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SizedBox.square(
-                        dimension: 56,
-                        child: _detail.setListCover == null
-                            ? ColoredBox(
+                if (hasSetList) ...[
+                  SettingsSectionHeader(title: context.l10n.concertSetList),
+                  SettingsGroup(
+                    connected: true,
+                    children: [
+                      ListTile(
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox.square(
+                            dimension: 56,
+                            child: LocalOrNetworkCoverImage(
+                              url: _detail.setListCover ?? '',
+                              placeholder: (_) => ColoredBox(
                                 color: scheme.secondaryContainer,
                                 child: AppIcon(
                                   Icons.queue_music,
                                   color: scheme.onSecondaryContainer,
                                 ),
-                              )
-                            : CachedCoverImage(
-                                imageUrl: _detail.setListCover!,
-                                fit: BoxFit.cover,
                               ),
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          _detail.setListName ?? context.l10n.concertSetList,
+                        ),
+                        trailing: const RowChevron(size: 24),
+                        onTap: _openSetList,
                       ),
-                    ),
-                    title: Text(
-                      _detail.setListName ?? context.l10n.concertSetList,
-                    ),
-                    trailing: const AppIcon(Icons.chevron_right),
-                    onTap: _openSetList,
+                    ],
                   ),
                 ],
-              ),
-          ],
+              ],
+            ],
+          ),
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
           const NavBarSliverSpacer(),
         ],
       ),
     );
+  }
+
+  /// The header's actions side by side, or one over the other when a label
+  /// would be cut or wrapped at half the width.
+  Widget _sideBySide(
+    BuildContext context,
+    List<(String, Widget)> actions, {
+    double gap = 12,
+    TextStyle Function(BuildContext context)? labelStyle,
+    double chrome = 76,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final half = (constraints.maxWidth - gap) / 2;
+      final style = labelStyle?.call(context);
+      if (actions.length < 2 ||
+          actions.every(
+            (action) => _labelFits(
+              context,
+              action.$1,
+              half,
+              style: style,
+              chrome: chrome,
+            ),
+          )) {
+        return Row(
+          spacing: gap,
+          children: [
+            for (final (_, button) in actions) Expanded(child: button),
+          ],
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: gap,
+        children: [for (final (_, button) in actions) button],
+      );
+    },
+  );
+
+  /// Whether [label] in [style] shows whole on an icon button [width] wide:
+  /// the icon, its gap and the button's padding take [chrome].
+  static bool _labelFits(
+    BuildContext context,
+    String label,
+    double width, {
+    TextStyle? style,
+    double chrome = 76,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style:
+            style ??
+            Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final fits = painter.width + chrome <= width;
+    painter.dispose();
+    return fits;
+  }
+
+  /// The header over the event's facts, one sliver each; from an 840 pane
+  /// on a tablet or computer the facts stand beside the header.
+  List<Widget> _materialColumns(
+    BuildContext context, {
+    required Widget header,
+    required List<Widget> details,
+  }) {
+    final oneColumn = [
+      SliverToBoxAdapter(child: header),
+      for (final detail in details) SliverToBoxAdapter(child: detail),
+    ];
+    if (!materialWideLayout(context)) return oneColumn;
+    return [
+      SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+        sliver: SliverLayoutInfoBuilder<double>(
+          select: (constraints) => constraints.crossAxisExtent,
+          builder: (context, width) {
+            if (mediaRowColumns(context, width) < 2) {
+              return SliverMainAxisGroup(slivers: oneColumn);
+            }
+            return SliverToBoxAdapter(
+              child: MediaRowColumns.halves(width, [
+                header,
+                // The facts' top meets the photo's.
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: details,
+                  ),
+                ),
+              ]),
+            );
+          },
+        ),
+      ),
+    ];
   }
 
   /// The venue over its address, or the address alone when no venue is known.
@@ -980,6 +1096,15 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     borderRadius: BorderRadius.circular(28),
     border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
   );
+
+  /// The Mornye action's label, in the page's face at its button's size.
+  static TextStyle _actionLabel(BuildContext context) =>
+      (Theme.of(context).textTheme.labelLarge ?? const TextStyle()).merge(
+        const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      );
+
+  /// The Mornye action's icon, its gap, padding and border.
+  static const double _actionChrome = 19 + 8 + 24 + 2;
 
   Widget _action(
     BuildContext context,
@@ -1082,10 +1207,13 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
         ].where((line) => line.isNotEmpty).join('\n'),
         sharePositionOrigin: box == null
             ? null
-            : box.localToGlobal(Offset.zero) & box.size,
+            : AdaptiveUiScale.windowRectOf(context, box),
       ),
     );
   }
+
+  /// Computers have no calendar the app can add to.
+  bool get _hasCalendar => _detail.start != null && !isDesktopPlatform;
 
   Future<void> _addToCalendar() async {
     if (_calendarOpen || _detail.start == null) return;

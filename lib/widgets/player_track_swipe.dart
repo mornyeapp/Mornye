@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
@@ -5,10 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMotion;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
 
 /// Shares one horizontal gesture between artwork and metadata. Only the
@@ -24,11 +25,13 @@ class PlayerTrackSwipe extends StatefulWidget {
 
   /// The titles follow the finger without showing a neighbor and return
   /// to rest on release; [onRelease] decides what the swipe does, from the
-  /// drag's travel and its end details. A skip then lands as an ordinary
-  /// track change. Reduced motion keeps the titles still.
+  /// drag's travel and its end details, and says whether it skipped. A
+  /// skip then lands as an ordinary track change; in the Material style
+  /// the old titles wait out where the finger left them and leave from
+  /// there. Reduced motion keeps the titles still.
   const PlayerTrackSwipe.follow({
     super.key,
-    required void Function(DragEndDetails details, double travel)
+    required bool Function(DragEndDetails details, double travel)
     this.onRelease,
     required this.child,
   }) : queue = const [],
@@ -42,7 +45,7 @@ class PlayerTrackSwipe extends StatefulWidget {
   final List<MediaItem> queue;
   final int currentIndex;
   final Future<void> Function(MediaItem)? onSelected;
-  final void Function(DragEndDetails details, double travel)? onRelease;
+  final bool Function(DragEndDetails details, double travel)? onRelease;
   final Widget child;
 
   @override
@@ -92,7 +95,7 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
   /// titles never pass rest and show the neighbour on the other side.
   static final _materialSpring = SpringDescription.withDampingRatio(
     mass: 1,
-    stiffness: M3EMotion.expressiveSpatialDefault.stiffness,
+    stiffness: Springs.expressiveDefaultSpatial.stiffness,
     ratio: 1,
   );
 
@@ -160,6 +163,7 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
     if (_follows) {
       // A new swipe takes over a title that is still returning to rest.
       _travel = 0;
+      _dropHold();
     }
     // A swipe that commits runs to its end; one returning to rest is taken
     // over where it is.
@@ -201,17 +205,124 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
   Future<void> _finishFollow(DragEndDetails? details) async {
     final travel = _travel;
     _travel = 0;
-    if (details != null) widget.onRelease!(details, travel);
+    final skipped = details != null && widget.onRelease!(details, travel);
     if (!mounted) return;
+    final velocity = _titleVelocity(details?.primaryVelocity ?? 0);
+    // A flick back the other way returns the titles as before.
+    if (skipped &&
+        _shownId != null &&
+        (velocity == 0 || velocity.sign == _offset.value.sign) &&
+        materialRefreshedLayout(context) &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _hold(velocity);
+      return;
+    }
     final generation = ++_generation;
     try {
-      await _settle(0, _titleVelocity(details?.primaryVelocity ?? 0)).orCancel;
+      await _settle(0, velocity).orCancel;
     } on TickerCanceled {
       // A new swipe took the titles over.
     } finally {
       if (mounted && generation == _generation) _reset();
     }
   }
+
+  /// The song the titles last built for.
+  String? _shownId;
+
+  /// The song whose titles wait out where a skipping swipe left them, until
+  /// the next song's titles take their place; null otherwise.
+  String? _heldId;
+
+  /// Whether the next song's titles came while [_heldId] waited.
+  bool _handedOff = false;
+  Timer? _holdTimer;
+
+  /// How far past the finger a held title glides on, at most.
+  static const _holdGlide = 32.0;
+
+  /// No next song after this long: the titles return to rest.
+  static const _holdWait = Duration(milliseconds: 700);
+
+  /// Long enough for the old titles to have left after the hand-off.
+  static const _holdLeave = Duration(milliseconds: 500);
+
+  /// Keeps a skipping swipe's titles out, gliding on a little at the
+  /// finger's speed, so the old titles leave from there.
+  void _hold(double velocity) {
+    _heldId = _shownId;
+    _handedOff = false;
+    _generation++;
+    final offset = _offset.value;
+    // As far on as the spring carries the finger's speed without passing
+    // its stop, so the titles never turn back toward rest.
+    final spring = MotionPace.spring(_materialSpring);
+    final rate = math.sqrt(spring.stiffness / spring.mass);
+    final room = math.max(0.0, _width - offset.abs());
+    final glide = math.min(math.min(velocity.abs() / rate, _holdGlide), room);
+    _offset.animateWith(
+      SpringSimulation(
+        spring,
+        offset,
+        offset + offset.sign * glide,
+        offset.sign * glide * rate,
+        tolerance: _tolerance,
+        snapToEnd: true,
+      ),
+    );
+    _holdTimer?.cancel();
+    _holdTimer = Timer(MotionPace.duration(_holdWait), _returnHeld);
+  }
+
+  /// Called as the next song's titles build over held ones.
+  void _arrived() {
+    if (_heldId == null || _handedOff) return;
+    _handedOff = true;
+    _holdTimer?.cancel();
+    _holdTimer = Timer(MotionPace.duration(_holdLeave), _endHold);
+  }
+
+  /// The skip did not land: the titles return to rest as after any swipe.
+  Future<void> _returnHeld() async {
+    if (!mounted) return;
+    _heldId = null;
+    final generation = ++_generation;
+    try {
+      await _settle(0, 0).orCancel;
+    } on TickerCanceled {
+      // A new swipe took the titles over.
+    } finally {
+      if (mounted && generation == _generation) _reset();
+    }
+  }
+
+  /// The old titles have left; the new ones already stand at rest.
+  void _endHold() {
+    if (!mounted) return;
+    _heldId = null;
+    _handedOff = false;
+    _generation++;
+    _offset.stop();
+    _reset();
+  }
+
+  /// Drops a hold for a new swipe: titles still waiting are taken over
+  /// where they are, new ones from rest.
+  void _dropHold() {
+    if (_heldId == null) return;
+    _holdTimer?.cancel();
+    if (_handedOff) {
+      _offset.stop();
+      _offset.value = 0;
+    }
+    _heldId = null;
+    _handedOff = false;
+  }
+
+  /// Where the titles of [id] are drawn: new titles over held ones stand at
+  /// rest while the held ones wait out.
+  double _offsetFor(String id) =>
+      _heldId != null && id != _heldId ? 0 : _offset.value;
 
   Future<void> _finish([DragEndDetails? details]) async {
     if (_follows) return _finishFollow(details);
@@ -243,6 +354,7 @@ class _PlayerTrackSwipeState extends State<PlayerTrackSwipe>
   @override
   void dispose() {
     _generation++;
+    _holdTimer?.cancel();
     _offset.dispose();
     super.dispose();
   }
@@ -317,6 +429,10 @@ class PlayerTrackSwipeTitles extends StatelessWidget {
         .dependOnInheritedWidgetOfExactType<_SwipeScope>()
         ?.state;
     if (state == null) return builder(current);
+    // The newest titles build last; ones taking over held titles hand off.
+    final id = current.id;
+    state._shownId = id;
+    if (state._heldId != null && id != state._heldId) state._arrived();
     // Folding the navigation bar changes the available width on each frame.
     // The title and artist marquees already handle viewport changes in layout.
     final title = ClipRect(child: builder(current));
@@ -333,7 +449,7 @@ class PlayerTrackSwipeTitles extends StatelessWidget {
               animation: state._offset,
               child: title,
               builder: (context, child) {
-                final offset = state._offset.value;
+                final offset = state._offsetFor(id);
                 final next = state._neighbor(offset);
                 if (offset != 0 && next != null) {
                   if (!identical(next, cachedNeighbor) ||

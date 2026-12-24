@@ -26,18 +26,12 @@ HomePin _homePinShown(BuildContext context, WidgetRef ref, HomePin pin) {
         ),
       );
       if (playlist == null) return pin;
-      final custom = playlist.coverImagePath;
       return HomePin.playlist(
         id: pin.id,
         name: playlist.name,
-        cover: custom != null && custom.isNotEmpty
-            ? custom
-            : playlist.tracks
-                      .map((entry) => entry.track.coverUrl)
-                      .where((url) => url != null && url.isNotEmpty)
-                      .firstOrNull ??
-                  playlist.previewCover ??
-                  pin.cover,
+        cover:
+            watchPlaylistCover(ref, playlist) ??
+            (playlist.trackCount == 0 ? null : pin.cover),
       );
     case HomePinKind.album ||
         HomePinKind.artist ||
@@ -107,15 +101,15 @@ Widget _homePinArtwork(
 
 /// Opens the pinned album, playlist, artist, genre or folder as the Library
 /// does. A target that is gone says so and offers to unpin.
-Future<void> _openHomePin(
-  BuildContext context,
-  WidgetRef ref,
-  HomePin pin,
-) async {
+Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
+  // A lookup may outlive the tile when its shelf scrolls off screen.
+  // Keep the navigation and feedback tied to the Home page.
+  final context = Scaffold.of(tile).context;
+  final providers = ProviderScope.containerOf(context, listen: false);
   final l10n = context.l10n;
-  final pins = ref.read(homePinsProvider.notifier);
+  final pins = providers.read(homePinsProvider.notifier);
   final card = takeTappedCard();
-  final exists = await ref.read(homePinTargetExistsProvider)(pin);
+  final exists = await providers.read(homePinTargetExistsProvider)(pin);
   if (!context.mounted) return;
   if (!exists) {
     showAppSnackBar(
@@ -174,7 +168,7 @@ Future<void> _openHomePin(
       screen = LibraryArtistScreen(artist: pin.title);
     case HomePinKind.genre:
       // The genre's own entry counts its songs while they load.
-      final genres = await ref
+      final genres = await providers
           .read(libraryGenresProvider.future)
           .catchError((Object _) => const <LibraryBrowseEntry>[]);
       if (!context.mounted) return;
@@ -203,8 +197,8 @@ Future<void> _openHomePin(
 }
 
 /// A pin's menu on Home: Move to front and Unpin, then [more] in a group
-/// of its own.
-void _showHomePinMenu(
+/// of its own. Done once the menu closes.
+Future<void> _showHomePinMenu(
   BuildContext context,
   WidgetRef ref,
   HomePin pin,
@@ -215,9 +209,10 @@ void _showHomePinMenu(
   // Read up front: unpinning removes the tile that opened the menu.
   final pins = ref.read(homePinsProvider.notifier);
   final first = ref.read(homePinsProvider).firstOrNull == pin;
-  showContextMenu(
+  return showContextMenu(
     context,
     position: position,
+    title: pin.title,
     groups: [
       [
         ContextMenuAction(
@@ -255,6 +250,7 @@ class _HomePinShortcutTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final shown = _homePinShown(context, ref, pin);
+    if (layout == _HomeShortcutsLayout.pills) return _pill(context, ref, shown);
     final badge = _HomeIconBadge(
       icon: _homePinIcon(pin.kind),
       color: colorScheme.secondaryContainer,
@@ -276,7 +272,7 @@ class _HomePinShortcutTile extends ConsumerWidget {
       onContainer: colorScheme.onSurface,
       badge: colorScheme.secondaryContainer,
       onBadge: colorScheme.onSecondaryContainer,
-      onTap: () => _openHomePin(context, ref, pin),
+      onTap: () => _openHomePin(context, pin),
       onMenu: (position) => _showHomePinMenu(
         context,
         ref,
@@ -286,6 +282,55 @@ class _HomePinShortcutTile extends ConsumerWidget {
       ),
       layout: layout,
       position: (index: 0, count: 1),
+    );
+  }
+
+  /// The pin among a Material phone's pills: its small cover, round for an
+  /// artist, or its kind's plain glyph when it has none.
+  Widget _pill(BuildContext context, WidgetRef ref, HomePin shown) {
+    const size = _HomeShortcutPill.thumbnailSize;
+    final icon = _homePinIcon(pin.kind);
+    final Widget? leading;
+    if (shown.cover == null && shown.coverFile == null) {
+      leading = null;
+    } else {
+      final artwork = SizedBox.square(
+        dimension: size,
+        child: _homePinArtwork(
+          context,
+          shown,
+          size,
+          fallback: ColoredBox(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: Center(
+              child: Icon(
+                icon,
+                size: 18,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      );
+      leading = pin.kind == HomePinKind.artist
+          ? ClipOval(child: artwork)
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(context.tokens.radiusThumb),
+              child: artwork,
+            );
+    }
+    return _HomeShortcutPill(
+      label: shown.title,
+      icon: icon,
+      leading: leading,
+      onTap: () => _openHomePin(context, pin),
+      onMenu: (position) => _showHomePinMenu(
+        context,
+        ref,
+        pin,
+        position,
+        more: more?.call() ?? const [],
+      ),
     );
   }
 }
@@ -331,7 +376,7 @@ class _HomePinShelfTile extends ConsumerWidget {
         cover: pin.kind == HomePinKind.artist
             ? ClipOval(child: artwork)
             : artwork,
-        onTap: () => _openHomePin(context, ref, pin),
+        onTap: () => _openHomePin(context, pin),
         onLongPress: () {
           final origin = contextMenuOriginOf(context);
           if (origin != null) showMenu(origin);
@@ -341,8 +386,9 @@ class _HomePinShelfTile extends ConsumerWidget {
   }
 }
 
-/// What the person pinned: a shelf on Mornye, and on the Material desktop,
-/// where Shortcuts keep their fixed row, rows of shortcut tiles.
+/// What the person pinned: a shelf on Mornye, and pills that wrap on a wide
+/// Material tablet, whose Shortcuts may sit beside the player. A Material
+/// computer has [_HomePinCovers].
 class _HomePinsSection extends ConsumerWidget {
   const _HomePinsSection({required this.inset});
 
@@ -355,41 +401,19 @@ class _HomePinsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pins = ref.watch(homePinsProvider);
     if (!context.isMornye) {
+      final gap = context.tokens.gapSm;
       return _HomeSection(
         title: context.l10n.homePinned,
         inset: inset,
-        child: Column(
+        child: Wrap(
+          spacing: gap,
+          runSpacing: gap,
           children: [
-            for (
-              var row = 0;
-              row < pins.length;
-              row += HomeShortcut.slotCount
-            ) ...[
-              if (row > 0) const SizedBox(height: 8),
-              // A label that wraps keeps its neighbors the same height.
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (
-                      var slot = 0;
-                      slot < HomeShortcut.slotCount;
-                      slot++
-                    ) ...[
-                      if (slot > 0) const SizedBox(width: 8),
-                      Expanded(
-                        child: row + slot < pins.length
-                            ? _HomePinShortcutTile(
-                                pin: pins[row + slot],
-                                layout: _HomeShortcutsLayout.row,
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
-                  ],
-                ),
+            for (final pin in pins)
+              _HomePinShortcutTile(
+                pin: pin,
+                layout: _HomeShortcutsLayout.pills,
               ),
-            ],
           ],
         ),
       );

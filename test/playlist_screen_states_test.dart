@@ -7,12 +7,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/screens/album_screen.dart';
 import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
+import 'package:mornye/widgets/download_service_picker.dart';
+import 'package:mornye/widgets/track_card.dart';
+
+import 'support/pump_frames.dart';
 
 const _channel = MethodChannel('com.zarz.mornye/backend');
+
+class _Queue extends DownloadQueueNotifier {
+  final playlists = <String?>[];
+
+  @override
+  DownloadQueueState build() => const DownloadQueueState();
+
+  @override
+  void addMultipleToQueue(
+    List<Track> tracks,
+    String service, {
+    String? qualityOverride,
+    String? playlistName,
+    List<int?>? playlistPositions,
+  }) => playlists.add(playlistName);
+}
 
 Future<void> _pumpPlaylist(
   WidgetTester tester, {
@@ -20,6 +43,8 @@ Future<void> _pumpPlaylist(
   required bool mornye,
   required Future<Object?> Function() metadata,
   String? coverUrl,
+  Widget? home,
+  _Queue? queue,
 }) async {
   SharedPreferences.setMockInitialValues({});
   await tester.binding.setSurfaceSize(const Size(800, 1600));
@@ -38,24 +63,62 @@ Future<void> _pumpPlaylist(
   await PlatformBridge.clearTrackCache();
   await tester.pumpWidget(
     ProviderScope(
+      overrides: [
+        if (queue != null) ...[
+          downloadQueueProvider.overrideWith(() => queue),
+          downloadHistoryBatchExistsProvider.overrideWith(
+            (ref, request) async => const {},
+          ),
+        ],
+      ],
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.light) : ThemeData(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: PlaylistScreen(
-          // The bridge shares a request in flight by id across cases.
-          playlistId: playlistId,
-          playlistName: 'Example Playlist',
-          coverUrl: coverUrl,
-          metadataProviderId: 'example-provider',
-          tracks: const [],
-        ),
+        home:
+            home ??
+            PlaylistScreen(
+              // The bridge shares a request in flight by id across cases.
+              playlistId: playlistId,
+              playlistName: 'Example Playlist',
+              coverUrl: coverUrl,
+              metadataProviderId: 'example-provider',
+              tracks: const [],
+            ),
       ),
     ),
   );
 }
 
 void main() {
+  testWidgets('a cover that has not loaded shows a music note', (tester) async {
+    await _pumpPlaylist(
+      tester,
+      playlistId: 'covers',
+      mornye: true,
+      metadata: () async => null,
+      home: const PlaylistScreen(
+        playlistId: 'covers',
+        playlistName: 'Example Playlist',
+        tracks: [
+          Track(
+            id: 'one',
+            name: 'Song One',
+            artistName: 'Example Artist',
+            albumName: 'Example Album',
+            coverUrl: 'https://covers.example.com/one.jpg',
+            duration: 180,
+          ),
+        ],
+      ),
+    );
+    await pumpFrames(tester);
+    expect(find.text('Song One'), findsOneWidget);
+    expect(find.byType(TrackCoverPlaceholder), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('no song count while the playlist loads (mornye: $mornye)', (
       tester,
@@ -116,6 +179,71 @@ void main() {
       expect(find.text('No tracks found'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
       expect(find.text('0 tracks'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('an album without songs says so (mornye: $mornye)', (
+      tester,
+    ) async {
+      await _pumpPlaylist(
+        tester,
+        playlistId: '',
+        mornye: mornye,
+        home: AlbumScreen(
+          albumId: 'empty-album-$mornye',
+          albumName: 'Example Album',
+          extensionId: 'example-provider',
+        ),
+        metadata: () async => jsonEncode({
+          'album_info': {'name': 'Example Album'},
+          'track_list': <Object>[],
+        }),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('No tracks found'), findsOneWidget);
+      expect(find.text("Couldn't load this album"), findsNothing);
+      expect(find.text('Retry'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('selected songs download into the playlist '
+        '(mornye: $mornye)', (tester) async {
+      final queue = _Queue();
+      await _pumpPlaylist(
+        tester,
+        playlistId: 'selection-$mornye',
+        mornye: mornye,
+        queue: queue,
+        metadata: () async => jsonEncode({
+          'playlist_info': {'name': 'Renamed Playlist'},
+          'track_list': [
+            for (final id in ['one', 'two'])
+              {'id': id, 'name': 'Song $id', 'artists': 'Example Artist'},
+          ],
+        }),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.longPress(find.text('Song one'));
+      await pumpFrames(tester);
+      await tester.tap(find.textContaining('Download').last);
+      await pumpFrames(tester);
+      final picker = tester.widget<DownloadServicePicker>(
+        find.byType(DownloadServicePicker),
+      );
+      // As Download all: the source the playlist came from.
+      expect(picker.recommendedService, 'example-provider');
+      picker.onSelect('best', 'example');
+      expect(queue.playlists, ['Renamed Playlist']);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });

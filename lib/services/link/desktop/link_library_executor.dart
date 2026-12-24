@@ -24,6 +24,7 @@ import 'package:mornye/services/metadata_persistence_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/replaygain_service.dart';
 import 'package:mornye/services/source_deletion_events.dart';
+import 'package:mornye/services/song_lyrics_check.dart';
 import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
@@ -226,6 +227,11 @@ class LinkLibraryExecutor {
       case LinkLibraryAction.reEnrichPreview:
         final mode = ReEnrichBatchMode.values.asNameMap()[options['mode']];
         if (mode == null) return {'error': 'invalid_fields'};
+        // Find lyrics on the phone: a song that has them is left alone.
+        if (options['keepLyrics'] == true &&
+            await songHasLyrics(path, local: path)) {
+          return {'changes': const <Object?>[]};
+        }
         final selection = ReEnrichFieldSelection(
           mode: mode,
           fields: [

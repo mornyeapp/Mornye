@@ -299,17 +299,45 @@
   "exclusiveOutputWindows": "WASAPI 独占模式",
   "exclusiveOutputMacos": "独占访问 (hog 模式)",
   "exclusiveOutputLinux": "ALSA 直接输出",
-  "exclusiveOutputDescriptionWindows": "Bypass the Windows mixer so the output follows each track's sample rate and bit depth. Other apps cannot play sound while Mornye holds the device. AutoMix and previews are off in this mode. For bit-perfect output, keep the volume at 100% with the equalizer and normalization off.",
+  "exclusiveOutputDescriptionWindows": "绕过 Windows 混音器，使输出跟随每首曲目的采样率和位深。Mornye 占用设备期间，其他应用无法播放声音。Windows 音量仍然有效：原本由混音器设置的地方，改由 Mornye 设置。此模式下 AutoMix 和预览会关闭。如需位完美输出，请将 Mornye 和 Windows 的音量都保持在 100%，并关闭均衡器和音量标准化。",
   "exclusiveOutputDescriptionMacos": "让 Mornye 独占输出设备，并将其切换到每首曲目的采样率和位深，以免 Core Audio 重新采样。Mornye 占用设备期间，其他应用无法播放声音。此模式下 AutoMix 和预览已关闭。如需位完美输出，请将音量保持在 100%，并关闭均衡器和音量标准化。",
   "exclusiveOutputDescriptionLinux": "直接播放到 ALSA 硬件设备，绕过 PipeWire 或 PulseAudio，使输出跟随每首曲目的采样率和位深。设备必须空闲：声音服务器会在几秒后释放空闲声卡，或将其配置文件设置为“关闭”。此模式下 AutoMix 和预览已关闭。",
   "exclusiveOutputPending": "曲目播放时占用设备。",
   "exclusiveOutputActive": "正在以独占模式播放。",
-  "exclusiveOutputUnavailableWindows": "The device refused exclusive access, so this track plays through the Windows mixer. Close other apps using the device, or allow exclusive control in the device's Windows sound properties.",
+  "exclusiveOutputUnavailableWindows": "此设备拒绝了独占访问，或在独占模式下没有声音，因此歌曲会通过 Windows 混音器在该设备上播放。切换到其他输出设备时，Mornye 会再次尝试。蓝牙耳机可能会拒绝独占；其他设备请关闭正在使用该设备的应用、在其 Windows 声音属性中允许独占控制，或关闭其空间音频。",
   "exclusiveOutputUnavailableMacos": "另一应用占用了输出设备，因此此曲目通过系统混音器播放。",
   "exclusiveOutputUnavailableLinux": "ALSA 设备正忙，通常被声音服务器占用，因此此曲目通过它播放。请在声音设置中将声卡的配置文件设置为“关闭”，或选择其他设备。",
   "exclusiveOutputDevice": "输出设备",
   "exclusiveOutputDeviceFirst": "第一张声卡",
   "exclusiveOutputNoDevices": "未找到 ALSA 播放设备",
+  "windowsDolbyLoudness": "Dolby 响度",
+  "@windowsDolbyLoudness": {
+    "description": "Title of the Windows choice of how loud the Dolby decoders play Dolby songs"
+  },
+  "windowsDolbyLoudnessMatch": "与我的音乐一致",
+  "@windowsDolbyLoudnessMatch": {
+    "description": "Dolby loudness option: Dolby songs play about as loud as most music (near -14 LUFS)"
+  },
+  "windowsDolbyLoudnessHomeTheater": "家庭影院",
+  "@windowsDolbyLoudnessHomeTheater": {
+    "description": "Dolby loudness option: Dolby songs play at Dolby's quieter home theater reference level"
+  },
+  "windowsDolbyLoudnessMatchDescription": "Dolby 歌曲的播放响度与大多数音乐大致相同。解码器会将其音量调高，其中 AC-4 调高得最多，否则其声音会小得多。",
+  "@windowsDolbyLoudnessMatchDescription": {
+    "description": "Description of the Dolby loudness choice while Like my music is selected"
+  },
+  "windowsDolbyLoudnessHomeTheaterDescription": "Dolby 歌曲以 Dolby 的家庭影院电平播放：比大多数音乐安静得多，并保留完整的动态范围。请调高音量以匹配。",
+  "@windowsDolbyLoudnessHomeTheaterDescription": {
+    "description": "Description of the Dolby loudness choice while Home theater is selected"
+  },
+  "windowsDolbyLoudnessNormalized": "开启音量标准化后，Mornye 会在 Windows 播放每首 Dolby 歌曲时测量一次，并将其调低至标准化目标，就像带有 ReplayGain 标签的歌曲一样。",
+  "@windowsDolbyLoudnessNormalized": {
+    "description": "Added to the Dolby loudness description while volume normalization is on and Like my music is selected"
+  },
+  "windowsDolbyLoudnessNormalizedHomeTheater": "音量标准化无法调高 Dolby 歌曲，因此在此电平下，它们会低于其目标。",
+  "@windowsDolbyLoudnessNormalizedHomeTheater": {
+    "description": "Added to the Dolby loudness description while volume normalization is on and Home theater is selected"
+  },
   "usbDirect": "直接USB驱动",
   "usbDirectDescription": "对FLAC/WAV、DSF/DFF和WavPack DSD使用独占USB音频，需要Android USB权限。原生DSD需要识别的兼容DAC。其他PCM格式使用普通播放。从下一曲目生效。",
   "usbDsdOverPcm": "DSD over PCM（DoP）",
@@ -336,6 +364,8 @@
   "appearanceAccentPurple": "紫色",
   "appearanceAccentPink": "粉色",
   "appearanceGlassClarity": "毛玻璃清晰度",
+  "appearanceFullLiquidGlass": "完整液态玻璃",
+  "appearanceFullLiquidGlassSubtitle": "在支持的渲染器上，折射导航栏和迷你播放器后方的背景。",
   "appearanceGlassOutlines": "玻璃描边",
   "appearanceGlassOutlinesSubtitle": "在Mornye玻璃周围显示装饰边缘。关闭后保留模糊和折射效果。",
   "appearanceGlassClaritySubtitle": "调整Mornye菜单和导航的透明度。文字对比度保持不变。",
@@ -435,6 +465,96 @@
   "libraryFolders": "文件夹",
   "@libraryFolders": {
     "description": "Library view that browses downloaded and scanned songs by the folders their files are in"
+  },
+  "backupHistoryModeTitle": "恢复下载历史",
+  "@backupHistoryModeTitle": {
+    "description": "Title of the sheet, shown after confirming a restore, that asks whether to merge or replace the current download history"
+  },
+  "backupHistoryMerge": "与当前历史合并",
+  "@backupHistoryMerge": {
+    "description": "Restore: the default choice, which adds the backup's download history to the current one"
+  },
+  "backupHistoryReplace": "替换当前历史",
+  "@backupHistoryReplace": {
+    "description": "Restore: choice that clears the current download history and puts the backup's in its place"
+  },
+  "backupHistoryMergeDescription": "你的下载将保留。备份中也存在的条目将采用备份中的详细信息。",
+  "@backupHistoryMergeDescription": {
+    "description": "Restore: explanation under Merge with current history"
+  },
+  "backupHistoryReplaceDescription": "你的下载历史将被清除，并由备份中的历史取而代之。",
+  "@backupHistoryReplaceDescription": {
+    "description": "Restore: explanation under Replace current history"
+  },
+  "backupAutoSectionTitle": "自动备份",
+  "@backupAutoSectionTitle": {
+    "description": "Backup page: section title for automatic backups saved to a folder"
+  },
+  "backupAuto": "自动备份",
+  "@backupAuto": {
+    "description": "Backup page: switch that saves a backup to a chosen folder when one is due"
+  },
+  "backupAutoDescription": "将备份保存到你选择的文件夹中。应用外部文件夹中的备份在应用被删除或重新安装后仍会保留。",
+  "@backupAutoDescription": {
+    "description": "Explanation under the automatic backup switch"
+  },
+  "backupAutoFolder": "备份文件夹",
+  "@backupAutoFolder": {
+    "description": "Backup page: row that chooses the folder automatic backups are saved in; also the folder picker's title"
+  },
+  "backupAutoFolderNotChosen": "未选择",
+  "@backupAutoFolderNotChosen": {
+    "description": "Backup page: shown under Backup folder while no folder is chosen"
+  },
+  "backupAutoFrequency": "备份频率",
+  "@backupAutoFrequency": {
+    "description": "Backup page: title of the Daily and Weekly choice for automatic backups"
+  },
+  "backupAutoFrequencyDescription": "保留最新的 3 份自动备份，较旧的将被删除。文件夹中的其他文件绝不会被触碰。",
+  "@backupAutoFrequencyDescription": {
+    "description": "Backup page: explanation under the Daily and Weekly choice"
+  },
+  "backupAutoDaily": "每天",
+  "@backupAutoDaily": {
+    "description": "Backup page: automatic backup once a day"
+  },
+  "backupAutoWeekly": "每周",
+  "@backupAutoWeekly": {
+    "description": "Backup page: automatic backup once a week"
+  },
+  "backupAutoStatus": "上次自动备份",
+  "@backupAutoStatus": {
+    "description": "Backup page: row showing when the last automatic backup was saved, or why it failed"
+  },
+  "backupAutoNever": "尚无备份。打开应用且备份到期时，将保存一份备份。",
+  "@backupAutoNever": {
+    "description": "Backup page: shown under Last automatic backup before the first one"
+  },
+  "backupAutoRunning": "正在保存备份",
+  "@backupAutoRunning": {
+    "description": "Backup page: shown under Last automatic backup while one is being saved"
+  },
+  "backupAutoFailed": "上次尝试失败：{reason}",
+  "@backupAutoFailed": {
+    "description": "Backup page: shown under Last automatic backup when the last try failed",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAutoFolderUnavailable": "上次尝试失败：无法访问备份文件夹。请重新选择。",
+  "@backupAutoFolderUnavailable": {
+    "description": "Backup page: shown under Last automatic backup when the folder was moved, deleted or its access lost"
+  },
+  "backupAutoPreviousSuccess": "上次备份：{time}",
+  "@backupAutoPreviousSuccess": {
+    "description": "Backup page: second line under a failed try, with the date and time of the last saved automatic backup",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
   },
   "libraryFolderCount": "{count, plural, =1{1 个文件夹} other{{count} 个文件夹}}",
   "@libraryFolderCount": {
@@ -553,7 +673,7 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "历史记录",
+  "appearanceHistoryView": "乐库视图",
   "@appearanceHistoryView": {
     "description": "Layout style for history"
   },
@@ -618,7 +738,7 @@
   "@optionsReplayGainSubtitleOff": {
     "description": "Subtitle when ReplayGain is disabled"
   },
-  "trackReplayGain": "重新扫描ReplayGain ",
+  "trackReplayGain": "重新扫描ReplayGain",
   "@trackReplayGain": {
     "description": "Three-dot menu option to scan loudness and write ReplayGain tags"
   },
@@ -1129,7 +1249,7 @@
   "@setupNearbyEnable": {
     "description": "Setup step title and button for the Android Nearby devices permission; Nearby devices is the Android permission name"
   },
-  "setupNearbyDescription": "Mornye Link uses it to find your computer on the same network, and network storage needs it to reach a server at home.",
+  "setupNearbyDescription": "Mornye Link 用它在同一网络中查找你的其他设备，网络存储也需要它来连接家中的服务器。",
   "@setupNearbyDescription": {
     "description": "Setup step explaining why Android's Nearby devices permission is needed"
   },
@@ -1376,6 +1496,30 @@
   "duplicatesTitle": "重复曲目",
   "@duplicatesTitle": {
     "description": "Title of the duplicate review sheet"
+  },
+  "duplicatesKeep": "保留",
+  "@duplicatesKeep": {
+    "description": "Label above the file paths the duplicate review will keep"
+  },
+  "duplicatesVerificationNote": "删除是永久性的。如果 Mornye 无法确认匹配，也无法播放剩余文件中的音频，它会跳过该副本。",
+  "@duplicatesVerificationNote": {
+    "description": "Safety notice above the list of files to keep and delete"
+  },
+  "duplicatesVerificationFailed": "有些文件被保留在原处，因为 Mornye 无法验证匹配或读取剩余音频。请检查文件夹访问权限，并尝试“查找已移动的下载”。",
+  "@duplicatesVerificationFailed": {
+    "description": "Shown when the duplicate check cannot establish a safe remaining copy"
+  },
+  "duplicatesChecking": "正在检查第 {current} / {total} 首曲目的音频…",
+  "@duplicatesChecking": {
+    "description": "Progress while verifying duplicate tracks",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   },
   "duplicatesEmpty": "未找到重复曲目。",
   "@duplicatesEmpty": {
@@ -2143,6 +2287,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "艺术家分组",
+  "libraryTrackArtist": "曲目艺术家",
+  "libraryAllArtistCredits": "所有艺术家",
+  "albumQualityUpTo": "最高 {quality}",
+  "albumMixedFormats": "多种格式",
+  "albumMixedQuality": "多种音质",
+  "albumUnknownQuality": "未知音质",
   "trackAlbumArtist": "专辑艺术家",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"
@@ -2707,7 +2858,7 @@
   "@appearanceHeroAnimations": {
     "description": "Toggle for shared-element (Hero) transitions"
   },
-  "appearanceHeroAnimationsSubtitle": "打开播放器等页面时，封面会\"嗖\"一下飞过去。",
+  "appearanceHeroAnimationsSubtitle": "打开播放器等页面时，封面会\"嗖\"一下飞过去",
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
@@ -3237,7 +3388,7 @@
   "@libraryAbout": {
     "description": "Section header for about info"
   },
-  "libraryAboutDescription": "Scans your existing music collection to detect duplicates when downloading. Supports FLAC, M4A, MP3, Opus, and OGG formats. Metadata is read from file tags when available.",
+  "libraryAboutDescription": "扫描你现有的音乐收藏，以便在下载时检测重复曲目。支持 FLAC、ALAC、M4A、MP3、Opus、OGG、WAV、AIFF 和 APE 格式。有文件标签时，会从标签中读取元数据。",
   "@libraryAboutDescription": {
     "description": "Description of local library feature"
   },
@@ -3372,6 +3523,36 @@
   "libraryFilterSource": "来源",
   "@libraryFilterSource": {
     "description": "Filter section - source type"
+  },
+  "librarySourceAll": "所有来源",
+  "@librarySourceAll": {
+    "description": "Library source choice that shows downloads and every Library folder"
+  },
+  "librarySourceUnavailable": "{name}（不可用）",
+  "@librarySourceUnavailable": {
+    "description": "A Library folder in the source choices that cannot be reached right now, such as a disconnected network folder",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySourceNotAvailable": "目前不可用",
+  "@librarySourceNotAvailable": {
+    "description": "Line under a Library folder in the source choices that cannot be reached right now and so cannot be chosen"
+  },
+  "librarySourceShowing": "正在显示：{source}",
+  "@librarySourceShowing": {
+    "description": "Note above a Library list or search that is narrowed to one source, such as 'Showing: On this phone'",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySourceShowAll": "显示全部",
+  "@librarySourceShowAll": {
+    "description": "Button beside the source note that goes back to every source"
   },
   "libraryFilterQuality": "质量",
   "@libraryFilterQuality": {
@@ -5998,7 +6179,7 @@
   "@searchTracks": {
     "description": "Search filter label - tracks"
   },
-  "homeSearchHintDefault": "Paste supported URL or search...",
+  "homeSearchHintDefault": "搜索或粘贴支持的链接…",
   "@homeSearchHintDefault": {
     "description": "Default placeholder for the main search field on Home"
   },
@@ -6471,7 +6652,7 @@
   "@editMetadataFieldAlbumTypeHint": {
     "description": "Hint for the release type metadata field"
   },
-  "editMetadataFieldExplicit": " explicit",
+  "editMetadataFieldExplicit": "explicit",
   "@editMetadataFieldExplicit": {
     "description": "Label for the explicit content metadata field"
   },
@@ -6947,7 +7128,7 @@
   "@libraryExternalPlayer": {
     "description": "Setting option to use an external music player"
   },
-  "libraryExternalPlayerSubtitle": "Recommended for listening, best quality, gapless playback, EQ, and wider format support",
+  "libraryExternalPlayerSubtitle": "在设备上的其他音乐应用中打开曲目",
   "@libraryExternalPlayerSubtitle": {
     "description": "Subtitle for external player option"
   },
@@ -7067,6 +7248,27 @@
   "@nowPlayingTabPlayer": {
     "description": "Tab label for the player view"
   },
+  "nowPlayingTranscript": "文字稿",
+  "transcriptImport": "导入字幕",
+  "transcriptEmpty": "打开 SRT、VTT 或 LRC 文件，或在此设备上创建文字稿。",
+  "transcriptFailed": "无法读取文字稿。请检查文件或重试。",
+  "transcriptOptions": "文字稿选项",
+  "transcriptDownloading": "正在下载 Whisper Base，{percent}%",
+  "transcriptTranscribing": "正在转写，{percent}%",
+  "transcriptTranslating": "正在翻译，{percent}%",
+  "transcriptGenerate": "在本机转写",
+  "transcriptGenerateInfo": "使用 Whisper 在本地转写当前剧集或书籍章节。这可能需要一些时间并消耗电量。结果将替换所选文字稿，但不会更改你的文件。",
+  "transcriptDownload": "下载 Whisper Base（60 MB）",
+  "transcriptDownloadInfo": "从 Hugging Face 下载可选的语音模型。音频保留在此设备上。你可以随时移除该模型。",
+  "transcriptRemove": "移除 Whisper Base",
+  "transcriptRemoveInfo": "释放 60 MB 空间，并保留所有已保存的文字稿。",
+  "transcriptModelError": "无法下载或验证模型。请检查连接和可用空间。",
+  "transcriptSpeechError": "无法转写此音频。对于流媒体剧集，请先尝试下载它。",
+  "transcriptAppearance": "文字大小和时序",
+  "transcriptTiming": "字幕时序",
+  "transcriptTranslateInfo": "将文字稿文本发送给 {provider} 进行翻译。提供商可能会收费。",
+  "transcriptReset": "使用原始字幕",
+  "transcriptResetInfo": "移除此项目的导入或生成副本，并重新查找本地或发布者字幕。",
   "nowPlayingTabLyrics": "歌词",
   "@nowPlayingTabLyrics": {
     "description": "Tab label for the lyrics view"
@@ -7291,7 +7493,7 @@
   "@lyricsAiRomanize": {
     "description": "AI translation switch that also asks for romanized lyrics"
   },
-  "lyricsAiRomanizeSubtitle": "Shows how lyrics in other alphabets are sung, such as romaji for Japanese or pinyin for Chinese",
+  "lyricsAiRomanizeSubtitle": "还会为本设备无法处理的歌词行添加罗马字读音，例如日语汉字、泰语或阿拉伯语",
   "@lyricsAiRomanizeSubtitle": {
     "description": "Subtitle of the AI romanization switch"
   },
@@ -8461,7 +8663,7 @@
   "@homeMixGenreReggae": {
     "description": "Genre name used in a daily mix title such as 'Reggae Mix'"
   },
-  "homeMixGenreAfro": "Afrobeats",
+  "homeMixGenreAfro": "非洲流行",
   "@homeMixGenreAfro": {
     "description": "Genre name used in a daily mix title such as 'Afrobeats Mix'"
   },
@@ -8469,7 +8671,7 @@
   "@homeMixGenreGospel": {
     "description": "Genre name (Christian music) used in a daily mix title such as 'Gospel & Worship Mix'"
   },
-  "homeMixGenreDangdut": "Dangdut",
+  "homeMixGenreDangdut": "当杜特音乐",
   "@homeMixGenreDangdut": {
     "description": "Genre name (Indonesian popular music) used in a daily mix title such as 'Dangdut Mix'"
   },
@@ -8711,8 +8913,8 @@
     }
   },
   "listeningRewindMonthlyArtistsTitle": "月度艺术家",
-  "listeningRewindLoyalTitle": "始终在你身边",
-  "listeningRewindLoyalBody": "{days, plural, =1{有1天陪伴你} other{有 {days} 天陪伴你}}",
+  "listeningRewindLoyalTitle": "一直陪伴你的音乐",
+  "listeningRewindLoyalBody": "{days, plural, =1{陪伴了你 1 天} other{陪伴了你 {days} 天}}",
   "@listeningRewindLoyalBody": {
     "placeholders": {
       "days": {
@@ -8784,6 +8986,18 @@
   "autoMixPitch": "音高（半音）",
   "autoMixEcho": "回声",
   "autoMixLowPass": "低通滤波",
+  "autoMixAlbumsStraight": "完整播放专辑",
+  "@autoMixAlbumsStraight": {
+    "description": "AutoMix setting switch: the next song of the same album, in track order, follows without a mix"
+  },
+  "autoMixAlbumsStraightDescription": "同一专辑的下一首歌曲将紧接着播放，不进行混音，就像专辑中一样。",
+  "@autoMixAlbumsStraightDescription": {
+    "description": "Subtitle of the Play albums straight through switch"
+  },
+  "gaplessPlaybackAutoMixAlbums": "AutoMix 开启时，用于完整播放的专辑歌曲之间。",
+  "@gaplessPlaybackAutoMixAlbums": {
+    "description": "Added to the Gapless playback subtitle while AutoMix is on and albums play straight through, the only time gapless then applies"
+  },
   "autoMixMixing": "混合中",
   "autoMixCrossfading": "交叉淡入淡出",
   "playbackAutomation": "自动播放",
@@ -9067,6 +9281,34 @@
       }
     }
   },
+  "lyricsOffsetOutput": "在 {output} 上",
+  "@lyricsOffsetOutput": {
+    "description": "Player lyrics timing sheet: line under All songs naming the audio output playing now (a car, a Bluetooth speaker, the phone speaker), which keeps its own timing",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "lyricsOffsetOutputSubtitle": "在 {output} 上延后或提前显示同步歌词。每个音频输出（例如车载或蓝牙音箱）都保留各自的时序",
+  "@lyricsOffsetOutputSubtitle": {
+    "description": "Lyrics settings on a phone: description of the Lyrics timing slider, naming the audio output playing now",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "lyricsOffsetOutputs": "按输出设备设置歌词时序",
+  "@lyricsOffsetOutputs": {
+    "description": "Lyrics settings: heading of the list of audio outputs that keep their own lyrics timing"
+  },
+  "lyricsOffsetOtherOutputs": "其他输出设备",
+  "@lyricsOffsetOtherOutputs": {
+    "description": "Lyrics settings, timing per output list: the row for every output without its own timing"
+  },
   "appCrashTitle": "应用此前崩溃",
   "appAnrTitle": "应用此前停止响应",
   "@appAnrTitle": {
@@ -9104,6 +9346,8 @@
   },
   "desktopVolumeUp": "增大音量",
   "desktopVolumeDown": "减小音量",
+  "desktopTableAutoFitAllColumns": "自动调整所有列宽",
+  "desktopTableResetColumnWidths": "重置列宽",
   "desktopTableSortedAscending": "{column}，升序排列",
   "@desktopTableSortedAscending": {
     "description": "Screen reader label of a song table column header that sorts the table A to Z",
@@ -9162,6 +9406,11 @@
   "desktopWindowed": "窗口化",
   "desktopWindowFullscreen": "全屏",
   "desktopWindowBorderless": "无边框",
+  "desktopTitleBarAutoHide": "自动隐藏无边框窗口的标题栏",
+  "desktopTitleBarAutoHideHint": "将指针移至窗口顶部边缘即可显示窗口控制按钮。",
+  "desktopTitleBarNever": "从不",
+  "desktopTitleBarNowPlaying": "仅在“正在播放”中",
+  "desktopTitleBarAlways": "始终",
   "desktopExitFullscreen": "退出全屏",
   "desktopMinimizeWindow": "最小化窗口",
   "desktopZoomWindow": "最大化或还原窗口",
@@ -9569,6 +9818,22 @@
     "description": "Desktop Settings page that lists the app's keyboard shortcuts"
   },
   "settingsKeyboardShortcutsSubtitle": "用于播放、导航和面板的按键",
+  "desktopRepeat": "循环切换重复模式",
+  "desktopLocalKeys": "在 Mornye 中",
+  "desktopGlobalKeys": "全局热键",
+  "desktopGlobalHint": "即使 Mornye 已最小化，也可控制播放。请选择未被占用的组合键或功能键。",
+  "desktopRecordKey": "请按下新的快捷键。按 Esc 取消。",
+  "desktopUnassigned": "未分配",
+  "desktopKeyReserved": "请使用其他快捷键。对于全局热键，请包含 Ctrl、Alt 或 Command，或使用功能键。",
+  "desktopKeyConflict": "Mornye 已在使用此快捷键。请先清除它，或选择其他快捷键。",
+  "desktopKeyUnavailable": "系统无法注册此快捷键。请检查系统设置，或尝试其他组合。",
+  "desktopPlayerApi": "本地播放器 API",
+  "desktopPlayerApiHint": "让此电脑上的工具使用令牌读取当前歌曲并控制播放。",
+  "desktopPlayerApiError": "无法启动 API。请检查系统钥匙串和端口 47821，然后重试。",
+  "desktopCopyToken": "复制访问令牌",
+  "desktopTokenError": "无法复制访问令牌。",
+  "desktopRotateToken": "替换访问令牌",
+  "desktopRotateHint": "已连接的工具将需要新令牌。是否继续？",
   "@settingsKeyboardShortcutsSubtitle": {
     "description": "Subtitle of the Keyboard Shortcuts entry in desktop Settings"
   },
@@ -9584,11 +9849,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on your computer",
+  "linkSettingsTitle": "Mornye on other devices",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control your computer's library",
+  "linkSettingsSubtitle": "播放并控制电脑或另一部手机的乐库",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9596,11 +9861,11 @@
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on your computer to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "与电脑或另一部手机上的 Mornye 配对，在本手机上播放其乐库并控制播放。两台设备需要位于同一网络。",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired computers",
+  "linkPairedSection": "Paired devices",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9608,19 +9873,19 @@
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the computer",
+  "linkShareSongsTitle": "Show songs on the other device",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the computer's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "本手机上的歌曲会出现在另一台设备的乐库中，并在本手机连接期间在那里播放",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the computer's playback",
+  "linkFollowDesktopTitle": "Follow the other device's playback",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "When the computer starts playing, this phone shows and controls it",
+  "linkFollowDesktopSubtitle": "另一台设备开始播放时，本手机会显示并控制它",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9628,15 +9893,15 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for computers...",
+  "linkSearching": "Looking for devices...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No computers found",
+  "linkNoneFoundTitle": "No devices found",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings.",
+  "linkNoneFound": "在电脑上打开 Mornye，并在其设置中开启「与手机上的 Mornye 共享」；或在另一部手机上开启「与其他手机共享」。",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -9644,7 +9909,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Computer address",
+  "linkManualHost": "Device address",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9652,7 +9917,7 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on your computer shows its address and port where you turn on sharing.",
+  "linkManualMessage": "另一台设备上的 Mornye 会在开启共享的位置显示其地址和端口。",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
@@ -9671,14 +9936,6 @@
   "linkStateDisconnected": "未连接",
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
-  },
-  "linkStateInactive": "Tap to use this computer",
-  "@linkStateInactive": {
-    "description": "Status of a paired computer other than the one in use; tapping it makes it the one in use"
-  },
-  "linkActive": "使用中",
-  "@linkActive": {
-    "description": "Label next to the paired computer the phone currently uses, shown when several are paired"
   },
   "linkForget": "取消配对",
   "@linkForget": {
@@ -9710,7 +9967,7 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on your computer.",
+  "linkPinMessage": "输入另一台设备上显示的 6 位 PIN 码。",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -9718,7 +9975,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "Your computer shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "另一台设备在 PIN 码旁显示代码 {code}。仅在代码一致时配对。",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -9727,7 +9984,7 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on your computer to show a PIN.",
+  "linkPinNotOpen": "配对尚未开启。在另一台设备的 Mornye 中开始配对以显示 PIN 码。",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
@@ -9999,11 +10256,11 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on your computer and try again.",
+  "linkErrorBadPin": "PIN 码不正确。请检查另一台设备上的 PIN 码后重试。",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on your computer. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "另一台设备上未开启配对。请在那里开始配对，然后重试。",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
@@ -10011,23 +10268,23 @@
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Computer not verified",
+  "linkErrorCertificateTitle": "Device not verified",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The computer's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "该设备的安全证书与其报告的不一致。同一网络中可能有人拦截连接，因此配对已停止。",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "This computer runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "该设备运行的 Mornye 版本无法与本手机配对。请更新两台设备上的 Mornye。",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The computer could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "无法连接该设备。请确认 Mornye 已在该设备上打开，且两台设备位于同一网络。",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The computer did not answer in time. Try again.",
+  "linkErrorTimeout": "该设备未及时响应。请重试。",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
@@ -10043,7 +10300,7 @@
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your computer and connect to it.",
+  "linkLocalNetworkMessage": "Mornye 需要本地网络访问权限，才能查找并连接你的其他设备。",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
@@ -10055,7 +10312,7 @@
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as your computer.",
+  "linkWifiOffMessage": "将本手机连接到与另一台设备相同的 Wi-Fi 网络。",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10068,7 +10325,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that computer.",
+  "linkIssueCertificate": "{name} 提供了不同的安全证书。仅当你重新安装或重置了该设备上的 Mornye 时才重新配对。",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10113,6 +10370,10 @@
   "@playlistCreateFromFolder": {
     "description": "Create playlist option that uses the tracks of one Library folder"
   },
+  "downloadMetadataTags": "新下载中包含的标签",
+  "@downloadMetadataTags": {
+    "description": "Heading for optional metadata written to downloaded files"
+  },
   "playlistCreateFromFolderSubtitle": "乐库某个文件夹中的所有曲目",
   "@playlistCreateFromFolderSubtitle": {
     "description": "Subtitle of the create playlist from folder option"
@@ -10124,6 +10385,339 @@
   "playlistImportFileSubtitle": "M3U、M3U8 或 CSV，将与此设备上的文件匹配",
   "@playlistImportFileSubtitle": {
     "description": "Subtitle of the import playlist file option"
+  },
+  "smartPlaylistCreate": "智能播放列表",
+  "@smartPlaylistCreate": {
+    "description": "Create playlist option that fills the playlist from rules"
+  },
+  "smartPlaylistCreateSubtitle": "符合你的规则的歌曲，持续保持更新",
+  "@smartPlaylistCreateSubtitle": {
+    "description": "Subtitle of the smart playlist option"
+  },
+  "smartPlaylistNewTitle": "新建智能播放列表",
+  "@smartPlaylistNewTitle": {
+    "description": "Title of the smart playlist editor for a new playlist"
+  },
+  "smartPlaylistEditTitle": "编辑智能播放列表",
+  "@smartPlaylistEditTitle": {
+    "description": "Title of the smart playlist editor for a saved playlist"
+  },
+  "smartPlaylistRules": "规则",
+  "@smartPlaylistRules": {
+    "description": "Section header above the rules of a smart playlist"
+  },
+  "smartPlaylistMatchLabel": "歌曲必须匹配",
+  "@smartPlaylistMatchLabel": {
+    "description": "Accessibility label of the choice between all rules and any rule"
+  },
+  "smartPlaylistMatchAll": "所有规则",
+  "@smartPlaylistMatchAll": {
+    "description": "Smart playlist choice: a song must match every rule"
+  },
+  "smartPlaylistMatchAny": "任意规则",
+  "@smartPlaylistMatchAny": {
+    "description": "Smart playlist choice: a song must match at least one rule"
+  },
+  "smartPlaylistAddRule": "添加规则",
+  "@smartPlaylistAddRule": {
+    "description": "Row that adds a rule to a smart playlist"
+  },
+  "smartPlaylistRemoveRule": "移除规则",
+  "@smartPlaylistRemoveRule": {
+    "description": "Tooltip of the button that removes one rule from a smart playlist"
+  },
+  "smartPlaylistRuleTitle": "规则",
+  "@smartPlaylistRuleTitle": {
+    "description": "Title of the sheet that sets one smart playlist rule"
+  },
+  "smartPlaylistRuleField": "字段",
+  "@smartPlaylistRuleField": {
+    "description": "Label of the song property a smart playlist rule tests"
+  },
+  "smartPlaylistRuleCondition": "条件",
+  "@smartPlaylistRuleCondition": {
+    "description": "Label of the comparison a smart playlist rule makes"
+  },
+  "smartPlaylistRuleValue": "值",
+  "@smartPlaylistRuleValue": {
+    "description": "Label of the value a smart playlist rule compares with"
+  },
+  "smartPlaylistRuleFrom": "从",
+  "@smartPlaylistRuleFrom": {
+    "description": "Label of the first value of a range in a smart playlist rule"
+  },
+  "smartPlaylistRuleTo": "到",
+  "@smartPlaylistRuleTo": {
+    "description": "Label of the last value of a range in a smart playlist rule"
+  },
+  "smartPlaylistRuleDays": "天数",
+  "@smartPlaylistRuleDays": {
+    "description": "Label of the number of days in a smart playlist rule"
+  },
+  "smartPlaylistDaysCount": "{days, plural, =1{1 天} other{{days} 天}}",
+  "@smartPlaylistDaysCount": {
+    "description": "Quick choice of a number of days in a smart playlist rule",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistFieldYear": "年份",
+  "@smartPlaylistFieldYear": {
+    "description": "Smart playlist field: a song's release year"
+  },
+  "smartPlaylistFieldDateAdded": "添加日期",
+  "@smartPlaylistFieldDateAdded": {
+    "description": "Smart playlist field: when a song came into the Library"
+  },
+  "smartPlaylistFieldLastPlayed": "上次播放",
+  "@smartPlaylistFieldLastPlayed": {
+    "description": "Smart playlist field: when a song was last played"
+  },
+  "smartPlaylistOpIs": "是",
+  "@smartPlaylistOpIs": {
+    "description": "Smart playlist condition, lowercase: the field equals the value"
+  },
+  "smartPlaylistOpIsNot": "不是",
+  "@smartPlaylistOpIsNot": {
+    "description": "Smart playlist condition, lowercase: the field differs from the value"
+  },
+  "smartPlaylistOpContains": "包含",
+  "@smartPlaylistOpContains": {
+    "description": "Smart playlist condition, lowercase: the field holds the text"
+  },
+  "smartPlaylistOpNotContains": "不包含",
+  "@smartPlaylistOpNotContains": {
+    "description": "Smart playlist condition, lowercase: the field does not hold the text"
+  },
+  "smartPlaylistOpBefore": "早于",
+  "@smartPlaylistOpBefore": {
+    "description": "Smart playlist condition, lowercase: the year is earlier than the value"
+  },
+  "smartPlaylistOpAfter": "晚于",
+  "@smartPlaylistOpAfter": {
+    "description": "Smart playlist condition, lowercase: the year is later than the value"
+  },
+  "smartPlaylistOpBetween": "介于",
+  "@smartPlaylistOpBetween": {
+    "description": "Smart playlist condition, lowercase: the year lies in a range"
+  },
+  "smartPlaylistOpInLast": "在过去",
+  "@smartPlaylistOpInLast": {
+    "description": "Smart playlist condition, lowercase: the date falls within a number of days before today"
+  },
+  "smartPlaylistOpNotInLast": "不在过去",
+  "@smartPlaylistOpNotInLast": {
+    "description": "Smart playlist condition, lowercase: the date is older than a number of days"
+  },
+  "smartPlaylistOpYes": "是",
+  "@smartPlaylistOpYes": {
+    "description": "Smart playlist condition, lowercase: the song has the property, such as being loved"
+  },
+  "smartPlaylistOpNo": "否",
+  "@smartPlaylistOpNo": {
+    "description": "Smart playlist condition, lowercase: the song lacks the property"
+  },
+  "smartPlaylistOpNever": "从未",
+  "@smartPlaylistOpNever": {
+    "description": "Smart playlist condition, lowercase: the song has no such date, as a song never played"
+  },
+  "smartPlaylistRuleIs": "{field} 是 {value}",
+  "@smartPlaylistRuleIs": {
+    "description": "A smart playlist rule as one line, for example: Genre is Rock",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleIsNot": "{field} 不是 {value}",
+  "@smartPlaylistRuleIsNot": {
+    "description": "A smart playlist rule as one line, for example: Genre is not Rock",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleContains": "{field} 包含 {value}",
+  "@smartPlaylistRuleContains": {
+    "description": "A smart playlist rule as one line, for example: Genre contains rock",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleNotContains": "{field} 不包含 {value}",
+  "@smartPlaylistRuleNotContains": {
+    "description": "A smart playlist rule as one line, for example: Genre does not contain live",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleBefore": "{field} 早于 {value}",
+  "@smartPlaylistRuleBefore": {
+    "description": "A smart playlist rule as one line, for example: Year before 2000",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleAfter": "{field} 晚于 {value}",
+  "@smartPlaylistRuleAfter": {
+    "description": "A smart playlist rule as one line, for example: Year after 2000",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleBetween": "{field} 从 {from} 到 {to}",
+  "@smartPlaylistRuleBetween": {
+    "description": "A smart playlist rule as one line, for example: Year from 1990 to 1999",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleInLast": "{field} 在过去 {days, plural, =1{1 天} other{{days} 天}}内",
+  "@smartPlaylistRuleInLast": {
+    "description": "A smart playlist rule as one line, for example: Date added in the last 30 days",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistRuleNotInLast": "{field} 不在过去 {days, plural, =1{1 天} other{{days} 天}}内",
+  "@smartPlaylistRuleNotInLast": {
+    "description": "A smart playlist rule as one line, for example: Last played not in the last 90 days",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistRuleYes": "{field}：是",
+  "@smartPlaylistRuleYes": {
+    "description": "A smart playlist rule as one line, for example: Loved: yes",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleNo": "{field}：否",
+  "@smartPlaylistRuleNo": {
+    "description": "A smart playlist rule as one line, for example: Loved: no",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleNever": "{field}：从未",
+  "@smartPlaylistRuleNever": {
+    "description": "A smart playlist rule as one line, for example: Last played: never",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistIssueValueMissing": "需要填写值",
+  "@smartPlaylistIssueValueMissing": {
+    "description": "Under a smart playlist rule whose value is empty"
+  },
+  "smartPlaylistIssueValueInvalid": "此值无法使用",
+  "@smartPlaylistIssueValueInvalid": {
+    "description": "Under a smart playlist rule whose value the Library cannot read"
+  },
+  "smartPlaylistIssueRangeReversed": "第一个值必须在第二个值之前",
+  "@smartPlaylistIssueRangeReversed": {
+    "description": "Under a smart playlist rule whose range ends before it starts"
+  },
+  "smartPlaylistIssueOther": "此规则无法使用",
+  "@smartPlaylistIssueOther": {
+    "description": "Under a smart playlist rule the Library turns down for another reason"
+  },
+  "smartPlaylistMatches": "{count, plural, =0{尚无歌曲匹配} =1{1 首歌曲匹配} other{{count} 首歌曲匹配}}",
+  "@smartPlaylistMatches": {
+    "description": "How many Library songs the rules of a smart playlist match",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistCounting": "正在统计歌曲…",
+  "@smartPlaylistCounting": {
+    "description": "Shown while the songs matching a smart playlist's rules are counted"
+  },
+  "smartPlaylistPreviewIssues": "请修正标记的规则，以查看匹配结果",
+  "@smartPlaylistPreviewIssues": {
+    "description": "Shown in place of the song count while a smart playlist rule cannot run"
+  },
+  "smartPlaylistPreviewFailed": "无法统计匹配的歌曲",
+  "@smartPlaylistPreviewFailed": {
+    "description": "Shown when counting the songs of a smart playlist failed"
+  },
+  "smartPlaylistNoRules": "添加一条规则以选择歌曲",
+  "@smartPlaylistNoRules": {
+    "description": "Shown in place of the song count while a smart playlist has no rules"
+  },
+  "smartPlaylistFieldsFailed": "无法加载规则",
+  "@smartPlaylistFieldsFailed": {
+    "description": "Shown when the fields a smart playlist can test could not be read"
+  },
+  "smartPlaylistSaveFailed": "无法保存智能播放列表",
+  "@smartPlaylistSaveFailed": {
+    "description": "Snackbar when saving a smart playlist failed"
+  },
+  "smartPlaylistSaved": "已保存 {name}",
+  "@smartPlaylistSaved": {
+    "description": "Snackbar after a smart playlist was saved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "playlistFolderPickerTitle": "选择文件夹",
   "@playlistFolderPickerTitle": {
@@ -10439,6 +11033,10 @@
   "@reorganizeLibraryMoving": {
     "description": "Title of the progress dialog while files are moved"
   },
+  "batchRunInBackground": "在后台运行",
+  "@batchRunInBackground": {
+    "description": "Button of a batch progress dialog: hides the dialog while the work goes on; Library lists the work until it ends"
+  },
   "reorganizeLibraryDone": "已移动 {moved} / {total} {total, plural, =1{个文件} other{个文件}}",
   "@reorganizeLibraryDone": {
     "description": "Snackbar after reorganizing files",
@@ -10475,6 +11073,35 @@
       }
     }
   },
+  "folderPlaylistMissing": "{count} 个不可用",
+  "@folderPlaylistMissing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderPlaylistAmbiguous": "{count} 个有多个匹配项",
+  "@folderPlaylistAmbiguous": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderPlaylistReadFailed": "无法从其乐库文件夹中读取此播放列表。",
+  "precisePlayerVolume": "播放器音量微调",
+  "precisePlayerVolumeHint": "以 1% 的步进调整应用音量。手机按键仍控制系统音量。USB 直连使用 DAC 的音量控制。",
+  "precisePlayerVolumeReset": "关闭后，应用音量将恢复为 100%。系统音量保持当前水平不变。",
+  "usbVolumeResolution": "每步 {step} dB",
+  "@usbVolumeResolution": {
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
+  },
+  "audioInfoUnityGain": "无增益调整（0 dB）",
   "libraryLyricsSearchDescription": "搜索歌曲中保存的歌词。首次搜索可能需要一些时间；切换筛选条件可停止搜索。",
   "libraryLyricsIndexing": "正在准备歌词搜索：已检查 {count} 首歌曲",
   "@libraryLyricsIndexing": {
@@ -10723,6 +11350,36 @@
   "playbackTempoSpeedOnly": "在此输出上只能更改速度；音高保持录制时的原样。",
   "@playbackTempoSpeedOnly": {
     "description": "Note in the Speed and pitch sheet while Keep pitch and the pitch slider are disabled because the current output cannot shift pitch"
+  },
+  "playbackTempoRememberSong": "为这首歌曲记住",
+  "@playbackTempoRememberSong": {
+    "description": "Switch in the Speed and pitch sheet: on keeps the speed and pitch for the playing song and applies them whenever it plays"
+  },
+  "playbackTempoRememberSongDescription": "关闭后，所有歌曲使用相同的速度和音高",
+  "@playbackTempoRememberSongDescription": {
+    "description": "Explanation under the Remember for this song switch"
+  },
+  "playbackTempoRememberShow": "为这个节目记住",
+  "@playbackTempoRememberShow": {
+    "description": "Switch in the Speed sheet while a podcast episode plays: on keeps the speed for every episode of the show"
+  },
+  "playbackTempoRememberBook": "为这本书记住",
+  "@playbackTempoRememberBook": {
+    "description": "Switch in the Speed sheet while an audiobook plays: on keeps the speed for the whole book"
+  },
+  "playbackTempoRememberSpokenDescription": "关闭后，以应用的速度播放（{speed}）",
+  "@playbackTempoRememberSpokenDescription": {
+    "description": "Explanation under the Remember for this show or book switch",
+    "placeholders": {
+      "speed": {
+        "type": "String",
+        "example": "1x"
+      }
+    }
+  },
+  "playbackTempoRemembered": "已为这首歌曲记住",
+  "@playbackTempoRemembered": {
+    "description": "Spoken and tooltip label of the speed and pitch label in the player while the playing song keeps its own speed and pitch"
   },
   "sectionPlaybackQueue": "队列",
   "@sectionPlaybackQueue": {
@@ -11490,6 +12147,22 @@
   "lyricsLockScreenSubtitleIos": "Mornye 在后台时，用正在演唱的歌词行代替歌曲标题。车载设备和手表也会显示。",
   "@lyricsLockScreenSubtitleIos": {
     "description": "Subtitle of the Lyrics on lock screen switch on iOS, where it also shows in Control Center. Keep 'Mornye' as is: it is the app name"
+  },
+  "lyricsLockScreenPreference": "首选歌词",
+  "@lyricsLockScreenPreference": {
+    "description": "Choice of which version of each lyric line to show on the lock screen"
+  },
+  "lyricsLockScreenPreferenceDescription": "使用保存在歌曲或其歌词文件中的歌词。首选版本缺失时，显示原文行。",
+  "@lyricsLockScreenPreferenceDescription": {
+    "description": "Explains the source and per-line fallback for the lock screen lyrics choice"
+  },
+  "lyricsOriginal": "原文",
+  "@lyricsOriginal": {
+    "description": "Choice to show the original lyrics in the language they are sung in"
+  },
+  "lyricsRomanization": "罗马化",
+  "@lyricsRomanization": {
+    "description": "Choice to show the pronunciation of a lyric line in Latin letters"
   },
   "lyricsLockScreenKeepTitle": "保留歌曲标题",
   "@lyricsLockScreenKeepTitle": {
@@ -13209,6 +13882,8 @@
     "description": "Why a feed could not be read: it is larger than the app reads"
   },
   "podcastFeedErrorNotAFeed": "此链接并不指向播客订阅源。",
+  "podcastNoPublicFeed": "Mornye 找不到这个节目的公开 RSS 订阅源。你可以打开节目网站收听。",
+  "podcastEpisodeNotFound": "Mornye 无法将这一集与公开 RSS 订阅源中的单个条目匹配。你可以在该集页面收听。",
   "@podcastFeedErrorNotAFeed": {
     "description": "Why a feed could not be read: the page is not a feed"
   },
@@ -14769,10 +15444,6 @@
   "@radioYourStationsEmptyMessage": {
     "description": "Message shown while the listener has saved no station, naming how to save one"
   },
-  "radioYourStationsEmptyMenuMessage": "从电台的“更多”菜单中选择“添加到你的电台”即可将其保存在这里，或通过链接添加。",
-  "@radioYourStationsEmptyMenuMessage": {
-    "description": "Message shown on a computer while the listener has saved no station; there a station is saved from its More menu, whose item is named Add to your stations"
-  },
   "radioRecentlyPlayed": "最近播放",
   "@radioRecentlyPlayed": {
     "description": "Heading of the stations the listener played lately"
@@ -15545,6 +16216,14 @@
   "@desktopShortcutForward": {
     "description": "Keyboard Shortcuts row and View menu item that returns to the destination left with Back"
   },
+  "linkCompressUploadsTitle": "发送更小的无损歌曲副本",
+  "@linkCompressUploadsTitle": {
+    "description": "Switch title: lossless songs this phone sends to a paired computer are converted to AAC first"
+  },
+  "linkCompressUploadsSubtitle": "FLAC、ALAC、WAV 和 AIFF 歌曲将以 AAC 256 kbps 副本发送到电脑：文件更小、数据更少，音质略有损失。此手机转换歌曲时，歌曲开始播放可能需要更长时间",
+  "@linkCompressUploadsSubtitle": {
+    "description": "Switch subtitle for sending lossless songs to the computer as compressed AAC copies"
+  },
   "linkShowComputerSongsTitle": "显示配对设备上的歌曲",
   "@linkShowComputerSongsTitle": {
     "description": "Switch title: songs from paired computers and phones appear in this phone's Library"
@@ -15987,6 +16666,23 @@
   "linkMetadataUpdateTitle": "更新元数据",
   "@linkMetadataUpdateTitle": {
     "description": "Mornye Link settings row and page title: brings tag changes made on a connected device to the songs this phone saved from it"
+  },
+  "linkKeepComputerDownloads": "保存来自 {name} 的下载",
+  "@linkKeepComputerDownloads": {
+    "description": "Opt in to automatic copies from one paired computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkKeepComputerDownloadsSubtitle": "立即将所有缺失的下载复制到此手机，并在每次连接时复制。这可能占用大量存储空间。关闭后，已保存的歌曲仍会保留。",
+  "@linkKeepComputerDownloadsSubtitle": {
+    "description": "What happens when automatic download transfers are enabled or disabled"
+  },
+  "linkCompareLyrics": "同时比较内嵌歌词",
+  "@linkCompareLyrics": {
+    "description": "Include lyrics when reviewing tag changes for saved songs"
   },
   "linkMetadataUpdateSubtitle": "将 {name} 上的标签更改应用到从中保存的歌曲",
   "@linkMetadataUpdateSubtitle": {
@@ -16502,18 +17198,6 @@
   "@linkPairUsePin": {
     "description": "Mornye Link pairing: button in the waiting dialog that stops the approval request and asks for the PIN the other device shows instead"
   },
-  "linkPairRequestPending": "请在 {name} 上批准请求。它显示的代码为 {code}；仅当代码一致时才批准。",
-  "@linkPairRequestPending": {
-    "description": "Mornye Link pairing: shown while waiting for the other device to approve the pairing request. {name} is that device's name, {code} the short code it shows next to the request",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "code": {
-        "type": "String"
-      }
-    }
-  },
   "linkPairRequestDenied": "另一台设备已拒绝请求。",
   "@linkPairRequestDenied": {
     "description": "Mornye Link pairing: shown when the other device declines the pairing request"
@@ -16525,5 +17209,84 @@
   "linkPairRequestCancelled": "请求已取消。",
   "@linkPairRequestCancelled": {
     "description": "Mornye Link pairing: the pairing request was stopped on this phone before the other device answered"
+  },
+  "coverViewerOpen": "查看封面",
+  "@coverViewerOpen": {
+    "description": "Menu item and accessibility label that opens a cover picture full screen, where it can be zoomed, saved and shared"
+  },
+  "coverViewerSave": "保存图片",
+  "@coverViewerSave": {
+    "description": "Cover viewer: button that saves the cover picture to the download folder"
+  },
+  "coverViewerShareFailed": "无法分享此封面",
+  "@coverViewerShareFailed": {
+    "description": "Cover viewer: message when the cover picture could not be handed to the share sheet"
+  },
+  "linkDesktopTrustNetworkTitle": "信任此网络",
+  "@linkDesktopTrustNetworkTitle": {
+    "description": "Mornye Link desktop settings: switch that lets new phones on the network the computer was on when it was turned on pair without a PIN and without asking"
+  },
+  "linkDesktopTrustNetworkSubtitle": "此网络上的新手机无需 PIN 或询问即可配对。仅当你开启此功能时这台电脑所在的网络受信任；在其他任何网络上都会询问你。关闭再重新开启，以信任其他网络。",
+  "@linkDesktopTrustNetworkSubtitle": {
+    "description": "Mornye Link desktop settings: explains the Trust this network switch, which remembers the network the computer is on at the moment it is turned on"
+  },
+  "linkDesktopPairRequestTitle": "允许 {name}？",
+  "@linkDesktopPairRequestTitle": {
+    "description": "Mornye Link desktop: title of the dialog shown when a phone asks to pair without a PIN. {name} is the phone's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDesktopPairRequestReplaces": "{name} 已使用此 ID 配对。允许将替换其配对；如果此请求来自其他设备，{name} 需要重新配对。",
+  "@linkDesktopPairRequestReplaces": {
+    "description": "Mornye Link desktop: extra line in the Allow dialog when the asking device uses the ID of a phone that is already paired. {name} is the paired phone's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDesktopPairRequestAllow": "允许",
+  "@linkDesktopPairRequestAllow": {
+    "description": "Mornye Link desktop: button that lets a phone pair without a PIN"
+  },
+  "linkDesktopPairRequestDeny": "拒绝",
+  "@linkDesktopPairRequestDeny": {
+    "description": "Mornye Link desktop: button that refuses a phone's request to pair"
+  },
+  "linkDesktopPairRequestGone": "该请求已不在等待中。",
+  "@linkDesktopPairRequestGone": {
+    "description": "Mornye Link desktop: snackbar when the owner answered a pairing request that had already expired"
+  },
+  "networkStreamQuality": "串流质量",
+  "@networkStreamQuality": {
+    "description": "Section title in a Subsonic connection form: the bit rate songs stream at"
+  },
+  "networkStreamOnWifi": "在 Wi-Fi 上",
+  "@networkStreamOnWifi": {
+    "description": "Label of the streaming quality used on Wi-Fi or Ethernet"
+  },
+  "networkStreamOnMobile": "在移动数据上",
+  "@networkStreamOnMobile": {
+    "description": "Label of the streaming quality used on mobile data"
+  },
+  "networkStreamOriginal": "原始",
+  "@networkStreamOriginal": {
+    "description": "Streaming quality choice: songs play as stored, never converted"
+  },
+  "networkStreamKbps": "{kbps} kbps",
+  "@networkStreamKbps": {
+    "description": "Streaming quality choice: the most a song streams at, in kilobits per second",
+    "placeholders": {
+      "kbps": {
+        "type": "int"
+      }
+    }
+  },
+  "networkStreamQualityDescription": "低于“原始”时，服务器会在播放期间转换无损歌曲，以及超过上限的有损歌曲。已在上限内的歌曲将按原样播放。",
+  "@networkStreamQualityDescription": {
+    "description": "Explains the streaming quality choices of a Subsonic connection"
   }
 }

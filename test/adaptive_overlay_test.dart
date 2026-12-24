@@ -100,8 +100,19 @@ void main() {
             final choiceIcons = tester
                 .widgetList<Icon>(icons('Choice'))
                 .toList();
-            expect(choiceIcons.length, selected ? 2 : 1);
-            for (var i = 0; i < choiceIcons.length; i++) {
+            // Material keeps the check's place in every choice row, hidden
+            // where it is not chosen, so a pick can ease it across.
+            expect(choiceIcons.length, selected || !mornye ? 2 : 1);
+            if (!mornye && !selected) {
+              final mark = tester.widget<AnimatedOpacity>(
+                find.descendant(
+                  of: row('Choice'),
+                  matching: find.byType(AnimatedOpacity),
+                ),
+              );
+              expect(mark.opacity, 0);
+            }
+            for (var i = 0; i < legacyIcons.length; i++) {
               expect(choiceIcons[i].icon, legacyIcons[i].icon);
               expect(choiceIcons[i].color, legacyIcons[i].color);
               expect(
@@ -139,21 +150,28 @@ void main() {
           final pageTheme = theme.copyWith(
             colorScheme: theme.colorScheme.copyWith(primary: Colors.green),
           );
-          await tester.pumpWidget(
-            ProviderScope(
-              overrides: [settingsProvider.overrideWith(_ChoiceSettings.new)],
-              child: _app(
-                theme,
-                Theme(
-                  data: pageTheme,
-                  child: const MornyeSettingsTheme(
-                    child: DownloadSettingsPage(),
+          // A Material phone splits the page: Converting holds the output
+          // choices and Network the concurrent downloads.
+          final phone = !mornye;
+          Future<void> pumpPage(DownloadSettingsSection? section) async {
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [settingsProvider.overrideWith(_ChoiceSettings.new)],
+                child: _app(
+                  theme,
+                  Theme(
+                    data: pageTheme,
+                    child: MornyeSettingsTheme(
+                      child: DownloadSettingsPage(section: section),
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-          await tester.pumpAndSettle();
+            );
+            await tester.pumpAndSettle();
+          }
+
+          await pumpPage(phone ? DownloadSettingsSection.converting : null);
           final container = ProviderScope.containerOf(
             tester.element(find.byType(DownloadSettingsPage)),
           );
@@ -174,6 +192,9 @@ void main() {
               'Up to 3 tracks at once',
             ),
           ]) {
+            if (phone && picker == 'Concurrent downloads') {
+              await pumpPage(DownloadSettingsSection.network);
+            }
             Future<void> open() async {
               await tester.ensureVisible(find.text(picker));
               await tester.pumpAndSettle();
@@ -194,11 +215,29 @@ void main() {
               tester.getSemantics(option(next)),
               isSemantics(isSelected: false, hasTapAction: true),
             );
+            // A phone keeps the check's place in every row, shown only in
+            // the chosen one, so a pick can ease it across.
             final checkmark = find.descendant(
-              of: find.byType(AppBottomSheet),
+              of: phone
+                  ? find.ancestor(
+                      of: option(initial),
+                      matching: find.byType(ListTile),
+                    )
+                  : find.byType(AppBottomSheet),
               matching: find.byIcon(check),
             );
             expect(checkmark, findsOneWidget);
+            if (phone) {
+              final shown = tester
+                  .widgetList<AnimatedOpacity>(
+                    find.descendant(
+                      of: find.byType(AppBottomSheet),
+                      matching: find.byType(AnimatedOpacity),
+                    ),
+                  )
+                  .where((mark) => mark.opacity > 0);
+              expect(shown, hasLength(1));
+            }
             expect(tester.widget<Icon>(checkmark).color, Colors.green);
             expect(tester.getSize(checkmark), Size.square(mornye ? 20 : 24));
             await tester.tap(option(next));
@@ -230,6 +269,7 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.byType(AppBottomSheet), findsNothing);
           }
+          if (phone) await pumpPage(DownloadSettingsSection.converting);
           expect(
             container.read(settingsProvider).autoConvertSmartDither,
             isTrue,
@@ -267,8 +307,13 @@ void main() {
             container.read(settingsProvider).autoConvertSmartDither,
             isFalse,
           );
-          // Without Smart Dither the type choice is disabled.
-          await tapSmartType('TPDF HP');
+          // Without Smart Dither the type choice is disabled, or on a phone
+          // folded away.
+          if (phone) {
+            expect(find.text('Smart Dither type'), findsNothing);
+          } else {
+            await tapSmartType('TPDF HP');
+          }
           expect(
             container.read(settingsProvider).autoConvertSmartDitherHighPass,
             isFalse,

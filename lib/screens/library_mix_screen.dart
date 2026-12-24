@@ -7,6 +7,7 @@ import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_database_models.dart'
     show LocalLibraryItem;
 import 'package:mornye/models/unified_library_item.dart';
@@ -28,7 +29,9 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/library_artist_name.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_related_shelves.dart'
@@ -42,11 +45,13 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
@@ -239,6 +244,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   /// keeps the same playback order and desktop table rows.
   List<UnifiedLibraryItem>? _orderedItems;
   String? _orderedSort;
+  LibraryArtistGrouping? _orderedGrouping;
   Set<String>? _validIds;
   final _desktopRows =
       Map<List<UnifiedLibraryItem>, List<TrackTableRow>>.identity();
@@ -267,7 +273,22 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       if (selectedIds.contains(item.id)) item,
   ];
 
+  /// The page's songs by id, kept while the list stays the same.
+  (List<UnifiedLibraryItem>, Map<String, UnifiedLibraryItem>)? _itemsById;
+
+  SongDrag<UnifiedLibraryItem>? _songDrag(String id) {
+    var cached = _itemsById;
+    if (cached == null || !identical(cached.$1, _items)) {
+      cached = _itemsById = (
+        _items,
+        {for (final item in _items) item.id: item},
+      );
+    }
+    return SongDrag.libraryRow(id, songs: cached.$2, selectedIds: selectedIds);
+  }
+
   ({String? cover, int minutes})? _headerSummary;
+  final _quality = AlbumQualityCache<UnifiedLibraryItem>((item) => item);
 
   ({String? cover, int minutes}) get _summary {
     if (_headerSummary case final summary?) return summary;
@@ -293,20 +314,40 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
 
   @override
   Widget build(BuildContext context) {
+    final grouping = widget.albumSections
+        ? ref.watch(settingsProvider.select((s) => s.libraryArtistGrouping))
+        : null;
     if (_songsProvider case final provider?) {
       final songs = ref.watch(provider);
       _genreSongs = songs;
       // A new read replaces the list; songs deleted here stay out until then.
       if (songs.value case final items?
-          when !identical(items, _loadedGenreSongs)) {
+          when !identical(items, _loadedGenreSongs) ||
+              grouping != _orderedGrouping) {
         _loadedGenreSongs = items;
-        _items = items;
+        // Songs includes guest credits. The desktop Albums pane follows the
+        // same grouping as the list beside it.
+        if (grouping != null && widget.artist != null) {
+          final key = libraryArtistKey(widget.artist);
+          _items = [
+            for (final item in items)
+              if (libraryArtistCredits(
+                item.historyItem?.albumArtist ?? item.localItem?.albumArtist,
+                item.artistName,
+                grouping: grouping,
+              ).containsKey(key))
+                item,
+          ];
+        } else {
+          _items = items;
+        }
       }
     }
     _updateSongOrder(
       widget.albumSections
           ? ref.watch(settingsProvider.select((s) => s.libraryAlbumSortMode))
           : null,
+      grouping,
     );
     // The album layout keeps the page's own gray, as the album grid did.
     if (context.isMornye && !widget.albumSections) {
@@ -319,8 +360,13 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     return _buildPage(context);
   }
 
-  void _updateSongOrder(String? sort) {
-    if (identical(_items, _orderedItems) && sort == _orderedSort) return;
+  void _updateSongOrder(String? sort, LibraryArtistGrouping? grouping) {
+    if (identical(_items, _orderedItems) &&
+        sort == _orderedSort &&
+        grouping == _orderedGrouping) {
+      return;
+    }
+    _orderedGrouping = grouping;
     _headerSummary = null;
     _orderedItems = _items;
     _orderedSort = sort;
@@ -330,7 +376,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       _shown = _items;
     } else {
       if (widget.allArtists) {
-        _groups = artistAlbumGroups(_items, sort: sort);
+        _groups = artistAlbumGroups(_items, sort: sort, grouping: grouping!);
         _sections = [for (final group in _groups) ...group.sections];
       } else {
         _sections = artistAlbumSections(_items, sort: sort);
@@ -355,6 +401,9 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   Widget _buildPage(BuildContext context) {
     final sectioned = widget.albumSections;
     final ids = slideSelectIds;
+    final mixSongs = _genreSongs;
+    final loadingSongs =
+        mixSongs != null && !mixSongs.hasValue && !mixSongs.hasError;
     if (isSelectionMode || selectedIds.isNotEmpty) {
       pruneSelection(_validIds ??= ids.toSet());
     }
@@ -379,63 +428,74 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
             SliverToBoxAdapter(child: _buildArtistHeader(context)),
           if (widget.toolbar case final toolbar?)
             SliverToBoxAdapter(child: toolbar),
-          if (_genreSongs case final songs? when !songs.hasValue)
-            songs.hasError
-                ? SliverToBoxAdapter(
-                    child: Center(
-                      child: ExpressiveButton(
-                        text: true,
-                        icon: const Icon(Icons.refresh),
-                        onPressed: () => ref.invalidate(_songsProvider!),
-                        child: Text(context.l10n.dialogRetry),
+          ...fadeLoadedState(
+            context,
+            loading: loadingSongs,
+            key: const ValueKey('library-mix-state'),
+            [
+              if (_genreSongs case final songs? when !songs.hasValue)
+                songs.hasError
+                    ? SliverToBoxAdapter(
+                        child: Center(
+                          child: ExpressiveButton(
+                            text: true,
+                            icon: const Icon(Icons.refresh),
+                            onPressed: () => ref.invalidate(_songsProvider!),
+                            child: Text(context.l10n.dialogRetry),
+                          ),
+                        ),
+                      )
+                    : SliverToBoxAdapter(
+                        child: TrackListSkeleton(
+                          itemCount: min(widget.genre?.trackCount ?? 8, 8),
+                        ),
+                      )
+              else if (_items.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.music_note_outlined,
+                    title: context.l10n.libraryMixEmpty,
+                  ),
+                )
+              else if (widget.allArtists)
+                // A whole Library is long: each part builds as it comes near.
+                for (final (index, group) in _groups.indexed) ...[
+                  DesktopLazySliver(
+                    key: ValueKey('all-artists:${group.name}'),
+                    estimate: desktopAllArtistsHeaderExtent(first: index == 0),
+                    builder: (context) => SliverToBoxAdapter(
+                      child: _buildGroupHeader(
+                        context,
+                        group,
+                        first: index == 0,
                       ),
                     ),
-                  )
-                : SliverToBoxAdapter(
-                    child: TrackListSkeleton(
-                      itemCount: min(widget.genre?.trackCount ?? 8, 8),
+                  ),
+                  for (final section in group.sections)
+                    DesktopLazySliver(
+                      key: ValueKey(
+                        'all-artists:${group.name}:'
+                        '${section.album.source}:${section.album.key}',
+                      ),
+                      estimate: desktopArtistAlbumEstimate(section),
+                      builder: (context) => _buildAlbumSection(
+                        context,
+                        section,
+                        ids,
+                        albumArtist: group.name,
+                      ),
                     ),
-                  )
-          else if (_items.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: EmptyState(
-                icon: Icons.music_note_outlined,
-                title: context.l10n.libraryMixEmpty,
-              ),
-            )
-          else if (widget.allArtists)
-            // A whole Library is long: each part builds as it comes near.
-            for (final (index, group) in _groups.indexed) ...[
-              DesktopLazySliver(
-                key: ValueKey('all-artists:${group.name}'),
-                estimate: desktopAllArtistsHeaderExtent(first: index == 0),
-                builder: (context) => SliverToBoxAdapter(
-                  child: _buildGroupHeader(context, group, first: index == 0),
-                ),
-              ),
-              for (final section in group.sections)
-                DesktopLazySliver(
-                  key: ValueKey(
-                    'all-artists:${group.name}:'
-                    '${section.album.source}:${section.album.key}',
-                  ),
-                  estimate: desktopArtistAlbumEstimate(section),
-                  builder: (context) => _buildAlbumSection(
-                    context,
-                    section,
-                    ids,
-                    albumArtist: group.name,
-                  ),
-                ),
-            ]
-          else if (sectioned)
-            for (final section in _sections)
-              _buildAlbumSection(context, section, ids)
-          else if (isDesktopPlatform)
-            _buildDesktopTable(context, ids)
-          else
-            _buildTrackList(context),
+                ]
+              else if (sectioned)
+                for (final section in _sections)
+                  _buildAlbumSection(context, section, ids)
+              else if (isDesktopPlatform)
+                _buildDesktopTable(context, ids)
+              else
+                _buildTrackList(context),
+            ],
+          ),
         ],
         selectionBarBuilder: showsSelectionBar
             ? _selectionBarBuilder(context, ids)
@@ -491,10 +551,11 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     );
   }
 
-  Future<void> _reEnrichSelected() => reEnrichLibraryTracks(
+  Future<void> _reEnrichSelected(ReEnrichTask task) => reEnrichLibraryTracks(
     context,
     ref,
     _selectedItems,
+    task: task,
     isActive: () => mounted,
     onSelectionHide: () async {
       setState(() => isSelectionMode = false);
@@ -551,6 +612,14 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     // A page left with no songs has nothing to play or save.
     final empty = count == 0;
     final (:cover, :minutes) = _summary;
+    final quality = widget.album == null
+        ? null
+        : _quality.read(
+            _items,
+            ref.watch(
+              settingsProvider.select((s) => s.libraryQualityLabelMode),
+            ),
+          );
     Widget artwork(double size) => switch (widget.album) {
       final album? => SizedBox.square(
         dimension: size,
@@ -576,6 +645,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 libraryMixSubtitle(l10n, mix),
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    : !context.isMornye
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         color: context.isMornye
                             ? colorScheme.primary
@@ -594,6 +665,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         items: [
           if (count != null && !empty) HeaderMetaItem(l10n.tracksCount(count)),
           if (minutes > 0) HeaderMetaItem(l10n.listeningStatsMinutes(minutes)),
+          if (quality != null) AlbumQualityMeta(quality),
           if (mix != null) HeaderMetaItem(l10n.homeMixUpdatedDaily),
         ],
       ),
@@ -926,6 +998,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         markedRow: _markedRow,
         onSelect: applyDesktopClick,
         onActivate: (id) => _play(_shownIndex(section, id)),
+        songDrag: _songDrag,
         onContextMenu: (id, position) {
           showSelectionMenu(
             id,
@@ -974,6 +1047,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                   return TrackCard(
                     style: collectionTrackCardStyle(context),
                     leadingArtwork: true,
+                    leadingWidth: tokens.coverCompact,
                     leading: ClipRRect(
                       borderRadius: BorderRadius.circular(tokens.radiusThumb),
                       child: LibraryItemArtwork(
@@ -1043,9 +1117,12 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
           TrackTableColumn.album,
           TrackTableColumn.duration,
         ],
+        // Every row has the same cover and one line of text.
+        uniformRowHeight: true,
         selectedIds: selectedIds,
         onSelect: applyDesktopClick,
         onActivate: (id) => _play(ids.indexOf(id)),
+        songDrag: _songDrag,
         onContextMenu: (id, position) {
           showSelectionMenu(
             id,

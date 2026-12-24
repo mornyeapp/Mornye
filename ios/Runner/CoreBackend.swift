@@ -342,6 +342,10 @@ final class RustCoreBackend: CoreBackend {
 
     private func directoryAliases(_ value: String, sources: String, data: String) throws -> [String] {
         guard value.hasPrefix("/") else { throw failure("Output directories must be absolute") }
+        // Folder names come from song details; a step up would leave the chosen folder.
+        guard !value.split(separator: "/").contains("..") else {
+            throw failure("Output directories must not contain '..'")
+        }
         let url = URL(fileURLWithPath: value)
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
         guard path != "/", ![sources, data].contains(where: {

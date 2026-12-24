@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 
@@ -14,12 +16,17 @@ class ScrollEdgeFade extends StatefulWidget {
   /// over it, for scrollables on cards or translucent surfaces.
   final bool fadeContent;
 
+  /// With [fadeContent], also fades the leading edge as content scrolls
+  /// past it.
+  final bool leading;
+
   const ScrollEdgeFade({
     super.key,
     required this.child,
     this.axis = Axis.vertical,
     this.size = 96,
     this.fadeContent = false,
+    this.leading = false,
   });
 
   @override
@@ -29,10 +36,21 @@ class ScrollEdgeFade extends StatefulWidget {
 class _ScrollEdgeFadeState extends State<ScrollEdgeFade> {
   bool _hasMore = false;
 
+  /// How much of the leading fade shows: it follows the scroll itself.
+  double _passed = 0;
+
   bool _onMetrics(ScrollMetrics metrics) {
     if (metrics.axis == widget.axis) {
       final hasMore = metrics.extentAfter > 8;
-      if (hasMore != _hasMore) setState(() => _hasMore = hasMore);
+      final passed = widget.leading
+          ? (metrics.extentBefore / widget.size).clamp(0.0, 1.0)
+          : 0.0;
+      if (hasMore != _hasMore || passed != _passed) {
+        setState(() {
+          _hasMore = hasMore;
+          _passed = passed;
+        });
+      }
     }
     return false;
   }
@@ -74,8 +92,16 @@ class _ScrollEdgeFadeState extends State<ScrollEdgeFade> {
               end: horizontal
                   ? AlignmentDirectional.centerEnd.resolve(textDirection)
                   : Alignment.bottomCenter,
-              stops: [start, 1],
+              stops: [
+                if (_passed > 0) ...[0, math.min(1 - start, start)],
+                start,
+                1,
+              ],
               colors: [
+                if (_passed > 0) ...[
+                  Colors.white.withValues(alpha: 1 - _passed),
+                  Colors.white,
+                ],
                 Colors.white,
                 Colors.white.withValues(alpha: 1 - strength),
               ],

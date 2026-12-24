@@ -12,14 +12,17 @@ import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
 import 'support/tooltip_finder.dart';
@@ -587,6 +590,168 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(equalizerProvider).presets, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets(
+      mornye
+          ? 'a Mornye preset pick closes the sheet at once'
+          : 'a Material preset pick shows its check before the sheet closes',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const EqualizerScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (mornye) {
+          await tester.tap(find.text('Presets'));
+        } else {
+          await tester.tap(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is AppMenuButton && widget.tooltip == 'Presets',
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Manage presets'));
+        }
+        await tester.pumpAndSettle();
+        final options = find.byType(AppSheetOptions);
+        Finder row(String name) => find.ancestor(
+          of: find.descendant(of: options, matching: find.text(name)),
+          matching: find.byType(AppSheetOption),
+        );
+        if (!mornye) {
+          // The check keeps its place at the end of every row.
+          expect(
+            find.descendant(
+              of: row('Flat'),
+              matching: find.byType(SettingsChoiceMark),
+            ),
+            findsOneWidget,
+          );
+        }
+        await tester.tap(
+          find.descendant(of: options, matching: find.text('Rock')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        // The preset plays at once either way.
+        expect(container.read(equalizerProvider).settings.gains.first, 4);
+        if (mornye) {
+          await tester.pumpAndSettle();
+        } else {
+          expect(options, findsOneWidget);
+          expect(
+            tester
+                .widget<SettingsChoiceMark>(
+                  find.descendant(
+                    of: row('Rock'),
+                    matching: find.byType(SettingsChoiceMark),
+                  ),
+                )
+                .selected,
+            isTrue,
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(options, findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  testWidgets('whole kilohertz bands leave out the decimal', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EqualizerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1k'), findsOneWidget);
+    expect(find.text('16k'), findsOneWidget);
+    expect(find.text('1.0k'), findsNothing);
+  });
+
+  testWidgets('a changed band eases its gain badge out when reset', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EqualizerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final notifier = container.read(equalizerProvider.notifier);
+    final settings = container.read(equalizerProvider).settings;
+    notifier.update(settings.copyWith(gains: [3, ...settings.gains.skip(1)]));
+    await tester.pumpAndSettle();
+    final badge = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is Tooltip && widget.message == 'Reset 31 Hz',
+      ),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Material && widget.shape is StadiumBorder,
+      ),
+    );
+    double fill() => tester.widget<Material>(badge).color!.a;
+    final full = AppTheme.light().colorScheme.secondaryContainer.a;
+    expect(fill(), full);
+    // The badge gives under the press that resets the band.
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is Tooltip && widget.message == 'Reset 31 Hz',
+        ),
+        matching: find.byType(ExpressivePressable),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(badge);
+    await tester.pump();
+    expect(container.read(equalizerProvider).settings.gains.first, 0);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(fill(), inExclusiveRange(0, full));
+    await tester.pumpAndSettle();
+    expect(fill(), 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 350));
   });
 
   for (final mornye in [false, true]) {

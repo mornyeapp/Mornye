@@ -41,6 +41,8 @@ class LinkHostRouter {
 
   bool handles(String op) => _handlers.containsKey(op);
 
+  Iterable<String> get ops => _handlers.keys;
+
   /// Runs the handler for [request]. Errors other than [LinkException]
   /// become `unavailable` so a feature bug never hangs the phone.
   Future<Object?> dispatch(LinkRequest request) async {
@@ -87,7 +89,6 @@ class LinkCatalogSong {
 /// The desktop's identity index over the last catalog export, so features
 /// can turn app tracks into catalog song ids and back.
 abstract interface class LinkCatalogIndex {
-  /// The catalog song for [id], or null.
   LinkCatalogSong? songById(String id);
 
   /// The best catalog match for [ref] by the [TrackRef] resolution order.

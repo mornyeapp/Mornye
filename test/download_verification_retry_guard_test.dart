@@ -4,6 +4,62 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/providers/download_verification_retry_guard.dart';
 
 void main() {
+  test(
+    'one browser, separate provider decisions, and independent cancellation',
+    () async {
+      final coordinator = DownloadVerificationWaitCoordinator();
+      final grant = Completer<bool>();
+      var browsers = 0;
+      var decisions = 0;
+      Future<bool> request(String item, String service) =>
+          coordinator.waitForGrant(
+            itemId: item,
+            service: service,
+            serializeBrowser: true,
+            startFlow: (_) async {
+              decisions++;
+              if (service == 'example.b') return true;
+              browsers++;
+              return grant.future;
+            },
+          );
+      final a = request('1', 'example.a');
+      final duplicate = request('2', 'example.a');
+      final cancelled = request('3', 'example.c');
+      final b = request('4', 'example.b');
+      coordinator.cancelItem('3');
+      expect(await cancelled, isFalse);
+      expect(decisions, 1);
+      grant.complete(true);
+      expect(await Future.wait([a, duplicate, b]), [true, true, true]);
+      expect(decisions, 2);
+      expect(browsers, 1);
+    },
+  );
+
+  test(
+    'a failed browser flow releases the next provider without granting it',
+    () async {
+      final coordinator = DownloadVerificationWaitCoordinator();
+      final grant = Completer<bool>();
+      final first = coordinator.waitForGrant(
+        itemId: '1',
+        service: 'example.a',
+        serializeBrowser: true,
+        startFlow: (_) => grant.future,
+      );
+      final second = coordinator.waitForGrant(
+        itemId: '2',
+        service: 'example.b',
+        serializeBrowser: true,
+        startFlow: (_) async => true,
+      );
+      grant.complete(false);
+      expect(await first, isFalse);
+      expect(await second, isTrue);
+    },
+  );
+
   group('DownloadVerificationRetryGuard', () {
     test('failed challenge attempts do not consume the granted retry', () {
       final guard = DownloadVerificationRetryGuard();

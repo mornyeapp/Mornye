@@ -1,8 +1,10 @@
 package com.zarz.mornye
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -21,31 +23,70 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import java.text.NumberFormat
 import org.json.JSONObject
 
 /** Bottom sheet that styles one player widget, previewing the real widget live. */
 class PlayerWidgetConfigurationActivity : Activity() {
+    companion object {
+        private const val EDIT_DEFAULTS = "com.zarz.mornye.EDIT_PLAYER_WIDGET_DEFAULTS"
+
+        /** The tallest the preview grows, in dp; a taller widget is drawn smaller. */
+        private const val PREVIEW_MAX_HEIGHT = 220
+
+        /** Launchers can omit the Edit shortcut even on reconfigurable widgets. */
+        fun openFromSettings(activity: Activity) {
+            val manager = AppWidgetManager.getInstance(activity)
+            val provider = ComponentName(activity, PlayerWidgetProvider::class.java)
+            val ids = manager.getAppWidgetIds(provider).sortedArray()
+            fun open(id: Int) {
+                activity.startActivity(Intent(activity, PlayerWidgetConfigurationActivity::class.java).apply {
+                    if (id == PlayerWidgetStyle.DEFAULTS) action = EDIT_DEFAULTS
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                })
+            }
+            if (ids.size <= 1) {
+                open(ids.firstOrNull() ?: PlayerWidgetStyle.DEFAULTS)
+                return
+            }
+            val labels = ids.mapIndexed { index, id ->
+                val (width, height) = PlayerWidgetProvider.dimensions(manager, id)
+                activity.getString(R.string.player_widget_instance, index + 1, width, height)
+            }
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.player_widget_select)
+                .setItems(labels.toTypedArray()) { _, index -> open(ids[index]) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var theme = "artwork"
     private var showArtist = true
     private var transparency = 0
+    private var look = "detailed"
     private var cover: Bitmap? = null
     private lateinit var state: JSONObject
     private lateinit var sheet: View
     private lateinit var preview: FrameLayout
     private val tiles = mutableListOf<Pair<String, LinearLayout>>()
+    private val segments = mutableListOf<Pair<String, TextView>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setResult(RESULT_CANCELED)
         widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
+        val defaults = widgetId == PlayerWidgetStyle.DEFAULTS
+        if (defaults && intent.action != EDIT_DEFAULTS) { finish(); return }
         val prefs = PlayerWidgetProvider.preferences(this)
-        theme = prefs.getString("theme_$widgetId", "artwork") ?: "artwork"
-        showArtist = prefs.getBoolean("artist_$widgetId", true)
-        transparency = prefs.getInt("clear_$widgetId", 0).coerceIn(0, 100)
+        val style = PlayerWidgetStyle.read(prefs, widgetId)
+        theme = style.theme
+        showArtist = style.artist
+        transparency = style.transparency
+        look = style.look
         state = PlayerWidgetProvider.state(this)
         cover = PlayerWidgetProvider.cover(this, state)
 
@@ -77,6 +118,27 @@ class PlayerWidgetConfigurationActivity : Activity() {
             tiles += key to tile
         }
 
+        val looks = findViewById<LinearLayout>(R.id.config_looks)
+        listOf(
+            "detailed" to R.string.player_widget_layout_detailed,
+            PLAYER_WIDGET_CLASSIC to R.string.player_widget_layout_classic,
+        ).forEachIndexed { index, (key, label) ->
+            val segment = TextView(this).apply {
+                text = getString(label)
+                textSize = 14f
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    if (look != key) { look = key; refresh() }
+                }
+            }
+            looks.addView(segment, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                if (index > 0) marginStart = dp(2)
+            })
+            segments += key to segment
+        }
+
         val artist = findViewById<Switch>(R.id.config_artist)
         artist.isChecked = showArtist
         artist.setOnCheckedChangeListener { _, checked -> showArtist = checked; refresh() }
@@ -95,9 +157,28 @@ class PlayerWidgetConfigurationActivity : Activity() {
             override fun onStopTrackingTouch(bar: SeekBar) = Unit
         })
 
-        findViewById<View>(R.id.config_save).setOnClickListener {
-            prefs.edit().putString("theme_$widgetId", theme).putBoolean("artist_$widgetId", showArtist)
-                .putInt("clear_$widgetId", transparency).apply()
+        val save = findViewById<TextView>(R.id.config_save)
+        val manager = AppWidgetManager.getInstance(this)
+        val canPin = defaults && Build.VERSION.SDK_INT >= 26 &&
+            runCatching { manager.isRequestPinAppWidgetSupported }.getOrDefault(false)
+        if (defaults) {
+            save.setText(if (canPin) R.string.player_widget_add else R.string.player_widget_save_defaults)
+            findViewById<TextView>(R.id.config_description).setText(
+                if (canPin) R.string.player_widget_new else R.string.player_widget_manual,
+            )
+        }
+        save.setOnClickListener {
+            PlayerWidgetStyle(theme, showArtist, transparency, look).save(prefs, widgetId)
+            if (defaults) {
+                if (canPin && Build.VERSION.SDK_INT >= 26) {
+                    val provider = ComponentName(this, PlayerWidgetProvider::class.java)
+                    if (!runCatching { manager.requestPinAppWidget(provider, null, null) }.getOrDefault(false)) {
+                        Toast.makeText(this, R.string.player_widget_manual, Toast.LENGTH_LONG).show()
+                    }
+                }
+                finish()
+                return@setOnClickListener
+            }
             val app = applicationContext
             val id = widgetId
             PlayerWidgetProvider.widgetExecutor.execute {
@@ -124,16 +205,56 @@ class PlayerWidgetConfigurationActivity : Activity() {
         super.onDestroy()
     }
 
+    /** The placed widget's own size in dp, or a 4x2 stand-in before a launcher gives one. */
+    private fun previewSize(available: Int): Pair<Int, Int> {
+        if (widgetId != PlayerWidgetStyle.DEFAULTS) {
+            val options = AppWidgetManager.getInstance(this).getAppWidgetOptions(widgetId)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            if (width > 0 && height > 0) return width to height
+        }
+        return available to 148
+    }
+
     private fun refresh() {
-        val width = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 48
-        val views = PlayerWidgetProvider.render(this, state, cover, theme, showArtist, width, 148, transparency)
+        val density = resources.displayMetrics.density
+        val available = (resources.displayMetrics.widthPixels / density).toInt() - 48
+        // Layouts differ by size, so the preview is the widget at its own size.
+        val (width, height) = previewSize(available)
+        val scale = playerWidgetPreviewScale(width, height, available, PREVIEW_MAX_HEIGHT)
+        val views = PlayerWidgetProvider.render(this, state, cover, theme, showArtist, width, height, transparency, look)
+        val widget = views.apply(this, preview).apply {
+            pivotX = 0f
+            pivotY = 0f
+            scaleX = scale
+            scaleY = scale
+        }
         preview.removeAllViews()
-        preview.addView(InertFrame(this).apply { addView(views.apply(this@PlayerWidgetConfigurationActivity, this)) })
+        preview.layoutParams = preview.layoutParams.apply { this.height = (height * scale * density).toInt() }
+        preview.addView(
+            InertFrame(this).apply {
+                addView(widget, FrameLayout.LayoutParams((width * density).toInt(), (height * density).toInt()))
+            },
+            FrameLayout.LayoutParams(
+                (width * scale * density).toInt(), (height * scale * density).toInt(), Gravity.CENTER_HORIZONTAL,
+            ),
+        )
+        val classic = look == PLAYER_WIDGET_CLASSIC
+        val detail = getString(
+            if (classic) R.string.player_widget_layout_classic_description
+            else R.string.player_widget_layout_detailed_description,
+        )
+        // A station has no length, so its widget draws no line in either layout.
+        val lineless = !classic && state.optBoolean("canPlay") && state.optLong("duration") <= 0 &&
+            playerWidgetShowsProgress(playerWidgetSize(width, height), height)
+        findViewById<TextView>(R.id.config_look_description).text =
+            if (lineless) "$detail ${getString(R.string.player_widget_layout_no_length)}" else detail
         // A see-through widget needs something behind it to be judged.
         preview.background = if (transparency > 0) wallpaperStandIn else null
         findViewById<TextView>(R.id.config_transparency_value).text =
             NumberFormat.getPercentInstance().format(transparency / 100.0)
         for ((key, tile) in tiles) select(tile, key == theme)
+        segments.forEachIndexed { index, (key, segment) -> selectSegment(segment, key == look, index, segments.size) }
     }
 
     /**
@@ -204,6 +325,27 @@ class PlayerWidgetConfigurationActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", if (selected) Typeface.BOLD else Typeface.NORMAL)
         }
         tile.isSelected = selected
+    }
+
+    /**
+     * A connected button group: round outer ends, small inner corners, and
+     * the chosen segment filled and fully round.
+     */
+    private fun selectSegment(segment: TextView, selected: Boolean, index: Int, count: Int) {
+        val round = dp(24).toFloat()
+        val inner = dp(8).toFloat()
+        val start = if (selected || index == 0) round else inner
+        val end = if (selected || index == count - 1) round else inner
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val left = if (rtl) end else start
+        val right = if (rtl) start else end
+        segment.background = GradientDrawable().apply {
+            setColor(getColor(if (selected) R.color.widgetAccent else R.color.widgetTrack))
+            cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left)
+        }
+        segment.setTextColor(getColor(if (selected) R.color.widgetOnAccent else R.color.widgetTextPrimary))
+        segment.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        segment.isSelected = selected
     }
 
     private fun block(color: Int, width: Int, height: Int, radius: Int) = View(this).apply {

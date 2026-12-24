@@ -409,9 +409,9 @@ void main() {
       sharing.receive(
         SharedLyricsTranslation(
           sourceHash: LyricsTranslationSource.of(englishLyrics).hash,
-          language: 'id',
+          language: 'es',
           updatedMs: 100,
-          result: const LyricsTranslationResult(['Halo', 'Dunia']),
+          result: const LyricsTranslationResult(['Hola', 'Mundo']),
         ),
       );
       await Future<void>.delayed(Duration.zero);
@@ -421,7 +421,7 @@ void main() {
       );
       expect(
         controller.display(englishLyrics).lines.map((line) => line.translation),
-        ['Halo', 'Dunia', 'Halo'],
+        ['Hola', 'Mundo', 'Hola'],
       );
       final different = ParsedLyrics(
         synced: true,
@@ -471,13 +471,13 @@ void main() {
         .receive(
           SharedLyricsTranslation(
             sourceHash: LyricsTranslationSource.of(englishLyrics).hash,
-            language: 'id',
+            language: 'es',
             updatedMs: 100,
-            result: const LyricsTranslationResult(['Halo', 'Dunia']),
+            result: const LyricsTranslationResult(['Hola', 'Mundo']),
           ),
         );
     await Future<void>.delayed(Duration.zero);
-    expect(controller.display(englishLyrics).lines.first.translation, 'Halo');
+    expect(controller.display(englishLyrics).lines.first.translation, 'Hola');
     container
         .read(settingsProvider.notifier)
         .setLyricsTranslationLanguage('ja');
@@ -497,15 +497,15 @@ void main() {
     sharing.receive(
       SharedLyricsTranslation(
         sourceHash: LyricsTranslationSource.of(englishLyrics).hash,
-        language: 'id',
+        language: 'es',
         updatedMs: 100,
-        result: const LyricsTranslationResult(['Halo', 'Dunia']),
+        result: const LyricsTranslationResult(['Hola', 'Mundo']),
       ),
     );
     await pumpEventQueue();
     cache.readGate.complete(const LyricsTranslationResult(['Old', 'Cache']));
     await pumpEventQueue();
-    expect(controller.display(englishLyrics).lines.first.translation, 'Halo');
+    expect(controller.display(englishLyrics).lines.first.translation, 'Hola');
     expect(published, isEmpty);
     expect(fixture.requests, isEmpty);
   });
@@ -589,6 +589,84 @@ void main() {
     );
     controller.display(translated);
     await pumpEventQueue();
+    expect(fixture.requests, hasLength(1));
+  });
+
+  test('turning automatic translation on reaches the song shown', () async {
+    final container = await fixture.containerFor();
+    final controller = container.read(lyricsTranslationProvider.notifier);
+    controller.display(englishLyrics);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(fixture.requests, isEmpty);
+
+    // What the player does: draws again when the results change.
+    container.listen(
+      lyricsTranslationProvider.select((state) => state.results),
+      (_, _) => controller.display(englishLyrics),
+    );
+    container.read(settingsProvider.notifier).setLyricsAutoTranslate(true);
+    await _until(
+      () => container.read(lyricsTranslationProvider).results.isNotEmpty,
+    );
+    expect(fixture.requests, hasLength(1));
+  });
+
+  test('adding the key reaches the song shown', () async {
+    final keys = <String, String>{};
+    final container = await fixture.containerFor(
+      settings: translationSettings.copyWith(lyricsAutoTranslate: true),
+      keys: keys,
+    );
+    final controller = container.read(lyricsTranslationProvider.notifier);
+    container.listen(
+      lyricsTranslationProvider.select((state) => state.results),
+      (_, _) => controller.display(englishLyrics),
+    );
+    controller.display(englishLyrics);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(fixture.requests, isEmpty);
+
+    keys['openai'] = 'sk-test';
+    container.invalidate(lyricsAiKeyProvider('openai'));
+    await _until(
+      () => container.read(lyricsTranslationProvider).results.isNotEmpty,
+    );
+    expect(fixture.requests, hasLength(1));
+  });
+
+  test('a translation a skip ended runs when the song is back', () async {
+    final container = await fixture.containerFor(
+      settings: translationSettings.copyWith(lyricsAutoTranslate: true),
+    );
+    final controller = container.read(lyricsTranslationProvider.notifier);
+    fixture.gate = Completer<void>();
+    controller.display(englishLyrics);
+    await _until(() => fixture.requests.isNotEmpty);
+    fixture.mediaItems.add(const MediaItem(id: 'song-b', title: 'B'));
+    await _until(() => container.read(lyricsTranslationProvider).job == null);
+    fixture.gate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    fixture.mediaItems.add(const MediaItem(id: 'song-a', title: 'A'));
+    await pumpEventQueue();
+    controller.display(englishLyrics);
+    await _until(() => fixture.requests.length == 2);
+    expect(fixture.requests, hasLength(2));
+  });
+
+  test('a translation stopped by hand stays stopped', () async {
+    final container = await fixture.containerFor(
+      settings: translationSettings.copyWith(lyricsAutoTranslate: true),
+    );
+    final controller = container.read(lyricsTranslationProvider.notifier);
+    fixture.gate = Completer<void>();
+    controller.display(englishLyrics);
+    await _until(() => fixture.requests.isNotEmpty);
+    controller.cancel();
+    fixture.gate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    controller.display(englishLyrics);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(fixture.requests, hasLength(1));
   });
 

@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/link/desktop/link_phone_host_backend.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -78,7 +80,10 @@ class LinkPairedDevice {
     this.pairedMs = 0,
     this.lastSeenMs = 0,
     this.connected = false,
-  });
+    this.permissions,
+    Set<LinkPermission>? chosen,
+    this.subsonicOnly = false,
+  }) : chosen = chosen ?? permissions;
 
   factory LinkPairedDevice.fromJson(Map<String, dynamic> json) =>
       LinkPairedDevice(
@@ -88,6 +93,9 @@ class LinkPairedDevice {
         pairedMs: _int(json['pairedMs']),
         lastSeenMs: _int(json['lastSeenMs']),
         connected: json['connected'] == true,
+        permissions: linkPermissionsFromJson(json['permissions']),
+        chosen: linkChosenPermissionsFromJson(json['chosen']),
+        subsonicOnly: json['subsonicOnly'] == true,
       );
 
   final String deviceId;
@@ -99,15 +107,44 @@ class LinkPairedDevice {
   final int lastSeenMs;
   final bool connected;
 
+  /// What the device may do here; null from a server without permissions,
+  /// which allows everything.
+  final Set<LinkPermission>? permissions;
+
+  /// The owner's choices, also those that wait for a requirement to be on;
+  /// [permissions] when the server does not tell them apart.
+  final Set<LinkPermission>? chosen;
+
+  /// A Subsonic app key that reaches only the Subsonic API.
+  final bool subsonicOnly;
+
   bool get isSubsonicApp => platform == 'subsonic';
+
+  bool allows(LinkPermission permission) =>
+      permissions?.contains(permission) ?? true;
+
+  LinkPairedDevice withPermissions(Set<LinkPermission> chosen) =>
+      LinkPairedDevice(
+        deviceId: deviceId,
+        name: name,
+        platform: platform,
+        pairedMs: pairedMs,
+        lastSeenMs: lastSeenMs,
+        connected: connected,
+        permissions: linkEffectivePermissions(chosen),
+        chosen: chosen,
+        subsonicOnly: subsonicOnly,
+      );
 }
 
-/// An open pairing window.
 class LinkPairingWindow {
   const LinkPairingWindow({
     required this.pin,
     required this.expiresMs,
     required this.fingerprint,
+    this.secret = '',
+    this.serverId = '',
+    this.addresses = const [],
   });
 
   factory LinkPairingWindow.fromJson(Map<String, dynamic> json) =>
@@ -115,6 +152,9 @@ class LinkPairingWindow {
         pin: _string(json['pin']),
         expiresMs: _int(json['expiresMs']),
         fingerprint: _string(json['fingerprint']).toLowerCase(),
+        secret: _string(json['secret']),
+        serverId: _string(json['serverId']),
+        addresses: _strings(json['addresses']),
       );
 
   final String pin;
@@ -122,6 +162,27 @@ class LinkPairingWindow {
   /// When the window closes, in Unix milliseconds.
   final int expiresMs;
   final String fingerprint;
+
+  /// The secret of the code to scan, longer than the PIN.
+  final String secret;
+  final String serverId;
+
+  /// Where phones reach the server, as `https://<ip>:<port>`.
+  final List<String> addresses;
+
+  /// The text of the code to scan, or null without what it needs, such as an
+  /// address on the network.
+  String? get scanText {
+    final uris = [for (final address in addresses) ?Uri.tryParse(address)];
+    if (uris.isEmpty) return null;
+    return LinkPairingCode(
+      fingerprint: fingerprint,
+      secret: secret,
+      serverId: serverId,
+      port: uris.first.port,
+      hosts: [for (final uri in uris.take(LinkPairingCode.maxHosts)) uri.host],
+    ).encode();
+  }
 }
 
 /// A key minted for a third-party Subsonic app.
@@ -195,6 +256,7 @@ class LinkPairRequestAsked extends LinkPairRequestEvent {
     required this.name,
     required this.platform,
     this.address = '',
+    this.code = '',
     this.expiresMs = 0,
   }) : super(requestId);
 
@@ -205,6 +267,7 @@ class LinkPairRequestAsked extends LinkPairRequestEvent {
         name: _string(json['name']),
         platform: _string(json['platform']),
         address: _string(json['address']),
+        code: _string(json['code']),
         expiresMs: _int(json['expiresMs']),
       );
 
@@ -215,11 +278,15 @@ class LinkPairRequestAsked extends LinkPairRequestEvent {
   /// The phone's IP address.
   final String address;
 
+  /// The six digits the phone shows too.
+  final String code;
+
   /// When the request expires unanswered, in Unix milliseconds.
   final int expiresMs;
 }
 
-/// A request expired before anyone answered it (`linkPairRequestEnded`).
+/// A request expired before anyone answered it, or the phone asked again
+/// and shows another code now (`linkPairRequestEnded`).
 class LinkPairRequestEnded extends LinkPairRequestEvent {
   const LinkPairRequestEnded(super.requestId);
 
@@ -251,6 +318,14 @@ abstract interface class LinkDesktopBackend {
   Future<void> endPairing();
   Future<List<LinkPairedDevice>> devices();
   Future<void> revoke(String deviceId);
+
+  /// Sets what [deviceId] may do, at once for its live session; returns the
+  /// choices as stored. Those whose requirements are off are kept but do
+  /// not count.
+  Future<Set<LinkPermission>> setPermissions(
+    String deviceId,
+    Set<LinkPermission> permissions,
+  );
   Future<LinkAppKey> createKey(String name);
   Future<void> reply(String requestId, {Object? result, LinkException? error});
 
@@ -376,6 +451,18 @@ class PlatformLinkDesktopBackend implements LinkDesktopBackend {
 
   @override
   Future<void> revoke(String deviceId) => PlatformBridge.linkRevoke(deviceId);
+
+  @override
+  Future<Set<LinkPermission>> setPermissions(
+    String deviceId,
+    Set<LinkPermission> permissions,
+  ) async => linkStoredPermissions(
+    await PlatformBridge.linkSetPermissions(
+      deviceId,
+      linkPermissionsToJson(permissions),
+    ),
+    permissions,
+  );
 
   @override
   Future<LinkAppKey> createKey(String name) async =>

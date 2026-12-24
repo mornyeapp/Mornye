@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/expressive_seek_track.dart';
@@ -20,6 +21,10 @@ class PlaybackSeekSlider extends StatefulWidget {
   /// the thumb, to line up with the artwork above it.
   final bool edgeAligned;
 
+  /// Material only: a plain slider that fills its box and takes its whole
+  /// look from the [SliderTheme], for the desktop player's edge.
+  final bool bare;
+
   const PlaybackSeekSlider({
     super.key,
     required this.position,
@@ -29,6 +34,7 @@ class PlaybackSeekSlider extends StatefulWidget {
     this.playing = false,
     this.hairline = false,
     this.edgeAligned = false,
+    this.bare = false,
   });
 
   @override
@@ -53,6 +59,19 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
     if (session != null) {
       widget.preview?.update(session, Duration(milliseconds: value.round()));
     }
+  }
+
+  /// Whether a finger holds the Material track, which answers it.
+  bool _held = false;
+
+  void _hold(double value) {
+    setState(() => _held = true);
+    _start(value);
+  }
+
+  Future<void> _letGo(double value) {
+    setState(() => _held = false);
+    return _commit(value);
   }
 
   Future<void> _adjust(double value) {
@@ -97,6 +116,7 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
       String percentage(double milliseconds) =>
           '${(milliseconds / maxMs * 100).clamp(0, 100).round()}%';
       return Semantics(
+        label: context.l10n.playbackSeekBar,
         slider: true,
         enabled: enabled,
         excludeSemantics: true,
@@ -134,28 +154,38 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
         ),
       );
     }
+    final slider = MergeSemantics(
+      child: Semantics(
+        label: context.l10n.playbackSeekBar,
+        child: Slider(
+          value: enabled
+              ? (_previewMs ?? widget.position.inMilliseconds.toDouble()).clamp(
+                  0,
+                  maxMs,
+                )
+              : 0,
+          max: maxMs,
+          // Edge aligned keeps the default 48dp height around the 20dp thumb.
+          padding: widget.bare
+              ? EdgeInsets.zero
+              : widget.edgeAligned
+              ? const EdgeInsets.symmetric(vertical: 14)
+              : null,
+          onChangeStart: enabled ? _hold : null,
+          onChanged: enabled ? _preview : null,
+          onChangeEnd: enabled ? _letGo : null,
+        ),
+      ),
+    );
+    if (widget.bare) return slider;
     return ExpressiveSeekTrack(
       playing:
           widget.playing &&
           enabled &&
           widget.position < widget.duration &&
           _previewMs == null,
-      child: Slider(
-        value: enabled
-            ? (_previewMs ?? widget.position.inMilliseconds.toDouble()).clamp(
-                0,
-                maxMs,
-              )
-            : 0,
-        max: maxMs,
-        // Keeps the default 48dp height around the 20dp thumb.
-        padding: widget.edgeAligned
-            ? const EdgeInsets.symmetric(vertical: 14)
-            : null,
-        onChangeStart: enabled ? _start : null,
-        onChanged: enabled ? _preview : null,
-        onChangeEnd: enabled ? _commit : null,
-      ),
+      held: _held,
+      child: slider,
     );
   }
 }

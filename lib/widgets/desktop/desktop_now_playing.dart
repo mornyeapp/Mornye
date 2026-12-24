@@ -35,6 +35,7 @@ import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
     show toggleDesktopMiniPlayer;
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/playing_song_file_actions.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
@@ -66,16 +67,132 @@ import 'package:mornye/widgets/song_share_sheet.dart';
 /// Now Playing covers the desktop window: cover, title and transport on the
 /// leading side, lyrics or Up Next ([desktopInspectorPanel]) on the trailing
 /// side, the volume at the top and the panel toggles at the bottom. With no
-/// panel the cover column
-/// stands alone in the middle. Close or Escape return to the shell
-/// ([desktopNowPlayingOpen]).
+/// panel chosen, Material rests on the panel last shown (Up Next at first,
+/// lyrics only while the song has them) until Up Next is hidden, and
+/// Mornye's cover column stands alone in the middle. A Material window too
+/// small for both panes shows one at a time. Close or Escape return to the
+/// shell ([desktopNowPlayingOpen]).
 class DesktopNowPlaying extends ConsumerStatefulWidget {
   const DesktopNowPlaying({super.key, this.metadataControllerFactory});
 
   final PlayerMetadataController Function()? metadataControllerFactory;
 
+  static const _controlsStart = 20.0;
+  static double _volumeEnd(bool mornye) => mornye ? 8.5 : 20;
+  static double _volumeWidth(bool mornye) => mornye ? 179 : 260;
+
+  /// Center the floating controls until they would overlap the volume.
+  /// At the smallest sizes, fit them between the two player controls.
+  static EdgeInsetsDirectional windowControlInsets(
+    BuildContext context,
+    double width,
+  ) {
+    final mornye = context.isMornye;
+    final start = _controlsStart + (mornye ? 75 : 48);
+    final end = _volumeEnd(mornye) + _volumeWidth(mornye);
+    final remaining = MediaQuery.sizeOf(context).width - width - end;
+    return EdgeInsetsDirectional.only(
+      start: remaining.clamp(start, end),
+      end: end,
+    );
+  }
+
+  /// Forgets the panel last shown, for tests.
+  @visibleForTesting
+  static void debugResetRestingPanel() {
+    _restingPanel.value = DesktopInspectorPanel.upNext;
+    _upNextHidden.value = false;
+    _previousPanel = desktopInspectorPanel.value;
+    desktopShownPanel.value = null;
+  }
+
   @override
   ConsumerState<DesktopNowPlaying> createState() => _DesktopNowPlayingState();
+}
+
+/// The panel a Material page rests on while none is chosen: the one last
+/// shown, or Up next once the lyrics were hidden.
+final _restingPanel = ValueNotifier(DesktopInspectorPanel.upNext);
+DesktopInspectorPanel? _previousPanel;
+bool _restingPanelBound = false;
+
+/// Whether the person hid the Up Next a Material page rests on. It stays
+/// hidden for the run until Up Next opens again; lyrics give it back.
+final _upNextHidden = ValueNotifier(false);
+
+/// Whether the open page rests on a panel while none is chosen: Material in
+/// a window that holds both panes.
+bool _pageRests = false;
+
+void _bindRestingPanel() {
+  if (_restingPanelBound) return;
+  _restingPanelBound = true;
+  _previousPanel = desktopInspectorPanel.value;
+  if (_previousPanel case final panel?) _restingPanel.value = panel;
+  desktopInspectorPanel.addListener(_followInspectorPanel);
+}
+
+/// The panel open Now Playing shows beside its player, chosen or rested on;
+/// null while it shows none.
+final desktopShownPanel = ValueNotifier<DesktopInspectorPanel?>(null);
+
+/// The panel on screen: open Now Playing's, otherwise the inspector's.
+DesktopInspectorPanel? desktopPanelOnScreen() => desktopNowPlayingOpen.value
+    ? desktopShownPanel.value
+    : desktopInspectorPanel.value;
+
+/// Shows or hides [panel] as its button does, against what is on screen.
+void toggleDesktopPanel(DesktopInspectorPanel panel) {
+  if (!desktopNowPlayingOpen.value) {
+    toggleDesktopInspector(panel);
+  } else if (panel == DesktopInspectorPanel.lyrics) {
+    _toggleLyrics(desktopShownPanel.value);
+  } else {
+    _toggleUpNext(desktopShownPanel.value);
+  }
+}
+
+/// Up Next on the page hides as it shows. A chosen one closes the inspector
+/// as it always did; a resting one hides and returns on the page alone.
+void _toggleUpNext(DesktopInspectorPanel? shown) {
+  final chosen = desktopInspectorPanel.value;
+  if (shown == DesktopInspectorPanel.upNext) {
+    if (chosen == DesktopInspectorPanel.upNext) {
+      desktopInspectorPanel.value = null;
+    }
+    if (_pageRests) _upNextHidden.value = true;
+  } else if (_pageRests && chosen == null && _upNextHidden.value) {
+    _upNextHidden.value = false;
+  } else {
+    toggleDesktopInspector(DesktopInspectorPanel.upNext);
+  }
+}
+
+/// Lyrics the page rests on hide as chosen ones do, leaving the stored
+/// choice alone.
+void _toggleLyrics(DesktopInspectorPanel? shown) {
+  if (shown == DesktopInspectorPanel.lyrics &&
+      desktopInspectorPanel.value == null) {
+    _restingPanel.value = DesktopInspectorPanel.upNext;
+  } else {
+    toggleDesktopInspector(DesktopInspectorPanel.lyrics);
+  }
+}
+
+void _followInspectorPanel() {
+  final panel = desktopInspectorPanel.value;
+  final hidLyrics =
+      panel == null && _previousPanel == DesktopInspectorPanel.lyrics;
+  _previousPanel = panel;
+  if (panel == DesktopInspectorPanel.upNext) _upNextHidden.value = false;
+  if (panel != null) {
+    _restingPanel.value = panel;
+  } else if (hidLyrics &&
+      (desktopNowPlayingOpen.value || !desktopWindowFullScreen.value)) {
+    // Closing the page in full screen drops the lyrics with it; only that
+    // keeps them for the next opening.
+    _restingPanel.value = DesktopInspectorPanel.upNext;
+  }
 }
 
 class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
@@ -93,9 +210,68 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
 
   _PlayerColumn? _column;
 
+  /// Whether the song may have lyrics: true until its lyrics have loaded
+  /// empty, so a page resting on lyrics does not leave them while they load.
+  final _songMayHaveLyrics = ValueNotifier(true);
+
+  /// The chosen panel and what the resting panel depends on.
+  late final _panelChanges = Listenable.merge([
+    desktopInspectorPanel,
+    _restingPanel,
+    _upNextHidden,
+    _songMayHaveLyrics,
+  ]);
+
+  void _lyricsChanged() => _songMayHaveLyrics.value =
+      _metadata.loading ||
+      _metadata.searchingOnline ||
+      !_metadata.lyrics.isEmpty;
+
+  /// The panel a Material page rests on while none is chosen, if its window
+  /// holds both panes.
+  DesktopInspectorPanel? _restingFor(
+    BuildContext context,
+    MediaItem? mediaItem,
+  ) {
+    if (context.isMornye) return null;
+    if (_restingPanel.value == DesktopInspectorPanel.lyrics &&
+        mediaKindOf(mediaItem).isSong &&
+        _songMayHaveLyrics.value) {
+      return DesktopInspectorPanel.lyrics;
+    }
+    return _upNextHidden.value ? null : DesktopInspectorPanel.upNext;
+  }
+
+  /// The panel on show in a window of [window]: the chosen one, or the
+  /// resting one while both panes fit.
+  DesktopInspectorPanel? _shownPanel(
+    BuildContext context,
+    MediaItem? mediaItem,
+    Size window,
+  ) =>
+      desktopInspectorPanel.value ??
+      (_holdsBothPanes(window) ? _restingFor(context, mediaItem) : null);
+
+  /// Tells the shortcuts and the local player API which panel shows, after
+  /// the frame that lays it out.
+  void _publishShown(DesktopInspectorPanel? panel) {
+    _shownToPublish = panel;
+    if (_publishing || desktopShownPanel.value == panel) return;
+    _publishing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _publishing = false;
+      if (mounted) desktopShownPanel.value = _shownToPublish;
+    });
+  }
+
+  DesktopInspectorPanel? _shownToPublish;
+  bool _publishing = false;
+
   @override
   void initState() {
     super.initState();
+    _bindRestingPanel();
+    _metadata.addListener(_lyricsChanged);
     _lyricsTranslation = ref.read(lyricsTranslationProvider.notifier);
     _mediaItemSub = ref.listenManual<AsyncValue<MediaItem?>>(
       currentMediaItemProvider,
@@ -119,14 +295,23 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   void dispose() {
     _mediaItemSub?.close();
     _lyricsTranslation.cancel(owner: this);
+    _metadata.removeListener(_lyricsChanged);
+    _songMayHaveLyrics.dispose();
     _metadata.dispose();
     _seekPreview.dispose();
+    desktopShownPanel.value = null;
+    _pageRests = false;
     super.dispose();
   }
 
   /// Centers the top buttons on the traffic lights' row.
   static double _controlsTop(BuildContext context) =>
       (desktopTitleBarHeightFor(context) - 36) / 2;
+
+  /// Where a control starts at an end of the row: [edge] from the window's
+  /// edge, or past the window buttons where they take [room].
+  static double _besideWindowButtons(double room, double edge) =>
+      room > 0 ? room + 8 : edge;
 
   static Widget _closeButton(BuildContext context, bool mornye) => _RoundButton(
     key: const ValueKey('desktop-now-playing-close'),
@@ -144,8 +329,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     final mediaItem = ref.watch(currentMediaItemProvider).value;
     if (context.isMornye) {
       final player = _buildPlayer(context, mediaItem);
-      if (!desktopNativeTitleBarColored) return player;
-      // A native title bar takes the color the page's gradient starts on.
+      if (!desktopTitleBarColorFollowed) return player;
+      // The top of the window takes the color the page's gradient starts on.
       return CoverSourceColorBuilder(
         imageSource: mediaItem?.artUri?.toString(),
         builder: (context, sourceColor) => DesktopTitleBarColor(
@@ -180,6 +365,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
         ? MornyeTheme.fromContext(context, brightness: Brightness.dark)
         : Theme.of(context);
     final colorScheme = theme.colorScheme;
+    DesktopInspectorPanel? shownPanel(BuildContext context) =>
+        _shownPanel(context, mediaItem, MediaQuery.sizeOf(context));
     return Theme(
       data: theme,
       child: Material(
@@ -214,9 +401,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
               )
             else
               PlayerArtworkSurface(surface: colorScheme.surface),
-            ValueListenableBuilder<DesktopInspectorPanel?>(
-              valueListenable: desktopInspectorPanel,
-              builder: (context, panel, _) => mediaItem == null
+            ListenableBuilder(
+              listenable: _panelChanges,
+              builder: (context, _) => mediaItem == null
                   ? Center(
                       child: Text(
                         context.l10n.nowPlayingNothingPlaying,
@@ -225,7 +412,13 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                         ),
                       ),
                     )
-                  : _layout(context, mediaItem, colorScheme, panel),
+                  : _layout(
+                      context,
+                      mediaItem,
+                      colorScheme,
+                      desktopInspectorPanel.value,
+                      _restingFor(context, mediaItem),
+                    ),
             ),
             // The player covers the title bar row, so it drags the window.
             Positioned(
@@ -244,7 +437,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                 start: desktopTitleBarInContentFor(context) && !fullScreen
                     ? desktopWindowControlsWidthFor(context) +
                           (mornye ? 23 : 12)
-                    : 20,
+                    : _besideWindowButtons(
+                        DesktopWindowButtonRoom.leadingOf(context),
+                        DesktopNowPlaying._controlsStart,
+                      ),
                 child: button!,
               ),
               child: mornye
@@ -274,8 +470,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
             ),
             PositionedDirectional(
               top: _controlsTop(context),
-              end: mornye ? 8.5 : 20,
-              width: mornye ? 179 : 260,
+              end: _besideWindowButtons(
+                DesktopWindowButtonRoom.trailingOf(context),
+                DesktopNowPlaying._volumeEnd(mornye),
+              ),
+              width: DesktopNowPlaying._volumeWidth(mornye),
               child: _Capsule(
                 child: PlayerVolumeControl(
                   foreground: mornye ? Colors.white : colorScheme.onSurface,
@@ -288,12 +487,16 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
             PositionedDirectional(
               bottom: mornye ? 11 : 20,
               end: mornye ? 10 : 20,
-              child: ValueListenableBuilder<DesktopInspectorPanel?>(
-                valueListenable: desktopInspectorPanel,
-                builder: (context, panel, _) => _Capsule(
+              child: ListenableBuilder(
+                listenable: _panelChanges,
+                builder: (context, _) => _Capsule(
                   child: Consumer(
                     builder: (context, ref, upNext) {
                       final kind = ref.watch(playerMediaKindProvider);
+                      // The test [_shownPanel] makes, for the shortcuts.
+                      _pageRests =
+                          !mornye &&
+                          _holdsBothPanes(MediaQuery.sizeOf(context));
                       return Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -338,10 +541,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                                   : mornye
                                   ? CupertinoIcons.quote_bubble
                                   : Icons.lyrics_outlined,
-                              selected: panel == DesktopInspectorPanel.lyrics,
-                              onPressed: () => toggleDesktopInspector(
-                                DesktopInspectorPanel.lyrics,
-                              ),
+                              selected:
+                                  shownPanel(context) ==
+                                  DesktopInspectorPanel.lyrics,
+                              onPressed: () =>
+                                  _toggleLyrics(shownPanel(context)),
                             ),
                             SizedBox(width: mornye ? 1.5 : 4),
                           ],
@@ -358,9 +562,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                       icon: mornye
                           ? CupertinoIcons.list_bullet
                           : Icons.queue_music,
-                      selected: panel == DesktopInspectorPanel.upNext,
-                      onPressed: () =>
-                          toggleDesktopInspector(DesktopInspectorPanel.upNext),
+                      selected:
+                          shownPanel(context) == DesktopInspectorPanel.upNext,
+                      onPressed: () => _toggleUpNext(shownPanel(context)),
                     ),
                   ),
                 ),
@@ -372,29 +576,38 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     );
   }
 
+  /// Places the player beside the [chosen] panel, or on a Material page the
+  /// [resting] one while the window holds both panes.
   Widget _layout(
     BuildContext context,
     MediaItem mediaItem,
     ColorScheme colorScheme,
-    DesktopInspectorPanel? panel,
+    DesktopInspectorPanel? chosen,
+    DesktopInspectorPanel? resting,
   ) {
-    if (panel != null) _lastPanel = panel;
+    final candidate = chosen ?? resting;
+    if (candidate != null) _lastPanel = candidate;
     final reduce = MediaQuery.disableAnimationsOf(context);
-    // Opening follows the inspector's motion; closing matches its exit
-    // (the same timed curve in Mornye, M3 accelerate in Material).
-    final motion = panel != null || context.isMornye
-        ? desktopInspectorMotion(context)
-        : AppMotionSpec(
-            MotionPace.duration(const Duration(milliseconds: 220)),
-            Easing.standardAccelerate,
-          );
+    final mornye = context.isMornye;
     final panels = _panels(
       context,
       colorScheme,
-      _panelProgress ?? (panel != null ? 1 : 0),
+      _panelProgress ?? (candidate != null ? 1 : 0),
     );
     return LayoutBuilder(
       builder: (context, constraints) {
+        // A Material window too small for both panes shows one at a time.
+        final single = !mornye && !_holdsBothPanes(constraints.biggest);
+        final panel = chosen ?? (single ? null : resting);
+        _publishShown(panel);
+        // Opening follows the inspector's motion; closing matches its exit
+        // (the same timed curve in Mornye, M3 accelerate in Material).
+        final motion = panel != null || mornye
+            ? desktopInspectorMotion(context)
+            : AppMotionSpec(
+                MotionPace.duration(const Duration(milliseconds: 220)),
+                Easing.standardAccelerate,
+              );
         final player = _playerColumn(
           mediaItem,
           colorScheme,
@@ -407,11 +620,20 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
           duration: reduce ? Duration.zero : motion.duration,
           curve: motion.curve,
           onEnd: () {
-            if (panel == null && mounted) setState(() => _lastPanel = null);
+            if (candidate == null && mounted) {
+              setState(() => _lastPanel = null);
+            }
           },
           builder: (context, progress, panels) {
             _panelProgress = progress;
-            return _sideLayout(context, constraints, player, panels!, progress);
+            return _sideLayout(
+              context,
+              constraints,
+              player,
+              panels!,
+              progress,
+              single: single,
+            );
           },
           child: panels,
         );
@@ -423,9 +645,25 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   static const _largestColumnWidth = 520.0;
 
   /// The cover column's width under [limit], leaving room for the title and
-  /// transport below.
+  /// transport below. It never drops under the transport's 48dp targets.
   static double _columnWidthFor(BoxConstraints constraints, double limit) =>
-      math.max(240.0, math.min(limit, constraints.maxHeight - 340));
+      math.max(
+        _transportWidth,
+        math.min(limit, constraints.maxHeight - _detailsHeight),
+      );
+
+  /// The narrowest Material transport: three 48dp targets and the shuffle
+  /// and repeat beside them.
+  static const _transportWidth = 272.0;
+
+  /// The height the page keeps under and around a Material cover.
+  static const _detailsHeight = 340.0;
+
+  /// Whether a Material window holds the player and a panel side by side; a
+  /// smaller one shows one at a time and rests on the player.
+  static bool _holdsBothPanes(Size window) =>
+      window.width * 6 / 11 - 48 >= 340 &&
+      window.height - _detailsHeight >= 160;
 
   /// The same column while its inputs stay the same, so the panel motion and
   /// a window resize do not build it again.
@@ -452,28 +690,45 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
 
   /// The cover column moves from the middle to the leading 5/11 of the
   /// window as [progress] goes from 0 to 1, while [panels] fade in on the
-  /// trailing 6/11. Both are built once and only placed here.
+  /// trailing 6/11. Both are built once and only placed here. A [single]
+  /// pane window fades the column out under panels that take the page.
   Widget _sideLayout(
     BuildContext context,
     BoxConstraints constraints,
     Widget player,
     Widget panels,
-    double progress,
-  ) {
+    double progress, {
+    required bool single,
+  }) {
     final width = constraints.maxWidth;
     final size = progress.clamp(0.0, 1.0);
     final mornye = context.isMornye;
     // Mornye keeps the reference app's column: 28% of the window, at least
-    // 360, beside a panel that takes the trailing half.
+    // 360, and beside the trailing half 20 in from each side of its own.
+    final mornyeColumn = math.max(360.0, width * 0.28);
+    final restingColumnWidth = _columnWidthFor(
+      constraints,
+      _largestColumnWidth,
+    );
+    final openColumnWidth = single
+        ? restingColumnWidth
+        : _columnWidthFor(constraints, math.min(440.0, width * 0.34));
     final columnWidth = mornye
-        ? math.max(360.0, width * 0.28)
-        : lerpDouble(
-            _columnWidthFor(constraints, _largestColumnWidth),
-            _columnWidthFor(constraints, math.min(440.0, width * 0.34)),
+        ? lerpDouble(
+            mornyeColumn,
+            math.min(mornyeColumn, width / 2 - 40),
             size,
-          )!;
-    final leading = mornye ? width / 2 : width * 5 / 11;
-    final centerX = lerpDouble(width / 2, leading / 2, progress)!;
+          )!
+        : lerpDouble(restingColumnWidth, openColumnWidth, size)!;
+    // A narrow window gives the panel less, never the column's margins.
+    final leading = mornye
+        ? width / 2
+        : single
+        ? 48.0
+        : math.max(width * 5 / 11, openColumnWidth + 48);
+    final centerX = single
+        ? width / 2
+        : lerpDouble(width / 2, leading / 2, progress)!;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     // Whole device pixels, so the fading lyrics never land between pixels
     // and shimmer as they slide.
@@ -487,8 +742,17 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
           top: 0,
           bottom: 0,
           width: columnWidth,
-          child: Center(
-            child: SizedBox(width: columnWidth, child: player),
+          child: IgnorePointer(
+            ignoring: single && size >= 0.5,
+            child: ExcludeFocus(
+              excluding: single && size == 1,
+              child: Opacity(
+                opacity: single ? 1 - size : 1,
+                child: Center(
+                  child: SizedBox(width: columnWidth, child: player),
+                ),
+              ),
+            ),
           ),
         ),
         PositionedDirectional(
@@ -668,7 +932,27 @@ class _PlayerColumn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [cover, ...details],
     );
-    if (!mornye) return column(AspectRatio(aspectRatio: 1, child: cover));
+    if (!mornye) {
+      // A short window shrinks the cover inside the column, which keeps the
+      // transport's width, on the title's leading edge.
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final side = math.min(
+            constraints.maxWidth,
+            math.max(
+              120.0,
+              constraints.maxHeight - _DesktopNowPlayingState._detailsHeight,
+            ),
+          );
+          return column(
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox.square(dimension: side, child: cover),
+            ),
+          );
+        },
+      );
+    }
     final scaled = _MornyeCoverScale(child: cover);
     // A short window shrinks the cover, not the column, keeping room for
     // the title and transport below. The rest is built once, outside.
@@ -969,6 +1253,7 @@ Future<void> showDesktopPlayerMoreMenu(
         ),
       );
   final player = ref.read(musicPlayerControllerProvider);
+  final sleepAvailable = ref.read(sleepTimerAvailableProvider);
   // The sleep timer, with when it stops playback while one runs.
   MornyeMenuAction sleepRow(BuildContext menuContext) => row(
     menuContext,
@@ -1002,7 +1287,7 @@ Future<void> showDesktopPlayerMoreMenu(
     ],
     [
       row(menuContext, 'equalizer', l10n.equalizerTitle),
-      sleepRow(menuContext),
+      if (sleepAvailable) sleepRow(menuContext),
       if (kind.isSpoken)
         row(
           menuContext,
@@ -1056,7 +1341,7 @@ Future<void> showDesktopPlayerMoreMenu(
                     own: ref.read(playerSongTempoProvider),
                   ),
                 ),
-                sleepRow(menuContext),
+                if (sleepAvailable) sleepRow(menuContext),
               ],
               [
                 if ((mediaItem.album ?? '').trim().isNotEmpty)

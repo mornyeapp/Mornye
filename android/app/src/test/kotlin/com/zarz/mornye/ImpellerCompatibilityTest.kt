@@ -94,6 +94,17 @@ class ImpellerCompatibilityTest {
     }
 
     @Test
+    fun glesBlitFallbackOnlyAppliesToTheReportedNeonOnAndroid14() {
+        val model = "Neon Smarta 2 T"
+        assertTrue(hasKnownImpellerRasterCrash(34, "Safaricom", model))
+        assertTrue(hasKnownImpellerRasterCrash(34, "SAFARICOM", "neon smarta 2 t"))
+        assertFalse(hasKnownImpellerRasterCrash(33, "Safaricom", model))
+        assertFalse(hasKnownImpellerRasterCrash(35, "Safaricom", model))
+        assertFalse(hasKnownImpellerRasterCrash(34, "Safaricom", "Neon Smarta 2"))
+        assertFalse(hasKnownImpellerRasterCrash(34, "Other", model))
+    }
+
+    @Test
     fun otherDevicesAndAndroidVersionsKeepTheirExistingRendererPolicy() {
         assertFalse(hasKnownImpellerRasterCrash(34, "Xiaomi", "25053PC47I"))
         assertFalse(hasKnownImpellerRasterCrash(36, "Xiaomi", "25053PC47I"))

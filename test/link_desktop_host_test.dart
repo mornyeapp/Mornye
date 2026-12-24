@@ -14,6 +14,7 @@ import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_protocol.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/lyrics_translation_sharing.dart';
+import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -892,6 +893,242 @@ void main() {
     await shutdown(tester);
   });
 
+  group('queue control on a phone', () {
+    void announce(String deviceId) => backend.message(deviceId, {
+      'type': LinkQueueControl.clientFeatures,
+      'features': [LinkQueueControl.phoneFeature],
+    });
+
+    /// The commands sent so far, with their ids.
+    List<Map<String, dynamic>> commands() =>
+        backend.sentOfType(LinkMessageTypes.command);
+
+    void answer(
+      String deviceId,
+      Map<String, dynamic> command, {
+      bool ok = true,
+      String? reason,
+      int? added,
+      List<int> missing = const [],
+    }) => backend.message(deviceId, {
+      'type': LinkQueueControl.commandResult,
+      LinkQueueControl.commandId: command[LinkQueueControl.commandId],
+      'ok': ok,
+      'reason': ?reason,
+      'added': ?added,
+      if (missing.isNotEmpty) 'missing': missing,
+    });
+
+    PlayableMedia song(int i) => PlayableMedia(
+      id: 'm$i',
+      source: '/music/m$i.flac',
+      title: 'Song $i',
+      artist: 'Artist',
+    );
+
+    testWidgets('a phone that answers gets ids and tells how it went', (
+      tester,
+    ) async {
+      await boot(tester);
+      backend.connect([_phone, _tablet]);
+      await flush(tester);
+      expect(hostState().phoneControlsQueue('p1'), isFalse);
+      announce('p1');
+      await flush(tester);
+      expect(hostState().phoneControlsQueue('p1'), isTrue);
+      expect(hostState().phoneControlsQueue('p2'), isFalse);
+
+      final removed = host().runOnPhone(
+        'p1',
+        const LinkCommand(LinkActions.remove, {'index': 1}),
+      );
+      await flush(tester);
+      final sent = commands().last;
+      expect(
+        isLinkTransferId(sent[LinkQueueControl.commandId] as String?),
+        isTrue,
+      );
+      expect(sent['action'], LinkActions.remove);
+      // Another device cannot answer for it.
+      answer('p2', sent);
+      await flush(tester);
+      answer('p1', sent, ok: false, reason: LinkQueueControl.gone);
+      final result = await removed;
+      expect(result.ok, isFalse);
+      expect(result.reason, LinkQueueControl.gone);
+
+      // Continue on phone waits for the phone to start something.
+      player.current = snapshot(positionMs: 30000, playing: true);
+      final refused = host().continueOnPhone('p1');
+      await flush(tester);
+      answer('p1', commands().last, ok: false, reason: 'unavailable');
+      expect(await refused, isFalse);
+      expect(player.calls, isEmpty);
+      expect(hostState().followedPhone, isNull);
+      final taken = host().continueOnPhone('p1');
+      await flush(tester);
+      answer('p1', commands().last, added: 2);
+      expect(await taken, isTrue);
+      expect(player.calls, ['pause']);
+      expect(hostState().followedPhone, 'p1');
+      await shutdown(tester);
+    });
+
+    testWidgets('a reconnect sends an unanswered command again, same id', (
+      tester,
+    ) async {
+      await boot(tester);
+      backend.connect([_phone]);
+      announce('p1');
+      await flush(tester);
+      final pending = host().runOnPhone(
+        'p1',
+        const LinkCommand(LinkActions.next),
+      );
+      await flush(tester);
+      final first = commands().last;
+
+      backend.connect(const []);
+      await flush(tester);
+      expect(hostState().phoneControlsQueue('p1'), isFalse);
+      // The new connection is the phone's own until it says what it does.
+      backend.connect([
+        const LinkClientInfo(
+          deviceId: 'p1',
+          name: 'Pixel',
+          platform: 'android',
+          connectedMs: 5,
+        ),
+      ]);
+      await flush(tester);
+      expect(commands(), hasLength(1));
+      announce('p1');
+      await flush(tester);
+      expect(commands(), hasLength(2));
+      expect(
+        commands().last[LinkQueueControl.commandId],
+        first[LinkQueueControl.commandId],
+      );
+      answer('p1', commands().last);
+      expect((await pending).ok, isTrue);
+
+      // A phone that never answers lets the command go after 15 s.
+      final silent = host().runOnPhone(
+        'p1',
+        const LinkCommand(LinkActions.next),
+      );
+      await tester.pump(LinkDesktopHost.commandTimeout);
+      expect((await silent).reason, LinkQueueControl.timeout);
+      await shutdown(tester);
+    });
+
+    testWidgets('a replaced connection forgets what the last one said', (
+      tester,
+    ) async {
+      await boot(tester);
+      backend.connect([_phone]);
+      announce('p1');
+      await flush(tester);
+      expect(hostState().phoneControlsQueue('p1'), isTrue);
+      // The same phone again, as an older app version.
+      backend.connect([
+        const LinkClientInfo(
+          deviceId: 'p1',
+          name: 'Pixel',
+          platform: 'android',
+          connectedMs: 9,
+        ),
+      ]);
+      await flush(tester);
+      expect(hostState().phoneControlsQueue('p1'), isFalse);
+      // Features from a device that is not connected count for nothing.
+      announce('p9');
+      await flush(tester);
+      expect(hostState().phoneFeatures.containsKey('p9'), isFalse);
+      await shutdown(tester);
+    });
+
+    testWidgets('an older phone gets plain commands and no queue additions', (
+      tester,
+    ) async {
+      await boot(tester);
+      backend.connect([_phone]);
+      await flush(tester);
+      backend.sent.clear();
+      final delivered = await host().runOnPhone(
+        'p1',
+        const LinkCommand(LinkActions.next),
+      );
+      expect(delivered.ok, isTrue);
+      expect(backend.sent.single.message, {
+        'type': 'command',
+        'action': 'next',
+        'args': <String, dynamic>{},
+      });
+      backend.delivered = 0;
+      expect(
+        (await host().runOnPhone(
+          'p1',
+          const LinkCommand(LinkActions.next),
+        )).reason,
+        LinkQueueControl.timeout,
+      );
+      backend.delivered = 1;
+      backend.sent.clear();
+      final added = await host().addToPhoneQueue('p1', [
+        song(1),
+      ], playNext: true);
+      expect(added.added, 0);
+      expect(added.reason, LinkQueueControl.unknown);
+      expect(backend.sent, isEmpty);
+      await shutdown(tester);
+    });
+
+    testWidgets('Play next sends a long choice in parts, last part first', (
+      tester,
+    ) async {
+      await boot(tester);
+      backend.connect([_phone]);
+      announce('p1');
+      await flush(tester);
+      final songs = [for (var i = 0; i < 250; i++) song(i)];
+      final added = host().addToPhoneQueue('p1', songs, playNext: true);
+      await flush(tester);
+      final last = commands().last;
+      final lastRefs = (last['args'] as Map)['queue'] as List;
+      expect(lastRefs, hasLength(50));
+      expect((lastRefs.first as Map)['title'], 'Song 200');
+      expect((last['args'] as Map)['next'], isTrue);
+      answer('p1', last, added: 49, missing: [3]);
+      await flush(tester);
+      final first = commands().last;
+      final firstRefs = (first['args'] as Map)['queue'] as List;
+      expect(firstRefs, hasLength(200));
+      expect((firstRefs.first as Map)['title'], 'Song 0');
+      answer('p1', first, added: 200);
+      final result = await added;
+      expect(result.added, 249);
+      expect(result.missing.single.title, 'Song 203');
+      expect(result.reason, isNull);
+
+      // None found leaves the reason, so the computer can say so.
+      final none = host().addToPhoneQueue('p1', [song(1)], playNext: false);
+      await flush(tester);
+      answer(
+        'p1',
+        commands().last,
+        ok: false,
+        reason: LinkQueueControl.unavailable,
+        missing: [0],
+      );
+      final refused = await none;
+      expect(refused.added, 0);
+      expect(refused.reason, LinkQueueControl.unavailable);
+      expect(refused.missing.single.title, 'Song 1');
+      await shutdown(tester);
+    });
+  });
+
   testWidgets('phone-initiated continue explicitly selects that phone', (
     tester,
   ) async {
@@ -942,7 +1179,7 @@ void main() {
         sourceHash: hash,
         language: 'id',
         updatedMs: 1,
-        result: const LyricsTranslationResult(['Dari komputer']),
+        result: const LyricsTranslationResult(['From the computer']),
       ),
     );
     await flush(tester);
@@ -957,11 +1194,11 @@ void main() {
         sourceHash: hash,
         language: 'id',
         updatedMs: 2,
-        result: const LyricsTranslationResult(['Dari HP']),
+        result: const LyricsTranslationResult(['From the phone']),
       ).toJson(),
     });
     await flush(tester);
-    expect(sharing.receivedFor(hash)?.result.translations, ['Dari HP']);
+    expect(sharing.receivedFor(hash)?.result.translations, ['From the phone']);
     final relayed = backend.sent
         .where(
           (entry) =>

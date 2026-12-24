@@ -3,6 +3,24 @@ import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/radio/radio_station.dart';
 
 void main() {
+  test('a country of the directory reads as people write it', () {
+    const names = {
+      'The United States Of America': 'United States',
+      'The United Kingdom Of Great Britain And Northern Ireland':
+          'United Kingdom',
+      ' The  Russian Federation ': 'Russia',
+      'The Netherlands': 'Netherlands',
+      'Isle Of Man': 'Isle of Man',
+      'Saint Vincent And The Grenadines': 'Saint Vincent and the Grenadines',
+      'Indonesia': 'Indonesia',
+      'Netherlands': 'Netherlands',
+      '': '',
+    };
+    expect({
+      for (final name in names.keys) name: RadioStation.tidyCountry(name),
+    }, names);
+  });
+
   const directoryStation = RadioStation(
     id: 'radio:0f1e2d3c',
     name: 'Example FM',
@@ -84,6 +102,16 @@ void main() {
     expect(copy, directoryStation);
     expect(directoryStation.copyWith(name: 'Other'), directoryStation);
     expect(RadioStation.fromJson({'id': 'radio:x', 'name': 'x'}), isNull);
+    // A station saved before countries were shortened.
+    expect(
+      RadioStation.fromJson({
+        'id': 'radio:x',
+        'name': 'x',
+        'streamUrl': 'https://example.com/live',
+        'country': 'The United States Of America',
+      })?.country,
+      'United States',
+    );
     expect(
       RadioStation.fromJson({
         'id': 'song:1',

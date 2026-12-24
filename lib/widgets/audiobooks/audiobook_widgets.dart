@@ -11,11 +11,19 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show MediaSectionHeading;
+import 'package:mornye/widgets/radio/radio_station_logo.dart'
+    show nameMarkColor;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
-/// A listening length in words: "3 h 12 min", or "42 min" under an hour.
+/// A listening length in words: "3 h 12 min", "3 h", or "42 min" under an
+/// hour.
 String audiobookLength(BuildContext context, Duration length) {
   final minutes = (length.inSeconds / 60).round();
   if (minutes < 60) return context.l10n.audiobookMinutes(math.max(minutes, 1));
+  if (minutes % 60 == 0) return context.l10n.profileHours('${minutes ~/ 60}');
   return context.l10n.audiobookHoursMinutes(minutes ~/ 60, minutes % 60);
 }
 
@@ -33,7 +41,7 @@ String audiobookClock(Duration position) {
 IconData audiobookIcon({required bool mornye}) =>
     mornye ? CupertinoIcons.book : Icons.auto_stories_outlined;
 
-/// A book's cover, or the book glyph for a book without one.
+/// A book's cover, or its title on a colour for a book without one.
 class AudiobookCover extends StatelessWidget {
   const AudiobookCover({
     super.key,
@@ -51,32 +59,79 @@ class AudiobookCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    Widget glyph(BuildContext context) => ColoredBox(
-      color: colorScheme.secondaryContainer,
-      child: Center(
-        child: AppIcon.adaptive(
-          audiobookIcon(mornye: context.isMornye),
-          size: math.min(size * 0.42, 72),
-          color: colorScheme.onSecondaryContainer,
-        ),
-      ),
-    );
     final cover = book.coverPath;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius ?? context.tokens.radiusThumb),
       child: SizedBox.square(
         dimension: size,
         child: cover == null
-            ? glyph(context)
-            : LocalOrNetworkCoverImage(
-                url: cover,
-                localCacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
-                    .round(),
-                placeholder: glyph,
+            ? AudiobookTitleCover(book: book, size: size)
+            : settledDecodeLayout(
+                (context, square) => LocalOrNetworkCoverImage(
+                  url: cover,
+                  localCacheWidth:
+                      (square.maxWidth * MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                  placeholder: (_) =>
+                      ColoredBox(color: colorScheme.surfaceContainerHighest),
+                ),
               ),
       ),
     );
   }
+}
+
+/// The cover of a book that has none: its title on a colour of its own, or
+/// the book glyph where a title has no room.
+class AudiobookTitleCover extends StatelessWidget {
+  const AudiobookTitleCover({super.key, required this.book, this.size});
+
+  final Audiobook book;
+
+  /// The side when the parent does not know it; its own width when null.
+  final double? size;
+
+  /// A smaller cover stands beside the title already.
+  static const _titleFrom = 88.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = this.size ?? constraints.maxWidth;
+      return ColoredBox(
+        color: nameMarkColor(book.id),
+        child: size < _titleFrom
+            ? Center(
+                child: AppIcon.adaptive(
+                  audiobookIcon(mornye: context.isMornye),
+                  size: size * 0.42,
+                  color: Colors.white,
+                ),
+              )
+            : Padding(
+                padding: EdgeInsets.all(size * 0.1),
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      book.title,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: TextScaler.noScaling,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontSize: (size * 0.12).clamp(13.0, 34.0),
+                        height: 1.15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      );
+    },
+  );
 }
 
 /// The thin line that shows how far a book or file is heard.
@@ -94,7 +149,8 @@ class AudiobookProgressLine extends StatelessWidget {
       wavy: false,
       minHeight: 4,
       borderRadius: BorderRadius.circular(2),
-      trackColor: context.isMornye
+      // The refreshed look takes the episode line's neutral track.
+      trackColor: context.isMornye || materialRefreshedLayout(context)
           ? colorScheme.onSurface.withValues(alpha: 0.12)
           : colorScheme.secondaryContainer,
       semanticsLabel: context.l10n.audiobookListened((value * 100).round()),
@@ -152,6 +208,10 @@ class AudiobookSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     if (context.isMornye && isDesktopPlatform) return _desktop(context);
+    // The refreshed look sets it as the Radio tab's other headings.
+    if (materialRefreshedLayout(context)) {
+      return MediaSectionHeading(title: title, trailing: trailing);
+    }
     final start = (context.isMornye ? 20.0 : tokens.gapLg + 4) + inset;
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -219,6 +279,14 @@ class AudiobookSectionTitle extends StatelessWidget {
   return (columns: columns, extent: extent, spacing: spacing);
 }
 
+/// The corners of a cover in the book grid: 16 in the refreshed Material
+/// look, as the other shelf and grid covers there.
+double audiobookGridRadius(BuildContext context) => context.isMornye
+    ? 8
+    : materialRefreshedLayout(context)
+    ? 16
+    : context.tokens.radiusCover;
+
 /// The height of a grid cell's text under its cover: title, author and the
 /// progress line or finished mark.
 double audiobookGridTextHeight(BuildContext context) {
@@ -246,7 +314,7 @@ class AudiobookGridSkeleton extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final grid = audiobookGridGeometry(context, constraints.maxWidth);
-            final radius = context.isMornye ? 8.0 : context.tokens.radiusCover;
+            final radius = audiobookGridRadius(context);
             return ShimmerLoading(
               child: Column(
                 children: [

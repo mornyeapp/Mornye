@@ -9,8 +9,9 @@ class _TableWidths {
     this.inset,
     this.available,
     this.widths,
-    Map<String, double> preferred,
-  ) {
+    Map<String, double> preferred, {
+    this.titleMinimum = 112,
+  }) {
     for (final (i, column) in columns.indexed) {
       widths[i] = constrain(i, preferred[column.name] ?? widths[i]);
     }
@@ -47,6 +48,7 @@ class _TableWidths {
     double extent,
     Map<String, double> preferred, {
     required double trailing,
+    required double titleMinimum,
   }) {
     final inset = context.tokens.gapXs * 2;
     final available =
@@ -57,11 +59,19 @@ class _TableWidths {
       flexible -= TrackTableLayout.width(column) ?? 0;
       totalFlex += TrackTableLayout.flex(column);
     }
-    return _TableWidths._(columns, false, inset, available, [
-      for (final column in columns)
-        TrackTableLayout.width(column) ??
-            flexible * TrackTableLayout.flex(column) / totalFlex,
-    ], preferred);
+    return _TableWidths._(
+      columns,
+      false,
+      inset,
+      available,
+      [
+        for (final column in columns)
+          TrackTableLayout.width(column) ??
+              flexible * TrackTableLayout.flex(column) / totalFlex,
+      ],
+      preferred,
+      titleMinimum: titleMinimum,
+    );
   }
 
   final List<TrackTableColumn> columns;
@@ -69,10 +79,11 @@ class _TableWidths {
   final double inset;
   final double available;
   final List<double> widths;
+  final double titleMinimum;
 
   double minimum(TrackTableColumn column) => switch (column) {
     TrackTableColumn.favorite => TrackTableLayout.libraryWidth(column),
-    TrackTableColumn.title when !striped => 112,
+    TrackTableColumn.title when !striped => titleMinimum,
     _ => TrackTableLayout.libraryMinTextWidth,
   };
 
@@ -117,6 +128,11 @@ class _AdjustableHeader extends StatefulWidget {
 class _AdjustableHeaderState extends State<_AdjustableHeader> {
   double _dragOrigin = 0;
   double _initialWidth = 0;
+
+  // The divider moves under the pointer, so the window's position is read,
+  // in the columns' units.
+  double _pointerX(Offset window) =>
+      AdaptiveUiScale.fromWindow(context, window).dx;
 
   void _fit([int? index]) {
     if (!mounted) return;
@@ -213,12 +229,13 @@ class _AdjustableHeaderState extends State<_AdjustableHeader> {
                   behavior: HitTestBehavior.opaque,
                   dragStartBehavior: DragStartBehavior.down,
                   onHorizontalDragStart: (details) {
-                    _dragOrigin = details.globalPosition.dx;
+                    _dragOrigin = _pointerX(details.globalPosition);
                     _initialWidth = layout.widths[i];
                   },
                   onHorizontalDragUpdate: (details) {
                     final delta =
-                        (details.globalPosition.dx - _dragOrigin) * direction;
+                        (_pointerX(details.globalPosition) - _dragOrigin) *
+                        direction;
                     final next = {...preferences.value}..remove(column.name);
                     next[column.name] = layout.constrain(
                       i,

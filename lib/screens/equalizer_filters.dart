@@ -651,13 +651,13 @@ class _FilterSlider extends StatelessWidget {
         ),
       );
     }
-    return Column(
+    final row = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SliderValueHeader(
           title: title,
           value: label,
-          trailing: IconButton(
+          trailing: AppIconButton(
             tooltip: typeLabel,
             icon: const AppIcon(Icons.edit_outlined),
             onPressed: () => _type(context),
@@ -685,6 +685,7 @@ class _FilterSlider extends StatelessWidget {
           ),
       ],
     );
+    return SliderHoldScope(child: row);
   }
 }
 

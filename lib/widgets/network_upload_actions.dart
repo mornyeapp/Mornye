@@ -10,11 +10,15 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/services/network_library_upload.dart';
 import 'package:mornye/services/network_storage_service.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart' show showPromptSheet;
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/network_offline_actions.dart'
+    show NetworkProgressPrompt;
+import 'package:mornye/widgets/track_card.dart';
 
 /// Whether "Upload to network storage" applies to [items]: some are files on
 /// this device and a saved connection accepts uploads. [connections] is the
@@ -88,12 +92,17 @@ Future<void> uploadToNetworkStorage(
 /// The progress sheet of the running upload, with Cancel. It closes by
 /// itself when the upload ends; closing it earlier leaves the upload running.
 Future<void> showNetworkUploadProgress(BuildContext context) =>
-    showAppBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      title: context.l10n.networkUploading,
-      builder: (_) => const _UploadProgress(),
-    );
+    materialRefreshedLayout(context)
+    ? showPromptSheet<void>(
+        context: context,
+        builder: (_) => const _UploadProgress(),
+      )
+    : showAppBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        title: context.l10n.networkUploading,
+        builder: (_) => const _UploadProgress(),
+      );
 
 /// How an upload ended, as its snackbar and the Network storage page say:
 /// its counts, that it was stopped, or why it failed as a whole.
@@ -158,7 +167,7 @@ Future<String?> chooseNetworkUploadFolder(
                 leading: const AppIcon.adaptive(Icons.dns_outlined),
                 title: Text(connection.name),
                 subtitle: Text(sheetContext.l10n.networkUploadChooseFolder),
-                trailing: const AppIcon.adaptive(Icons.chevron_right),
+                trailing: const RowChevron(size: 24),
                 onTap: () => Navigator.pop(sheetContext, connection),
               ),
           ],
@@ -200,6 +209,15 @@ class _UploadProgressState extends ConsumerState<_UploadProgress> {
         }
       });
     }
+    void cancel() => ref.read(networkUploadProvider.notifier).cancel();
+    if (materialRefreshedLayout(context)) {
+      return NetworkProgressPrompt(
+        title: context.l10n.networkUploading,
+        icon: Icons.cloud_upload_outlined,
+        progress: progress,
+        onCancel: cancel,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -215,10 +233,7 @@ class _UploadProgressState extends ConsumerState<_UploadProgress> {
           const SizedBox(height: 8),
           Text('${progress?.done ?? 0} / ${progress?.total ?? 0}'),
           const SizedBox(height: 16),
-          AppSheetOption(
-            title: Text(context.l10n.dialogCancel),
-            onTap: () => ref.read(networkUploadProvider.notifier).cancel(),
-          ),
+          AppSheetOption(title: Text(context.l10n.dialogCancel), onTap: cancel),
         ],
       ),
     );

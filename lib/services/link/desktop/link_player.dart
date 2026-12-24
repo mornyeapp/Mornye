@@ -44,8 +44,6 @@ class LinkPlayerItem {
 
   /// The media id: a Library or history row id, or a path.
   final String id;
-
-  /// The file it plays.
   final String path;
   final String title;
   final String artist;
@@ -219,6 +217,10 @@ abstract interface class LinkPlayerPort {
   /// Removes queue entry [index]; the current song stays.
   Future<void> removeQueueItem(int index);
 
+  /// Removes the queue entries at [indexes] in one change; the current song
+  /// stays.
+  Future<void> removeQueueItems(List<int> indexes);
+
   /// Replaces the queue with [items] and starts entry [index] at [position],
   /// paused unless [playing].
   Future<void> playQueue(
@@ -382,6 +384,15 @@ class RuntimeLinkPlayerPort implements LinkPlayerPort {
   }
 
   @override
+  Future<void> removeQueueItems(List<int> indexes) async {
+    final queue = _runtime.handler?.queue.value ?? const <MediaItem>[];
+    _controller.removeQueuedItems([
+      for (final index in indexes)
+        if (index >= 0 && index < queue.length) queue[index],
+    ]);
+  }
+
+  @override
   Future<void> playQueue(
     List<PlayableMedia> items, {
     required int index,
@@ -400,6 +411,7 @@ class RuntimeLinkPlayerPort implements LinkPlayerPort {
           (handler.playbackState.value.shuffleMode !=
               AudioServiceShuffleMode.none),
       startPaused: !playing,
+      linked: true,
     );
   }
 

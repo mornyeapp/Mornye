@@ -17,3 +17,21 @@ struct PlayerControlIntent: AudioPlaybackIntent {
         return .result()
     }
 }
+
+/// The Play or Pause control: on plays, off pauses.
+@available(iOS 18.0, *)
+struct PlaybackToggleIntent: SetValueIntent, AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Play or Pause"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Playing") var value: Bool
+
+    func perform() async throws -> some IntentResult {
+        #if !PLAYER_WIDGET_EXTENSION
+        // Without the app group the control never learns what plays.
+        let command = PlayerWidgetState.container == nil ? "toggle" : value ? "play" : "pause"
+        _ = await PlayerWidgetBridge.shared.perform(command)
+        #endif
+        return .result()
+    }
+}

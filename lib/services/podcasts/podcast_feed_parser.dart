@@ -5,9 +5,7 @@ import 'package:html/parser.dart' as html;
 import 'package:mornye/services/podcasts/podcast_models.dart';
 import 'package:xml/xml.dart';
 
-/// Why a feed could not be read or used.
 enum PodcastFeedError {
-  /// The link is not one a feed can be fetched from.
   invalidUrl,
 
   /// No answer: offline, a refused connection or a TLS failure.
@@ -16,8 +14,6 @@ enum PodcastFeedError {
 
   /// The server answered with an error status, kept in [PodcastFeedException.status].
   httpStatus,
-
-  /// The answer is larger than a feed may be.
   tooLarge,
 
   /// The answer is not an RSS or Atom feed.
@@ -254,6 +250,9 @@ bool _yes(String? value) {
 int? _int(String? value) =>
     value == null ? null : int.tryParse(value.trim().split('.').first);
 
+bool _serial(XmlElement show) =>
+    _text(show, 'type', _Ns.tags)?.toLowerCase() == 'serial';
+
 PodcastFeed _readRss(XmlElement root, Uri feedUrl, String showId) {
   final channel = _child(root, 'channel');
   if (channel == null) {
@@ -289,6 +288,7 @@ PodcastFeed _readRss(XmlElement root, Uri feedUrl, String showId) {
     language: _text(channel, 'language'),
     categories: _rssCategories(channel),
     explicit: _yes(_text(channel, 'explicit', _Ns.tags)),
+    serial: _serial(channel),
   );
   final newFeedUrl = _resolve(
     feedUrl,
@@ -467,6 +467,7 @@ PodcastFeed _readAtom(XmlElement feed, Uri feedUrl, String showId) {
         ?(_attr(category, 'label') ?? _attr(category, 'term')),
     ],
     explicit: _yes(_text(feed, 'explicit', _Ns.tags)),
+    serial: _serial(feed),
   );
   final episodes = <PodcastEpisode>[];
   final seen = <String>{};

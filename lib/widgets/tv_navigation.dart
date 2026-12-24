@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/tv_focus_traversal.dart';
 
 /// Keeps the touch behavior while making cover tiles reachable by a remote.
 class TvTapTarget extends StatelessWidget {
@@ -39,7 +42,8 @@ class TvTapTarget extends StatelessWidget {
   );
 }
 
-/// Adds remote activation to a surface that already owns its touch gestures.
+/// Lets a remote select a surface that already owns its touch gestures.
+/// [TvNavigation] runs [onPressed] on OK and [onMenu] on a held OK.
 class TvFocusable extends StatelessWidget {
   const TvFocusable({
     super.key,
@@ -53,26 +57,27 @@ class TvFocusable extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    if (!isAndroidTv || onPressed == null) return child;
-    return Focus(
-      onKeyEvent: (node, event) {
-        // A nested play/menu button keeps its own action.
-        if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
-        final key = event.logicalKey;
-        final activate =
-            key == LogicalKeyboardKey.select ||
-            key == LogicalKeyboardKey.enter ||
-            key == LogicalKeyboardKey.gameButtonA ||
-            key == LogicalKeyboardKey.space;
-        final menu = key == LogicalKeyboardKey.contextMenu && onMenu != null;
-        if (!activate && !menu) return KeyEventResult.ignored;
-        if (event is KeyDownEvent) (menu ? onMenu : onPressed)?.call();
-        return KeyEventResult.handled;
-      },
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) =>
+      !isAndroidTv || onPressed == null ? child : Focus(child: child);
+}
+
+/// The keys a remote, gamepad or keyboard presses an item with.
+final _pressKeys = {
+  LogicalKeyboardKey.select,
+  LogicalKeyboardKey.enter,
+  LogicalKeyboardKey.numpadEnter,
+  LogicalKeyboardKey.gameButtonA,
+  LogicalKeyboardKey.space,
+};
+
+/// A press key on its way down on [node]. While it [waits], a release
+/// presses the item and a repeat holds it.
+class _TvPress {
+  _TvPress(this.key, this.node, {required this.waits});
+
+  final LogicalKeyboardKey key;
+  final FocusNode node;
+  bool waits;
 }
 
 /// Shared by every route, including setup, sheets and the full player.
@@ -89,15 +94,18 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
   final _viewportKey = GlobalKey();
   final _idle = FocusNode(debugLabel: 'TV remote', skipTraversal: true);
   final _repaint = ValueNotifier<int>(0);
+  final _policy = TvFocusTraversalPolicy();
   bool _repaintPending = false;
   Timer? _focusRecovery;
   int _focusRecoveryAttempts = 0;
   Listenable? _routeMotion;
+  _TvPress? _press;
 
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_focusChanged);
+    FocusManager.instance.addEarlyKeyEventHandler(_followPress);
     _focusChanged();
   }
 
@@ -211,28 +219,162 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
       return KeyEventResult.handled;
     }
 
-    final directional =
-        key == LogicalKeyboardKey.arrowUp ||
-        key == LogicalKeyboardKey.arrowDown ||
-        key == LogicalKeyboardKey.arrowLeft ||
-        key == LogicalKeyboardKey.arrowRight ||
-        key == LogicalKeyboardKey.select;
+    final direction = switch (key) {
+      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+      LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
+      LogicalKeyboardKey.arrowRight => TraversalDirection.right,
+      _ => null,
+    };
     final focused = FocusManager.instance.primaryFocus;
-    if (directional &&
-        event is KeyDownEvent &&
-        (focused == _idle || focused is FocusScopeNode)) {
+    if (focused == null) return KeyEventResult.ignored;
+    if (focused == _idle || focused is FocusScopeNode) {
+      if (event is! KeyDownEvent ||
+          direction == null && key != LogicalKeyboardKey.select) {
+        return KeyEventResult.ignored;
+      }
       // A page can contain only gesture surfaces, or its previously focused
       // item can have been removed. Recover in the active route's scope.
-      final scope = focused is FocusScopeNode ? focused : focused?.nearestScope;
+      final scope = focused is FocusScopeNode ? focused : focused.nearestScope;
       scope?.nextFocus();
       return KeyEventResult.handled;
     }
+    if (tvTextFieldOf(focused) case final field?) {
+      return _handleFieldKey(focused, field, event, direction);
+    }
+    if (_pressKeys.contains(key)) return _handlePressKey(focused, event);
+    // A menu region opens its own menu on this key; other items do not.
+    if (key == LogicalKeyboardKey.contextMenu && event is KeyDownEvent) {
+      if (_holdActionOf(focused) case final open?) {
+        open();
+        return KeyEventResult.handled;
+      }
+    }
     return KeyEventResult.ignored;
+  }
+
+  /// Text fields keep the arrows for the caret, which would hold a remote in
+  /// them. Here an arrow the caret cannot follow leaves the field.
+  KeyEventResult _handleFieldKey(
+    FocusNode focused,
+    EditableTextState field,
+    KeyEvent event,
+    TraversalDirection? direction,
+  ) {
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.gameButtonA) {
+      if (event is KeyDownEvent) field.requestKeyboard();
+      return KeyEventResult.handled;
+    }
+    if (direction == null || event is KeyUpEvent) return KeyEventResult.ignored;
+    // An arrow held to run through the text stops at its end.
+    final sideways =
+        direction == TraversalDirection.left ||
+        direction == TraversalDirection.right;
+    if (sideways && event is KeyRepeatEvent) return KeyEventResult.ignored;
+    return _caretStops(field, direction) && focused.focusInDirection(direction)
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
+  }
+
+  static bool _caretStops(
+    EditableTextState field,
+    TraversalDirection direction,
+  ) {
+    final TextEditingValue(:text, :selection) = field.textEditingValue;
+    if (text.isEmpty || !selection.isValid) return true;
+    final editable = field.renderEditable;
+    switch (direction) {
+      case TraversalDirection.up:
+        return !editable
+            .startVerticalCaretMovement(selection.extent)
+            .movePrevious();
+      case TraversalDirection.down:
+        return !editable
+            .startVerticalCaretMovement(selection.extent)
+            .moveNext();
+      case TraversalDirection.left:
+      case TraversalDirection.right:
+        final towardsStart =
+            (direction == TraversalDirection.left) ==
+            (editable.textDirection == TextDirection.ltr);
+        return selection.isCollapsed &&
+            selection.extentOffset == (towardsStart ? 0 : text.length);
+    }
+  }
+
+  KeyEventResult _handlePressKey(FocusNode focused, KeyEvent event) {
+    // The rest of an earlier press must not press what has focus now.
+    if (event is! KeyDownEvent) return KeyEventResult.handled;
+    final waits = _holdActionOf(focused) != null;
+    _press = _TvPress(event.logicalKey, focused, waits: waits);
+    if (waits) return KeyEventResult.handled;
+    final tile = _tileOf(focused);
+    // Buttons and rows take the framework's own activation.
+    if (tile == null) return KeyEventResult.ignored;
+    tile.onPressed?.call();
+    return KeyEventResult.handled;
+  }
+
+  /// Sees the repeats and the release before any widget, so that a menu
+  /// opened by a held OK does not choose a row with the same press.
+  KeyEventResult _followPress(KeyEvent event) {
+    final press = _press;
+    if (press == null ||
+        event is KeyDownEvent ||
+        event.logicalKey != press.key) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyUpEvent) _press = null;
+    if (press.waits && press.node.hasPrimaryFocus) {
+      if (event is KeyRepeatEvent) {
+        _holdActionOf(press.node)?.call();
+      } else if (_tileOf(press.node) case final tile?) {
+        tile.onPressed?.call();
+      } else if (press.node.context case final context?) {
+        Actions.maybeInvoke(context, const ActivateIntent());
+      }
+    }
+    press.waits = false;
+    return KeyEventResult.handled;
+  }
+
+  /// The [TvFocusable] whose own focus [node] is.
+  static TvFocusable? _tileOf(FocusNode node) {
+    TvFocusable? tile;
+    node.context?.visitAncestorElements((element) {
+      if (element.widget case final TvFocusable widget) tile = widget;
+      return false;
+    });
+    return tile;
+  }
+
+  /// What a long press on [node]'s item does on a phone. The item ends at
+  /// the next thing around it that takes focus.
+  static VoidCallback? _holdActionOf(FocusNode node) {
+    final edge = tvItemOf(node.ancestors)?.context;
+    VoidCallback? action;
+    node.context?.visitAncestorElements((element) {
+      if (element == edge) return false;
+      action = switch (element.widget) {
+        TvFocusable(:final onMenu) => onMenu,
+        InkResponse(:final onLongPress) => onLongPress,
+        GestureDetector(:final onLongPress) => onLongPress,
+        DesktopContextMenuRegion(onContextMenu: _?) =>
+          ((element as StatefulElement).state as DesktopContextMenuTarget)
+              .openContextMenuFromKeyboard,
+        _ => null,
+      };
+      return action == null;
+    });
+    return action;
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_focusChanged);
+    FocusManager.instance.removeEarlyKeyEventHandler(_followPress);
     _focusRecovery?.cancel();
     _routeMotion?.removeListener(_routeChanged);
     _idle.dispose();
@@ -242,7 +384,7 @@ class _TvNavigationState extends ConsumerState<TvNavigation> {
 
   @override
   Widget build(BuildContext context) => FocusTraversalGroup(
-    policy: ReadingOrderTraversalPolicy(),
+    policy: _policy,
     child: Focus(
       focusNode: _idle,
       autofocus: true,

@@ -17,6 +17,7 @@ import 'package:mornye/services/library_album_artwork.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
@@ -79,6 +80,8 @@ Future<_Playback> _pumpAlbum(
   String? coverPath,
   double pixelRatio = 1,
   _Artwork? artwork,
+  bool clicked = false,
+  Future<List<LocalLibraryItem>>? loaded,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1280, 900) * pixelRatio;
@@ -86,6 +89,17 @@ Future<_Playback> _pumpAlbum(
   addTearDown(tester.view.reset);
   final playback = _Playback();
   final navigator = GlobalKey<NavigatorState>();
+  void open() => navigator.currentState!.push(
+    SteadyPageRoute<void>(
+      builder: (_) => LocalAlbumScreen(
+        albumName: 'Album',
+        artistName: 'Artist',
+        tracks: loaded == null ? _tracks : const [],
+        loadTracks: loaded == null ? null : () => loaded,
+        coverPath: coverPath,
+      ),
+    ),
+  );
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -109,24 +123,35 @@ Future<_Playback> _pumpAlbum(
         navigatorKey: navigator,
         // The app's messenger, where a new message replaces the shown one.
         builder: (_, child) => AppScaffoldMessenger(child: child!),
-        home: const SizedBox(),
+        home: Scaffold(
+          body: DesktopListScope(
+            child: Center(
+              child: TextButton(onPressed: open, child: const Text('Open')),
+            ),
+          ),
+        ),
       ),
     ),
   );
   // Opened from another page, as from the Library, so it has a way back.
-  navigator.currentState!.push(
-    MaterialPageRoute<void>(
-      builder: (_) => LocalAlbumScreen(
-        albumName: 'Album',
-        artistName: 'Artist',
-        tracks: _tracks,
-        coverPath: coverPath,
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
+  if (clicked) {
+    await _click(tester, find.text('Open'));
+  } else {
+    open();
+  }
+  if (loaded == null) {
+    await tester.pumpAndSettle();
+  } else {
+    // The skeleton shimmers while the songs load.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+  }
   return playback;
 }
+
+/// The song table's selection on the page on top.
+Set<String> _selectedRows(WidgetTester tester) =>
+    tester.widget<SliverTrackTable>(find.byType(SliverTrackTable)).selectedIds;
 
 Future<void> _click(WidgetTester tester, Finder finder, {int buttons = 1}) =>
     tester
@@ -188,6 +213,34 @@ void main() {
     });
   }
 
+  testWidgets('an album opened with a click takes the first Down, also in a '
+      'window in the background', (tester) async {
+    debugDesktopPlatformOverride = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    await _pumpAlbum(tester, clicked: true);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(_selectedRows(tester), {'1'});
+  });
+
+  testWidgets('an album whose songs arrive after it opens takes the first '
+      'Down once they show', (tester) async {
+    debugDesktopPlatformOverride = true;
+    final songs = Completer<List<LocalLibraryItem>>();
+    await _pumpAlbum(tester, clicked: true, loaded: songs.future);
+    expect(find.byType(SliverTrackTable), findsNothing);
+    songs.complete(_tracks);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(_selectedRows(tester), {'1'});
+  });
+
   testWidgets('phones keep the album track tiles', (tester) async {
     debugDesktopPlatformOverride = false;
     await _pumpAlbum(tester);
@@ -245,9 +298,8 @@ void main() {
       expect(find.byType(SelectionBottomBar), findsNothing);
     });
 
-    testWidgets('desktop selection bar stays bounded (mornye: $mornye)', (
-      tester,
-    ) async {
+    testWidgets('desktop selection bar stays bounded, or docks as a line in '
+        'Material (mornye: $mornye)', (tester) async {
       debugDesktopPlatformOverride = true;
       await _pumpAlbum(tester, mornye: mornye);
 
@@ -258,6 +310,16 @@ void main() {
       await _click(tester, find.text('Alpha'));
       await tester.sendKeyUpEvent(toggle);
       await tester.pumpAndSettle();
+
+      if (!mornye) {
+        // One line in the middle of the page's foot.
+        final line = tester.getRect(
+          find.byKey(const ValueKey('desktop-selection-toolbar')),
+        );
+        expect(line.bottom, lessThan(900));
+        expect(line.center.dx, closeTo(640, 0.5));
+        return;
+      }
 
       // The bar's ends sit inside a 640pt column centered on the page.
       final close = tester.getRect(
@@ -282,9 +344,8 @@ void main() {
       // No hero: the back control sits at the top of the pane and the
       // details start beside the artwork, at the list's left edge.
       expect(find.byType(FlexibleSpaceBar), findsNothing);
-      final back = findByTooltip(
-        const DefaultMaterialLocalizations().backButtonTooltip,
-      );
+      // Material's tooltip also names the Back shortcut.
+      final back = findByTooltip(RegExp(r'^Back( \(.+\))?$'));
       expect(back, findsOneWidget);
       expect(tester.getTopLeft(back).dy, lessThan(52));
       final row = find

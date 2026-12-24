@@ -412,11 +412,20 @@ void main() {
       web.page(feedUrl, _feed(['a', 'b']), headers: {'etag': '"x"'});
       final show = await repository.subscribe(feedUrl);
       await repository.refresh(show);
+      const place = Duration(minutes: 12);
+      await progress.save(
+        mediaId: 'episode:1',
+        kind: MediaKind.episode,
+        collectionId: show.id,
+        position: place,
+      );
       final backup = jsonEncode(await repository.exportJson());
 
       await repository.unsubscribe(show.id);
+      expect(await progress.read('episode:1'), isNull);
       expect(await repository.restoreFromBackup(backup), 1);
       expect(await repository.restoreFromBackup(backup), 0);
+      expect((await progress.read('episode:1'))?.position, place);
       final restored = (await database.show(show.id))!;
       expect(restored.title, 'Example Show');
       expect(restored.etag, isNull);

@@ -3,13 +3,11 @@
 class DownloadDecryptionDescriptor {
   final String strategy;
   final String key;
-  final String? inputFormat;
   final String? outputExtension;
 
   const DownloadDecryptionDescriptor({
     required this.strategy,
     required this.key,
-    this.inputFormat,
     this.outputExtension,
   });
 
@@ -17,7 +15,6 @@ class DownloadDecryptionDescriptor {
     return DownloadDecryptionDescriptor(
       strategy: (json['strategy'] as String? ?? '').trim(),
       key: (json['key'] as String? ?? '').trim(),
-      inputFormat: (json['input_format'] as String?)?.trim(),
       outputExtension: (json['output_extension'] as String?)?.trim(),
     );
   }
@@ -44,7 +41,6 @@ class DownloadDecryptionDescriptor {
     return DownloadDecryptionDescriptor(
       strategy: 'ffmpeg.mov_key',
       key: legacyKey,
-      inputFormat: 'mov',
       outputExtension: (result['output_extension'] as String?)?.trim(),
     );
   }

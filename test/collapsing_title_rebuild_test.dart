@@ -230,8 +230,7 @@ void main() {
             playlistId: 'example-playlist',
           ),
         };
-        // The Mornye folder header always shows its toolbar title.
-        final fades = !(mornye && page == 'library folder');
+
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -277,17 +276,35 @@ void main() {
 
         expect(pageBuilds, 0);
         expect(_titleOpacities(tester), hidden);
-        if (fades) {
-          expect(shown, isNot(equals(hidden)));
-          // The title fades through intermediate frames both ways.
-          expect(
-            frames.where(
-              (opacities) =>
-                  opacities.any((opacity) => opacity > 0 && opacity < 1),
-            ),
-            isNotEmpty,
+        expect(shown, isNot(equals(hidden)));
+        // The title fades through intermediate frames both ways.
+        expect(
+          frames.where(
+            (opacities) =>
+                opacities.any((opacity) => opacity > 0 && opacity < 1),
+          ),
+          isNotEmpty,
+        );
+
+        if (page == 'artist') {
+          final popular = find.byType(PageView).first;
+          final dot = find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.constraints == BoxConstraints.tight(const Size(8, 8)) &&
+                widget.decoration is BoxDecoration,
           );
+          await tester.ensureVisible(popular);
+          await tester.pump();
+          final first = tester.getCenter(dot).dx;
+          final pages = tester.widget<PageView>(popular).controller!;
+          pages.jumpTo(pages.position.viewportDimension * 0.6);
+          await tester.pump();
+          // The dots follow a swipe past the middle by themselves.
+          expect(tester.getCenter(dot).dx, greaterThan(first));
+          expect(pageBuilds, 0);
         }
+
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       });

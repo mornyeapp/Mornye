@@ -205,6 +205,11 @@ String _id(int show, int n) =>
 
 void main() {
   for (final mornye in [false, true]) {
+    // The Material phone bar drops a count that repeats its title's and
+    // shows no hint line under the count.
+    String plain(String label) =>
+        mornye ? label : label.substring(0, label.indexOf(' ('));
+    Matcher hint = mornye ? findsOneWidget : findsNothing;
     group(mornye ? 'Mornye' : 'Material', () {
       testWidgets('Download queues the selected episodes not downloaded yet', (
         tester,
@@ -215,8 +220,8 @@ void main() {
 
         await _selectFromMenu(tester, 'Episode 2');
         expect(_barText('1 selected'), findsOneWidget);
-        expect(_barText('Download (1)'), findsOneWidget);
-        expect(_barText('Tap episodes to select'), findsOneWidget);
+        expect(_barText(plain('Download (1)')), findsOneWidget);
+        expect(_barText('Tap episodes to select'), hint);
 
         // A tap while selecting selects instead of playing.
         await tester.tap(_row('Episode 1'));
@@ -227,7 +232,7 @@ void main() {
         await tester.tap(_barText('Select All'));
         await tester.pumpAndSettle();
         expect(_barText('4 selected'), findsOneWidget);
-        expect(_barText('All episodes selected'), findsOneWidget);
+        expect(_barText('All episodes selected'), hint);
         // The downloading episode is left alone, the failed one tried again.
         expect(_barText('Download (2)'), findsOneWidget);
         expect(_barText('Remove download (1)'), findsOneWidget);
@@ -238,6 +243,50 @@ void main() {
         expect(world.actions!.removed, isEmpty);
         expect(find.byType(SelectionBottomBar), findsNothing);
         expect(find.text('Downloading 2 episodes'), findsOneWidget);
+      });
+
+      testWidgets('download bytes leave selection alone until completion', (
+        tester,
+      ) async {
+        final world = _followedWorld();
+        await _pump(tester, world, mornye: mornye, show: 1);
+        await _selectFromMenu(tester, 'Episode 3');
+        await tester.tap(_barText('Select All'));
+        await tester.pumpAndSettle();
+        final bar = find.byType(SelectionBottomBar);
+        final first = tester.widget(bar);
+        final container = ProviderScope.containerOf(
+          tester.element(bar),
+          listen: false,
+        );
+        final id = _id(1, 3);
+        Future<void> update(PodcastDownloadState state) async {
+          world.downloadStates[id] = state;
+          container.invalidate(podcastDownloadStateProvider(id));
+          await tester.pumpAndSettle();
+        }
+
+        var replacements = 0;
+        for (var received = 60; received <= 90; received += 10) {
+          await update(
+            PodcastDownloadState(
+              phase: PodcastDownloadPhase.running,
+              received: received,
+              total: 100,
+            ),
+          );
+          expect(
+            container.read(podcastDownloadStateProvider(id)).received,
+            received,
+          );
+          if (!identical(tester.widget(bar), first)) replacements++;
+        }
+        expect(replacements, 0);
+        expect(_barText('Remove download (1)'), findsOneWidget);
+        await update(
+          const PodcastDownloadState(phase: PodcastDownloadPhase.done),
+        );
+        expect(_barText('Remove download (2)'), findsOneWidget);
       });
 
       testWidgets('the show menu starts selecting, and removal asks first', (
@@ -251,7 +300,7 @@ void main() {
         await tester.tap(find.text('Select episodes'));
         await tester.pumpAndSettle();
         expect(_barText('0 selected'), findsOneWidget);
-        expect(_barText('Download (0)'), findsOneWidget);
+        expect(_barText(plain('Download (0)')), findsOneWidget);
         expect(_barText('Remove download (0)'), findsNothing);
 
         await tester.tap(_row('Episode 4'));
@@ -259,7 +308,7 @@ void main() {
         expect(_barText('1 selected'), findsOneWidget);
         expect(_barText('Download (0)'), findsOneWidget);
 
-        await tester.tap(_barText('Remove download (1)'));
+        await tester.tap(_barText(plain('Remove download (1)')));
         await tester.pumpAndSettle();
         expect(find.text('Remove the downloaded file of 1 episode?'), findsOne);
         await tester.tap(find.text('Remove'));

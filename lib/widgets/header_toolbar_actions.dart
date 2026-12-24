@@ -4,7 +4,9 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// The most trailing controls a phone page toolbar shows.
 const headerToolbarLimit = 2;
@@ -77,22 +79,45 @@ class HeaderShareMore extends StatelessWidget {
 }
 
 /// Opens a toolbar button's menu under [button].
+///
+/// [choiceTitle] says the rows are one choice of several, such as a sort
+/// order: a Material phone asks it with the choice sheet under that title.
 Future<bool> showHeaderMenu(
   BuildContext button, {
   required List<List<ContextMenuAction>> groups,
   List<ContextMenuAction> quickActions = const [],
-}) => showContextMenu(
-  button,
-  position:
-      contextMenuPositionBelow(button) ??
-      contextMenuOriginOf(button) ??
-      Offset.zero,
-  origin: contextMenuOriginOf(button),
-  // Round while it stands alone; a capsule's buttons are marked plain.
-  roundControl: true,
-  quickActions: quickActions,
-  groups: groups,
-);
+  String? choiceTitle,
+}) async {
+  if (choiceTitle != null && materialPhoneLayout(button)) {
+    final choices = [for (final group in groups) ...group];
+    ContextMenuAction? picked;
+    await showAppChoiceSheet<ContextMenuAction?>(
+      context: button,
+      title: choiceTitle,
+      selected: choices.where((choice) => choice.checked).firstOrNull,
+      choices: [
+        for (final choice in choices)
+          AppChoice(choice, choice.icon, choice.label),
+      ],
+      onSelected: (choice) => picked = choice,
+    );
+    // After the sheet has gone, as a menu's row runs.
+    picked?.onSelected?.call();
+    return picked != null;
+  }
+  return showContextMenu(
+    button,
+    position:
+        contextMenuPositionBelow(button) ??
+        contextMenuOriginOf(button) ??
+        Offset.zero,
+    origin: contextMenuOriginOf(button),
+    // Round while it stands alone; a capsule's buttons are marked plain.
+    roundControl: true,
+    quickActions: quickActions,
+    groups: groups,
+  );
+}
 
 /// Trailing toolbar controls that never touch: 8 dp apart in Material, in
 /// one glass capsule in Mornye. Desktop lays them out as before.

@@ -14,8 +14,10 @@ import 'package:mornye/screens/setup_screen.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsChoiceMark;
 
 import 'support/app_icon_finder.dart';
+import 'support/pump_frames.dart';
 
 class _SetupSettings extends SettingsNotifier {
   @override
@@ -148,7 +150,14 @@ void main() {
         ),
         matching: mornye
             ? find.byIcon(mornyeIconFor(Icons.check))
-            : findAppIcon(Icons.check),
+            // Material keeps a faded mark on every row; only the chosen
+            // one shows.
+            : find.descendant(
+                of: find.byWidgetPredicate(
+                  (widget) => widget is SettingsChoiceMark && widget.selected,
+                ),
+                matching: findAppIcon(Icons.check),
+              ),
       );
 
       await open(
@@ -223,11 +232,10 @@ void main() {
     expect(find.text('Select Folder'), findsOneWidget);
     await tester.tap(find.text('Select Folder'));
     // Setup keeps its loading indicator active while the options sheet is open.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await pumpFrames(tester);
     await tester.tap(find.text('Choose from Files'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    // The indicator turns until the picker answers, so this never settles.
+    await pumpFrames(tester);
     expect(pickerCalls, 1);
     const path =
         '/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Music';

@@ -789,6 +789,52 @@ void main() {
     },
   );
 
+  test(
+    'multi-channel DSD files are skipped without counting as scan errors',
+    () async {
+      final storage = _Storage({
+        '': [
+          const NetworkEntry(
+            'stereo.dsf',
+            'stereo.dsf',
+            size: 100,
+            modifiedTime: 123,
+          ),
+          const NetworkEntry('mono.dff', 'mono.dff'),
+          const NetworkEntry('surround.dsf', 'surround.dsf'),
+          const NetworkEntry('surround.dff', 'surround.dff'),
+        ],
+      });
+      final scan =
+          await scanner(storage, (source) async {
+            final name = Uri.parse(source).pathSegments.last;
+            return {
+              'title': name,
+              'format': name.split('.').last,
+              'channels': switch (name) {
+                'stereo.dsf' => 2,
+                'mono.dff' => 1,
+                _ => 6,
+              },
+              'bit_depth': 1,
+              'sample_rate': 2822400,
+            };
+          }).scan(
+            NetworkStorageService.source('nas', ''),
+            checkpoint: () async {},
+            onProgress: (_, _, _) {},
+          );
+      expect(scan.expectedCount, 2);
+      expect(scan.errorCount, 0);
+      expect(scan.preserveMissingPaths, isEmpty);
+      final rows = await scan.rows().toList();
+      expect(rows.map((row) => row['trackName']), ['stereo.dsf', 'mono.dff']);
+      expect(rows.first['bitDepth'], 1);
+      expect(rows.first['sampleRate'], 2822400);
+      expect(rows.first['networkFileVersion'], startsWith('cover16:'));
+    },
+  );
+
   test('empty folder produces a valid empty scan without writes', () async {
     late InstrumentedScanOutput output;
     final scan =

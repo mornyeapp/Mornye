@@ -176,6 +176,20 @@ async fn undecodable_covers_are_served_as_they_are() {
     assert_eq!(reply.body.as_ref(), b"\xFF\xD8\xFFnot really a jpeg");
 }
 
+#[tokio::test]
+async fn a_cover_path_to_another_kind_of_file_is_not_served() {
+    let fixture = Fixture::new(|dir| {
+        let secret = write_file(dir, "cover.jpg", b"-----BEGIN EXAMPLE KEY-----");
+        vec![
+            json!({ "id": "s", "title": "T", "artist": "A", "path": "/m/s.flac", "coverPath": secret }),
+        ]
+    });
+    let reply = fixture
+        .raw("getCoverArt", &[("id", "s")], HeaderMap::new())
+        .await;
+    assert_eq!(reply.status, 404);
+}
+
 /// A minimal FLAC file: STREAMINFO, then `block` as the last metadata block
 /// of type `kind`, then a frame sync code.
 pub(super) fn flac(kind: u8, block: &[u8]) -> Vec<u8> {

@@ -20,6 +20,62 @@ DownloadItem _item({DownloadStatus status = DownloadStatus.downloading}) =>
     );
 
 void main() {
+  test('a run counts its finished and waiting songs', () {
+    expect(downloadRun(finished: 0, items: const []), (
+      done: 0,
+      total: 0,
+      percent: 0,
+    ));
+    expect(downloadRun(finished: 3, items: const []), (
+      done: 3,
+      total: 3,
+      percent: 99,
+    ));
+  });
+
+  test('the time left is known once every size is and nothing waits', () {
+    const megabyte = 1024 * 1024;
+    final moving = _item().copyWith(
+      speedMBps: 2,
+      bytesReceived: 4 * megabyte,
+      bytesTotal: 34 * megabyte,
+    );
+    expect(downloadPace([moving, moving, _item(status: .completed)]), (
+      speedMBps: 4,
+      left: const Duration(seconds: 15),
+    ));
+    expect(downloadPace([moving, _item(status: .queued)]), (
+      speedMBps: 2,
+      left: null,
+    ));
+    expect(downloadPace([moving, _item()]).left, isNull);
+    expect(downloadPace([_item()]), (speedMBps: 0, left: null));
+  });
+
+  test('a run counts its finished, moving and waiting downloads', () {
+    expect(downloadRunPercent(finished: 0, items: const []), 0);
+    expect(
+      downloadRunPercent(
+        finished: 1,
+        items: [
+          _item(status: DownloadStatus.completed),
+          _item().copyWith(progress: .5),
+          _item(status: DownloadStatus.queued),
+          _item(status: DownloadStatus.queued),
+        ],
+      ),
+      37,
+    );
+    // The run ends when iOS is told so, not when the last file arrives.
+    expect(
+      downloadRunPercent(
+        finished: 3,
+        items: [_item(status: DownloadStatus.finalizing)],
+      ),
+      99,
+    );
+  });
+
   test(
     'preparation resets transfer values while finalization preserves them',
     () {

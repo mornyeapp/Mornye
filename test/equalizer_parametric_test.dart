@@ -16,6 +16,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/tooltip_finder.dart';
+
 const _peak = EqualizerFilter(frequency: 1000, gain: 6, q: 1.4);
 const _low = EqualizerFilter(
   type: EqualizerFilterType.lowShelf,
@@ -393,20 +395,20 @@ void main() {
       expect(settings().filters.single.type, EqualizerFilterType.lowShelf);
 
       // An exact value is typed; the slider only gets near it.
-      await tester.tap(find.byTooltip('Type the value: Frequency'));
+      await tester.tap(findByTooltip('Type the value: Frequency'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), '105,5');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(settings().filters.single.frequency, 105.5);
-      await tester.tap(find.byTooltip('Type the value: Gain'));
+      await tester.tap(findByTooltip('Type the value: Gain'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), '-99');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(settings().filters.single.gain, -24);
       // Text that is not a number keeps the dialog open and says why.
-      await tester.tap(find.byTooltip('Type the value: Gain'));
+      await tester.tap(findByTooltip('Type the value: Gain'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), '-');
       await tester.tap(find.text('Save'));

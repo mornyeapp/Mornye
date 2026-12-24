@@ -33,6 +33,7 @@ import 'package:mornye/services/cue_split_library_service.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/utils/file_access.dart';
@@ -65,7 +66,6 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/artist_utils.dart';
-import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
@@ -90,7 +90,8 @@ import 'package:mornye/widgets/album_detail_header.dart'
         HeaderMetaRow,
         HeaderMetaItem,
         HeaderCircleButton,
-        HeaderFilledButton;
+        HeaderFilledButton,
+        mornyeCenteredTitleOffset;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
@@ -296,6 +297,10 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   Widget? _backdrop;
   Object? _backdropKey;
 
+  /// File checks and lyrics can change independently of the song's facts.
+  Object? _phoneFactsKey;
+  Widget? _phoneFacts;
+
   /// Shared by the lyrics box and its scrollbar.
   final _lyricsScrollController = ScrollController();
 
@@ -355,7 +360,10 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   }
 
   void _entranceChanged(AnimationStatus status) {
-    if (!status.isAnimating) _endEntrance();
+    if (status.isAnimating) return;
+    // A status listener runs before layout. Let the cover land before the
+    // file result adds the analysis cards and starts the remaining reads.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _endEntrance());
   }
 
   void _endEntrance() {
@@ -379,6 +387,14 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   void _setState(VoidCallback fn) {
     if (mounted) setState(fn);
   }
+
+  /// Whether the header shows the centered cover of a Mornye phone.
+  bool _centeredCover = false;
+
+  @override
+  double get titleRevealOffset => _centeredCover
+      ? mornyeCenteredTitleOffset(context)
+      : super.titleRevealOffset;
 
   @override
   double calculateExpandedHeight(BuildContext context) {
@@ -861,6 +877,12 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // Only the header's cover flies. Skip the walk through all the facts,
+    // lyrics and analysis controls at the start of a push or pop.
+    final content = HeroMode(
+      enabled: false,
+      child: _buildAnimatedTrackContent(context, ref, colorScheme),
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -880,11 +902,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
                             wideListInset(context) +
                             TrackTableLayout.albumListInset,
                       ),
-                      child: _buildAnimatedTrackContent(
-                        context,
-                        ref,
-                        colorScheme,
-                      ),
+                      child: content,
                     )
                   : Center(
                       child: ConstrainedBox(
@@ -893,11 +911,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
                             MediaQuery.sizeOf(context).width,
                           ),
                         ),
-                        child: _buildAnimatedTrackContent(
-                          context,
-                          ref,
-                          colorScheme,
-                        ),
+                        child: content,
                       ),
                     ),
             ),
@@ -938,6 +952,9 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   }
 }
 
+/// The kinds of More items, in the order a Material phone's menu groups them.
+enum _MenuGroup { play, send, go, copy, tags, files, share, remove }
+
 class _MetadataOption {
   final IconData icon;
   final String label;
@@ -945,10 +962,14 @@ class _MetadataOption {
   final bool destructive;
   final bool dividerAbove;
 
+  /// The connected group of a Material phone's menu that holds this item.
+  final _MenuGroup group;
+
   const _MetadataOption({
     required this.icon,
     required this.label,
     required this.onTap,
+    required this.group,
     this.destructive = false,
     this.dividerAbove = false,
   });

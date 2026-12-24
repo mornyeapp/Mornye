@@ -50,7 +50,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.upNext,
+            ),
           ),
         ),
       );
@@ -158,7 +160,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.upNext,
+            ),
           ),
         ),
       );
@@ -236,7 +240,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.upNext,
+            ),
           ),
         ),
       );
@@ -355,7 +361,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.upNext,
+            ),
           ),
         ),
       );
@@ -392,7 +400,8 @@ void main() {
       expect(clearItem.footer, isNull);
       expect(clearItem.onTap, isNotNull);
 
-      final label = find.text('Song analysis');
+      // Material's group heading above it carries the same name.
+      final label = find.text('Song analysis').last;
       await tester.ensureVisible(label);
       await tester.pumpAndSettle();
       await tester.tap(label);
@@ -410,9 +419,7 @@ void main() {
       expect(store.rows, isEmpty);
       expect(clear, findsNothing);
 
-      final l10n = AppLocalizations.of(
-        tester.element(find.text('Song analysis')),
-      );
+      final l10n = AppLocalizations.of(tester.element(label));
       expect(
         SettingsSearchCatalog(
           l10n,
@@ -424,7 +431,6 @@ void main() {
   }
 }
 
-/// Song analysis kept in memory.
 class _MemoryStore implements SongAnalysisStore {
   final rows = <String, SongAnalysisRecord>{};
 

@@ -214,6 +214,45 @@ void main() {
     expect(stored.length, lessThan(4100));
   });
 
+  testWidgets('a row says the error, a copied line keeps its code', (
+    tester,
+  ) async {
+    LogBuffer().clear();
+    addTearDown(LogBuffer().clear);
+    LogBuffer().add(
+      LogEntry(
+        timestamp: DateTime(2026, 8, 11, 10),
+        level: 'ERROR',
+        tag: 'Player',
+        message: 'Playback failed for Song',
+        error:
+            'PlatformException(AndroidAudioError, Android could not play this '
+            'audio., MEDIA_ERROR_UNSUPPORTED, null)',
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const LogScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Android could not play this audio.'), findsOneWidget);
+    expect(find.textContaining('PlatformException'), findsNothing);
+    expect(
+      formatLogEntries(LogBuffer().entries),
+      '[10:00:00.000] [ERROR] [Player] Playback failed for Song | '
+      'Android could not play this audio. '
+      '[AndroidAudioError, MEDIA_ERROR_UNSUPPORTED]',
+    );
+    expect(LogBuffer().filter(search: 'unsupported'), hasLength(1));
+    expect(LogBuffer().filter(search: 'could not play'), hasLength(1));
+  });
+
   testWidgets('long press selects multiple log rows for copying', (
     tester,
   ) async {

@@ -150,6 +150,7 @@ void main() {
 
     expect(opacity(tester), 1);
     expect(find.byType(VideoPlayer), findsNWidgets(2));
+    final small = tester.getSize(find.byType(ImageFiltered).first);
     expect(blurs(tester), [
       // The one colour: drawn small, blurred wider than itself with mirrored
       // edges, then stretched back over its box.
@@ -159,8 +160,8 @@ void main() {
           filterQuality: FilterQuality.low,
         ),
         inner: ui.ImageFilter.blur(
-          sigmaX: 50,
-          sigmaY: 50,
+          sigmaX: small.longestSide,
+          sigmaY: small.longestSide,
           tileMode: TileMode.mirror,
         ),
       ),

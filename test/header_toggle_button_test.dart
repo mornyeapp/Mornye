@@ -3,12 +3,12 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 Widget _app(Widget child, {bool reduced = false}) => ProviderScope(
   child: MaterialApp(
@@ -44,7 +44,7 @@ void main() {
       ),
     );
     expect(
-      tester.widget<M3EIconButton>(find.byType(M3EIconButton)).isSelected,
+      tester.widget<IconButton>(find.byType(IconButton)).isSelected,
       isFalse,
     );
 
@@ -52,13 +52,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 40));
     expect(
-      tester.widget<M3EIconButton>(find.byType(M3EIconButton)).isSelected,
+      tester.widget<IconButton>(find.byType(IconButton)).isSelected,
       isTrue,
     );
-    // The two glyphs crossfade on the effects spring.
+    // At every Material size the old heart fades as the new one grows in.
     expect(
       find.descendant(
-        of: find.byType(AnimatedSwitcher),
+        of: find.byType(GlyphSwap),
         matching: find.byKey(const ValueKey(Icons.favorite_border)),
       ),
       findsOneWidget,
@@ -113,7 +113,10 @@ void main() {
 
   testWidgets('reduced motion keeps a static toggle', (tester) async {
     await tester.pumpWidget(_app(_love(true), reduced: true));
-    expect(find.byType(M3EIconButton), findsNothing);
+    expect(
+      IconButtonTheme.variantOf(tester.element(find.byType(IconButton))),
+      StyleVariant.material3,
+    );
     expect(tester.widget<IconButton>(find.byType(IconButton)).isSelected, true);
   });
 
@@ -129,7 +132,7 @@ void main() {
       ),
     );
     expect(
-      tester.widget<M3EIconButton>(find.byType(M3EIconButton)).isSelected,
+      tester.widget<IconButton>(find.byType(IconButton)).isSelected,
       isNull,
     );
     expect(find.byType(AnimatedSwitcher), findsNothing);

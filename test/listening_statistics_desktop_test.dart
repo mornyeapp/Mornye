@@ -124,12 +124,44 @@ void main() {
     expect(find.byType(DesktopRankRow), findsNothing);
   });
 
+  for (final desktop in [true, false]) {
+    testWidgets('listening under a minute shows seconds, not 0 min '
+        '(computer: $desktop)', (tester) async {
+      await _pump(
+        tester,
+        mornye: true,
+        desktop: desktop,
+        summary: ListeningSummary.fromRows([
+          {
+            'day': '2026-10-01',
+            'track_key': 'song',
+            'title': 'Song',
+            'artist': 'Artist',
+            'album': 'Album',
+            'milliseconds': 20000,
+            'plays': 1,
+            'artwork': null,
+          },
+        ]),
+      );
+      // The total and the day come first; a phone scrolls to the rest.
+      expect(find.text('20 seconds'), findsWidgets);
+      expect(find.text('<1'), findsOneWidget);
+      expect(find.text('0 min'), findsNothing);
+      expect(find.text('0'), findsNothing);
+    });
+  }
+
   for (final (mornye, desktop) in [(true, false), (false, true)]) {
     testWidgets('mornye $mornye on desktop $desktop keeps the list tiles', (
       tester,
     ) async {
       await _pump(tester, mornye: mornye, desktop: desktop);
-      expect(find.byType(AppContentCard), findsOneWidget);
+      // Material sets the totals on the quiet group fill instead of a card.
+      expect(
+        find.byType(AppContentCard),
+        mornye ? findsOneWidget : findsNothing,
+      );
       expect(find.byType(SettingsSwitchItem), findsOneWidget);
       expect(find.byType(DesktopRankRow), findsNothing);
       expect(find.byType(DesktopCheckRow), findsNothing);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/widgets.dart' show StringCharacters, visibleForTesting;
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/audio_file_open_service.dart';
@@ -20,17 +21,31 @@ class ShareIntentService {
     caseSensitive: false,
   );
 
+  /// The longest shared text searched for; a title and an artist fit well.
+  static const _maxSearchLength = 200;
+
   final _sharedUrlController = StreamController<String>.broadcast();
+  final _sharedTextController = StreamController<String>.broadcast();
   StreamSubscription<List<SharedMediaFile>>? _mediaSubscription;
   bool _initialized = false;
   String? _pendingUrl;
+  String? _pendingText;
 
   Stream<String> get sharedUrlStream => _sharedUrlController.stream;
+
+  /// Shared text without a link, such as a song title, to search for.
+  Stream<String> get sharedTextStream => _sharedTextController.stream;
 
   String? consumePendingUrl() {
     final url = _pendingUrl;
     _pendingUrl = null;
     return url;
+  }
+
+  String? consumePendingText() {
+    final text = _pendingText;
+    _pendingText = null;
+    return text;
   }
 
   void injectUrl(String url) {
@@ -49,18 +64,19 @@ class ShareIntentService {
     }
 
     _mediaSubscription = ReceiveSharingIntent.instance.getMediaStream().listen(
-      _handleSharedMedia,
+      handleSharedMedia,
       onError: (Object err) => _log.e('Error: $err'),
     );
 
     final initialMedia = await ReceiveSharingIntent.instance.getInitialMedia();
     if (initialMedia.isNotEmpty) {
-      _handleSharedMedia(initialMedia, isInitial: true);
+      handleSharedMedia(initialMedia, isInitial: true);
       ReceiveSharingIntent.instance.reset();
     }
   }
 
-  void _handleSharedMedia(
+  @visibleForTesting
+  void handleSharedMedia(
     List<SharedMediaFile> files, {
     bool isInitial = false,
   }) {
@@ -89,10 +105,29 @@ class ShareIntentService {
         }
       }
     }
+    for (final file in files) {
+      if (file.type != SharedMediaType.text) continue;
+      final text = _searchText(file.path);
+      if (text == null) continue;
+      _log.i('Received shared text to search for (initial=$isInitial)');
+      if (isInitial) _pendingText = text;
+      _sharedTextController.add(text);
+      return;
+    }
+  }
+
+  /// [text] as one search line, or null when there is nothing to search for.
+  String? _searchText(String text) {
+    final line = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (line.isEmpty || line.toLowerCase().startsWith('mornye:')) return null;
+    return line.characters.take(_maxSearchLength).toString().trim();
   }
 
   String? _extractMusicUrl(String text) {
     if (text.isEmpty) return null;
+    // Android may also deliver an app link as shared text. Its query must
+    // never be extracted as an independent media URL.
+    if (text.trimLeft().toLowerCase().startsWith('mornye:')) return null;
 
     final uriMatch = _spotifyUriPattern.firstMatch(text);
     if (uriMatch != null) {
@@ -119,5 +154,6 @@ class ShareIntentService {
   void dispose() {
     _mediaSubscription?.cancel();
     _sharedUrlController.close();
+    _sharedTextController.close();
   }
 }

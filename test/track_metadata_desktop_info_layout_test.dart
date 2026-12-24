@@ -1,4 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoTextField;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPressTimeout, kSecondaryMouseButton;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,9 +10,11 @@ import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/metadata_barcode.dart';
 import 'package:mornye/widgets/metadata_text_field.dart';
 import 'package:mornye/widgets/mornye_metadata_row.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 Widget _app(ThemeData theme, Widget home) => ProviderScope(
   child: MaterialApp(
@@ -20,6 +24,8 @@ Widget _app(ThemeData theme, Widget home) => ProviderScope(
     home: home,
   ),
 );
+
+void _noop() {}
 
 final _item = LocalLibraryItem(
   id: '/music/night-drive.flac',
@@ -141,6 +147,31 @@ void main() {
   });
 
   for (final desktop in [true, false]) {
+    testWidgets('a Material ${desktop ? 'computer' : 'phone'} right click on '
+        'a fact offers the copies of its long press', (tester) async {
+      await _pumpPage(
+        tester,
+        desktop: desktop,
+        theme: ThemeData.dark(useMaterial3: true),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Track name')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final shown = desktop ? findsOneWidget : findsNothing;
+      expect(find.text('Copy value'), shown);
+      expect(find.text('Copy field and value'), shown);
+      expect(find.text('Copy all metadata'), shown);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final desktop in [true, false]) {
     testWidgets('an editor field on a ${desktop ? 'computer' : 'phone'}', (
       tester,
     ) async {
@@ -187,6 +218,79 @@ void main() {
       expect(find.text('UPC'), findsOneWidget);
     });
   }
+
+  testWidgets('a barcode gives under a press as the rows around it do', (
+    tester,
+  ) async {
+    Future<InkWell> pump(ThemeData theme, {required bool boxed}) async {
+      const barcode = MetadataBarcode(
+        value: '0123456789012',
+        label: 'UPC',
+        onCopy: _noop,
+      );
+      await tester.pumpWidget(
+        _app(
+          theme,
+          Scaffold(
+            body: ListView(
+              children: [
+                if (boxed)
+                  const SettingsGroup(connected: true, children: [barcode])
+                else
+                  barcode,
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<InkWell>(
+        find.descendant(
+          of: find.byType(MetadataBarcode),
+          matching: find.byType(InkWell),
+        ),
+      );
+    }
+
+    final material = ThemeData.dark(useMaterial3: true);
+    // In a connected box the box takes the press.
+    final boxed = await pump(material, boxed: true);
+    expect(boxed.onHighlightChanged, isNotNull);
+    expect(
+      find.descendant(
+        of: find.byType(MetadataBarcode),
+        matching: find.byType(ExpressivePressable),
+      ),
+      findsNothing,
+    );
+    // On a card of its own the titled plate gives.
+    final alone = await pump(material, boxed: false);
+    expect(alone.onHighlightChanged, isNotNull);
+    expect(
+      find.descendant(
+        of: find.byType(MetadataBarcode),
+        matching: find.byType(ExpressivePressable),
+      ),
+      findsOneWidget,
+    );
+    final plate = find.text('0123456789012');
+    final gesture = await tester.startGesture(tester.getCenter(plate));
+    await tester.pump(kPressTimeout);
+    // Frame by frame, as a screen draws: in a scroll view the press
+    // deepens after its first frames, which one long pump skips.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(
+      tester.getRect(plate).width,
+      lessThan(tester.renderObject<RenderBox>(plate).size.width),
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    // Mornye keeps the ink alone.
+    final mornye = await pump(MornyeTheme.build(Brightness.dark), boxed: false);
+    expect(mornye.onHighlightChanged, isNull);
+  });
 
   testWidgets('a compact barcode shows only its plate', (tester) async {
     await tester.pumpWidget(

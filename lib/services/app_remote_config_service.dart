@@ -212,7 +212,6 @@ class DonateConfig {
         'Not selling early access, premium features, or paywalls',
         'Funds go to dev tools and testing devices',
         'Your support helps keep this project active',
-        'Supporter list can be updated from the app API',
       ],
     );
   }

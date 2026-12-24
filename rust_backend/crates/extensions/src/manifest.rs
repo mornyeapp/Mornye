@@ -218,6 +218,8 @@ manifest_struct!(HealthCheck {
 
 manifest_struct!(SignedSessionEndpoints {
     #[serde(skip_serializing_if = "String::is_empty")]
+    tickets: String => "tickets",
+    #[serde(skip_serializing_if = "String::is_empty")]
     bootstrap: String => "bootstrap",
     #[serde(skip_serializing_if = "String::is_empty")]
     challenge: String => "challenge",
@@ -229,6 +231,12 @@ manifest_struct!(SignedSessionEndpoints {
 
 manifest_struct!(SignedSession {
     namespace: String => "namespace", base_url: String => "baseUrl",
+    #[serde(skip_serializing_if = "is_false")]
+    shared_device_verification: bool => "sharedDeviceVerification",
+    #[serde(skip_serializing_if = "is_false")]
+    proof_of_work: bool => "proofOfWork",
+    #[serde(skip_serializing_if = "is_false")]
+    staging_free_transfer: bool => "stagingFreeTransfer",
     #[serde(skip_serializing_if = "String::is_empty")]
     app_version: String => "appVersion",
     #[serde(skip_serializing_if = "String::is_empty")]

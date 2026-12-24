@@ -55,6 +55,32 @@ void main() {
     return attempts;
   }
 
+  test('only secure web pages open, on phones and computers', () async {
+    final attempts = mockIosLaunches();
+    for (final desktop in [false, true]) {
+      debugDesktopPlatformOverride = desktop;
+      for (final address in [
+        'file:///C:/Example/tool.exe',
+        'example-app://open',
+        'http://example.invalid/verify',
+        'https:///verify',
+        'https://user:pass@example.invalid/verify',
+        r'C:\Example\tool.exe',
+      ]) {
+        final parsed = Uri.tryParse(address);
+        if (parsed == null) continue;
+        for (final mode in ['external_first', 'in_app_first']) {
+          expect(
+            await launchExtensionAuthUrl(parsed, browserMode: mode),
+            isFalse,
+            reason: address,
+          );
+        }
+      }
+    }
+    expect(attempts, isEmpty);
+  });
+
   group('iOS verification browser preference', () {
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
 

@@ -63,10 +63,22 @@ class _Played {
   final Duration? position;
 }
 
+class _ProgressStore extends MediaProgressStore {
+  _ProgressStore(super.database) : super.withDatabase();
+
+  int reads = 0;
+
+  @override
+  Future<Map<String, MediaProgress>> forCollection(String collectionId) {
+    reads++;
+    return super.forCollection(collectionId);
+  }
+}
+
 void main() {
   late Database booksDb;
   late Database progressDb;
-  late MediaProgressStore progress;
+  late _ProgressStore progress;
   late _Listing listing;
   late Directory covers;
   late List<_Played> played;
@@ -86,7 +98,7 @@ void main() {
       databaseFactoryFfi,
       '${covers.path}/progress.db',
     );
-    progress = MediaProgressStore.withDatabase(progressDb);
+    progress = _ProgressStore(progressDb);
     listing = _Listing();
     played = [];
     final database = AudiobookDatabase.withDatabase(booksDb);
@@ -224,6 +236,40 @@ void main() {
     expect(state().books.map((b) => b.title), ['Alpha']);
   });
 
+  test('a backup brings back places, speeds and bookmarks', () async {
+    final folder = await addBooks('/a', ['Alpha']);
+    final book = state().books.single;
+    const place = Duration(minutes: 3);
+    await progress.save(
+      mediaId: book.partMediaId(1),
+      kind: MediaKind.book,
+      collectionId: book.id,
+      position: place,
+      duration: const Duration(minutes: 30),
+    );
+    await progress.setSpeed(book.id, 1.5);
+    await notifier().addBookmark(
+      book.id,
+      partIndex: 1,
+      position: place,
+      note: 'Here',
+    );
+    final json = await notifier().exportJson();
+
+    await notifier().removeFolder(folder.id);
+    expect(await progress.read(book.partMediaId(1)), isNull);
+    await notifier().restoreFromBackup(json);
+    await notifier().rescan();
+    expect(state().books.single.id, book.id);
+    expect((await progress.read(book.partMediaId(1)))?.position, place);
+    expect(await progress.speedFor(book.id), 1.5);
+    final marks = await container.read(
+      audiobookBookmarksProvider(book.id).future,
+    );
+    expect(marks.single.note, 'Here');
+    expect(marks.single.partIndex, 1);
+  });
+
   test('book progress follows the store', () async {
     await addBooks('/a', ['Alpha']);
     final book = state().books.single;
@@ -242,6 +288,60 @@ void main() {
     expect(after.currentPart, 1);
     expect(after.position, const Duration(minutes: 10));
     expect(after.remaining, const Duration(minutes: 50));
+  });
+
+  test('a tile and its chapters share progress reads for one book', () async {
+    await addBooks('/a', ['Alpha', 'Beta']);
+    final book = state().books.first;
+    final id = book.partMediaId(0);
+    final tile = audiobookProgressProvider(book.id);
+    final chapters = audiobookStoredProgressProvider(book.id);
+    final tileListener = container.listen(tile, (_, _) {});
+    final chapterListener = container.listen(chapters, (_, _) {});
+    Future<AudiobookProgress> read() async {
+      await container.read(chapters.future);
+      return container.read(tile.future);
+    }
+
+    Future<void> save(MediaKind kind, String collectionId) => progress.save(
+      mediaId: collectionId == book.id ? id : 'other:$collectionId',
+      kind: kind,
+      collectionId: collectionId,
+      position: const Duration(minutes: 1),
+      duration: const Duration(minutes: 30),
+    );
+
+    expect((await read()).started, isFalse);
+    final initial = progress.reads;
+    await save(MediaKind.episode, 'show');
+    await read();
+    await save(MediaKind.book, state().books.last.id);
+    await read();
+    await progress.setSpeed(book.id, 1.5);
+    await read();
+    final unrelated = progress.reads - initial;
+    await save(MediaKind.book, book.id);
+    expect((await read()).position, const Duration(minutes: 1));
+    final updated = progress.reads - initial - unrelated;
+    expect((initial, unrelated, updated), (1, 0, 1));
+
+    await progress.setFinished(
+      mediaId: id,
+      kind: MediaKind.book,
+      collectionId: book.id,
+      finished: true,
+    );
+    expect((await read()).currentPart, 1);
+    expect(container.read(chapters).requireValue[id]?.finished, isTrue);
+    // A deletion without collection metadata must still refresh both.
+    await progress.remove(id);
+    expect((await read()).started, isFalse);
+    expect(container.read(chapters).requireValue, isEmpty);
+
+    tileListener.close();
+    chapterListener.close();
+    await container.pump();
+    expect(container.read(chapters.exists), isFalse);
   });
 
   test('books in progress come newest first', () async {
@@ -334,6 +434,7 @@ void main() {
     final reset = await progress.forCollection(book.id);
     expect(reset.values.any((p) => p.finished || p.started), isFalse);
     expect(played.last.index, 0);
+    expect(played.last.position, Duration.zero);
   });
 
   test('book queue items follow the shared contract', () async {

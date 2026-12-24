@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/desktop/link_phone_playback.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/link/link_source_presence.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -300,6 +302,45 @@ void main() {
     await host().revoke('p1');
     await until(() => library.calls.contains('remove:$sourceId'));
     await until(() => !Directory('${folder.path}/$sourceId').existsSync());
+  });
+
+  test('songs of a phone that may no longer copy them are hidden, not '
+      'deleted, and come back as they were', () async {
+    await boot();
+    final presence = container!.read(linkSourcePresenceProvider);
+    backend.connect([_phone]);
+    await until(() => hostState().clients.isNotEmpty);
+    await commit('v1');
+    await until(() => library.calls.contains('rescan:$sourceId'));
+    library.calls.clear();
+    expect(presence.availability(sourceId), isTrue);
+
+    // Other switches leave them alone.
+    await host().setPermissions('p1', {
+      for (final permission in LinkPermission.all)
+        if (permission != LinkPermission.files) permission,
+    });
+    expect(presence.availability(sourceId), isTrue);
+
+    await host().setPermissions('p1', {
+      for (final permission in LinkPermission.all)
+        if (permission != LinkPermission.transfers) permission,
+    });
+    await until(() => presence.availability(sourceId) == false);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    // Its Library source, rows and the owner's choices about them stay.
+    expect(library.calls, isEmpty);
+    expect(Directory('${folder.path}/$sourceId').existsSync(), isTrue);
+    expect((await request(LinkOps.phoneCatalog, {'_method': 'GET'})).result, {
+      'version': 'v1',
+    });
+
+    await host().setPermissions('p1', LinkPermission.all);
+    await until(() => presence.availability(sourceId) == true);
+    await commit('v2');
+    await until(() => library.calls.contains('rescan:$sourceId'));
+    // Not added again, which would undo the owner removing it.
+    expect(library.calls, ['rescan:$sourceId']);
   });
 
   test('a phone song plays by asking the connected phone', () async {

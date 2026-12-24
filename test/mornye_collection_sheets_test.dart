@@ -9,12 +9,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
@@ -28,6 +30,23 @@ const _track = Track(
   albumName: 'Example album',
   duration: 180,
 );
+
+class _Extensions extends ExtensionNotifier {
+  @override
+  ExtensionState build() => ExtensionState(
+    extensions: [
+      Extension.fromJson({
+        'id': 'regional-catalog',
+        'enabled': true,
+        'capabilities': {
+          'shareUrlTemplates': {
+            'track': 'https://music.example.org/us/song/{id}',
+          },
+        },
+      }),
+    ],
+  );
+}
 
 class _Settings extends SettingsNotifier {
   @override
@@ -111,6 +130,7 @@ Widget _app(
   List<NavigatorObserver> navigatorObservers = const [],
 }) => ProviderScope(
   overrides: [
+    extensionProvider.overrideWith(_Extensions.new),
     settingsProvider.overrideWith(_Settings.new),
     libraryCollectionsProvider.overrideWith(() => collections),
     libraryPlaylistPickerSummariesProvider.overrideWith(
@@ -144,8 +164,8 @@ void main() {
         .load();
   });
 
-  for (final mornye in [true, false]) {
-    testWidgets('track menu copies the service link (Mornye: $mornye)', (
+  void testCopyLink(bool mornye, Track track, String origin, String url) {
+    testWidgets('track menu copies the $origin link (Mornye: $mornye)', (
       tester,
     ) async {
       String? copied;
@@ -164,17 +184,9 @@ void main() {
           null,
         ),
       );
-      const linked = Track(
-        id: 'example-track',
-        name: 'Example track',
-        artistName: 'Example artist',
-        albumName: 'Example album',
-        duration: 180,
-        deezerId: '42',
-      );
       await tester.pumpWidget(
         _app(
-          const TrackCollectionQuickActions(track: linked),
+          TrackCollectionQuickActions(track: track),
           _Collections(),
           brightness: Brightness.light,
           mornye: mornye,
@@ -182,15 +194,133 @@ void main() {
       );
       await tester.tap(find.byType(TrackCollectionQuickActions));
       await tester.pumpAndSettle();
-      final action = find.text('Copy Deezer link');
+      if (!mornye) {
+        // Material keeps the copy choices one tap away.
+        await tester.ensureVisible(find.text('Copy'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Copy'));
+        await tester.pumpAndSettle();
+      }
+      final action = find.text('Copy Link');
       await tester.ensureVisible(action);
       await tester.tap(action);
       await tester.pumpAndSettle();
-      expect(copied, 'https://www.deezer.com/track/42');
-      expect(find.text('Deezer URL copied to clipboard'), findsOneWidget);
+      expect(copied, url);
+      expect(find.text('Copied to clipboard'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
+
+  const regionalPage =
+      'https://music.example.org/gb/album/release/100?i=101&ls=1';
+  final regionalSong = Track.fromBackendMap({
+    'id': '101',
+    'name': 'Example track',
+    'album_id': '100',
+    'external_urls': regionalPage,
+  }, source: 'regional-catalog');
+  final savedSong = _track.copyWith(id: '102', source: 'regional-catalog');
+  for (final mornye in [true, false]) {
+    testCopyLink(
+      mornye,
+      _track.copyWith(deezerId: '42'),
+      'legacy',
+      'https://www.deezer.com/track/42',
+    );
+    testCopyLink(
+      mornye,
+      Track.fromBackendMap({
+        'id': 'song-1',
+        'name': 'Example track',
+        'external_urls': 'https://music.example.org/tracks/song-1',
+      }, source: 'example-extension'),
+      'catalog',
+      'https://music.example.org/tracks/song-1',
+    );
+    testCopyLink(mornye, regionalSong, 'regional album track', regionalPage);
+    testCopyLink(
+      mornye,
+      savedSong,
+      'saved song',
+      'https://music.example.org/us/song/102',
+    );
+  }
+
+  testWidgets('Material track menu leads with actions and folds Copy', (
+    tester,
+  ) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      _app(
+        const TrackCollectionQuickActions(track: _track),
+        _Collections(),
+        brightness: Brightness.dark,
+        mornye: false,
+      ),
+    );
+    await tester.tap(find.byType(TrackCollectionQuickActions));
+    await tester.pumpAndSettle();
+
+    final titles = [
+      for (final item in tester.widgetList<SettingsItem>(
+        find.byType(SettingsItem),
+      ))
+        item.title,
+    ];
+    expect(titles, [
+      'Download',
+      'Add to Loved',
+      'Add to Wishlist',
+      'Add to playlist',
+      'Go to Album',
+      'Go to Artist',
+      'Copy',
+    ]);
+    // Four kinds, four connected groups.
+    expect(find.byType(SettingsGroup), findsNWidgets(4));
+    expect(find.text('Copy track name'), findsNothing);
+    // Rows that act at once draw no page arrow; Copy opens its choices.
+    for (final item in tester.widgetList<SettingsItem>(
+      find.byType(SettingsItem),
+    )) {
+      expect(item.showChevron, item.title == 'Copy', reason: item.title);
+    }
+
+    await tester.ensureVisible(find.text('Copy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Copy track name',
+      'Copy artist',
+      'Copy album',
+      'Copy track and artist',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Copy album'));
+    await tester.pumpAndSettle();
+    expect(copied, 'Example album');
+    // The choice closes both sheets.
+    expect(find.byType(AppScrollableSheet), findsNothing);
+    expect(find.text('Copy artist'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final (label, message) in [
     ('Add to Loved', '"Example track" added to Loved'),
@@ -237,7 +367,7 @@ void main() {
       _app(
         Consumer(
           builder: (context, ref, _) {
-            for (final track in [_track, linked]) {
+            for (final track in [_track, linked, regionalSong, savedSong]) {
               labels[track.id] = [
                 for (final group in trackOptionMenuGroups(context, ref, track))
                   for (final action in group) action.label,
@@ -250,8 +380,10 @@ void main() {
         brightness: Brightness.light,
       ),
     );
-    expect(labels['deezer:42'], contains('Copy Deezer link'));
-    expect(labels['example-track']!.where((l) => l.contains('link')), isEmpty);
+    expect(labels['deezer:42'], contains('Copy Link'));
+    expect(labels['101'], contains('Copy Link'));
+    expect(labels['102'], contains('Copy Link'));
+    expect(labels['example-track'], isNot(contains('Copy Link')));
   });
 
   testWidgets('track menu hides the link for an unknown service', (
@@ -266,7 +398,7 @@ void main() {
     );
     await tester.tap(find.byIcon(CupertinoIcons.ellipsis));
     await tester.pumpAndSettle();
-    expect(find.textContaining('link'), findsNothing);
+    expect(find.text('Copy Link'), findsNothing);
   });
 
   testWidgets('a pull down closes the Material track menu when rows scroll', (
@@ -293,13 +425,13 @@ void main() {
     );
 
     // A drag up grows the sheet, the next one reaches the last row.
-    await tester.drag(find.text('Copy track name'), const Offset(0, -100));
+    await tester.drag(find.text('Download'), const Offset(0, -100));
     await tester.pumpAndSettle();
-    await tester.drag(find.text('Copy track name'), const Offset(0, -300));
+    await tester.drag(find.text('Add to Loved'), const Offset(0, -300));
     await tester.pumpAndSettle();
     expect(rows.position.pixels, greaterThan(0));
-    expect(find.text('Add to playlist').hitTestable(), findsOneWidget);
-    // The rows are one connected group under the song, which stays put.
+    expect(find.text('Copy').hitTestable(), findsOneWidget);
+    // The rows are connected groups under the song, which stays put.
     expect(
       find.descendant(
         of: find.byType(SettingsGroup),
@@ -309,12 +441,51 @@ void main() {
     );
     expect(find.text('Example track').hitTestable(), findsOneWidget);
 
-    await tester.drag(find.text('Add to playlist'), const Offset(0, 300));
+    await tester.drag(find.text('Copy'), const Offset(0, 300));
     await tester.pumpAndSettle();
     expect(rows.position.pixels, 0);
-    await tester.drag(find.text('Copy track name'), const Offset(0, 400));
+    await tester.drag(find.text('Download'), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(find.byType(AppScrollableSheet), findsNothing);
+  });
+
+  testWidgets('a phone track menu gives a long title two lines and its mark', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const long = Track(
+      id: 'example-track',
+      name: 'An example track whose title runs past one line',
+      artistName: 'Example artist',
+      albumName: 'Example album',
+      duration: 180,
+      explicit: true,
+    );
+    await tester.pumpWidget(
+      _app(
+        const TrackCollectionQuickActions(track: long),
+        _Collections(),
+        brightness: Brightness.dark,
+        mornye: false,
+      ),
+    );
+    await tester.tap(find.byType(TrackCollectionQuickActions));
+    await tester.pumpAndSettle();
+
+    final header = find.byType(SongSheetHeader);
+    expect(header, findsOneWidget);
+    final title = tester.widget<ExplicitTrackTitle>(
+      find.descendant(of: header, matching: find.byType(ExplicitTrackTitle)),
+    );
+    expect(title.explicit, isTrue);
+    expect(title.maxLines, 2);
+    expect(
+      tester.getSize(header).height,
+      greaterThanOrEqualTo(SongSheetHeader.coverSize),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   for (final brightness in Brightness.values) {

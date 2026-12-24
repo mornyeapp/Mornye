@@ -9,11 +9,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/providers/collection_suggestions_provider.dart';
+import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
+import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/services/library_database.dart';
@@ -21,7 +24,11 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -78,6 +85,158 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
+  group('Material album card', () {
+    final song = LocalLibraryItem(
+      id: 'song',
+      trackName: 'Song',
+      artistName: 'Artist',
+      albumName: 'Album',
+      filePath: 'network://library/song.flac',
+      scannedAt: DateTime(2026),
+    );
+    late Completer<List<LocalLibraryItem>> result;
+    late int relatedReads;
+    late int suggestionReads;
+
+    Future<MaterialCardPageRoute<void>> open(
+      WidgetTester tester, {
+      bool downloaded = false,
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      result = Completer<List<LocalLibraryItem>>();
+      relatedReads = suggestionReads = 0;
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            libraryBrowsePageLoaderProvider.overrideWithValue((_) async {
+              relatedReads++;
+              return const LibraryBrowsePage([]);
+            }),
+            collectionSuggestionsProvider.overrideWith((_, _) async {
+              suggestionReads++;
+              return CollectionSuggestions.empty;
+            }),
+            downloadedAlbumTracksProvider.overrideWith(
+              (_, _) async => [
+                DownloadHistoryItem(
+                  id: song.id,
+                  trackName: song.trackName,
+                  artistName: song.artistName,
+                  albumName: song.albumName,
+                  filePath: '/missing/song.flac',
+                  service: 'example',
+                  downloadedAt: DateTime(2026),
+                ),
+              ],
+            ),
+          ],
+          child: MaterialApp(
+            navigatorKey: navigator,
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(),
+          ),
+        ),
+      );
+      final route = MaterialCardPageRoute<void>(
+        cardBounds: () => const Rect.fromLTWH(20, 200, 160, 160),
+        builder: (_) => downloaded
+            ? const DownloadedAlbumScreen(
+                albumName: 'Album',
+                artistName: 'Artist',
+              )
+            : LocalAlbumScreen(
+                albumName: 'Album',
+                artistName: 'Artist',
+                loadTracks: () => result.future,
+              ),
+      );
+      unawaited(navigator.currentState!.push(route));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      return route;
+    }
+
+    for (final downloaded in [false, true]) {
+      testWidgets('defers only related queries (downloaded=$downloaded)', (
+        tester,
+      ) async {
+        final route = await open(tester, downloaded: downloaded);
+        if (!downloaded) result.complete([song]);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(route.animation!.status, AnimationStatus.forward);
+        final row = tester.element(find.byType(AlbumTrackTile));
+        expect((relatedReads, suggestionReads), (0, 0));
+        await _settle(tester);
+        expect(route.animation!.status, AnimationStatus.completed);
+        expect(tester.element(find.byType(AlbumTrackTile)), same(row));
+        expect((relatedReads, suggestionReads), (1, 1));
+      });
+    }
+
+    for (final failure in [false, true]) {
+      testWidgets('ignores results during a committed pop (failure=$failure)', (
+        tester,
+      ) async {
+        final route = await open(tester);
+        route.navigator!.pop();
+        if (failure) {
+          result.completeError(StateError('Unavailable'));
+        } else {
+          result.complete([song]);
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(route.animation!.status, AnimationStatus.reverse);
+        expect(find.byType(AlbumTrackListSkeleton), findsOneWidget);
+        expect(find.byType(AlbumTrackTile), findsNothing);
+        expect(find.text('Retry'), findsNothing);
+        await tester.pumpAndSettle();
+        expect(find.byType(LocalAlbumScreen), findsNothing);
+      });
+    }
+
+    testWidgets('keeps songs that arrive during a cancelled swipe', (
+      tester,
+    ) async {
+      final route = await open(tester);
+      await _settle(tester);
+      route.handleStartBackGesture(progress: 0.3);
+      result.complete([song]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      route.handleCancelBackGesture();
+      await _settle(tester);
+      expect(route.isCurrent, isTrue);
+      expect(find.byType(AlbumTrackTile), findsOneWidget);
+    });
+
+    testWidgets('keeps songs that arrive under a dialog', (tester) async {
+      final route = await open(tester);
+      unawaited(
+        showDialog<void>(
+          context: tester.element(find.byType(LocalAlbumScreen)),
+          builder: (_) => const AlertDialog(),
+        ),
+      );
+      await tester.pump();
+      expect(route.isCurrent, isFalse);
+      result.complete([song]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      route.navigator!.pop();
+      await _settle(tester);
+      expect(route.isCurrent, isTrue);
+      expect(find.byType(AlbumTrackTile), findsOneWidget);
+    });
+  });
+
   testWidgets('local album defers related queries until the zoom settles', (
     tester,
   ) async {
@@ -147,6 +306,17 @@ void main() {
       );
     }
   }
+
+  // A Material tablet boxes the rows and keeps the tonal circle, as a phone.
+  testWidgets(
+    'local album controls on a Material tablet',
+    (tester) => _pauseAndResume(
+      tester,
+      mornye: false,
+      tapPlays: false,
+      size: const Size(1280, 800),
+    ),
+  );
 }
 
 /// With [tapPlays] the row tap does what the row's Play button does
@@ -157,9 +327,10 @@ Future<void> _pauseAndResume(
   WidgetTester tester, {
   required bool mornye,
   required bool tapPlays,
+  Size size = const Size(430, 1200),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(430, 1200);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final media = StreamController<MediaItem?>();
@@ -227,14 +398,14 @@ Future<void> _pauseAndResume(
   );
   Finder rowText(int number, String value) =>
       find.descendant(of: row(number), matching: find.text(value));
-  // A Mornye phone row leaves out the album's own artist.
-  expect(rowText(1, 'Artist'), mornye ? findsNothing : findsOneWidget);
+  // A phone row leaves out the album's own artist.
+  expect(rowText(1, 'Artist'), findsNothing);
   expect(rowText(1, '3:46'), findsOneWidget);
   final settings = container.read(settingsProvider.notifier);
   settings.setAlbumTrackTime(AlbumTrackTime.padded);
   settings.setShowAlbumTrackFormat(true);
   await tester.pump();
-  expect(rowText(1, mornye ? 'FLAC' : 'Artist • FLAC'), findsOneWidget);
+  expect(rowText(1, 'FLAC'), findsOneWidget);
   expect(rowText(1, '03:46'), findsOneWidget);
   expect(rowText(2, '00:00'), findsNothing);
   Future<void> tapRow(int number, String menuLabel) async {
@@ -269,8 +440,8 @@ Future<void> _pauseAndResume(
     ),
     mornye ? findsNWidgets(2) : findsNothing,
   );
-  // Material joins the album's rows as the Library does; Mornye rows stay
-  // flat.
+  // A Material phone joins the album's rows in boxes as the Library does;
+  // Mornye rows stay flat.
   TrackCard card(int number) => tester.widget(
     find.descendant(of: row(number), matching: find.byType(TrackCard)),
   );
@@ -285,6 +456,31 @@ Future<void> _pauseAndResume(
   }
   expect((segment(1).first, segment(1).last), (true, false));
   expect((segment(2).first, segment(2).last), (false, true));
+  if (!mornye) {
+    Finder box(int number) =>
+        find.descendant(of: row(number), matching: find.byType(AppContentCard));
+    final fill = settingsGroupColor(tester.element(row(1)));
+    expect(fill, isNot(Theme.of(tester.element(row(1))).colorScheme.surface));
+    for (final number in [1, 2]) {
+      expect(tester.widget<AppContentCard>(box(number)).color, fill);
+    }
+    Rect painted(int number) =>
+        (tester.widget<AppContentCard>(box(number)).margin! as EdgeInsets)
+            .deflateRect(tester.getRect(box(number)));
+    expect(painted(2).top - painted(1).bottom, 2);
+    expect(painted(1).left, 16);
+  }
+  if (!mornye && !tapPlays) {
+    // The row's play control is the tonal circle.
+    final play = find.descendant(
+      of: row(1),
+      matching: find.byType(AppIconButton),
+    );
+    expect(
+      tester.widget<AppIconButton>(play).style?.backgroundColor?.resolve({}),
+      Theme.of(tester.element(play)).colorScheme.secondaryContainer,
+    );
+  }
   expect(
     findByTooltip('Show details'),
     tapPlays && !mornye ? findsNWidgets(2) : findsNothing,

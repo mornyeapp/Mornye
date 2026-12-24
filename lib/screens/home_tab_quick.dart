@@ -3,6 +3,16 @@ part of 'home_tab.dart';
 /// Songs in Quick play: three rows of three.
 const _homeQuickSongCount = 9;
 
+/// Songs a Material phone shows: three rows of two.
+const _homePhoneQuickSongCount = 6;
+
+/// A Material phone tile's cover, flush with its start edge.
+const _homePhoneQuickCoverSize = 56.0;
+
+/// The least room a phone tile's title keeps beside its cover, at the
+/// default text size, before the grid drops to one column.
+const _homePhoneQuickTextMinWidth = 64.0;
+
 /// Songs one stretch of the Library gives the day's picks.
 const _homeQuickSongStretch = 30;
 
@@ -11,6 +21,9 @@ const _homeQuickGridMaxWidth = 600.0;
 
 /// Space between Quick play boxes, across and down.
 const _homeQuickGap = 4.0;
+
+/// The narrowest compact tile on a tablet before the grid drops a column.
+const _homeWideQuickTileMinWidth = 220.0;
 
 /// The stretches of a Library of [trackCount] songs the day's picks are
 /// read from: all of a small one, else three places that move daily.
@@ -89,24 +102,27 @@ final homeQuickSongsProvider =
       final includeLocal = ref.watch(
         settingsProvider.select((s) => s.localLibraryEnabled),
       );
+      final day = listeningDay(ref.watch(homeTodayProvider));
       final memo = ref.read(_homeShelfMemoProvider);
+      final count = _homeCoversIn(ref)
+          ? _homeComputerQuickSongCount
+          : _homeQuickSongCount;
       // Songs played from outside the Library come back without an entry.
       final played = [
         for (final (track: _, :item) in await _homeReplayableTracks(
           ref,
-          limit: 2 * _homeQuickSongCount,
+          limit: 2 * count,
           followPlays: false,
         ))
           ?item,
       ];
       var pool = const <UnifiedLibraryItem>[];
-      if (played.length < _homeQuickSongCount) {
+      if (played.length < count) {
         final counts = await ref.watch(
           libraryCountsProvider(
             LibraryCountsRequest.all(localLibraryEnabled: includeLocal),
           ).future,
         );
-        final day = listeningDay(DateTime.now());
         final pages = await Future.wait([
           for (final (:offset, :limit) in homeQuickSongStretches(
             counts.allTrackCount,
@@ -125,7 +141,8 @@ final homeQuickSongsProvider =
       final songs = homeQuickSongPicks(
         played: played,
         pool: pool,
-        day: listeningDay(DateTime.now()),
+        day: day,
+        limit: count,
       );
       final last = memo.quickSongs;
       if (last != null && _sameLibraryItems(last, songs)) return last;
@@ -143,20 +160,25 @@ bool _sameLibraryItems(
   return true;
 }
 
-/// Library songs one tap from playing: three boxes across on a phone, a
-/// shelf where the page is wide. A tap plays the song with the others after
-/// it.
+/// Library songs one tap from playing: compact tiles two across on a
+/// Material phone and three or four on a tablet, a shelf where another
+/// style's page is wide. A tap plays the song with the others after it. A
+/// Material computer has [_HomeQuickBoxes].
 class _HomeQuickPlay extends ConsumerWidget {
-  const _HomeQuickPlay({required this.songs, required this.inset});
+  const _HomeQuickPlay({required this.inset});
 
-  final List<UnifiedLibraryItem> songs;
   final double inset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final songs = ref.watch(homeQuickSongsProvider.select((s) => s.value));
+    if (songs == null) return const SizedBox.shrink();
     final colorScheme = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (_homeMaterialWide(context)) {
+          return _wideGrid(context, ref, songs, constraints.maxWidth);
+        }
         if (constraints.maxWidth >= _homeQuickGridMaxWidth) {
           return _HomeShelfSize(
             inset: inset,
@@ -186,6 +208,14 @@ class _HomeQuickPlay extends ConsumerWidget {
                 );
               },
             ),
+          );
+        }
+        if (_homeMaterialPhone(context)) {
+          return _phoneGrid(
+            context,
+            ref,
+            songs.take(_homePhoneQuickSongCount).toList(),
+            constraints.maxWidth,
           );
         }
         final size =
@@ -222,6 +252,218 @@ class _HomeQuickPlay extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+
+  /// A Material phone's grid: two columns of compact tiles, [shown] in
+  /// rows, all as tall as two lines of a title. A page too narrow to leave
+  /// a title its room beside two covers takes one column, title over artist.
+  Widget _phoneGrid(
+    BuildContext context,
+    WidgetRef ref,
+    List<UnifiedLibraryItem> shown,
+    double width,
+  ) {
+    final tokens = context.tokens;
+    final extent = _tileExtent(context);
+    final tileWidth = (width - 2 * inset - tokens.gapSm) / 2;
+    final textRoom = tileWidth - extent - 2 * tokens.gapMd;
+    final single =
+        textRoom <
+        MediaQuery.textScalerOf(context).scale(_homePhoneQuickTextMinWidth);
+    Widget tile(int index) => _HomeQuickRowTile(
+      key: ValueKey('home-quick-play-${shown[index].id}'),
+      song: shown[index],
+      extent: extent,
+      showArtist: single,
+      onTap: () => _homePlayLibraryItems(context, ref, shown, index),
+    );
+    if (single) {
+      return Padding(
+        key: const ValueKey('home-quick-play-grid'),
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        child: Column(
+          children: [
+            for (var index = 0; index < shown.length; index++) ...[
+              if (index > 0) SizedBox(height: tokens.gapSm),
+              tile(index),
+            ],
+          ],
+        ),
+      );
+    }
+    return Padding(
+      key: const ValueKey('home-quick-play-grid'),
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: Column(
+        children: [
+          for (var row = 0; row < shown.length; row += 2) ...[
+            if (row > 0) SizedBox(height: tokens.gapSm),
+            Row(
+              children: [
+                Expanded(child: tile(row)),
+                SizedBox(width: tokens.gapSm),
+                Expanded(
+                  child: row + 1 < shown.length
+                      ? tile(row + 1)
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// A tablet's grid: as many columns of compact tiles as fit the [width],
+  /// up to four, in rows that hold up to nine songs.
+  Widget _wideGrid(
+    BuildContext context,
+    WidgetRef ref,
+    List<UnifiedLibraryItem> songs,
+    double width,
+  ) {
+    final gap = context.tokens.gapSm;
+    final columns =
+        ((width - 2 * inset + gap) / (_homeWideQuickTileMinWidth + gap))
+            .floor()
+            .clamp(2, 4);
+    final rows = math.min(3, _homeQuickSongCount ~/ columns);
+    final shown = songs.take(rows * columns).toList();
+    final extent = _tileExtent(context);
+    return Padding(
+      key: const ValueKey('home-quick-play-grid'),
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: Column(
+        children: [
+          for (var row = 0; row < shown.length; row += columns) ...[
+            if (row > 0) SizedBox(height: gap),
+            Row(
+              children: [
+                for (var column = 0; column < columns; column++) ...[
+                  if (column > 0) SizedBox(width: gap),
+                  Expanded(
+                    child: row + column < shown.length
+                        ? _HomeQuickRowTile(
+                            key: ValueKey(
+                              'home-quick-play-${shown[row + column].id}',
+                            ),
+                            song: shown[row + column],
+                            extent: extent,
+                            showArtist: true,
+                            onTap: () => _homePlayLibraryItems(
+                              context,
+                              ref,
+                              shown,
+                              row + column,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// A compact tile's height and cover side: two lines of a title.
+  double _tileExtent(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final line = MediaQuery.textScalerOf(
+      context,
+    ).scale((style?.fontSize ?? 14) * (style?.height ?? 1.43));
+    return math.max(_homePhoneQuickCoverSize, 2 * line + context.tokens.gapMd);
+  }
+}
+
+/// A refreshed Quick play tile: the cover flush with the start edge of a
+/// quiet fill, and the song's title beside it.
+class _HomeQuickRowTile extends StatelessWidget {
+  const _HomeQuickRowTile({
+    super.key,
+    required this.song,
+    required this.extent,
+    required this.onTap,
+    this.showArtist = false,
+  });
+
+  final UnifiedLibraryItem song;
+
+  /// The tile's height and the cover's side.
+  final double extent;
+  final VoidCallback onTap;
+
+  /// Sets the title on one line over the artist, for a wider tile.
+  final bool showArtist;
+
+  Widget title(BuildContext context, int lines) => Text(
+    song.trackName,
+    maxLines: lines,
+    overflow: TextOverflow.ellipsis,
+    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurface,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+
+  Widget artist(BuildContext context) => Text(
+    song.artistName,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final tokens = context.tokens;
+    return Semantics(
+      button: true,
+      label: context.l10n.a11yOpenTrackByArtist(
+        song.trackName,
+        song.artistName,
+      ),
+      excludeSemantics: true,
+      child: ExpressivePressable(
+        color: colorScheme.surfaceContainerLow,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(_homePhoneTileRadius)),
+        ),
+        onTap: onTap,
+        child: SizedBox(
+          height: extent,
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: extent,
+                child: _homeLibraryCover(
+                  song,
+                  colorScheme,
+                  extent,
+                  (extent * MediaQuery.devicePixelRatioOf(context)).round(),
+                ),
+              ),
+              SizedBox(width: tokens.gapMd),
+              Expanded(
+                child: showArtist
+                    ? Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [title(context, 1), artist(context)],
+                      )
+                    : title(context, 2),
+              ),
+              SizedBox(width: tokens.gapMd),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

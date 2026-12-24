@@ -15,9 +15,11 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
+import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/library_directory_index.dart';
+import 'package:mornye/services/library_search.dart' show LibrarySearchQuery;
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -28,6 +30,7 @@ import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/reveal_in_file_manager.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/album_track_tile.dart' show AlbumTrackPlayButton;
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -36,6 +39,7 @@ import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_find.dart';
 import 'package:mornye/widgets/track_artwork_thumbnail.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -43,20 +47,27 @@ import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
+import 'package:mornye/widgets/header_toolbar_actions.dart'
+    show HeaderToolbarActions;
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 
 /// One Library folder: its path and counts, Play and Shuffle over every
 /// song under it, the folders inside it, then its own songs. Without
@@ -96,6 +107,24 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   /// The folder's own songs as last built, for the selection and the bar.
   List<UnifiedLibraryItem> _items = const [];
 
+  /// The songs of [_items] that Find shows, which selection works on.
+  List<UnifiedLibraryItem> _shownItems = const [];
+
+  /// Find narrows the folders by name and the songs by title, artists and
+  /// album; Play and the counts keep everything.
+  final _find = CollectionFind();
+  final _songFinder = CollectionFindMatcher<UnifiedLibraryItem>(
+    (item) =>
+        collectionFindSongText(item.trackName, item.artistName, item.albumName),
+  );
+  final _folderFinder = CollectionFindMatcher<String>((title) => title);
+
+  /// The shown titles of the last folder list, so Find lowers them once.
+  (List<LibraryDirectory>, bool, List<String>)? _folderTitles;
+
+  /// The desktop table's rows Find shows, kept while its words stay.
+  (List<TrackTableRow>, List<int>, List<TrackTableRow>)? _shownTable;
+
   /// The ids and the desktop table rows of the last song list, kept while
   /// the list (and for the rows the quality label mode) stays the same, so
   /// a click does not walk every song again.
@@ -111,9 +140,61 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   bool _starting = false;
 
   @override
+  void initState() {
+    super.initState();
+    _find.addListener(_findChanged);
+  }
+
+  @override
   void dispose() {
     _selectionOverlay.dispose();
+    _find.dispose();
     super.dispose();
+  }
+
+  void _findChanged() => setState(() {});
+
+  /// A phone's Find bar takes the header's place, over the list's start.
+  void _openFind() {
+    _scrollToTop();
+    _find.open();
+  }
+
+  /// The header and every row come back, from the top.
+  void _closeFind() {
+    _scrollToTop();
+    _find.close();
+  }
+
+  /// The page scrolls on the route's primary controller on a phone.
+  void _scrollToTop() {
+    final controller = PrimaryScrollController.maybeOf(context);
+    if (controller != null && controller.positions.length == 1) {
+      controller.jumpTo(0);
+    }
+  }
+
+  /// A row's title: its name, or for a top-level entry of several volumes
+  /// its path.
+  String _folderTitle(LibraryDirectory parent, LibraryDirectory folder) =>
+      parent.key.isEmpty ? folder.path : folder.name;
+
+  /// What Find reads of each folder: the title it shows, which a Material
+  /// computer's grid gives as the name alone.
+  List<String> _folderTitlesOf(LibraryDirectory parent) {
+    final names = isDesktopPlatform && !context.isMornye;
+    final cached = _folderTitles;
+    if (cached != null &&
+        identical(cached.$1, parent.folders) &&
+        cached.$2 == names) {
+      return cached.$3;
+    }
+    final titles = [
+      for (final folder in parent.folders)
+        names ? folder.name : _folderTitle(parent, folder),
+    ];
+    _folderTitles = (parent.folders, names, titles);
+    return titles;
   }
 
   List<UnifiedLibraryItem> get _selectedItems => [
@@ -151,7 +232,9 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
 
   Widget _buildSelectionBar(BuildContext _) {
     final items = _selectedItems;
-    final allSelected = _items.isNotEmpty && items.length == _items.length;
+    // Select all takes the songs Find shows.
+    final shown = _shownItems;
+    final allSelected = shown.isNotEmpty && items.length == shown.length;
     final flacEligible = items.every((item) => item.localItem != null)
         ? items
               .map((item) => item.localItem!)
@@ -168,7 +251,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       onClose: exitSelectionMode,
       onToggleSelectAll: allSelected
           ? exitSelectionMode
-          : () => selectAll(_items.map((item) => item.id)),
+          : () => selectAll(shown.map((item) => item.id)),
       bottomPadding: MediaQuery.paddingOf(context).bottom,
       flacEligibleCount: flacEligible.length,
       onQueueFlac: () => queueLocalTracksAsFlac(
@@ -178,7 +261,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         isActive: () => mounted,
         onComplete: exitSelectionMode,
       ),
-      onReEnrich: () => _reEnrich(items),
+      onReEnrich: (task) => _reEnrich(items, task),
       onConvert: () => showBatchConvertSheet(
         context,
         ref,
@@ -202,11 +285,12 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     );
   }
 
-  Future<void> _reEnrich(List<UnifiedLibraryItem> items) =>
+  Future<void> _reEnrich(List<UnifiedLibraryItem> items, ReEnrichTask task) =>
       reEnrichLibraryTracks(
         context,
         ref,
         items,
+        task: task,
         isActive: () => mounted,
         onSelectionHide: () async => _hideSelectionBar(),
         onSelectionRestore: _restoreSelectionBar,
@@ -380,6 +464,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     await showContextMenu(
       context,
       position: position,
+      title: folder.name,
       groups: [
         [
           ContextMenuAction(
@@ -417,7 +502,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         onPlay: () => _play(_items, start: item),
         onOpenDetails: () => _openDetails(item),
         onDone: exitSelectionMode,
-        onReEnrich: () => _reEnrich(items),
+        onReEnrich: (task) => _reEnrich(items, task),
         onConvert: () => showBatchConvertSheet(
           context,
           ref,
@@ -448,7 +533,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         ? context.l10n.libraryFolders
         : folder.name;
     // A folder that lost its songs keeps no selectable rows.
-    _items = const [];
+    _items = _shownItems = const [];
     if (folder == null || folder.trackCount == 0) pruneSelection(const {});
     final fileList = context.isMornye && isDesktopPlatform;
     // A folder opened on desktop takes the album pages' header; Mornye on a
@@ -459,9 +544,24 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         (key != null || fileList) &&
         folder != null &&
         folder.trackCount > 0;
+    // The Library pager has a search of its own.
+    final findable =
+        widget.showHeader &&
+        folder != null &&
+        folder.trackCount > 0 &&
+        folder.folders.length + folder.tracks.length > 1;
+    final findOpen = findable && _find.isOpen && !isDesktopPlatform;
+    final findField = findable && isDesktopPlatform
+        ? CollectionFindField(find: _find, title: title)
+        : null;
     final List<Widget> body;
     if (folder != null && folder.trackCount > 0) {
-      body = _buildFolder(context, folder, summary: !detailHeader);
+      body = _buildFolder(
+        context,
+        folder,
+        summary: !detailHeader && !findOpen,
+        query: findable ? _find.query : null,
+      );
     } else if (index == null && indexValue.hasError) {
       body = [
         SliverFillRemaining(
@@ -471,6 +571,12 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
                   title: context.l10n.libraryFoldersLoadFailed,
                   actionLabel: context.l10n.dialogRetry,
                   onAction: () => ref.invalidate(libraryDirectoryIndexProvider),
+                )
+              : materialPhoneLayout(context)
+              ? ErrorCard(
+                  error: context.l10n.libraryFoldersLoadFailed,
+                  colorScheme: Theme.of(context).colorScheme,
+                  onRetry: () => ref.invalidate(libraryDirectoryIndexProvider),
                 )
               : EmptyState(
                   icon: Icons.error_outline,
@@ -510,6 +616,18 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
                   icon: Icons.folder_outlined,
                   title: context.l10n.libraryFoldersEmptyTitle,
                   message: context.l10n.libraryFoldersEmptyMessage,
+                  // A phone also opens the settings the note names.
+                  action: materialPhoneLayout(context)
+                      ? ExpressiveButton(
+                          tonal: true,
+                          onPressed: () => pushPage<void>(
+                            context,
+                            (_) => const LibrarySettingsPage(),
+                          ),
+                          icon: const Icon(Icons.create_new_folder_outlined),
+                          child: Text(context.l10n.libraryOpenSettings),
+                        )
+                      : null,
                 )
               : EmptyState(
                   icon: Icons.folder_off_outlined,
@@ -525,12 +643,33 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       key: PageStorageKey('library-folder:${key ?? ''}'),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        if (detailHeader)
-          ..._desktopHeader(context, folder)
+        if (findOpen)
+          CollectionFindBar(find: _find, title: title, onClose: _closeFind)
+        else if (detailHeader)
+          ..._desktopHeader(context, folder, findField)
         else if (widget.showHeader)
-          AppSliverHeader.page(title: title),
+          AppSliverHeader.page(
+            title: title,
+            actions: findField != null
+                ? [findField]
+                : findable
+                ? [
+                    HeaderToolbarActions(
+                      actions: (context, _) => [
+                        collectionFindAction(context, _openFind),
+                      ],
+                    ),
+                  ]
+                : null,
+          ),
         AppRefreshIndicator.sliver(),
-        ...body,
+        ...fadeLoadedState(
+          context,
+          body,
+          loading: index == null && !indexValue.hasError,
+          key: const ValueKey('library-folders-state'),
+          delayLoading: true,
+        ),
         // Same reserve as the Library list, so the last rows can scroll
         // clear of the selection bar; desktop pages scroll under the
         // floating player.
@@ -544,15 +683,22 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       ],
     );
     final items = _items;
+    final shown = _shownItems;
     return PopScope(
-      canPop: !isSelectionMode,
+      canPop: !isSelectionMode && !findOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && isSelectionMode) exitSelectionMode();
+        if (didPop) return;
+        // A selection ends first, then Find.
+        if (isSelectionMode) {
+          exitSelectionMode();
+        } else if (findOpen) {
+          _closeFind();
+        }
       },
       child: DesktopListScope(
-        onSelectAll: items.isEmpty
+        onSelectAll: shown.isEmpty
             ? null
-            : () => selectAll(items.map((item) => item.id)),
+            : () => selectAll(shown.map((item) => item.id)),
         onClearSelection: isSelectionMode ? exitSelectionMode : null,
         onDelete: isSelectionMode ? () => _delete(_selectedItems) : null,
         onActivate: () {
@@ -598,7 +744,11 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   /// its counts and the folder-wide actions.
   /// Mornye on a computer drops the artwork for a file list's header: the
   /// name, a quiet path line, the counts and the album pages' capsules.
-  List<Widget> _desktopHeader(BuildContext context, LibraryDirectory folder) {
+  List<Widget> _desktopHeader(
+    BuildContext context,
+    LibraryDirectory folder,
+    Widget? findField,
+  ) {
     final fileList = context.isMornye;
     final top = widget.folderKey == null;
     // A volume's top folder is already named by its path; the top view
@@ -645,13 +795,16 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         ],
       ),
       actions: _playActions(folder),
+      toolbarSearch: findField,
     );
   }
 
+  /// [query] narrows the folders and songs shown, while Find is offered.
   List<Widget> _buildFolder(
     BuildContext context,
     LibraryDirectory folder, {
     required bool summary,
+    LibrarySearchQuery? query,
   }) {
     final tokens = context.tokens;
     final mornye = context.isMornye;
@@ -673,11 +826,27 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         ? null
         : ref.watch(libraryDirectoryTracksProvider(folder.key));
     final items = songsValue?.value ?? const <UnifiedLibraryItem>[];
+    // Where the shown folders and songs stand in their whole lists.
+    final folderRows = query == null
+        ? null
+        : _folderFinder.rows(_folderTitlesOf(folder), query);
+    final songRows = query == null ? null : _songFinder.rows(items, query);
+    final folders = collectionFindShown(folder.folders, folderRows);
+    final shownItems = collectionFindShown(items, songRows);
     if (songsValue == null || songsValue.hasValue) {
       _items = items;
-      slideSelectIds = [for (final item in items) item.id];
-      pruneSelection(_idsOf(items));
+      _shownItems = shownItems;
+      slideSelectIds = [for (final item in shownItems) item.id];
+      pruneSelection(
+        songRows == null
+            ? _idsOf(items)
+            : {for (final item in shownItems) item.id},
+      );
     }
+    final filtering = folderRows != null;
+    final songsShown = filtering
+        ? shownItems.isNotEmpty
+        : folder.tracks.isNotEmpty;
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -699,8 +868,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       ],
     );
     // Desktop names the folders and the songs when a folder holds both.
-    final sectionTitles =
-        desktop && folder.folders.isNotEmpty && folder.tracks.isNotEmpty;
+    final sectionTitles = desktop && folders.isNotEmpty && songsShown;
     Widget sectionTitle(String text, {bool first = false}) =>
         SliverToBoxAdapter(
           child: Padding(
@@ -774,120 +942,149 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           ),
         ),
       if (sectionTitles) sectionTitle(context.l10n.libraryFolders, first: true),
-      if (folder.folders.isNotEmpty && fileList)
-        _folderList(folder, gutter)
-      else if (folder.folders.isNotEmpty && desktop)
-        _folderGrid(folder, gutter)
-      else if (folder.folders.isNotEmpty)
+      if (folders.isNotEmpty && fileList)
+        _folderList(folder, folders, gutter)
+      else if (folders.isNotEmpty && desktop)
+        _folderGrid(folders, gutter)
+      else if (folders.isNotEmpty)
         SliverPadding(
           padding: EdgeInsets.symmetric(horizontal: inset),
           sliver: SliverList.builder(
-            itemCount: folder.folders.length,
+            itemCount: folders.length,
             itemBuilder: (context, index) => TrackCardSegment.at(
-              key: ValueKey('folder:${folder.folders[index].key}'),
+              key: ValueKey('folder:${folders[index].key}'),
               index: index,
-              count: folder.folders.length,
-              child: _folderRow(folder, folder.folders[index]),
+              count: folders.length,
+              child: _folderRow(folder, folders[index]),
             ),
           ),
         ),
       if (sectionTitles)
         sectionTitle(context.l10n.searchSongs)
-      else if (folder.folders.isNotEmpty && folder.tracks.isNotEmpty)
+      else if (folders.isNotEmpty && songsShown)
         SliverToBoxAdapter(child: SizedBox(height: tokens.gapMd)),
-      if (songsValue == null)
-        const SliverToBoxAdapter(child: SizedBox.shrink())
-      else if (!songsValue.hasValue && songsValue.hasError && fileList)
-        SliverToBoxAdapter(
-          child: _QuietNote(
-            title: context.l10n.libraryFolderSongsLoadFailed,
-            actionLabel: context.l10n.dialogRetry,
-            onAction: () =>
-                ref.invalidate(libraryDirectoryTracksProvider(folder.key)),
-          ),
-        )
-      else if (!songsValue.hasValue && songsValue.hasError)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: gutter),
-            child: Column(
-              children: [
-                Text(
-                  context.l10n.libraryFolderSongsLoadFailed,
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+      // Songs still loading may yet match, so the line waits for them.
+      if (filtering &&
+          folders.isEmpty &&
+          shownItems.isEmpty &&
+          (songsValue == null || songsValue.hasValue))
+        const CollectionFindNoMatch(),
+      ...fadeLoadedState(
+        context,
+        loading:
+            songsValue != null && !songsValue.hasValue && !songsValue.hasError,
+        key: const ValueKey('library-folder-songs-state'),
+        [
+          if (songsValue == null)
+            const SliverToBoxAdapter(child: SizedBox.shrink())
+          else if (!songsValue.hasValue && songsValue.hasError && fileList)
+            SliverToBoxAdapter(
+              child: _QuietNote(
+                title: context.l10n.libraryFolderSongsLoadFailed,
+                actionLabel: context.l10n.dialogRetry,
+                onAction: () =>
+                    ref.invalidate(libraryDirectoryTracksProvider(folder.key)),
+              ),
+            )
+          else if (!songsValue.hasValue && songsValue.hasError)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: gutter),
+                child: materialPhoneLayout(context)
+                    ? ErrorCard(
+                        inline: true,
+                        error: context.l10n.libraryFolderSongsLoadFailed,
+                        colorScheme: colorScheme,
+                        onRetry: () => ref.invalidate(
+                          libraryDirectoryTracksProvider(folder.key),
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          Text(
+                            context.l10n.libraryFolderSongsLoadFailed,
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          SizedBox(height: tokens.gapSm),
+                          ExpressiveButton(
+                            text: true,
+                            icon: const Icon(Icons.refresh),
+                            onPressed: () => ref.invalidate(
+                              libraryDirectoryTracksProvider(folder.key),
+                            ),
+                            child: Text(context.l10n.dialogRetry),
+                          ),
+                        ],
+                      ),
+              ),
+            )
+          else if (!songsValue.hasValue)
+            SliverToBoxAdapter(
+              child: TrackListSkeleton(
+                itemCount: min(folder.tracks.length, 8),
+                underHeader: false,
+              ),
+            )
+          // No song matches: the table's column header goes too.
+          else if (filtering && shownItems.isEmpty)
+            const SliverToBoxAdapter(child: SizedBox.shrink())
+          else if (isDesktopPlatform)
+            _songTable(context, items, songRows, numbered: fileList)
+          else
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: inset),
+              sliver: SliverList.builder(
+                itemCount: shownItems.length,
+                itemBuilder: (context, index) => TrackCardSegment.at(
+                  key: ValueKey(shownItems[index].id),
+                  index: index,
+                  count: shownItems.length,
+                  child: slideSelectRow(
+                    shownItems[index].id,
+                    // A found song plays on through every song here.
+                    _songRow(context, items, shownItems[index]),
                   ),
                 ),
-                SizedBox(height: tokens.gapSm),
-                ExpressiveButton(
-                  text: true,
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () => ref.invalidate(
-                    libraryDirectoryTracksProvider(folder.key),
-                  ),
-                  child: Text(context.l10n.dialogRetry),
-                ),
-              ],
-            ),
-          ),
-        )
-      else if (!songsValue.hasValue)
-        SliverToBoxAdapter(
-          child: TrackListSkeleton(
-            itemCount: min(folder.tracks.length, 8),
-            underHeader: false,
-          ),
-        )
-      else if (isDesktopPlatform)
-        _songTable(context, items, numbered: fileList)
-      else
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: inset),
-          sliver: SliverList.builder(
-            itemCount: items.length,
-            itemBuilder: (context, index) => TrackCardSegment.at(
-              key: ValueKey(items[index].id),
-              index: index,
-              count: items.length,
-              child: slideSelectRow(
-                items[index].id,
-                _songRow(context, items, items[index]),
               ),
             ),
-          ),
-        ),
+        ],
+      ),
     ];
   }
 
   /// Mornye on a computer lists folders as a file list: compact rows with a
   /// gray folder glyph or a small cover, the counts at the end and More.
-  Widget _folderList(LibraryDirectory parent, double gutter) =>
-      SliverList.builder(
-        itemCount: parent.folders.length,
-        itemBuilder: (context, index) {
-          final folder = parent.folders[index];
-          return _DesktopFolderRow(
-            key: ValueKey('folder:${folder.key}'),
-            gutter: gutter,
-            leading: _FolderArtwork(
-              folder: folder,
-              size: _DesktopFolderRow.cover,
-              radius: 4,
-              bareGlyph: true,
-            ),
-            // Top-level entries of several volumes read as their paths.
-            title: parent.key.isEmpty ? folder.path : folder.name,
-            counts: _summary(folder),
-            onOpen: () => _openFolder(folder),
-            onMenu: (position) => _showFolderMenu(folder, position),
-          );
-        },
+  Widget _folderList(
+    LibraryDirectory parent,
+    List<LibraryDirectory> folders,
+    double gutter,
+  ) => SliverList.builder(
+    itemCount: folders.length,
+    itemBuilder: (context, index) {
+      final folder = folders[index];
+      return _DesktopFolderRow(
+        key: ValueKey('folder:${folder.key}'),
+        gutter: gutter,
+        leading: _FolderArtwork(
+          folder: folder,
+          size: _DesktopFolderRow.cover,
+          radius: 4,
+          bareGlyph: true,
+        ),
+        title: _folderTitle(parent, folder),
+        counts: _summary(folder),
+        onOpen: () => _openFolder(folder),
+        onMenu: (position) => _showFolderMenu(folder, position),
       );
+    },
+  );
 
   /// Desktop shows folders as a grid of covers like the album grids: Play
   /// on hover, the folder menu on right click.
-  Widget _folderGrid(LibraryDirectory parent, double gutter) {
+  Widget _folderGrid(List<LibraryDirectory> folders, double gutter) {
     final spacing = context.isMornye ? 20.0 : 12.0;
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: gutter),
@@ -906,10 +1103,10 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
               mainAxisSpacing: 16,
               mainAxisExtent: width + textHeight,
             ),
-            itemCount: parent.folders.length,
+            itemCount: folders.length,
             itemBuilder: (context, index) => KeyedSubtree(
-              key: ValueKey('folder:${parent.folders[index].key}'),
-              child: _folderTile(parent.folders[index], width),
+              key: ValueKey('folder:${folders[index].key}'),
+              child: _folderTile(folders[index], width),
             ),
           );
         },
@@ -921,78 +1118,103 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     final mornye = context.isMornye;
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
+    final tile = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox.square(
+          dimension: size,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _FolderArtwork(
+                folder: folder,
+                size: size,
+                radius: mornye ? 8 : 12,
+              ),
+              DesktopHoverPlayButton(
+                tooltip: context.l10n.tooltipPlay,
+                onPlay: () => _playFolder(folder),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          folder.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: mornye
+              ? const TextStyle(fontSize: 16)
+              : textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        Text(
+          _summary(folder),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: mornye
+              ? TextStyle(fontSize: 14, color: colorScheme.onSurfaceVariant)
+              : textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+        ),
+      ],
+    );
+    void open() => _openFolder(folder);
     return Semantics(
       button: true,
       child: DesktopContextMenuRegion(
         touch: true,
         onContextMenu: (position) => _showFolderMenu(folder, position),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _openFolder(folder),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox.square(
-                dimension: size,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _FolderArtwork(
-                      folder: folder,
-                      size: size,
-                      radius: mornye ? 8 : 12,
-                    ),
-                    DesktopHoverPlayButton(
-                      tooltip: context.l10n.tooltipPlay,
-                      onPlay: () => _playFolder(folder),
-                    ),
-                  ],
+        // The refreshed Material tile gives under a press and lights on
+        // hover, as a phone's album cell does; its ink ends at the caption.
+        child: materialRefreshedLayout(context)
+            ? Align(
+                alignment: AlignmentDirectional.topStart,
+                child: PhonePressable(
+                  builder: (context, onPress) => ShelfTileInk(
+                    onTap: open,
+                    onHighlightChanged: onPress,
+                    borderRadius: BorderRadius.circular(12),
+                    child: tile,
+                  ),
                 ),
+              )
+            : TvTapTarget(
+                behavior: HitTestBehavior.opaque,
+                onTap: open,
+                child: tile,
               ),
-              const SizedBox(height: 8),
-              Text(
-                folder.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: mornye
-                    ? const TextStyle(fontSize: 16)
-                    : textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-              ),
-              Text(
-                _summary(folder),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: mornye
-                    ? TextStyle(
-                        fontSize: 14,
-                        color: colorScheme.onSurfaceVariant,
-                      )
-                    : textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
 
   Widget _folderRow(LibraryDirectory parent, LibraryDirectory folder) {
+    // A phone's boxes match the Library's songs, with the page arrow.
+    final plain = materialPhoneLayout(context);
     return TrackCard(
       style: collectionTrackCardStyle(context),
-      leading: _FolderArtwork(folder: folder),
+      dense: plain,
+      leadingRadius: plain
+          ? BorderRadius.circular(materialRowCoverRadius)
+          : null,
+      leading: plain
+          ? _FolderArtwork(
+              folder: folder,
+              size: materialRowCoverSize,
+              radius: materialRowCoverRadius,
+            )
+          : _FolderArtwork(folder: folder),
       leadingArtwork: folder.cover != null,
-      // Top-level entries of several volumes read as their paths.
-      title: parent.key.isEmpty ? folder.path : folder.name,
+      title: _folderTitle(parent, folder),
       subtitle: Text(
         _summary(folder),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: const AppIcon.adaptive(Icons.chevron_right),
+      trailing: plain
+          ? const RowChevron()
+          : const AppIcon.adaptive(Icons.chevron_right),
       onTap: isSelectionMode ? null : () => _openFolder(folder),
       onContextMenu: (position) => _showFolderMenu(folder, position),
     );
@@ -1018,9 +1240,17 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
                   .togglePlayPause(playback.isPlaying)
             : () => _play(items, start: item);
         void openDetails() => _openDetails(item);
+        final plain = materialPhoneLayout(context);
         return TrackCard(
           style: collectionTrackCardStyle(context),
-          leading: _SongArtwork(item: item, size: context.tokens.coverList),
+          dense: plain,
+          leadingRadius: plain
+              ? BorderRadius.circular(materialRowCoverRadius)
+              : null,
+          leading: _SongArtwork(
+            item: item,
+            size: plain ? materialRowCoverSize : context.tokens.coverList,
+          ),
           leadingArtwork: true,
           title: item.trackName,
           subtitle: Text(
@@ -1031,17 +1261,23 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           isCurrent: playback.isCurrent,
           isPlaying: playback.isPlaying,
           trailing: SongRowButton(
-            playButton: AppIconButton(
-              tooltip: playback.isPlaying
-                  ? context.l10n.actionPause
-                  : context.l10n.tooltipPlay,
-              icon: Icon(
-                playback.isPlaying
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
-              ),
-              onPressed: play,
-            ),
+            // A phone's box ends in the tonal circle of the Library rows.
+            playButton: plain
+                ? AlbumTrackPlayButton(
+                    isPlaying: playback.isPlaying,
+                    onPlay: play,
+                  )
+                : AppIconButton(
+                    tooltip: playback.isPlaying
+                        ? context.l10n.actionPause
+                        : context.l10n.tooltipPlay,
+                    icon: Icon(
+                      playback.isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                    onPressed: play,
+                  ),
             onOpenDetails: openDetails,
           ),
           isSelectionMode: isSelectionMode,
@@ -1100,15 +1336,28 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   }
 
   /// The song table; [numbered] leads with the playlists' row numbers.
+  /// [shown] are the rows Find shows, which keep their numbers.
   Widget _songTable(
     BuildContext context,
-    List<UnifiedLibraryItem> items, {
+    List<UnifiedLibraryItem> items,
+    List<int>? shown, {
     bool numbered = false,
   }) {
     final qualityMode = ref.watch(
       settingsProvider.select((s) => s.libraryQualityLabelMode),
     );
-    final (rows, byId) = _tableRows(items, qualityMode);
+    final (allRows, byId) = _tableRows(items, qualityMode);
+    var rows = allRows;
+    if (shown != null) {
+      final cached = _shownTable;
+      rows =
+          cached != null &&
+              identical(cached.$1, allRows) &&
+              identical(cached.$2, shown)
+          ? cached.$3
+          : collectionFindShown(allRows, shown);
+      _shownTable = (allRows, shown, rows);
+    }
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: SliverTrackTable(
@@ -1128,6 +1377,8 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           final item = byId[id];
           if (item != null) _play(items, start: item);
         },
+        songDrag: (id) =>
+            SongDrag.libraryRow(id, songs: byId, selectedIds: selectedIds),
         onContextMenu: (id, position) {
           final item = byId[id];
           if (item == null) return;
@@ -1270,7 +1521,6 @@ class _DesktopFolderRow extends StatefulWidget {
   static const double cover = 32;
   static const double _coverGap = 10;
 
-  /// The end gutter, as the Songs table's.
   static const double _endGutter = TrackTableLayout.libraryGutter;
 
   final double gutter;
@@ -1493,7 +1743,13 @@ class _SongArtwork extends StatelessWidget {
           );
     final local = item.localItem;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(size > 40 ? 8 : 4),
+      borderRadius: BorderRadius.circular(
+        size == materialRowCoverSize && materialPhoneLayout(context)
+            ? materialRowCoverRadius
+            : size > 40
+            ? 8
+            : 4,
+      ),
       child: SizedBox.square(
         dimension: size,
         child: TrackArtworkThumbnail(

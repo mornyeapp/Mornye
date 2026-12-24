@@ -5,7 +5,6 @@ abstract final class LibrarySource {
   /// Everything but the songs in network folders.
   static const onDevice = 'on-device';
 
-  /// The songs the app downloaded.
   static const downloaded = 'downloaded';
 
   /// The songs scanned from the Library folders.
@@ -13,7 +12,6 @@ abstract final class LibrarySource {
 
   static const _folder = 'folder:';
 
-  /// The value that reads the Library folder [id] alone.
   static String folder(String id) => '$_folder$id';
 
   /// The Library folder [source] names, or null when it names none.

@@ -167,7 +167,8 @@ final Map<IconData, IconData> _filledSymbols = {
   Icons.public: Symbols.public_rounded,
   Icons.qr_code_2_rounded: Symbols.qr_code_2_rounded,
   Icons.queue_music: Symbols.queue_music_rounded,
-  Icons.radio: Symbols.radio_rounded,
+  // Radio is the broadcast mark, as in Mornye, not a drawn radio set.
+  Icons.radio: Symbols.sensors_rounded,
   Icons.refresh: Symbols.refresh_rounded,
   Icons.refresh_rounded: Symbols.refresh_rounded,
   Icons.repeat: Symbols.repeat_rounded,
@@ -343,7 +344,7 @@ final Map<IconData, IconData> _outlinedSymbols = {
   Icons.preview_outlined: Symbols.preview_rounded,
   Icons.queue_music_outlined: Symbols.queue_music_rounded,
   Icons.radio_button_unchecked: Symbols.radio_button_unchecked_rounded,
-  Icons.radio_outlined: Symbols.radio_rounded,
+  Icons.radio_outlined: Symbols.sensors_rounded,
   Icons.record_voice_over_outlined: Symbols.record_voice_over_rounded,
   Icons.remove_circle_outline: Symbols.remove_circle_rounded,
   Icons.report_gmailerrorred_outlined: Symbols.report_gmailerrorred_rounded,

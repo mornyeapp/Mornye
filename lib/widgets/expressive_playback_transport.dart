@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 /// Material 3 Expressive previous / play-pause / next row.
 ///
@@ -32,8 +33,10 @@ class ExpressivePlaybackTransport extends StatefulWidget {
     this.dense = false,
     this.fill = false,
     this.mini = false,
+    this.sideFill,
     this.previousIcon,
     this.nextIcon,
+    this.wrapButton,
   });
 
   final ColorScheme colorScheme;
@@ -58,8 +61,8 @@ class ExpressivePlaybackTransport extends StatefulWidget {
   final Widget? trailing;
   final bool compact;
 
-  /// The 40dp desktop size for a bar that also holds the seek row, sized for
-  /// a pointer rather than a thumb.
+  /// The computer player's size: the [mini] pair's buttons with previous
+  /// beside them, [denseWidth] wide.
   final bool dense;
 
   /// Stretches the group, in its resting proportions, so the row spans the
@@ -70,6 +73,20 @@ class ExpressivePlaybackTransport extends StatefulWidget {
   /// without previous, at a fixed size.
   final bool mini;
 
+  /// Previous and next in this fill, with icons in the text colour, instead
+  /// of the secondary container, as the Material phone player's veil.
+  final Color? sideFill;
+
+  /// Wraps the button in each slot: 0 is previous, 1 play and 2 next.
+  final Widget Function(int slot, Widget button)? wrapButton;
+
+  static const double _gap = 8;
+
+  /// The [dense] group's slots and its width at rest.
+  static const double denseSide = 44 + _gap;
+  static const double densePlay = 60;
+  static const double denseWidth = 2 * denseSide + densePlay;
+
   @override
   State<ExpressivePlaybackTransport> createState() =>
       _ExpressivePlaybackTransportState();
@@ -78,7 +95,7 @@ class ExpressivePlaybackTransport extends StatefulWidget {
 class _ExpressivePlaybackTransportState
     extends State<ExpressivePlaybackTransport>
     with ExpressivePressSquish {
-  static const _gap = 8.0;
+  static const _gap = ExpressivePlaybackTransport._gap;
   static const _sideActionWidth = 48.0;
   static const _minTarget = 48.0;
 
@@ -87,13 +104,13 @@ class _ExpressivePlaybackTransportState
     final compact = widget.compact;
     final dense = widget.dense;
     final mini = widget.mini;
-    final height = mini ? 44.0 : (dense ? 40.0 : (compact ? 56.0 : 72.0));
+    final height = mini || dense ? 44.0 : (compact ? 56.0 : 72.0);
     final restingWidths = mini
         ? [0.0, 60.0, 44.0]
         : dense
-        ? [48.0, 64.0, 48.0]
+        ? [44.0, ExpressivePlaybackTransport.densePlay, 44.0]
         : (compact ? [56.0, 80.0, 56.0] : [68.0, 104.0, 68.0]);
-    final sideIconSize = mini ? 24.0 : (dense ? 20.0 : (compact ? 28.0 : 32.0));
+    final sideIconSize = mini || dense ? 24.0 : (compact ? 28.0 : 32.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final sideActions =
@@ -105,8 +122,8 @@ class _ExpressivePlaybackTransportState
             sideActions * (_sideActionWidth + _gap) -
             2 * _gap;
         var widths = [...restingWidths];
-        // The mini pair keeps its size: it has no previous slot to trade.
-        final adapts = !mini && constraints.hasBoundedWidth;
+        // The mini pair and the computer's group keep their size.
+        final adapts = !mini && !dense && constraints.hasBoundedWidth;
         if (adapts && available < groupWidth) {
           // Narrow phones: previous/next keep a 48dp target and play-pause
           // absorbs the remaining shortfall.
@@ -136,6 +153,10 @@ class _ExpressivePlaybackTransportState
           }
         }
         final scheme = widget.colorScheme;
+        final sideBackground = widget.sideFill ?? scheme.secondaryContainer;
+        final sideForeground = widget.sideFill == null
+            ? scheme.onSecondaryContainer
+            : scheme.onSurface;
         final playIcon = widget.loading
             ? AppLoadingIndicator(
                 size: dense ? 20 : 32,
@@ -148,14 +169,21 @@ class _ExpressivePlaybackTransportState
             icon: widget.previousIcon ?? const AppIcon(Icons.skip_previous),
             iconSize: sideIconSize,
             round: false,
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
+            background: sideBackground,
+            foreground: sideForeground,
             onPressed: widget.onPrevious,
           ),
           _button(
             tooltip: widget.playTooltip,
-            icon: playIcon ?? const AppIcon(Icons.play_arrow),
-            selectedIcon: playIcon ?? const AppIcon(Icons.pause),
+            // One glyph slot, so the swap can show the old glyph leaving.
+            icon:
+                playIcon ??
+                GlyphSwap(
+                  value: widget.playing,
+                  child: AppIcon(
+                    widget.playing ? Icons.pause : Icons.play_arrow,
+                  ),
+                ),
             selected: widget.playing,
             iconSize: mini || dense ? 24 : (compact ? 32 : 40),
             round: true,
@@ -168,8 +196,8 @@ class _ExpressivePlaybackTransportState
             icon: widget.nextIcon ?? const AppIcon(Icons.skip_next),
             iconSize: sideIconSize,
             round: false,
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
+            background: sideBackground,
+            foreground: sideForeground,
             onPressed: widget.onNext,
           ),
         ];
@@ -222,13 +250,16 @@ class _ExpressivePlaybackTransportState
   Widget _slot(int index, double width, double height, Widget child) =>
       pressSlot(
         index,
-        SizedBox(width: math.max(0, width), height: height, child: child),
+        SizedBox(
+          width: math.max(0, width),
+          height: height,
+          child: widget.wrapButton?.call(index, child) ?? child,
+        ),
       );
 
   Widget _button({
     required String tooltip,
     required Widget icon,
-    Widget? selectedIcon,
     bool? selected,
     required double iconSize,
     required bool round,
@@ -237,37 +268,30 @@ class _ExpressivePlaybackTransportState
     required VoidCallback? onPressed,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    Widget sized(Widget icon) => IconTheme.merge(
-      data: IconThemeData(size: iconSize),
-      child: icon,
-    );
-    return Tooltip(
-      message: tooltip,
-      excludeFromSemantics: true,
-      // One labeled node instead of a label plus an unnamed tap target.
-      child: MergeSemantics(
-        child: MaterialExpressiveScope(
-          child: M3EIconButton(
-            icon: sized(icon),
-            selectedIcon: selectedIcon == null ? null : sized(selectedIcon),
-            isSelected: selected,
-            semanticLabel: tooltip,
-            onPressed: onPressed,
-            size: widget.dense || widget.mini
-                ? M3EIconButtonSize.sm
-                : (widget.compact
-                      ? M3EIconButtonSize.md
-                      : M3EIconButtonSize.lg),
-            shape: round
-                ? M3EIconButtonShapeVariant.round
-                : M3EIconButtonShapeVariant.square,
-            variant: M3EIconButtonVariant.filled,
-            matchParentConstraints: true,
-            inflateHitTarget: false,
-            decoration: expressiveFill(scheme, foreground, background),
-          ),
+    return withIconButtonVariant(
+      context,
+      IconButton.filled(
+        icon: icon,
+        iconSize: iconSize,
+        isSelected: selected,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        style: expressiveFill(scheme, foreground, background).copyWith(
+          // The animated slot owns the whole target, including its width.
+          minimumSize: const WidgetStatePropertyAll(Size.zero),
+          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          sizeVariant: widget.dense || widget.mini
+              ? ButtonSizeVariant.small
+              : widget.compact
+              ? ButtonSizeVariant.medium
+              : ButtonSizeVariant.large,
+          shapeVariant: round
+              ? ButtonShapeVariant.round
+              : ButtonShapeVariant.square,
         ),
       ),
+      expressive: materialExpressiveEnabled(context),
     );
   }
 }

@@ -37,7 +37,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final store = ExploreCacheStore(prefs);
-    const payload = '{"title":"Musik 🎵 日本語"}';
+    const payload = '{"title":"Music 🎵 日本語"}';
     final beforeWrite = DateTime.now().millisecondsSinceEpoch;
 
     await store.write(payload);
@@ -57,7 +57,7 @@ void main() {
     final store = ExploreCacheStore(prefs);
     final payload = jsonEncode({
       'sections': [
-        for (var i = 0; i < 4000; i++) {'title': 'Musik 🎵 日本語 $i'},
+        for (var i = 0; i < 4000; i++) {'title': 'Music 🎵 日本語 $i'},
       ],
     });
 

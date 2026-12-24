@@ -1,10 +1,273 @@
 {
-  "extensionsUnsecuredStorage": "Use unsecured extension storage",
-  "extensionsUnsecuredStorageDescription": "Run extensions without a Linux keyring. The key is saved locally, so anyone with access to your app files can read extension credentials. Off uses the system keyring.",
-  "extensionsStorageKeyringRequired": "Existing extension data needs its original key. Unlock the system keyring once, then enable unsecured storage again. Your data has been preserved.",
-  "extensionsStorageKeyConflict": "The local and system keyring keys differ. Storage was not changed and both keys were preserved.",
-  "extensionsStorageKeyringUnavailable": "The system keyring is unavailable or locked. Start or unlock it before switching to secure storage. Your local key has been preserved.",
-  "linkFileActionOn": "{action} on {name}",
+  "libraryLyricsSearchDescription": "Поиск в текстах сохраненных песен. Первый поиск займет некоторое время; переключите фильтр для остановки.",
+  "libraryLyricsIndexing": "Подготовка поиска по текстам песен: проверено {count} песен",
+  "@libraryLyricsIndexing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryLyricsSearchIncomplete": "Ошибка в чтении некоторых песен. Результаты могут быть неполными.",
+  "libraryLyricsRefresh": "Обновить поиск по текстам песен",
+  "networkErrorListing": "Получен ответ от сервера, но список папок не может быть прочитан. Для WebDAV используйте WebDAV-endpoint. Для HTTP используйте папку или прямую ссылку на песню.",
+  "networkErrorStorage": "Сервер доступен, но не удалось сохранить подключение. Проверьте логи приложения и повторите попытку.",
+  "networkUpload": "Выгрузить на сетевое хранилище",
+  "@networkUpload": {
+    "description": "Library song action that copies songs stored on this device to a NAS or WebDAV folder; also the title of the folder choice sheet"
+  },
+  "networkUploadChooseFolder": "Выбрать папку",
+  "@networkUploadChooseFolder": {
+    "description": "Subtitle of a network connection in the upload sheet; opens its folders to pick the upload destination"
+  },
+  "networkUploadHere": "Выгрузить в эту папку",
+  "@networkUploadHere": {
+    "description": "Action in the network folder browser that picks the current folder as the upload destination"
+  },
+  "networkUploadResult": "Выгружено {saved}, уже есть {skipped}, {failed} с ошибкой",
+  "@networkUploadResult": {
+    "description": "Snackbar after uploading Library songs to network storage",
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "networkUploadCancelled": "Выгрузка остановлена",
+  "@networkUploadCancelled": {
+    "description": "Snackbar when the listener cancels uploading Library songs to network storage"
+  },
+  "networkUploadFailed": "Ошибка выгрузки песен. Проверьте соединение к серверу и права на запись этого аккаунта.",
+  "@networkUploadFailed": {
+    "description": "Snackbar when uploading Library songs to network storage fails as a whole"
+  },
+  "networkUploadReadOnly": "Это соединение не позволяет выгрузки. Выберите папку SMB или WebDAV.",
+  "@networkUploadReadOnly": {
+    "description": "Snackbar when the chosen upload destination is a read-only connection or no longer exists"
+  },
+  "networkUploadNoSongs": "В этом выборе нет песен на устройстве.",
+  "@networkUploadNoSongs": {
+    "description": "Snackbar when the upload action is used on songs that already stream from a server"
+  },
+  "usbOutputReady": "Вывод по USB готов. Начните воспроизведение для активации.",
+  "usbOutputPreparing": "Подготовка вывода по USB...",
+  "usbOutputCancelled": "Подготовка USB отменена. Выберите песню, чтобы повторить.",
+  "artistLatestRelease": "Последний релиз",
+  "@artistLatestRelease": {
+    "description": "Artist page on desktop: heading above the newest album"
+  },
+  "artistTopSongs": "Топ Песен",
+  "@artistTopSongs": {
+    "description": "Artist page on desktop: heading above the artist's best known songs"
+  },
+  "libraryFindMovedDownloads": "Найти перемещенные загрузки",
+  "@libraryFindMovedDownloads": {
+    "description": "Library action that relinks downloads whose files were moved to the current download folder"
+  },
+  "libraryFindMovedDownloadsSubtitle": "Подгрузить файлы, перемещенные в текущую папку загрузок, ничего не удаляя",
+  "@libraryFindMovedDownloadsSubtitle": {
+    "description": "Subtitle for the Find Moved Downloads action"
+  },
+  "libraryFindMovedDownloadsResult": "{relinked, plural, =0{Не найдено перемещенных загрузок} one{{relinked} загрузка подгружена} few{{relinked} загрузки подгружено} many{{relinked} загрузок подгружено} other{{relinked} загрузки подгружены}}{missing, plural, =0{} one{ · {missing} файл пока не найден} few{ · {missing} файла пока не найдено} many{ · {missing} файлов пока не найдено} other{ · {missing} файлов пока не найдено}}",
+  "@libraryFindMovedDownloadsResult": {
+    "description": "Snackbar after Find Moved Downloads: downloads relinked, then downloads whose files are still missing",
+    "placeholders": {
+      "relinked": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "collectionDeleteFilesMessage": "Удалить навсегда {count} {count, plural, one{аудиофайл} few{аудиофайла} many{аудиофайлов} other{аудиофайла}} из хранилища? Это затронет все плейлисты, где {count, plural, one{используется этот файл} few{используются эти файлы} many{используются эти файлы} other{используются эти файлы}}.",
+  "@collectionDeleteFilesMessage": {
+    "description": "Confirmation for physical file deletion from a collection selection, distinct from removing playlist entries",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nowPlayingTranslateLyricsTo": "Перевести на {language}",
+  "@nowPlayingTranslateLyricsTo": {
+    "description": "Player lyrics menu action that translates the current lyrics with the user's AI provider into the language chosen in settings; language is that language's own name",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "nowPlayingTranslateOtherLanguage": "Другие языки...",
+  "@nowPlayingTranslateOtherLanguage": {
+    "description": "Player lyrics menu action that opens a sheet to translate the current lyrics into a language other than the one in settings"
+  },
+  "lyricsAiMode": "Режим перевода",
+  "@lyricsAiMode": {
+    "description": "Select fast line translation or slower word-synced translation"
+  },
+  "lyricsAiModeFast": "Быстрый",
+  "lyricsAiModeFastDescription": "Переводит построчно без тайминга слов. Быстрее и менее затратно.",
+  "lyricsAiModeSynced": "Синхронизированный",
+  "lyricsAiModeSyncedDescription": "Выравнивает перевод и романизацию по словам и фразам. Дольше по времени и требует текст с таймингами по словам.",
+  "artistShuffleEmpty": "В медиатеке пока нет песен этого исполнителя",
+  "@artistShuffleEmpty": {
+    "description": "Snackbar when shuffling an artist with no songs in the Library"
+  },
+  "trackOptionCopyLink": "Копировать ссылку {service}",
+  "@trackOptionCopyLink": {
+    "description": "Track menu action that copies the track's web link on its streaming service",
+    "placeholders": {
+      "service": {
+        "type": "String",
+        "description": "Streaming service name, such as Spotify"
+      }
+    }
+  },
+  "mornyeGetInfo": "Свойства",
+  "autoHideLyricsControls": "Автоматический полноэкранный текст",
+  "@autoHideLyricsControls": {
+    "description": "Playback switch that lets lyrics take more screen space after five idle seconds"
+  },
+  "queueAutoplay": "Автовоспроизведение",
+  "queueAutoMix": "Автомикс",
+  "homeRecentlyPlayed": "Недавно прослушанное",
+  "@homeRecentlyPlayed": {
+    "description": "Mornye Home: heading of the shelf of what was played lately"
+  },
+  "searchResults": "Результаты поиска",
+  "@searchResults": {
+    "description": "Heading of a mixed preview of search result types, without implying a relevance ranking"
+  },
+  "homeTopPicks": "Выбор для Вас",
+  "@homeTopPicks": {
+    "description": "Mornye Home: heading of the first shelf, the day's mixes shown as banners"
+  },
+  "homeMadeForYou": "Сделано для Вас",
+  "@homeMadeForYou": {
+    "description": "Mornye Home: small label on a mix banner"
+  },
+  "audioInfoBluetoothUnavailable": "Недоступно для этого приложения",
+  "audioInfoBluetoothUnavailableHint": "Android может показывать активный кодек в настройках Bluetooth, но не открывать его Mornye. Это не связано с форматом файла песни.",
+  "audioAnalysisFileBitrate": "Средний битрейт файла",
+  "desktopShortcutForward": "Вперёд",
+  "@desktopShortcutForward": {
+    "description": "Keyboard Shortcuts row and View menu item that returns to the destination left with Back"
+  },
+  "lastfmDescription": "Отслеживание прослушиваний и показ текущей песни в Last.fm.",
+  "lastfmConnect": "Подключить Last.fm",
+  "lastfmConnecting": "Подключение к Last.fm...",
+  "lastfmFinishConnection": "Завершить подключение",
+  "lastfmScrobbling": "Скробблинг",
+  "lastfmScrobblingDescription": "Отправлять песни, которые вы слушаете во встроенном плеере, в Last.fm.",
+  "lastfmNowPlaying": "Показывать «Сейчас играет»",
+  "lastfmNowPlayingDescription": "Показывать текущую песню в вашем профиле Last.fm.",
+  "lastfmDisconnect": "Отключить Last.fm",
+  "lastfmConnectionError": "Не удалось связаться с Last.fm. Сохраненные скробблы будут отправлены повторно автоматически.",
+  "lastfmStorageError": "Не удалось сохранить настройки Last.fm. Проверьте доступ к защищенному хранилищу этого устройства и повторите попытку.",
+  "lastfmAuthorizationPending": "Доступ еще не подтвержден. Завершите авторизацию Mornye в браузере.",
+  "lastfmAuthorizationExpired": "Запрос на подключение истёк. Подключитесь снова, чтобы продолжить.",
+  "lastfmReauthenticate": "Подключение к Last.fm истекло. Подключитесь снова, чтобы возобновить скробблинг.",
+  "lastfmUnavailable": "Last.fm недоступен в этой сборке.",
+  "lastfmRejected": "Last.fm отклонил скроббл. Проверьте теги названия и исполнителя песни.",
+  "lastfmPending": "{count, plural, one{{count} скроббл ждет синхронизации} few{{count} скроббла ждут синхронизации} many{{count} скробблов ждут синхронизации} other{{count} скроббла ждут синхронизации}}",
+  "@lastfmPending": {
+    "description": "Number of saved Last.fm scrobbles awaiting submission",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "audioOutputSystem": "Это устройство и Bluetooth",
+  "audioOutputCast": "Трансляция на ТВ",
+  "audioOutputStopCasting": "Остановить трансляцию",
+  "audioOutputCastUnavailable": "Не удается открыть Google Cast. Проверьте службы Google Play и доступ к локальной сети.",
+  "audioOutputAirPlay": "AirPlay и Bluetooth",
+  "@audioOutputAirPlay": {
+    "description": "iOS Audio output sheet row that opens the system picker for AirPlay, Bluetooth and this iPhone"
+  },
+  "audioOutputCastConnectFailed": "Не удалось подключиться к {device}",
+  "@audioOutputCastConnectFailed": {
+    "description": "Snackbar after connecting to a Google Cast receiver failed; device is the name the owner gave it",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineSave": "Сохранить офлайн",
+  "offlineOnIPhone": "На iPhone",
+  "offlineOnPhone": "На телефоне",
+  "offlineServerOnly": "Только сервер",
+  "offlineServerAndDevice": "Сервер + устройство",
+  "offlineDeviceOnly": "Только устройство",
+  "offlineRemove": "Удалить офлайн копию",
+  "offlineRemoveMessage": "Удалить офлайн копию с этого устройства? Файл сервера будет сохранен.",
+  "offlineDeleteServer": "Удалить копию с сервера",
+  "offlineSaving": "Сохранение офлайн",
+  "offlineCopyUnavailable": "Офлайн-копия недоступна. Сохраните ее заново, прежде чем удалять копию на сервере.",
+  "offlinePlayingLocal": "Воспроизведение с этого устройства",
+  "offlineStreaming": "Стриминг с {server}",
+  "@offlineStreaming": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "openAudio": "Открыть аудио",
+  "openAudioFiles": "Открыть аудиофайлы",
+  "openAudioFolder": "Играть папку",
+  "lyricsEditTitle": "Редактировать текст песни",
+  "@lyricsEditTitle": {
+    "description": "Lyrics menu action and title of the lyrics editor, which edits lines and their times"
+  },
+  "lyricsEditWrite": "Написать текст песни",
+  "@lyricsEditWrite": {
+    "description": "Button under 'No lyrics' in the player that opens the lyrics editor with an empty line"
+  },
+  "lyricsEditSetTime": "Задать время",
+  "@lyricsEditSetTime": {
+    "description": "Lyrics editor button that gives the selected line the current playback position, then selects the next line"
+  },
+  "lyricsEditSetTimeTooltip": "Задать выделенной строке текущую позицию",
+  "lyricsEditEarlierTooltip": "Переместить на 0.1 с раньше",
+  "lyricsEditLaterTooltip": "Переместить на 0.1 с позже",
+  "lyricsEditNoTime": "Без времени",
+  "@lyricsEditNoTime": {
+    "description": "Shown for a lyric line that has no time yet"
+  },
+  "lyricsEditPlayFrom": "Играть с {time}",
+  "@lyricsEditPlayFrom": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsEditOutOfOrder": "Раньше предыдущей строки",
+  "lyricsEditLineHint": "Строка текста",
+  "lyricsEditAddLine": "Добавить строку",
+  "lyricsEditInsertBelow": "Вставить строку ниже",
+  "lyricsEditRemoveTime": "Убрать время",
+  "lyricsEditDeleteLine": "Удалить строку",
+  "lyricsEditLineActions": "Действия над строкой",
+  "lyricsEditSaved": "Текст сохранён",
+  "lyricsEditSaveFailed": "Не удалось сохранить текст песни в этот файл",
+  "lyricsEditReadOnly": "В файл этой песни нельзя записать текст",
+  "extensionsUnsecuredStorage": "Использовать незащищенное хранилище расширений",
+  "extensionsUnsecuredStorageDescription": "Запуск расширений без связки ключей Linux. Ключ сохраняется локально, так что любой с доступом к файлам приложения сможет прочесть данные плагинов. \"Выкл.\" использует системное хранилище.",
+  "extensionsStorageKeyringRequired": "Существующим данным плагинов требуется исходный ключ. Разблокируйте системную связку ключей, а затем снова включите небезопасное хранилище. Ваши данные в безопасности.",
+  "extensionsStorageKeyConflict": "Локальная и системная связка ключей отличаются. Хранилища не изменены и обе связки сохранены.",
+  "extensionsStorageKeyringUnavailable": "Системная связка ключей недоступна или заблокирована. Создайте или разблокируете её перед включением безопасного хранилища. Локальный ключ сохранен.",
+  "linkFileActionOn": "{action} в {name}",
   "@linkFileActionOn": {
     "description": "File operation on a named linked computer",
     "placeholders": {
@@ -16,7 +279,7 @@
       }
     }
   },
-  "linkFileActionsDescription": "Changes apply to music files on {name}. Accepted work continues if this phone disconnects.",
+  "linkFileActionsDescription": "Изменения принимаются к файлам на {name}. Принятая работа продолжится, даже если этот телефон отключится.",
   "@linkFileActionsDescription": {
     "placeholders": {
       "name": {
@@ -24,7 +287,7 @@
       }
     }
   },
-  "linkFileDeleteConfirm": "Delete {count} {count, plural, =1{music file} other{music files}} from {name}? This removes the files from that computer's storage.",
+  "linkFileDeleteConfirm": "Удалить {count} {count, plural, one{файл} few{файла} many{файлов} other{файла}} музыки из {name}? Файлы будут удалены из хранилища компьютера.",
   "@linkFileDeleteConfirm": {
     "placeholders": {
       "count": {
@@ -35,11 +298,11 @@
       }
     }
   },
-  "linkFileJobs": "File changes",
+  "linkFileJobs": "Изменения файлов",
   "@linkFileJobs": {
     "description": "Title of the list of edits, conversions and deletions the phone started on the linked computer's music files"
   },
-  "linkFileJobsSubtitle": "Edits, conversions and deletions on {name}",
+  "linkFileJobsSubtitle": "Изменения, конвертации и удаления на {name}",
   "@linkFileJobsSubtitle": {
     "placeholders": {
       "name": {
@@ -47,11 +310,11 @@
       }
     }
   },
-  "linkFileJobsEmpty": "No file changes yet",
-  "linkFileJobsEmptyMessage": "Edits, conversions and deletions you start on the computer's songs from this phone appear here.",
-  "linkDesktopFileJobsSubtitle": "Changes requested from your phones",
-  "linkDesktopFileJobsEmptyMessage": "Edits, conversions and deletions requested from your phones appear here.",
-  "linkFileJobRequestedBy": "From {name}",
+  "linkFileJobsEmpty": "Пока нет изменений файлов",
+  "linkFileJobsEmptyMessage": "Изменения, конвертации и удаления, которые Вы начнете над песнями с компьютера с этого телефона, появятся здесь.",
+  "linkDesktopFileJobsSubtitle": "Изменения, запрошенные с Ваших телефонов",
+  "linkDesktopFileJobsEmptyMessage": "Изменения, конвертации и удаления, запрошенные с Ваших телефонов, появятся тут.",
+  "linkFileJobRequestedBy": "От {name}",
   "@linkFileJobRequestedBy": {
     "placeholders": {
       "name": {
@@ -59,13 +322,13 @@
       }
     }
   },
-  "linkFileJobsView": "View",
+  "linkFileJobsView": "Просмотр",
   "@linkFileJobsView": {
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
-  "linkFileJobsUnsupported": "Update Mornye on your computer to manage its music files from this phone.",
-  "linkFileSelectionOneDevice": "Select songs from one linked computer at a time (up to 100 songs).",
-  "linkFileJobProgress": "{finished} of {total} {total, plural, =1{song} other{songs}}",
+  "linkFileJobsUnsupported": "Обновите Mornye на компьютере для управления музыкальными файлами с этого телефона.",
+  "linkFileSelectionOneDevice": "Выберете песни с одного привязанного компьютера за раз (до 100 песен).",
+  "linkFileJobProgress": "{finished} из {total} {total, plural, one{песни} few{песен} many{песен} other{песен}}",
   "@linkFileJobProgress": {
     "placeholders": {
       "finished": {
@@ -76,7 +339,7 @@
       }
     }
   },
-  "linkFileJobFailedCount": "{count} failed",
+  "linkFileJobFailedCount": "{count} с ошибкой",
   "@linkFileJobFailedCount": {
     "placeholders": {
       "count": {
@@ -84,7 +347,7 @@
       }
     }
   },
-  "linkFileJobFinished": "{action} finished on {name}",
+  "linkFileJobFinished": "{action} завершено на {name}",
   "@linkFileJobFinished": {
     "placeholders": {
       "action": {
@@ -95,22 +358,22 @@
       }
     }
   },
-  "linkFileDeleting": "Deleting...",
-  "linkFileReading": "Reading tags...",
-  "linkFileSavingCover": "Saving cover art...",
-  "linkFileCancelHint": "Stop after the current song",
-  "linkFileJobCancelled": "Stopped",
-  "linkFileJobQueued": "Queued",
-  "linkFileJobCompleted": "Finished",
-  "linkFileChanged": "The file changed since the preview. Preview it again before saving.",
-  "linkFileOperationFailed": "The operation could not be completed. Check the computer's logs for details.",
+  "linkFileDeleting": "Удаление...",
+  "linkFileReading": "Чтение тегов...",
+  "linkFileSavingCover": "Сохранение обложки...",
+  "linkFileCancelHint": "Остановить после текущей песни",
+  "linkFileJobCancelled": "Остановлено",
+  "linkFileJobQueued": "В очереди",
+  "linkFileJobCompleted": "Завершено",
+  "linkFileChanged": "Файл изменён с создания превью. Создайте еще раз перед сохранением.",
+  "linkFileOperationFailed": "Операция не завершена. Проверьте логи на компьютере для подробностей.",
   "trackBpm": "BPM",
   "trackMood": "Настроение",
   "subsonicAddToLibrary": "Добавить сервер в Библиотеку",
   "subsonicLibraryAdded": "Сервер добавлен в Библиотеку",
   "subsonicLibraryDescription": "Синхронизировать серверный каталог и обложки в Библиотеке. Музыка остаётся на Вашем сервере. Пересканируйте его в настройках Локальной Библиотеки для обновления каталога.",
   "subsonicAuthentication": "Аутентификация",
-  "subsonicToken": "Salted token",
+  "subsonicToken": "Токен с солью",
   "subsonicPasswordAuth": "Пароль",
   "subsonicApiKey": "API ключ",
   "subsonicUsername": "Имя пользователя",
@@ -118,7 +381,7 @@
   "subsonicSearch": "Найти музыку с сервера...",
   "subsonicMoreAlbums": "Больше альбомов",
   "subsonicErrorApi": "Сервер не поддерживает эту версию API или метод аутентификации. Проверьте настройки сервера и выбранный метод входа.",
-  "networkDownloadDestination": "Network download destination",
+  "networkDownloadDestination": "Место для загрузок",
   "@networkDownloadDestination": {
     "description": "Files settings item that opens network storage to choose a folder for downloaded music"
   },
@@ -142,7 +405,7 @@
   "@networkUploading": {
     "description": "Download queue status during upload of prepared audio to the network destination; a progress percentage may follow"
   },
-  "networkDownloadDescription": "Prepare songs on this device, then upload them to your NAS. Keep the app open until the upload finishes. Retry reuses prepared audio. Existing files are kept; new downloads with the same name get a numbered suffix.",
+  "networkDownloadDescription": "Подготовьте песни на этом устройстве и выгрузите их на NAS. Держите приложение открытым до конца выгрузки. Повторные попытки используют уже подготовленные песни. Существующие файлы сохранены; новые с тем же именем получает числовой суффикс.",
   "@networkDownloadDescription": {
     "description": "Help below the network download destination action explaining local preparation, upload, retry behavior, and preservation of existing files; NAS means network-attached storage"
   },
@@ -154,7 +417,7 @@
   "@networkLibraryAdded": {
     "description": "Status label replacing the add-to-Library action after the network folder has been added as a source; does not mean scanning has finished"
   },
-  "networkLibraryDescription": "Scan this folder and its subfolders. Music stays on your server; metadata and artwork are saved on this device. Manage or rescan it in Local Library settings.",
+  "networkLibraryDescription": "Просканировать эту папку и подпапки. Музыка остается на Вашем сервере; метаданные и обложки сохранены на этом устройстве. Управляйте или пересканируйте в настройках Локальной библиотеки.",
   "@networkLibraryDescription": {
     "description": "Help below the add-to-Library action explaining recursive scanning, local metadata and artwork storage, and management in Local Library settings"
   },
@@ -162,35 +425,35 @@
   "@networkStorage": {
     "description": "Title and navigation label for the screen used to manage network connections and browse remote music folders"
   },
-  "networkErrorUnreachable": "The server could not be reached. Check that this phone can access its network and that the file-sharing service is running. For SMB, port 445 must be reachable.",
+  "networkErrorUnreachable": "Ошибка подключения к серверу. Проверьте, что у этого телефона есть доступ к его сети и что сервис файлообмена запущен. Для SMB должен быть доступен порт 445.",
   "@networkErrorUnreachable": {
     "description": "Network access error for an unreachable server, with connection troubleshooting and the SMB port requirement"
   },
-  "networkErrorTimeout": "The server did not respond in time. Check the connection and try again.",
+  "networkErrorTimeout": "Сервер не ответил вовремя. Проверьте подключение и повторите попытку.",
   "@networkErrorTimeout": {
     "description": "Network access error when a server operation exceeds its time limit"
   },
-  "networkErrorAuthentication": "The server rejected the sign-in. Check the username, password and domain. Leave the domain blank unless your server requires one.",
+  "networkErrorAuthentication": "Сервер отклонил вход. Проверьте имя пользователя, пароль и домен. Оставьте домен пустым, если ваш сервер его не требует.",
   "@networkErrorAuthentication": {
     "description": "Network access error when the server rejects credentials; domain refers to the optional SMB authentication domain"
   },
-  "networkErrorPermission": "This account is not allowed to open this share or folder. Check its read permissions on the server.",
+  "networkErrorPermission": "У этого аккаунта нет доступа к этой папке или файлу. Проверьте права чтения на сервере.",
   "@networkErrorPermission": {
     "description": "Network access error when the server denies account permissions for a shared folder; distinct from the device's local network permission"
   },
-  "networkErrorLocalPermission": "Local network access is not allowed. Allow Nearby devices for Mornye in Android app settings, then try again.",
+  "networkErrorLocalPermission": "Доступ из локальной сети не разрешен. Разрешите \"Устройства поблизости\" для Mornye в настройках Android и повторите попытку.",
   "@networkErrorLocalPermission": {
     "description": "Network access error when Android denies local network permission; Nearby devices is the Android app permission setting"
   },
-  "networkErrorShare": "The share or folder was not found. For SMB, use the server's shared folder name after its address, such as smb://server/Music/.",
+  "networkErrorShare": "Файл или папка не найдены. Для SMB, используйте имя общей папки после адреса, например smb://server/Музыка/.",
   "@networkErrorShare": {
     "description": "Network access error for a missing share or folder; share means an SMB shared folder and the example illustrates its URL path"
   },
-  "networkErrorProtocol": "The server and this SMB client could not agree on a supported protocol. Enable SMB2 or SMB3 on the server. SMB1 is not supported.",
+  "networkErrorProtocol": "Сервер и этот SMB клиент не смогли согласовать протокол. Включите SMB2 или SMB3 на сервере. SMB1 не поддерживается.",
   "@networkErrorProtocol": {
     "description": "Network access error for incompatible SMB protocol versions; preserve the version names SMB1, SMB2, and SMB3"
   },
-  "networkErrorAddress": "Check the server address. Use smb://server/share/ for SMB, or an http:// or https:// address for WebDAV and HTTP.",
+  "networkErrorAddress": "Проверьте адрес сервера. Используйте smb://server/папка/ для SMB, или http:// и https:// для WebDAY и HTTP.",
   "@networkErrorAddress": {
     "description": "Network access error for an invalid address, with URL scheme examples for SMB, WebDAV, and HTTP connections"
   },
@@ -250,15 +513,15 @@
   "@networkConnectSave": {
     "description": "Connection form action that checks access to the network source before saving the connection"
   },
-  "networkErrorCertificate": "The server's HTTPS certificate could not be verified. Edit this connection to review and trust its certificate, or check the server's HTTPS configuration.",
+  "networkErrorCertificate": "Сертификат HTTPS сервера не доверен. Измените соединения для просмотра или доверия сертификату, или проверьте настройки HTTPS сервера.",
   "@networkErrorCertificate": {
     "description": "Network access error for HTTPS certificate verification failure, directing the user to review the certificate in the connection form; unrelated to SMB authentication"
   },
-  "networkCertificatePrompt": "This server uses an untrusted HTTPS certificate. Routers and NAS devices often use self-signed certificates. Verify the server address and SHA-256 fingerprint before trusting it. Trust applies only to this certificate on this server; a changed certificate requires approval again.",
+  "networkCertificatePrompt": "Сервер использует недоверенный сертификат HTTPS. Часто, роутеры и NAS используют самоподписанные сертификаты. Проверьте адрес сервера и отпечаток SHA-256, прежде чем доверять. \"Доверие\" только для этого сертификата; при смене снова потребуется подтверждение.",
   "@networkCertificatePrompt": {
     "description": "Connection form warning shown above the HTTPS origin and certificate SHA-256 fingerprint; approval trusts only that fingerprint for this connection's HTTPS origin, not a global certificate authority or an SMB server"
   },
-  "networkTrustCertificate": "Trust certificate and retry",
+  "networkTrustCertificate": "Доверять сертификату и повторить попытку",
   "@networkTrustCertificate": {
     "description": "Action approving the displayed certificate SHA-256 fingerprint for this connection's HTTPS origin and retrying connect-and-save; does not grant global certificate trust"
   },
@@ -266,17 +529,17 @@
   "@networkRemoveConnection": {
     "description": "Connection form action that removes the saved connection and its credentials, without deleting files on the server"
   },
-  "networkNoFiles": "No supported music files or folders found.",
+  "networkNoFiles": "Не найдено папок или поддерживаемых файлов музыки.",
   "@networkNoFiles": {
     "description": "Empty folder message when the network listing contains no directories or supported audio files"
   },
-  "networkConnectionError": "Could not access the network source. Check the server address, credentials, and connection, then retry.",
+  "networkConnectionError": "Не удалось подключиться к сетевому источнику. Проверьте адрес сервера, данные для входа и соединение, и повторите попытку.",
   "@networkConnectionError": {
     "description": "Fallback network access error when the failure has no more specific classification"
   },
   "extensionAccountTitle": "Аккаунт расширения",
-  "extensionAccountInvalidForm": "The extension returned an invalid account form.",
-  "extensionAccountRestartLogin": "Restart account login to continue.",
+  "extensionAccountInvalidForm": "Расширение вернуло неверную форму аккаунта.",
+  "extensionAccountRestartLogin": "Перезапустите вход в аккаунт, чтобы продолжить.",
   "extensionAccountRequiredValue": "Введите значение.",
   "extensionAccountInvalidNumber": "Введите корректное значение.",
   "settingsPlaybackSubtitle": "Плеер, громкость, автомикс и аудиовыход",
@@ -296,20 +559,20 @@
   "dapExclusive": "DAP Hi-Res (эксклюзив AAudio)",
   "dapExclusiveDescription": "Используйте Oboe/AAudio с исходной частотой дискретизации и точностью трека для форматов FLAC/WAV PCM. Требуется Android 8.1 или более поздней версии и совместимое оборудование. Эксклюзивный доступ проверен; для недоступных форматов используется обычное воспроизведение. Для DSD требуется драйвер прямого USB-подключения. Применяется со следующего трека.",
   "dapExclusiveUnavailable": "Эксклюзивный режим AAudio недоступен для данного трека и выбранного аудиовыхода. Применяется стандартное воспроизведение. При использовании USB-ЦАП попробуйте задействовать прямой USB-драйвер.",
-  "exclusiveOutputWindows": "WASAPI exclusive mode",
-  "exclusiveOutputMacos": "Exclusive access (hog mode)",
-  "exclusiveOutputLinux": "Direct ALSA output",
-  "exclusiveOutputDescriptionWindows": "Bypass the Windows mixer so the output follows each track's sample rate and bit depth. Other apps cannot play sound while Mornye holds the device. AutoMix and previews are off in this mode. For bit-perfect output, keep the volume at 100% with the equalizer and normalization off.",
-  "exclusiveOutputDescriptionMacos": "Hold the output device for Mornye alone and switch it to each track's sample rate and bit depth, so Core Audio does not resample. Other apps cannot play sound while Mornye holds the device. AutoMix and previews are off in this mode. For bit-perfect output, keep the volume at 100% with the equalizer and normalization off.",
-  "exclusiveOutputDescriptionLinux": "Play straight to an ALSA hardware device, bypassing PipeWire or PulseAudio, so the output follows each track's sample rate and bit depth. The device must be free: the sound server releases an idle card after a few seconds, or set its profile to Off. AutoMix and previews are off in this mode.",
-  "exclusiveOutputPending": "Takes the device when a track plays.",
-  "exclusiveOutputActive": "Playing in exclusive mode.",
-  "exclusiveOutputUnavailableWindows": "The device refused exclusive access, so this track plays through the Windows mixer. Close other apps using the device, or allow exclusive control in the device's Windows sound properties.",
-  "exclusiveOutputUnavailableMacos": "Another app holds the output device, so this track plays through the system mixer.",
-  "exclusiveOutputUnavailableLinux": "The ALSA device is busy, usually held by the sound server, so this track plays through it. Set the card's profile to Off in the sound settings, or choose another device.",
-  "exclusiveOutputDevice": "Output device",
-  "exclusiveOutputDeviceFirst": "First sound card",
-  "exclusiveOutputNoDevices": "No ALSA playback devices found",
+  "exclusiveOutputWindows": "Эксклюзивный режим WASAPI",
+  "exclusiveOutputMacos": "Эксклюзивный доступ (режим удержания)",
+  "exclusiveOutputLinux": "Прямой выход ALSA",
+  "exclusiveOutputDescriptionWindows": "Bypass the Windows mixer so the output follows each track's sample rate and bit depth. Other apps cannot play sound while Mornye holds the device. The Windows volume still works: where the mixer would set it, Mornye does. AutoMix and previews are off in this mode. For bit-perfect output, keep Mornye's and Windows' volume at 100% with the equalizer and normalization off.",
+  "exclusiveOutputDescriptionMacos": "Захватить выходное устройство только для Mornye и настраивать частоту и разрядность под каждый трек, чтобы избежать ресемплинга Core Audio. Другие приложения не смогут проигрывать аудио, пока выход удерживает Mornye. AutoMix и превью в этом режиме отключены. Для точного выхода, оставьте громкость на 100% с выключенными нормализацией и эквалайзером.",
+  "exclusiveOutputDescriptionLinux": "Играть прямиком из ALSA устройства, обходя PipeWire или PulseAudio, так чтобы вывод совпадал с частотой и разрядностью каждого трека. Устройство должно быть свободно: аудиосервер отпускает незанятые устройства через пару секунд, или выключите его профиль. AutoMix и превью в этом режиме не работают.",
+  "exclusiveOutputPending": "Занимает устройство, пока играет песня.",
+  "exclusiveOutputActive": "Воспроизведение в эксклюзивном режиме.",
+  "exclusiveOutputUnavailableWindows": "This device refused exclusive access or played nothing in it, so songs play through the Windows mixer on it. Mornye tries again when another output device takes over. Bluetooth headphones may refuse it; for other devices, close apps using the device, allow exclusive control in its Windows sound properties, or turn off its spatial audio.",
+  "exclusiveOutputUnavailableMacos": "Другое приложение удерживает вывод, так что трек играет через системный микшер.",
+  "exclusiveOutputUnavailableLinux": "Устройство ALSA занято, скорее всего аудиосервером, так что трек играет через него. Выключите профиль аудиокарты в настройках звука или выберите другое устройство.",
+  "exclusiveOutputDevice": "Устройство вывода",
+  "exclusiveOutputDeviceFirst": "Первая звуковая карта",
+  "exclusiveOutputNoDevices": "Устройства вывода ALSA не найдены",
   "usbDirect": "Прямой USB драйвер",
   "usbDirectDescription": "Использовать эксклюзивный вывод звука по USB для FLAC/WAV, DSF/DFF и WavPack DSD с разрешением Android USB. Для нативного DSD требуется распознанный совместимый ЦАП. Остальные форматы PCM воспроизводятся стандартным способом. Применяется со следующего трека.",
   "usbDsdOverPcm": "DSD через PCM (DoP)",
@@ -337,12 +600,12 @@
   "appearanceAccentPink": "Розовый",
   "appearanceGlassClarity": "Прозрачность стекла",
   "appearanceGlassOutlines": "Контур стекла",
-  "appearanceGlassOutlinesSubtitle": "Show decorative edges around Mornye glass. Turning this off keeps blur and refraction.",
-  "appearanceGlassClaritySubtitle": "Adjust transparency in Mornye menus and navigation. Text contrast is preserved.",
+  "appearanceGlassOutlinesSubtitle": "Отображать декоративные края вокруг стекла Mornye. Выключение опции оставит размытие и рассеивание.",
+  "appearanceGlassClaritySubtitle": "Отрегулировать прозрачность в меню и элементах Mornye. Контраст текста сохранен.",
   "appearanceGlassTinted": "Тонированное",
   "appearanceGlassClear": "Очистить",
   "appearanceGlassClearPerformance": "Очень чистое стекло может использовать больше энергии и может работать менее гладко на старых устройствах. Уменьшите прозрачность при необходимости.",
-  "appearanceGlassClarityBlurOff": "Glass is opaque on this device. Turn on “{setting}” to adjust clarity.",
+  "appearanceGlassClarityBlurOff": "Стекло непрозрачно на этом устройстве. Включите \"{setting}\" для изменения чёткости.",
   "@appearanceGlassClarityBlurOff": {
     "description": "Shown under the disabled glass clarity slider when the device renders Mornye glass without blur. The placeholder is the name of the force-blur toggle.",
     "placeholders": {
@@ -351,7 +614,7 @@
       }
     }
   },
-  "appearanceGlassClarityHighContrast": "Your system requests increased contrast, so glass stays opaque. Turn on “{setting}” to use glass anyway; text contrast is preserved.",
+  "appearanceGlassClarityHighContrast": "Ваша система запрашивает повышенный контраст, так что стекло непрозрачное. Включите \"{setting}\" чтобы все равно включить стекло; контраст текста сохранен.",
   "@appearanceGlassClarityHighContrast": {
     "description": "Explains the system contrast request (which can include medium contrast) and the explicit glass-only override.",
     "placeholders": {
@@ -407,7 +670,7 @@
   "@searchRecentlySearched": {
     "description": "Section header for recent searches on the desktop Search page"
   },
-  "searchLibraryPrompt": "Search Your Library",
+  "searchLibraryPrompt": "Поиск по медиатеке",
   "@searchLibraryPrompt": {
     "description": "Shown on the desktop Search page when the Library scope has no search words yet"
   },
@@ -432,11 +695,11 @@
   "libraryNoActiveDownloads": "Нет активных загрузок",
   "librarySearchHint": "Поиск в вашей медиатеке",
   "libraryEmptyCollection": "Ваша музыка появится здесь",
-  "libraryFolders": "Folders",
+  "libraryFolders": "Папки",
   "@libraryFolders": {
     "description": "Library view that browses downloaded and scanned songs by the folders their files are in"
   },
-  "libraryFolderCount": "{count, plural, =1{1 folder} other{{count} folders}}",
+  "libraryFolderCount": "{count, plural, one{{count} папка} few{{count} папки} many{{count} папок} other{{count} папки}}",
   "@libraryFolderCount": {
     "description": "Number of folders inside a Library folder",
     "placeholders": {
@@ -445,19 +708,19 @@
       }
     }
   },
-  "libraryFoldersEmptyTitle": "No folders yet",
+  "libraryFoldersEmptyTitle": "Пока нет папок",
   "@libraryFoldersEmptyTitle": {
     "description": "Title of the Folders view when the Library has no songs"
   },
-  "libraryFoldersEmptyMessage": "Download songs or add a music folder in Local Library settings to browse them by folder.",
+  "libraryFoldersEmptyMessage": "Загрузите песни или добавьте папку с песнями в настройках Локальной медиатеки, чтобы просматривать по папкам.",
   "@libraryFoldersEmptyMessage": {
     "description": "Next step shown in the empty Folders view"
   },
-  "libraryFolderMissing": "This folder is no longer in your Library",
+  "libraryFolderMissing": "Эта папка больше не в вашей медиатеке",
   "@libraryFolderMissing": {
     "description": "Shown on an open folder page after its songs were deleted or moved"
   },
-  "libraryFoldersLoadFailed": "Couldn't read your folders",
+  "libraryFoldersLoadFailed": "Не удалось прочитать папки",
   "@libraryFoldersLoadFailed": {
     "description": "Shown when the Folders view fails to load"
   },
@@ -505,11 +768,11 @@
   "@downloadFolderOrganization": {
     "description": "Title of the folder organization picker bottom sheet"
   },
-  "downloadFolderTemplate": "Custom Folder Structure",
+  "downloadFolderTemplate": "Своя структура папки",
   "@downloadFolderTemplate": {
     "description": "Setting for editing a relative download folder template"
   },
-  "downloadFolderTemplateDescription": "Use naming tags and / for subfolders. Saving replaces the preset album and singles layout. Empty folder names use Unknown.",
+  "downloadFolderTemplateDescription": "Используйте именные теги и/или подпапки. Сохранение заменяет предустановленный шаблон для синглов и альбомов. Папки без имени используют Unknown.",
   "@downloadFolderTemplateDescription": {
     "description": "Help for custom download folder templates"
   },
@@ -517,11 +780,11 @@
   "@folderOrganizationCustom": {
     "description": "Folder organization mode using a user-defined template"
   },
-  "folderTemplateInvalid": "Enter a relative folder path with supported tags. Empty folders, . and .. are not allowed.",
+  "folderTemplateInvalid": "Введите относительный путь к папке с подерживаемыми тегами. Пустые папки, . и .. не разрешены.",
   "@folderTemplateInvalid": {
     "description": "Validation error for an invalid folder template"
   },
-  "folderTemplatePreview": "Example folder path",
+  "folderTemplatePreview": "Пример пути к папке",
   "@folderTemplatePreview": {
     "description": "Label for a sample expanded folder template"
   },
@@ -553,7 +816,7 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "Отображение истории",
+  "appearanceHistoryView": "Отображение медиатеки",
   "@appearanceHistoryView": {
     "description": "Layout style for history"
   },
@@ -738,11 +1001,11 @@
   "@optionsArtistTagModeSplitVorbisSubtitle": {
     "description": "Subtitle for split Vorbis artist tag mode"
   },
-  "optionsArtistTagModePrimary": "Primary artist only",
+  "optionsArtistTagModePrimary": "Только основной исполнитель",
   "@optionsArtistTagModePrimary": {
     "description": "Artist tag mode option that writes only the first credited artist"
   },
-  "optionsArtistTagModePrimarySubtitle": "Write only the first artist, like \"Artist A\", to Artist and Album Artist in every format, so players list one artist.",
+  "optionsArtistTagModePrimarySubtitle": "Вписать только первого исполнителя, например \"Исполнитель X\", в \"Исполнитель\" и \"Исполнитель альбома\", чтобы в проигрывателе отображался только один исполнитель.",
   "@optionsArtistTagModePrimarySubtitle": {
     "description": "Subtitle for the primary-artist tag mode. Applies when downloading and re-enriching; manual edits keep what the user typed."
   },
@@ -872,7 +1135,7 @@
   "@aboutMobileSource": {
     "description": "Link to mobile GitHub repo"
   },
-  "aboutLyricsWebsite": "Lyrics website",
+  "aboutLyricsWebsite": "Сайт с текстами песен",
   "@aboutLyricsWebsite": {
     "description": "Link to the Zarz-LRC website for searching and saving word-timed lyrics"
   },
@@ -1125,19 +1388,19 @@
   "@setupSkipForNow": {
     "description": "Skip button text"
   },
-  "setupNearbyEnable": "Allow Nearby Devices",
+  "setupNearbyEnable": "Разрешить \"Устройства поблизости\"",
   "@setupNearbyEnable": {
     "description": "Setup step title and button for the Android Nearby devices permission; Nearby devices is the Android permission name"
   },
-  "setupNearbyDescription": "Mornye Link uses it to find your computer on the same network, and network storage needs it to reach a server at home.",
+  "setupNearbyDescription": "Mornye Link uses it to find your other devices on the same network, and network storage needs it to reach a server at home.",
   "@setupNearbyDescription": {
     "description": "Setup step explaining why Android's Nearby devices permission is needed"
   },
-  "setupNearbyGranted": "Nearby Devices Allowed!",
+  "setupNearbyGranted": "Разрешение \"Устройства поблизости\" получено!",
   "@setupNearbyGranted": {
     "description": "Setup message after the Nearby devices permission is granted"
   },
-  "permissionNearbyDevices": "Nearby devices",
+  "permissionNearbyDevices": "Устройства поблизости",
   "@permissionNearbyDevices": {
     "description": "Nearby devices permission type label; use Android's name for this permission"
   },
@@ -1650,11 +1913,11 @@
   "@searchPlaylists": {
     "description": "Search result category - playlists"
   },
-  "searchShowAll": "Show all",
+  "searchShowAll": "Показать все",
   "@searchShowAll": {
     "description": "Button of a search result section on wide screens that shows every result of that kind"
   },
-  "searchShowAllCategory": "Show all {category}",
+  "searchShowAllCategory": "Показать все {category}",
   "@searchShowAllCategory": {
     "description": "Screen reader label of the Show all button of a search result section",
     "placeholders": {
@@ -1825,7 +2088,7 @@
   "@updateDontRemind": {
     "description": "Update button - skip this version"
   },
-  "updateViewRelease": "View Release",
+  "updateViewRelease": "Просмотреть релиз",
   "@updateViewRelease": {
     "description": "Update button - open the release page when this install cannot update itself (deb, Flatpak, no matching package)"
   },
@@ -1833,11 +2096,11 @@
   "@updateStartingInstaller": {
     "description": "Update status on Windows - the downloaded installer is starting and the app will close"
   },
-  "updateMacInstallHint": "The disk image is open in Finder. Quit Mornye, then drag Mornye from the disk image to Applications and replace the old copy.",
+  "updateMacInstallHint": "Образ диска открыт в Finder. Закройте Mornye, затем перенесите Mornye из образа диска в Приложения и замените старую версию.",
   "@updateMacInstallHint": {
     "description": "Update instructions on macOS after the downloaded disk image opens"
   },
-  "updateQuitApp": "Quit Mornye",
+  "updateQuitApp": "Выйти из Mornye",
   "@updateQuitApp": {
     "description": "Update button on macOS - quit the app so the new version can replace it"
   },
@@ -1999,7 +2262,7 @@
   "@sectionLyrics": {
     "description": "Settings section header"
   },
-  "lyricsKeepScreenOn": "Keep screen on while viewing lyrics",
+  "lyricsKeepScreenOn": "Не гасить экран при просмотре текста песни",
   "lyricsKeepScreenOnSubtitle": "Запретить отключение экрана при открытом тексте песни, даже когда воспроизведение на паузе.",
   "lyricsMode": "Режим текстов песен",
   "@lyricsMode": {
@@ -2086,7 +2349,16 @@
       }
     }
   },
-  "tracksCount": "{count, plural, one {{count} трек} few {{count} трека} many {{count} треков} =1 {1 трек} other {{count} треков}}",
+  "libraryArtistGrouping": "Группировка исполнителей",
+  "libraryTrackArtist": "Исполнитель трека",
+  "libraryAllArtistCredits": "Все исполнители",
+  "albumQualityUpTo": "До {quality}",
+  "albumMixedFormats": "Разные форматы",
+  "albumMixedQuality": "Разное качество",
+  "albumUnknownQuality": "Качество неизвестно",
+  "tracksCount": "{count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}",
+  "albumFooterLength": "{count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}, {minutes, plural, one{{minutes} минута} few{{minutes} минуты} many{{minutes} минут} other{{minutes} минуты}}",
+  "libraryArtistAlbumsAndSongs": "{albumCount, plural, one{{albumCount} альбом} few{{albumCount} альбома} many{{albumCount} альбомов} other{{albumCount} альбома}}, {count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}",
   "@tracksCount": {
     "description": "Track count display",
     "placeholders": {
@@ -2123,7 +2395,7 @@
   "@trackFileNotFound": {
     "description": "Error - file doesn't exist"
   },
-  "trackFileUnavailable": "File is currently unavailable. Check storage access and try again.",
+  "trackFileUnavailable": "Файл недоступен. Проверьте доступ к хранилищу и повторите попытку.",
   "@trackFileUnavailable": {
     "description": "File access failed; this does not mean the file was deleted"
   },
@@ -2283,7 +2555,7 @@
   "@dateYesterday": {
     "description": "Relative date - yesterday"
   },
-  "dateDaysAgo": "{count} дней назад",
+  "dateDaysAgo": "{count, plural, =1{1 день назад} one{{count} день назад} few{{count} дня назад} other{{count} дней назад}}",
   "@dateDaysAgo": {
     "description": "Relative date - days ago",
     "placeholders": {
@@ -2292,7 +2564,7 @@
       }
     }
   },
-  "dateWeeksAgo": "{count} недель назад",
+  "dateWeeksAgo": "{count, plural, =1{1 неделю назад} one{{count} неделю назад} few{{count} недели назад} other{{count} недель назад}}",
   "@dateWeeksAgo": {
     "description": "Relative date - weeks ago",
     "placeholders": {
@@ -2301,7 +2573,7 @@
       }
     }
   },
-  "dateMonthsAgo": "{count} месяцев назад",
+  "dateMonthsAgo": "{count, plural, =1{1 месяц назад} one{{count} месяц назад} few{{count} месяца назад} other{{count} месяцев назад}}",
   "@dateMonthsAgo": {
     "description": "Relative date - months ago",
     "placeholders": {
@@ -2613,12 +2885,12 @@
   "@downloadAutoConvert": {
     "description": "Toggle for automatic post-download audio conversion"
   },
-  "downloadAutoConvertAllFormatsSubtitle": "Convert completed downloads or limit FLAC bit depth and sample rate. The original is replaced only after conversion succeeds.",
-  "downloadAutoConvertOutputSubtitle": "Choose the output format for newly completed downloads.",
-  "downloadAutoConvertFlacSubtitle": "Lossless FLAC with quality limits. Lower bit depths and sample rates are preserved.",
-  "downloadAutoConvertMaxBitDepth": "Maximum bit depth",
-  "downloadAutoConvertMaxSampleRate": "Maximum sample rate",
-  "downloadAutoConvertFlacLimitsSubtitle": "These are upper limits. For example, a 44.1 kHz source stays at 44.1 kHz when 48 kHz is selected. Lossy sources are kept in their original format.",
+  "downloadAutoConvertAllFormatsSubtitle": "Конвертировать завершенные загрузки или установить лимит на частоту дискретизации или глубину FLAC. Оригинал заменяется только после конвертации.",
+  "downloadAutoConvertOutputSubtitle": "Выбрать формат файла для новых загрузок.",
+  "downloadAutoConvertFlacSubtitle": "FLAC без потерь с ограничением качества. Файлы с более низкой частотой дискретизации или разрядностью сохранятся.",
+  "downloadAutoConvertMaxBitDepth": "Максимальная разрядность",
+  "downloadAutoConvertMaxSampleRate": "Максимальная частота дискретизации",
+  "downloadAutoConvertFlacLimitsSubtitle": "Это верхние лимиты. Например, исходник 44.1 кГц остается 44.1 кГц, когда выбрано 48 кГц. Сжатые файлы остаются в исходном формате.",
   "downloadAutoConvertSubtitle": "Конвертировать завершенные загрузки в меньший формат с потерями. Оригинал будет заменён только после успешной конвертации.",
   "@downloadAutoConvertSubtitle": {
     "description": "Explanation of safe automatic post-download conversion"
@@ -3131,7 +3403,7 @@
   "@libraryRemoveFolderMessage": {
     "description": "Confirmation shown before removing a library source"
   },
-  "libraryUnreadableFiles": "{count, plural, =1{1 file couldn't be read} other{{count} files couldn't be read}}",
+  "libraryUnreadableFiles": "Ошибка чтения {count, plural, one{{count} файла} other{{count} файлов}}",
   "@libraryUnreadableFiles": {
     "description": "Count of files the last scan of a library folder skipped because it could not read them",
     "placeholders": {
@@ -3144,15 +3416,15 @@
   "@libraryUnreadableFilesTitle": {
     "description": "Title of the list of files a library scan could not read, and the action that opens it"
   },
-  "libraryUnreadableFilesSubtitle": "These files were left out of your library. They may be damaged, still downloading, or blocked by the storage app.",
+  "libraryUnreadableFilesSubtitle": "Эти файлы исключены из вашей медиатеки. Они могут быть повреждены, в процессе загрузки, или доступ к ним запрещен приложением хранилища.",
   "@libraryUnreadableFilesSubtitle": {
     "description": "Explanation above the list of files a library scan could not read"
   },
-  "libraryUnreadableFilesAction": "See which files and why",
+  "libraryUnreadableFilesAction": "Какие файлы и почему",
   "@libraryUnreadableFilesAction": {
     "description": "Subtitle of the library folder action that lists unreadable files"
   },
-  "libraryUnreadableFilesMore": "{count, plural, =1{1 more file isn't listed} other{{count} more files aren't listed}}",
+  "libraryUnreadableFilesMore": "{count, plural, one{{count} файл не отображен} few{{count} файла не отображено} many{{count} файлов не отображено} other{{count} файла не отображено}}",
   "@libraryUnreadableFilesMore": {
     "description": "Note below the unreadable files list when the scan skipped more files than it lists",
     "placeholders": {
@@ -3333,19 +3605,19 @@
   "@libraryFilterAll": {
     "description": "Filter chip - show all library items"
   },
-  "libraryReEnrichAll": "Re-enrich All Tracks",
+  "libraryReEnrichAll": "Перезаполнить данные треков",
   "@libraryReEnrichAll": {
     "description": "Library settings action - re-enrich the metadata of every track in the Library"
   },
-  "libraryReEnrichAllSubtitle": "Look up and fill in metadata for every track in your Library, then review the changes",
+  "libraryReEnrichAllSubtitle": "Найти и заполнить метаданные для каждого трека в Медиатеке, и просмотреть предлагаемые изменения",
   "@libraryReEnrichAllSubtitle": {
     "description": "Subtitle for the Re-enrich All Tracks action"
   },
-  "libraryReEnrichAllEmpty": "No tracks to re-enrich. Tracks from network connections are not included.",
+  "libraryReEnrichAllEmpty": "Нет треков для перезаполнения. Треки из сетевых подключений не в счет.",
   "@libraryReEnrichAllEmpty": {
     "description": "Snackbar when the Library has no tracks Re-enrich can write to"
   },
-  "libraryReEnrichAllBusy": "Wait for the Library scan to finish, then try again.",
+  "libraryReEnrichAllBusy": "Дождитесь конца сканирования Медиатеки, а затем повторите попытку.",
   "@libraryReEnrichAllBusy": {
     "description": "Snackbar when Re-enrich All is started during a Library scan"
   },
@@ -3429,11 +3701,11 @@
   "@libraryFilterSortOldest": {
     "description": "Sort option - oldest first"
   },
-  "libraryFilterSortSizeLargest": "Size (Largest first)",
+  "libraryFilterSortSizeLargest": "Размер (сначала большие)",
   "@libraryFilterSortSizeLargest": {
     "description": "Library sort option - largest files first"
   },
-  "libraryFilterSortSizeSmallest": "Size (Smallest first)",
+  "libraryFilterSortSizeSmallest": "Размер (сначала маленькие)",
   "@libraryFilterSortSizeSmallest": {
     "description": "Library sort option - smallest files first"
   },
@@ -3760,7 +4032,7 @@
   "@playbackNormalizationPreamp": {
     "description": "Label for the dB offset applied on top of ReplayGain during playback"
   },
-  "playbackNormalizationPreampValue": "{gain} dB (target {target} LUFS)",
+  "playbackNormalizationPreampValue": "{gain} дБ (цель {target} LUFS)",
   "@playbackNormalizationPreampValue": {
     "description": "Pre-amp value with the resulting target loudness",
     "placeholders": {
@@ -4153,7 +4425,7 @@
       }
     }
   },
-  "trackConvertConfirmMessageLossless": "Конвертировать {sourceFormat}  в {targetFormat}? (Lossless — Без потери качества)\n\nОригинальные файлы будут удалены после конвертации.",
+  "trackConvertConfirmMessageLossless": "Конвертировать {sourceFormat} в {targetFormat}? (Lossless, без потери качества)\n\nОригинальные файлы будут удалены после конвертации.",
   "@trackConvertConfirmMessageLossless": {
     "description": "Confirmation dialog message for lossless-to-lossless conversion",
     "placeholders": {
@@ -4650,15 +4922,15 @@
   "@lyricsProviderLyricsPlusDesc": {
     "description": "Description for LyricsPlus provider"
   },
-  "lyricsProviderZarzLrcDesc": "Word-by-word Apple Music lyrics from Zarz-LRC",
+  "lyricsProviderZarzLrcDesc": "Тексты песен Apple Music с синхронизацией по словам от Zarz-LRC",
   "@lyricsProviderZarzLrcDesc": {
     "description": "Description for the first-party Zarz-LRC provider"
   },
-  "lyricsProviderLrcRedDesc": "Word-by-word Apple Music lyrics, matched by recording",
+  "lyricsProviderLrcRedDesc": "Тексты песен Apple Music с синхронизацией по словам, подобранные по записи",
   "@lyricsProviderLrcRedDesc": {
     "description": "Description for lrc.red provider"
   },
-  "lyricsProviderBetterLyricsDesc": "Word-by-word Apple Music lyrics for popular songs",
+  "lyricsProviderBetterLyricsDesc": "Тексты песен Apple Music с синхронизацией по словам для популярных песен",
   "@lyricsProviderBetterLyricsDesc": {
     "description": "Description for BetterLyrics provider, which only answers songs it has already cached"
   },
@@ -5248,19 +5520,19 @@
   "@lyricsPickerNeedsTitle": {
     "description": "Snackbar when searching lyrics without a title or artist"
   },
-  "lyricsPickerNoProviders": "No lyrics providers are enabled. Turn some on in Settings > Lyrics.",
+  "lyricsPickerNoProviders": "Провайдеры текстов не включены. Включите их в настройках текстов песен.",
   "@lyricsPickerNoProviders": {
     "description": "Shown in the lyrics picker when no provider is enabled"
   },
-  "lyricsPickerWordSynced": "Word-synced",
+  "lyricsPickerWordSynced": "Синхронизация слов",
   "@lyricsPickerWordSynced": {
     "description": "Lyrics result timed word by word"
   },
-  "lyricsPickerSynced": "Synced",
+  "lyricsPickerSynced": "По строкам",
   "@lyricsPickerSynced": {
     "description": "Lyrics result timed line by line"
   },
-  "lyricsPickerPlain": "Plain text",
+  "lyricsPickerPlain": "Обычный текст",
   "@lyricsPickerPlain": {
     "description": "Lyrics result without timing"
   },
@@ -5272,7 +5544,7 @@
   "@lyricsPickerNotFound": {
     "description": "A lyrics provider returned nothing for this track"
   },
-  "lyricsPickerLineCount": "{count, plural, =1{1 line} other{{count} lines}}",
+  "lyricsPickerLineCount": "{count, plural, one{{count} строка} few{{count} строки} many{{count} строк} other{{count} строки}}",
   "@lyricsPickerLineCount": {
     "description": "Number of lyric lines in a provider's result",
     "placeholders": {
@@ -5350,7 +5622,7 @@
   "@queueFilteringIndicator": {
     "description": "Shown while filter results are being computed"
   },
-  "queueTrackCount": "{count, plural, =1{1 трек} one{{count} трек} few{{count} трека} other{{count} треков}}",
+  "queueTrackCount": "{count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}",
   "@queueTrackCount": {
     "description": "Track count label with plural support",
     "placeholders": {
@@ -5525,7 +5797,7 @@
   "@audioAnalysisSaveSpectrogram": {
     "description": "Tooltip for the spectrogram button that saves the plot, with its axes and legend, as a PNG image the user places in storage"
   },
-  "audioAnalysisSpectrogramSaved": "Spectrogram saved to {fileName}",
+  "audioAnalysisSpectrogramSaved": "Спектрограмма сохранена в {fileName}",
   "@audioAnalysisSpectrogramSaved": {
     "description": "Snackbar after the spectrogram image was saved",
     "placeholders": {
@@ -5666,11 +5938,11 @@
   "@extensionsHomeFeedProvider": {
     "description": "Extensions page - label for home feed provider selector"
   },
-  "extensionsHomeFeedCountry": "Home feed country",
+  "extensionsHomeFeedCountry": "Search feed country",
   "@extensionsHomeFeedCountry": {
     "description": "Country picker for the active Home feed extension"
   },
-  "extensionsHomeFeedCountryDescription": "Choose a country's Home recommendations without a VPN.",
+  "extensionsHomeFeedCountryDescription": "Choose a country's recommendations without a VPN.",
   "@extensionsHomeFeedCountryDescription": {
     "description": "Help for choosing regional Home recommendations"
   },
@@ -5911,7 +6183,7 @@
       }
     }
   },
-  "notifLibraryScanErrors": "{count} ошибок",
+  "notifLibraryScanErrors": "{count, plural, =1{1 ошибка} one{{count} ошибка} few{{count} ошибки} other{{count} ошибок}}",
   "@notifLibraryScanErrors": {
     "description": "Library scan complete suffix - error count",
     "placeholders": {
@@ -5924,7 +6196,7 @@
   "@notifLibraryScanFailed": {
     "description": "Notification title when library scan fails"
   },
-  "notifLibraryScanInterruptedBody": "The previous library scan was interrupted. Scan the folder again to continue. Your indexed tracks are still available.",
+  "notifLibraryScanInterruptedBody": "Предыдущее сканирование медиатеки прервалось. Просканируйте папку снова, чтобы продолжить. Проиндексированные треки по-прежнему доступны.",
   "@notifLibraryScanInterruptedBody": {
     "description": "Recovery notice after the app stops during a library scan"
   },
@@ -5940,7 +6212,7 @@
   "@notifLibraryScanPaused": {
     "description": "Notification title when the user pauses a library scan"
   },
-  "notifLibraryScanPausedBody": "{count} files scanned. Resume in Local Library settings to continue from here.",
+  "notifLibraryScanPausedBody": "Отсканировано файлов: {count}. Чтобы продолжить с этого места, запустите сканирование в настройках локальной медиатеки.",
   "@notifLibraryScanPausedBody": {
     "description": "Notification body for a paused library scan - files scanned so far",
     "placeholders": {
@@ -6766,7 +7038,7 @@
   "@extensionHealthDegraded": {
     "description": "Extension service health status - degraded"
   },
-  "extensionHealthOffline": "Оффлайн",
+  "extensionHealthOffline": "Офлайн",
   "@extensionHealthOffline": {
     "description": "Extension service health status - offline"
   },
@@ -6802,7 +7074,7 @@
   "@extensionHealthServiceDegraded": {
     "description": "Tooltip for degraded extension service"
   },
-  "extensionHealthServiceOffline": "Служба оффлайн",
+  "extensionHealthServiceOffline": "Служба офлайн",
   "@extensionHealthServiceOffline": {
     "description": "Tooltip for offline extension service"
   },
@@ -7055,11 +7327,11 @@
   "@nowPlayingOpenInExternalPlayer": {
     "description": "Menu item to open the current track in an external player"
   },
-  "nowPlayingHideVolume": "Hide volume",
+  "nowPlayingHideVolume": "Скрыть громкость",
   "@nowPlayingHideVolume": {
     "description": "Now Playing menu item that removes the volume slider from the player"
   },
-  "nowPlayingShowVolume": "Show volume",
+  "nowPlayingShowVolume": "Показать громкость",
   "@nowPlayingShowVolume": {
     "description": "Now Playing menu item that brings the volume slider back to the player"
   },
@@ -7091,7 +7363,7 @@
   "@nowPlayingSearchLyricsOnline": {
     "description": "Button in the player's empty lyrics state that looks up lyrics from the enabled lyrics providers"
   },
-  "nowPlayingNoLyricsOnline": "No lyrics found online",
+  "nowPlayingNoLyricsOnline": "Текст песни не найден онлайн",
   "@nowPlayingNoLyricsOnline": {
     "description": "Empty state after an online lyrics search for the playing track found nothing"
   },
@@ -7099,11 +7371,11 @@
   "@nowPlayingTranslateLyrics": {
     "description": "Player lyrics menu action that translates the current lyrics with the user's AI provider"
   },
-  "nowPlayingCancelTranslation": "Cancel Translation",
+  "nowPlayingCancelTranslation": "Отменить перевод",
   "@nowPlayingCancelTranslation": {
     "description": "Player lyrics menu action that stops an AI lyrics translation in progress"
   },
-  "nowPlayingTranslatingLyrics": "Translating lyrics, {percent}%",
+  "nowPlayingTranslatingLyrics": "Перевод текста, {percent} %",
   "@nowPlayingTranslatingLyrics": {
     "description": "Tooltip and screen reader label of the lyrics menu button while an AI translation runs",
     "placeholders": {
@@ -7112,11 +7384,11 @@
       }
     }
   },
-  "lyricsTranslateSheetTitle": "Translate Into",
+  "lyricsTranslateSheetTitle": "Переводить на",
   "@lyricsTranslateSheetTitle": {
     "description": "Title of the sheet that picks the language to translate the current lyrics into"
   },
-  "lyricsTranslateSheetSubtitle": "The lyrics are sent to {provider}.",
+  "lyricsTranslateSheetSubtitle": "Текст песни отправится {provider}.",
   "@lyricsTranslateSheetSubtitle": {
     "description": "Notice under the translate sheet title naming the AI provider that receives the lyrics",
     "placeholders": {
@@ -7125,7 +7397,7 @@
       }
     }
   },
-  "lyricsTranslatePartial": "{count, plural, =1{1 line} other{{count} lines}} could not be translated",
+  "lyricsTranslatePartial": "Перевод {count, plural, one{{count} строки}other{{count} строк}} не удался",
   "@lyricsTranslatePartial": {
     "description": "Snackbar after an AI translation that left some lines untranslated",
     "placeholders": {
@@ -7134,7 +7406,7 @@
       }
     }
   },
-  "lyricsTranslateAlreadyIn": "These lyrics are already in {language}",
+  "lyricsTranslateAlreadyIn": "Это текст уже на \"{language}\"",
   "@lyricsTranslateAlreadyIn": {
     "description": "Snackbar after an AI translation returned every line unchanged; language is the target language's own name",
     "placeholders": {
@@ -7143,59 +7415,59 @@
       }
     }
   },
-  "lyricsAiTranslation": "AI Translation",
+  "lyricsAiTranslation": "ИИ-перевод",
   "@lyricsAiTranslation": {
     "description": "Lyrics settings row and page title for translating lyrics with the user's own AI provider"
   },
-  "lyricsAiTranslationOff": "Not set up",
+  "lyricsAiTranslationOff": "Не настроен",
   "@lyricsAiTranslationOff": {
     "description": "Subtitle of the AI Translation settings row before a provider is configured"
   },
-  "lyricsAiTranslationNotice": "Lyrics you translate are sent to the provider you choose, using your own API key. The provider's terms and pricing apply. Translations are saved on this device and never change your lyric files.",
+  "lyricsAiTranslationNotice": "Текст песни, который вы переводите, отправляется провайдеру по выбору, используя ваш API ключ. Применяются Условия использования и тарифы провайдера. Перевод сохраняется на устройстве и не меняет файлы текста.",
   "@lyricsAiTranslationNotice": {
     "description": "Privacy notice at the top of the AI translation settings page"
   },
-  "lyricsAiSectionProvider": "Provider",
+  "lyricsAiSectionProvider": "Провайдер",
   "@lyricsAiSectionProvider": {
     "description": "AI translation settings section for the provider, key and model"
   },
-  "lyricsAiSectionTranslation": "Translation",
+  "lyricsAiSectionTranslation": "Перевод",
   "@lyricsAiSectionTranslation": {
     "description": "AI translation settings section for the target language and behavior"
   },
-  "lyricsAiProvider": "Provider",
+  "lyricsAiProvider": "Провайдер",
   "@lyricsAiProvider": {
     "description": "AI translation setting that picks the AI service"
   },
-  "lyricsAiProviderCustom": "Custom Server",
+  "lyricsAiProviderCustom": "Свой сервер",
   "@lyricsAiProviderCustom": {
     "description": "AI provider choice for a self-hosted or other OpenAI-compatible server"
   },
-  "lyricsAiProviderCustomSubtitle": "Any OpenAI-compatible server, such as Ollama or LM Studio",
+  "lyricsAiProviderCustomSubtitle": "Любой OpenAI-совместимый сервер, такой как Ollama или LM Studio",
   "@lyricsAiProviderCustomSubtitle": {
     "description": "Subtitle of the custom AI provider choice"
   },
-  "lyricsAiBaseUrl": "Server URL",
+  "lyricsAiBaseUrl": "URL сервера",
   "@lyricsAiBaseUrl": {
     "description": "AI translation setting for the address of a custom OpenAI-compatible server"
   },
-  "lyricsAiBaseUrlInvalid": "Enter a URL that starts with http:// or https://",
+  "lyricsAiBaseUrlInvalid": "Введите URL-адрес, начинающийся с http:// или https://",
   "@lyricsAiBaseUrlInvalid": {
     "description": "Validation error for the custom AI server URL"
   },
-  "lyricsAiNotSet": "Not set",
+  "lyricsAiNotSet": "Не задан",
   "@lyricsAiNotSet": {
     "description": "Subtitle of an AI translation setting that has no value yet"
   },
-  "lyricsAiApiKey": "API Key",
+  "lyricsAiApiKey": "API ключ",
   "@lyricsAiApiKey": {
     "description": "AI translation setting for the user's API key"
   },
-  "lyricsAiApiKeyOptional": "Optional for local servers",
+  "lyricsAiApiKeyOptional": "Необязателен для локальных серверов",
   "@lyricsAiApiKeyOptional": {
     "description": "Subtitle of the API key setting for a custom server without a key"
   },
-  "lyricsAiApiKeySaved": "Saved, ends in {suffix}",
+  "lyricsAiApiKeySaved": "Сохранен, заканчивается на {suffix}",
   "@lyricsAiApiKeySaved": {
     "description": "Subtitle of the API key setting showing only its last characters",
     "placeholders": {
@@ -7204,7 +7476,7 @@
       }
     }
   },
-  "lyricsAiApiKeyDescription": "Kept in this device's secure storage and only sent to {provider}.",
+  "lyricsAiApiKeyDescription": "Сохранен в безопасном хранилище устройства, и отправляется только {provider}.",
   "@lyricsAiApiKeyDescription": {
     "description": "Explanation in the API key sheet",
     "placeholders": {
@@ -7213,11 +7485,11 @@
       }
     }
   },
-  "lyricsAiModel": "Model",
+  "lyricsAiModel": "Модель",
   "@lyricsAiModel": {
     "description": "AI translation setting for the model id"
   },
-  "lyricsAiModelDefault": "Default ({model})",
+  "lyricsAiModelDefault": "По умолчанию ({model})",
   "@lyricsAiModelDefault": {
     "description": "Subtitle of the model setting when the provider's default model is used",
     "placeholders": {
@@ -7226,39 +7498,39 @@
       }
     }
   },
-  "lyricsAiModelHint": "Model ID",
+  "lyricsAiModelHint": "ID модели",
   "@lyricsAiModelHint": {
     "description": "Hint of the model id text field"
   },
-  "lyricsAiModelUseDefault": "Use Default",
+  "lyricsAiModelUseDefault": "Использовать по умолчанию",
   "@lyricsAiModelUseDefault": {
     "description": "Action in the model sheet that returns to the provider's default model"
   },
-  "lyricsAiModelLoad": "Load Models",
+  "lyricsAiModelLoad": "Загрузить модели",
   "@lyricsAiModelLoad": {
     "description": "Button in the model sheet that lists the models the provider offers"
   },
-  "lyricsAiModelsEmpty": "The provider listed no models",
+  "lyricsAiModelsEmpty": "Провайдер не отдал список моделей",
   "@lyricsAiModelsEmpty": {
     "description": "Shown in the model sheet when the provider's model list is empty"
   },
-  "lyricsAiTestConnection": "Test Connection",
+  "lyricsAiTestConnection": "Проверить подключение",
   "@lyricsAiTestConnection": {
     "description": "AI translation settings action that translates one line to check the key and model"
   },
-  "lyricsAiTestConnectionSubtitle": "Translates one line to check the key and model",
+  "lyricsAiTestConnectionSubtitle": "Переводит одну строку для проверки ключа и модели",
   "@lyricsAiTestConnectionSubtitle": {
     "description": "Subtitle of the test connection action"
   },
-  "lyricsAiTestSuccess": "The connection works",
+  "lyricsAiTestSuccess": "Подключение работает",
   "@lyricsAiTestSuccess": {
     "description": "Snackbar after a successful AI translation connection test"
   },
-  "lyricsAiTargetLanguage": "Translate Into",
+  "lyricsAiTargetLanguage": "Переводить на",
   "@lyricsAiTargetLanguage": {
     "description": "AI translation setting for the target language"
   },
-  "lyricsAiTargetLanguageApp": "App language ({language})",
+  "lyricsAiTargetLanguageApp": "Язык приложения ({language})",
   "@lyricsAiTargetLanguageApp": {
     "description": "Target language choice that follows the app language",
     "placeholders": {
@@ -7267,39 +7539,39 @@
       }
     }
   },
-  "lyricsAiInstruction": "Extra Instruction",
+  "lyricsAiInstruction": "Дополнительные инструкции",
   "@lyricsAiInstruction": {
     "description": "AI translation setting for optional guidance added to the translation request"
   },
-  "lyricsAiInstructionNone": "None",
+  "lyricsAiInstructionNone": "Нет",
   "@lyricsAiInstructionNone": {
     "description": "Subtitle of the extra instruction setting when it is empty"
   },
-  "lyricsAiInstructionHint": "For example: keep the rhymes where you can",
+  "lyricsAiInstructionHint": "Например: сохрани рифмы, где возможно",
   "@lyricsAiInstructionHint": {
     "description": "Hint of the extra instruction text field"
   },
-  "lyricsAiAutoTranslate": "Translate Automatically",
+  "lyricsAiAutoTranslate": "Переводить автоматически",
   "@lyricsAiAutoTranslate": {
     "description": "AI translation switch that translates lyrics as they open"
   },
-  "lyricsAiAutoTranslateSubtitle": "Translates synced lyrics that have no translation when you open them, using your provider's quota",
+  "lyricsAiAutoTranslateSubtitle": "Переводит текст песни, у которого нет перевода, при открытии, используя квоту провайдера",
   "@lyricsAiAutoTranslateSubtitle": {
     "description": "Subtitle of the automatic AI translation switch"
   },
-  "lyricsAiRomanize": "Add Romanization",
+  "lyricsAiRomanize": "Добавить романизацию",
   "@lyricsAiRomanize": {
     "description": "AI translation switch that also asks for romanized lyrics"
   },
-  "lyricsAiRomanizeSubtitle": "Shows how lyrics in other alphabets are sung, such as romaji for Japanese or pinyin for Chinese",
+  "lyricsAiRomanizeSubtitle": "Also romanizes the lines this device can't, such as Japanese kanji, Thai or Arabic",
   "@lyricsAiRomanizeSubtitle": {
     "description": "Subtitle of the AI romanization switch"
   },
-  "lyricsAiClearCache": "Clear Saved Translations",
+  "lyricsAiClearCache": "Очистить сохраненные переводы",
   "@lyricsAiClearCache": {
     "description": "AI translation settings action that deletes saved translations"
   },
-  "lyricsAiClearCacheSubtitle": "{count, plural, =0{No saved translations} =1{1 song} other{{count} songs}}",
+  "lyricsAiClearCacheSubtitle": "{count, plural, =0{Нет сохраненных переводов} one{{count} песня} few{{count} песни} many{{count} песен} other{{count} песни}}",
   "@lyricsAiClearCacheSubtitle": {
     "description": "Subtitle of the clear saved translations action",
     "placeholders": {
@@ -7308,63 +7580,63 @@
       }
     }
   },
-  "lyricsAiClearCacheConfirm": "Clear saved translations?",
+  "lyricsAiClearCacheConfirm": "Очистить сохраненные переводы?",
   "@lyricsAiClearCacheConfirm": {
     "description": "Title of the confirmation before deleting saved AI translations"
   },
-  "lyricsAiClearCacheMessage": "Songs will need to be translated again, which uses your provider's quota.",
+  "lyricsAiClearCacheMessage": "Песни придется переводить заново, а это расходует квоту провайдера.",
   "@lyricsAiClearCacheMessage": {
     "description": "Message of the confirmation before deleting saved AI translations"
   },
-  "lyricsAiClearCacheDone": "Saved translations cleared",
+  "lyricsAiClearCacheDone": "Сохраненные переводы очищены",
   "@lyricsAiClearCacheDone": {
     "description": "Snackbar after deleting saved AI translations"
   },
-  "lyricsAiErrorNotConfigured": "Set up AI translation in Lyrics settings first",
+  "lyricsAiErrorNotConfigured": "Сначала настройте перевод с ИИ в настройках текстов песен",
   "@lyricsAiErrorNotConfigured": {
     "description": "AI translation error when no provider, key or model is set"
   },
-  "lyricsAiErrorInvalidKey": "The provider did not accept the API key",
+  "lyricsAiErrorInvalidKey": "Провайдер не принял API ключ",
   "@lyricsAiErrorInvalidKey": {
     "description": "AI translation error for a rejected API key"
   },
-  "lyricsAiErrorRateLimited": "The provider is limiting requests. Try again in a moment",
+  "lyricsAiErrorRateLimited": "Провайдер ограничивает запросы. Повторите чуть позже",
   "@lyricsAiErrorRateLimited": {
     "description": "AI translation error when the provider rate limits the requests"
   },
-  "lyricsAiErrorQuota": "Your provider account is out of credit or quota",
+  "lyricsAiErrorQuota": "На счете провайдера закончились средства или квота",
   "@lyricsAiErrorQuota": {
     "description": "AI translation error for an exhausted quota or billing problem"
   },
-  "lyricsAiErrorNetwork": "Could not reach the provider. Check your connection",
+  "lyricsAiErrorNetwork": "Не удалось связаться с провайдером. Проверьте подключение",
   "@lyricsAiErrorNetwork": {
     "description": "AI translation error when the provider cannot be reached"
   },
-  "lyricsAiErrorTimeout": "The provider took too long to answer",
+  "lyricsAiErrorTimeout": "Провайдер слишком долго не отвечал",
   "@lyricsAiErrorTimeout": {
     "description": "AI translation error when a request times out"
   },
-  "lyricsAiErrorModelNotFound": "The provider does not offer this model",
+  "lyricsAiErrorModelNotFound": "Провайдер не предоставляет эту модель",
   "@lyricsAiErrorModelNotFound": {
     "description": "AI translation error for an unknown model id"
   },
-  "lyricsAiErrorRefused": "The model declined to translate these lyrics",
+  "lyricsAiErrorRefused": "Модель отказалась переводить этот текст",
   "@lyricsAiErrorRefused": {
     "description": "AI translation error when the model refuses the request"
   },
-  "lyricsAiErrorTruncated": "The model's answer was cut off. Try another model",
+  "lyricsAiErrorTruncated": "Ответ модели оборвался. Попробуйте другую модель",
   "@lyricsAiErrorTruncated": {
     "description": "AI translation error when the reply hit the output limit"
   },
-  "lyricsAiErrorBadResponse": "The model's answer could not be read. Try another model",
+  "lyricsAiErrorBadResponse": "Не удалось прочитать ответ модели. Попробуйте другую модель",
   "@lyricsAiErrorBadResponse": {
     "description": "AI translation error when the reply is not the expected JSON"
   },
-  "lyricsAiErrorService": "The provider had a problem. Try again later",
+  "lyricsAiErrorService": "У провайдера возникла проблема. Повторите позже",
   "@lyricsAiErrorService": {
     "description": "AI translation error for other provider failures"
   },
-  "lyricsAiErrorNoLyrics": "These lyrics have nothing to translate",
+  "lyricsAiErrorNoLyrics": "В этом тексте нечего переводить",
   "@lyricsAiErrorNoLyrics": {
     "description": "AI translation error when the lyrics have no translatable lines"
   },
@@ -7401,27 +7673,27 @@
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"
   },
-  "linkDevicesTitle": "Devices",
+  "linkDevicesTitle": "Устройства",
   "@linkDevicesTitle": {
     "description": "Mornye Link: title and button tooltip of the phone sheet that controls the paired desktop app"
   },
-  "linkConnectionConnected": "Connected",
+  "linkConnectionConnected": "Подключено",
   "@linkConnectionConnected": {
     "description": "Mornye Link: the phone is connected to the paired desktop"
   },
-  "linkConnectionConnecting": "Connecting",
+  "linkConnectionConnecting": "Подключение",
   "@linkConnectionConnecting": {
     "description": "Mornye Link: the phone is connecting to the paired desktop"
   },
-  "linkConnectionDisconnected": "Not connected",
+  "linkConnectionDisconnected": "Нет подключения",
   "@linkConnectionDisconnected": {
     "description": "Mornye Link: the paired desktop cannot be reached"
   },
-  "linkThisPhone": "This phone",
+  "linkThisPhone": "Этот телефон",
   "@linkThisPhone": {
     "description": "Mornye Link: the phone's own row in the Devices sheet; choosing it plays music here again"
   },
-  "linkPlayingOn": "Playing on {name}",
+  "linkPlayingOn": "Играет на {name}",
   "@linkPlayingOn": {
     "description": "Mornye Link: shown in the player while the paired desktop plays in the phone's place",
     "placeholders": {
@@ -7430,7 +7702,7 @@
       }
     }
   },
-  "linkDesktopDownloads": "Downloads on {name}",
+  "linkDesktopDownloads": "Загрузки на {name}",
   "@linkDesktopDownloads": {
     "description": "Mornye Link: heading of the paired desktop's download queue",
     "placeholders": {
@@ -7439,7 +7711,7 @@
       }
     }
   },
-  "linkHandoffStarted": "Playing on {name}",
+  "linkHandoffStarted": "Играет на {name}",
   "@linkHandoffStarted": {
     "description": "Mornye Link: the paired desktop took over the phone's queue",
     "placeholders": {
@@ -7448,7 +7720,7 @@
       }
     }
   },
-  "linkHandoffSending": "Sending this song to {name}...",
+  "linkHandoffSending": "Отправка песни на {name}...",
   "@linkHandoffSending": {
     "description": "Mornye Link: the phone uploads the current song, which the paired desktop lacks, before it plays there",
     "placeholders": {
@@ -7457,7 +7729,7 @@
       }
     }
   },
-  "linkHandoffMissing": "Playing on {name}. Not found there: {titles}",
+  "linkHandoffMissing": "Играет на {name}. Не найдено: {titles}",
   "@linkHandoffMissing": {
     "description": "Mornye Link: the paired desktop took over the phone's queue but lacks some tracks, listed by title",
     "placeholders": {
@@ -7469,7 +7741,7 @@
       }
     }
   },
-  "linkHandoffNotFound": "{name} has none of these tracks",
+  "linkHandoffNotFound": "У {name} нет ни одного из этих треков",
   "@linkHandoffNotFound": {
     "description": "Mornye Link: the paired desktop has none of the tracks in the phone's queue",
     "placeholders": {
@@ -7478,11 +7750,11 @@
       }
     }
   },
-  "linkHandoffNothingPlaying": "Nothing is playing on this phone",
+  "linkHandoffNothingPlaying": "На этом телефоне ничего не играет",
   "@linkHandoffNothingPlaying": {
     "description": "Mornye Link: Play on desktop needs a track playing on the phone"
   },
-  "linkContinueSkipped": "Not on this phone: {titles}",
+  "linkContinueSkipped": "Не на этом телефоне: {titles}",
   "@linkContinueSkipped": {
     "description": "Mornye Link: tracks of the desktop queue the phone could not play, listed by title",
     "placeholders": {
@@ -7491,11 +7763,11 @@
       }
     }
   },
-  "linkContinueNotFound": "None of these tracks are on this phone",
+  "linkContinueNotFound": "Ни одного из этих треков нет на этом телефоне",
   "@linkContinueNotFound": {
     "description": "Mornye Link: the phone has none of the tracks of the desktop queue"
   },
-  "linkRequestFailed": "Could not reach {name}",
+  "linkRequestFailed": "Нет подключения к {name}",
   "@linkRequestFailed": {
     "description": "Mornye Link: a request to the paired desktop failed",
     "placeholders": {
@@ -7504,7 +7776,7 @@
       }
     }
   },
-  "linkDownloadOnDesktop": "Download on {name}",
+  "linkDownloadOnDesktop": "Скачивание на {name}",
   "@linkDownloadOnDesktop": {
     "description": "Mornye Link: queues a track, album or link for download in the paired desktop app",
     "placeholders": {
@@ -7513,7 +7785,7 @@
       }
     }
   },
-  "linkDownloadQueuedOnDesktop": "{count, plural, =1{Queued 1 track on {name}} other{Queued {count} tracks on {name}}}",
+  "linkDownloadQueuedOnDesktop": "В очередь на {name} добавлено {count} {count, plural, one{трек} few{трека} many{треков} other{трека}}",
   "@linkDownloadQueuedOnDesktop": {
     "description": "Mornye Link: the paired desktop queued downloads",
     "placeholders": {
@@ -7525,7 +7797,7 @@
       }
     }
   },
-  "linkOpenOnDesktop": "Open on {name}",
+  "linkOpenOnDesktop": "Открыть на {name}",
   "@linkOpenOnDesktop": {
     "description": "Mornye Link: opens a shared link in the paired desktop app",
     "placeholders": {
@@ -7534,7 +7806,7 @@
       }
     }
   },
-  "linkOpenedOnDesktop": "Opened on {name}",
+  "linkOpenedOnDesktop": "Открыто на {name}",
   "@linkOpenedOnDesktop": {
     "description": "Mornye Link: the paired desktop opened the link",
     "placeholders": {
@@ -7543,7 +7815,7 @@
       }
     }
   },
-  "linkSendToDesktop": "Send to {name}",
+  "linkSendToDesktop": "Отправить на {name}",
   "@linkSendToDesktop": {
     "description": "Mornye Link: action on a shared link that offers to open or download it on the paired desktop",
     "placeholders": {
@@ -7552,15 +7824,15 @@
       }
     }
   },
-  "linkSaveToPhone": "Save to this phone",
+  "linkSaveToPhone": "Сохранить на этот телефон",
   "@linkSaveToPhone": {
     "description": "Mornye Link: downloads songs of the paired desktop's library into the phone's download folder"
   },
-  "linkSavingToPhone": "Saving to this phone",
+  "linkSavingToPhone": "Сохранить на этот телефон",
   "@linkSavingToPhone": {
     "description": "Mornye Link: title of the progress dialog while desktop songs are saved to the phone"
   },
-  "linkSavedToPhone": "{count, plural, =1{Saved 1 song to this phone} other{Saved {count} songs to this phone}}",
+  "linkSavedToPhone": "Сохранено на этот телефон: {count, plural, one{{count} песня} few{{count} песни} many{{count} песен} other{{count} песни}}",
   "@linkSavedToPhone": {
     "description": "Mornye Link: desktop songs were saved to the phone",
     "placeholders": {
@@ -7569,7 +7841,7 @@
       }
     }
   },
-  "linkSaveToPhoneFailed": "{count, plural, =1{1 song could not be saved} other{{count} songs could not be saved}}",
+  "linkSaveToPhoneFailed": "Не удалось сохранить на этот телефон: {count, plural, one{{count} песня} few{{count} песни} many{{count} песен} other{{count} песни}}",
   "@linkSaveToPhoneFailed": {
     "description": "Mornye Link: some desktop songs could not be saved to the phone",
     "placeholders": {
@@ -7578,7 +7850,7 @@
       }
     }
   },
-  "linkSaveToPhoneCancelled": "Saving stopped",
+  "linkSaveToPhoneCancelled": "Сохранение прервано",
   "@linkSaveToPhoneCancelled": {
     "description": "Mornye Link: the listener cancelled saving desktop songs to the phone"
   },
@@ -7612,11 +7884,11 @@
       }
     }
   },
-  "linkTransferPhoneView": "View",
+  "linkTransferPhoneView": "Открыть",
   "@linkTransferPhoneView": {
     "description": "Mornye Link: snackbar action that opens the list of song transfers"
   },
-  "linkTransferPhoneWith": "Transfer with {name}",
+  "linkTransferPhoneWith": "Передача с {name}",
   "@linkTransferPhoneWith": {
     "description": "Mornye Link: tooltip and sheet title of a playlist's button that sends its songs to the paired computer or saves the computer's songs to the phone",
     "placeholders": {
@@ -7625,7 +7897,7 @@
       }
     }
   },
-  "linkTransferPhoneNothing": "None of these songs are on {name}",
+  "linkTransferPhoneNothing": "На {name} нет ни одной из этих песен",
   "@linkTransferPhoneNothing": {
     "description": "Mornye Link: Save to this phone found none of the chosen songs in the paired computer's library",
     "placeholders": {
@@ -7649,7 +7921,7 @@
       }
     }
   },
-  "linkSendNothing": "None of these songs can be sent to {name}",
+  "linkSendNothing": "Ни одну из этих песен нельзя отправить на {name}",
   "@linkSendNothing": {
     "description": "Mornye Link: none of the chosen songs is a file on this phone in a format the paired computer takes",
     "placeholders": {
@@ -7658,19 +7930,19 @@
       }
     }
   },
-  "linkDownloadStatusQueued": "Waiting",
+  "linkDownloadStatusQueued": "Ожидание",
   "@linkDownloadStatusQueued": {
     "description": "Mornye Link: a download on the paired desktop has not started"
   },
-  "linkDownloadStatusDownloading": "Downloading",
+  "linkDownloadStatusDownloading": "Скачивание",
   "@linkDownloadStatusDownloading": {
     "description": "Mornye Link: a download on the paired desktop is running"
   },
-  "linkDownloadStatusDone": "Done",
+  "linkDownloadStatusDone": "Готово",
   "@linkDownloadStatusDone": {
     "description": "Mornye Link: a download on the paired desktop finished"
   },
-  "linkDownloadStatusFailed": "Failed",
+  "linkDownloadStatusFailed": "Неудачно",
   "@linkDownloadStatusFailed": {
     "description": "Mornye Link: a download on the paired desktop failed"
   },
@@ -8008,7 +8280,7 @@
   "@extensionVerificationCopyLink": {
     "description": "Button to copy the extension verification URL"
   },
-  "extensionVerificationPasteCallback": "Paste callback",
+  "extensionVerificationPasteCallback": "Вставить ссылку",
   "@extensionVerificationPasteCallback": {
     "description": "Button that completes extension verification from a callback URL in the clipboard"
   },
@@ -8041,19 +8313,19 @@
   "@libraryFilterMetadataMissingReplayGain": {
     "description": "Filter option for scanned tracks without ReplayGain gain tags"
   },
-  "libraryFilterMetadataHasReplayGain": "Has ReplayGain",
+  "libraryFilterMetadataHasReplayGain": "Есть ReplayGain",
   "@libraryFilterMetadataHasReplayGain": {
     "description": "Filter option for tracks with indexed ReplayGain track or album gain tags"
   },
-  "libraryFilterIncompleteAlbums": "Incomplete albums",
+  "libraryFilterIncompleteAlbums": "Неполные альбомы",
   "@libraryFilterIncompleteAlbums": {
     "description": "Library filter for albums with confirmed missing track positions"
   },
-  "libraryAlbumCompletenessUnknown": "Album completeness unknown",
+  "libraryAlbumCompletenessUnknown": "Полнота альбома неизвестна",
   "@libraryAlbumCompletenessUnknown": {
     "description": "Library filter and status for missing, conflicting or ambiguous album track counts"
   },
-  "libraryAlbumMissingTracks": "{present}/{expected} tracks · {missing} missing",
+  "libraryAlbumMissingTracks": "{present}/{expected} треков · не хватает: {missing}",
   "@libraryAlbumMissingTracks": {
     "description": "Album completeness badge tooltip",
     "placeholders": {
@@ -8112,11 +8384,11 @@
     "description": "Selected state of the compact favorite action"
   },
   "autoMixDescription": "Плавный переход с подгонкой темпа и сохранением тональности. При невозможности синхронизации битов применяется кроссфейд.",
-  "gaplessPlayback": "Gapless playback",
+  "gaplessPlayback": "Воспроизведение без пауз",
   "@gaplessPlayback": {
     "description": "Playback settings switch that starts the next song the moment one ends"
   },
-  "gaplessPlaybackDescription": "Start the next song the moment one ends, without silence between them. AutoMix replaces it while on.",
+  "gaplessPlaybackDescription": "Следующая композиция начинается сразу по окончании предыдущей, без пауз между ними. Авто микс замещает его, если он включён.",
   "@gaplessPlaybackDescription": {
     "description": "Subtitle of the Gapless playback switch"
   },
@@ -8124,19 +8396,19 @@
   "@playerCoverStyle": {
     "description": "Settings section choosing how the player shows cover art"
   },
-  "landscapeLyricsArtwork": "Album art beside lyrics",
+  "landscapeLyricsArtwork": "Обложка рядом с текстом",
   "@landscapeLyricsArtwork": {
     "description": "Switch choosing album artwork instead of track details alongside lyrics in landscape"
   },
-  "landscapeLyricsArtworkDescription": "Show album art instead of track details in the Material landscape player",
+  "landscapeLyricsArtworkDescription": "Показывать обложку вместо сведений о треке в горизонтальном плеере Material",
   "@landscapeLyricsArtworkDescription": {
     "description": "Subtitle explaining the Material landscape lyrics layout setting"
   },
-  "compactPlayer": "Compact player",
+  "compactPlayer": "Компактный плеер",
   "@compactPlayer": {
     "description": "Material player setting: idle lyrics shrink the player to a slim bar instead of hiding it"
   },
-  "compactPlayerDescription": "When lyrics are left alone, shrink the player to a slim bar so the lyrics get more room. A tap brings the full player back",
+  "compactPlayerDescription": "Когда текст песни открыт и вы его не трогаете, плеер сжимается до узкой полосы, чтобы тексту осталось больше места. Касание возвращает полный плеер",
   "@compactPlayerDescription": {
     "description": "Subtitle of the compact player setting"
   },
@@ -8144,11 +8416,11 @@
   "@playerCoverStyleDefault": {
     "description": "Cover art style: artwork card above the controls"
   },
-  "playerCoverStyleCard": "Card",
+  "playerCoverStyleCard": "Карточка",
   "@playerCoverStyleCard": {
     "description": "Cover art style: artwork as a card above the controls (full screen is the default)"
   },
-  "playerCoverStyleDefaultDescription": "Artwork as a card above the controls",
+  "playerCoverStyleDefaultDescription": "Обложка карточкой над элементами управления",
   "@playerCoverStyleDefaultDescription": {
     "description": "Subtitle of the default cover art style"
   },
@@ -8156,11 +8428,11 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "Artwork fills the top of the player and fades into a blur. Motion artwork is always full screen in Mornye",
+  "playerCoverStyleFullScreenDescription": "Обложка занимает верх плеера и растворяется в размытии. Анимированная обложка в Mornye всегда на весь экран",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
-  "musicHaptics": "Music haptics",
+  "musicHaptics": "Музыкальный тактильный отклик",
   "@musicHaptics": {
     "description": "Setting that vibrates the phone along with the music"
   },
@@ -8168,11 +8440,11 @@
   "@musicHapticsDescription": {
     "description": "Subtitle of the music haptics setting"
   },
-  "musicHapticsSensitivity": "Sensitivity",
+  "musicHapticsSensitivity": "Чувствительность",
   "@musicHapticsSensitivity": {
     "description": "Slider for how many beats trigger music haptics; higher values vibrate on softer hits"
   },
-  "musicHapticsStrength": "Strength",
+  "musicHapticsStrength": "Интенсивность",
   "@musicHapticsStrength": {
     "description": "Slider for how strongly the phone vibrates with music haptics"
   },
@@ -8181,7 +8453,7 @@
   "autoplayOn": "Автовоспроизведение вкл",
   "autoplayOff": "Автовоспроизведение выкл",
   "autoplayFromLibrary": "Автовоспроизведение из вашей медиатеки",
-  "autoplayDescription": "Continue with related songs from your Library when the queue ends.",
+  "autoplayDescription": "Продолжать похожими песнями из вашей медиатеки, когда очередь закончится.",
   "autoplayPersonalization": "Умное автовоспроизведение",
   "autoplayPersonalizationDescription": "Учиться на песнях, которые вы слушаете и пропускаете, приватно на этом устройстве. При выключении перестаёт учиться и возвращает обычное автовоспроизведение.",
   "autoplayResetLearning": "Сбросить обучение рекомендаций",
@@ -8206,7 +8478,7 @@
   "@autoplayLearningWaiting": {
     "description": "Ranking cannot be checked yet because the latest Autoplay songs were all kept or all skipped"
   },
-  "autoplayLearningTuned": "Tuned to you: {learned}% accurate on your latest songs (standard {starting}%)",
+  "autoplayLearningTuned": "Настроено под вас: {learned} % точности на ваших последних песнях (обычно {starting} %)",
   "@autoplayLearningTuned": {
     "description": "Autoplay uses learned ranking, which orders the latest kept and skipped songs better than the standard ranking",
     "placeholders": {
@@ -8230,14 +8502,14 @@
       }
     }
   },
-  "songAnalysis": "Song analysis",
+  "songAnalysis": "Анализ песен",
   "@songAnalysis": {
     "description": "Switch that analyzes how each Library song sounds, on the device, for Autoplay"
   },
-  "songAnalysisDescription": "Learn how each Library song sounds, privately on this device, so Autoplay picks songs that sound like what you play and flow into each other.",
-  "songAnalysisOnlyWhileCharging": "Only while charging",
-  "songAnalysisOnlyWhileChargingDescription": "Analyze the Library only while this phone charges. The song playing is analyzed either way.",
-  "songAnalysisProgress": "{analyzed} of {total} songs analyzed",
+  "songAnalysisDescription": "Изучать, как звучат треки в медиатеке, на этом устройстве и без отправки данных, чтобы автовоспроизведение подбирало похожие на то, что вы слушаете, треки и плавно переходило между ними.",
+  "songAnalysisOnlyWhileCharging": "Только при зарядке",
+  "songAnalysisOnlyWhileChargingDescription": "Анализировать медиатеку только во время зарядки телефона. Играющая песня анализируется в любом случае.",
+  "songAnalysisProgress": "Проанализировано песен: {analyzed} из {total}",
   "@songAnalysisProgress": {
     "description": "How many Library songs song analysis has described so far",
     "placeholders": {
@@ -8251,10 +8523,10 @@
       }
     }
   },
-  "songAnalysisClear": "Clear song analysis",
-  "songAnalysisClearConfirmTitle": "Clear song analysis?",
+  "songAnalysisClear": "Очистить анализ треков",
+  "songAnalysisClearConfirmTitle": "Очистить анализ песен?",
   "songAnalysisClearConfirmMessage": "Autoplay forgets how your songs sound. While song analysis is on, your Library is analyzed again.",
-  "songAnalysisClearConfirm": "Clear",
+  "songAnalysisClearConfirm": "Очистить",
   "profileTitle": "Профиль",
   "profileSetUp": "Настройте свой профиль",
   "profileEdit": "Изменить имя и фото",
@@ -8305,15 +8577,15 @@
   "@homeShortcuts": {
     "description": "Home section header for quick links to player tools"
   },
-  "homeMixesForYou": "Mixes for you",
+  "homeMixesForYou": "Миксы для Вас",
   "@homeMixesForYou": {
     "description": "Home section header for daily mixes made from the user's own Library songs"
   },
-  "homeMixFavoritesTitle": "Favorites Mix",
+  "homeMixFavoritesTitle": "Микс избранного",
   "@homeMixFavoritesTitle": {
     "description": "Title of the daily mix of the user's most played songs and songs like them"
   },
-  "homeMixGenreTitle": "{genre} Mix",
+  "homeMixGenreTitle": "{genre} Микс",
   "@homeMixGenreTitle": {
     "description": "Title of a daily mix of one genre from the user's Library, e.g. 'Hip-Hop Mix'",
     "placeholders": {
@@ -8322,7 +8594,7 @@
       }
     }
   },
-  "homeMixArtistTitle": "{artist} Mix",
+  "homeMixArtistTitle": "{artist} Микс",
   "@homeMixArtistTitle": {
     "description": "Title of a daily mix built around one artist and similar songs from the user's Library",
     "placeholders": {
@@ -8331,7 +8603,7 @@
       }
     }
   },
-  "homeMixDecadeTitle": "{decade}s Mix",
+  "homeMixDecadeTitle": "{decade} Микс",
   "@homeMixDecadeTitle": {
     "description": "Title of a daily mix of songs released in one decade, e.g. '2010s Mix'; decade is the decade's first year",
     "placeholders": {
@@ -8340,15 +8612,15 @@
       }
     }
   },
-  "homeMixFreshTitle": "New Additions Mix",
+  "homeMixFreshTitle": "Микс новинок",
   "@homeMixFreshTitle": {
     "description": "Title of the daily mix of songs added to the user's Library in the last month"
   },
-  "homeMixRediscoverTitle": "Rediscover Mix",
+  "homeMixRediscoverTitle": "Микс воспоминаний",
   "@homeMixRediscoverTitle": {
     "description": "Title of the daily mix of songs the user played often months ago but not lately"
   },
-  "homeMixDiscoverTitle": "Discover Mix",
+  "homeMixDiscoverTitle": "Микс открытий",
   "@homeMixDiscoverTitle": {
     "description": "Title of the daily mix of Library songs the user has never played, from their favorite genres"
   },
@@ -8385,7 +8657,7 @@
       }
     }
   },
-  "homeMixGenreHipHop": "Hip-Hop",
+  "homeMixGenreHipHop": "Хип-Хоп",
   "@homeMixGenreHipHop": {
     "description": "Genre name used in a daily mix title such as 'Hip-Hop Mix'"
   },
@@ -8393,7 +8665,7 @@
   "@homeMixGenreRnb": {
     "description": "Genre name used in a daily mix title such as 'R&B Mix'"
   },
-  "homeMixGenrePop": "Pop",
+  "homeMixGenrePop": "Поп",
   "@homeMixGenrePop": {
     "description": "Genre name used in a daily mix title such as 'Pop Mix'"
   },
@@ -8405,63 +8677,63 @@
   "@homeMixGenreJpop": {
     "description": "Genre name (Japanese pop, anime and related music) used in a daily mix title such as 'J-Pop Mix'"
   },
-  "homeMixGenreRock": "Rock",
+  "homeMixGenreRock": "Рок",
   "@homeMixGenreRock": {
     "description": "Genre name used in a daily mix title such as 'Rock Mix'"
   },
-  "homeMixGenreMetal": "Metal",
+  "homeMixGenreMetal": "Метал",
   "@homeMixGenreMetal": {
     "description": "Genre name used in a daily mix title such as 'Metal Mix'"
   },
-  "homeMixGenrePunk": "Punk",
+  "homeMixGenrePunk": "Панк",
   "@homeMixGenrePunk": {
     "description": "Genre name used in a daily mix title such as 'Punk Mix'"
   },
-  "homeMixGenreIndie": "Indie & Alternative",
+  "homeMixGenreIndie": "Инди и Альтернатива",
   "@homeMixGenreIndie": {
     "description": "Genre name used in a daily mix title such as 'Indie & Alternative Mix'"
   },
-  "homeMixGenreElectronic": "Electronic",
+  "homeMixGenreElectronic": "Электроника",
   "@homeMixGenreElectronic": {
     "description": "Genre name used in a daily mix title such as 'Electronic Mix'"
   },
-  "homeMixGenreChill": "Chill & Lo-Fi",
+  "homeMixGenreChill": "Chill и Lo-Fi",
   "@homeMixGenreChill": {
     "description": "Genre name (ambient, lo-fi and relaxing music) used in a daily mix title such as 'Chill & Lo-Fi Mix'"
   },
-  "homeMixGenreJazz": "Jazz",
+  "homeMixGenreJazz": "Джаз",
   "@homeMixGenreJazz": {
     "description": "Genre name used in a daily mix title such as 'Jazz Mix'"
   },
-  "homeMixGenreBlues": "Blues",
+  "homeMixGenreBlues": "Блюз",
   "@homeMixGenreBlues": {
     "description": "Genre name used in a daily mix title such as 'Blues Mix'"
   },
-  "homeMixGenreClassical": "Classical",
+  "homeMixGenreClassical": "Классическая музыка",
   "@homeMixGenreClassical": {
     "description": "Genre name used in a daily mix title such as 'Classical Mix'"
   },
-  "homeMixGenreSoundtrack": "Soundtrack",
+  "homeMixGenreSoundtrack": "Саундтрек",
   "@homeMixGenreSoundtrack": {
     "description": "Genre name (film, game and TV music) used in a daily mix title such as 'Soundtrack Mix'"
   },
-  "homeMixGenreCountry": "Country",
+  "homeMixGenreCountry": "Кантри",
   "@homeMixGenreCountry": {
     "description": "Genre name used in a daily mix title such as 'Country Mix'"
   },
-  "homeMixGenreFolk": "Folk & Acoustic",
+  "homeMixGenreFolk": "Фолк и акустика",
   "@homeMixGenreFolk": {
     "description": "Genre name used in a daily mix title such as 'Folk & Acoustic Mix'"
   },
-  "homeMixGenreLatin": "Latin",
+  "homeMixGenreLatin": "Латинская",
   "@homeMixGenreLatin": {
     "description": "Genre name used in a daily mix title such as 'Latin Mix'"
   },
-  "homeMixGenreReggae": "Reggae",
+  "homeMixGenreReggae": "Регги",
   "@homeMixGenreReggae": {
     "description": "Genre name used in a daily mix title such as 'Reggae Mix'"
   },
-  "homeMixGenreAfro": "Afrobeats",
+  "homeMixGenreAfro": "Афробит",
   "@homeMixGenreAfro": {
     "description": "Genre name used in a daily mix title such as 'Afrobeats Mix'"
   },
@@ -8469,7 +8741,7 @@
   "@homeMixGenreGospel": {
     "description": "Genre name (Christian music) used in a daily mix title such as 'Gospel & Worship Mix'"
   },
-  "homeMixGenreDangdut": "Dangdut",
+  "homeMixGenreDangdut": "Дангдут",
   "@homeMixGenreDangdut": {
     "description": "Genre name (Indonesian popular music) used in a daily mix title such as 'Dangdut Mix'"
   },
@@ -8477,7 +8749,7 @@
   "@homeMixUpdatedDaily": {
     "description": "Note in a daily mix's header explaining where its songs come from"
   },
-  "homeMixSaveAsPlaylist": "Save as playlist",
+  "homeMixSaveAsPlaylist": "Сохранить как плейлист",
   "@homeMixSaveAsPlaylist": {
     "description": "Action that saves a daily mix's songs into one of the user's playlists"
   },
@@ -8691,7 +8963,7 @@
   "listeningRewindSongsLabel": "Песни",
   "listeningRewindArtistsLabel": "Исполнители",
   "listeningRewindAlbumsLabel": "Альбомы",
-  "listeningRewindDaysLabel": "Days with music",
+  "listeningRewindDaysLabel": "Дней с музыкой",
   "listeningRewindDaysShare": "Music on {percent}% of your days",
   "@listeningRewindDaysShare": {
     "placeholders": {
@@ -8700,9 +8972,9 @@
       }
     }
   },
-  "listeningRewindMonthsTitle": "Month by month",
-  "listeningRewindBiggestMonthLabel": "Biggest month",
-  "listeningRewindBiggestMonth": "Your biggest month was {month}",
+  "listeningRewindMonthsTitle": "Месяц за месяцем",
+  "listeningRewindBiggestMonthLabel": "Самый активный месяц",
+  "listeningRewindBiggestMonth": "Самый активный месяц: {month}",
   "@listeningRewindBiggestMonth": {
     "placeholders": {
       "month": {
@@ -8710,9 +8982,9 @@
       }
     }
   },
-  "listeningRewindMonthlyArtistsTitle": "Artist of the month",
-  "listeningRewindLoyalTitle": "Always by your side",
-  "listeningRewindLoyalBody": "{days, plural, =1{With you on 1 day} other{With you on {days} different days}}",
+  "listeningRewindMonthlyArtistsTitle": "Исполнитель месяца",
+  "listeningRewindLoyalTitle": "Всегда рядом с вами",
+  "listeningRewindLoyalBody": "С вами {days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}}",
   "@listeningRewindLoyalBody": {
     "placeholders": {
       "days": {
@@ -8720,8 +8992,8 @@
       }
     }
   },
-  "listeningRewindFirstSongTitle": "Where your year began",
-  "listeningRewindFirstSongBody": "Your most-played song on your first listening day, {date}",
+  "listeningRewindFirstSongTitle": "С чего начался ваш год",
+  "listeningRewindFirstSongBody": "Самая частая песня в ваш первый день прослушиваний, {date}",
   "@listeningRewindFirstSongBody": {
     "placeholders": {
       "date": {
@@ -8729,7 +9001,7 @@
       }
     }
   },
-  "listeningRewindYearOutroTitle": "That was your {year}",
+  "listeningRewindYearOutroTitle": "Вот и ваш {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {
       "year": {
@@ -8739,12 +9011,12 @@
   },
   "listeningRewindYearOutroBody": "Here's to another year of great music.",
   "weeklyReleases": "Новые релизы",
-  "weeklyReleasesDescription": "Recent albums and singles from your favorite artists, supplied by installed metadata extensions.",
-  "weeklyReleasesEmpty": "No dated releases found in this period. Add favorite artists or try a longer period.",
-  "weeklyReleasesUnavailable": "Some artists could not be checked. Their saved results are kept. Providers may not supply artist catalogs or exact release dates.",
-  "weeklyReleasesLoadError": "Could not check new releases. Pull to refresh.",
-  "motionArtworkDescription": "Loop video covers supplied by metadata providers. Turn off to use still artwork and reduce battery use.",
-  "libraryLoading": "Loading Library…",
+  "weeklyReleasesDescription": "Свежие альбомы и синглы любимых исполнителей из установленных расширений метаданных.",
+  "weeklyReleasesEmpty": "За этот период релизов с датами не нашлось. Добавьте любимых исполнителей или выберите период длиннее.",
+  "weeklyReleasesUnavailable": "Часть исполнителей проверить не удалось. Сохраненные результаты остались. Провайдеры могут не отдавать каталоги исполнителей или точные даты релизов.",
+  "weeklyReleasesLoadError": "Не удалось проверить новые релизы. Потяните для обновления.",
+  "motionArtworkDescription": "Play animated covers in the player. Turn off to show still artwork.",
+  "libraryLoading": "Загрузка медиатеки…",
   "libraryLoadFailed": "Library could not be loaded. Retry to load the saved folders and track index.",
   "discordPresenceDescription": "Share the title, artist, album and progress of music played in the built-in player on your Discord profile. Local audio and artwork files are never uploaded. Clears when playback pauses or stops.",
   "discordPresenceDisabled": "Отключено",
@@ -8783,48 +9055,48 @@
   },
   "playbackPauseOnMuteDescription": "Пауза на нулевой громкости и продолжение при её повышении. Ручные паузы остаются нетронутыми. Только для стандартного аудиовыхода.",
   "playbackOnHeadphonesConnected": "Играть при подключении наушников",
-  "playbackOnHeadphonesConnectedDescription": "Resume the current song when wired or Bluetooth headphones connect. Disconnecting pauses playback. Built-in player only.",
+  "playbackOnHeadphonesConnectedDescription": "Resume the current song when wired or Bluetooth headphones, or a car over Bluetooth, connect. Disconnecting pauses playback. Built-in player only.",
   "appearanceCustomFont": "Пользовательский шрифт",
   "appearanceCustomFontSubtitle": "Import a TTF or OTF file (up to 10 MB). Overrides the theme and system font.",
   "appearanceCustomFontInvalid": "Could not load this font. Choose a valid TTF or OTF file up to 10 MB.",
   "appearanceCustomFontReset": "Use theme font",
   "equalizerTitle": "Эквалайзер",
-  "equalizerDescription": "5–31 bands, tone controls, preamp and dynamics",
+  "equalizerDescription": "5–31 bands or parametric filters, preamp and dynamics",
   "equalizerEnable": "Включить эквалайзер",
   "equalizerBands": "Bands",
   "equalizerTone": "Tone & stereo",
-  "equalizerPreamp": "Preamp",
-  "equalizerBass": "Bass",
-  "equalizerTreble": "Treble",
-  "equalizerBalance": "Balance",
+  "equalizerPreamp": "Предусиление",
+  "equalizerBass": "Бас",
+  "equalizerTreble": "Высокие частоты",
+  "equalizerBalance": "Баланс",
   "equalizerDynamics": "Dynamics",
   "equalizerHeadroom": "Automatic headroom",
   "equalizerHeadroomDescription": "Reduce input gain to make room for boosted frequencies.",
-  "equalizerLimiter": "Peak limiter",
+  "equalizerLimiter": "Лимитер",
   "equalizerLimiterDescription": "Keep peaks below −0.5 dBFS to reduce clipping.",
-  "equalizerCompressor": "Compressor",
+  "equalizerCompressor": "Компрессор",
   "equalizerCompressorDescription": "Reduce the difference between quiet and loud passages.",
   "equalizerThreshold": "Threshold",
-  "equalizerRatio": "Ratio",
-  "equalizerAttack": "Attack",
-  "equalizerRelease": "Release",
-  "equalizerPresets": "Presets",
-  "equalizerSavePreset": "Save preset",
-  "equalizerPresetName": "Preset name",
-  "equalizerImport": "Import preset",
-  "equalizerExport": "Share preset",
-  "equalizerImportInvalid": "Choose a valid Mornye equalizer preset (JSON, up to 64 KB).",
-  "equalizerSaved": "Preset saved",
-  "equalizerResetTitle": "Reset equalizer?",
+  "equalizerRatio": "Соотношение",
+  "equalizerAttack": "Атака",
+  "equalizerRelease": "Релиз",
+  "equalizerPresets": "Пресеты",
+  "equalizerSavePreset": "Сохранить пресет",
+  "equalizerPresetName": "Название пресета",
+  "equalizerImport": "Импорт пресета",
+  "equalizerExport": "Поделиться пресетом",
+  "equalizerImportInvalid": "Choose a Mornye equalizer preset (JSON) or a filter list (text), up to 64 KB.",
+  "equalizerSaved": "Пресет сохранен",
+  "equalizerResetTitle": "Сбросить эквалайзер?",
   "equalizerResetDescription": "Restore a flat curve, default tone and dynamics settings. Saved presets are kept.",
   "equalizerBypass": "Bit-perfect, Direct USB and exclusive Hi-Res outputs bypass EQ. Disable bit-perfect output to use EQ. External players manage their own effects.",
-  "equalizerCurve": "EQ curve (estimated)",
+  "equalizerCurve": "Кривая эквалайзера (оценочно)",
   "equalizerCurveDescription": "The curve shows band gains; the exact response depends on the output engine.",
-  "equalizerEffectivePreamp": "Input gain after headroom",
-  "equalizerDeletePreset": "Delete preset",
-  "equalizerCustom": "Custom",
-  "equalizerManagePresets": "Manage presets",
-  "lyricsShareTitle": "Share lyrics",
+  "equalizerEffectivePreamp": "Входное усиление после запаса",
+  "equalizerDeletePreset": "Удалить пресет",
+  "equalizerCustom": "Свой",
+  "equalizerManagePresets": "Управление пресетами",
+  "lyricsShareTitle": "Поделиться текстом",
   "@lyricsShareTitle": {
     "description": "Screen that turns selected lyric lines into an image for stories"
   },
@@ -8846,8 +9118,8 @@
   },
   "lyricsShareAction": "Поделиться",
   "lyricsShareError": "Couldn't create the lyrics image",
-  "lyricsShareBackgroundArtwork": "Artwork",
-  "lyricsShareBackgroundColor": "Cover color",
+  "lyricsShareBackgroundArtwork": "Обложка",
+  "lyricsShareBackgroundColor": "Цвет обложки",
   "lyricsShareBackgroundDark": "Тёмная",
   "lyricsShareBackgroundLight": "Светлая",
   "audioInfoTitle": "Audio info",
@@ -8855,21 +9127,21 @@
     "description": "Sheet with technical details of the playing track, opened from the quality badge"
   },
   "audioInfoSource": "Source file",
-  "audioInfoSignal": "Signal",
-  "audioInfoLoudness": "Loudness",
-  "audioInfoProcessing": "Processing",
-  "audioInfoOutput": "Output",
-  "audioInfoAnalysis": "Spectrum and level analysis",
+  "audioInfoSignal": "Сигнал",
+  "audioInfoLoudness": "Громкость",
+  "audioInfoProcessing": "Обработка",
+  "audioInfoOutput": "Выход",
+  "audioInfoAnalysis": "Анализ спектра и уровня",
   "audioInfoQuality": "Качество",
   "audioInfoHiResLossless": "Hi-Res Lossless",
   "audioInfoLossless": "Lossless",
   "audioInfoLossy": "С потерями",
   "audioInfoFormat": "Формат",
   "audioInfoCodec": "Codec",
-  "audioInfoSampleRate": "Sample rate",
-  "audioInfoBitDepth": "Bit depth",
+  "audioInfoSampleRate": "Частота дискретизации",
+  "audioInfoBitDepth": "Разрядность",
   "audioInfoChannels": "Каналы",
-  "audioInfoChannelCount": "{count, plural, =1{Mono} =2{Stereo} other{{count} channels}}",
+  "audioInfoChannelCount": "{count, plural, =1{Моно} =2{Стерео} few{{count} канала} many{{count} каналов} other{{count} канала}}",
   "@audioInfoChannelCount": {
     "placeholders": {
       "count": {
@@ -8879,7 +9151,7 @@
   },
   "audioInfoBitrate": "Битрейт",
   "audioInfoDuration": "Продолжительность",
-  "audioInfoFileSize": "File size",
+  "audioInfoFileSize": "Размер файла",
   "audioInfoCompression": "Compression",
   "audioInfoCompressionValue": "{percent}% of uncompressed size",
   "@audioInfoCompressionValue": {
@@ -8889,9 +9161,9 @@
       }
     }
   },
-  "audioInfoLocation": "Location",
-  "audioInfoLocationLocal": "Device storage",
-  "audioInfoLocationShared": "Shared folder",
+  "audioInfoLocation": "Расположение",
+  "audioInfoLocationLocal": "Хранилище устройства",
+  "audioInfoLocationShared": "Общая папка",
   "audioInfoLocationNetwork": "Сетевое хранилище",
   "audioInfoLocationLink": "{device} via Mornye Link",
   "@audioInfoLocationLink": {
@@ -8902,8 +9174,8 @@
       }
     }
   },
-  "audioInfoPcmRate": "Uncompressed data rate",
-  "audioInfoFrequencyRange": "Frequency range",
+  "audioInfoPcmRate": "Степень несжатых данных",
+  "audioInfoFrequencyRange": "Диапазон частот",
   "audioInfoFrequencyRangeValue": "Up to {frequency} (Nyquist)",
   "@audioInfoFrequencyRangeValue": {
     "placeholders": {
@@ -8917,7 +9189,7 @@
   "audioInfoTrackPeak": "Track peak",
   "audioInfoAlbumGain": "Album gain",
   "audioInfoAlbumPeak": "Album peak",
-  "audioInfoNoGainTags": "No ReplayGain tags",
+  "audioInfoNoGainTags": "Нет тегов ReplayGain",
   "audioInfoApplied": "Applied {gain}",
   "@audioInfoApplied": {
     "placeholders": {
@@ -8926,9 +9198,9 @@
       }
     }
   },
-  "audioInfoOn": "On",
+  "audioInfoOn": "Вкл.",
   "audioInfoOff": "Выкл",
-  "audioInfoBypassed": "Bypassed by direct output",
+  "audioInfoBypassed": "Обходится при прямом выводе",
   "audioInfoPlayer": "Плеер",
   "audioInfoPlayerValue": "Встроенный плеер Mornye",
   "audioInfoSignalPath": "Signal path",
@@ -8938,7 +9210,7 @@
   "audioInfoDecoder": "Decoder",
   "audioInfoHardware": "Hardware",
   "audioInfoSoftware": "Software",
-  "audioInfoBands": "{count} bands",
+  "audioInfoBands": "Полос: {count}",
   "@audioInfoBands": {
     "placeholders": {
       "count": {
@@ -8946,14 +9218,14 @@
       }
     }
   },
-  "audioInfoTempo": "Tempo",
-  "audioInfoResampling": "Resampling",
-  "audioInfoResamplingNone": "None, rates match",
+  "audioInfoTempo": "Темп",
+  "audioInfoResampling": "Передискретизация",
+  "audioInfoResamplingNone": "Нет, частоты совпадают",
   "audioInfoBitPerfect": "Bit-perfect",
   "audioInfoBitPerfectActive": "Yes, unaltered samples",
   "audioInfoBitPerfectNo": "No, mixed by the system",
   "audioInfoDevice": "Device",
-  "audioInfoDeviceType": "{type, select, speaker{Phone speaker} earpiece{Earpiece} wired_headphones{Wired headphones} wired_headset{Wired headset} line{Line out} bluetooth{Bluetooth} bluetooth_le{Bluetooth LE Audio} usb{USB audio} usb_headset{USB headset} hdmi{HDMI} dock{Dock} cast{Cast} hearing_aid{Hearing aid} airplay{AirPlay} car{Car audio} other{Other}}",
+  "audioInfoDeviceType": "{type, select, speaker{Динамик телефона} earpiece{Разговорный динамик} wired_headphones{Проводные наушники} wired_headset{Проводная гарнитура} line{Линейный выход} bluetooth{Bluetooth} bluetooth_le{Bluetooth LE Audio} usb{USB-аудио} usb_headset{USB-гарнитура} hdmi{HDMI} dock{Док-станция} cast{Трансляция} hearing_aid{Слуховой аппарат} airplay{AirPlay} car{Аудио в автомобиле} other{Другое}}",
   "@audioInfoDeviceType": {
     "placeholders": {
       "type": {
@@ -8961,40 +9233,40 @@
       }
     }
   },
-  "audioInfoOutputRate": "Output sample rate",
+  "audioInfoOutputRate": "Частота дискретизации вывода",
   "audioInfoOutputFormat": "Выходной формат",
-  "audioInfoBluetoothFormat": "Bluetooth codec format",
+  "audioInfoBluetoothFormat": "Формат Bluetooth кодека",
   "@audioInfoBluetoothFormat": {
     "description": "Negotiated Bluetooth transport format, separate from Android PCM mixer properties"
   },
   "audioInfoAndroidNotReported": "Not reported by Android",
-  "audioInfoSystemDefaultRate": "System default sample rate",
+  "audioInfoSystemDefaultRate": "Системная частота дискретизации по умолчанию",
   "audioInfoAndroidPcmRates": "Android PCM sample rates",
-  "audioInfoAndroidPcmFormats": "Android PCM formats",
-  "audioInfoSystemDefaultBuffer": "System default buffer",
+  "audioInfoAndroidPcmFormats": "Форматы PCM Android",
+  "audioInfoSystemDefaultBuffer": "Системный буфер по умолчанию",
   "audioInfoDeviceRates": "Device sample rates",
   "audioInfoDeviceFormats": "Device formats",
   "audioInfoAnyRate": "Любая",
-  "audioInfoBuffer": "Mixer buffer",
-  "audioInfoLatency": "Output latency",
-  "audioInfoLowLatency": "Low-latency audio",
+  "audioInfoBuffer": "Буфер микшера",
+  "audioInfoLatency": "Задержка вывода",
+  "audioInfoLowLatency": "Низкая задержка звука",
   "audioInfoProAudio": "Pro audio",
-  "audioInfoSupported": "Supported",
-  "audioInfoNotSupported": "Not supported",
-  "audioInfoSpatial": "Spatial audio",
-  "audioInfoHeadTracking": "Head tracking",
-  "audioInfoUnavailable": "Unavailable",
-  "audioInfoFixedVolume": "Controlled by the device",
-  "audioInfoCopy": "Copy report",
-  "audioInfoCopied": "Audio info copied",
-  "lyricsTextSize": "Lyrics text size",
+  "audioInfoSupported": "Поддерживается",
+  "audioInfoNotSupported": "Не поддерживается",
+  "audioInfoSpatial": "Пространственный звук",
+  "audioInfoHeadTracking": "Отслеживание головы",
+  "audioInfoUnavailable": "Недоступно",
+  "audioInfoFixedVolume": "Регулируется устройством",
+  "audioInfoCopy": "Скопировать отчёт",
+  "audioInfoCopied": "Сведения об аудио скопированы",
+  "lyricsTextSize": "Размер текста песни",
   "lyricsTextPreview": "Follow every line of your favorite song",
-  "lyricsBlur": "Lyrics blur",
+  "lyricsBlur": "Размытие у текста",
   "@lyricsBlur": {
     "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "How much the lines around the current one soften",
-  "lyricsBlurOff": "Off",
+  "lyricsBlurOff": "Выкл",
   "@lyricsBlurOff": {
     "description": "Value of the lyrics blur slider at zero"
   },
@@ -9007,7 +9279,7 @@
   "@lyricsOffsetNone": {
     "description": "Value of the lyrics timing slider at zero"
   },
-  "lyricsOffsetLater": "{seconds} s later",
+  "lyricsOffsetLater": "на {seconds} с позже",
   "@lyricsOffsetLater": {
     "description": "Value of the lyrics timing slider when lyrics follow playback late",
     "placeholders": {
@@ -9017,7 +9289,7 @@
       }
     }
   },
-  "lyricsOffsetEarlier": "{seconds} s earlier",
+  "lyricsOffsetEarlier": "на {seconds} с раньше",
   "@lyricsOffsetEarlier": {
     "description": "Value of the lyrics timing slider when lyrics run ahead of playback",
     "placeholders": {
@@ -9037,8 +9309,8 @@
     "description": "Message shown for an Android process exit due to an ANR."
   },
   "appCrashMessage": "A crash report was saved. Copy it and send it to the developer to help investigate.",
-  "appCrashDetails": "View error and log",
-  "appCrashCopy": "Copy report for developer",
+  "appCrashDetails": "Просмотр журнала и ошибок",
+  "appCrashCopy": "Скопировать отчет для разработчика",
   "appCrashDismiss": "Отклонить",
   "appCrashCopyFailed": "Could not copy the crash report. Please try again.",
   "appCrashDismissFailed": "Could not dismiss the crash report. Please try again.",
@@ -9058,13 +9330,13 @@
       }
     }
   },
-  "desktopPlayerIdle": "Not playing",
+  "desktopPlayerIdle": "Ничего не играет",
   "@desktopPlayerIdle": {
     "description": "Desktop player bar text when no track is loaded"
   },
-  "desktopVolumeUp": "Increase volume",
-  "desktopVolumeDown": "Decrease volume",
-  "desktopTableSortedAscending": "{column}, sorted ascending",
+  "desktopVolumeUp": "Увеличить громкость",
+  "desktopVolumeDown": "Уменьшить громкость",
+  "desktopTableSortedAscending": "{column}, по возрастанию",
   "@desktopTableSortedAscending": {
     "description": "Screen reader label of a song table column header that sorts the table A to Z",
     "placeholders": {
@@ -9073,7 +9345,7 @@
       }
     }
   },
-  "desktopTableSortedDescending": "{column}, sorted descending",
+  "desktopTableSortedDescending": "{column}, по убыванию",
   "@desktopTableSortedDescending": {
     "description": "Screen reader label of a song table column header that sorts the table Z to A",
     "placeholders": {
@@ -9082,15 +9354,15 @@
       }
     }
   },
-  "desktopMenuOpen": "Open",
+  "desktopMenuOpen": "Открыть",
   "@desktopMenuOpen": {
     "description": "Context menu item that opens an album, artist, playlist or folder"
   },
-  "desktopMenuShowDetails": "Show details",
+  "desktopMenuShowDetails": "Подробнее",
   "@desktopMenuShowDetails": {
     "description": "Context menu item that opens a track's metadata page"
   },
-  "desktopDropToImport": "Drop to add to your library",
+  "desktopDropToImport": "Перетащите для добавления в вашу библиотеку",
   "@desktopDropToImport": {
     "description": "Overlay shown while music files or folders are dragged over the desktop window"
   },
@@ -9107,34 +9379,39 @@
   "@desktopDropNothingToImport": {
     "description": "Snackbar when the dropped items contain no folders or audio files"
   },
-  "desktopAllPlaylists": "All Playlists",
+  "desktopAllPlaylists": "Все плейлисты",
   "@desktopAllPlaylists": {
     "description": "Desktop sidebar row that opens the list of every playlist"
   },
-  "desktopMenuSettings": "Settings…",
+  "desktopMenuSettings": "Настройки…",
   "@desktopMenuSettings": {
     "description": "macOS app menu item that opens Settings"
   },
-  "desktopMenuFile": "File",
-  "desktopMenuEdit": "Edit",
-  "desktopMenuView": "View",
-  "desktopWindowMode": "Window mode",
-  "desktopWindowed": "Windowed",
+  "desktopMenuFile": "Файл",
+  "desktopMenuEdit": "Редактировать",
+  "desktopMenuView": "Просмотр",
+  "desktopWindowMode": "Оконный режим",
+  "desktopWindowed": "Оконный",
   "desktopWindowFullscreen": "Полноэкранный",
-  "desktopWindowBorderless": "Borderless",
-  "desktopExitFullscreen": "Exit full screen",
-  "desktopMinimizeWindow": "Minimize window",
-  "desktopZoomWindow": "Maximize or restore window",
+  "desktopWindowBorderless": "Оконный без рамки",
+  "desktopTitleBarAutoHide": "Автоскрытие заголовка окна без рамок",
+  "desktopTitleBarAutoHideHint": "Чтобы показать кнопки управления, подведите указатель к верхнему краю окна.",
+  "desktopTitleBarNever": "Никогда",
+  "desktopTitleBarNowPlaying": "Только на экране «Сейчас играет»",
+  "desktopTitleBarAlways": "Всегда",
+  "desktopExitFullscreen": "Выйти из полноэкранного режима",
+  "desktopMinimizeWindow": "Свернуть окно",
+  "desktopZoomWindow": "Развернуть или восстановить окно",
   "desktopWindowModeUnavailable": "The window mode could not be changed. Try again after the current window transition finishes.",
-  "desktopMenuControls": "Controls",
-  "desktopMenuWindow": "Window",
-  "desktopMenuHelp": "Help",
-  "desktopMenuPlayPause": "Play/Pause",
-  "desktopMenuMiniPlayer": "Mini Player",
+  "desktopMenuControls": "Элементы управления",
+  "desktopMenuWindow": "Окно",
+  "desktopMenuHelp": "Справка",
+  "desktopMenuPlayPause": "Воспр./пауза",
+  "desktopMenuMiniPlayer": "Мини-плеер",
   "@desktopMenuMiniPlayer": {
     "description": "Window menu item, player bar button and Keyboard Shortcuts row that shrink the window into a small player floating above other windows"
   },
-  "desktopMiniPlayerExpand": "Show Full Window",
+  "desktopMiniPlayerExpand": "Показать полное окно",
   "@desktopMiniPlayerExpand": {
     "description": "Mini player button that returns the window to its full size"
   },
@@ -9142,15 +9419,15 @@
   "@desktopMenuRefresh": {
     "description": "View menu item and Keyboard Shortcuts row that reloads the page on screen (Home, Repo, statistics)"
   },
-  "desktopMenuProjectPage": "Project page",
+  "desktopMenuProjectPage": "Страница проекта",
   "@desktopMenuProjectPage": {
     "description": "Help menu item that opens the app's source repository"
   },
-  "desktopDownloadsShowAll": "Show all",
+  "desktopDownloadsShowAll": "Показать всё",
   "@desktopDownloadsShowAll": {
     "description": "Button in the desktop downloads popover that opens the full download queue"
   },
-  "desktopDownloadsQueued": "Waiting",
+  "desktopDownloadsQueued": "Ожидание",
   "@desktopDownloadsQueued": {
     "description": "Status of a download in the desktop downloads popover that has not started yet"
   },
@@ -9158,7 +9435,7 @@
   "@desktopDownloadsCancel": {
     "description": "Tooltip of the button that cancels one download in the desktop downloads popover"
   },
-  "linkDesktopSettingsTitle": "Mornye on your phone",
+  "linkDesktopSettingsTitle": "Mornye на вашем телефоне",
   "@linkDesktopSettingsTitle": {
     "description": "Desktop Settings page that shares this computer's library with the Mornye phone app over the local network"
   },
@@ -9174,7 +9451,7 @@
   "@linkDesktopEnableSubtitle": {
     "description": "Subtitle of the switch that shares the library with phones, while it is off"
   },
-  "linkDesktopStatusStarting": "Starting",
+  "linkDesktopStatusStarting": "Запуск",
   "@linkDesktopStatusStarting": {
     "description": "Status of the phone link server while it starts"
   },
@@ -9200,11 +9477,11 @@
   "@linkDesktopFirewallHint": {
     "description": "Hint shown while the phone link server is on, about the operating system firewall prompt"
   },
-  "linkDesktopSectionComputer": "This computer",
+  "linkDesktopSectionComputer": "Этот компьютер",
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
-  "linkDesktopDeviceName": "Name",
+  "linkDesktopDeviceName": "Имя",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
   },
@@ -9212,11 +9489,11 @@
   "@linkDesktopDeviceNameHint": {
     "description": "Helper text of the field that renames this computer for phones"
   },
-  "linkDesktopAddress": "Address",
+  "linkDesktopAddress": "Адрес",
   "@linkDesktopAddress": {
     "description": "Row that shows the network addresses phones and Subsonic apps connect to"
   },
-  "linkDesktopSecurityCode": "Security code",
+  "linkDesktopSecurityCode": "Код безопасности",
   "@linkDesktopSecurityCode": {
     "description": "Row that shows the short certificate fingerprint phones compare while pairing"
   },
@@ -9233,11 +9510,11 @@
       }
     }
   },
-  "linkDesktopSectionPhones": "Phones",
+  "linkDesktopSectionPhones": "Телефоны",
   "@linkDesktopSectionPhones": {
     "description": "Section of the phone link settings that lists paired phones"
   },
-  "linkDesktopPairPhone": "Pair a phone",
+  "linkDesktopPairPhone": "Привязать телефон",
   "@linkDesktopPairPhone": {
     "description": "Row and dialog title that shows a code to pair a phone with this computer"
   },
@@ -9245,11 +9522,11 @@
   "@linkDesktopPairPhoneSubtitle": {
     "description": "Subtitle of the Pair a phone row"
   },
-  "linkDesktopNoDevices": "No phones paired yet",
+  "linkDesktopNoDevices": "Нет сопряженных телефонов",
   "@linkDesktopNoDevices": {
     "description": "Shown in the paired phones list when it is empty"
   },
-  "linkDesktopDeviceConnected": "Connected",
+  "linkDesktopDeviceConnected": "Подключено",
   "@linkDesktopDeviceConnected": {
     "description": "Status of a paired phone that is connected now"
   },
@@ -9296,7 +9573,7 @@
       }
     }
   },
-  "linkDesktopSectionOtherApps": "Other apps",
+  "linkDesktopSectionOtherApps": "Другие приложения",
   "@linkDesktopSectionOtherApps": {
     "description": "Section of the phone link settings for third-party Subsonic apps"
   },
@@ -9308,15 +9585,15 @@
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
-  "linkDesktopAppName": "App name",
+  "linkDesktopAppName": "Имя приложения",
   "@linkDesktopAppName": {
     "description": "Field label for the name of a third-party Subsonic app"
   },
-  "linkDesktopCreateKey": "Create key",
+  "linkDesktopCreateKey": "Создать ключ",
   "@linkDesktopCreateKey": {
     "description": "Button that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAppKeyTitle": "Connect {name}",
+  "linkDesktopAppKeyTitle": "Подключить {name}",
   "@linkDesktopAppKeyTitle": {
     "description": "Title of the dialog that shows the details for a new Subsonic app key",
     "placeholders": {
@@ -9329,19 +9606,19 @@
   "@linkDesktopAppKeyMessage": {
     "description": "Message of the dialog that shows a new Subsonic app key"
   },
-  "linkDesktopServerAddress": "Server address",
+  "linkDesktopServerAddress": "Адрес сервера",
   "@linkDesktopServerAddress": {
     "description": "Label of the server address a Subsonic app connects to"
   },
-  "linkDesktopUsername": "Username",
+  "linkDesktopUsername": "Имя пользователя",
   "@linkDesktopUsername": {
     "description": "Label of the username a Subsonic app uses"
   },
-  "linkDesktopApiKey": "Password or API key",
+  "linkDesktopApiKey": "Пароль или API ключ",
   "@linkDesktopApiKey": {
     "description": "Label of the key a Subsonic app uses as its password or API key"
   },
-  "linkDesktopCopy": "Copy {label}",
+  "linkDesktopCopy": "Копировать {label}",
   "@linkDesktopCopy": {
     "description": "Tooltip of a copy button next to a value",
     "placeholders": {
@@ -9372,7 +9649,7 @@
       }
     }
   },
-  "linkDesktopPaired": "Paired with {name}",
+  "linkDesktopPaired": "Сопряжено с {name}",
   "@linkDesktopPaired": {
     "description": "Snackbar after a phone paired",
     "placeholders": {
@@ -9389,19 +9666,19 @@
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
-  "linkDesktopPairFailed": "Could not start pairing",
+  "linkDesktopPairFailed": "Невозможно начать сопряжение",
   "@linkDesktopPairFailed": {
     "description": "Snackbar when the pairing code could not be created"
   },
-  "linkDesktopDevicesTitle": "Phones",
+  "linkDesktopDevicesTitle": "Телефоны",
   "@linkDesktopDevicesTitle": {
     "description": "Tooltip of the player bar button and title of its popover that list connected phones"
   },
-  "linkDesktopPhoneNothingPlaying": "Nothing playing",
+  "linkDesktopPhoneNothingPlaying": "Ничего не играет",
   "@linkDesktopPhoneNothingPlaying": {
     "description": "Shown for a connected phone that plays nothing"
   },
-  "linkDesktopContinueOnPhone": "Continue on phone",
+  "linkDesktopContinueOnPhone": "Продолжить на телефоне",
   "@linkDesktopContinueOnPhone": {
     "description": "Button that moves the desktop queue and position to a phone and pauses the desktop"
   },
@@ -9422,7 +9699,7 @@
   "@linkDesktopOpenLinkLabel": {
     "description": "Field label for the link to open on a phone"
   },
-  "linkDesktopOpen": "Open",
+  "linkDesktopOpen": "Открыть",
   "@linkDesktopOpen": {
     "description": "Button that sends the link to the phone"
   },
@@ -9443,7 +9720,7 @@
   "@linkDesktopNothingToContinue": {
     "description": "Snackbar when Continue on phone is used without a current song"
   },
-  "linkTransferDesktopSendTo": "Send to {name}",
+  "linkTransferDesktopSendTo": "Отправить на {name}",
   "@linkTransferDesktopSendTo": {
     "description": "Mornye Link desktop: song menu action that copies this computer's songs to the connected phone {name}",
     "placeholders": {
@@ -9452,11 +9729,11 @@
       }
     }
   },
-  "linkTransferDesktopSaveHere": "Save to this computer",
+  "linkTransferDesktopSaveHere": "Сохранить на этот компьютер",
   "@linkTransferDesktopSaveHere": {
     "description": "Mornye Link desktop: song menu action that copies a connected phone's songs into this computer's download folder"
   },
-  "linkTransferDesktopSendingSong": "Sending \"{title}\" to {name}",
+  "linkTransferDesktopSendingSong": "Отправка \"{title}\" на {name}",
   "@linkTransferDesktopSendingSong": {
     "description": "Mornye Link desktop: snackbar when one song starts copying to the phone {name}",
     "placeholders": {
@@ -9480,7 +9757,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSong": "Receiving \"{title}\" from {name}",
+  "linkTransferDesktopReceivingSong": "Получение \"{title}\" с {name}",
   "@linkTransferDesktopReceivingSong": {
     "description": "Mornye Link desktop: snackbar when one song of the phone {name} starts copying to this computer",
     "placeholders": {
@@ -9520,11 +9797,11 @@
   "@desktopScrollBack": {
     "description": "Tooltip of the desktop button that scrolls a horizontal shelf of albums or artists back"
   },
-  "desktopScrollForward": "Scroll forward",
+  "desktopScrollForward": "Прокрутка вперёд",
   "@desktopScrollForward": {
     "description": "Tooltip of the desktop button that scrolls a horizontal shelf of albums or artists forward"
   },
-  "settingsKeyboardShortcuts": "Keyboard Shortcuts",
+  "settingsKeyboardShortcuts": "Горячие клавиши",
   "@settingsKeyboardShortcuts": {
     "description": "Desktop Settings page that lists the app's keyboard shortcuts"
   },
@@ -9532,7 +9809,7 @@
   "@settingsKeyboardShortcutsSubtitle": {
     "description": "Subtitle of the Keyboard Shortcuts entry in desktop Settings"
   },
-  "desktopShortcutsNavigation": "Navigation",
+  "desktopShortcutsNavigation": "Навигация",
   "@desktopShortcutsNavigation": {
     "description": "Keyboard Shortcuts section for moving between pages"
   },
@@ -9544,11 +9821,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on your computer",
+  "linkSettingsTitle": "Mornye on other devices",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control your computer's library",
+  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9556,95 +9833,87 @@
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on your computer to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired computers",
+  "linkPairedSection": "Paired devices",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
-  "linkPhoneSection": "This phone",
+  "linkPhoneSection": "Этот телефон",
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the computer",
+  "linkShareSongsTitle": "Show songs on the other device",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the computer's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the computer's playback",
+  "linkFollowDesktopTitle": "Follow the other device's playback",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "When the computer starts playing, this phone shows and controls it",
+  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
-  "linkNearbySection": "On this network",
+  "linkNearbySection": "В этой сети",
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for computers...",
+  "linkSearching": "Looking for devices...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No computers found",
+  "linkNoneFoundTitle": "No devices found",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings.",
+  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
-  "linkAddManually": "Add by address",
+  "linkAddManually": "Добавить по адресу",
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Computer address",
+  "linkManualHost": "Device address",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
-  "linkManualPort": "Port",
+  "linkManualPort": "Порт",
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on your computer shows its address and port where you turn on sharing.",
+  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
-  "linkContinue": "Continue",
+  "linkContinue": "Продолжить",
   "@linkContinue": {
     "description": "Dialog action that continues to the PIN step after typing an address"
   },
-  "linkStateConnected": "Connected",
+  "linkStateConnected": "Подключено",
   "@linkStateConnected": {
     "description": "Status of the paired computer that is connected"
   },
-  "linkStateConnecting": "Connecting...",
+  "linkStateConnecting": "Подключение...",
   "@linkStateConnecting": {
     "description": "Status of the paired computer while the phone connects to it"
   },
-  "linkStateDisconnected": "Not connected",
+  "linkStateDisconnected": "Нет подключения",
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
-  "linkStateInactive": "Tap to use this computer",
-  "@linkStateInactive": {
-    "description": "Status of a paired computer other than the one in use; tapping it makes it the one in use"
-  },
-  "linkActive": "In use",
-  "@linkActive": {
-    "description": "Label next to the paired computer the phone currently uses, shown when several are paired"
-  },
-  "linkForget": "Forget",
+  "linkForget": "Забыть устройство",
   "@linkForget": {
     "description": "Action that unpairs a computer from this phone"
   },
-  "linkForgetTitle": "Forget {name}?",
+  "linkForgetTitle": "Забыть {name}?",
   "@linkForgetTitle": {
     "description": "Title of the dialog confirming that a paired computer is forgotten",
     "placeholders": {
@@ -9661,7 +9930,7 @@
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
-  "linkPinTitle": "Pair with {name}",
+  "linkPinTitle": "Сопряжение с {name}",
   "@linkPinTitle": {
     "description": "Title of the dialog asking for the pairing PIN",
     "placeholders": {
@@ -9670,15 +9939,15 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on your computer.",
+  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
-  "linkPinField": "PIN",
+  "linkPinField": "PIN-код",
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "Your computer shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -9687,11 +9956,11 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on your computer to show a PIN.",
+  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
-  "linkPair": "Pair",
+  "linkPair": "Сопряжение",
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
@@ -9704,7 +9973,7 @@
       }
     }
   },
-  "linkPairAgain": "Pair again",
+  "linkPairAgain": "Выполнить сопряжение заново",
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
@@ -9712,15 +9981,15 @@
   "@linkTransfersTitle": {
     "description": "Mornye Link: title of the list of songs copied between this device and a linked phone or computer, and of the rows that open it"
   },
-  "linkTransfersInProgress": "In progress",
+  "linkTransfersInProgress": "В процессе",
   "@linkTransfersInProgress": {
     "description": "Section of the Transfers list for transfers that are running or waiting their turn"
   },
-  "linkTransfersFinished": "Finished",
+  "linkTransfersFinished": "Завершено",
   "@linkTransfersFinished": {
     "description": "Section of the Transfers list for transfers that stopped: done, stopped by someone or failed"
   },
-  "linkTransfersClearFinished": "Clear finished",
+  "linkTransfersClearFinished": "Очистка завершена",
   "@linkTransfersClearFinished": {
     "description": "Action that removes the finished transfers from the Transfers list; the copied songs stay"
   },
@@ -9756,7 +10025,7 @@
       }
     }
   },
-  "linkTransfersSendingSong": "Sending {title} to {name}",
+  "linkTransfersSendingSong": "Отправка {title} на {name}",
   "@linkTransfersSendingSong": {
     "description": "Title of a running or waiting transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9768,7 +10037,7 @@
       }
     }
   },
-  "linkTransfersReceivingSong": "Receiving {title} from {name}",
+  "linkTransfersReceivingSong": "Получение {title} с {name}",
   "@linkTransfersReceivingSong": {
     "description": "Title of a running or waiting transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -9804,7 +10073,7 @@
       }
     }
   },
-  "linkTransfersSongTo": "{title} to {name}",
+  "linkTransfersSongTo": "{title} на {name}",
   "@linkTransfersSongTo": {
     "description": "Title of a finished transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9849,7 +10118,7 @@
       }
     }
   },
-  "linkTransfersWaiting": "Waiting",
+  "linkTransfersWaiting": "Ожидание",
   "@linkTransfersWaiting": {
     "description": "Status of a transfer or song that waits for the ones before it"
   },
@@ -9892,15 +10161,15 @@
       }
     }
   },
-  "linkTransfersReasonDisconnected": "Connection lost",
+  "linkTransfersReasonDisconnected": "Соединение потеряно",
   "@linkTransfersReasonDisconnected": {
     "description": "Why a transfer failed: the devices lost their connection"
   },
-  "linkTransfersReasonNoFolder": "Choose a download folder first",
+  "linkTransfersReasonNoFolder": "Сначала выберите папку для загрузки",
   "@linkTransfersReasonNoFolder": {
     "description": "Why a transfer to this device failed: no download folder is set"
   },
-  "linkTransfersReasonNoFolderPeer": "{name} has no download folder",
+  "linkTransfersReasonNoFolderPeer": "У {name} нет папки для загрузки",
   "@linkTransfersReasonNoFolderPeer": {
     "description": "Why a transfer to the linked device failed: that device has no download folder set",
     "placeholders": {
@@ -9933,7 +10202,7 @@
   "@linkTransfersSongCopying": {
     "description": "State of the song a transfer copies right now"
   },
-  "linkTransfersSongNotCopied": "Not copied",
+  "linkTransfersSongNotCopied": "Не скопировано",
   "@linkTransfersSongNotCopied": {
     "description": "State of a song a stopped or failed transfer did not reach"
   },
@@ -9959,11 +10228,11 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on your computer and try again.",
+  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on your computer. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
@@ -9971,43 +10240,43 @@
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Computer not verified",
+  "linkErrorCertificateTitle": "Device not verified",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The computer's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "This computer runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The computer could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The computer did not answer in time. Try again.",
+  "linkErrorTimeout": "The device did not answer in time. Try again.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
-  "linkErrorInvalidAddress": "Enter a valid address and port, such as 192.168.1.20 and 47710.",
+  "linkErrorInvalidAddress": "Введите корректный адрес и порт, например 192.168.1.20 и 47710.",
   "@linkErrorInvalidAddress": {
     "description": "Error for an address or port that cannot be used"
   },
-  "linkErrorFailed": "Pairing failed. Try again.",
+  "linkErrorFailed": "Сопряжение не удалось. Попробуйте снова.",
   "@linkErrorFailed": {
     "description": "Generic pairing error"
   },
-  "linkLocalNetworkTitle": "Local network access needed",
+  "linkLocalNetworkTitle": "Требуется доступ к локальной сети",
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your computer and connect to it.",
+  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
-  "linkLocalNetworkAllow": "Allow access",
+  "linkLocalNetworkAllow": "Разрешить доступ",
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
@@ -10015,7 +10284,7 @@
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as your computer.",
+  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10028,7 +10297,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that computer.",
+  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10055,13 +10324,13 @@
     "description": "Explanation at the top of the playlist reorder page"
   },
   "playlistEditOrderSaved": "Playlist order saved",
-  "collectionOrderSaved": "Song order saved",
+  "collectionOrderSaved": "Порядок треков сохранен",
   "collectionOrderChanged": "This collection changed while editing. Please reorder it again.",
   "collectionOrderSaveFailed": "Could not save the song order. Try again.",
   "@playlistEditOrderSaved": {
     "description": "Snackbar after saving a new playlist track order"
   },
-  "playlistCreateEmpty": "Empty playlist",
+  "playlistCreateEmpty": "Пустой плейлист",
   "@playlistCreateEmpty": {
     "description": "Create playlist option that starts with no tracks"
   },
@@ -10069,11 +10338,11 @@
   "@playlistCreateEmptySubtitle": {
     "description": "Subtitle of the empty playlist option"
   },
-  "playlistCreateFromFolder": "From a folder",
+  "playlistCreateFromFolder": "Из папки",
   "@playlistCreateFromFolder": {
     "description": "Create playlist option that uses the tracks of one Library folder"
   },
-  "playlistCreateFromFolderSubtitle": "Every track in one folder of your Library",
+  "playlistCreateFromFolderSubtitle": "Keep tracks in sync with a folder when your Library is scanned",
   "@playlistCreateFromFolderSubtitle": {
     "description": "Subtitle of the create playlist from folder option"
   },
@@ -10085,11 +10354,11 @@
   "@playlistImportFileSubtitle": {
     "description": "Subtitle of the import playlist file option"
   },
-  "playlistFolderPickerTitle": "Choose a folder",
+  "playlistFolderPickerTitle": "Выберите папку",
   "@playlistFolderPickerTitle": {
     "description": "Title of the sheet listing Library folders to turn into a playlist"
   },
-  "playlistFolderPickerEmptyTitle": "No folders yet",
+  "playlistFolderPickerEmptyTitle": "Пока нет папок",
   "@playlistFolderPickerEmptyTitle": {
     "description": "Title of the empty folder picker when no Library folder has tracks"
   },
@@ -10124,7 +10393,7 @@
       }
     }
   },
-  "playlistImportNoTracks": "No tracks found in this file",
+  "playlistImportNoTracks": "В этом файле нет треков",
   "@playlistImportNoTracks": {
     "description": "Snackbar when an imported playlist file has no entries"
   },
@@ -10132,15 +10401,15 @@
   "@playlistImportFailed": {
     "description": "Snackbar when reading or parsing an imported playlist file fails"
   },
-  "recognizeTitle": "Identify Song",
+  "recognizeTitle": "Распознать Песню",
   "@recognizeTitle": {
     "description": "Title of the screen that identifies a song playing nearby through the microphone (keep short)"
   },
-  "recognizeSearchTooltip": "Identify a song playing nearby",
+  "recognizeSearchTooltip": "Определить песню, играющую поблизости",
   "@recognizeSearchTooltip": {
     "description": "Tooltip of the microphone button in the search field that opens song identification"
   },
-  "recognizeIdleTitle": "What's playing?",
+  "recognizeIdleTitle": "Что играет?",
   "@recognizeIdleTitle": {
     "description": "Headline of the song identification screen before listening starts"
   },
@@ -10148,163 +10417,163 @@
   "@recognizeIdleMessage": {
     "description": "Hint under the headline before listening starts"
   },
-  "recognizeStartListening": "Start listening",
+  "recognizeStartListening": "Начать слушать",
   "@recognizeStartListening": {
     "description": "Accessible name of the large microphone button that starts listening"
   },
-  "recognizeServiceNote": "A sound fingerprint is sent to Shazam to find the song. The recording stays on your device.",
+  "recognizeServiceNote": "Звуковой отпечаток отправляется в Shazam для поиска песни. Запись остается на вашем устройстве.",
   "@recognizeServiceNote": {
     "description": "Privacy note on the identification screen; Shazam is the recognition service and must not be translated"
   },
-  "recognizeListening": "Listening…",
+  "recognizeListening": "Слушаю…",
   "@recognizeListening": {
     "description": "Status while the microphone listens for a song"
   },
-  "recognizeListeningMessage": "Keep the music playing near your device.",
+  "recognizeListeningMessage": "Держите устройство рядом с музыкой.",
   "@recognizeListeningMessage": {
     "description": "Hint while the microphone listens"
   },
-  "recognizeSearching": "Searching…",
+  "recognizeSearching": "Поиск…",
   "@recognizeSearching": {
     "description": "Status after listening stops while the last answer is on its way"
   },
-  "recognizeNoMatchTitle": "No match found",
+  "recognizeNoMatchTitle": "Совпадений не найдено",
   "@recognizeNoMatchTitle": {
     "description": "Title when the recognition service did not know the song"
   },
-  "recognizeNoMatchMessage": "Try again closer to the music, or when it's louder.",
+  "recognizeNoMatchMessage": "Повторите ближе к музыке или когда она зазвучит громче.",
   "@recognizeNoMatchMessage": {
     "description": "Hint when no song was found"
   },
-  "recognizeTryAgain": "Try Again",
+  "recognizeTryAgain": "Попробовать снова",
   "@recognizeTryAgain": {
     "description": "Button that starts listening again after no match or an error"
   },
-  "recognizeQuietTitle": "Couldn't hear the music",
+  "recognizeQuietTitle": "Не удалось расслышать музыку",
   "@recognizeQuietTitle": {
     "description": "Title when the microphone captured too little or too quiet audio to identify"
   },
-  "recognizeQuietMessage": "Move closer to the music and try again.",
+  "recognizeQuietMessage": "Приблизитесь к музыке и повторите попытку.",
   "@recognizeQuietMessage": {
     "description": "Hint when the captured audio was too quiet or short"
   },
-  "recognizeNetworkTitle": "No connection",
+  "recognizeNetworkTitle": "Нет подключения",
   "@recognizeNetworkTitle": {
     "description": "Title when identification failed because the network is unreachable"
   },
-  "recognizeNetworkMessage": "Check your internet connection and try again.",
+  "recognizeNetworkMessage": "Проверьте подключение к интернету и повторите.",
   "@recognizeNetworkMessage": {
     "description": "Hint when identification failed because of the network"
   },
-  "recognizeRateLimitedTitle": "Too many tries",
+  "recognizeRateLimitedTitle": "Слишком много попыток",
   "@recognizeRateLimitedTitle": {
     "description": "Title when the recognition service asked to slow down"
   },
-  "recognizeRateLimitedMessage": "Wait a minute, then try again.",
+  "recognizeRateLimitedMessage": "Подождите минуту, а затем повторите попытку.",
   "@recognizeRateLimitedMessage": {
     "description": "Hint when the recognition service rate limited the app"
   },
-  "recognizeUnavailableTitle": "Identification unavailable",
+  "recognizeUnavailableTitle": "Идентификация недоступна",
   "@recognizeUnavailableTitle": {
     "description": "Title when the recognition service failed or answered unexpectedly"
   },
-  "recognizeUnavailableMessage": "The recognition service didn't answer. Try again later.",
+  "recognizeUnavailableMessage": "Сервис распознавания не ответил. Повторите позже.",
   "@recognizeUnavailableMessage": {
     "description": "Hint when the recognition service failed"
   },
-  "recognizeMicrophoneTitle": "Microphone unavailable",
+  "recognizeMicrophoneTitle": "Микрофон недоступен",
   "@recognizeMicrophoneTitle": {
     "description": "Title when the microphone could not record"
   },
-  "recognizeMicrophoneMessage": "No microphone is available, or another app is using it.",
+  "recognizeMicrophoneMessage": "Микрофон не доступен или используется другим приложением.",
   "@recognizeMicrophoneMessage": {
     "description": "Hint when the microphone could not record"
   },
-  "recognizePermissionTitle": "Microphone access is off",
+  "recognizePermissionTitle": "Доступ к микрофону отключен",
   "@recognizePermissionTitle": {
     "description": "Title when microphone permission was denied"
   },
-  "recognizePermissionMessage": "Mornye uses the microphone only while you identify a song.",
+  "recognizePermissionMessage": "Mornye использует микрофон только во время распознавания песни.",
   "@recognizePermissionMessage": {
     "description": "Explanation when microphone permission was denied"
   },
-  "recognizePermissionAllow": "Allow Microphone",
+  "recognizePermissionAllow": "Разрешить доступ к микрофону",
   "@recognizePermissionAllow": {
     "description": "Button that asks for microphone permission again"
   },
-  "recognizePlay": "Play in Mornye",
+  "recognizePlay": "Играть в Mornye",
   "@recognizePlay": {
     "description": "Button that plays the identified song from the downloads or library"
   },
-  "recognizeSearch": "Search in Mornye",
+  "recognizeSearch": "Искать в Mornye",
   "@recognizeSearch": {
     "description": "Button that searches for the identified song when it is not in the library"
   },
-  "recognizeOpenInShazam": "Open in Shazam",
+  "recognizeOpenInShazam": "Открыть в Shazam",
   "@recognizeOpenInShazam": {
     "description": "Button that opens the identified song on the Shazam website; Shazam must not be translated"
   },
-  "recognizeListenAgain": "Listen Again",
+  "recognizeListenAgain": "Слушать снова",
   "@recognizeListenAgain": {
     "description": "Button that starts a new identification from a result"
   },
-  "recognizeHistory": "Recently Identified",
+  "recognizeHistory": "Недавно распознанные",
   "@recognizeHistory": {
     "description": "Section header for the list of songs identified before"
   },
-  "recognizeClearHistory": "Clear identified songs",
+  "recognizeClearHistory": "Очистить распознанные песни",
   "@recognizeClearHistory": {
     "description": "Tooltip of the header button that clears the identification history"
   },
-  "recognizeClearHistoryMessage": "Remove every song from this list?",
+  "recognizeClearHistoryMessage": "Удалить все треки из этого списка?",
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
-  "collectionSuggestionsTitle": "Suggested songs",
+  "collectionSuggestionsTitle": "Рекомендованные песни",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"
   },
-  "collectionSuggestionsRelated": "Based on the songs above",
+  "collectionSuggestionsRelated": "На основе песен выше",
   "@collectionSuggestionsRelated": {
     "description": "Line under the suggestions heading when an extension suggested songs like the album's or playlist's"
   },
-  "collectionSuggestionsByArtists": "More from these artists",
+  "collectionSuggestionsByArtists": "Больше от этих исполнителей",
   "@collectionSuggestionsByArtists": {
     "description": "Line under the suggestions heading when the songs were found by searching the album's or playlist's artists"
   },
-  "collectionSuggestionsRefresh": "Suggest other songs",
+  "collectionSuggestionsRefresh": "Предложить другие песни",
   "@collectionSuggestionsRefresh": {
     "description": "Tooltip of the button that loads other suggestions"
   },
-  "collectionSuggestionsAddHere": "Add to this playlist",
+  "collectionSuggestionsAddHere": "Добавить в этот плейлист",
   "@collectionSuggestionsAddHere": {
     "description": "Tooltip of the button that adds a suggested song to the user's playlist shown above"
   },
-  "sectionExistingDownloads": "Existing Files",
+  "sectionExistingDownloads": "Существующие файлы",
   "@sectionExistingDownloads": {
     "description": "Files settings section header for actions on already-downloaded files"
   },
-  "reorganizeLibraryTitle": "Apply Rules to Existing Files",
+  "reorganizeLibraryTitle": "Применить правила к файлам",
   "@reorganizeLibraryTitle": {
     "description": "Files settings action that moves and renames already-downloaded tracks to match the current folder and filename rules"
   },
-  "reorganizeLibrarySubtitle": "Move and rename downloads and Local Library files in your download folder so they follow the folder and filename rules above",
+  "reorganizeLibrarySubtitle": "Переместить и переименовать загрузки и файлы локальной медиатеки в папке загрузок по правилам папок и имен файлов выше",
   "@reorganizeLibrarySubtitle": {
     "description": "Subtitle of the apply-rules-to-existing-files action"
   },
-  "reorganizeLibraryScanning": "Checking your files…",
+  "reorganizeLibraryScanning": "Проверка ваших файлов…",
   "@reorganizeLibraryScanning": {
     "description": "Shown while Mornye works out which downloaded files need to move"
   },
-  "reorganizeLibraryBusy": "Wait for active downloads to finish before reorganizing files",
+  "reorganizeLibraryBusy": "Дождитесь завершения активных загрузок, прежде чем перемещать файлы",
   "@reorganizeLibraryBusy": {
     "description": "Snackbar when the user tries to reorganize files while downloads are running"
   },
-  "reorganizeLibraryNothingTitle": "Already Organized",
+  "reorganizeLibraryNothingTitle": "Уже организовано",
   "@reorganizeLibraryNothingTitle": {
     "description": "Dialog title when every downloaded file already follows the rules"
   },
-  "reorganizeLibraryNothingMessage": "{count, plural, =0{There are no tracks in your download folder to reorganize. Files Mornye did not download are included once the folder is added and scanned in Local Library.} =1{The track in your download folder already follows the current rules.} other{All {count} tracks in your download folder already follow the current rules.}}",
+  "reorganizeLibraryNothingMessage": "{count, plural, =0{В папке загрузок нет треков, которые можно переложить. Файлы, которые Mornye не скачивал, учитываются после того, как их папка добавлена и просканирована в локальной медиатеке.} one{{count} трек в папке загрузок уже соответствует текущим правилам.} few{Все {count} трека в папке загрузок уже соответствуют текущим правилам.} many{Все {count} треков в папке загрузок уже соответствуют текущим правилам.} other{Все {count} трека в папке загрузок уже соответствуют текущим правилам.}}",
   "@reorganizeLibraryNothingMessage": {
     "description": "Dialog message when there is nothing to move",
     "placeholders": {
@@ -10313,7 +10582,7 @@
       }
     }
   },
-  "reorganizeLibraryConfirmTitle": "Reorganize {count} {count, plural, =1{file} other{files}}?",
+  "reorganizeLibraryConfirmTitle": "Переместить {count} {count, plural, one{файл} few{файла} many{файлов} other{файла}}?",
   "@reorganizeLibraryConfirmTitle": {
     "description": "Confirmation dialog title before moving files",
     "placeholders": {
@@ -10322,15 +10591,15 @@
       }
     }
   },
-  "reorganizeLibraryConfirmMessage": "These tracks will be moved or renamed to match your current Files settings, using their tags. Lyrics (.lrc) files next to them move too, and folders left empty are removed.",
+  "reorganizeLibraryConfirmMessage": "Эти треки будут перемещены или переименованы по текущим настройкам файлов и их тегам. Файлы текстов (.lrc) рядом с ними тоже переместятся, а опустевшие папки будут удалены.",
   "@reorganizeLibraryConfirmMessage": {
     "description": "Confirmation dialog body before moving files"
   },
-  "reorganizeLibraryExamples": "For example:",
+  "reorganizeLibraryExamples": "Например:",
   "@reorganizeLibraryExamples": {
     "description": "Label above a few sample moves in the reorganize confirmation dialog"
   },
-  "reorganizeLibraryMoreChanges": "…and {count} more",
+  "reorganizeLibraryMoreChanges": "…и еще {count}",
   "@reorganizeLibraryMoreChanges": {
     "description": "Shown under the sample moves when more files will be moved",
     "placeholders": {
@@ -10391,11 +10660,11 @@
   "@reorganizeLibrarySafNote": {
     "description": "Note in the reorganize confirmation dialog in Android SAF storage mode"
   },
-  "reorganizeLibraryConfirmAction": "Move Files",
+  "reorganizeLibraryConfirmAction": "Переместить файлы",
   "@reorganizeLibraryConfirmAction": {
     "description": "Confirm button of the reorganize dialog"
   },
-  "reorganizeLibraryMoving": "Moving files",
+  "reorganizeLibraryMoving": "Перемещение файлов",
   "@reorganizeLibraryMoving": {
     "description": "Title of the progress dialog while files are moved"
   },
@@ -10426,7 +10695,7 @@
       }
     }
   },
-  "reorganizeLibraryFailed": "Couldn't reorganize your files: {error}",
+  "reorganizeLibraryFailed": "Не удалось переместить файлы: {error}",
   "@reorganizeLibraryFailed": {
     "description": "Snackbar when planning or applying the reorganization fails",
     "placeholders": {

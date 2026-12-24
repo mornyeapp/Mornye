@@ -4,13 +4,18 @@ import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show immutable, listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/music_player_runtime.dart';
+import 'package:mornye/services/radio/radio_genres.dart';
 import 'package:mornye/services/streaming/relay_stream_gateway.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/page_choices.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart'
+    show stationOnAir;
 import 'package:share_plus/share_plus.dart';
 
 export 'package:mornye/services/streaming/relay_stream_gateway.dart'
@@ -98,8 +103,8 @@ final radioStationFilesProvider = Provider<RadioStationFiles>(
 );
 
 /// The country whose popular stations the main view lists: null follows
-/// the listener's country, an empty code is worldwide. Kept for the
-/// session only.
+/// the listener's country, an empty code is worldwide. Kept on this
+/// device.
 final radioPopularCountryProvider =
     NotifierProvider<RadioPopularCountryNotifier, String?>(
       RadioPopularCountryNotifier.new,
@@ -107,9 +112,14 @@ final radioPopularCountryProvider =
 
 class RadioPopularCountryNotifier extends Notifier<String?> {
   @override
-  String? build() => null;
+  String? build() => PageChoices.radioCountry;
 
-  void choose(String? code) => state = code;
+  /// The listener's own country goes back to following it.
+  void choose(String? code) {
+    final followed = code == ref.read(radioListenerCountryProvider);
+    state = followed ? null : code;
+    PageChoices.radioCountry = state;
+  }
 }
 
 /// The country code the popular stations come from, after the listener's
@@ -119,6 +129,79 @@ final radioPopularCountryCodeProvider = Provider<String>(
       ref.watch(radioPopularCountryProvider) ??
       ref.watch(radioListenerCountryProvider),
 );
+
+/// The station the player holds, playing or paused; null with a song, an
+/// episode or nothing in it.
+final radioCurrentStationIdProvider = Provider.autoDispose<String?>(
+  (ref) => ref.watch(
+    currentMediaItemProvider.select((state) {
+      final item = state.value;
+      return mediaKindOf(item) == MediaKind.radio
+          ? mediaCollectionOf(item)
+          : null;
+    }),
+  ),
+);
+
+/// What the station in the player announces it is playing.
+final radioOnAirTitleProvider = Provider.autoDispose<String?>(
+  (ref) => ref.watch(
+    currentMediaItemProvider.select((state) {
+      final item = state.value;
+      return item == null || mediaKindOf(item) != MediaKind.radio
+          ? null
+          : stationOnAir(item);
+    }),
+  ),
+);
+
+/// The station the Radio page leads with: the one in the player, else the
+/// one played last.
+final radioLeadStationProvider = Provider.autoDispose<RadioStation?>((ref) {
+  final current = ref.watch(radioCurrentStationIdProvider);
+  return ref.watch(
+    radioProvider.select(
+      (state) =>
+          (current == null ? null : state.stationById(current)) ??
+          state.recents.firstOrNull,
+    ),
+  );
+});
+
+/// The most played stations of the country chosen for the popular list. The
+/// page's first stations and its genres both come from this one answer.
+const radioPopularLimit = 100;
+
+RadioStationQuery radioPopularQuery(String countryCode) =>
+    RadioStationQuery(countryCode: countryCode, limit: radioPopularLimit);
+
+/// The genres to narrow the popular stations by, after what the country's
+/// own stations play.
+final radioPopularGenresProvider = Provider.autoDispose<List<String>>((ref) {
+  final code = ref.watch(radioPopularCountryCodeProvider);
+  return ref
+      .watch(
+        radioSearchProvider(
+          radioPopularQuery(code),
+        ).select((top) => RadioGenreList(radioGenresOf(top.value ?? const []))),
+      )
+      .tags;
+});
+
+/// Compared by its tags, so an answer with the same genres rebuilds nothing.
+@immutable
+class RadioGenreList {
+  const RadioGenreList(this.tags);
+
+  final List<String> tags;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RadioGenreList && listEquals(other.tags, tags);
+
+  @override
+  int get hashCode => Object.hashAll(tags);
+}
 
 /// Whether the station [stationId] is the player's current item, and how it
 /// plays. Only the current row follows play and loading.

@@ -2,11 +2,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 
 // Wider than the menu's usual 224dp beside an icon button, as on a phone.
-const _long = 'Sembunyikan Terjemahan';
+const _long = 'Hide Translation Lines';
 
 Future<void> _openMenu(WidgetTester tester, List<String> labels) async {
   await tester.pumpWidget(
@@ -89,7 +90,8 @@ void main() {
   for (final measured in [false, true]) {
     testWidgets('menu without motion opens on its button at interface size 0.8 '
         '(screen anchor: $measured)', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      // A tablet: a phone opens these rows as a sheet.
+      tester.view.physicalSize = const Size(820, 1180);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
@@ -132,6 +134,44 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a menu without motion checks its chosen row', (tester) async {
+    tester.view.physicalSize = const Size(820, 1180);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => IconButton(
+              icon: const Icon(Icons.more_vert),
+              onPressed: () => showAppMenuPopup<String>(
+                context: context,
+                items: const [
+                  AppMenuItem(value: 'a', label: 'Newest', selected: true),
+                  AppMenuItem(value: 'b', label: 'Oldest', selected: false),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    final check = find.byWidgetPredicate(
+      (widget) => widget is AppIcon && widget.icon == Icons.check,
+    );
+    expect(check, findsOneWidget);
+    expect(
+      tester.getCenter(check).dy,
+      moreOrLessEquals(tester.getCenter(find.text('Newest')).dy, epsilon: 2),
+    );
+  });
 
   testWidgets('short labels keep the menu at its usual width', (tester) async {
     await _openMenu(tester, ['Edit', 'Share']);

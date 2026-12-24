@@ -528,7 +528,7 @@ class _RewindBackdropState extends State<_RewindBackdrop> {
     // Each shape drifts on its own orbit, turns slowly, and leans into the
     // swipe so the background feels continuous across slides.
     Widget shape({
-      required M3EShapeKind kind,
+      required AppShapes kind,
       required double size,
       required Alignment alignment,
       required Offset orbit,

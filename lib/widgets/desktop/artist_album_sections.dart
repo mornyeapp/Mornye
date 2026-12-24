@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/screens/mornye_library_screen.dart'
     show LibraryBrowseArtwork;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/library_artist_name.dart';
 import 'package:mornye/widgets/desktop/track_table.dart'
     show TrackTableLayout, albumCompactSeparatorSide;
@@ -49,33 +49,20 @@ class ArtistAlbumGroup {
   ];
 }
 
-/// [songs] by album artist (the artist tag when a song has none), A to Z,
-/// each artist's albums ordered by the album [sort] mode. A song shows under
-/// each artist its album credits: "A & B" under A and under B.
+/// [songs] grouped like the Artists list, each artist's albums in [sort] order.
 List<ArtistAlbumGroup> artistAlbumGroups(
   List<UnifiedLibraryItem> songs, {
   required String sort,
+  LibraryArtistGrouping grouping = LibraryArtistGrouping.album,
 }) {
   final byArtist = <String, List<UnifiedLibraryItem>>{};
   final names = <String, String>{};
-  // A Library has far fewer album artists than songs: split each once.
-  final creditsOf = <String, Map<String, String>>{};
+  final creditsOf = <(String?, String), Map<String, String>>{};
   for (final song in songs) {
     final albumArtist =
         song.historyItem?.albumArtist ?? song.localItem?.albumArtist;
-    final owner = (albumArtist ?? '').trim().isEmpty
-        ? song.artistName
-        : albumArtist!;
-    final artists = creditsOf[owner] ??= () {
-      final label = libraryArtistName(owner);
-      final credited = splitArtistNames(label);
-      return credited.length <= 1
-          ? {libraryAlbumArtistKey(albumArtist, song.artistName): label}
-          : {
-              for (final name in credited)
-                libraryArtistKey(name): libraryArtistName(name),
-            };
-    }();
+    final artists = creditsOf[(albumArtist, song.artistName)] ??=
+        libraryArtistCredits(albumArtist, song.artistName, grouping: grouping);
     for (final MapEntry(:key, value: name) in artists.entries) {
       if (key.isEmpty) continue;
       byArtist.putIfAbsent(key, () => []).add(song);
@@ -124,7 +111,6 @@ List<ArtistAlbumSection> artistAlbumSections(
   return sections;
 }
 
-/// The album a song belongs to, as the Library's album keys group them.
 String _albumKey(UnifiedLibraryItem song) {
   return LibraryDatabase.albumKeyFor(
     song.albumName,

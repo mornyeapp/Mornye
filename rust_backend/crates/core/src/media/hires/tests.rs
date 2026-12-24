@@ -3,6 +3,7 @@
 //! band-limited 44.1 kHz signal carried at a higher rate, which a few lines
 //! build more clearly than any committed binary could describe.
 
+mod alac;
 mod inspect;
 
 use super::fft::Radix2Fft;

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/on_screen_listener.dart';
 
 void main() {
@@ -94,6 +95,47 @@ void main() {
     await tester.pump();
     expect(calls, [false, true]);
   });
+
+  for (final size in [0.8, 1.3]) {
+    testWidgets('the screen edge is where it shows at Interface size $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final page = ScrollController();
+      addTearDown(page.dispose);
+      final calls = <bool>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) =>
+              AdaptiveUiScaler(userScale: size, child: child!),
+          home: SingleChildScrollView(
+            controller: page,
+            child: Column(
+              children: [
+                const SizedBox(height: 1100),
+                OnScreenListener(
+                  onChanged: calls.add,
+                  child: const SizedBox(height: 300, width: 200),
+                ),
+                const SizedBox(height: 2000),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      // Below the bottom edge of the 800 px window.
+      expect(calls, [false]);
+
+      // Its top 100 px show above the bottom edge.
+      page.jumpTo(1100 - (800 / size - 100));
+      await tester.pump();
+      await tester.pump();
+      expect(calls, [false, true]);
+    });
+  }
 
   testWidgets('a page that opens scrolled past the child says so', (
     tester,

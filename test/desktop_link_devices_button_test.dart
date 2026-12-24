@@ -5,17 +5,22 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/desktop/link_phone_playback.dart';
+import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
+import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_link_devices_button.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
+import 'package:mornye/widgets/link/link_refusal_notices.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -72,6 +77,7 @@ void main() {
     WidgetTester tester, {
     bool mornye = false,
     bool enabled = true,
+    bool refusalNotices = false,
   }) async {
     SharedPreferences.setMockInitialValues({
       linkDesktopEnabledKey: enabled,
@@ -89,18 +95,30 @@ void main() {
           ),
           ...linkHostOverrides(backend: backend, player: player),
         ],
-        child: MaterialApp(
-          theme: mornye
-              ? MornyeTheme.build(Brightness.light)
-              : AppTheme.light(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const Scaffold(
-            body: Align(
-              alignment: Alignment.bottomRight,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [LinkPlayingOnLabel(), DesktopLinkDevicesButton()],
+        child: Consumer(
+          builder: (context, ref, child) {
+            // As the app root does on a computer.
+            if (refusalNotices) {
+              ref.listen(linkRefusalNoticesProvider, (_, _) {});
+            }
+            return child!;
+          },
+          child: MaterialApp(
+            navigatorKey: refusalNotices
+                ? AppNavigationService.rootNavigatorKey
+                : null,
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.bottomRight,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [LinkPlayingOnLabel(), DesktopLinkDevicesButton()],
+                ),
               ),
             ),
           ),
@@ -133,6 +151,24 @@ void main() {
   Map<String, dynamic> lastCommand() => backend.sent
       .lastWhere((entry) => entry.message['type'] == LinkMessageTypes.command)
       .message;
+
+  void announce(String deviceId) => backend.message(deviceId, {
+    'type': LinkQueueControl.clientFeatures,
+    'features': [LinkQueueControl.phoneFeature],
+  });
+
+  /// The phone [deviceId] says the last command it got went well.
+  void answerLast(String deviceId) => backend.message(deviceId, {
+    'type': LinkQueueControl.commandResult,
+    LinkQueueControl.commandId: backend.sent
+        .lastWhere(
+          (entry) =>
+              entry.deviceId == deviceId &&
+              entry.message['type'] == LinkMessageTypes.command,
+        )
+        .message[LinkQueueControl.commandId],
+    'ok': true,
+  });
 
   testWidgets('hidden while server is off or no phone has connected', (
     tester,
@@ -274,6 +310,386 @@ void main() {
       expect(sheet(), findsNothing);
       expect(find.byType(LinkTransfersDialog), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: a chosen phone away keeps its row and its picks', (
+      tester,
+    ) async {
+      backend.deviceList = [
+        const LinkPairedDevice(
+          deviceId: 'p1',
+          name: 'Pixel',
+          platform: 'android',
+        ),
+      ];
+      await pumpButton(tester, mornye: mornye);
+      await connectPhone(tester);
+      announce('p1');
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      await tester.tap(phone());
+      await settle(tester);
+      answerLast('p1');
+      await settle(tester);
+      final container = ProviderScope.containerOf(tester.element(button()));
+      final host = container.read(linkDesktopHostProvider.notifier);
+      String? chosen() => container.read(linkDesktopHostProvider).chosenPhone;
+      expect(chosen(), 'p1');
+
+      await tester.tap(button());
+      await settle(tester);
+      expect(selected(tester, phone()), isTrue);
+      expect(find.text('Plays what you pick here'), findsOneWidget);
+      expect(find.text('Continue the song here'), findsOneWidget);
+      expect(find.byKey(const ValueKey('link-device-play-here')), findsNothing);
+      Navigator.of(tester.element(sheet())).pop();
+      await settle(tester);
+
+      // It leaves: still listed by its id, with nothing sent elsewhere.
+      backend.connect(const []);
+      await settle(tester);
+      expect(button(), findsOneWidget);
+      final sent = backend.sent.length;
+      final pick = host.playOnPhone('p1', [
+        PlayableMedia(
+          id: 'm1',
+          source: '/music/m1.flac',
+          title: 'Picked',
+          artist: 'Band',
+        ),
+      ]);
+      await settle(tester);
+      expect((await pick).outcome, LinkPickOutcome.away);
+      expect(backend.sent.length, sent);
+      await tester.tap(button());
+      await settle(tester);
+      expect(find.text('Pixel'), findsOneWidget);
+      expect(find.text('Not connected. Your pick is waiting'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('link-device-try-again')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('link-device-play-here')));
+      await settle(tester);
+      expect(sheet(), findsNothing);
+      expect(player.calls.last, 'playQueue');
+      expect(player.playedQueue!.single.title, 'Picked');
+      expect(chosen(), isNull);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: a chosen phone that has not answered says so', (
+      tester,
+    ) async {
+      await pumpButton(tester, mornye: mornye);
+      await connectPhone(tester);
+      announce('p1');
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      await tester.tap(phone());
+      await settle(tester);
+      answerLast('p1');
+      await settle(tester);
+      final container = ProviderScope.containerOf(tester.element(button()));
+      final host = container.read(linkDesktopHostProvider.notifier);
+      final pick = host.playOnPhone('p1', [
+        PlayableMedia(
+          id: 'm1',
+          source: '/music/m1.flac',
+          title: 'Picked',
+          artist: 'Band',
+        ),
+      ]);
+      await settle(tester);
+      await tester.pump(LinkDesktopHost.commandTimeout);
+      expect((await pick).outcome, LinkPickOutcome.noAnswer);
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      expect(
+        find.text('Has not answered yet. Your pick is waiting'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('link-device-try-again')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: a phone without the player here cannot be chosen '
+        'and its row says why', (tester) async {
+      backend.deviceList = [
+        LinkPairedDevice(
+          deviceId: 'p1',
+          name: 'Pixel',
+          platform: 'android',
+          permissions: {
+            for (final permission in LinkPermission.all)
+              if (permission != LinkPermission.player) permission,
+          },
+        ),
+      ];
+      await pumpButton(tester, mornye: mornye);
+      await connectPhone(tester, playing: true);
+      announce('p1');
+      await settle(tester);
+      // Playing there does not take over this computer's player.
+      expect(find.text('Playing on Pixel'), findsNothing);
+      await tester.tap(button());
+      await settle(tester);
+      expect(
+        find.text('Turn on Control the player for this phone to play on it'),
+        findsOneWidget,
+      );
+      int commands() => backend.sent
+          .where((entry) => entry.message['type'] == LinkMessageTypes.command)
+          .length;
+      final before = commands();
+      await tester.tap(phone(), warnIfMissed: false);
+      await settle(tester);
+      expect(sheet(), findsOneWidget, reason: 'nothing to choose');
+      expect(selected(tester, phone()), isFalse);
+      expect(commands(), before);
+      expect(player.calls, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: a phone that does not let this computer control '
+        'its player says so in plain words when picked', (tester) async {
+      backend.deviceList = [
+        LinkPairedDevice(
+          deviceId: 'p1',
+          name: 'Pixel',
+          platform: 'android',
+          permissions: LinkPermission.all,
+        ),
+      ];
+      await pumpButton(tester, mornye: mornye, refusalNotices: true);
+      await connectPhone(tester);
+      announce('p1');
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      await tester.tap(phone());
+      await settle(tester);
+      final play = lastCommand();
+      expect(play['action'], LinkActions.playQueue);
+      // As a phone that refuses answers: why, then the command's result.
+      backend.message('p1', {
+        'type': 'refused',
+        'about': LinkMessageTypes.command,
+        'permission': 'player',
+      });
+      backend.message('p1', {
+        'type': LinkQueueControl.commandResult,
+        LinkQueueControl.commandId: play[LinkQueueControl.commandId],
+        'ok': false,
+        'reason': 'forbidden',
+      });
+      await settle(tester);
+      expect(
+        find.text(
+          'Pixel does not allow this device to control its player. You can '
+          'allow it in Mornye Link on Pixel.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Playing on Pixel'), findsNothing);
+      // No other message follows it.
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(seconds: 5));
+        await settle(tester);
+        expect(find.text('The phone did not receive it'), findsNothing);
+        expect(find.text('Pixel could not make that change'), findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: a phone without a name says so in its row', (
+      tester,
+    ) async {
+      await pumpButton(tester, mornye: mornye);
+      backend.connect([
+        const LinkClientInfo(deviceId: 'p9', name: '', platform: 'android'),
+      ]);
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      expect(find.text('Unnamed device'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: two phones with one name are two choices', (
+      tester,
+    ) async {
+      await pumpButton(tester, mornye: mornye);
+      backend.connect([
+        _phone,
+        const LinkClientInfo(
+          deviceId: 'p2',
+          name: 'Pixel',
+          platform: 'android',
+        ),
+      ]);
+      await settle(tester);
+      announce('p1');
+      announce('p2');
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      expect(find.text('Pixel'), findsNWidgets(2));
+      await tester.tap(find.byKey(const ValueKey('link-device-phone-p2')));
+      await settle(tester);
+      answerLast('p2');
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      final second = find.byKey(const ValueKey('link-device-phone-p2'));
+      expect(selected(tester, second), isTrue);
+      expect(selected(tester, phone()), isFalse);
+      expect(
+        find.descendant(
+          of: second,
+          matching: find.text('Plays what you pick here'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Plays what you pick here'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: a phone that plays moves to a silent one, which '
+        'waits in its row; an old phone says why it cannot take it', (
+      tester,
+    ) async {
+      await pumpButton(tester, mornye: mornye);
+      backend.connect(const [
+        _phone,
+        LinkClientInfo(deviceId: 'p2', name: 'Tablet', platform: 'android'),
+        LinkClientInfo(deviceId: 'p3', name: 'Old Phone', platform: 'android'),
+      ]);
+      await settle(tester);
+      for (final id in ['p1', 'p2']) {
+        backend.message(id, {
+          'type': LinkQueueControl.clientFeatures,
+          'features': [LinkQueueControl.phoneFeature],
+          LinkQueueControl.allows: [LinkPermission.player.wire],
+        });
+      }
+      backend.message('p1', {
+        'type': LinkMessageTypes.playerState,
+        'state': LinkPlayerState(
+          track: const TrackRef(title: 'Phone song', artist: 'Phone artist'),
+          queue: const [TrackRef(title: 'Phone song', artist: 'Phone artist')],
+          index: 0,
+          playing: true,
+          positionMs: 30000,
+          durationMs: 200000,
+          updatedMs: DateTime.now().millisecondsSinceEpoch,
+        ).toJson(),
+      });
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      Finder rowOf(String id) => find.byKey(ValueKey('link-device-phone-$id'));
+      bool lit(Finder row) => tester
+          .widget<SettingsDimmed>(
+            find.ancestor(of: row, matching: find.byType(SettingsDimmed)),
+          )
+          .enabled;
+      expect(
+        find.descendant(
+          of: rowOf('p3'),
+          matching: find.text('Needs a newer app version'),
+        ),
+        findsOneWidget,
+      );
+      expect(lit(rowOf('p3')), isFalse);
+      // The second line says what a click does.
+      expect(
+        find.descendant(
+          of: rowOf('p2'),
+          matching: find.text('Takes over from Pixel'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(rowOf('p2'));
+      await settle(tester);
+      final play = lastCommand();
+      expect(backend.sent.last.deviceId, 'p2');
+      expect(play['action'], LinkActions.playQueue);
+      // The sheet stays open; only the tablet's row is lit, and it waits.
+      expect(sheet(), findsOneWidget);
+      expect(
+        find.descendant(
+          of: rowOf('p2'),
+          matching: find.text('Waiting for it to start'),
+        ),
+        findsOneWidget,
+      );
+      expect(lit(rowOf('p2')), isTrue);
+      expect(lit(rowOf('p1')), isFalse);
+      expect(lit(find.byKey(const ValueKey('link-device-computer'))), isFalse);
+
+      // The tablet refuses: the Pixel never got a pause.
+      backend.message('p2', {
+        'type': LinkQueueControl.commandResult,
+        LinkQueueControl.commandId: play[LinkQueueControl.commandId],
+        'ok': false,
+        'reason': 'forbidden',
+      });
+      await settle(tester);
+      expect(sheet(), findsNothing);
+      expect(
+        find.text(
+          "Tablet doesn't allow this. It can be allowed in Mornye Link on "
+          'Tablet.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        backend.sent.where(
+          (entry) =>
+              entry.deviceId == 'p1' &&
+              entry.message['type'] == LinkMessageTypes.command,
+        ),
+        isEmpty,
+      );
+      expect(player.calls, isEmpty);
+
+      // Again: the tablet starts, the Pixel refuses its pause. The message
+      // names the Pixel.
+      ScaffoldMessenger.of(tester.element(button())).removeCurrentSnackBar();
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      await tester.tap(rowOf('p2'));
+      await settle(tester);
+      answerLast('p2');
+      await settle(tester);
+      final pause = lastCommand();
+      expect(backend.sent.last.deviceId, 'p1');
+      expect(pause['action'], LinkActions.pause);
+      backend.message('p1', {
+        'type': LinkQueueControl.commandResult,
+        LinkQueueControl.commandId: pause[LinkQueueControl.commandId],
+        'ok': false,
+        'reason': 'forbidden',
+      });
+      await settle(tester);
+      expect(
+        find.text(
+          "Pixel doesn't let its music move. It can be allowed in Mornye "
+          'Link on Pixel.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 30));
     });
   }
 

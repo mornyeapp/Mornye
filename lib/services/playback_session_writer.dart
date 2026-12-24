@@ -14,6 +14,15 @@ typedef PlaybackSessionQueue = ({
   List<int>? originalIndices,
 });
 
+/// A whole queue as it stood, kept beside the active session.
+typedef KeptPlaybackQueue = ({
+  PlaybackSessionQueue queue,
+  int index,
+  Duration position,
+  bool shuffle,
+  String repeatMode,
+});
+
 typedef _Session = ({
   int revision,
   PlaybackSessionQueue queue,
@@ -149,6 +158,25 @@ class PlaybackSessionWriter {
       await _save(snapshot(queue()));
       _persistedRevision = revision;
     });
+  }
+
+  /// Stores the queue something else plays over, apart from the session.
+  Future<void> keepPrevious(KeptPlaybackQueue kept) => _enqueue(
+    () async => _database.savePreviousQueue(
+      mediaJson: await _encode(kept.queue),
+      index: kept.index,
+      positionMs: kept.position.inMilliseconds,
+      shuffle: kept.shuffle,
+      repeatMode: kept.repeatMode,
+    ),
+  );
+
+  Future<void> clearPrevious() => _enqueue(_database.clearPreviousQueue);
+
+  /// The kept queue once every write queued before has finished.
+  Future<Map<String, dynamic>?> previous() async {
+    await _tail;
+    return _database.getPreviousQueue();
   }
 
   Future<void> _save(_Session session) async {

@@ -59,6 +59,7 @@ Track albumTrackFromMetadata(
   audioQuality: data['audio_quality']?.toString(),
   audioModes: data['audio_modes']?.toString(),
   previewUrl: data['preview_url']?.toString(),
+  externalUrl: catalogTrackPage(data),
   explicit: parseExplicitFlag(data['explicit']),
 );
 

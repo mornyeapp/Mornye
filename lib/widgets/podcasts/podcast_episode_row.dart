@@ -7,11 +7,11 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/services/playable_media.dart';
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart' show editorialNotesLine;
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
@@ -19,10 +19,15 @@ import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/hover_play_button.dart'
+    show DesktopCoverHover;
 import 'package:mornye/widgets/desktop/reveal_action.dart';
+import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_details.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show mediaRowCoverRadius, mediaRowCoverSize, mediaRowStyle;
 import 'package:mornye/widgets/track_card.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
@@ -139,18 +144,34 @@ class PodcastEpisodeRow extends ConsumerWidget {
         ),
       );
     }
+    final artwork = PodcastArtwork(
+      url: view.episode.imageUrl ?? view.show.imageUrl,
+      size: mediaRowCoverSize(context),
+      borderRadius: mediaRowCoverRadius(context),
+    );
     return Builder(
       builder: (rowContext) => TrackCard(
-        style: collectionTrackCardStyle(context),
+        style: mediaRowStyle(context),
         isCurrent: isCurrent,
         isPlaying: isPlaying,
         isSelectionMode: selecting,
         isSelected: selecting && selection!.selected,
         leadingArtwork: true,
-        leading: PodcastArtwork(
-          url: view.episode.imageUrl ?? view.show.imageUrl,
-          size: context.tokens.coverList,
-        ),
+        leadingRadius: mediaRowCoverRadius(context),
+        // A Material computer's pointer finds Play over the cover, as on
+        // the song rows.
+        leading: materialWideLayout(context) && isDesktopPlatform && !selecting
+            ? Stack(
+                children: [
+                  artwork,
+                  DesktopCoverHover(
+                    borderRadius: mediaRowCoverRadius(context),
+                    playTooltip: context.l10n.tooltipPlay,
+                    onPlay: isCurrent ? null : play,
+                  ),
+                ],
+              )
+            : artwork,
         title: view.episode.title,
         subtitle: PodcastEpisodeSubtitle(
           view: view,
@@ -484,8 +505,28 @@ class PodcastDownloadControl extends ConsumerWidget {
   final PodcastEpisodeView view;
   final bool canDownload;
 
+  // Each state's button gives under the finger, as the row's play does,
+  // and a new state comes in as on the download queue's rows.
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final control = _control(context, ref);
+    if (!materialRefreshedLayout(context)) return control;
+    final phase = canDownload
+        ? ref.watch(podcastDownloadStateProvider(view.id)).phase
+        : null;
+    final shown = switch (phase) {
+      null => 'off',
+      PodcastDownloadPhase.none when view.isDownloaded => 'done',
+      PodcastDownloadPhase.queued || PodcastDownloadPhase.running => 'active',
+      final phase => phase.name,
+    };
+    return PhonePressGive(
+      enabled: canDownload,
+      child: DownloadStateSwitcher(state: shown, child: control),
+    );
+  }
+
+  Widget _control(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
     if (!canDownload) {
@@ -765,6 +806,8 @@ Future<void> showPodcastEpisodeMenu(
     context,
     position: position,
     origin: contextMenuOriginOf(context),
+    title: view.episode.title,
+    subtitle: view.show.title,
     groups: [
       if (playerUi)
         [
@@ -801,8 +844,9 @@ Future<void> showPodcastEpisodeMenu(
             icon: Icons.delete_outline,
             label: l10n.podcastRemoveDownload,
             destructive: true,
-            onSelected: () =>
-                ignorePodcastFuture(actions.removeDownload(view.episode)),
+            onSelected: () => ignorePodcastFuture(
+              confirmRemovePodcastDownload(context, ref, view),
+            ),
           ),
         ] else if (active)
           ContextMenuAction(

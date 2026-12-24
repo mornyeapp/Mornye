@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -11,14 +10,16 @@ import 'package:mornye/theme/page_transitions.dart';
 
 void main() {
   test('spring curves start at rest and settle within their duration', () {
-    for (final spring in [
-      M3EMotion.expressiveSpatialFast,
-      M3EMotion.expressiveSpatialDefault,
-      M3EMotion.expressiveSpatialSlow,
-      M3EMotion.effectsFast,
-      M3EMotion.effectsDefault,
+    for (final curve in [
+      SpringCurve.expressiveFast,
+      SpringCurve.expressiveDefault,
+      SpringCurve.expressiveSlow,
+      SpringCurve.standardFast,
+      SpringCurve.standardDefault,
+      SpringCurve.standardSlow,
+      SpringCurve.effectsFast,
+      SpringCurve.effectsDefault,
     ]) {
-      final curve = SpringCurve(spring);
       expect(curve.transform(0), 0);
       expect(curve.transform(1), 1);
       expect(curve.transform(0.98), closeTo(1, 0.01));
@@ -31,11 +32,9 @@ void main() {
       for (var t = 0.0; t <= 1; t += 0.01) curve.transform(t),
     ].reduce((a, b) => a > b ? a : b);
 
-    expect(
-      peak(SpringCurve(M3EMotion.expressiveSpatialDefault)),
-      greaterThan(1),
-    );
-    expect(peak(SpringCurve(M3EMotion.effectsDefault)), lessThanOrEqualTo(1));
+    expect(peak(SpringCurve.expressiveDefault), greaterThan(1));
+    expect(peak(SpringCurve.expressiveSlow), greaterThan(1));
+    expect(peak(SpringCurve.effectsDefault), lessThanOrEqualTo(1));
   });
 
   test('a leaving child goes the way the spring moves, fastest first', () {
@@ -43,8 +42,8 @@ void main() {
       MornyeMotion.standard,
       MornyeMotion.effects,
       AppMotionSpec(
-        SpringCurve(M3EMotion.effectsDefault).duration,
-        SpringCurve(M3EMotion.effectsDefault),
+        SpringCurve.effectsDefault.duration,
+        SpringCurve.effectsDefault,
       ),
     ]) {
       // A switcher runs the leaving curve from 1 down to 0: a quarter of the
@@ -161,6 +160,25 @@ void main() {
       expect(SteadyStartTicks.frameForRate(120).inMicroseconds, 8333);
     });
 
+    testWidgets('one frame follows the current view and tolerates no view', (
+      tester,
+    ) async {
+      const child = SizedBox.shrink();
+      await tester.pumpWidget(child);
+      int micros() => SteadyStartTicks.frameFor(
+        tester.element(find.byWidget(child)),
+      ).inMicroseconds;
+      addTearDown(tester.view.display.resetRefreshRate);
+      tester.view.display.refreshRate = 120;
+      expect(micros(), 8333);
+      tester.view.display.refreshRate = 90;
+      expect(micros(), 11111);
+      tester.view.display.refreshRate = 10;
+      expect(micros(), 16667);
+      await tester.pumpWidget(const LookupBoundary(child: child));
+      expect(micros(), 16667);
+    });
+
     testWidgets('follows frames that come on time', (tester) async {
       final controller = run(tester)..forward();
       await tester.pump();
@@ -168,6 +186,50 @@ void main() {
         await onTime(tester, 1);
         expect(controller.value, near(0.016 * i));
       }
+      controller.dispose();
+    });
+
+    for (final hz in [60.0, 90.0, 120.0]) {
+      testWidgets('a stall 33 ms into an entrance costs one frame at $hz Hz', (
+        tester,
+      ) async {
+        tester.view.display.refreshRate = hz;
+        addTearDown(tester.view.display.resetRefreshRate);
+        final controller = run(tester)..forward();
+        final interval = Duration(microseconds: (1e6 / hz).round());
+        await tester.pump();
+        // The same opening takes two, three or four frames.
+        final count = (hz / 30).round();
+        for (var i = 1; i <= count; i++) {
+          await tester.pump(interval);
+          expect(controller.value, near(i / hz));
+        }
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(controller.value, near((count + 1) / hz));
+        await tester.pump(interval);
+        expect(controller.value, near((count + 2) / hz));
+        // A later stall keeps its actual time.
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(controller.value, near((count + 2) / hz + 0.05));
+        controller.dispose();
+      });
+    }
+
+    testWidgets('a change of display rate reaches an entrance in progress', (
+      tester,
+    ) async {
+      addTearDown(tester.view.display.resetRefreshRate);
+      tester.view.display.refreshRate = 60;
+      final controller = run(tester)..forward();
+      await tester.pump();
+      await tester.pump(const Duration(microseconds: 16667));
+      // The phone steps up to 120 Hz after the touch.
+      tester.view.display.refreshRate = 120;
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(controller.value, near(0.025));
+      tester.view.display.refreshRate = 60;
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(controller.value, near(0.055));
       controller.dispose();
     });
 
@@ -204,14 +266,18 @@ void main() {
     });
 
     testWidgets('frames that stay slow are not waited for', (tester) async {
-      final controller = run(tester)..forward();
-      await tester.pump();
-      // A device at 20 frames a second: only the first three count as late.
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
+      addTearDown(tester.view.display.resetRefreshRate);
+      for (final hz in [60.0, 120.0]) {
+        tester.view.display.refreshRate = hz;
+        final controller = run(tester)..forward();
+        await tester.pump();
+        // A device at 20 frames a second: only the first three count as late.
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(controller.value, near(3 / hz + 0.05 * 7));
+        controller.dispose();
       }
-      expect(controller.value, near(frame * 3 + 0.05 * 7));
-      controller.dispose();
     });
 
     testWidgets('each run counts from its own start', (tester) async {
@@ -227,6 +293,21 @@ void main() {
       expect(controller.value, near(1 - frame));
       await onTime(tester, 1);
       expect(controller.value, near(1 - frame - 0.016));
+      controller.dispose();
+    });
+
+    testWidgets('reversing during a frame starts a fresh clock', (
+      tester,
+    ) async {
+      final controller = run(tester)..forward(from: 0.5);
+      await tester.pump();
+      tester.binding.scheduleFrameCallback((_) => controller.reverse());
+      await onTime(tester, 1);
+      final turn = controller.value;
+      // A ticker started inside a frame can begin with a nonzero elapsed
+      // time, even one larger than the whole previous run.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controller.value, near(turn - frame));
       controller.dispose();
     });
 

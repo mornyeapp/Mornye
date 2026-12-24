@@ -76,32 +76,54 @@ class _MetadataList extends StatelessWidget {
   Widget build(BuildContext context) {
     String s(Object? v) => (v ?? '').toString();
     final l10n = context.l10n;
-    final rows = <(String, String)>[
-      (l10n.editMetadataFieldTitle, s(meta['title'])),
-      (l10n.editMetadataFieldArtist, s(meta['artist'])),
-      (l10n.editMetadataFieldAlbum, s(meta['album'])),
-      (l10n.editMetadataFieldAlbumArtist, s(meta['album_artist'])),
-      (l10n.editMetadataFieldGenre, s(meta['genre'])),
-      (l10n.editMetadataFieldComposer, s(meta['composer'])),
-      (l10n.editMetadataFieldDate, s(meta['date'])),
-      (l10n.editMetadataFieldTrackNum, s(meta['track_number'])),
-      (l10n.editMetadataFieldDiscNum, s(meta['disc_number'])),
-      (l10n.editMetadataFieldIsrc, formatIsrcForDisplay(s(meta['isrc']))),
-      (l10n.editMetadataFieldLabel, s(meta['label'])),
-      (l10n.editMetadataFieldCopyright, s(meta['copyright'])),
-      (l10n.libraryFilterFormat, s(meta['format']).toUpperCase()),
-      (l10n.audioAnalysisCodec, s(meta['audio_codec'])),
+    List<(String, String)> shown(List<(String, String)> rows) =>
+        rows.where((r) => r.$2.trim().isNotEmpty && r.$2 != '0').toList();
+    // The song's tags, its release and its audio, as on the song page.
+    final sections = [
       (
-        l10n.audioAnalysisSampleRate,
-        meta['sample_rate'] != null && (meta['sample_rate'] as num? ?? 0) > 0
-            ? '${((meta['sample_rate'] as num) / 1000).toStringAsFixed(1)} kHz'
-            : '',
+        l10n.trackMetadata,
+        shown([
+          (l10n.editMetadataFieldTitle, s(meta['title'])),
+          (l10n.editMetadataFieldArtist, s(meta['artist'])),
+          (l10n.editMetadataFieldAlbum, s(meta['album'])),
+          (l10n.editMetadataFieldAlbumArtist, s(meta['album_artist'])),
+          (l10n.editMetadataFieldGenre, s(meta['genre'])),
+          (l10n.editMetadataFieldComposer, s(meta['composer'])),
+        ]),
       ),
       (
-        l10n.audioAnalysisBitDepth,
-        (meta['bit_depth'] as num? ?? 0) > 0 ? '${meta['bit_depth']}-bit' : '',
+        l10n.trackSectionRelease,
+        shown([
+          (l10n.editMetadataFieldDate, s(meta['date'])),
+          (l10n.editMetadataFieldTrackNum, s(meta['track_number'])),
+          (l10n.editMetadataFieldDiscNum, s(meta['disc_number'])),
+          (l10n.editMetadataFieldIsrc, formatIsrcForDisplay(s(meta['isrc']))),
+          (l10n.editMetadataFieldLabel, s(meta['label'])),
+          (l10n.editMetadataFieldCopyright, s(meta['copyright'])),
+        ]),
       ),
-    ].where((r) => r.$2.trim().isNotEmpty && r.$2 != '0').toList();
+      (
+        l10n.trackSectionAudio,
+        shown([
+          (l10n.libraryFilterFormat, s(meta['format']).toUpperCase()),
+          (l10n.audioAnalysisCodec, s(meta['audio_codec'])),
+          (
+            l10n.audioAnalysisSampleRate,
+            meta['sample_rate'] != null &&
+                    (meta['sample_rate'] as num? ?? 0) > 0
+                ? '${((meta['sample_rate'] as num) / 1000).toStringAsFixed(1)} kHz'
+                : '',
+          ),
+          (
+            l10n.audioAnalysisBitDepth,
+            (meta['bit_depth'] as num? ?? 0) > 0
+                ? '${meta['bit_depth']}-bit'
+                : '',
+          ),
+        ]),
+      ),
+    ];
+    final rows = [for (final (_, rows) in sections) ...rows];
 
     if (context.isMornye) {
       return MornyePlayerDetailsSheet(
@@ -113,12 +135,49 @@ class _MetadataList extends StatelessWidget {
 
     final textTheme = Theme.of(context).textTheme;
     final tokens = context.tokens;
+    Widget row((String, String) fact) => Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.rowPaddingH,
+        vertical: tokens.rowPaddingVCompact,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              fact.$1,
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          SizedBox(width: tokens.gapSm),
+          Expanded(
+            child: Text(
+              fact.$2,
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final phone = materialPhoneLayout(context);
+    // The facts split under quiet labels, as the song page does; a
+    // television keeps one group.
+    final sectioned = materialRefreshedLayout(context);
 
     // The sheet header names the track, so the rows sit in one group below
     // it instead of a titled card.
     return ListView(
       controller: scrollController,
-      padding: EdgeInsets.only(top: tokens.gapXs, bottom: tokens.gapXl),
+      padding: EdgeInsets.only(
+        top: phone ? 0 : tokens.gapXs,
+        bottom: tokens.gapXl,
+      ),
       children: [
         if (rows.isEmpty)
           Padding(
@@ -130,43 +189,20 @@ class _MetadataList extends StatelessWidget {
               ),
             ),
           )
-        else
+        else if (!sectioned)
           SettingsGroup(
             connected: true,
-            children: [
-              for (final (label, value) in rows)
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tokens.rowPaddingH,
-                    vertical: tokens.rowPaddingVCompact,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      SizedBox(
-                        width: 100,
-                        child: Text(
-                          label,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: tokens.gapSm),
-                      Expanded(
-                        child: Text(
-                          value,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+            children: [for (final fact in rows) row(fact)],
+          )
+        else
+          for (final (title, facts) in sections)
+            if (facts.isNotEmpty) ...[
+              SettingsSectionHeader(title: title),
+              SettingsGroup(
+                connected: true,
+                children: [for (final fact in facts) row(fact)],
+              ),
             ],
-          ),
       ],
     );
   }

@@ -475,6 +475,7 @@ void main() {
         useDynamicColor: false,
         seedColorValue: 0xff123456,
         useAmoled: true,
+        softLightBackground: true,
         style: AppThemeStyle.mornye,
         mornyeAccent: MornyeAccent.blue,
         useSystemFont: true,
@@ -488,6 +489,9 @@ void main() {
       expect(decoded.seedColor, const Color(0xff123456));
       expect(copied.themeMode, ThemeMode.light);
       expect(copied.useAmoled, isTrue);
+      expect(copied.softLightBackground, isTrue);
+      expect(decoded.copyWith(softLightBackground: false), isNot(decoded));
+      expect(ThemeSettings.fromJson({}).softLightBackground, isFalse);
       expect(decoded.style, AppThemeStyle.mornye);
       expect(decoded.mornyeAccent, MornyeAccent.blue);
       expect(copied.mornyeAccent, MornyeAccent.blue);

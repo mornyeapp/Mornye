@@ -10,16 +10,24 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/services/link/features/link_phone_client.dart';
+import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/expressive_playback_transport.dart';
+import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/link_fakes.dart';
 import 'support/tooltip_finder.dart';
 
 class _Controller implements MusicPlayerController {
@@ -71,9 +79,10 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   for (final configuration in [
-    (name: 'Material', mornye: false, compact: false),
-    (name: 'Mornye', mornye: true, compact: false),
-    (name: 'Mornye compact', mornye: true, compact: true),
+    (name: 'Material', mornye: false, compact: false, floating: false),
+    (name: 'Material floating', mornye: false, compact: false, floating: true),
+    (name: 'Mornye', mornye: true, compact: false, floating: false),
+    (name: 'Mornye compact', mornye: true, compact: true, floating: false),
   ]) {
     Future<_Controller> pumpPlayer(
       WidgetTester tester, {
@@ -85,11 +94,14 @@ void main() {
       VoidCallback? onDismiss,
       NavigatorObserver? observer,
       MotionArtwork? motion,
+      LinkClientApi? link,
+      bool settle = true,
     }) async {
       final controller = _Controller(onDismiss: onDismiss);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            if (link != null) linkPhoneClientProvider.overrideWithValue(link),
             if (motion != null)
               playerMotionArtworkProvider.overrideWith(
                 (ref, album) async => motion,
@@ -137,14 +149,19 @@ void main() {
                 heightFactor: 1,
                 child: SizedBox(
                   width: configuration.compact ? 260 : 360,
-                  child: MiniPlayer(compact: configuration.compact),
+                  child: MiniPlayer(
+                    compact: configuration.compact,
+                    floating: configuration.floating,
+                  ),
                 ),
               ),
             ),
           ),
         ),
       );
-      if (loading) {
+      if (!settle) {
+        await tester.pump();
+      } else if (loading) {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
       } else {
@@ -152,6 +169,33 @@ void main() {
       }
       return controller;
     }
+
+    final fades = !configuration.mornye;
+    testWidgets(
+      '${configuration.name}: ${fades ? 'fades' : 'swaps'} between the '
+      'artist and where the desktop plays',
+      (tester) async {
+        await pumpPlayer(tester);
+        await pumpPlayer(tester, remote: _RemotePlayback(), settle: false);
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(find.text('Playing on Desktop'), findsOneWidget);
+        expect(find.text('Artist'), fades ? findsOneWidget : findsNothing);
+        await tester.pumpAndSettle();
+        expect(find.text('Artist'), findsNothing);
+
+        await pumpPlayer(tester, settle: false);
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(find.text('Artist'), findsOneWidget);
+        // The line leaving still names the desktop, not an empty line.
+        expect(
+          find.text('Playing on Desktop'),
+          fades ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Playing on Desktop'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       '${configuration.name}: mounted player follows track and metadata changes',
@@ -288,9 +332,10 @@ void main() {
           expect(find.text('Song'), findsNothing);
           expect(tester.getSize(find.byType(MiniPlayer)).height, 0);
 
-          mediaItems.add(const MediaItem(id: 'next', title: 'Next song'));
+          // A title short enough to fit beside the buttons in the test font.
+          mediaItems.add(const MediaItem(id: 'next', title: 'Next'));
           await tester.pumpAndSettle();
-          expect(find.text('Next song'), findsOneWidget);
+          expect(find.text('Next'), findsOneWidget);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
         });
@@ -393,9 +438,14 @@ void main() {
         await tester.tap(find.text('Song'));
         final route = observer.pushed.whereType<NowPlayingRoute>().single;
         final geometry = route.miniPlayerGeometry!()!;
-        // The surface without the Mornye bar's bottom padding.
-        final mini = tester.getRect(find.byType(MiniPlayer));
-        expect(geometry.surface.topLeft, mini.topLeft);
+        // The surface without the Mornye bar's bottom padding, or the
+        // floating card inside its side margins.
+        final player = tester.getRect(find.byType(MiniPlayer));
+        final mini = configuration.floating
+            ? player.deflate(FloatingChrome.sideMargin)
+            : player;
+        expect(geometry.surface.left, mini.left);
+        expect(geometry.surface.top, player.top);
         expect(geometry.surface.width, mini.width);
         // Both styles grow the player out of the bar on a phone.
         expect(
@@ -613,6 +663,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    if (configuration.floating) {
+      testWidgets('the landscape drag preview follows a new cover and title', (
+        tester,
+      ) async {
+        final songs = StreamController<MediaItem?>();
+        addTearDown(songs.close);
+        await pumpPlayer(tester, mediaItems: songs.stream);
+        songs.add(const MediaItem(id: 'one', title: 'First'));
+        await tester.pumpAndSettle();
+        final drag = await tester.startGesture(
+          tester.getCenter(find.text('First')),
+        );
+        await drag.moveBy(const Offset(0, -32));
+        await tester.pump();
+        final preview = find.byKey(const ValueKey('mini-player-drag-preview'));
+        final theme = find.ancestor(
+          of: preview,
+          matching: find.byType(PlayerArtworkTheme),
+        );
+        expect(tester.widget<PlayerArtworkTheme>(theme).artUri, isNull);
+        final artwork = Uri.parse('content://music/cover/2');
+        songs.add(MediaItem(id: 'two', title: 'Second', artUri: artwork));
+        await tester.pump();
+        await tester.pump();
+        expect(
+          find.descendant(of: preview, matching: find.text('Second')),
+          findsOneWidget,
+        );
+        expect(tester.widget<PlayerArtworkTheme>(theme).artUri, '$artwork');
+        await drag.cancel();
+        await tester.pumpAndSettle();
+        expect(preview, findsNothing);
+      });
+    }
+
     testWidgets(
       '${configuration.name}: an upward drag follows the finger live, '
       'springs back on short release, and hands off seamlessly on commit',
@@ -782,7 +867,24 @@ void main() {
             find.byKey(const ValueKey('mini-player-drag-cover')),
             motion ? findsNothing : findsOneWidget,
           );
-          await drag.moveBy(const Offset(0, 140));
+          final preview = find.byKey(
+            ValueKey(
+              motion ? 'mini-player-drag-preview' : 'mini-player-drag-cover',
+            ),
+          );
+          final cover = find.descendant(
+            of: preview,
+            matching: find.byType(PlayerArtwork),
+          );
+          final artwork = tester.widget<PlayerArtwork>(cover);
+          final top = tester.getTopLeft(preview).dy;
+          for (var frame = 0; frame < 5; frame++) {
+            await drag.moveBy(const Offset(0, 10));
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(tester.widget<PlayerArtwork>(cover), same(artwork));
+          }
+          expect(tester.getTopLeft(preview).dy, greaterThan(top));
+          await drag.moveBy(const Offset(0, 90));
           await drag.up();
           await tester.pumpAndSettle();
           await tester.tap(find.text('Song'));
@@ -793,6 +895,52 @@ void main() {
           await tester.pumpWidget(const SizedBox.shrink());
         });
       }
+    }
+
+    if (configuration.floating) {
+      testWidgets('${configuration.name}: a card with play-pause and next '
+          'only, and no Link devices button', (tester) async {
+        final link = FakeLinkClient();
+        addTearDown(link.close);
+        await pumpPlayer(tester, playing: true, link: link);
+        final player = find.byType(MiniPlayer);
+        // The player's boxed pair, not plain glyphs.
+        final pair = find.descendant(
+          of: player,
+          matching: find.byType(ExpressivePlaybackTransport),
+        );
+        expect(tester.widget<ExpressivePlaybackTransport>(pair).mini, isTrue);
+        expect(
+          find.descendant(of: pair, matching: find.byType(Tooltip)),
+          findsNWidgets(2),
+        );
+        expect(
+          find.descendant(of: player, matching: find.byType(AppIconButton)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: player, matching: findByTooltip('Pause')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: player, matching: findByTooltip('Next track')),
+          findsOneWidget,
+        );
+        expect(find.byType(LinkDevicesButton), findsNothing);
+        // A 64 dp card with a straight 2 dp line along its bottom edge.
+        final card = tester.getRect(
+          find.descendant(
+            of: player,
+            matching: find.byType(FloatingChromeSurface),
+          ),
+        );
+        expect(card.height, 64);
+        final line = find.byKey(const ValueKey('mini-player-progress-line'));
+        expect(tester.getSize(line).height, 2);
+        expect(tester.getRect(line).bottom, card.bottom);
+        expect(tester.getRect(line).width, card.width);
+        expect(tester.takeException(), isNull);
+      });
     }
   }
 }

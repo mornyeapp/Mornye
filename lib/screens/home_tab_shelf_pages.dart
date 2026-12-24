@@ -9,28 +9,35 @@ class _HomeShelfPage extends StatelessWidget {
   final List<Widget> sections;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: CustomScrollView(
-      slivers: [
-        AppSliverHeader.page(title: title),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, section) in sections.indexed) ...[
-                  if (index > 0) const SizedBox(height: 28),
-                  section,
+  Widget build(BuildContext context) {
+    // A Material phone keeps Home's 32 to each heading's text, past the
+    // heading's press area.
+    final gap = _homeMaterialPhone(context)
+        ? _homePhoneSectionGap - _homePhoneHeadingSlack(context)
+        : 28.0;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(title: title),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, section) in sections.indexed) ...[
+                    if (index > 0) SizedBox(height: gap),
+                    section,
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
-        const NavBarSliverSpacer(),
-      ],
-    ),
-  );
+          const NavBarSliverSpacer(),
+        ],
+      ),
+    );
+  }
 }
 
 /// Top Picks for You kind by kind: the day's mixes, the Library's albums,

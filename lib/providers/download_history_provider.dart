@@ -7,6 +7,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/download_history.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/services/artwork_repair.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/download_file_recovery.dart';
@@ -208,6 +210,7 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   Future<void> _historyWriteChain = Future<void>.value();
   Future<void>? _reloadFuture;
   Future<void>? _refreshFuture;
+  Future<({int downloads, int entries})>? _artworkRepair;
   Timer? _indexBumpTimer;
   DateTime? _lastIndexBumpAt;
   static const _indexBumpWindow = Duration(seconds: 1);
@@ -345,6 +348,11 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     final mergedItem = existing == null
         ? incomingItem
         : incomingItem.copyWith(
+            coverUrl:
+                normalizeCoverReference(item.coverUrl) ??
+                (_differentAlbumEdition(existing, item)
+                    ? null
+                    : existing.coverUrl),
             quality: resolvePersistedHistoryQuality(
               incoming: item.quality,
               existing: existing.quality,
@@ -456,12 +464,14 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
 
   Future<void> addToHistory(
     DownloadHistoryItem item, {
+    Track? requestedTrack,
     bool preserveTrackVariant = false,
     bool existingFile = false,
   }) => _enqueueHistoryWrite(
     () => _persistHistoryItem(
       item,
       'save to database',
+      requestedTrack: requestedTrack,
       preserveTrackVariant: preserveTrackVariant,
       existingFile: existingFile,
     ),
@@ -495,12 +505,14 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
 
   Future<void> adoptNativeHistoryItem(
     DownloadHistoryItem item, {
+    Track? requestedTrack,
     bool preserveTrackVariant = false,
     bool existingFile = false,
   }) => _enqueueHistoryWrite(
     () => _persistHistoryItem(
       item,
       'adopt native history item',
+      requestedTrack: requestedTrack,
       preserveTrackVariant: preserveTrackVariant,
       existingFile: existingFile,
     ),
@@ -539,6 +551,7 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   Future<void> _persistHistoryItem(
     DownloadHistoryItem item,
     String action, {
+    Track? requestedTrack,
     required bool preserveTrackVariant,
     bool existingFile = false,
   }) async {
@@ -553,19 +566,82 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
           return;
         }
       }
+      if (requestedTrack != null &&
+          normalizeCoverReference(item.coverUrl) == null) {
+        final cover =
+            normalizeCoverReference(requestedTrack.coverUrl) ??
+            await recoverEmbeddedArtwork(item.filePath);
+        if (cover != null) item = item.copyWith(coverUrl: cover);
+      }
+      var saved = item;
       if (preserveTrackVariant) {
         await _db.upsert(item.toJson());
         _putInMemoryTrackVariant(item);
       } else {
         final resolved = await _resolveHistoryItem(item);
+        saved = resolved.item;
         await _db.upsert(resolved.item.toJson());
         _putResolvedHistoryInMemory(resolved.item, resolved.existingId);
       }
       _scheduleIndexBump();
+      if (ref.mounted && saved.coverUrl != null) {
+        await _publishDownloadArtwork(saved, requestedTrack);
+      }
     } catch (e, stack) {
       _historyLog.e('Failed to $action: $e', e, stack);
       rethrow;
     }
+  }
+
+  Future<void> _publishDownloadArtwork(
+    DownloadHistoryItem item,
+    Track? requestedTrack,
+  ) async {
+    try {
+      final artwork = ArtworkIndex()..addDownload(item);
+      // Enrichment may change both the source and id. Keep the exact key
+      // that the playlist had when its song was queued.
+      if (requestedTrack != null) {
+        artwork.addTrack(requestedTrack.copyWith(coverUrl: item.coverUrl));
+      }
+      final keys = <String>{
+        if (requestedTrack != null) trackCollectionKey(requestedTrack),
+        for (final id in [
+          item.id,
+          ...HistoryDatabase.spotifyLookupCandidates(item.spotifyId),
+        ])
+          for (final source in [
+            'builtin',
+            item.service,
+            item.collectionTrackSource,
+          ])
+            '$source:$id',
+        if (item.isrc?.trim().isNotEmpty == true)
+          'isrc:${item.isrc!.trim().toUpperCase()}',
+      };
+      await ref
+          .read(libraryCollectionsProvider.notifier)
+          .fillPlaylistArtwork(artwork, keys: keys);
+    } catch (error) {
+      // A playlist write must not turn a saved download into a failed one.
+      _historyLog.w('Could not update playlist artwork: $error');
+    }
+  }
+
+  Future<({int downloads, int entries})> repairMissingArtwork(
+    List<Track> csv,
+  ) => _artworkRepair ??= _repairMissingArtwork(csv).whenComplete(() {
+    _artworkRepair = null;
+  });
+
+  Future<({int downloads, int entries})> _repairMissingArtwork(
+    List<Track> csv,
+  ) async {
+    final collections = ref.read(libraryCollectionsProvider.notifier);
+    final result = await repairDownloadArtwork(_db, csv: csv);
+    if (result.downloads > 0) await reloadAfterNativeWrite();
+    final entries = await collections.fillPlaylistArtwork(result.artwork);
+    return (downloads: result.downloads, entries: entries);
   }
 
   /// Coalesces the post-persist count refresh + index bump to at most one per
@@ -919,26 +995,41 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     }
 
     final current = target.item;
-    final updated = current.copyWith(
-      trackName: trackName,
-      artistName: artistName,
-      albumName: albumName,
-      coverUrl: coverUrl,
-      albumArtist: albumArtist,
-      isrc: isrc,
-      trackNumber: trackNumber,
-      totalTracks: totalTracks,
-      discNumber: discNumber,
-      totalDiscs: totalDiscs,
-      releaseDate: releaseDate,
-      genre: genre,
-      composer: composer,
-      label: label,
-      copyright: copyright,
-      explicit: explicit,
-      hasLyrics: hasLyrics,
-      lyricsMetadataScanVersion: lyricsMetadataScanVersion,
-    );
+    // An empty text or a zero is a tag taken out of the file.
+    final updated = current
+        .copyWith(
+          trackName: trackName,
+          artistName: artistName,
+          albumName: albumName,
+          coverUrl: coverUrl,
+          albumArtist: albumArtist,
+          isrc: isrc,
+          trackNumber: trackNumber,
+          totalTracks: totalTracks,
+          discNumber: discNumber,
+          totalDiscs: totalDiscs,
+          releaseDate: releaseDate,
+          genre: genre,
+          composer: composer,
+          label: label,
+          copyright: copyright,
+          explicit: explicit,
+          hasLyrics: hasLyrics,
+          lyricsMetadataScanVersion: lyricsMetadataScanVersion,
+        )
+        .without([
+          if (albumArtist == '') 'albumArtist',
+          if (isrc == '') 'isrc',
+          if (trackNumber == 0) 'trackNumber',
+          if (totalTracks == 0) 'totalTracks',
+          if (discNumber == 0) 'discNumber',
+          if (totalDiscs == 0) 'totalDiscs',
+          if (releaseDate == '') 'releaseDate',
+          if (genre == '') 'genre',
+          if (composer == '') 'composer',
+          if (label == '') 'label',
+          if (copyright == '') 'copyright',
+        ]);
 
     await _db.upsert(updated.toJson());
     final updatedItems = target.index >= 0
@@ -1437,6 +1528,26 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
       'Cleaned up ${committed.deleted} orphaned entries and repaired ${committed.repaired} paths',
     );
     return committed.deleted;
+  }
+
+  /// The downloads [cleanupOrphanedDownloads] would remove. Nothing changes.
+  Future<List<DownloadHistoryItem>> findOrphanedDownloads() async {
+    const pageSize = 256;
+    final ids = <String>[];
+    for (var offset = 0; ; offset += pageSize) {
+      final entries = await _db.getEntriesWithPathsPage(
+        limit: pageSize,
+        offset: offset,
+      );
+      if (entries.isEmpty) break;
+      ids.addAll((await _inspectOrphanedEntries(entries)).orphanedIds);
+      if (entries.length < pageSize) break;
+    }
+    if (ids.isEmpty) return const [];
+    return [
+      for (final json in (await _db.getByIds(ids)).values)
+        DownloadHistoryItem.fromJson(json),
+    ];
   }
 
   /// Relinks downloads whose files were moved: into the current download

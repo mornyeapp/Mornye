@@ -104,7 +104,11 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     vsync: this,
     value: _slotAlignment(widget.selectedIndex),
   );
-  late final Listenable _visualChanges = Listenable.merge([_slide, _press]);
+  // Keep the spring's velocity past the ends, but leave the slots and
+  // foreground masks alone while the painted position is pinned there.
+  late final _alignment = ValueNotifier(_slide.value.clamp(-1.0, 1.0));
+  late final _position = Animation<double>.fromValueListenable(_alignment);
+  late final Listenable _visualChanges = Listenable.merge([_alignment, _press]);
 
   /// The slot the pill is moving to, or null after a drag placed it.
   double? _slideTarget;
@@ -145,6 +149,12 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
         _press.value,
         target,
         _press.velocity,
+        // Retire the lens when its visibility rounds to zero. Scale the
+        // velocity threshold with the spring's pace, like the slide below.
+        tolerance: Tolerance(
+          distance: 0.5 / 255,
+          velocity: 0.05 / MotionPace.timeScale,
+        ),
         snapToEnd: true,
       ),
     );
@@ -153,13 +163,20 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
   /// Lifts or sets down the lens: up under a finger and while the pill
   /// moves to another slot.
   void _syncLift() {
-    final lifted = _lensEnabled && (_pressed || _dragging || !_landed);
+    if (!_lensEnabled) {
+      // A hidden lens has no lowering animation, even mid-press.
+      _lifted = false;
+      if (_press.isAnimating || _press.value != 0) _press.value = 0;
+      return;
+    }
+    final lifted = _pressed || _dragging || !_landed;
     if (lifted == _lifted) return;
     _lifted = lifted;
     _animatePress(lifted ? 1 : 0);
   }
 
   void _slideMoved() {
+    _alignment.value = _slide.value.clamp(-1.0, 1.0);
     final target = _slideTarget;
     final count = widget.labels.length;
     if (!_landed && target != null) {
@@ -184,7 +201,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
       _slideShown = shown;
       _slideTarget = target;
       _landed = true;
-      if (_slide.value != target) _slide.value = target;
+      if (_slide.isAnimating || _slide.value != target) _slide.value = target;
       return;
     }
     if (target == _slideTarget && velocity == null) return;
@@ -196,14 +213,16 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
         _slide.value,
         target,
         velocity ?? _slide.velocity,
+        // Alignment spans two units. This tolerance is at most 0.07 pt
+        // on a 560 pt bar, including between interior slots.
+        tolerance: Tolerance(
+          distance: 0.00025,
+          velocity: 0.01 / MotionPace.timeScale,
+        ),
         snapToEnd: true,
       ),
     );
   }
-
-  /// The pill's alignment on screen. It may bounce between slots, but stops
-  /// at the ends of the bar rather than running past them.
-  static double _shownAlignment(double value) => value.clamp(-1.0, 1.0);
 
   /// The slot stays the same size. A slide moves its painted contents while
   /// the separate press spring changes their shape and glass settings.
@@ -236,6 +255,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
 
   @override
   void dispose() {
+    _alignment.dispose();
     _press.dispose();
     _slide.dispose();
     super.dispose();
@@ -318,12 +338,9 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     _lensEnabled = lensEnabled;
     _syncLift();
     final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-    final position = _slide.drive(
+    final position = _position.drive(
       Animatable<Offset>.fromCallback(
-        (value) => Offset(
-          direction * (_shownAlignment(value) + 1) * (count - 1) / 2,
-          0,
-        ),
+        (value) => Offset(direction * (value + 1) * (count - 1) / 2, 0),
       ),
     );
     final outlines = MornyeTheme.glassOutlinesOf(context);
@@ -543,7 +560,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
       repaint: _visualChanges,
       rtl: Directionality.of(context) == TextDirection.rtl,
       lensEnabled: lensEnabled,
-      readAlignment: () => _shownAlignment(_slide.value),
+      readAlignment: () => _alignment.value,
       readPress: () => _press.value,
       count: count,
       program: _maskProgram,

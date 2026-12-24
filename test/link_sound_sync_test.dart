@@ -11,6 +11,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -140,8 +141,9 @@ Future<void> _exchange(LinkSoundSync phone, LinkSoundSync desk) async {
 
 /// Routes the phone's requests to the desktop handlers over a JSON wire.
 class _FakeClient implements LinkClientApi {
-  _FakeClient(this._router);
+  _FakeClient(this._router, {this.id = 'desk-1'});
 
+  final String id;
   final LinkHostRouter _router;
   final states = StreamController<LinkConnectionState>.broadcast();
   final pushed = StreamController<Map<String, dynamic>>.broadcast();
@@ -150,10 +152,10 @@ class _FakeClient implements LinkClientApi {
   var _requests = 0;
 
   @override
-  LinkServerRecord get server => const LinkServerRecord(
-    serverId: 'desk-1',
+  LinkServerRecord get server => LinkServerRecord(
+    serverId: id,
     name: 'Desk',
-    connectionId: 'connection-1',
+    connectionId: 'connection-$id',
     address: 'https://desk.local:47710',
     fingerprint: 'ab',
   );
@@ -195,6 +197,7 @@ class _FakeClient implements LinkClientApi {
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
   }) => throw UnimplementedError();
 
   Future<void> close() async {
@@ -571,10 +574,14 @@ void main() {
     ({ProviderContainer container, _FakeAccess access}) side(
       _Clock clock, {
       bool enabled = false,
+      Map<String, LinkClientApi> clients = const {},
     }) {
       final access = _FakeAccess();
       final container = ProviderContainer(
         overrides: [
+          linkClientForServerProvider.overrideWith(
+            (ref, id) => clients[id] ?? ref.watch(linkActiveClientProvider),
+          ),
           linkSoundSyncProvider.overrideWithValue(
             LinkSoundSync(
               access: access,
@@ -606,10 +613,13 @@ void main() {
       phone.access.presets['Phone'] = _curve(2);
       final client = _FakeClient(desk.container.read(deskRouter));
       addTearDown(client.close);
-      phone.container.read(linkSoundSyncRunnerProvider);
       phone.container.read(linkActiveClientProvider.notifier).set(client);
+      phone.container.listen(
+        linkSoundSyncRunnerForServerProvider('desk-1'),
+        (_, _) {},
+      );
       await phone.container
-          .read(linkSoundSyncRunnerProvider.notifier)
+          .read(linkSoundSyncRunnerForServerProvider('desk-1').notifier)
           .syncNow();
       client.pushed.add({'type': LinkSoundSyncMessages.preferencesChanged});
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -627,8 +637,11 @@ void main() {
         desk.access.presets['Desk'] = _curve(-2);
         final client = _FakeClient(desk.container.read(deskRouter));
         addTearDown(client.close);
-        phone.container.read(linkSoundSyncRunnerProvider);
         phone.container.read(linkActiveClientProvider.notifier).set(client);
+        phone.container.listen(
+          linkSoundSyncRunnerForServerProvider('desk-1'),
+          (_, _) {},
+        );
         await Future<void>.delayed(const Duration(milliseconds: 30));
         expect(client.posts, isEmpty);
 
@@ -669,14 +682,92 @@ void main() {
       },
     );
 
+    test('a per-host runner listens for its sync switch', () async {
+      final clock = _Clock();
+      final desk = side(clock);
+      final client = _FakeClient(desk.container.read(deskRouter));
+      addTearDown(client.close);
+      final access = _FakeAccess()..presets['Phone'] = _curve(2);
+      final phone = ProviderContainer(
+        overrides: [
+          linkClientForServerProvider.overrideWith((ref, _) => client),
+          linkSoundSyncProvider.overrideWithValue(
+            LinkSoundSync(
+              access: access,
+              storage: LinkSoundMemoryStorage(),
+              clock: clock.call,
+            ),
+          ),
+          linkSoundSyncSettingsProvider.overrideWithValue(_timing),
+          linkSoundSyncOptionProvider.overrideWith(
+            () => LinkSoundSyncOptionNotifier(
+              initial: const LinkSoundSyncOption(loaded: true),
+            ),
+          ),
+        ],
+      );
+      addTearDown(phone.dispose);
+
+      phone.listen(linkSoundSyncRunnerForServerProvider('desk-1'), (_, _) {});
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(client.posts, isEmpty);
+
+      phone.read(linkSoundSyncOptionProvider.notifier).setEnabled(true);
+      await _eventually(() => client.posts.isNotEmpty);
+    });
+
+    test(
+      'two paired computers receive local and peer edits without looping',
+      () async {
+        final clock = _Clock();
+        final first = side(clock);
+        final second = side(clock);
+        final a = _FakeClient(first.container.read(deskRouter));
+        final b = _FakeClient(second.container.read(deskRouter), id: 'desk-2');
+        addTearDown(a.close);
+        addTearDown(b.close);
+        final phone = side(
+          clock,
+          enabled: true,
+          clients: {'desk-1': a, 'desk-2': b},
+        );
+        await phone.container.read(settingsProvider.notifier).ensureLoaded();
+        for (final client in [a, b]) {
+          phone.container.listen(
+            linkSoundSyncRunnerForServerProvider(client.id),
+            (_, _) {},
+          );
+        }
+        await _eventually(() => a.posts.isNotEmpty && b.posts.isNotEmpty);
+        phone.access.settings[LinkSoundSettingKeys.autoMixEcho] = true;
+        phone.container.read(settingsProvider.notifier).setAutoMixEcho(true);
+        await _eventually(
+          () =>
+              first.access.settings[LinkSoundSettingKeys.autoMixEcho] == true &&
+              second.access.settings[LinkSoundSettingKeys.autoMixEcho] == true,
+        );
+        first.access.presets['Studio'] = _curve(-4);
+        await first.container.read(linkSoundSyncProvider).captureLocal();
+        a.pushed.add({'type': LinkSoundSyncMessages.preferencesChanged});
+        await _eventually(() => second.access.presets.containsKey('Studio'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        final posts = (a.posts.length, b.posts.length);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect((a.posts.length, b.posts.length), posts);
+      },
+    );
+
     test('a song offset set on the phone reaches the computer', () async {
       final clock = _Clock();
       final desk = side(clock);
       final phone = side(clock, enabled: true);
       final client = _FakeClient(desk.container.read(deskRouter));
       addTearDown(client.close);
-      phone.container.read(linkSoundSyncRunnerProvider);
       phone.container.read(linkActiveClientProvider.notifier).set(client);
+      phone.container.listen(
+        linkSoundSyncRunnerForServerProvider('desk-1'),
+        (_, _) {},
+      );
       await _eventually(() => client.posts.isNotEmpty);
 
       // The player sets the offset; the runner notices the edit.
@@ -692,11 +783,14 @@ void main() {
       final phone = side(clock, enabled: true);
       final client = _FakeClient(LinkHostRouter());
       addTearDown(client.close);
-      phone.container.read(linkSoundSyncRunnerProvider);
       phone.container.read(linkActiveClientProvider.notifier).set(client);
+      phone.container.listen(
+        linkSoundSyncRunnerForServerProvider('desk-1'),
+        (_, _) {},
+      );
       await _eventually(() => client.posts.isNotEmpty);
       final notifier = phone.container.read(
-        linkSoundSyncRunnerProvider.notifier,
+        linkSoundSyncRunnerForServerProvider('desk-1').notifier,
       );
       await notifier.syncNow();
       expect(client.posts, hasLength(1));

@@ -319,20 +319,32 @@ Future<void> queueTracksSkippingDownloaded(
   showQueuedSnackbar(context, tracksToQueue.length, skippedCount);
 }
 
-/// "dd/MM/yyyy" or "MM/yyyy" formatting for a backend release date string.
-String formatReleaseDate(String date) {
-  if (date.length >= 10) {
-    final parts = date.substring(0, 10).split('-');
-    if (parts.length == 3) {
-      return '${parts[2]}/${parts[1]}/${parts[0]}';
-    }
-  } else if (date.length >= 7) {
-    final parts = date.split('-');
-    if (parts.length >= 2) {
-      return '${parts[1]}/${parts[0]}';
-    }
+/// A backend release date as numbers in the app language's own order.
+String formatReleaseDate(BuildContext context, String date) =>
+    _formatReleaseDate(context, date, DateFormat.yMd, DateFormat.yM);
+
+String _formatReleaseDate(
+  BuildContext context,
+  String date,
+  DateFormat Function(String locale) day,
+  DateFormat Function(String locale) month,
+) {
+  // DateTime rolls an unknown "2024-00-00" over into the year before.
+  DateTime? parse(String text) {
+    final parsed = DateTime.tryParse(text);
+    return parsed != null && parsed.toIso8601String().startsWith(text)
+        ? parsed
+        : null;
   }
-  return date;
+
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final fullDay = date.length >= 10 ? parse(date.substring(0, 10)) : null;
+  if (fullDay != null) return day(locale).format(fullDay);
+  final onlyMonth = date.length >= 7
+      ? parse('${date.substring(0, 7)}-01')
+      : null;
+  if (onlyMonth != null) return month(locale).format(onlyMonth);
+  return date.startsWith(RegExp(r'\d{4}-00')) ? date.substring(0, 4) : date;
 }
 
 /// Shared release-date/track-count/duration footer for album/playlist detail
@@ -369,7 +381,7 @@ Widget buildTrackListFooter(
     lines.add(
       phone
           ? formatLongReleaseDate(context, releaseDate)
-          : formatReleaseDate(releaseDate),
+          : formatReleaseDate(context, releaseDate),
     );
   }
   final countText = context.l10n.tracksCount(tracks.length);
@@ -418,18 +430,8 @@ Widget buildTrackListFooter(
 
 /// A release date as "17 April 2019" in the app's language, "April 2019"
 /// for a month and the year alone for a year.
-String formatLongReleaseDate(BuildContext context, String date) {
-  final locale = Localizations.localeOf(context).toLanguageTag();
-  final parsed = DateTime.tryParse(
-    date.length >= 10 ? date.substring(0, 10) : '',
-  );
-  if (parsed != null) return DateFormat.yMMMMd(locale).format(parsed);
-  final month = date.length >= 7
-      ? DateTime.tryParse('${date.substring(0, 7)}-01')
-      : null;
-  if (month != null) return DateFormat.yMMMM(locale).format(month);
-  return date;
-}
+String formatLongReleaseDate(BuildContext context, String date) =>
+    _formatReleaseDate(context, date, DateFormat.yMMMMd, DateFormat.yMMMM);
 
 /// Shared "love all / unlove all" batch toggle for album/playlist detail
 /// screens.

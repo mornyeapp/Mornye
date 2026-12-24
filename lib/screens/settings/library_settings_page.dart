@@ -4,10 +4,16 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/controllers/library_re_enrich_all.dart';
+import 'package:mornye/controllers/track_redownload.dart';
+import 'package:mornye/models/library_database_models.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_scan_failure.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/album_track_time.dart';
@@ -29,7 +35,11 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
+import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_library.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
@@ -44,8 +54,40 @@ import 'package:mornye/widgets/queue_swipe.dart';
 
 part 'library_settings_page_widgets.dart';
 
+/// A part of the Local Library page that Material shows as a page of its own.
+enum LibrarySettingsSection { display, tools }
+
+/// The part holding the row a Settings search result names by [label], or
+/// null for a row on the Local Library page itself.
+LibrarySettingsSection? librarySectionFor(AppLocalizations l10n, String label) {
+  const display = LibrarySettingsSection.display;
+  const tools = LibrarySettingsSection.tools;
+  return <String, LibrarySettingsSection>{
+    l10n.libraryDefaultView: display,
+    l10n.trackAudioQuality: display,
+    l10n.albumTrackFormatSetting: display,
+    l10n.albumTrackDurationSetting: display,
+    l10n.libraryArtistPictures: display,
+    l10n.libraryArtistGrouping: display,
+    l10n.librarySongTap: display,
+    l10n.swipeToQueue: display,
+    l10n.libraryShowDuplicateIndicator: tools,
+    l10n.libraryReviewDuplicates: tools,
+    l10n.libraryForceFullScan: tools,
+    l10n.libraryReEnrichAll: tools,
+    l10n.libraryFindArtwork: tools,
+    l10n.libraryFindMovedDownloads: tools,
+    l10n.libraryCleanupMissingFiles: tools,
+    l10n.libraryClear: tools,
+  }[label];
+}
+
 class LibrarySettingsPage extends ConsumerStatefulWidget {
-  const LibrarySettingsPage({super.key});
+  const LibrarySettingsPage({super.key, this.section});
+
+  /// The part Material shows; null shows the page itself. Mornye keeps
+  /// every row on one page.
+  final LibrarySettingsSection? section;
 
   @override
   ConsumerState<LibrarySettingsPage> createState() =>
@@ -62,9 +104,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
   String _getDisplayPath(String path) {
     if (!path.startsWith('content://')) return path;
     try {
-      final uri = Uri.parse(path);
-      final treePath = uri.pathSegments.last;
-      final decoded = Uri.decodeComponent(treePath);
+      final decoded = Uri.parse(path).pathSegments.last;
       if (decoded.startsWith('primary:')) {
         return '/storage/emulated/0/${decoded.substring('primary:'.length)}';
       }
@@ -78,6 +118,27 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
   void initState() {
     super.initState();
     _initDeviceInfo();
+  }
+
+  /// The part a Settings search result lives in, which this page then
+  /// shows in place of its own rows.
+  LibrarySettingsSection? _searchSection;
+  bool _searchResolved = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_searchResolved) return;
+    _searchResolved = true;
+    final target = settingsSearchTargetOf(context);
+    if (widget.section == null && target != null) {
+      final l10n = context.l10n;
+      // With the library off, Review duplicates stands on this page.
+      final here =
+          target == l10n.libraryReviewDuplicates &&
+          !ref.read(settingsProvider).localLibraryEnabled;
+      if (!here) _searchSection = librarySectionFor(l10n, target);
+    }
   }
 
   Future<void> _initDeviceInfo() async {
@@ -262,6 +323,34 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     }
   }
 
+  /// True to remove the entries of [count] songs, false to download the
+  /// songs again.
+  Future<bool?> _askAboutMissingFiles(int count) => showAppBottomSheet<bool>(
+    context: context,
+    useRootNavigator: true,
+    title: context.l10n.libraryCleanupMissingFiles,
+    builder: (context) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppSheetOption(
+          leading: const AppIcon(Icons.download_outlined),
+          title: Text(context.l10n.downloadAgain),
+          subtitle: Text(
+            context.l10n.libraryCleanupDownloadAgainSubtitle(count),
+          ),
+          onTap: () => Navigator.pop(context, false),
+        ),
+        AppSheetOption(
+          leading: const AppIcon(Icons.delete_outline),
+          title: Text(context.l10n.libraryCleanupRemove),
+          subtitle: Text(context.l10n.libraryCleanupRemoveSubtitle(count)),
+          onTap: () => Navigator.pop(context, true),
+        ),
+        const SizedBox(height: 8),
+      ],
+    ),
+  );
+
   Future<void> _cleanupMissingFiles() async {
     if (_isCleaningMissingFiles ||
         _isFindingMovedDownloads ||
@@ -272,6 +361,26 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     final downloads = ref.read(downloadHistoryProvider.notifier);
     setState(() => _isCleaningMissingFiles = true);
     try {
+      final missing = <String, LocalLibraryItem>{
+        for (final song in await library.findMissingFiles())
+          song.filePath: song,
+        for (final song in await downloads.findOrphanedDownloads())
+          song.filePath: ?redownloadSourceOf(
+            UnifiedLibraryItem.fromDownloadHistory(song),
+          ),
+      };
+      if (!mounted) return;
+      if (missing.isNotEmpty) {
+        // Nothing runs while the sheet waits for an answer.
+        setState(() => _isCleaningMissingFiles = false);
+        final remove = await _askAboutMissingFiles(missing.length);
+        if (remove == null || !mounted) return;
+        if (!remove) {
+          await redownloadMissingSongs(context, [...missing.values]);
+          return;
+        }
+        setState(() => _isCleaningMissingFiles = true);
+      }
       final missingLibraryEntries = await library.cleanupMissingFiles();
       final orphanedDownloads = await downloads.cleanupOrphanedDownloads();
       if (!mounted) return;
@@ -476,6 +585,15 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       AppChoice(value, icon, _getDefaultViewLabel(context, value)),
   ];
 
+  String _artistGroupingLabel(
+    BuildContext context,
+    LibraryArtistGrouping mode,
+  ) => switch (mode) {
+    LibraryArtistGrouping.album => context.l10n.trackAlbumArtist,
+    LibraryArtistGrouping.track => context.l10n.libraryTrackArtist,
+    LibraryArtistGrouping.all => context.l10n.libraryAllArtistCredits,
+  };
+
   String _getQualityLabelModeLabel(BuildContext context, String mode) {
     if (mode == AppSettings.libraryQualityLabelFileFormat) {
       return context.l10n.libraryQualityLabelFileFormat;
@@ -517,584 +635,1009 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     ),
   ];
 
+  /// The settings and folders of the current build. Rows read them, and so
+  /// do their callbacks, which run outside build.
+  late AppSettings _settings;
+  AppSettings get settings => _settings;
+  List<LocalLibrarySource> _librarySources = const [];
+  List<LocalLibrarySource> get librarySources => _librarySources;
+  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsProvider);
-    final librarySources = ref.watch(
+    _settings = ref.watch(settingsProvider);
+    _librarySources = ref.watch(
       localLibraryProvider.select((state) => state.sources),
     );
-    final colorScheme = Theme.of(context).colorScheme;
-
+    // Material splits the page into a short list of smaller pages.
+    if (materialRefreshedLayout(context)) return _buildPhone(context);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           AppSliverHeader.page(title: context.l10n.libraryTitle),
+          ..._allSlivers(),
+        ],
+      ),
+    );
+  }
 
-          // Scan snapshots land ~2.5x/s; keep the per-snapshot rebuild scoped
-          // to the widgets that actually display scan state instead of the
-          // whole settings page.
-          SliverToBoxAdapter(
-            child: Consumer(
-              builder: (context, ref, _) {
-                final libraryState = ref.watch(localLibraryProvider);
-                return _LibraryHeroCard(
-                  itemCount: libraryState.totalCount,
-                  excludedDownloadedCount: libraryState.excludedDownloadedCount,
-                  isScanning: libraryState.isScanning,
-                  scanIsFinalizing: libraryState.scanIsFinalizing,
-                  scanIsPaused: libraryState.scanIsPaused,
-                  scanProgress: libraryState.scanProgress,
-                  scanCurrentFile: libraryState.scanCurrentFile,
-                  scanTotalFiles: libraryState.scanTotalFiles,
-                  scannedFiles: libraryState.scannedFiles,
-                  lastScannedAt: libraryState.lastScannedAt,
-                );
-              },
-            ),
-          ),
+  // Scan snapshots land ~2.5x/s; keep the per-snapshot rebuild scoped to the
+  // widgets that actually display scan state instead of the whole page.
+  Widget _hero() => Consumer(
+    builder: (context, ref, _) {
+      final libraryState = ref.watch(localLibraryProvider);
+      return _LibraryHeroCard(
+        itemCount: libraryState.totalCount,
+        excludedDownloadedCount: libraryState.excludedDownloadedCount,
+        isScanning: libraryState.isScanning,
+        scanIsFinalizing: libraryState.scanIsFinalizing,
+        scanIsPaused: libraryState.scanIsPaused,
+        scanProgress: libraryState.scanProgress,
+        scanCurrentFile: libraryState.scanCurrentFile,
+        scanTotalFiles: libraryState.scanTotalFiles,
+        scannedFiles: libraryState.scannedFiles,
+        lastScannedAt: libraryState.lastScannedAt,
+      );
+    },
+  );
 
-          SliverToBoxAdapter(
-            child: SettingsGroup(
+  Widget _defaultViewRow() => SettingsChoiceItem<String>(
+    icon: Icons.grid_view_rounded,
+    title: context.l10n.libraryDefaultView,
+    subtitle: _getDefaultViewLabel(context, settings.defaultLibraryView),
+    selected: settings.defaultLibraryView,
+    choices: _defaultViewChoices(context),
+    onSelected: ref.read(settingsProvider.notifier).setDefaultLibraryView,
+  );
+
+  Widget _qualityRow() => SettingsChoiceItem<String>(
+    icon: Icons.graphic_eq_rounded,
+    title: context.l10n.trackAudioQuality,
+    subtitle: _getQualityLabelModeLabel(
+      context,
+      settings.libraryQualityLabelMode,
+    ),
+    selected: settings.libraryQualityLabelMode,
+    choices: _qualityLabelModeChoices(context),
+    onSelected: ref.read(settingsProvider.notifier).setLibraryQualityLabelMode,
+  );
+
+  Widget _albumFormatRow() => SettingsSwitchItem(
+    icon: Icons.audio_file_outlined,
+    title: context.l10n.albumTrackFormatSetting,
+    value: settings.showAlbumTrackFormat,
+    onChanged: ref.read(settingsProvider.notifier).setShowAlbumTrackFormat,
+  );
+
+  Widget _albumTimeRow({bool showDivider = true}) => SettingsSegmentedRow(
+    icon: Icons.timer_outlined,
+    title: context.l10n.albumTrackDurationSetting,
+    labels: {
+      for (final mode in AlbumTrackTime.values)
+        mode.name: mode.label(226) ?? context.l10n.audioInfoOff,
+    },
+    selected: settings.albumTrackTime.name,
+    onChanged: (name) => ref
+        .read(settingsProvider.notifier)
+        .setAlbumTrackTime(AlbumTrackTime.values.byName(name)),
+    showDivider: showDivider,
+  );
+
+  Widget _artistGroupingRow() => SettingsChoiceItem<LibraryArtistGrouping>(
+    icon: Icons.groups_outlined,
+    title: context.l10n.libraryArtistGrouping,
+    subtitle: _artistGroupingLabel(context, settings.libraryArtistGrouping),
+    selected: settings.libraryArtistGrouping,
+    choices: [
+      for (final (mode, icon) in const [
+        (LibraryArtistGrouping.album, Icons.album_outlined),
+        (LibraryArtistGrouping.track, Icons.music_note_outlined),
+        (LibraryArtistGrouping.all, Icons.groups_outlined),
+      ])
+        AppChoice(mode, icon, _artistGroupingLabel(context, mode)),
+    ],
+    onSelected: ref.read(settingsProvider.notifier).setLibraryArtistGrouping,
+  );
+
+  Widget _artistPicturesRow({String? subtitle}) => SettingsSwitchItem(
+    icon: Icons.account_circle_outlined,
+    title: context.l10n.libraryArtistPictures,
+    subtitle: subtitle ?? context.l10n.libraryArtistPicturesDescription,
+    value: settings.libraryArtistPictures,
+    onChanged: (value) =>
+        ref.read(settingsProvider.notifier).setLibraryArtistPictures(value),
+  );
+
+  bool get _swipeOffered => queueSwipeOffered && settings.usesBuiltInPlayer;
+
+  Widget _swipeRow() => SettingsSwitchItem(
+    icon: Icons.queue_music,
+    title: context.l10n.swipeToQueue,
+    subtitle: context.l10n.swipeToQueueSubtitle,
+    value: settings.swipeToQueue,
+    onChanged: (value) =>
+        ref.read(settingsProvider.notifier).setSwipeToQueue(value),
+  );
+
+  Widget _songTapRow() => _LibrarySongTapChoice(
+    mode: settings.librarySongTap,
+    onChanged: (mode) =>
+        ref.read(settingsProvider.notifier).setLibrarySongTap(mode),
+  );
+
+  /// The single page Mornye and the TV show.
+  List<Widget> _allSlivers() => [
+    SliverToBoxAdapter(child: _hero()),
+
+    SliverToBoxAdapter(
+      child: SettingsGroup(
+        connected: true,
+        children: [
+          _defaultViewRow(),
+          _qualityRow(),
+          _albumFormatRow(),
+          _albumTimeRow(),
+          _artistGroupingRow(),
+          _artistPicturesRow(),
+          if (_swipeOffered) _swipeRow(),
+          _songTapRow(),
+        ],
+      ),
+    ),
+
+    SliverToBoxAdapter(
+      child: SettingsSectionHeader(title: context.l10n.libraryScanSettings),
+    ),
+    SliverToBoxAdapter(child: _loadStatus()),
+    SliverToBoxAdapter(
+      child: SettingsGroup(
+        connected: true,
+        children: [
+          _enableRow(),
+          for (final source in librarySources) _sourceRow(source),
+          _addFolderRow(),
+          _duplicateIndicatorRow(),
+          _reviewDuplicatesRow(),
+          _autoScanRow(),
+        ],
+      ),
+    ),
+
+    if (settings.localLibraryEnabled) ...[
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: context.l10n.libraryActions),
+      ),
+      if (ref.watch(localLibraryProvider.select((s) => s.scanWasCancelled)))
+        SliverToBoxAdapter(child: _scanCancelledBanner()),
+      SliverToBoxAdapter(
+        child: Consumer(
+          builder: (context, ref, _) {
+            final actions = _actionState(ref);
+            return SettingsGroup(
               connected: true,
               children: [
-                SettingsChoiceItem<String>(
-                  icon: Icons.grid_view_rounded,
-                  title: context.l10n.libraryDefaultView,
-                  subtitle: _getDefaultViewLabel(
-                    context,
-                    settings.defaultLibraryView,
-                  ),
-                  selected: settings.defaultLibraryView,
-                  choices: _defaultViewChoices(context),
-                  onSelected: ref
-                      .read(settingsProvider.notifier)
-                      .setDefaultLibraryView,
-                ),
-                SettingsChoiceItem<String>(
-                  icon: Icons.graphic_eq_rounded,
-                  title: context.l10n.trackAudioQuality,
-                  subtitle: _getQualityLabelModeLabel(
-                    context,
-                    settings.libraryQualityLabelMode,
-                  ),
-                  selected: settings.libraryQualityLabelMode,
-                  choices: _qualityLabelModeChoices(context),
-                  onSelected: ref
-                      .read(settingsProvider.notifier)
-                      .setLibraryQualityLabelMode,
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.audio_file_outlined,
-                  title: context.l10n.albumTrackFormatSetting,
-                  value: settings.showAlbumTrackFormat,
-                  onChanged: ref
-                      .read(settingsProvider.notifier)
-                      .setShowAlbumTrackFormat,
-                ),
-                SettingsSegmentedRow(
-                  icon: Icons.timer_outlined,
-                  title: context.l10n.albumTrackDurationSetting,
-                  labels: {
-                    for (final mode in AlbumTrackTime.values)
-                      mode.name: mode.label(226) ?? context.l10n.audioInfoOff,
-                  },
-                  selected: settings.albumTrackTime.name,
-                  onChanged: (name) => ref
-                      .read(settingsProvider.notifier)
-                      .setAlbumTrackTime(AlbumTrackTime.values.byName(name)),
-                  showDivider: true,
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.account_circle_outlined,
-                  title: context.l10n.libraryArtistPictures,
-                  subtitle: context.l10n.libraryArtistPicturesDescription,
-                  value: settings.libraryArtistPictures,
-                  onChanged: (value) => ref
-                      .read(settingsProvider.notifier)
-                      .setLibraryArtistPictures(value),
-                ),
-                if (queueSwipeOffered && settings.usesBuiltInPlayer)
-                  SettingsSwitchItem(
-                    icon: Icons.queue_music,
-                    title: context.l10n.swipeToQueue,
-                    subtitle: context.l10n.swipeToQueueSubtitle,
-                    value: settings.swipeToQueue,
-                    onChanged: (value) => ref
-                        .read(settingsProvider.notifier)
-                        .setSwipeToQueue(value),
-                  ),
-                _LibrarySongTapChoice(
-                  mode: settings.librarySongTap,
-                  onChanged: (mode) => ref
-                      .read(settingsProvider.notifier)
-                      .setLibrarySongTap(mode),
-                ),
+                if (actions.isScanning)
+                  _scanProgress()
+                else ...[
+                  _scanRow(),
+                  _forceFullScanRow(),
+                  _reEnrichRow(actions),
+                  if (actions.bulkArtworkRunning)
+                    _artworkProgress()
+                  else
+                    _findArtworkRow(actions),
+                ],
+                _findMovedRow(actions),
+                _cleanupRow(actions),
+                _clearRow(actions),
               ],
-            ),
-          ),
+            );
+          },
+        ),
+      ),
+    ],
 
-          SliverToBoxAdapter(
-            child: SettingsSectionHeader(
-              title: context.l10n.libraryScanSettings,
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Consumer(
-              builder: (context, ref, _) {
-                final status = ref.watch(
-                  localLibraryProvider.select(
-                    (state) =>
-                        (loading: state.isLoading, failed: state.loadFailed),
-                  ),
-                );
-                if (!status.loading && !status.failed) {
-                  return const SizedBox.shrink();
-                }
-                if (MornyeSettingsForm.of(context)) {
-                  return SettingsFormGroup(
-                    closed: false,
-                    children: [
-                      if (status.loading)
-                        SettingsFormTextRow(
-                          title: context.l10n.libraryLoading,
-                          titleTrailing: const AppLoadingIndicator(
-                            size: 12,
-                            strokeWidth: 1.5,
-                          ),
-                        )
-                      else
-                        SettingsFormButtonRow(
-                          title: context.l10n.dialogRetry,
-                          note: context.l10n.libraryLoadFailed,
-                          onPressed: () => ref
-                              .read(localLibraryProvider.notifier)
-                              .reloadFromStorage(),
-                        ),
-                    ],
-                  );
-                }
-                return ListTile(
-                  leading: status.loading
-                      ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
-                      : AppIcon(Icons.error_outline, color: colorScheme.error),
-                  title: Text(
-                    status.loading
-                        ? context.l10n.libraryLoading
-                        : context.l10n.libraryLoadFailed,
-                  ),
-                  trailing: status.loading
-                      ? null
-                      : ExpressiveButton(
-                          text: true,
-                          onPressed: () => ref
-                              .read(localLibraryProvider.notifier)
-                              .reloadFromStorage(),
-                          child: Text(context.l10n.dialogRetry),
-                        ),
-                );
-              },
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SettingsGroup(
-              connected: true,
-              children: [
-                SettingsSwitchItem(
-                  icon: Icons.library_music_outlined,
-                  title: context.l10n.libraryEnableLocalLibrary,
-                  subtitle: settings.localLibraryEnabled
-                      ? context.l10n.libraryEnableLocalLibrarySubtitle
-                      : context.l10n.extensionsDisabled,
-                  value: settings.localLibraryEnabled,
-                  onChanged: (value) => ref
-                      .read(settingsProvider.notifier)
-                      .setLocalLibraryEnabled(value),
-                ),
-                for (final source in librarySources)
-                  Consumer(
-                    builder: (context, ref, _) {
-                      final scan = ref.watch(
-                        localLibraryProvider.select((state) {
-                          final active = state.scanningSourceId == source.id;
-                          return (
-                            active: active,
-                            finalizing: active && state.scanIsFinalizing,
-                            paused: active && state.scanIsPaused,
-                            scanned: active ? state.scannedFiles : 0,
-                            total: active ? state.scanTotalFiles : 0,
-                            progress: active ? state.scanProgress : 0.0,
-                            failures: state.scanFailures[source.id],
-                          );
-                        }),
-                      );
-                      return _LibrarySourceSettingsItem(
-                        source: source,
-                        link:
-                            linkSourceName(
-                              ref.watch(linkSourceNamesProvider),
-                              source.path,
-                            ) !=
-                            null,
-                        failures: scan.failures,
-                        isScanning: scan.active,
-                        isFinalizing: scan.finalizing,
-                        isPaused: scan.paused,
-                        scannedFiles: scan.scanned,
-                        totalFiles: scan.total,
-                        progress: scan.progress,
-                        enabled: settings.localLibraryEnabled,
-                        onEnabledChanged: (value) => ref
-                            .read(localLibraryProvider.notifier)
-                            .setSourceEnabled(source.id, value),
-                        onScan: () => ref
-                            .read(localLibraryProvider.notifier)
-                            .startSourceScan(source.id),
-                        onFullScan: () => ref
-                            .read(localLibraryProvider.notifier)
-                            .startSourceScan(source.id, forceFullScan: true),
-                        onRemove: () => _removeSource(source),
-                      );
-                    },
-                  ),
-                SettingsDimmed(
-                  enabled: settings.localLibraryEnabled,
-                  child: SettingsItem(
-                    icon: Icons.create_new_folder_outlined,
-                    title: context.l10n.libraryAddFolder,
-                    subtitle: librarySources.isEmpty
-                        ? context.l10n.libraryFolderHint
-                        : context.l10n.libraryAddFolderSubtitle,
-                    onTap: settings.localLibraryEnabled
-                        ? _pickLibraryFolder
-                        : null,
-                  ),
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.content_copy_outlined,
-                  title: context.l10n.libraryShowDuplicateIndicator,
-                  subtitle: settings.localLibraryShowDuplicates
-                      ? context.l10n.libraryShowDuplicateIndicatorSubtitle
-                      : context.l10n.extensionsDisabled,
-                  value: settings.localLibraryShowDuplicates,
-                  enabled: settings.localLibraryEnabled,
-                  onChanged: (value) => ref
-                      .read(settingsProvider.notifier)
-                      .setLocalLibraryShowDuplicates(value),
-                ),
-                SettingsItem(
-                  icon: Icons.difference_outlined,
-                  title: context.l10n.libraryReviewDuplicates,
-                  subtitle: context.l10n.libraryReviewDuplicatesSubtitle,
-                  onTap: () => DuplicateReviewSheet.show(context),
-                ),
-                SettingsDimmed(
-                  enabled: settings.localLibraryEnabled,
-                  child: SettingsChoiceItem<String>(
-                    icon: Icons.autorenew_rounded,
-                    title: context.l10n.libraryAutoScan,
-                    description: context.l10n.libraryAutoScanSubtitle,
-                    subtitle: _getAutoScanLabel(
-                      context,
-                      settings.localLibraryAutoScan,
-                    ),
-                    selected: settings.localLibraryAutoScan,
-                    choices: _autoScanChoices(context),
-                    enabled: settings.localLibraryEnabled,
-                    onSelected: ref
-                        .read(settingsProvider.notifier)
-                        .setLocalLibraryAutoScan,
-                    showDivider: false,
-                  ),
-                ),
-              ],
-            ),
-          ),
+    SliverToBoxAdapter(
+      child: SettingsInfoCard(
+        glass: true,
+        icon: Icons.info_outline,
+        title: context.l10n.libraryAbout,
+        message: context.l10n.libraryAboutDescription,
+        margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      ),
+    ),
 
-          if (settings.localLibraryEnabled) ...[
-            SliverToBoxAdapter(
-              child: SettingsSectionHeader(title: context.l10n.libraryActions),
-            ),
-            if (ref.watch(
-              localLibraryProvider.select((s) => s.scanWasCancelled),
-            ))
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    16 + wideListInset(context),
-                    8,
-                    16 + wideListInset(context),
-                    4,
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: colorScheme.tertiaryContainer.withValues(
-                        alpha: 0.6,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        AppIcon(
-                          Icons.warning_amber_outlined,
-                          color: colorScheme.onTertiaryContainer,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                context.l10n.libraryScanCancelled,
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: colorScheme.onTertiaryContainer,
-                                    ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                context.l10n.libraryScanCancelledSubtitle,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: colorScheme.onTertiaryContainer
-                                          .withValues(alpha: 0.8),
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        ExpressiveButton(
-                          text: true,
-                          onPressed: _startScan,
-                          child: Text(context.l10n.dialogRetry),
-                        ),
-                      ],
-                    ),
-                  ),
+    const SliverToBoxAdapter(child: SizedBox(height: 32)),
+    const NavBarSliverSpacer(),
+  ];
+
+  Widget _loadStatus() => Consumer(
+    builder: (context, ref, _) {
+      final status = ref.watch(
+        localLibraryProvider.select(
+          (state) => (loading: state.isLoading, failed: state.loadFailed),
+        ),
+      );
+      if (!status.loading && !status.failed) {
+        return const SizedBox.shrink();
+      }
+      if (MornyeSettingsForm.of(context)) {
+        return SettingsFormGroup(
+          closed: false,
+          children: [
+            if (status.loading)
+              SettingsFormTextRow(
+                title: context.l10n.libraryLoading,
+                titleTrailing: const AppLoadingIndicator(
+                  size: 12,
+                  strokeWidth: 1.5,
                 ),
+              )
+            else
+              SettingsFormButtonRow(
+                title: context.l10n.dialogRetry,
+                note: context.l10n.libraryLoadFailed,
+                onPressed: () =>
+                    ref.read(localLibraryProvider.notifier).reloadFromStorage(),
               ),
-            SliverToBoxAdapter(
-              child: Consumer(
-                builder: (context, ref, _) {
-                  final (:isScanning, :hasLibraryItems) = ref.watch(
-                    localLibraryProvider.select(
-                      (s) => (
-                        isScanning: s.isScanning,
-                        hasLibraryItems: s.totalCount > 0,
-                      ),
+          ],
+        );
+      }
+      // Material boxes it like the rows below it.
+      if (materialRefreshedLayout(context)) {
+        return SettingsGroup(
+          children: [
+            SettingsItem(
+              icon: status.loading
+                  ? Icons.hourglass_empty
+                  : Icons.error_outline,
+              iconColor: status.loading ? null : colorScheme.error,
+              title: status.loading
+                  ? context.l10n.libraryLoading
+                  : context.l10n.libraryLoadFailed,
+              trailing: status.loading
+                  ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
+                  : ExpressiveButton(
+                      text: true,
+                      onPressed: () => ref
+                          .read(localLibraryProvider.notifier)
+                          .reloadFromStorage(),
+                      child: Text(context.l10n.dialogRetry),
                     ),
-                  );
-                  final hasDownloads = ref.watch(
-                    downloadHistoryProvider.select(
-                      (state) => state.totalCount > 0,
-                    ),
-                  );
-                  final canFindMoved =
-                      !_isFindingMovedDownloads &&
-                      !_isCleaningMissingFiles &&
-                      hasDownloads;
-                  final canCleanup =
-                      !_isCleaningMissingFiles &&
-                      !_isFindingMovedDownloads &&
-                      !isScanning &&
-                      (hasLibraryItems ||
-                          hasDownloads ||
-                          librarySources.isNotEmpty);
-                  final canReEnrich =
-                      !_isLoadingReEnrich && (hasLibraryItems || hasDownloads);
-                  final (:artworkRunning, :bulkArtworkRunning) = ref.watch(
-                    libraryAlbumArtworkProvider.select(
-                      (s) => (
-                        artworkRunning: s.running,
-                        bulkArtworkRunning: s.running && s.albumKey == null,
-                      ),
-                    ),
-                  );
-                  final canFindArtwork = !artworkRunning && hasLibraryItems;
-                  return SettingsGroup(
-                    connected: true,
-                    children: [
-                      if (isScanning)
-                        Consumer(
-                          builder: (context, ref, _) {
-                            final scan = ref.watch(
-                              localLibraryProvider.select(
-                                (s) => (
-                                  isFinalizing: s.scanIsFinalizing,
-                                  isPaused: s.scanIsPaused,
-                                  progress: s.scanProgress,
-                                  currentFile: s.scanCurrentFile,
-                                  scannedFiles: s.scannedFiles,
-                                  totalFiles: s.scanTotalFiles,
-                                ),
-                              ),
-                            );
-                            return _ScanProgressTile(
-                              isFinalizing: scan.isFinalizing,
-                              isPaused: scan.isPaused,
-                              progress: scan.progress,
-                              currentFile: scan.currentFile,
-                              scannedFiles: scan.scannedFiles,
-                              totalFiles: scan.totalFiles,
-                              onPause: _pauseScan,
-                              onResume: _resumeScan,
-                              onCancel: _cancelScan,
-                            );
-                          },
-                        )
-                      else ...[
-                        SettingsDimmed(
-                          enabled: librarySources.isNotEmpty,
-                          child: SettingsItem(
-                            icon: Icons.refresh,
-                            title: context.l10n.libraryScan,
-                            subtitle: librarySources.isEmpty
-                                ? context.l10n.libraryScanSelectFolderFirst
-                                : context.l10n.libraryScanSubtitle,
-                            // Acts at once: no page arrow.
-                            trailing: const SizedBox.shrink(),
-                            onTap: librarySources.isNotEmpty
-                                ? _startScan
-                                : null,
-                          ),
-                        ),
-                        SettingsDimmed(
-                          enabled: librarySources.isNotEmpty,
-                          child: SettingsItem(
-                            icon: Icons.sync,
-                            title: context.l10n.libraryForceFullScan,
-                            subtitle: context.l10n.libraryForceFullScanSubtitle,
-                            trailing: const SizedBox.shrink(),
-                            onTap: librarySources.isNotEmpty
-                                ? () => _startScan(forceFullScan: true)
-                                : null,
-                          ),
-                        ),
-                        SettingsDimmed(
-                          enabled: canReEnrich || _isLoadingReEnrich,
-                          child: SettingsItem(
-                            icon: Icons.travel_explore,
-                            title: context.l10n.libraryReEnrichAll,
-                            subtitle: context.l10n.libraryReEnrichAllSubtitle,
-                            trailing: _isLoadingReEnrich
-                                ? const AppLoadingIndicator(
-                                    size: 20,
-                                    strokeWidth: 2,
-                                  )
-                                : null,
-                            onTap: canReEnrich ? _reEnrichAll : null,
-                          ),
-                        ),
-                        if (bulkArtworkRunning)
-                          Consumer(
-                            builder: (context, ref, _) {
-                              final artwork = ref.watch(
-                                libraryAlbumArtworkProvider.select(
-                                  (s) => (
-                                    done: s.done,
-                                    total: s.total,
-                                    cancelling: s.cancelling,
-                                  ),
-                                ),
-                              );
-                              return _ArtworkProgressTile(
-                                done: artwork.done,
-                                total: artwork.total,
-                                stopping: artwork.cancelling,
-                                onStop: ref
-                                    .read(libraryAlbumArtworkProvider.notifier)
-                                    .cancel,
-                              );
-                            },
-                          )
-                        else
-                          SettingsDimmed(
-                            enabled: canFindArtwork,
-                            child: SettingsItem(
-                              icon: Icons.image_search_outlined,
-                              title: context.l10n.libraryFindArtwork,
-                              subtitle: context.l10n.libraryFindArtworkSubtitle,
-                              trailing: artworkRunning
-                                  ? const AppLoadingIndicator(
-                                      size: 20,
-                                      strokeWidth: 2,
-                                    )
-                                  : null,
-                              onTap: canFindArtwork ? _findArtwork : null,
-                            ),
-                          ),
-                      ],
-                      SettingsDimmed(
-                        enabled: canFindMoved || _isFindingMovedDownloads,
-                        child: SettingsItem(
-                          icon: Icons.manage_search,
-                          title: context.l10n.libraryFindMovedDownloads,
-                          // Greyed out with no downloads: say why.
-                          subtitle: hasDownloads
-                              ? context.l10n.libraryFindMovedDownloadsSubtitle
-                              : context.l10n.libraryFindMovedDownloadsNone,
-                          trailing: _isFindingMovedDownloads
-                              ? const AppLoadingIndicator(
-                                  size: 20,
-                                  strokeWidth: 2,
-                                )
-                              // The spinner's place, so the text keeps
-                              // its lines when the spinner comes.
-                              : const SizedBox(width: 20),
-                          onTap: canFindMoved ? _findMovedDownloads : null,
-                        ),
-                      ),
-                      SettingsDimmed(
-                        enabled: canCleanup || _isCleaningMissingFiles,
-                        child: SettingsItem(
-                          icon: Icons.cleaning_services_outlined,
-                          title: context.l10n.libraryCleanupMissingFiles,
-                          subtitle:
-                              context.l10n.libraryCleanupMissingFilesSubtitle,
-                          trailing: _isCleaningMissingFiles
-                              ? const AppLoadingIndicator(
-                                  size: 20,
-                                  strokeWidth: 2,
-                                )
-                              : const SizedBox(width: 20),
-                          onTap: canCleanup ? _cleanupMissingFiles : null,
-                        ),
-                      ),
-                      SettingsDimmed(
-                        enabled: hasLibraryItems,
-                        child: SettingsItem(
-                          icon: Icons.delete_outline,
-                          title: context.l10n.libraryClear,
-                          subtitle: context.l10n.libraryClearSubtitle,
-                          onTap: hasLibraryItems ? _clearLibrary : null,
-                          showDivider: false,
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+              showDivider: false,
             ),
           ],
+        );
+      }
+      return ListTile(
+        leading: status.loading
+            ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
+            : AppIcon(Icons.error_outline, color: colorScheme.error),
+        title: Text(
+          status.loading
+              ? context.l10n.libraryLoading
+              : context.l10n.libraryLoadFailed,
+        ),
+        trailing: status.loading
+            ? null
+            : ExpressiveButton(
+                text: true,
+                onPressed: () =>
+                    ref.read(localLibraryProvider.notifier).reloadFromStorage(),
+                child: Text(context.l10n.dialogRetry),
+              ),
+      );
+    },
+  );
 
-          SliverToBoxAdapter(
-            child: SettingsInfoCard(
-              glass: true,
-              icon: Icons.info_outline,
-              title: context.l10n.libraryAbout,
-              message: context.l10n.libraryAboutDescription,
-              margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+  Widget _enableRow() => SettingsSwitchItem(
+    icon: Icons.library_music_outlined,
+    title: context.l10n.libraryEnableLocalLibrary,
+    subtitle: settings.localLibraryEnabled
+        ? context.l10n.libraryEnableLocalLibrarySubtitle
+        : context.l10n.extensionsDisabled,
+    value: settings.localLibraryEnabled,
+    onChanged: (value) =>
+        ref.read(settingsProvider.notifier).setLocalLibraryEnabled(value),
+  );
+
+  Widget _sourceRow(LocalLibrarySource source) => Consumer(
+    builder: (context, ref, _) {
+      final scan = ref.watch(
+        localLibraryProvider.select((state) {
+          final active = state.scanningSourceId == source.id;
+          return (
+            active: active,
+            finalizing: active && state.scanIsFinalizing,
+            paused: active && state.scanIsPaused,
+            scanned: active ? state.scannedFiles : 0,
+            total: active ? state.scanTotalFiles : 0,
+            progress: active ? state.scanProgress : 0.0,
+            failures: state.scanFailures[source.id],
+          );
+        }),
+      );
+      return _LibrarySourceSettingsItem(
+        source: source,
+        link:
+            linkSourceName(ref.watch(linkSourceNamesProvider), source.path) !=
+            null,
+        phone: ref
+            .watch(linkPhoneSourcesProvider)
+            .contains(Uri.tryParse(source.path)?.host),
+        failures: scan.failures,
+        isScanning: scan.active,
+        isFinalizing: scan.finalizing,
+        isPaused: scan.paused,
+        scannedFiles: scan.scanned,
+        totalFiles: scan.total,
+        progress: scan.progress,
+        enabled: settings.localLibraryEnabled,
+        onEnabledChanged: (value) => ref
+            .read(localLibraryProvider.notifier)
+            .setSourceEnabled(source.id, value),
+        onScan: () =>
+            ref.read(localLibraryProvider.notifier).startSourceScan(source.id),
+        onFullScan: () => ref
+            .read(localLibraryProvider.notifier)
+            .startSourceScan(source.id, forceFullScan: true),
+        onRemove: () => _removeSource(source),
+      );
+    },
+  );
+
+  Widget _addFolderRow() => SettingsDimmed(
+    enabled: settings.localLibraryEnabled,
+    child: SettingsItem(
+      icon: Icons.create_new_folder_outlined,
+      title: context.l10n.libraryAddFolder,
+      subtitle: librarySources.isEmpty
+          ? context.l10n.libraryFolderHint
+          : context.l10n.libraryAddFolderSubtitle,
+      onTap: settings.localLibraryEnabled ? _pickLibraryFolder : null,
+    ),
+  );
+
+  Widget _duplicateIndicatorRow() => SettingsSwitchItem(
+    icon: Icons.content_copy_outlined,
+    title: context.l10n.libraryShowDuplicateIndicator,
+    subtitle: settings.localLibraryShowDuplicates
+        ? context.l10n.libraryShowDuplicateIndicatorSubtitle
+        : context.l10n.extensionsDisabled,
+    value: settings.localLibraryShowDuplicates,
+    enabled: settings.localLibraryEnabled,
+    onChanged: (value) => ref
+        .read(settingsProvider.notifier)
+        .setLocalLibraryShowDuplicates(value),
+  );
+
+  Widget _reviewDuplicatesRow() => SettingsItem(
+    icon: Icons.difference_outlined,
+    title: context.l10n.libraryReviewDuplicates,
+    subtitle: context.l10n.libraryReviewDuplicatesSubtitle,
+    onTap: () => DuplicateReviewSheet.show(context),
+  );
+
+  Widget _autoScanRow() => SettingsDimmed(
+    enabled: settings.localLibraryEnabled,
+    child: SettingsChoiceItem<String>(
+      icon: Icons.autorenew_rounded,
+      title: context.l10n.libraryAutoScan,
+      description: context.l10n.libraryAutoScanSubtitle,
+      subtitle: _getAutoScanLabel(context, settings.localLibraryAutoScan),
+      selected: settings.localLibraryAutoScan,
+      choices: _autoScanChoices(context),
+      enabled: settings.localLibraryEnabled,
+      onSelected: ref.read(settingsProvider.notifier).setLocalLibraryAutoScan,
+      showDivider: false,
+    ),
+  );
+
+  Widget _scanCancelledBanner() => Padding(
+    padding: EdgeInsets.fromLTRB(
+      16 + wideListInset(context),
+      8,
+      16 + wideListInset(context),
+      4,
+    ),
+    child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme.tertiaryContainer.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          AppIcon(
+            Icons.warning_amber_outlined,
+            color: colorScheme.onTertiaryContainer,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.l10n.libraryScanCancelled,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onTertiaryContainer,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  context.l10n.libraryScanCancelledSubtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onTertiaryContainer.withValues(
+                      alpha: 0.8,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
+          ExpressiveButton(
+            text: true,
+            onPressed: _startScan,
+            child: Text(context.l10n.dialogRetry),
+          ),
+        ],
+      ),
+    ),
+  );
 
+  /// What the library actions can do now, read inside a [Consumer] so scan
+  /// snapshots rebuild only the rows that show them.
+  _LibraryActions _actionState(WidgetRef ref) {
+    final (:isScanning, :hasLibraryItems) = ref.watch(
+      localLibraryProvider.select(
+        (s) => (isScanning: s.isScanning, hasLibraryItems: s.totalCount > 0),
+      ),
+    );
+    final hasDownloads = ref.watch(
+      downloadHistoryProvider.select((state) => state.totalCount > 0),
+    );
+    final (:artworkRunning, :bulkArtworkRunning) = ref.watch(
+      libraryAlbumArtworkProvider.select(
+        (s) => (
+          artworkRunning: s.running,
+          bulkArtworkRunning: s.running && s.albumKey == null,
+        ),
+      ),
+    );
+    return (
+      isScanning: isScanning,
+      hasLibraryItems: hasLibraryItems,
+      hasDownloads: hasDownloads,
+      canFindMoved:
+          !_isFindingMovedDownloads && !_isCleaningMissingFiles && hasDownloads,
+      canCleanup:
+          !_isCleaningMissingFiles &&
+          !_isFindingMovedDownloads &&
+          !isScanning &&
+          (hasLibraryItems || hasDownloads || librarySources.isNotEmpty),
+      canReEnrich: !_isLoadingReEnrich && (hasLibraryItems || hasDownloads),
+      artworkRunning: artworkRunning,
+      bulkArtworkRunning: bulkArtworkRunning,
+      canFindArtwork: !artworkRunning && hasLibraryItems,
+    );
+  }
+
+  Widget _scanProgress() => Consumer(
+    builder: (context, ref, _) {
+      final scan = ref.watch(
+        localLibraryProvider.select(
+          (s) => (
+            isFinalizing: s.scanIsFinalizing,
+            isPaused: s.scanIsPaused,
+            progress: s.scanProgress,
+            currentFile: s.scanCurrentFile,
+            scannedFiles: s.scannedFiles,
+            totalFiles: s.scanTotalFiles,
+          ),
+        ),
+      );
+      return _ScanProgressTile(
+        isFinalizing: scan.isFinalizing,
+        isPaused: scan.isPaused,
+        progress: scan.progress,
+        currentFile: scan.currentFile,
+        scannedFiles: scan.scannedFiles,
+        totalFiles: scan.totalFiles,
+        onPause: _pauseScan,
+        onResume: _resumeScan,
+        onCancel: _cancelScan,
+      );
+    },
+  );
+
+  Widget _scanRow() => SettingsDimmed(
+    enabled: librarySources.isNotEmpty,
+    child: SettingsItem(
+      icon: Icons.refresh,
+      title: context.l10n.libraryScan,
+      subtitle: librarySources.isEmpty
+          ? context.l10n.libraryScanSelectFolderFirst
+          : context.l10n.libraryScanSubtitle,
+      // Acts at once: no page arrow.
+      trailing: const SizedBox.shrink(),
+      onTap: librarySources.isNotEmpty ? _startScan : null,
+    ),
+  );
+
+  Widget _forceFullScanRow() => SettingsDimmed(
+    enabled: librarySources.isNotEmpty,
+    child: SettingsItem(
+      icon: Icons.sync,
+      title: context.l10n.libraryForceFullScan,
+      subtitle: context.l10n.libraryForceFullScanSubtitle,
+      trailing: const SizedBox.shrink(),
+      onTap: librarySources.isNotEmpty
+          ? () => _startScan(forceFullScan: true)
+          : null,
+    ),
+  );
+
+  Widget _reEnrichRow(_LibraryActions actions) => SettingsDimmed(
+    enabled: actions.canReEnrich || _isLoadingReEnrich,
+    child: SettingsItem(
+      icon: Icons.travel_explore,
+      title: context.l10n.libraryReEnrichAll,
+      subtitle: context.l10n.libraryReEnrichAllSubtitle,
+      trailing: _isLoadingReEnrich
+          ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+          : null,
+      onTap: actions.canReEnrich ? _reEnrichAll : null,
+    ),
+  );
+
+  Widget _artworkProgress() => Consumer(
+    builder: (context, ref, _) {
+      final artwork = ref.watch(
+        libraryAlbumArtworkProvider.select(
+          (s) => (done: s.done, total: s.total, cancelling: s.cancelling),
+        ),
+      );
+      return _ArtworkProgressTile(
+        done: artwork.done,
+        total: artwork.total,
+        stopping: artwork.cancelling,
+        onStop: ref.read(libraryAlbumArtworkProvider.notifier).cancel,
+      );
+    },
+  );
+
+  Widget _findArtworkRow(_LibraryActions actions) => SettingsDimmed(
+    enabled: actions.canFindArtwork,
+    child: SettingsItem(
+      icon: Icons.image_search_outlined,
+      title: context.l10n.libraryFindArtwork,
+      subtitle: context.l10n.libraryFindArtworkSubtitle,
+      trailing: actions.artworkRunning
+          ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+          : null,
+      onTap: actions.canFindArtwork ? _findArtwork : null,
+    ),
+  );
+
+  Widget _findMovedRow(_LibraryActions actions) => SettingsDimmed(
+    enabled: actions.canFindMoved || _isFindingMovedDownloads,
+    child: SettingsItem(
+      icon: Icons.manage_search,
+      title: context.l10n.libraryFindMovedDownloads,
+      subtitle: actions.hasDownloads
+          ? context.l10n.libraryFindMovedDownloadsSubtitle
+          : context.l10n.libraryFindMovedDownloadsNone,
+      trailing: _isFindingMovedDownloads
+          ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+          // The spinner's place, so the text keeps its lines when the
+          // spinner comes.
+          : const SizedBox(width: 20),
+      onTap: actions.canFindMoved ? _findMovedDownloads : null,
+    ),
+  );
+
+  Widget _cleanupRow(_LibraryActions actions) => SettingsDimmed(
+    enabled: actions.canCleanup || _isCleaningMissingFiles,
+    child: SettingsItem(
+      icon: Icons.cleaning_services_outlined,
+      title: context.l10n.libraryCleanupMissingFiles,
+      subtitle: context.l10n.libraryCleanupMissingFilesSubtitle,
+      trailing: _isCleaningMissingFiles
+          ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+          : const SizedBox(width: 20),
+      onTap: actions.canCleanup ? _cleanupMissingFiles : null,
+    ),
+  );
+
+  /// Clear Library; a phone marks it destructive in the error colour.
+  Widget _clearRow(_LibraryActions actions, {bool destructive = false}) =>
+      SettingsDimmed(
+        enabled: actions.hasLibraryItems,
+        child: SettingsItem(
+          icon: Icons.delete_outline,
+          iconColor: destructive ? colorScheme.error : null,
+          title: context.l10n.libraryClear,
+          titleColor: destructive ? colorScheme.error : null,
+          subtitle: context.l10n.libraryClearSubtitle,
+          onTap: actions.hasLibraryItems ? _clearLibrary : null,
+          showDivider: false,
+        ),
+      );
+
+  // Material layout: the page itself, then two parts of its own.
+
+  Widget _buildPhone(BuildContext context) {
+    final section = widget.section ?? _searchSection;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(
+            title: section == null
+                ? context.l10n.libraryTitle
+                : _sectionTitle(section),
+          ),
+          ...switch (section) {
+            null => _landingSlivers(),
+            LibrarySettingsSection.display => _displaySlivers(),
+            LibrarySettingsSection.tools => _toolSlivers(),
+          },
           const SliverToBoxAdapter(child: SizedBox(height: 32)),
           const NavBarSliverSpacer(),
         ],
       ),
     );
   }
+
+  IconData _sectionIcon(LibrarySettingsSection section) => switch (section) {
+    LibrarySettingsSection.display => Icons.grid_view_rounded,
+    LibrarySettingsSection.tools => Icons.handyman_outlined,
+  };
+
+  String _sectionTitle(LibrarySettingsSection section) {
+    final l10n = context.l10n;
+    return switch (section) {
+      LibrarySettingsSection.display => l10n.librarySectionDisplayGestures,
+      LibrarySettingsSection.tools => l10n.librarySectionTools,
+    };
+  }
+
+  String _sectionHint(LibrarySettingsSection section) {
+    final l10n = context.l10n;
+    return switch (section) {
+      LibrarySettingsSection.display => l10n.librarySectionDisplayGesturesHint,
+      LibrarySettingsSection.tools => l10n.librarySectionToolsHint,
+    };
+  }
+
+  Widget _partRow(LibrarySettingsSection section) => SettingsCategoryRow(
+    icon: _sectionIcon(section),
+    title: _sectionTitle(section),
+    description: _sectionHint(section),
+    onTap: () => _openSection(section),
+  );
+
+  void _openSection(LibrarySettingsSection section) => pushPage<void>(
+    context,
+    (_) => MornyeSettingsTheme(child: LibrarySettingsPage(section: section)),
+  );
+
+  /// Material's own page: the summary, the folders and their scans, then
+  /// the parts.
+  List<Widget> _landingSlivers() {
+    final l10n = context.l10n;
+    final on = settings.localLibraryEnabled;
+    return [
+      SliverToBoxAdapter(child: _hero()),
+      SliverToBoxAdapter(child: _loadStatus()),
+      SliverToBoxAdapter(
+        child: Consumer(
+          builder: (context, ref, _) {
+            final (:scanning, :cancelled) = ref.watch(
+              localLibraryProvider.select(
+                (s) => (scanning: s.isScanning, cancelled: s.scanWasCancelled),
+              ),
+            );
+            return SettingsRevealGroup(
+              children: [
+                _enableRow(),
+                for (final source in librarySources)
+                  SettingsReveal(
+                    key: ValueKey('source:${source.id}'),
+                    visible: on,
+                    child: _sourceRow(source),
+                  ),
+                SettingsReveal(
+                  key: const ValueKey('add-folder'),
+                  visible: on,
+                  label: l10n.libraryAddFolder,
+                  child: _addFolderRow(),
+                ),
+                SettingsReveal(
+                  key: const ValueKey('scan-cancelled'),
+                  visible: on && cancelled && !scanning,
+                  child: _scanCancelledRow(),
+                ),
+                SettingsReveal(
+                  key: const ValueKey('scan'),
+                  visible: on,
+                  label: l10n.libraryScan,
+                  child: scanning ? _scanProgress() : _scanRow(),
+                ),
+                SettingsReveal(
+                  key: const ValueKey('auto-scan'),
+                  visible: on,
+                  label: l10n.libraryAutoScan,
+                  child: _autoScanRow(),
+                ),
+                // With the library off, Tools would hold this row alone.
+                SettingsReveal(
+                  key: const ValueKey('review-duplicates'),
+                  visible: !on,
+                  label: l10n.libraryReviewDuplicates,
+                  child: _reviewDuplicatesRow(),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            _partRow(LibrarySettingsSection.display),
+            SettingsReveal(
+              key: const ValueKey('tools'),
+              visible: on,
+              child: _partRow(LibrarySettingsSection.tools),
+            ),
+          ],
+        ),
+      ),
+      SliverToBoxAdapter(child: _aboutNote()),
+    ];
+  }
+
+  /// The cancelled scan as a row of the folders, with its retry.
+  Widget _scanCancelledRow() => SettingsItem(
+    icon: Icons.warning_amber_outlined,
+    iconColor: colorScheme.tertiary,
+    title: context.l10n.libraryScanCancelled,
+    subtitle: context.l10n.libraryScanCancelledSubtitle,
+    trailing: ExpressiveButton(
+      text: true,
+      onPressed: _startScan,
+      child: Text(context.l10n.dialogRetry),
+    ),
+  );
+
+  /// What the library reads, as a plain note under the rows.
+  Widget _aboutNote() {
+    final tokens = context.tokens;
+    final start = 16 + wideListInset(context) + tokens.rowPaddingH;
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(start, 16, start, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppIcon(
+            Icons.info_outline,
+            size: 20,
+            color: colorScheme.onSurfaceVariant,
+          ),
+          SizedBox(width: tokens.rowIconGap),
+          Expanded(
+            child: Text(
+              context.l10n.libraryAboutDescription,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The view the Library opens on: the chosen one, or the last used.
+  String get _openingView => settings.defaultLibraryView == 'last'
+      ? settings.historyFilterMode
+      : settings.defaultLibraryView;
+
+  /// How the Library looks, then what a tap and a swipe on a song do.
+  List<Widget> _displaySlivers() => [
+    SliverToBoxAdapter(
+      child: SettingsSectionHeader(title: context.l10n.librarySectionDisplay),
+    ),
+    SliverToBoxAdapter(
+      child: SettingsFigureGroup(
+        connected: true,
+        children: [
+          SettingsPreviewRow(
+            height: LibraryOpenViewPreview.height,
+            child: LibraryOpenViewPreview(view: _openingView),
+          ),
+          _defaultViewRow(),
+        ],
+      ),
+    ),
+    SliverToBoxAdapter(
+      child: SettingsFigureGroup(
+        connected: true,
+        children: [
+          SettingsPreviewRow(
+            height: SongQualityLabelPreview.height,
+            child: SongQualityLabelPreview(
+              mode: settings.libraryQualityLabelMode,
+            ),
+          ),
+          _qualityRow(),
+        ],
+      ),
+    ),
+    SliverToBoxAdapter(
+      child: SettingsFigureGroup(
+        connected: true,
+        children: [
+          SettingsPreviewRow(
+            height: AlbumRowPreview.height,
+            child: AlbumRowPreview(
+              showFormat: settings.showAlbumTrackFormat,
+              time: settings.albumTrackTime,
+            ),
+          ),
+          _albumFormatRow(),
+          _albumTimeRow(showDivider: false),
+        ],
+      ),
+    ),
+    SliverToBoxAdapter(
+      child: SettingsFigureGroup(
+        connected: true,
+        children: [
+          SettingsPreviewRow(
+            height: ArtistPicturesPreview.height,
+            child: ArtistPicturesPreview(on: settings.libraryArtistPictures),
+          ),
+          _artistPicturesRow(subtitle: context.l10n.libraryArtistPicturesShort),
+          _artistGroupingRow(),
+        ],
+      ),
+    ),
+    SliverToBoxAdapter(
+      child: SettingsSectionHeader(title: context.l10n.librarySectionGestures),
+    ),
+    SliverToBoxAdapter(
+      child: SettingsFigureGroup(
+        connected: true,
+        children: [
+          SettingsPreviewRow(
+            height: SongTapPreview.height,
+            child: SongTapPreview(
+              plays: settings.librarySongTap == AppSettings.librarySongTapPlay,
+            ),
+          ),
+          _songTapRow(),
+        ],
+      ),
+    ),
+    if (_swipeOffered)
+      SliverToBoxAdapter(
+        child: SettingsFigureGroup(
+          connected: true,
+          children: [
+            SettingsPreviewRow(
+              height: QueueSwipePreview.height,
+              child: QueueSwipePreview(on: settings.swipeToQueue),
+            ),
+            _swipeRow(),
+          ],
+        ),
+      ),
+  ];
+
+  List<Widget> _toolSlivers() {
+    final l10n = context.l10n;
+    final on = settings.localLibraryEnabled;
+    return [
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            SettingsReveal(
+              key: const ValueKey('mark-preview'),
+              visible: on,
+              child: SettingsPreviewRow(
+                height: InLibraryMarkPreview.height,
+                child: InLibraryMarkPreview(
+                  on: settings.localLibraryShowDuplicates,
+                ),
+              ),
+            ),
+            SettingsReveal(
+              key: const ValueKey('mark'),
+              visible: on,
+              child: _duplicateIndicatorRow(),
+            ),
+            _reviewDuplicatesRow(),
+          ],
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: Consumer(
+          builder: (context, ref, _) {
+            final actions = _actionState(ref);
+            // A running scan stands in for the scan tools, as before.
+            final idle = on && !actions.isScanning;
+            return SettingsRevealGroup(
+              children: [
+                SettingsReveal(
+                  key: const ValueKey('full-scan'),
+                  visible: on,
+                  label: l10n.libraryForceFullScan,
+                  child: actions.isScanning
+                      ? _scanProgress()
+                      : _forceFullScanRow(),
+                ),
+                SettingsReveal(
+                  key: const ValueKey('re-enrich'),
+                  visible: idle,
+                  label: l10n.libraryReEnrichAll,
+                  child: _reEnrichRow(actions),
+                ),
+                SettingsReveal(
+                  key: const ValueKey('artwork'),
+                  visible: idle,
+                  label: l10n.libraryFindArtwork,
+                  child: actions.bulkArtworkRunning
+                      ? _artworkProgress()
+                      : _findArtworkRow(actions),
+                ),
+                SettingsReveal(
+                  key: const ValueKey('moved'),
+                  visible: on,
+                  label: l10n.libraryFindMovedDownloads,
+                  child: _findMovedRow(actions),
+                ),
+                SettingsReveal(
+                  key: const ValueKey('cleanup'),
+                  visible: on,
+                  label: l10n.libraryCleanupMissingFiles,
+                  child: _cleanupRow(actions),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+      // Clearing stands apart from the tools that keep the library.
+      SliverToBoxAdapter(
+        child: Consumer(
+          builder: (context, ref, _) => SettingsRevealGroup(
+            children: [
+              SettingsReveal(
+                visible: on,
+                label: l10n.libraryClear,
+                child: _clearRow(_actionState(ref), destructive: true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
 }
+
+typedef _LibraryActions = ({
+  bool isScanning,
+  bool hasLibraryItems,
+  bool hasDownloads,
+  bool canFindMoved,
+  bool canCleanup,
+  bool canReEnrich,
+  bool artworkRunning,
+  bool bulkArtworkRunning,
+  bool canFindArtwork,
+});
 
 /// What a tap on a Library song row does ([AppSettings.librarySongTap]): a
 /// two-way choice under its title and the current choice's description.

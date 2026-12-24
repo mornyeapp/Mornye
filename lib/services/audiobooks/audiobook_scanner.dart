@@ -423,7 +423,7 @@ class AudiobookScanner {
     }
     final id = audiobookIdFor(candidate.rootSource);
     final fallbackTitle = candidate.lone
-        ? AudiobookNames.partTitle(candidate.name)
+        ? AudiobookNames.partTitle(candidate.parts.first.name)
         : AudiobookNames.bookTitle(candidate.name);
     final fallbackAuthor = candidate.parentName == null
         ? ''
@@ -529,6 +529,22 @@ class AudiobookScanner {
     await Future.wait([
       for (var i = 0; i < concurrency.clamp(1, 8); i++) worker(),
     ]);
+    // A picture put beside a known book that has no cover yet.
+    for (var b = 0; b < books.length; b++) {
+      if (tagging.contains(b) ||
+          books[b].coverPath != null ||
+          candidates[b].images.isEmpty) {
+        continue;
+      }
+      checkCancelled();
+      final cover = await _cover(
+        listing,
+        books[b],
+        candidates[b],
+        const AudiobookFileInfo(),
+      );
+      books[b] = books[b].copyWith(coverPath: () => cover);
+    }
     onBooks?.call(List.unmodifiable(books));
   }
 

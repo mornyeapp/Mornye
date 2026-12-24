@@ -7,6 +7,7 @@ import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
@@ -75,6 +76,15 @@ class _Playback extends PlaybackController {
     String? startPath,
   }) async =>
       played.add(([for (final track in tracks) track.name], startIndex));
+
+  /// The songs that have a file.
+  final files = <String>{};
+
+  @override
+  Future<List<String?>> resolveTrackFilePaths(List<Track> tracks) async => [
+    for (final track in tracks)
+      files.contains(track.name) ? '/music/${track.name}.flac' : null,
+  ];
 }
 
 class _Player implements MusicPlayerController {
@@ -82,6 +92,14 @@ class _Player implements MusicPlayerController {
 
   @override
   Future<void> setShuffle(bool enabled) async => shuffles.add(enabled);
+
+  final queued = <(List<String>, bool)>[];
+
+  @override
+  Future<void> enqueueMedia(
+    List<PlayableMedia> media, {
+    bool playNext = false,
+  }) async => queued.add(([for (final item in media) item.title], playNext));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -183,6 +201,27 @@ void main() {
     await choose(tester, 'Shuffle');
     expect(playback.played.single.$1, hasLength(2));
     expect(player.shuffles, [true]);
+  });
+
+  testWidgets('Add to queue skips songs without a file and says so', (
+    tester,
+  ) async {
+    await open(tester);
+    playback.files.add('First song');
+    await choose(tester, 'Add to queue');
+    expect(player.queued.single.$1, ['First song']);
+    expect(player.queued.single.$2, isFalse);
+    expect(
+      find.text('Added to queue. 1 song without a file was skipped'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Play next with no file at all queues nothing', (tester) async {
+    await open(tester);
+    await choose(tester, 'Play next');
+    expect(player.queued.single.$1, isEmpty);
+    expect(find.text('None of these songs has a file to play'), findsOneWidget);
   });
 
   testWidgets('Delete asks first and then tells the sidebar', (tester) async {

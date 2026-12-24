@@ -142,7 +142,7 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       if (pathOrUri.startsWith('content://')) {
         final uri = Uri.parse(pathOrUri);
         if (uri.pathSegments.isNotEmpty) {
-          var last = Uri.decodeComponent(uri.pathSegments.last);
+          var last = uri.pathSegments.last;
           if (last.contains('/')) {
             last = last.split('/').last;
           }
@@ -829,6 +829,7 @@ class CueSplitSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (context.isMornye && isDesktopPlatform) return _desktop(context);
+    if (materialPhoneLayout(context)) return _phone(context);
     final colorScheme = Theme.of(context).colorScheme;
     return SafeArea(
       child: Padding(
@@ -938,6 +939,113 @@ class CueSplitSheet extends StatelessWidget {
             const SizedBox(height: 8),
           ],
         ),
+      ),
+    );
+  }
+
+  /// A phone: the shared sheet title, the album as gray lines, the tracks as
+  /// one connected run with plain numbers and Split at the bottom.
+  Widget _phone(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final tokens = context.tokens;
+    final gray = textTheme.bodyMedium?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    return SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const AppSheetHandle(),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              tokens.gapXl,
+              tokens.gapLg,
+              tokens.gapXl,
+              tokens.gapXs,
+            ),
+            child: Text(
+              context.l10n.cueSplitTitle,
+              style: textTheme.titleLarge,
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              tokens.gapXl,
+              0,
+              tokens.gapXl,
+              tokens.gapMd,
+            ),
+            child: Text(
+              [
+                context.l10n.cueSplitAlbum(album),
+                context.l10n.cueSplitArtist(artist),
+                context.l10n.cueSplitTrackCount(tracks.length),
+              ].join('\n'),
+              style: gray,
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+            ),
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: tracks.length,
+              itemBuilder: (context, index) {
+                final track = tracks[index];
+                final durationStr = _duration(track);
+                return ConnectedGroupRow(
+                  index: index,
+                  count: tracks.length,
+                  child: ListTile(
+                    leading: SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${track.number}',
+                        textAlign: TextAlign.center,
+                        style: gray?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: track.artist.isNotEmpty
+                        ? Text(
+                            track.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          )
+                        : null,
+                    trailing: durationStr.isNotEmpty
+                        ? Text(durationStr, style: gray)
+                        : null,
+                  ),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              tokens.gapLg,
+              tokens.gapLg,
+              tokens.gapLg,
+              tokens.gapLg,
+            ),
+            child: ExpressiveButton(
+              onPressed: onSplit,
+              icon: const Icon(Icons.call_split),
+              child: Text(context.l10n.cueSplitButton),
+            ),
+          ),
+        ],
       ),
     );
   }

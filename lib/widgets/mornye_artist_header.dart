@@ -14,6 +14,9 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopOwnTitleBarPlatform;
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// Share the same artwork-derived dark surface while loading and after the
@@ -298,7 +301,12 @@ class MornyeArtistHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => buildSlivers(context).single;
 
-  List<Widget> buildSlivers(BuildContext context) {
+  List<Widget> buildSlivers(BuildContext context) => [
+    for (final sliver in _slivers(context))
+      DesktopTopRow(trailing: 8, child: sliver),
+  ];
+
+  List<Widget> _slivers(BuildContext context) {
     final surface = Theme.of(context).colorScheme.surface;
     // The title dissolves in on the effects spring, and with reduced motion
     // as well.
@@ -411,6 +419,8 @@ class MornyeArtistHeader extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   _ArtistCollapsingArtwork(surface: surface, child: artwork),
+                  if (desktopOwnTitleBarPlatform)
+                    DesktopWindowButtonShade(color: surface),
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: Padding(
@@ -494,7 +504,10 @@ class MornyeArtistHeader extends StatelessWidget {
       excludeSemantics: true,
       child: Image(
         image: ResizeImage(
-          cachedCoverImageProvider(logo),
+          cachedCoverImageProvider(
+            logo,
+            width: (logoSize.width * pixelRatio).ceil(),
+          ),
           width: (logoSize.width * pixelRatio).ceil(),
           height: (logoSize.height * pixelRatio).ceil(),
           policy: ResizeImagePolicy.fit,

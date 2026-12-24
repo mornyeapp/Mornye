@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
@@ -57,7 +58,8 @@ Future<void> showAddTracksToPlaylistSheet(
   await showAppModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
-    showDragHandle: !context.isMornye,
+    // The refreshed Material sheet draws the shared handle with its title.
+    showDragHandle: !context.isMornye && !materialRefreshedLayout(context),
     isScrollControlled: true,
     // The picker keeps its lighter glass tint.
     mornyeGlass: false,
@@ -270,12 +272,51 @@ class _PlaylistPickerSheetContentState
       );
     }
 
+    final refreshed = materialRefreshedLayout(context);
+    final tokens = context.tokens;
     return SafeArea(
       top: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (context.isMornye) ...[
+          if (refreshed) ...[
+            // The title block of the shared sheets.
+            const AppSheetHandle(),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.gapXl,
+                tokens.gapLg,
+                tokens.gapXl,
+                tokens.gapXs,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: Text(
+                  context.l10n.collectionAddToPlaylist,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.gapXl,
+                0,
+                tokens.gapXl,
+                tokens.gapMd,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ] else if (context.isMornye) ...[
             const AppSheetHandle(),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -325,7 +366,13 @@ class _PlaylistPickerSheetContentState
           ),
           Flexible(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 320),
+              // The refreshed sheet lists about five playlists on a phone
+              // before it scrolls.
+              constraints: BoxConstraints(
+                maxHeight: refreshed
+                    ? MediaQuery.sizeOf(context).height * 0.5
+                    : 320,
+              ),
               child: playlistSummariesValue.when(
                 data: (playlists) {
                   if (playlists.isEmpty) {
@@ -357,9 +404,11 @@ class _PlaylistPickerSheetContentState
                         index: index,
                         count: playlists.length,
                         child: _PlaylistPickerRow(
+                          // A refreshed row marks the choice at its end.
                           leading: _PlaylistPickerThumbnail(
                             playlist: playlist,
-                            isSelected: !context.isMornye && isSelected,
+                            isSelected:
+                                !context.isMornye && !refreshed && isSelected,
                           ),
                           title: Text(playlist.name),
                           subtitle: Text(
@@ -779,6 +828,36 @@ class _PlaylistPickerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!context.isMornye) {
+      final selected = this.selected;
+      if (materialRefreshedLayout(context)) {
+        // The choice is a check circle at the end. A live row's check grows
+        // over its ring as the shared choice mark does; the box gives under
+        // a press.
+        final mark = switch (selected) {
+          null => null,
+          final selected when !enabled => Icon(
+            selected ? Icons.check_circle : Icons.radio_button_unchecked,
+          ),
+          final selected => Stack(
+            alignment: Alignment.center,
+            children: [
+              const Icon(Icons.radio_button_unchecked),
+              SettingsChoiceMark(selected: selected, icon: Icons.check_circle),
+            ],
+          ),
+        };
+        return AppSheetOption(
+          leading: leading,
+          title: title,
+          subtitle: subtitle,
+          trailing: mark == null
+              ? null
+              : Semantics(checked: selected, child: mark),
+          enabled: enabled,
+          selected: selected,
+          onTap: onTap,
+        );
+      }
       return ListTile(
         leading: leading,
         title: title,
