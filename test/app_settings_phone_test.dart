@@ -8,6 +8,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/app_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews_appearance.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -101,6 +102,51 @@ void main() {
     expect(_bar(tester).repo, isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Settings and Radio take turns in the bar', (tester) async {
+    final container = await _open(
+      tester,
+      settings: const AppSettings(startupTab: StartupTab.radio),
+    );
+    AppSettings settings() => container.read(settingsProvider);
+    bool on() => tester
+        .widget<SettingsSwitchItem>(find.byKey(const ValueKey('settings-tab')))
+        .value;
+    expect(on(), isFalse);
+
+    await _tap(tester, find.text('Settings tab'));
+    expect(on(), isTrue);
+    expect(settings().showsRadioTab, isFalse);
+    expect(_bar(tester).radio, isFalse);
+    // The app cannot open on a tab that is gone.
+    expect(settings().effectiveStartupTab, StartupTab.home);
+
+    await _tap(tester, find.text('Settings tab'));
+    expect(on(), isFalse);
+    expect(settings().showsRadioTab, isTrue);
+    expect(settings().effectiveStartupTab, StartupTab.radio);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (where, mornye, player, desktop) in [
+    ('Mornye', true, 'internal', false),
+    // Another app plays, so Radio cannot take the place back.
+    ('another player', false, 'external', false),
+    ('a computer', false, 'internal', true),
+  ]) {
+    testWidgets('no Settings tab switch with $where', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _open(
+        tester,
+        mornye: mornye,
+        settings: AppSettings(playerMode: player),
+        size: desktop ? const Size(1280, 900) : const Size(400, 1000),
+      );
+      expect(_row('Extension Repo'), findsOneWidget);
+      expect(_row('Settings tab'), findsNothing);
+    });
+  }
 
   testWidgets('Update Channel shows only while the app checks', (tester) async {
     await _open(tester);

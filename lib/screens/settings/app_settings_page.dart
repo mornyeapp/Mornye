@@ -6,6 +6,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
@@ -108,6 +109,10 @@ class AppSettingsPage extends ConsumerWidget {
                 ),
               ),
             rows.startupTab(),
+            // A computer lists both, and without the built-in player there is
+            // no Radio to choose instead.
+            if (!isDesktopPlatform && settings.usesBuiltInPlayer)
+              rows.settingsTab(),
             rows.extensionStore(),
           ],
         ),
@@ -295,6 +300,16 @@ class _AppRows {
         .read(settingsProvider.notifier)
         .setStartupTab(StartupTab.values.byName(name)),
     showDivider: true,
+  );
+
+  /// Settings or Radio in the bar: one takes the place of the other.
+  Widget settingsTab() => SettingsSwitchItem(
+    key: const ValueKey('settings-tab'),
+    icon: Icons.settings_outlined,
+    title: context.l10n.optionsSettingsTab,
+    subtitle: context.l10n.optionsSettingsTabSubtitle,
+    value: !settings.showsRadioTab,
+    onChanged: (v) => ref.read(settingsProvider.notifier).setShowRadioTab(!v),
   );
 
   Widget extensionStore() => SettingsSwitchItem(

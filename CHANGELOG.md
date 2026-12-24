@@ -16,6 +16,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Added
 
 - **Moving background in the Material style**: The cover's colors can now drift slowly behind the Material player too, on phones, tablets and computers. Turn it on in *Settings > Playback > Player screen > Moving background*. It is off by default and stands still while music is paused.
+- **Settings back in the navigation bar**: In the Material style on phones and tablets, turn on *Settings > App > Settings tab* and Settings takes the place of the Radio tab at the end of the bar. The profile picture on Home, which opened Settings, goes away meanwhile. Turn it off and Radio is back. If you had already turned Radio off, Settings now shows in the bar by itself.
 
 ### Fixed
 

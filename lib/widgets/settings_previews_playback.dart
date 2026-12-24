@@ -1564,7 +1564,7 @@ void _paintLyricsView(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 // Podcasts and audiobooks ----------------------------------------------------
 
 /// The bottom of the phone screen with the mini player and the floating
-/// bar, which gains a Radio tab while [on].
+/// bar, which has a Radio tab while [on], else one for Settings.
 class RadioTabPreview extends StatelessWidget {
   const RadioTabPreview({super.key, required this.on});
 
@@ -1648,7 +1648,7 @@ void _paintRadioTab(Canvas canvas, Size size, _Mix mix, _Pen pen) {
     pen.strong,
   );
   // The bar: Home open as a wider pill with its label; the other tabs
-  // share the rest, and Radio takes its place among them.
+  // share the rest, Radio or Settings among them.
   const inset = 4.0, icon = 14.0, pad = 9.0, label = 22.0, labelGap = 5.0;
   final pill = Rect.fromLTWH(
     bar.left + inset,
@@ -1676,7 +1676,7 @@ void _paintRadioTab(Canvas canvas, Size size, _Mix mix, _Pen pen) {
     pen.onChosen,
     3,
   );
-  final slot = (bar.right - inset - pill.right) / (2 + radio);
+  final slot = (bar.right - inset - pill.right) / 3;
   var x = pill.right;
   void tab(IconData glyph, double share) {
     if (share > 0.01) {
@@ -1694,6 +1694,7 @@ void _paintRadioTab(Canvas canvas, Size size, _Mix mix, _Pen pen) {
   tab(Icons.library_music_outlined, 1);
   tab(Icons.radio_outlined, radio);
   tab(Icons.search, 1);
+  tab(Icons.settings_outlined, 1 - radio);
   canvas.drawRRect(outer.deflate(0.75), _stroke(pen.faint, 1.5));
 }
 

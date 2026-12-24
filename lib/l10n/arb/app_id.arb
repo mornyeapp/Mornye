@@ -851,6 +851,8 @@
   },
   "optionsStartupTab": "Tab awal",
   "optionsStartupTabSubtitle": "Pilih tab yang terbuka saat memulai Mornye.",
+  "optionsSettingsTab": "Tab Setelan",
+  "optionsSettingsTabSubtitle": "Tampilkan Setelan di bilah navigasi sebagai pengganti Radio",
   "optionsExtensionStore": "Repo",
   "@optionsExtensionStore": {
     "description": "Show/hide repo tab"

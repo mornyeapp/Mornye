@@ -1632,6 +1632,14 @@
   "@optionsStartupTabSubtitle": {
     "description": "Explains when the startup tab preference takes effect"
   },
+  "optionsSettingsTab": "Settings tab",
+  "@optionsSettingsTab": {
+    "description": "Switch that puts Settings in the navigation bar of a phone or tablet; the Radio tab is hidden while it is on"
+  },
+  "optionsSettingsTabSubtitle": "Show Settings in the navigation bar in place of Radio",
+  "@optionsSettingsTabSubtitle": {
+    "description": "Subtitle of the Settings tab switch"
+  },
   "optionsExtensionStore": "Extension Repo",
   "@optionsExtensionStore": {
     "description": "Show/hide repo tab"

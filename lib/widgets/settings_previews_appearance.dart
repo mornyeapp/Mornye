@@ -162,12 +162,12 @@ void _statusBar(Canvas canvas, _Ink ink) {
 }
 
 /// The bar's destinations on a phone, in order.
-enum _BarTab { home, library, radio, repo, search }
+enum _BarTab { home, library, radio, repo, search, settings }
 
 /// The bar a drawing shows when it is not about the bar.
-const List<double> _usualBar = [1, 1, 0, 1, 1];
-const List<double> _onHome = [1, 0, 0, 0, 0];
-const List<double> _onLibrary = [0, 1, 0, 0, 0];
+const List<double> _usualBar = [1, 1, 0, 1, 1, 0];
+const List<double> _onHome = [1, 0, 0, 0, 0, 0];
+const List<double> _onLibrary = [0, 1, 0, 0, 0, 0];
 
 typedef _Chrome = ({RRect mini, RRect bar});
 
@@ -267,6 +267,7 @@ IconData _barIcon(_BarTab tab, {required bool selected}) => switch (tab) {
   _BarTab.radio => selected ? Icons.radio : Icons.radio_outlined,
   _BarTab.repo => selected ? Icons.extension : Icons.extension_outlined,
   _BarTab.search => Icons.search,
+  _BarTab.settings => selected ? Icons.settings : Icons.settings_outlined,
 };
 
 /// The bar's row as the app lays it out: the chosen destination takes a
@@ -460,9 +461,10 @@ void _boxedRows(
 }
 
 /// Home's greeting with the profile picture at its end.
-void _homeHeader(Canvas canvas, _Ink ink) {
+/// The greeting, and the profile picture at [profile] opacity.
+void _homeHeader(Canvas canvas, _Ink ink, {double profile = 1}) {
   _line(canvas, const Offset(41, 156), 180, ink.text, width: 26);
-  canvas.drawCircle(const Offset(355, 156), 22, _fill(ink.soft));
+  canvas.drawCircle(const Offset(355, 156), 22, _fill(ink.soft, profile));
 }
 
 /// Where Home's sections begin under the greeting.
@@ -739,8 +741,8 @@ void _searchScreen(Canvas canvas, _Ink ink) {
 }
 
 /// Home at its top, as a phone opens it.
-void _homeScreen(Canvas canvas, _Ink ink) {
-  _homeHeader(canvas, ink);
+void _homeScreen(Canvas canvas, _Ink ink, {required double profile}) {
+  _homeHeader(canvas, ink, profile: profile);
   var y = _homeStart;
   for (final section in const [
     HomeSection.shortcuts,
@@ -1228,6 +1230,8 @@ class StartupTabPreview extends StatelessWidget {
             switch (each) {
               _BarTab.radio => radio ? 1 : 0,
               _BarTab.repo => repo ? 1 : 0,
+              // Settings has the bar's last place while Radio has none.
+              _BarTab.settings => radio ? 0 : 1,
               _ => 1,
             },
         ],
@@ -1277,7 +1281,9 @@ class _StartupPainter extends CustomPainter {
           _fade(canvas, values.chosen[tab.index], () {
             switch (tab) {
               case _BarTab.home:
-                _homeScreen(canvas, ink);
+                // The picture opens Settings while that has no tab.
+                final settings = values.present[_BarTab.settings.index];
+                _homeScreen(canvas, ink, profile: 1 - settings);
               case _BarTab.library:
                 _libraryScreen(canvas, ink, grid: false);
               case _BarTab.radio:
@@ -1285,6 +1291,7 @@ class _StartupPainter extends CustomPainter {
               case _BarTab.search:
                 _searchScreen(canvas, ink);
               case _BarTab.repo:
+              case _BarTab.settings:
                 break;
             }
           });

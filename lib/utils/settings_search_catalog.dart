@@ -1578,6 +1578,16 @@ class SettingsSearchCatalog {
              if (showsRadioTab) l10n.navRadio,
            ],
          ),
+         if (builtInPlayer &&
+             mornye != true &&
+             !isAndroidTv &&
+             !isDesktopPlatform)
+           SettingsSearchEntry(
+             icon: Icons.settings_outlined,
+             title: l10n.optionsSettingsTab,
+             subtitle: l10n.optionsSettingsTabSubtitle,
+             keywords: const ['bottom bar', 'navbar', 'tab bar', 'buttons'],
+           ),
          SettingsSearchEntry(
            icon: Icons.extension,
            title: l10n.optionsExtensionStore,

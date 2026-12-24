@@ -254,17 +254,7 @@ class _MainShellState extends ConsumerState<MainShell>
   bool get _settingsTab => shellSettingsIsTab(
     mornye: _indexStyleMornye ?? false,
     showRadio: ref.read(settingsProvider).showsRadioTab,
-    phone: _phoneLayout,
   );
-
-  /// Whether the window has the phone layout, noted in [build] without
-  /// depending on the window size; [_mobileScaffold] rebuilds on a change.
-  late bool _phoneLayout = _readPhoneLayout();
-
-  bool _readPhoneLayout() {
-    final media = context.getInheritedWidgetOfExactType<MediaQuery>()?.data;
-    return media != null && shellPhoneLayout(media.size);
-  }
 
   /// The destinations of the bar, rail or sidebar, in order.
   List<ShellTab> _tabOrder(AppSettings settings) => shellTabOrder(
@@ -1265,11 +1255,9 @@ class _MainShellState extends ConsumerState<MainShell>
     final heroAnimationsEnabled = ref.watch(
       settingsProvider.select((s) => s.heroAnimationsEnabled),
     );
-    _phoneLayout = _readPhoneLayout();
     final settingsTab = shellSettingsIsTab(
       mornye: context.isMornye,
       showRadio: showRadio,
-      phone: _phoneLayout,
     );
     final order = shellTabOrder(
       showRadio: showRadio,
@@ -1327,8 +1315,8 @@ class _MainShellState extends ConsumerState<MainShell>
         heroAnimationsEnabled: heroAnimationsEnabled,
         child: const HomeTab(mode: HomeTabMode.search),
       ),
-      // Phones and tablets open Settings as a page instead. The TV keeps
-      // its categories over the whole screen.
+      // Without its tab Settings opens as a page. The TV keeps its
+      // categories over the whole screen.
       if (settingsTab && isAndroidTv)
         const SettingsTab(key: ValueKey('tab-settings'))
       else if (settingsTab)
@@ -1623,8 +1611,8 @@ class _MainShellState extends ConsumerState<MainShell>
                     ),
                     label: l10n.mornyeSearch,
                   ),
-          // TV and Material tablets list Settings here; phones open it from
-          // Home's profile button.
+          // TV lists Settings here, Material in Radio's place; else Home's
+          // profile button opens it.
           ShellTab.settings =>
             mornye
                 ? NavigationDestination(
@@ -1655,13 +1643,6 @@ class _MainShellState extends ConsumerState<MainShell>
     final phone = shellPhoneLayout(screenSize);
     // A Material tablet: the phone's floating chrome at a tablet's width.
     final wide = !context.isMornye && !phone;
-    // A tablet lists Settings where a phone does not: build the destinations
-    // again once the window crosses over.
-    if (phone != _phoneLayout) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _readPhoneLayout() != _phoneLayout) setState(() {});
-      });
-    }
     // Material follows its expanded window class: landscape tablets get the
     // rail, portrait tablets keep the bottom bar. Mornye keeps a bottom tab
     // bar on tablets, compact and centered once the window is expanded, and

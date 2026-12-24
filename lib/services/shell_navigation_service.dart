@@ -5,17 +5,14 @@ import 'package:mornye/utils/desktop_platform.dart';
 
 enum ShellTab { home, library, radio, repository, settings, search }
 
-/// Whether a window of [size] has the phone layout, where Settings opens from
-/// Home's profile button instead of the bar.
+/// Whether a window of [size] has the phone layout.
 bool shellPhoneLayout(Size size) => size.shortestSide < 600;
 
-/// Whether Settings is a destination. Desktop and TV always list it, Material
-/// tablets while Radio leaves the bar room, phones never.
-bool shellSettingsIsTab({
-  required bool mornye,
-  required bool showRadio,
-  required bool phone,
-}) => isDesktopPlatform || isAndroidTv || (!mornye && !phone && !showRadio);
+/// Whether Settings is a destination. Desktop and TV always list it, a
+/// Material phone or tablet while Radio leaves the bar room. Elsewhere Home's
+/// profile button opens it.
+bool shellSettingsIsTab({required bool mornye, required bool showRadio}) =>
+    isDesktopPlatform || isAndroidTv || (!mornye && !showRadio);
 
 /// The destinations in order: Home, Library, Radio when switched on, the
 /// Store when shown, Search, then Settings where it is a destination.

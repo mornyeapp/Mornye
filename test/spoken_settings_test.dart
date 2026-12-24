@@ -193,7 +193,7 @@ void main() {
           mornye: mornye,
           size: const Size(900, 1200),
         );
-        // Only a Material tablet gives the tab Settings' place in the bar.
+        // Only Material gives the tab Settings' place in the bar.
         expect(
           find.textContaining('profile button'),
           mornye ? findsNothing : findsOneWidget,
@@ -214,8 +214,11 @@ void main() {
       );
       AppSettings settings() => container.read(settingsProvider);
       expect(settings().showsRadioTab, isTrue);
-      // A phone never lists Settings in the bar, so the tab moves nothing.
-      expect(find.textContaining('profile button'), findsNothing);
+      // Mornye never lists Settings in the bar, so the tab moves nothing.
+      expect(
+        find.textContaining('profile button'),
+        mornye ? findsNothing : findsOneWidget,
+      );
 
       await _tap(tester, 'Radio tab');
       expect(settings().showsRadioTab, isFalse);

@@ -22,30 +22,7 @@ void main() {
     );
   });
 
-  test('a phone bar never lists Settings', () {
-    debugDesktopPlatformOverride = false;
-    addTearDown(() => debugDesktopPlatformOverride = null);
-    for (final mornye in [false, true]) {
-      for (final showRadio in [false, true]) {
-        // Home's profile button opens Settings on every phone.
-        expect(
-          shellSettingsIsTab(mornye: mornye, showRadio: showRadio, phone: true),
-          false,
-        );
-        for (final showStore in [false, true]) {
-          final order = shellTabOrder(
-            showRadio: showRadio,
-            showStore: showStore,
-            settingsTab: false,
-          );
-          expect(order, isNot(contains(ShellTab.settings)));
-          expect(order.length, lessThanOrEqualTo(5));
-        }
-      }
-    }
-  });
-
-  test('a tablet bar holds Settings or Radio, never more than five', () {
+  test('a bar holds Settings or Radio, never more than five', () {
     debugDesktopPlatformOverride = false;
     addTearDown(() => debugDesktopPlatformOverride = null);
     for (final mornye in [false, true]) {
@@ -53,7 +30,6 @@ void main() {
         final settingsTab = shellSettingsIsTab(
           mornye: mornye,
           showRadio: showRadio,
-          phone: false,
         );
         // Material lists Settings while Radio is off; Mornye never does.
         expect(settingsTab, !mornye && !showRadio);
@@ -82,16 +58,7 @@ void main() {
     addTearDown(() => debugDesktopPlatformOverride = null);
     for (final mornye in [false, true]) {
       for (final showRadio in [false, true]) {
-        for (final phone in [false, true]) {
-          expect(
-            shellSettingsIsTab(
-              mornye: mornye,
-              showRadio: showRadio,
-              phone: phone,
-            ),
-            true,
-          );
-        }
+        expect(shellSettingsIsTab(mornye: mornye, showRadio: showRadio), true);
       }
     }
     expect(

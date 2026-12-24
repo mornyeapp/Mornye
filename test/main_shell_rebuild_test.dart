@@ -49,6 +49,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
@@ -558,7 +559,7 @@ void main() {
       mornye: false,
       style: style,
       size: _portraitTablet,
-      // A Material tablet lists Settings only while Radio is off.
+      // Material lists Settings only while Radio is off.
       settings: _radioOff,
     );
     ShellNavigationService.requestTab(ShellTab.settings);
@@ -1098,58 +1099,76 @@ void main() {
     expect(clippedShell, findsNothing);
   });
 
-  testWidgets('the Radio tab takes the place of Settings on a Material tablet '
-      'and gives it back', (tester) async {
-    await pumpShell(
-      tester,
-      desktop: false,
-      mornye: false,
-      size: _portraitTablet,
-      settings: _radioOff,
+  testWidgets('Mornye keeps Settings behind the profile button without Radio', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: true, settings: _radioOff);
+    expect(
+      find.descendant(
+        of: find.byType(MornyeTabBar),
+        matching: find.text('Settings'),
+      ),
+      findsNothing,
     );
-    // A tablet floats the phone's bar, which names every destination in a
-    // tooltip.
-    final bar = find.byType(FloatingNavigationBar);
-    Finder destination(String label) =>
-        find.descendant(of: bar, matching: findByTooltip(label));
-    final settings = ProviderScope.containerOf(
-      tester.element(find.byType(MainShell)),
-    ).read(settingsProvider.notifier);
-    // Switched off: Settings is in the bar and Home has no profile button.
-    expect(destination('Settings'), findsOneWidget);
-    expect(destination('Radio'), findsNothing);
-    expect(find.byType(HomeProfileButton), findsNothing);
-    ShellNavigationService.requestTab(ShellTab.settings);
-    await settle(tester);
-    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
-
-    // Switched on from Settings: its tab is gone, so Home shows meanwhile.
-    settings.setShowRadioTab(true);
-    await settle(tester);
-    await settle(tester);
-    expect(destination('Settings'), findsNothing);
-    expect(destination('Radio'), findsOneWidget);
-    expect(find.byType(HomeTab).hitTestable(), findsOneWidget);
-    expect(find.byType(HomeProfileButton), findsOneWidget);
-    // Settings now opens as a page, once.
-    ShellNavigationService.requestTab(ShellTab.settings);
-    await settle(tester);
-    ShellNavigationService.requestTab(ShellTab.settings);
-    await settle(tester);
-    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
-    expect(find.byType(HomeTab).hitTestable(), findsNothing);
-    Navigator.of(tester.element(find.byType(SettingsTab))).pop();
-    await settle(tester);
-
-    // Switched off again without leaving Home: back on the Settings tab.
-    settings.setShowRadioTab(false);
-    await settle(tester);
-    await settle(tester);
-    expect(destination('Radio'), findsNothing);
-    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
-    expect(find.byType(HomeProfileButton), findsNothing);
-    expect(tester.takeException(), isNull);
+    expect(find.byType(HomeProfileButton).hitTestable(), findsOneWidget);
   });
+
+  for (final (device, size) in [('phone', null), ('tablet', _portraitTablet)]) {
+    testWidgets(
+      'the Radio tab takes the place of Settings on a Material $device '
+      'and gives it back',
+      (tester) async {
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: false,
+          size: size,
+          settings: _radioOff,
+        );
+        // The floating bar names every destination in a tooltip.
+        final bar = find.byType(FloatingNavigationBar);
+        Finder destination(String label) =>
+            find.descendant(of: bar, matching: findByTooltip(label));
+        final settings = ProviderScope.containerOf(
+          tester.element(find.byType(MainShell)),
+        ).read(settingsProvider.notifier);
+        // Switched off: Settings is in the bar and Home has no profile button.
+        expect(destination('Settings'), findsOneWidget);
+        expect(destination('Radio'), findsNothing);
+        expect(find.byType(HomeProfileButton), findsNothing);
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+
+        // Switched on from Settings: its tab is gone, so Home shows meanwhile.
+        settings.setShowRadioTab(true);
+        await settle(tester);
+        await settle(tester);
+        expect(destination('Settings'), findsNothing);
+        expect(destination('Radio'), findsOneWidget);
+        expect(find.byType(HomeTab).hitTestable(), findsOneWidget);
+        expect(find.byType(HomeProfileButton), findsOneWidget);
+        // Settings now opens as a page, once.
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+        expect(find.byType(HomeTab).hitTestable(), findsNothing);
+        Navigator.of(tester.element(find.byType(SettingsTab))).pop();
+        await settle(tester);
+
+        // Switched off again without leaving Home: back on the Settings tab.
+        settings.setShowRadioTab(false);
+        await settle(tester);
+        await settle(tester);
+        expect(destination('Radio'), findsNothing);
+        expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+        expect(find.byType(HomeProfileButton), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final (device, size) in [('phone', null), ('tablet', _portraitTablet)]) {
     testWidgets(
