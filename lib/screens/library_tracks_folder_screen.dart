@@ -128,14 +128,7 @@ class _LibraryTracksFolderScreenState
   final _leavingRows = LeavingRows<String>();
 
   /// Find narrows the rows; the header, Play and lookups keep every song.
-  final _find = CollectionFind();
-  final _findMatcher = CollectionFindMatcher<CollectionTrackEntry>(
-    (entry) => collectionFindSongText(
-      entry.track.name,
-      entry.track.artistName,
-      entry.track.albumName,
-    ),
-  );
+  final _find = CollectionTrackFind();
 
   List<CollectionTrackEntry>? _orderDraft;
   List<String> _orderBefore = const [];
@@ -370,7 +363,7 @@ class _LibraryTracksFolderScreenState
     };
   }
 
-  Future<void> _removeSelected(List<CollectionTrackEntry> entries) async {
+  Future<void> _removeSelected() async {
     final keysToRemove = selectedIds.toSet();
     if (keysToRemove.isEmpty) return;
 
@@ -394,9 +387,8 @@ class _LibraryTracksFolderScreenState
         break;
     }
 
-    exitSelectionMode();
-
     if (!mounted) return;
+    exitSelectionMode();
     showAppSnackBar(
       context,
       content: Text(context.l10n.collectionRemovedTracks(count)),
@@ -422,26 +414,6 @@ class _LibraryTracksFolderScreenState
       context,
       content: Text(context.l10n.collectionRemovedTracks(removed)),
     );
-  }
-
-  void _downloadSelected(List<CollectionTrackEntry> entries) {
-    _downloadAll(
-      entries
-          .where((entry) => selectedIds.contains(entry.key))
-          .map((entry) => entry.track)
-          .toList(growable: false),
-      onQueued: exitSelectionMode,
-    );
-  }
-
-  void _addSelectedToPlaylist(List<CollectionTrackEntry> entries) {
-    final selectedTracks = entries
-        .where((e) => selectedIds.contains(e.key))
-        .map((e) => e.track)
-        .toList(growable: false);
-    if (selectedTracks.isEmpty) return;
-
-    showAddTracksToPlaylistSheet(context, ref, selectedTracks);
   }
 
   @override
@@ -498,12 +470,13 @@ class _LibraryTracksFolderScreenState
     entries = _orderDraft ?? _sortedEntries(entries, sort);
     _folderData.update(entries);
     // Where each shown song stands in the whole list, while Find narrows it.
-    final findRows = _editingOrder
-        ? null
-        : _findMatcher.rows(entries, _find.query);
-    final shownEntries = collectionFindShown(entries, findRows);
-    final ids = collectionFindShown(_folderData.ids, findRows);
-    pruneSelection(findRows == null ? _folderData.keys : ids.toSet());
+    final folderTracks = _folderData.tracks;
+    if (_find.update(folderTracks, _folderData.ids, enabled: !_editingOrder)) {
+      slideSelectIds = _find.ids;
+      if (isSelectionMode) pruneSelection(_find.keys);
+    }
+    final findRows = _find.rows;
+    final ids = _find.ids;
 
     final title = switch (widget.mode) {
       LibraryTracksFolderMode.wishlist => context.l10n.collectionWishlist,
@@ -536,32 +509,29 @@ class _LibraryTracksFolderScreenState
           context.l10n.collectionAddToPlaylist,
         ),
     };
-    final folderTracks = _folderData.tracks;
     final rowHistory = _editingOrder ? null : _folderData.historyForRows;
     // New words lay out their rows at once; a song removed while they stay
     // still closes up.
-    final rowSlots = _leavingRows.slots(
-      ids,
-      membership: findRows == null ? _folderData.keys : null,
-      animate:
-          !isDesktopPlatform &&
-          rowHistory != null &&
-          materialRefreshedLayout(context) &&
-          !MediaQuery.disableAnimationsOf(context),
-      identity: (
-        widget.mode,
-        widget.playlistId,
-        sort,
-        findRows == null ? null : _find.query.terms.join(' '),
-      ),
-    );
+    final rowSlots = isDesktopPlatform
+        ? ids
+        : _leavingRows.slots(
+            ids,
+            membership: _find.keys,
+            animate:
+                rowHistory != null &&
+                materialRefreshedLayout(context) &&
+                !MediaQuery.disableAnimationsOf(context),
+            identity: (
+              widget.mode,
+              widget.playlistId,
+              sort,
+              findRows == null ? null : _find.query.terms.join(' '),
+            ),
+          );
     // Only while a row closes up do slots and songs differ.
     final rowIndex = identical(rowSlots, ids)
         ? null
-        : {
-            for (var i = 0; i < shownEntries.length; i++)
-              shownEntries[i].key: i,
-          };
+        : {for (var i = 0; i < ids.length; i++) ids[i]: i};
     // A found song's place in the whole list, which it plays from.
     int whole(int index) => findRows?[index] ?? index;
     final needsSongFiles =
@@ -570,7 +540,6 @@ class _LibraryTracksFolderScreenState
     final artworkSources = needsSongFiles && folderTracks.isNotEmpty
         ? ref.watch(collectionArtworkSourcesProvider(folderTracks)).value
         : null;
-    slideSelectIds = ids;
     // The desktop table builds every row at once, so one lookup answers the
     // covers the rows cannot load from their own stored path.
     List<String?>? resolvedCovers;
@@ -586,7 +555,7 @@ class _LibraryTracksFolderScreenState
       isSelectionMode: showsSelectionBar,
       onExitSelectionMode: exitSelectionMode,
       selectionBarBuilder: showsSelectionBar
-          ? _selectionBarBuilder(context, colorScheme, entries, ids)
+          ? _selectionBarBuilder(context, colorScheme, ids)
           : null,
       appBar: _find.isOpen && !isDesktopPlatform
           ? CollectionFindBar(find: _find, title: title, onClose: _closeFind)
@@ -652,7 +621,7 @@ class _LibraryTracksFolderScreenState
               message: emptySubtitle,
             ),
           )
-        else if (shownEntries.isEmpty)
+        else if (ids.isEmpty)
           const CollectionFindNoMatch()
         else if (_editingOrder)
           CollectionReorderSliver(
@@ -672,7 +641,7 @@ class _LibraryTracksFolderScreenState
           )
         else if (isDesktopPlatform && rowHistory != null)
           TrackListTable(
-            tracks: collectionFindShown(folderTracks, findRows),
+            tracks: _find.tracks,
             ids: ids,
             historyForRow: rowHistory,
             sourceIndexes: findRows,
@@ -680,16 +649,13 @@ class _LibraryTracksFolderScreenState
             selectedIds: selectedIds,
             onSelect: applyDesktopClick,
             onActivate: (index) => _activateEntry(
-              entries,
               folderTracks,
               ref.read(rowHistory(whole(index))),
               whole(index),
             ),
             onContextMenu: (index, position) => showSelectionMenu(
-              entries[whole(index)].key,
+              ids[index],
               () => _showEntryMenu(
-                context,
-                entries,
                 folderTracks,
                 ref.read(rowHistory(whole(index))),
                 whole(index),
@@ -698,20 +664,11 @@ class _LibraryTracksFolderScreenState
             ),
             showArtwork: true,
             showAlbum: true,
-            showQuality: findRows == null
-                ? null
-                : folderTracks.any(
-                    (track) => track.audioQuality?.isNotEmpty ?? false,
-                  ),
+            showQuality: _find.showQuality,
             covers: _folderData.needsDesktopCoverLookup
-                ? switch (_folderData.desktopCovers(resolvedCovers)) {
-                    final covers? => collectionFindShown(covers, findRows),
-                    null => null,
-                  }
+                ? _folderData.desktopCovers(resolvedCovers)
                 : null,
-            artworkSources: artworkSources == null
-                ? null
-                : collectionFindShown(artworkSources, findRows),
+            artworkSources: artworkSources,
           )
         else if (rowHistory != null)
           SliverPadding(
@@ -731,8 +688,8 @@ class _LibraryTracksFolderScreenState
                       onGone: () => setState(() => _leavingRows.gone(key)),
                     );
                   }
-                  final entry = shownEntries[index];
                   final trackIndex = whole(index);
+                  final entry = entries[trackIndex];
                   final isSelected = selectedIds.contains(entry.key);
                   return LeavingRow.live(
                     _leavingRows,
@@ -807,27 +764,18 @@ class _LibraryTracksFolderScreenState
         }
       },
       child: DesktopListScope(
-        onSelectAll: shownEntries.isEmpty || _editingOrder
-            ? null
-            : () => selectAll(ids),
+        onSelectAll: ids.isEmpty || _editingOrder ? null : () => selectAll(ids),
         onClearSelection: _editingOrder
             ? _cancelOrder
             : isSelectionMode
             ? exitSelectionMode
             : null,
-        onDelete: isSelectionMode ? () => _removeSelected(entries) : null,
+        onDelete: isSelectionMode ? _removeSelected : null,
         onActivate: () {
           if (!isDesktopPlatform || rowHistory == null) return;
-          final index = entries.indexWhere(
-            (entry) => entry.key == selectionAnchorId,
-          );
-          if (index >= 0) {
-            _activateEntry(
-              entries,
-              folderTracks,
-              ref.read(rowHistory(index)),
-              index,
-            );
+          final index = _folderData.indexOf(selectionAnchorId);
+          if (index != null) {
+            _activateEntry(folderTracks, ref.read(rowHistory(index)), index);
           }
         },
         child: scaffold,
@@ -839,12 +787,11 @@ class _LibraryTracksFolderScreenState
   /// (a download or a Local Library song), downloads a wishlist one, and
   /// otherwise opens what the mobile row opens.
   Future<void> _activateEntry(
-    List<CollectionTrackEntry> entries,
     List<Track> tracks,
     bool inHistory,
     int index,
   ) async {
-    final track = entries[index].track;
+    final track = tracks[index];
     if (inHistory) {
       await _playFrom(tracks, index);
     } else if (widget.mode == LibraryTracksFolderMode.wishlist) {
@@ -879,12 +826,14 @@ class _LibraryTracksFolderScreenState
     }
   }
 
-  CollectionTrackFilesRequest _selectedTrackFiles(
-    List<CollectionTrackEntry> entries,
-  ) => CollectionTrackFilesRequest([
-    for (final entry in entries)
-      if (selectedIds.contains(entry.key)) entry.track,
-  ]);
+  CollectionTrackFilesRequest get _selectedTrackFiles =>
+      CollectionTrackFilesRequest(_folderData.selectedTracks(selectedIds));
+
+  Future<void> _downloadSelected(List<Track> tracks) =>
+      _downloadAll(tracks, onQueued: exitSelectionMode);
+
+  Future<void> _addSelectedToPlaylist(List<Track> tracks) =>
+      showAddTracksToPlaylistSheet(context, ref, tracks);
 
   Future<void> _queueSelectedAsFlac(List<LocalLibraryItem> items) =>
       queueLocalTracksAsFlac(
@@ -923,18 +872,19 @@ class _LibraryTracksFolderScreenState
     }
   }
 
-  Future<void> _deleteSelectedFiles(List<PlayableMedia> media) async {
-    final paths = {
-      for (final item in media)
-        if (!item.isNetwork && !isCueVirtualPath(item.source)) item.source,
-    }.toList();
+  Set<String> _localPaths(List<PlayableMedia> media) => {
+    for (final item in media)
+      if (!item.isNetwork && !isCueVirtualPath(item.source)) item.source,
+  };
+
+  Future<void> _deleteSelectedFiles(Set<String> paths) async {
     if (paths.isEmpty || _trackActionInProgress) return;
     final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _trackActionInProgress = true);
     try {
       await confirmAndDeleteTracks(
         context: context,
-        ids: paths,
+        ids: paths.toList(),
         message: context.l10n.collectionDeleteFilesMessage(paths.length),
         deleteItem: deleteFile,
         persistDeletedItems: (deleted) =>
@@ -954,8 +904,6 @@ class _LibraryTracksFolderScreenState
   /// the selection the row joins, after the row's own Play and details, which
   /// end the selection.
   Future<bool> _showEntryMenu(
-    BuildContext context,
-    List<CollectionTrackEntry> entries,
     List<Track> tracks,
     bool inHistory,
     int index,
@@ -963,7 +911,7 @@ class _LibraryTracksFolderScreenState
   ) async {
     final l10n = context.l10n;
     final count = selectedIds.length;
-    final request = _selectedTrackFiles(entries);
+    final request = _selectedTrackFiles;
     final flacCandidates = ref
         .read(collectionTrackFlacCandidatesProvider(request).future)
         .catchError((Object _) => <LocalLibraryItem>[]);
@@ -972,93 +920,108 @@ class _LibraryTracksFolderScreenState
         .catchError((Object _) => <PlayableMedia>[]);
     final flacEligible = await flacCandidates;
     final canPlay = inHistory || await _hasFile(tracks[index]);
-    if (!mounted ||
-        !context.mounted ||
-        request != _selectedTrackFiles(entries)) {
-      return false;
-    }
+    if (!mounted || request != _selectedTrackFiles) return false;
     final showPlayer = ref.read(playerUiEnabledProvider);
-    final localCount = media
-        .where((item) => !item.isNetwork && !isCueVirtualPath(item.source))
-        .map((item) => item.source)
-        .toSet()
-        .length;
+    final paths = _localPaths(media);
+    final groups = <List<ContextMenuAction>>[
+      [
+        if (canPlay)
+          ContextMenuAction(
+            icon: Icons.play_arrow,
+            label: l10n.tooltipPlay,
+            onSelected: () {
+              exitSelectionMode();
+              _playFrom(tracks, index);
+            },
+          ),
+        if (count == 1)
+          ContextMenuAction(
+            icon: Icons.info_outline,
+            label: l10n.desktopMenuShowDetails,
+            onSelected: () {
+              exitSelectionMode();
+              _openCollectionTrack(context, ref, tracks[index]);
+            },
+          ),
+      ],
+      [
+        if (flacEligible.isNotEmpty)
+          ContextMenuAction(
+            icon: Icons.download_for_offline_outlined,
+            label: '${l10n.queueFlacAction} (${flacEligible.length})',
+            onSelected: () => _queueSelectedAsFlac(flacEligible),
+          ),
+        if (showPlayer && media.isNotEmpty)
+          for (final next in [true, false])
+            ContextMenuAction(
+              icon: next ? Icons.playlist_play : Icons.queue_music,
+              label: next ? l10n.trackPlayNext : l10n.trackAddToQueue,
+              onSelected: () => _playSelectedFiles(media, playNext: next),
+            ),
+        if (widget.mode == LibraryTracksFolderMode.wishlist)
+          ContextMenuAction(
+            icon: Icons.download,
+            label: '${l10n.settingsDownload} ($count)',
+            onSelected: () => _downloadSelected(request.tracks),
+          ),
+        if (deviceTransferSupported && paths.isNotEmpty)
+          ContextMenuAction(
+            icon: Icons.usb_rounded,
+            label: l10n.deviceTransfer,
+            onSelected: () => _transferSelected(media, count),
+          ),
+        ContextMenuAction(
+          icon: Icons.playlist_add,
+          label: '${l10n.collectionAddToPlaylist} ($count)',
+          onSelected: () => _addSelectedToPlaylist(request.tracks),
+        ),
+      ],
+      if (widget.mode != LibraryTracksFolderMode.wishlist)
+        desktopLinkTransferTrackActions(
+          context,
+          ref,
+          request.tracks,
+          onDone: exitSelectionMode,
+        ),
+      [
+        ContextMenuAction(
+          icon: Icons.remove_circle_outline,
+          label: '$_removeLabel ($count)',
+          destructive: true,
+          onSelected: _removeSelected,
+        ),
+        if (paths.isNotEmpty)
+          ContextMenuAction(
+            icon: Icons.delete_outline,
+            label: l10n.selectionDeleteTracksCount(paths.length),
+            destructive: true,
+            onSelected: () => _deleteSelectedFiles(paths),
+          ),
+      ],
+    ];
+    // Sync may have removed or replaced a song while the menu was open.
+    // The menu and its resolved files belong to the same selection.
     return showContextMenu(
       context,
       position: position,
       groups: [
-        [
-          if (canPlay)
-            ContextMenuAction(
-              icon: Icons.play_arrow,
-              label: l10n.tooltipPlay,
-              onSelected: () {
-                exitSelectionMode();
-                _playFrom(tracks, index);
-              },
-            ),
-          if (count == 1)
-            ContextMenuAction(
-              icon: Icons.info_outline,
-              label: l10n.desktopMenuShowDetails,
-              onSelected: () {
-                exitSelectionMode();
-                _openCollectionTrack(this.context, ref, tracks[index]);
-              },
-            ),
-        ],
-        [
-          if (flacEligible.isNotEmpty)
-            ContextMenuAction(
-              icon: Icons.download_for_offline_outlined,
-              label: '${l10n.queueFlacAction} (${flacEligible.length})',
-              onSelected: () => _queueSelectedAsFlac(flacEligible),
-            ),
-          if (showPlayer && media.isNotEmpty)
-            for (final next in [true, false])
+        for (final group in groups)
+          [
+            for (final action in group)
               ContextMenuAction(
-                icon: next ? Icons.playlist_play : Icons.queue_music,
-                label: next ? l10n.trackPlayNext : l10n.trackAddToQueue,
-                onSelected: () => _playSelectedFiles(media, playNext: next),
+                icon: action.icon,
+                label: action.label,
+                destructive: action.destructive,
+                checked: action.checked,
+                onSelected: action.onSelected == null
+                    ? null
+                    : () {
+                        if (mounted && request == _selectedTrackFiles) {
+                          action.onSelected!();
+                        }
+                      },
               ),
-          if (widget.mode == LibraryTracksFolderMode.wishlist)
-            ContextMenuAction(
-              icon: Icons.download,
-              label: '${l10n.settingsDownload} ($count)',
-              onSelected: () => _downloadSelected(entries),
-            ),
-          if (deviceTransferSupported && localCount > 0)
-            ContextMenuAction(
-              icon: Icons.usb_rounded,
-              label: l10n.deviceTransfer,
-              onSelected: () => _transferSelected(media, count),
-            ),
-          ContextMenuAction(
-            icon: Icons.playlist_add,
-            label: '${l10n.collectionAddToPlaylist} ($count)',
-            onSelected: () => _addSelectedToPlaylist(entries),
-          ),
-        ],
-        if (widget.mode != LibraryTracksFolderMode.wishlist)
-          desktopLinkTransferTrackActions(context, ref, [
-            for (final entry in entries)
-              if (selectedIds.contains(entry.key)) entry.track,
-          ], onDone: exitSelectionMode),
-        [
-          ContextMenuAction(
-            icon: Icons.remove_circle_outline,
-            label: '$_removeLabel ($count)',
-            destructive: true,
-            onSelected: () => _removeSelected(entries),
-          ),
-          if (localCount > 0)
-            ContextMenuAction(
-              icon: Icons.delete_outline,
-              label: l10n.selectionDeleteTracksCount(localCount),
-              destructive: true,
-              onSelected: () => _deleteSelectedFiles(media),
-            ),
-        ],
+          ],
       ],
     );
   }
@@ -1066,12 +1029,11 @@ class _LibraryTracksFolderScreenState
   CollectionSelectionBarBuilder _selectionBarBuilder(
     BuildContext context,
     ColorScheme colorScheme,
-    List<CollectionTrackEntry> entries,
     List<String> ids,
   ) {
     final selectedCount = selectedIds.length;
     final isWishlist = widget.mode == LibraryTracksFolderMode.wishlist;
-    final request = _selectedTrackFiles(entries);
+    final request = _selectedTrackFiles;
     final files = selectedCount == 0
         ? const <PlayableMedia>[]
         : ref.watch(collectionTrackFilesProvider(request)).value ??
@@ -1081,11 +1043,8 @@ class _LibraryTracksFolderScreenState
         : ref.watch(collectionTrackFlacCandidatesProvider(request)).value ??
               const <LocalLibraryItem>[];
     final showPlayer = ref.watch(playerUiEnabledProvider);
-    final localCount = files
-        .where((item) => !item.isNetwork && !isCueVirtualPath(item.source))
-        .map((item) => item.source)
-        .toSet()
-        .length;
+    final paths = _localPaths(files);
+    final localCount = paths.length;
     final canPlay = files.isNotEmpty && !_trackActionInProgress;
     final deleteLabel = context.l10n.selectionDeleteTracksCount(localCount);
 
@@ -1134,7 +1093,7 @@ class _LibraryTracksFolderScreenState
                 icon: Icons.download,
                 label: '${context.l10n.settingsDownload} ($selectedCount)',
                 onPressed: selectedCount > 0
-                    ? () => _downloadSelected(entries)
+                    ? () => _downloadSelected(request.tracks)
                     : null,
                 colorScheme: colorScheme,
               ),
@@ -1143,7 +1102,7 @@ class _LibraryTracksFolderScreenState
               icon: Icons.playlist_add,
               label: '${context.l10n.collectionAddToPlaylist} ($selectedCount)',
               onPressed: selectedCount > 0
-                  ? () => _addSelectedToPlaylist(entries)
+                  ? () => _addSelectedToPlaylist(request.tracks)
                   : null,
               colorScheme: colorScheme,
             ),
@@ -1162,9 +1121,7 @@ class _LibraryTracksFolderScreenState
             // the Library selection bar.
             SelectionActionButton(
               id: SelectionActionId.removeFromList,
-              onPressed: selectedCount > 0
-                  ? () => _removeSelected(entries)
-                  : null,
+              onPressed: selectedCount > 0 ? _removeSelected : null,
               icon: Icons.remove_circle_outline,
               colorScheme: colorScheme,
               label: selectedCount > 0
@@ -1180,7 +1137,7 @@ class _LibraryTracksFolderScreenState
                 destructive: true,
                 onPressed: _trackActionInProgress
                     ? null
-                    : () => _deleteSelectedFiles(files),
+                    : () => _deleteSelectedFiles(paths),
               ),
           ],
         ),
@@ -1190,7 +1147,7 @@ class _LibraryTracksFolderScreenState
             count: _trackActionInProgress ? 0 : localCount,
             colorScheme: colorScheme,
             label: deleteLabel,
-            onPressed: () => _deleteSelectedFiles(files),
+            onPressed: () => _deleteSelectedFiles(paths),
           ),
         ],
       ],

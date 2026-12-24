@@ -12,10 +12,12 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/track_artwork_thumbnail.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/scroll_rebuilds.dart';
@@ -391,6 +393,101 @@ void main() {
     await tester.pump();
     expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
     expect(identical(tester.widget<Text>(title), text), isTrue);
+  });
+
+  testWidgets('a large playlist builds controls only for nearby songs', (
+    tester,
+  ) async {
+    final ids = List.generate(4000, (i) => i.toString().padLeft(4, '0'));
+    final built = <int>[];
+    Widget table(List<String> ids) => _app(
+      CustomScrollView(
+        slivers: [
+          TrackListTable(
+            tracks: [
+              for (final id in ids)
+                Track(
+                  id: id,
+                  name: 'Song $id',
+                  artistName: 'A',
+                  albumName: 'B',
+                  duration: 9,
+                ),
+            ],
+            ids: ids,
+            selectedIds: const {},
+            onSelect: (_, _, _) {},
+            onActivate: (_) {},
+            rowAction: (index) {
+              built.add(index);
+              return const SizedBox.square(dimension: 20);
+            },
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(table(ids));
+    await tester.pumpAndSettle();
+    expect(find.text('Song 0000'), findsOneWidget);
+    expect(built.length, inInclusiveRange(1, 40));
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('Title'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Song 3999'), findsOneWidget);
+    expect(built.length, lessThan(80));
+    expect(built.toSet(), hasLength(built.length));
+    // A departing list can finish laying out an unseen row after replacement.
+    final outgoing = tester
+        .widget<SliverTrackTable>(find.byType(SliverTrackTable))
+        .rows;
+    await tester.pumpWidget(table(['new']));
+    await tester.pumpAndSettle();
+    expect(find.text('Song new'), findsOneWidget);
+    expect(outgoing[2000].trailing, isNotNull);
+    expect(built.last, 2000);
+  });
+
+  testWidgets('filtered playlist artwork follows the original song index', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        CustomScrollView(
+          slivers: [
+            TrackListTable(
+              tracks: const [
+                Track(
+                  id: 'c',
+                  name: 'Three',
+                  artistName: 'A',
+                  albumName: 'B',
+                  duration: 9,
+                ),
+              ],
+              ids: const ['c'],
+              sourceIndexes: const [2],
+              covers: const [null, null, ''],
+              artworkSources: const ['a', 'b', 'c'],
+              showArtwork: true,
+              selectedIds: const {},
+              onSelect: (_, _, _) {},
+              onActivate: (_) {},
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rows = tester
+        .widget<SliverTrackTable>(find.byType(SliverTrackTable))
+        .rows;
+    expect((rows.single.leading as TrackArtworkThumbnail).source, 'c');
+    final cover = tester.widget<LocalOrNetworkCoverImage>(
+      find.byType(LocalOrNetworkCoverImage),
+    );
+    expect(cover.songFile, 'c');
+    expect(cover.url, '');
   });
 
   testWidgets('TrackListTable keeps its rows across a selection change', (

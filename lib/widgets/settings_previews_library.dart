@@ -242,7 +242,8 @@ class LibraryOpenViewPreview extends StatelessWidget with SettingsMockup {
       0,
       libraryPreviewPages.indexOf(view == 'singles' ? 'albums' : view),
     );
-    final ink = _ScreenInk.of(context);
+    final ink = _screenInkOf(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return SettingsPreviewMotion<Offset>(
       value: Offset(page.toDouble(), view == 'singles' ? 1 : 0),
       lerp: (a, b, t) => Offset.lerp(a, b, t)!,
@@ -251,19 +252,13 @@ class LibraryOpenViewPreview extends StatelessWidget with SettingsMockup {
         painter: _LibraryViewPainter(
           page: value.dx,
           singles: value.dy,
-          rtl: Directionality.of(context) == TextDirection.rtl,
+          rtl: rtl,
           ink: ink,
-          window: _windowInkOf(context),
         ),
       ),
     );
   }
 }
-
-/// A computer's colours for its window drawings, or null on a phone.
-SettingsWindowInk? _windowInkOf(BuildContext context) => isDesktopPlatform
-    ? SettingsWindowInk.of(Theme.of(context).colorScheme)
-    : null;
 
 class _LibraryViewPainter extends CustomPainter {
   _LibraryViewPainter({
@@ -271,7 +266,6 @@ class _LibraryViewPainter extends CustomPainter {
     required this.singles,
     required this.rtl,
     required this.ink,
-    this.window,
   });
 
   final double page;
@@ -279,12 +273,9 @@ class _LibraryViewPainter extends CustomPainter {
   final bool rtl;
   final _ScreenInk ink;
 
-  /// A computer draws its window in place of a phone.
-  final SettingsWindowInk? window;
-
   @override
   void paint(Canvas canvas, Size size) {
-    if (window case final window?) {
+    if (ink.window case final window?) {
       paintSettingsWindow(
         canvas,
         settingsWindowIn(size),
@@ -310,8 +301,7 @@ class _LibraryViewPainter extends CustomPainter {
       old.page != page ||
       old.singles != singles ||
       old.rtl != rtl ||
-      old.window != window ||
-      !old.ink.same(ink);
+      old.ink != ink;
 }
 
 // A computer window's Library, in window points: the page starts at
@@ -614,50 +604,42 @@ const _phoneHeight = 136.0;
 const _screen = Size(393, 851);
 
 /// The colours a small copy of the app paints with.
-class _ScreenInk {
-  _ScreenInk.of(BuildContext context)
-    : this._(Theme.of(context).colorScheme, settingsGroupColor(context));
+typedef _ScreenInk = ({
+  Color page,
+  Color group,
+  Color frame,
+  Color thumb,
+  Color chrome,
+  Color text,
+  Color quiet,
+  Color button,
+  Color onButton,
+  Color accent,
+  Color onAccent,
+  Color lit,
+  SettingsWindowInk? window,
+});
 
-  _ScreenInk._(ColorScheme scheme, this.group)
-    : page = scheme.surface,
-      frame = scheme.outlineVariant,
-      thumb = scheme.surfaceContainerHighest,
-      chrome = scheme.surfaceContainerHigh,
-      text = scheme.onSurface,
-      quiet = scheme.onSurfaceVariant,
-      button = scheme.secondaryContainer,
-      onButton = scheme.onSecondaryContainer,
-      accent = scheme.primary,
-      onAccent = scheme.onPrimary,
-      lit = scheme.primaryContainer;
+_ScreenInk _screenInkOf(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  return (
+    page: scheme.surface,
+    group: settingsGroupColor(context),
+    frame: scheme.outlineVariant,
+    thumb: scheme.surfaceContainerHighest,
+    chrome: scheme.surfaceContainerHigh,
+    text: scheme.onSurface,
+    quiet: scheme.onSurfaceVariant,
+    button: scheme.secondaryContainer,
+    onButton: scheme.onSecondaryContainer,
+    accent: scheme.primary,
+    onAccent: scheme.onPrimary,
+    lit: scheme.primaryContainer,
+    window: isDesktopPlatform ? SettingsWindowInk.of(scheme) : null,
+  );
+}
 
-  final Color page, group, frame, thumb, chrome, text, quiet;
-  final Color button, onButton, accent, onAccent, lit;
-
-  List<Color> get _all => [
-    page,
-    group,
-    frame,
-    thumb,
-    chrome,
-    text,
-    quiet,
-    button,
-    onButton,
-    accent,
-    onAccent,
-    lit,
-  ];
-
-  bool same(_ScreenInk other) {
-    final mine = _all;
-    final theirs = other._all;
-    for (var i = 0; i < mine.length; i++) {
-      if (mine[i] != theirs[i]) return false;
-    }
-    return true;
-  }
-
+extension on _ScreenInk {
   Color soft(Color color, double alpha) =>
       color.withValues(alpha: color.a * alpha);
 }
@@ -1683,42 +1665,30 @@ class SongTapPreview extends StatelessWidget with SettingsMockup {
 
   @override
   Widget build(BuildContext context) {
-    final ink = _ScreenInk.of(context);
+    final ink = _screenInkOf(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return SettingsPreviewMotion<double>(
       value: plays ? 1 : 0,
       lerp: (a, b, t) => lerpDouble(a, b, t)!,
       builder: (context, value) => CustomPaint(
         size: Size.infinite,
-        painter: _SongTapPainter(
-          plays: value,
-          rtl: Directionality.of(context) == TextDirection.rtl,
-          ink: ink,
-          window: _windowInkOf(context),
-        ),
+        painter: _SongTapPainter(plays: value, rtl: rtl, ink: ink),
       ),
     );
   }
 }
 
 class _SongTapPainter extends CustomPainter {
-  _SongTapPainter({
-    required this.plays,
-    required this.rtl,
-    required this.ink,
-    this.window,
-  });
+  _SongTapPainter({required this.plays, required this.rtl, required this.ink});
 
   /// 0 opens the details, 1 plays.
   final double plays;
   final bool rtl;
   final _ScreenInk ink;
 
-  /// A computer shows what the click does in its one window.
-  final SettingsWindowInk? window;
-
   @override
   void paint(Canvas canvas, Size size) {
-    if (window case final window?) {
+    if (ink.window case final window?) {
       paintSettingsWindow(
         canvas,
         settingsWindowIn(size),
@@ -1775,10 +1745,7 @@ class _SongTapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SongTapPainter old) =>
-      old.plays != plays ||
-      old.rtl != rtl ||
-      old.window != window ||
-      !old.ink.same(ink);
+      old.plays != plays || old.rtl != rtl || old.ink != ink;
 }
 
 /// Paints what [paint] draws at [alpha], or nothing once it is gone.

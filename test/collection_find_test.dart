@@ -29,6 +29,9 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/collection_find.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -229,6 +232,34 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => debugDesktopPlatformOverride = null);
 
+  test('matched rows keep their keys until the source or query changes', () {
+    final find = CollectionTrackFind();
+    addTearDown(find.dispose);
+    final ids = [for (final entry in _entries) entry.key];
+    find.controller.text = 'morning';
+    expect(find.update(_tracks, ids, enabled: true), isTrue);
+    final keys = find.keys;
+    expect(keys, {'a', 'c', 'd'});
+    expect(() => keys.clear(), throwsUnsupportedError);
+    expect(find.update(_tracks, ids, enabled: true), isFalse);
+    expect(find.keys, same(keys));
+    expect(find.showQuality, isFalse);
+    final tracks = [
+      _tracks.first,
+      _tracks.last.copyWith(audioQuality: 'Lossless'),
+    ];
+    find.update(tracks, ['a', 'e'], enabled: true);
+    expect(find.keys, {'a'});
+    expect(find.showQuality, isTrue);
+    find.controller.text = 'Last';
+    find.update(tracks, ['a', 'e'], enabled: true);
+    expect(find.keys, {'e'});
+    find.update(tracks, ['a', 'e'], enabled: false);
+    expect(find.keys, {'a', 'e'});
+    expect(find.tracks, same(tracks));
+    expect(find.showQuality, isNull);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('a phone finds songs from More and plays on through the '
         'whole list (Mornye: $mornye)', (tester) async {
@@ -352,6 +383,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('sorted matches keep original positions for keyboard playback', (
+    tester,
+  ) async {
+    final playback = await _openSaved(
+      tester,
+      desktop: true,
+      mode: LibraryTracksFolderMode.playlist,
+    );
+    await tester.enterText(_field, 'morning');
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('Title'));
+      await tester.pumpAndSettle();
+    }
+    // Sorted matches are d, c, a. The original queue remains a, b, c, d, e.
+    expect(
+      tester.getTopLeft(find.text('Slow River')).dy,
+      lessThan(tester.getTopLeft(find.text('Red Morning')).dy),
+    );
+    FocusScope.of(tester.element(find.text('Slow River'))).requestScopeFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    final table = tester.widget<SliverTrackTable>(
+      find.byType(SliverTrackTable),
+    );
+    expect(table.selectedIds, {'d', 'c'});
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final (ids, start) = playback.started.single;
+    expect(ids, ['a', 'b', 'c', 'd', 'e']);
+    expect(ids[start], 'd');
+  });
+
   testWidgets('desktop saved tracks keep history for Find and Enter', (
     tester,
   ) async {
@@ -424,6 +493,9 @@ void main() {
       );
       expect(table.rows.map((row) => row.id), ['a', 'c', 'd']);
       expect(table.rows.map((row) => row.number), [1, 3, 4]);
+      TrackListTable matches() =>
+          tester.widget<TrackListTable>(find.byType(TrackListTable));
+      final before = matches();
 
       // Select all takes the rows shown.
       await tester.tap(find.text('Red Morning'), kind: PointerDeviceKind.mouse);
@@ -438,6 +510,8 @@ void main() {
             .selectedIds,
         {'a', 'c', 'd'},
       );
+      expect(matches().ids, same(before.ids));
+      expect(matches().tracks, same(before.tracks));
 
       // A double click plays on through the whole list from its song.
       playback.started.clear();
@@ -531,6 +605,15 @@ void main() {
           find.byType(SliverTrackTable),
         );
         expect(table.rows.map((row) => row.number), [1, 3, 4]);
+        TrackListTable matches() =>
+            tester.widget<TrackListTable>(find.byType(TrackListTable));
+        final before = matches();
+        before.onSelect(before.ids[1], DesktopClick.replace, before.ids);
+        await tester.pumpAndSettle();
+        final selected = matches();
+        expect(selected.selectedIds, {before.ids[1]});
+        expect(selected.ids, same(before.ids));
+        expect(selected.tracks, same(before.tracks));
       } else {
         final tile = tester.widget<TrackListTile>(
           find.ancestor(

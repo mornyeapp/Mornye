@@ -861,46 +861,14 @@ class PlayerLyricLinePreview extends StatelessWidget with SettingsDrawing {
   }
 }
 
-/// The values a [LockScreenLyricsPreview] moves between.
-@immutable
-class _LockValues {
-  const _LockValues(
-    this.on,
-    this.keepTitle,
-    this.version,
-    this.notification,
-    this.widget,
-  );
-
-  final double on;
-  final double keepTitle;
-
-  /// 0 original, 1 romanization, 2 translation.
-  final double version;
-  final double notification;
-  final double widget;
-
-  static _LockValues lerp(_LockValues a, _LockValues b, double t) =>
-      _LockValues(
-        _lerp(a.on, b.on, t),
-        _lerp(a.keepTitle, b.keepTitle, t),
-        _lerp(a.version, b.version, t),
-        _lerp(a.notification, b.notification, t),
-        _lerp(a.widget, b.widget, t),
-      );
-
-  @override
-  bool operator ==(Object other) =>
-      other is _LockValues &&
-      other.on == on &&
-      other.keepTitle == keepTitle &&
-      other.version == version &&
-      other.notification == notification &&
-      other.widget == widget;
-
-  @override
-  int get hashCode => Object.hash(on, keepTitle, version, notification, widget);
-}
+/// Version moves from the original (0) to romanization (1) or translation (2).
+typedef _LockValues = ({
+  double on,
+  double keepTitle,
+  double version,
+  double notification,
+  double widget,
+});
 
 /// The media card up close with the line in the title's or the artist's
 /// place, over the lock screen, notification (null: none) and widget.
@@ -939,14 +907,20 @@ class LockScreenLyricsPreview extends StatelessWidget with SettingsDrawing {
       height: cardHeight + tokens.gapMd + _phoneSize.height,
       mockup: true,
       child: SettingsPreviewMotion<_LockValues>(
-        value: _LockValues(
-          flag(on),
-          flag(keepTitle),
-          preference.index.toDouble(),
-          flag(on && (notification ?? false)),
-          flag(on && widget),
+        value: (
+          on: flag(on),
+          keepTitle: flag(keepTitle),
+          version: preference.index.toDouble(),
+          notification: flag(on && (notification ?? false)),
+          widget: flag(on && widget),
         ),
-        lerp: _LockValues.lerp,
+        lerp: (a, b, t) => (
+          on: _lerp(a.on, b.on, t),
+          keepTitle: _lerp(a.keepTitle, b.keepTitle, t),
+          version: _lerp(a.version, b.version, t),
+          notification: _lerp(a.notification, b.notification, t),
+          widget: _lerp(a.widget, b.widget, t),
+        ),
         builder: (context, value) => LayoutBuilder(
           builder: (context, constraints) {
             final first = value.on * (1 - value.keepTitle);
@@ -1220,12 +1194,16 @@ class LyricsTranslationPreview extends StatelessWidget with SettingsDrawing {
     final pending = colors.onSurfaceVariant.withValues(alpha: 0.6);
     final plain = colors.onSurface.withValues(alpha: 0.8);
     return SettingsPreviewMotion<_TranslationValues>(
-      value: _TranslationValues(
-        translated ? 1 : 0,
-        romanized ? 1 : 0,
-        synced ? 1 : 0,
+      value: (
+        translated: translated ? 1 : 0,
+        romanized: romanized ? 1 : 0,
+        synced: synced ? 1 : 0,
       ),
-      lerp: _TranslationValues.lerp,
+      lerp: (a, b, t) => (
+        translated: _lerp(a.translated, b.translated, t),
+        romanized: _lerp(a.romanized, b.romanized, t),
+        synced: _lerp(a.synced, b.synced, t),
+      ),
       builder: (context, value) {
         const gap = 6.0;
         final line = _lineStyle(context);
@@ -1321,31 +1299,8 @@ class LyricsTranslationPreview extends StatelessWidget with SettingsDrawing {
   }
 }
 
-@immutable
-class _TranslationValues {
-  const _TranslationValues(this.translated, this.romanized, this.synced);
-
-  final double translated;
-  final double romanized;
-  final double synced;
-
-  static _TranslationValues lerp(
-    _TranslationValues a,
-    _TranslationValues b,
-    double t,
-  ) => _TranslationValues(
-    _lerp(a.translated, b.translated, t),
-    _lerp(a.romanized, b.romanized, t),
-    _lerp(a.synced, b.synced, t),
-  );
-
-  @override
-  bool operator ==(Object other) =>
-      other is _TranslationValues &&
-      other.translated == translated &&
-      other.romanized == romanized &&
-      other.synced == synced;
-
-  @override
-  int get hashCode => Object.hash(translated, romanized, synced);
-}
+typedef _TranslationValues = ({
+  double translated,
+  double romanized,
+  double synced,
+});

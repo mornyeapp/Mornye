@@ -77,12 +77,8 @@ extension _HomeTabSearchWideUI on _HomeTabState {
     }
 
     final buckets = _getSearchResultBuckets(tracks);
-    final sortedTrackResults = _sortTrackResults(
-      buckets.realTracks,
-      buckets.realTrackIndexes,
-    );
-    final songs = sortedTrackResults.tracks;
-    final songIndexes = sortedTrackResults.indexes;
+    final songs = buckets.realTracks;
+    final songIndexes = buckets.realTrackIndexes;
 
     final slivers = _searchStatusSlivers(
       error: error,
@@ -140,8 +136,8 @@ extension _HomeTabSearchWideUI on _HomeTabState {
     }
 
     if (topResults) {
-      final albums = _sortCollectionResults(buckets.albumItems);
-      final playlists = _sortCollectionResults(buckets.playlistItems);
+      final albums = buckets.albumItems;
+      final playlists = buckets.playlistItems;
       final picks = [
         for (final (kind, index) in _topResultPicks(
           songs: songs.length,
@@ -276,37 +272,6 @@ extension _HomeTabSearchWideUI on _HomeTabState {
         ),
       ),
     );
-  }
-
-  /// [items] in the chosen sort. Collections have no duration, so the
-  /// duration sorts keep the provider's order.
-  List<Track> _sortCollectionResults(List<Track> items) {
-    final option = _searchSortOption;
-    if (items.length < 2 ||
-        option == HomeSearchSortOption.defaultOrder ||
-        option == HomeSearchSortOption.durationAsc ||
-        option == HomeSearchSortOption.durationDesc) {
-      return items;
-    }
-    if (_sortedCollectionsMode != option) {
-      _sortedCollectionsMode = option;
-      _sortedCollectionsCache.clear();
-    }
-    final cached = _sortedCollectionsCache[items];
-    if (cached != null) return cached;
-    final sorted = sortHomeSearchItems<Track>(
-      items: items,
-      option: option,
-      nameOf: (item) => item.name,
-      artistOf: (item) => item.artistName,
-      durationOf: (item) => item.duration,
-      dateOf: (item) => item.releaseDate,
-      albumOf: (item) => item.albumName,
-      discOf: (item) => item.discNumber,
-      trackOf: (item) => item.trackNumber,
-    );
-    _sortedCollectionsCache[items] = sorted;
-    return sorted;
   }
 
   /// A filtered kind: [count] covers from [cell] in as many columns as the

@@ -409,6 +409,61 @@ void main() {
     expect(mine!['origin'], await store.deviceId());
   });
 
+  test(
+    'mixed writes skip invalid rows and keep each accepted author',
+    () async {
+      final db = await openLinkCollectionsDatabase(
+        await linkSyncTempDirectory(),
+        'desk',
+      );
+      final store = LinkCollectionSyncStore(() async => db);
+      LinkSyncChange change(
+        String kind, {
+        Map<String, dynamic>? data,
+        bool deleted = false,
+      }) => LinkSyncChange(
+        kind: kind,
+        key: 'key',
+        origin: 'author-$kind',
+        updatedMs: deleted ? 2000 : 1000,
+        deleted: deleted,
+        data: data,
+      );
+      final result = await store.apply([
+        change(
+          LinkSyncKinds.wishlist,
+          data: {'track': linkTestTrack('id').toJson()},
+        ),
+        change(LinkSyncKinds.playlist),
+        change(LinkSyncKinds.loved),
+        _member('key', 'song', 1000, 'peer'),
+        change(
+          LinkSyncKinds.favoriteArtist,
+          data: {
+            'artist': {'name': 'Artist'},
+          },
+        ),
+      ]);
+      expect(result.applied, 2);
+      final page = await store.changesSince(0);
+      expect(page.items.map((c) => (c.kind, c.origin)), [
+        for (final kind in [
+          LinkSyncKinds.wishlist,
+          LinkSyncKinds.favoriteArtist,
+        ])
+          (kind, 'author-$kind'),
+      ]);
+      expect(
+        (await store.apply([
+          for (final item in page.items) change(item.kind, deleted: true),
+        ])).applied,
+        2,
+      );
+      expect(await db.query('wishlist_tracks'), isEmpty);
+      expect(await db.query('favorite_artists'), isEmpty);
+    },
+  );
+
   test('last writer wins: edit against delete and concurrent edits', () async {
     final directory = await linkSyncTempDirectory();
     final db = await openLinkCollectionsDatabase(directory, 'desk');
@@ -512,6 +567,61 @@ void main() {
     expect((await db.query('playlists')).single['name'], 'Back');
     expect(await _keys(db, 'playlist_tracks'), isEmpty);
   });
+
+  test(
+    'members in many playlists keep their order and local covers in batches',
+    () async {
+      final directory = await linkSyncTempDirectory();
+      final db = await openLinkCollectionsDatabase(directory, 'desk');
+      final ids = List.generate(420, (i) => 'list-$i');
+      final parents = await LinkCollectionSyncStore(
+        () async => db,
+      ).apply([for (final id in ids) _playlist(id, 1000, 'peer')]);
+      final batch = db.batch();
+      for (final id in ids) {
+        batch.insert('playlist_tracks', {
+          'playlist_id': id,
+          'track_key': 'shared',
+          'track_json': jsonEncode({'name': id, 'coverUrl': '/local/$id.jpg'}),
+          'added_at': '2026-01-01T00:00:00.000',
+        });
+      }
+      await batch.commit(noResult: true);
+
+      final counted = CountingSyncDatabase(db);
+      final store = LinkCollectionSyncStore(() async => counted);
+      final page = await store.changesSince(parents.latest);
+      final pageReads = counted.reads;
+      expect(
+        page.items.take(ids.length).map((c) => c.key),
+        unorderedEquals(ids),
+      );
+      expect(
+        page.items.skip(ids.length).map((c) {
+          final track = c.data!['track'] as Map;
+          return (c.playlistId, track['name'], track['coverUrl']);
+        }),
+        [for (final id in ids) (id, id, null)],
+      );
+
+      counted.reads = 0;
+      final changes = [
+        for (final id in ids) _member(id, 'shared', 4102444800000, 'peer'),
+      ];
+      expect((await store.apply(changes)).applied, ids.length);
+      final applyReads = counted.reads;
+      expect((await store.apply(changes)).applied, 0);
+      final rows = await db.query('playlist_tracks', orderBy: 'rowid');
+      expect(
+        rows.map(
+          (row) =>
+              (jsonDecode(row['track_json']! as String) as Map)['coverUrl'],
+        ),
+        [for (final id in ids) '/local/$id.jpg'],
+      );
+      expect((pageReads, applyReads), (8, 7));
+    },
+  );
 
   test('pages are bounded, resumable and carry member playlists', () async {
     final directory = await linkSyncTempDirectory();

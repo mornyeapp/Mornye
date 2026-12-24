@@ -13,16 +13,10 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
-import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
-import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
-    show desktopPlainRule;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/lyrics_editor_frame.dart';
-import 'package:mornye/widgets/motion/selected_row_morph.dart';
-import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
 
 final _log = AppLogger('LyricsTranslationEditor');
 
@@ -105,45 +99,18 @@ class LyricsTranslationEditorSheet extends ConsumerStatefulWidget {
       _LyricsTranslationEditorSheetState();
 }
 
-class _TranslationLine {
-  _TranslationLine({required this.segment, required this.original})
-    : translation = ValueNotifier<String?>(null) {
-    text.text = '';
-  }
+class _TranslationLine extends LyricsEditorLine {
+  _TranslationLine({
+    required this.segment,
+    required this.original,
+    required String? translation,
+  }) : initial = translation?.trim() ?? '',
+       super(translation ?? '');
 
   /// Index into [LyricsTranslationSource.texts].
   final int segment;
-
-  /// The original line, timing tags removed.
   final String original;
-
-  final text = TextEditingController();
-  final focus = FocusNode();
-  final key = GlobalKey();
-
-  /// The translation this line had when the editor opened, or null.
-  final ValueNotifier<String?> translation;
-
-  /// The line's own direction, by its first letter; null follows the
-  /// editor's. It changes only when that letter's script does, so typing
-  /// does not rebuild the field.
-  final direction = ValueNotifier<TextDirection?>(null);
-
-  void init(String? value) {
-    translation.value = value;
-    text.text = value ?? '';
-    direction.value = strongTextDirection(text.text);
-    text.addListener(_updateDirection);
-  }
-
-  void _updateDirection() => direction.value = strongTextDirection(text.text);
-
-  void dispose() {
-    text.dispose();
-    direction.dispose();
-    focus.dispose();
-    translation.dispose();
-  }
+  final String initial;
 }
 
 class _LyricsTranslationEditorSheetState
@@ -152,10 +119,11 @@ class _LyricsTranslationEditorSheetState
   late final String _itemId = widget.metadata.item?.id ?? '';
   late final List<_TranslationLine> _lines = _buildTranslationLines();
   late final bool _hadTranslation = _lines.any(
-    (line) => (line.translation.value ?? '').trim().isNotEmpty,
+    (line) => line.initial.isNotEmpty,
   );
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
-  bool _dirty = false;
+  final _changed = <int>{};
+  bool get _dirty => _changed.isNotEmpty;
   bool _saving = false;
 
   List<_TranslationLine> _buildTranslationLines() {
@@ -169,16 +137,12 @@ class _LyricsTranslationEditorSheetState
       final line = _TranslationLine(
         segment: segment,
         original: translatableLyricText(shown[i].text),
+        translation: shown[i].translation,
       );
-      line.init(shown[i].translation);
-      lines.add(_track(line));
+      line.onChanged = () => _markChanged(line);
+      lines.add(line);
     }
     return lines;
-  }
-
-  _TranslationLine _track(_TranslationLine line) {
-    line.text.addListener(_markChanged);
-    return line;
   }
 
   @override
@@ -204,12 +168,15 @@ class _LyricsTranslationEditorSheetState
   bool get _editingCurrentTrack =>
       widget.metadata.source == _source && widget.metadata.item?.id == _itemId;
 
-  void _markChanged() {
+  void _markChanged(_TranslationLine line) {
     if (!mounted) return;
-    final dirty = _lines.any(
-      (line) => line.text.text.trim() != (line.translation.value ?? '').trim(),
-    );
-    if (dirty != _dirty) setState(() => _dirty = dirty);
+    final wasDirty = _dirty;
+    if (line.text.text.trim() == line.initial) {
+      _changed.remove(line.segment);
+    } else {
+      _changed.add(line.segment);
+    }
+    if (wasDirty != _dirty) setState(() {});
   }
 
   /// [widget.shown] with the edited translations on its lines. An empty
@@ -259,9 +226,7 @@ class _LyricsTranslationEditorSheetState
     // A field the user emptied clears that line's translation from the
     // song's file too, instead of leaving its old tag behind.
     final cleared = _lines.any(
-      (line) =>
-          line.text.text.trim().isEmpty &&
-          (line.translation.value ?? '').trim().isNotEmpty,
+      (line) => line.text.text.trim().isEmpty && line.initial.isNotEmpty,
     );
     try {
       // The file first: if it fails, the cache must not claim the edit.
@@ -445,174 +410,44 @@ class _TranslationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: line.focus,
-    builder: (context, _) => _buildRow(context, line.focus.hasFocus),
+    builder: (context, _) => buildLyricsEditorRow(
+      context,
+      first: first,
+      last: last,
+      selected: line.focus.hasFocus,
+      onTap: line.focus.requestFocus,
+      content: _content,
+    ),
   );
 
-  Widget _buildRow(BuildContext context, bool focused) {
+  Widget _content(BuildContext context, Color ink) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tokens = context.tokens;
-    final outer = Radius.circular(tokens.radiusCard);
-    final inner = Radius.circular(tokens.radiusThumb);
-    final radius = focused
-        ? BorderRadius.all(outer)
-        : BorderRadius.vertical(
-            top: first ? outer : inner,
-            bottom: last ? outer : inner,
-          );
-    final fill = focused
-        ? scheme.secondaryContainer
-        : context.isMornye
-        ? MornyeTheme.controlFill(context)
-        : scheme.surfaceContainerHighest;
-    final onFill = focused ? scheme.onSecondaryContainer : scheme.onSurface;
-    if (context.isMornye && isDesktopPlatform) {
-      // A computer's row: the original in gray over a 13 pt field, with a
-      // hairline; the row being typed in takes the table's selection fill.
-      final family = theme.textTheme.bodyMedium?.fontFamily;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: line.focus.requestFocus,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: focused ? scheme.onSurface.withValues(alpha: 0.08) : null,
-            borderRadius: focused ? BorderRadius.circular(5) : null,
-            border: focused || last
-                ? null
-                : Border(bottom: BorderSide(color: desktopPlainRule(scheme))),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 7, 8, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  line.original,
-                  style: TextStyle(
-                    fontFamily: family,
-                    fontSize: 11,
-                    height: 14 / 11,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                ValueListenableBuilder<TextDirection?>(
-                  valueListenable: line.direction,
-                  builder: (context, direction, _) => TextField(
-                    key: ValueKey('lyrics-translation-field-${line.segment}'),
-                    controller: line.text,
-                    focusNode: line.focus,
-                    textDirection: direction,
-                    minLines: 1,
-                    maxLines: null,
-                    // As on a phone: the list scrolls, not the field.
-                    scrollPhysics: const NeverScrollableScrollPhysics(),
-                    textInputAction: TextInputAction.done,
-                    style: TextStyle(
-                      fontFamily: family,
-                      fontSize: 13,
-                      height: 16 / 13,
-                      color: scheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      hintText: hint,
-                      hintStyle: TextStyle(
-                        fontFamily: family,
-                        fontSize: 13,
-                        height: 16 / 13,
-                        color: scheme.onSurface.withValues(alpha: 0.4),
-                      ),
-                      contentPadding: const EdgeInsets.fromLTRB(0, 3, 0, 7),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    if (materialRefreshedLayout(context)) {
-      // The row being typed in rounds and fills on the shared springs, as
-      // the lyrics editor's chosen line; it keeps still under a press.
-      return SelectedRowMorph(
-        selected: focused,
-        restShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: first ? outer : inner,
-            bottom: last ? outer : inner,
-          ),
-        ),
-        selectedShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(outer),
-        ),
-        restColor: scheme.surfaceContainerHighest,
-        selectedColor: scheme.secondaryContainer,
-        onTap: line.focus.requestFocus,
-        pressable: false,
-        builder: (context, selection) => _content(
-          context,
-          Color.lerp(scheme.onSurface, scheme.onSecondaryContainer, selection)!,
-        ),
-      );
-    }
-    return Material(
-      color: fill,
-      shape: RoundedRectangleBorder(borderRadius: radius),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        // The whole row leads to its field, not only the text line.
-        onTap: line.focus.requestFocus,
-        child: _content(context, onFill),
-      ),
-    );
-  }
-
-  /// The original over its translation field, in [onFill] ink.
-  Widget _content(BuildContext context, Color onFill) {
-    final theme = Theme.of(context);
+    final desktop = context.isMornye && isDesktopPlatform;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 2),
+      padding: desktop
+          ? const EdgeInsets.fromLTRB(8, 7, 8, 0)
+          : const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             line.original,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: onFill.withValues(alpha: 0.7),
-            ),
+            style: desktop
+                ? TextStyle(
+                    fontFamily: theme.textTheme.bodyMedium?.fontFamily,
+                    fontSize: 11,
+                    height: 14 / 11,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  )
+                : theme.textTheme.bodyMedium?.copyWith(
+                    color: ink.withValues(alpha: 0.7),
+                  ),
           ),
-          ValueListenableBuilder<TextDirection?>(
-            valueListenable: line.direction,
-            builder: (context, direction, _) => TextField(
-              key: ValueKey('lyrics-translation-field-${line.segment}'),
-              controller: line.text,
-              focusNode: line.focus,
-              textDirection: direction,
-              minLines: 1,
-              maxLines: null,
-              // The field grows with its text, so a wheel over it
-              // scrolls the list instead.
-              scrollPhysics: const NeverScrollableScrollPhysics(),
-              textInputAction: TextInputAction.done,
-              style: theme.textTheme.bodyLarge?.copyWith(color: onFill),
-              decoration: InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                filled: false,
-                hintText: hint,
-                hintStyle: theme.textTheme.bodyLarge?.copyWith(
-                  color: onFill.withValues(alpha: 0.5),
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              ),
-            ),
+          line.field(
+            context,
+            ink,
+            hint: hint,
+            translationSegment: line.segment,
           ),
         ],
       ),

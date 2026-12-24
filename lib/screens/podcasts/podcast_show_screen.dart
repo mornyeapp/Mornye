@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -76,18 +77,21 @@ PodcastEpisodeView? podcastPlayTarget(
   if (sort == PodcastEpisodeSort.newest) {
     return all.where((view) => !view.isPlayed).firstOrNull ?? all.firstOrNull;
   }
-  final inOrder = all.reversed.toList(growable: false);
-  var last = -1;
-  for (final (index, view) in inOrder.indexed) {
+  // Walk the original list from oldest to newest without reversing a copy.
+  var last = all.length;
+  for (var index = all.length - 1; index >= 0; index--) {
+    final view = all[index];
     if (!view.isPlayed) continue;
-    if (last < 0 ||
-        view.progress!.updatedAt.isAfter(inOrder[last].progress!.updatedAt)) {
+    if (last == all.length ||
+        view.progress!.updatedAt.isAfter(all[last].progress!.updatedAt)) {
       last = index;
     }
   }
-  return inOrder.skip(last + 1).where((view) => !view.isPlayed).firstOrNull ??
-      inOrder.where((view) => !view.isPlayed).firstOrNull ??
-      inOrder.firstOrNull;
+  for (var i = last - 1; i >= 0; i--) {
+    if (!all[i].isPlayed) return all[i];
+  }
+  return all.reversed.where((view) => !view.isPlayed).firstOrNull ??
+      all.lastOrNull;
 }
 
 /// One show and its episodes, followed or not, found by its feed link.
@@ -105,6 +109,18 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         SelectionModeMixin<PodcastShowScreen>,
         CollapsingHeaderScrollMixin<PodcastShowScreen> {
   PodcastEpisodeFilter _filter = PodcastEpisodeFilter.all;
+  final _backdrop = CollectionBackdrop();
+  final _rows = CatalogTrackSelection<PodcastEpisodeView>((view, _) => view.id);
+  ({
+    List<PodcastEpisodeView> all,
+    List<PodcastEpisodeView>? listed,
+    PodcastEpisodesQuery query,
+    String? linkedId,
+    bool subscribed,
+  })?
+  _inputs;
+  List<PodcastEpisodeView> _visible = const [];
+  PodcastEpisodeView? _target;
 
   /// The episodes new when the page opened or found by a refresh here, kept
   /// after it clears them.
@@ -143,26 +159,6 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       ) ??
       podcastOwnSort(show);
 
-  List<PodcastEpisodeView> _arranged(
-    List<PodcastEpisodeView> all,
-    PodcastEpisodeSort sort,
-  ) {
-    final kept = switch (_filter) {
-      PodcastEpisodeFilter.all => all,
-      PodcastEpisodeFilter.unplayed => [
-        for (final view in all)
-          if (!view.isPlayed) view,
-      ],
-      PodcastEpisodeFilter.downloaded => [
-        for (final view in all)
-          if (view.isDownloaded) view,
-      ],
-    };
-    return sort == PodcastEpisodeSort.newest
-        ? kept
-        : kept.reversed.toList(growable: false);
-  }
-
   @override
   Widget build(BuildContext context) {
     final page = _showPage(context);
@@ -190,33 +186,9 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
             : ref.watch(
                 podcastsProvider.select((state) => state.byId(resolvedId)),
               ));
-    if (summary != null) {
-      final show = summary.show;
-      final sort = _watchSort(show);
-      final all = ref.watch(podcastEpisodesProvider(show.id));
-      final listed = ref.watch(
-        podcastEpisodeListProvider(
-          PodcastEpisodesQuery(show.id, sort: sort, filter: _filter),
-        ),
-      );
-      if (all.value case final views?) _noteNew(show.id, views);
-      return _surface(
-        context,
-        show,
-        (context) => _page(
-          context,
-          show: show,
-          sort: sort,
-          followed: true,
-          feed: preview?.value,
-          episodeCount: summary.episodes,
-          all: all.value ?? const [],
-          listed: listed,
-        ),
-      );
-    }
     final feed = preview?.value;
-    if (feed == null) {
+    final show = summary?.show ?? feed?.show;
+    if (show == null) {
       if (preview != null && preview.hasError) {
         return _errorPage(
           context,
@@ -226,23 +198,67 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       }
       return _placeholderPage(context);
     }
-    final views = ref.watch(podcastPreviewEpisodesProvider(widget.feedUrl));
-    final all = views.value ?? const <PodcastEpisodeView>[];
-    final sort = _watchSort(feed.show);
-    final AsyncValue<List<PodcastEpisodeView>> listed = views.hasValue
-        ? AsyncData(_arranged(all, sort))
-        : views;
+    final query = PodcastEpisodesQuery(
+      show.id,
+      sort: _watchSort(show),
+      filter: _filter,
+    );
+    final subscribed = summary != null;
+    final episodes = subscribed
+        ? ref.watch(podcastEpisodesProvider(show.id))
+        : ref.watch(podcastPreviewEpisodesProvider(widget.feedUrl));
+    final listed = subscribed
+        ? ref.watch(podcastEpisodeListProvider(query))
+        : episodes;
+    final linkedId = feed?.linkedEpisode?.id;
+    final all = episodes.value ?? const <PodcastEpisodeView>[];
+    final inputs = (
+      all: all,
+      listed: listed.value,
+      query: query,
+      linkedId: linkedId,
+      subscribed: subscribed,
+    );
+    // Selections change much more often than the feed or its order.
+    if (_inputs != inputs) {
+      if (_inputs?.query.showId != show.id) _newIds = null;
+      _inputs = inputs;
+      if (subscribed && episodes.hasValue) _noteNew(show.id, all);
+      _target = linkedId == null
+          ? podcastPlayTarget(all, sort: query.sort)
+          : all.where((view) => view.id == linkedId).firstOrNull;
+      _visible = subscribed ? listed.value ?? const [] : query.arrange(all);
+      if (linkedId != null &&
+          _filter == PodcastEpisodeFilter.all &&
+          query.sort == PodcastEpisodeSort.newest) {
+        final index = _visible.indexWhere((view) => view.id == linkedId);
+        if (index > 0) {
+          _visible = [
+            _visible[index],
+            ..._visible.take(index),
+            ..._visible.skip(index + 1),
+          ];
+        }
+      }
+      _rows.update(_visible);
+      slideSelectIds = _rows.ids;
+      // The menu starts an empty selection. Pruning must keep that mode.
+      if (listed.hasValue && selectedIds.isNotEmpty) {
+        pruneSelectionBy(
+          _rows.positionsFor(_visible).containsKey,
+          exitIfEmpty: false,
+        );
+      }
+    }
     return _surface(
       context,
-      feed.show,
+      show,
       (context) => _page(
         context,
-        show: feed.show,
-        sort: sort,
+        show: show,
         feed: feed,
-        followed: false,
-        episodeCount: feed.episodes.length,
-        all: all,
+        followed: subscribed,
+        episodeCount: summary?.episodes ?? feed!.episodes.length,
         listed: listed,
       ),
     );
@@ -296,35 +312,13 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   Widget _page(
     BuildContext context, {
     required PodcastShow show,
-    required PodcastEpisodeSort sort,
     required bool followed,
     required int episodeCount,
-    required List<PodcastEpisodeView> all,
     required AsyncValue<List<PodcastEpisodeView>> listed,
     PodcastFeed? feed,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
-    final linkedId = feed?.linkedEpisode?.id;
-    if (linkedId != null &&
-        _filter == PodcastEpisodeFilter.all &&
-        sort == PodcastEpisodeSort.newest) {
-      listed = listed.whenData((views) {
-        final index = views.indexWhere((view) => view.id == linkedId);
-        if (index <= 0) return views;
-        return [views[index], ...views.take(index), ...views.skip(index + 1)];
-      });
-    }
-    final visible = listed.value ?? const <PodcastEpisodeView>[];
-    final target = linkedId == null
-        ? podcastPlayTarget(all, sort: sort)
-        : all.where((view) => view.id == linkedId).firstOrNull;
-    final ids = [for (final view in visible) view.id];
-    slideSelectIds = ids;
-    // Selecting from the menu starts empty, so pruning keeps the mode.
-    if (listed.hasValue) {
-      final valid = ids.toSet();
-      selectedIds.removeWhere((id) => !valid.contains(id));
-    }
+    final ids = _rows.ids;
     return DesktopListScope(
       onSelectAll: ids.isEmpty ? null : () => selectAll(ids),
       onClearSelection: isSelectionMode ? exitSelectionMode : null,
@@ -334,7 +328,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         onExitSelectionMode: exitSelectionMode,
         backgroundColor: colorScheme.surface,
         selectionBarBuilder: isSelectionMode
-            ? _selectionBarBuilder(visible, followed: followed)
+            ? _selectionBarBuilder(_visible, followed: followed)
             : null,
         appBar: _header(
           context,
@@ -342,8 +336,8 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           followed: followed,
           episodeCount: episodeCount,
           feed: feed,
-          target: target,
-          visible: visible,
+          target: _target,
+          visible: _visible,
         ),
         slivers: [
           // A Mornye computer shows the notes in the header.
@@ -378,18 +372,14 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   }) {
     final allSelected =
         visible.isNotEmpty && selectedIds.length == visible.length;
-    final selected = [
-      for (final view in visible)
-        if (selectedIds.contains(view.id)) view,
-    ];
+    final selected = _rows.selectedInOrder(visible, selectedIds);
+    final ids = _rows.ids;
     return (bottomPadding) => PodcastSelectionBar(
       selected: selected,
       allSelected: allSelected,
       followed: followed,
       onClose: exitSelectionMode,
-      onToggleSelectAll: allSelected
-          ? exitSelectionMode
-          : () => selectAll([for (final view in visible) view.id]),
+      onToggleSelectAll: allSelected ? exitSelectionMode : () => selectAll(ids),
       onDownload: _downloadSelected,
       onRemoveDownloads: (views) =>
           ignorePodcastFuture(_removeSelectedDownloads(views)),
@@ -453,7 +443,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     AsyncValue<List<PodcastEpisodeView>> listed,
   ) {
     final l10n = context.l10n;
-    final views = listed.value;
+    final views = listed.hasValue ? _visible : null;
     final desktopList = context.isMornye && isDesktopPlatform;
     if (views == null) {
       if (listed.hasError) {
@@ -519,7 +509,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       ];
     }
     final newIds = _newIds ?? const <String>{};
-    final ids = [for (final view in views) view.id];
+    final ids = _rows.ids;
     return [
       SliverPadding(
         // A computer lines the rows up with the header's artwork.
@@ -579,13 +569,18 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     final colorScheme = Theme.of(context).colorScheme;
     final image = show.imageUrl;
     final hasImage = image != null && image.startsWith('http');
-    final background = hasImage
-        ? CachedCoverImage(
-            imageUrl: image,
-            fit: BoxFit.cover,
-            memCacheWidth: metadataBackdropCacheExtent(context),
-          )
-        : ColoredBox(color: colorScheme.surfaceContainerHighest);
+    final width = hasImage ? metadataBackdropCacheExtent(context) : null;
+    final background = _backdrop.resolve(
+      context,
+      (image, width, colorScheme.surfaceContainerHighest),
+      () => hasImage
+          ? CachedCoverImage(
+              imageUrl: image,
+              fit: BoxFit.cover,
+              memCacheWidth: width,
+            )
+          : ColoredBox(color: colorScheme.surfaceContainerHighest),
+    );
     final category = show.categories.firstOrNull;
     return AlbumDetailHeader(
       title: show.title,

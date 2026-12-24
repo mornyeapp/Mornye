@@ -308,14 +308,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
   List<Track>? _searchBucketsSourceTracks;
   HomeSearchResultBuckets? _searchBucketsCache;
   HomeSearchSortOption _searchSortOption = HomeSearchSortOption.defaultOrder;
-  List<Track>? _sortedTracksSource;
-  List<int>? _sortedTrackIndexesSource;
-  HomeSearchSortOption? _sortedTracksMode;
-  List<Track>? _sortedTracksCache;
-  List<int>? _sortedTrackIndexesCache;
-  HomeSearchSortOption? _sortedCollectionsMode;
-  final Map<List<Track>, List<Track>> _sortedCollectionsCache =
-      Map<List<Track>, List<Track>>.identity();
 
   /// The marked rows of the Mornye desktop song table.
   final Set<String> _searchSelectedIds = {};
@@ -578,24 +570,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   HomeSearchResultBuckets _getSearchResultBuckets(List<Track> tracks) {
-    final cached = _searchBucketsCache;
-    if (cached != null && identical(tracks, _searchBucketsSourceTracks)) {
-      return cached;
+    if (!identical(tracks, _searchBucketsSourceTracks)) {
+      _searchBucketsCache = bucketHomeSearchResults(tracks);
+      _searchBucketsSourceTracks = tracks;
     }
-
-    final buckets = bucketHomeSearchResults(tracks);
-    _searchBucketsSourceTracks = tracks;
-    _searchBucketsCache = buckets;
-    return buckets;
-  }
-
-  void _invalidateSearchSortCaches() {
-    _sortedCollectionsCache.clear();
-    _sortedTracksSource = null;
-    _sortedTrackIndexesSource = null;
-    _sortedTracksMode = null;
-    _sortedTracksCache = null;
-    _sortedTrackIndexesCache = null;
+    return _searchBucketsCache!.sorted(_searchSortOption);
   }
 
   void _onSearchFocusChanged() {
@@ -671,7 +650,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
       // result building, so release the previous search's derived lists here.
       _searchBucketsSourceTracks = null;
       _searchBucketsCache = null;
-      _invalidateSearchSortCaches();
       _historySnapshot = TrackHistorySnapshot();
     }
     if (previous != null &&
@@ -812,7 +790,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
     _lastSearchQuery = searchKey;
     _activeSearchInput = query;
     _searchSortOption = HomeSearchSortOption.defaultOrder;
-    _invalidateSearchSortCaches();
     ref.read(trackProvider.notifier).setSearchText(query.trim().isNotEmpty);
 
     final isExtensionEnabled =

@@ -508,6 +508,21 @@ class PodcastEpisodesQuery {
   final PodcastEpisodeSort sort;
   final PodcastEpisodeFilter filter;
 
+  /// Stored shows and previews both arrive newest first.
+  List<PodcastEpisodeView> arrange(List<PodcastEpisodeView> all) {
+    final newest = sort == PodcastEpisodeSort.newest;
+    if (newest && filter == PodcastEpisodeFilter.all) return all;
+    final ordered = newest ? all : all.reversed;
+    final kept = switch (filter) {
+      PodcastEpisodeFilter.all => ordered,
+      PodcastEpisodeFilter.unplayed => ordered.where((view) => !view.isPlayed),
+      PodcastEpisodeFilter.downloaded => ordered.where(
+        (view) => view.isDownloaded,
+      ),
+    };
+    return newest ? kept.toList() : List.unmodifiable(kept);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is PodcastEpisodesQuery &&
@@ -571,20 +586,7 @@ final podcastEpisodesProvider = FutureProvider.autoDispose
 final podcastEpisodeListProvider = FutureProvider.autoDispose
     .family<List<PodcastEpisodeView>, PodcastEpisodesQuery>((ref, query) async {
       final all = await ref.watch(podcastEpisodesProvider(query.showId).future);
-      final kept = switch (query.filter) {
-        PodcastEpisodeFilter.all => all,
-        PodcastEpisodeFilter.unplayed => [
-          for (final view in all)
-            if (!view.isPlayed) view,
-        ],
-        PodcastEpisodeFilter.downloaded => [
-          for (final view in all)
-            if (view.isDownloaded) view,
-        ],
-      };
-      return query.sort == PodcastEpisodeSort.newest
-          ? kept
-          : List.unmodifiable(kept.reversed);
+      return query.arrange(all);
     });
 
 /// The requested show or episode can only be opened on its public page.

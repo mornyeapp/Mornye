@@ -43,7 +43,14 @@ void main() {
       expect(identical(data.newestFirstTracks, newestFirst), isTrue);
     }
     expect(entries.reads, reads);
-    expect(data.keys.length, 4000);
+    expect(data.ids.length, 4000);
+    expect(() => data.ids.clear(), throwsUnsupportedError);
+    expect(data.indexOf('3999'), 3999);
+    expect(data.indexOf(null), isNull);
+    expect(data.indexOf('gone'), isNull);
+    final selected = data.selectedTracks({'3999', '2', 'gone'});
+    expect(selected.map((track) => track.id), ['2', '3999']);
+    expect(entries.reads - reads, 2);
     expect(() => data.tracks.clear(), throwsUnsupportedError);
     expect(() => coverRequest.tracks.clear(), throwsUnsupportedError);
     final copiedTracks = coverRequest.tracks.toList();
@@ -52,7 +59,9 @@ void main() {
     expect(copiedRequest, coverRequest);
     expect(copiedRequest.hashCode, coverRequest.hashCode);
     data.update(entries.take(2).toList());
-    expect(data.keys, {'0', '1'});
+    expect(data.ids, ['0', '1']);
+    expect(data.indexOf('3999'), isNull);
+    expect(data.selectedTracks({'3999', '1'}).single.id, '1');
     expect(data.tracks.length, 2);
     expect(data.historyForRows, isNot(same(history)));
     final portable = entries[1].track.copyWith(

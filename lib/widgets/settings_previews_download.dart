@@ -812,31 +812,7 @@ class FallbackOrderPreview extends StatelessWidget {
 /// One optional tag of a downloaded file, named as its switch is.
 typedef MetadataTagLine = ({String key, String label, bool on});
 
-@immutable
-class _TagCardValues {
-  const _TagCardValues(this.embed, this.cover, this.tags);
-
-  final double embed;
-  final double cover;
-  final PreviewLevels tags;
-
-  static _TagCardValues lerp(_TagCardValues a, _TagCardValues b, double t) =>
-      _TagCardValues(
-        _lerp(a.embed, b.embed, t),
-        _lerp(a.cover, b.cover, t),
-        PreviewLevels.lerp(a.tags, b.tags, t),
-      );
-
-  @override
-  bool operator ==(Object other) =>
-      other is _TagCardValues &&
-      other.embed == embed &&
-      other.cover == cover &&
-      other.tags == tags;
-
-  @override
-  int get hashCode => Object.hash(embed, cover, tags);
-}
+typedef _TagCardValues = ({double embed, double cover, PreviewLevels tags});
 
 /// The share of the largest choice an embedded cover takes, so the drawing
 /// keeps the sizes' real proportions. The original keeps the full square.
@@ -870,12 +846,16 @@ class MetadataTagPreview extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final tokens = context.tokens;
     return SettingsPreviewMotion<_TagCardValues>(
-      value: _TagCardValues(
-        embed ? 1 : 0,
-        embeddedCoverShare(coverDimension),
-        PreviewLevels([for (final tag in tags) tag.on ? 1.0 : 0.0]),
+      value: (
+        embed: embed ? 1 : 0,
+        cover: embeddedCoverShare(coverDimension),
+        tags: PreviewLevels([for (final tag in tags) tag.on ? 1.0 : 0.0]),
       ),
-      lerp: _TagCardValues.lerp,
+      lerp: (a, b, t) => (
+        embed: _lerp(a.embed, b.embed, t),
+        cover: _lerp(a.cover, b.cover, t),
+        tags: PreviewLevels.lerp(a.tags, b.tags, t),
+      ),
       builder: (context, values) {
         final filled = values.embed.clamp(0.0, 1.0);
         const slot = 64.0;

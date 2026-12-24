@@ -341,12 +341,16 @@ void main() {
         .last;
     final paint = tester.widget<CustomPaint>(track);
     final thumb = tester.widget(_restingThumb);
+    SliderThemeData engineTheme() =>
+        SliderTheme.of(tester.element(find.byType(Slider)));
+    final theme = engineTheme();
     final box = tester.getRect(slider);
     final initial = tester.getCenter(_restingThumb);
     update(() => value = 0.75);
     await tester.pump();
     expect(tester.widget(track), same(paint));
     expect(tester.widget(_restingThumb), same(thumb));
+    expect(engineTheme(), same(theme));
     final x = tester.getCenter(_restingThumb).dx - box.left;
     expect(x, closeTo(18.5 + (box.width - 37) * value, 0.01));
     expect(

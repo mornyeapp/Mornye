@@ -17,6 +17,7 @@ import 'package:mornye/services/re_enrich_undo_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
@@ -109,6 +110,9 @@ void main() {
         widget.value,
     ];
 
+    List<Image> covers(WidgetTester tester) =>
+        tester.widgetList<Image>(find.byType(Image)).toList();
+
     testWidgets('a smaller cover starts off and Apply keeps the rest '
         '($mornye)', (tester) async {
       final result = await open(
@@ -128,8 +132,11 @@ void main() {
       expect(switches(tester), [true, true, false, true]);
       expect(find.text('3 of 4 changes selected'), findsOneWidget);
 
+      final images = covers(tester);
+      expect(images, hasLength(2));
       await tester.tap(find.byType(AppSwitch).first);
       await tester.pumpAndSettle();
+      expect(covers(tester), images);
       expect(switches(tester), [false, true, false, true]);
       expect(find.text('2 of 4 changes selected'), findsOneWidget);
 
@@ -157,6 +164,20 @@ void main() {
       );
       expect(find.text('Smaller than the current cover'), findsNothing);
       expect(switches(tester), [true, true, true, true]);
+
+      final apply = find.widgetWithText(AppActionButton, 'Apply changes');
+      for (final field in tester.widgetList<AppSwitch>(
+        find.byType(AppSwitch),
+      )) {
+        field.onChanged!(false);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 4 changes selected'), findsOneWidget);
+      expect(tester.widget<AppActionButton>(apply).onPressed, isNull);
+      await tester.tap(find.byType(AppSwitch).first);
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 4 changes selected'), findsOneWidget);
+      expect(tester.widget<AppActionButton>(apply).onPressed, isNotNull);
     });
 
     testWidgets('Cancel returns nothing to write ($mornye)', (tester) async {
@@ -275,8 +296,11 @@ void main() {
       );
 
       // A click on the row toggles its checkbox.
+      final images = covers(tester);
+      expect(images, hasLength(3));
       await tester.tap(find.text('Original Album'));
       await tester.pumpAndSettle();
+      expect(covers(tester), images);
       expect(checks(), [false, true, false, true]);
       expect(find.text('2 of 4 changes selected'), findsOneWidget);
       await tester.tap(find.byType(DesktopCheckRow).at(2));

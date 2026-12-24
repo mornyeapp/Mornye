@@ -18,6 +18,8 @@ import 'package:mornye/services/library_row_mapper.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 
+import 'support/recording_database.dart';
+
 /// The indexes v21 and v16 dropped, as v20 and v15 created them.
 const _droppedLibraryIndexes = {
   'idx_library_track_artist': 'library(track_name, artist_name)',
@@ -510,7 +512,7 @@ void main() {
             sortMode: 'album-asc',
           ),
         ]) {
-          final recorder = _RecordingDatabase();
+          final recorder = RecordingDatabase((sql, args) => (sql, [...?args]));
           await LibraryQueueStore(
             recorder,
             historyFts: HistoryDatabase.instance.searchFtsAvailable,
@@ -605,20 +607,4 @@ void main() {
     );
     expect(HistorySchema.unusedIndexes, _droppedHistoryIndexes.keys);
   });
-}
-
-class _RecordingDatabase implements Database {
-  final queries = <(String, List<Object?>)>[];
-
-  @override
-  Future<List<Map<String, Object?>>> rawQuery(
-    String query, [
-    List<Object?>? arguments,
-  ]) async {
-    queries.add((query, [...?arguments]));
-    return const [];
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

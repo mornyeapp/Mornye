@@ -226,6 +226,20 @@ void main() {
     final disabled = tester.widget<Slider>(find.byType(Slider).last);
     expect(disabled.onChanged, isNull);
     expect(disabled.value, 1);
+    final track = find.byType(Slider).last;
+    final colors = SliderTheme.of(tester.element(track));
+    // At the maximum in RTL the disabled fill runs left from the midpoint.
+    expect(
+      tester.renderObject(track),
+      paints
+        ..rrect(color: colors.disabledInactiveTrackColor)
+        ..rrect(
+          rrect: RRect.fromLTRBR(10, 8, 120, 12, const Radius.circular(2)),
+          color: colors.disabledActiveTrackColor,
+        )
+        ..rrect(color: const Color(0x40000000))
+        ..rrect(color: const Color(0xff9a9a9a)),
+    );
     await tester.tapAt(tester.getCenter(form) - const Offset(80, 0));
     await tester.pumpAndSettle();
     expect(changed, greaterThan(0.5));

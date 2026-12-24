@@ -304,65 +304,24 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     );
   }
 
-  ({List<Track> tracks, List<int> indexes}) _sortTrackResults(
-    List<Track> tracks,
-    List<int> indexes,
-  ) {
-    if (tracks.isEmpty ||
-        _searchSortOption == HomeSearchSortOption.defaultOrder) {
-      return (tracks: tracks, indexes: indexes);
-    }
-    if (identical(tracks, _sortedTracksSource) &&
-        identical(indexes, _sortedTrackIndexesSource) &&
-        _sortedTracksMode == _searchSortOption &&
-        _sortedTracksCache != null &&
-        _sortedTrackIndexesCache != null) {
-      return (tracks: _sortedTracksCache!, indexes: _sortedTrackIndexesCache!);
-    }
-    final paired = List.generate(
-      tracks.length,
-      (i) => (tracks[i], indexes[i]),
-      growable: false,
-    );
-    final sortedPairs = sortHomeSearchItems<(Track, int)>(
-      items: paired,
-      option: _searchSortOption,
-      nameOf: (p) => p.$1.name,
-      artistOf: (p) => p.$1.artistName,
-      durationOf: (p) => p.$1.duration,
-      dateOf: (p) => p.$1.releaseDate,
-      albumOf: (p) => p.$1.albumName,
-      discOf: (p) => p.$1.discNumber,
-      trackOf: (p) => p.$1.trackNumber,
-    );
-    final sortedTracks = sortedPairs.map((p) => p.$1).toList(growable: false);
-    final sortedIndexes = sortedPairs.map((p) => p.$2).toList(growable: false);
-    _sortedTracksSource = tracks;
-    _sortedTrackIndexesSource = indexes;
-    _sortedTracksMode = _searchSortOption;
-    _sortedTracksCache = sortedTracks;
-    _sortedTrackIndexesCache = sortedIndexes;
-    return (tracks: sortedTracks, indexes: sortedIndexes);
-  }
-
   /// List and cover layouts use the same order, sorting and destinations.
   List<(List<Track>, String, String, void Function(Track))> _searchCollections(
     HomeSearchResultBuckets buckets,
   ) => [
     (
-      _sortCollectionResults(buckets.artistItems),
+      buckets.artistItems,
       'artist',
       context.l10n.searchArtists,
       _navigateToExtensionArtist,
     ),
     (
-      _sortCollectionResults(buckets.albumItems),
+      buckets.albumItems,
       'album',
       context.l10n.searchAlbums,
       _navigateToExtensionAlbum,
     ),
     (
-      _sortCollectionResults(buckets.playlistItems),
+      buckets.playlistItems,
       'playlist',
       context.l10n.searchPlaylists,
       _navigateToExtensionPlaylist,
@@ -402,12 +361,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
 
     final buckets = _getSearchResultBuckets(tracks);
     final collections = _searchCollections(buckets);
-    final sortedTrackResults = _sortTrackResults(
-      buckets.realTracks,
-      buckets.realTrackIndexes,
-    );
-    final sortedTracks = sortedTrackResults.tracks;
-    final sortedTrackIndexes = sortedTrackResults.indexes;
+    final sortedTracks = buckets.realTracks;
 
     final slivers = _searchStatusSlivers(
       error: error,
@@ -443,8 +397,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
           )
           ..add(
             _buildSearchDesktopSongTable(
-              tracks: sortedTracks,
-              indexes: sortedTrackIndexes,
+              results: buckets,
               showLocalLibraryIndicator: showLocalLibraryIndicator,
             ),
           );
@@ -497,7 +450,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       sections.add(
         _buildSearchSongRows(
           tracks: sortedTracks,
-          indexes: sortedTrackIndexes,
+          indexes: buckets.realTrackIndexes,
           colorScheme: colorScheme,
           showSortButton: !sortButtonShown,
           first: sections.isEmpty || split,

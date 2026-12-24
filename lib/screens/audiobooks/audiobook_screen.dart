@@ -56,6 +56,8 @@ class AudiobookScreen extends ConsumerStatefulWidget {
 
 class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
     with CollapsingHeaderScrollMixin<AudiobookScreen> {
+  final _backdrop = CollectionBackdrop();
+
   Audiobook? get _book => ref.read(audiobookProvider(widget.bookId));
 
   /// Plays the book from file [partIndex] at [position], or from where
@@ -359,28 +361,33 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
     final cacheWidth = detailHeaderCoverCacheWidth(context);
     // The refreshed look draws the neutral placeholder of the other covers.
     final neutral = materialRefreshedLayout(context);
-    final background = cover == null
-        ? ColoredBox(
-            color: neutral
-                ? colorScheme.surfaceContainerHighest
-                : colorScheme.secondaryContainer,
-            child: Center(
-              child: AppIcon.adaptive(
-                audiobookIcon(mornye: context.isMornye),
-                size: 80,
-                color: neutral
-                    ? colorScheme.onSurfaceVariant
-                    : colorScheme.onSecondaryContainer,
+    final backgroundWidth = context.isMornye
+        ? cacheWidth
+        : metadataBackdropCacheExtent(context);
+    final background = _backdrop.resolve(
+      context,
+      (cover, backgroundWidth, neutral, colorScheme, context.isMornye),
+      () => cover == null
+          ? ColoredBox(
+              color: neutral
+                  ? colorScheme.surfaceContainerHighest
+                  : colorScheme.secondaryContainer,
+              child: Center(
+                child: AppIcon.adaptive(
+                  audiobookIcon(mornye: context.isMornye),
+                  size: 80,
+                  color: neutral
+                      ? colorScheme.onSurfaceVariant
+                      : colorScheme.onSecondaryContainer,
+                ),
               ),
+            )
+          : LocalOrNetworkCoverImage(
+              url: cover,
+              localCacheWidth: backgroundWidth,
+              placeholder: (_) => ColoredBox(color: colorScheme.surface),
             ),
-          )
-        : LocalOrNetworkCoverImage(
-            url: cover,
-            localCacheWidth: context.isMornye
-                ? cacheWidth
-                : metadataBackdropCacheExtent(context),
-            placeholder: (_) => ColoredBox(color: colorScheme.surface),
-          );
+    );
     final total = book.duration;
     final started = progress?.started ?? false;
     final finished = progress?.finished ?? false;

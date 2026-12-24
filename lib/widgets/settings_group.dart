@@ -46,16 +46,6 @@ bool materialWideLayout(BuildContext context) =>
 /// computer; past it, a drawing's rows thin out and segments turn to a ribbon.
 const double settingsDrawingMaxWidth = 720;
 
-/// A settings row's title or note on a tablet or a computer, held to a
-/// readable measure while the row's control stays at its end.
-Widget _rowMeasure(BuildContext context, Widget text) =>
-    materialWideLayout(context)
-    ? ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: text,
-      )
-    : text;
-
 /// A row's title line: the title alone, or with [trailing] beside it while
 /// every word fits there and under it when one would break.
 Widget _titleLine(BuildContext context, Text title, Widget? trailing) =>
@@ -69,6 +59,61 @@ Widget _titleLine(BuildContext context, Text title, Widget? trailing) =>
         trailing: trailing,
         runGap: context.tokens.gapXs,
       );
+
+Widget _rowLabels(
+  BuildContext context, {
+  required String title,
+  required String? subtitle,
+  Color? titleColor,
+  Widget? titleTrailing,
+  Widget? footer,
+  bool disabled = false,
+  bool segmented = false,
+}) {
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
+  final text = theme.textTheme;
+  final heading = Text(
+    title,
+    style: text.bodyLarge?.copyWith(
+      color: disabled ? colors.outline : titleColor,
+    ),
+  );
+  late final noteStyle = context.isMornye || materialPhoneLayout(context)
+      ? text.bodySmall
+      : text.bodyMedium;
+  // A segmented control has its own row width. Other rows keep the control
+  // at the end but hold the title and note to a readable measure.
+  final wide = !segmented && materialWideLayout(context);
+  Widget measure(Widget child) => wide
+      ? ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: child,
+        )
+      : child;
+  return Expanded(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        segmented
+            ? heading
+            : measure(_titleLine(context, heading, titleTrailing)),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          measure(
+            Text(
+              subtitle,
+              style: noteStyle?.copyWith(
+                color: disabled ? colors.outline : colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+        if (footer != null) ...[const SizedBox(height: 8), footer],
+      ],
+    ),
+  );
+}
 
 /// Marks content drawn on a sheet's raised surface, where a group needs a
 /// stronger step than on the page to stand out.
@@ -291,6 +336,50 @@ bool settingsRowHidesDivider(BuildContext context) =>
             .dependOnInheritedWidgetOfExactType<_GroupRowScope>()
             ?.hidesDivider ??
         false);
+
+Widget _rowWithDivider(
+  BuildContext context, {
+  required bool showIcon,
+  required bool showDivider,
+  required Widget child,
+}) {
+  late final outline = Theme.of(context).colorScheme.outlineVariant;
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      child,
+      if (showDivider && !settingsRowHidesDivider(context))
+        Divider(
+          height: 1,
+          indent: showIcon
+              ? context.tokens.rowIconDividerIndent
+              : context.tokens.rowPaddingH,
+          endIndent: context.tokens.rowPaddingH,
+          color: context.isMornye ? outline : outline.withValues(alpha: 0.3),
+        ),
+    ],
+  );
+}
+
+Widget _pressableSettingsRow(
+  BuildContext context, {
+  required String title,
+  required bool showIcon,
+  required bool showDivider,
+  required bool enabled,
+  required Widget Function(ValueChanged<bool>?) builder,
+}) {
+  final row = _rowWithDivider(
+    context,
+    showIcon: showIcon,
+    showDivider: showDivider,
+    child: _GivingRow(enabled: enabled, builder: builder),
+  );
+  // Only pages opened from search need a stateful highlight target.
+  return _SettingsSearchHighlightInherited.maybeOf(context) == null
+      ? row
+      : SettingsSearchTarget(label: title, child: row);
+}
 
 /// Horizontal margin of settings content on a surface [maxWidth] wide: the
 /// 16dp edge plus the wide-layout centering inset. Groups, section headers,
@@ -1093,19 +1182,19 @@ class SettingsItem extends StatelessWidget {
     }
     final colorScheme = Theme.of(context).colorScheme;
     final showIcon = icon != null && (!context.isMornye || showIconInMornye);
-    final calmPhone = materialPhoneLayout(context);
-    final trailing = _trailing;
-    final chevronSize = calmPhone ? 20.0 : context.tokens.rowChevronSize;
-    final chevron = onTap != null && showChevron
-        ? AppIcon(
-            context.isMornye ? CupertinoIcons.forward : Icons.chevron_right,
-            size: chevronSize,
-            color: colorScheme.onSurfaceVariant,
-          )
-        : null;
+    late final chevronSize = materialPhoneLayout(context)
+        ? 20.0
+        : context.tokens.rowChevronSize;
+    Widget? end = _trailing;
+    if (end == null && onTap != null && showChevron) {
+      end = AppIcon(
+        context.isMornye ? CupertinoIcons.forward : Icons.chevron_right,
+        size: chevronSize,
+        color: colorScheme.onSurfaceVariant,
+      );
+    }
     // While busy a spinner holds the place of the arrow or the trailing
     // control, which keeps its size unseen.
-    Widget? end = trailing ?? chevron;
     if (busy) {
       final spinner = AppLoadingIndicator(
         size: chevronSize,
@@ -1121,8 +1210,7 @@ class SettingsItem extends StatelessWidget {
               ],
             );
     }
-    if (materialRefreshedLayout(context) &&
-        (busy || trailing != null || chevron != null)) {
+    if (end != null && materialRefreshedLayout(context)) {
       // In the refreshed look the end of the row eases between its states.
       final fade = AppMotion.effectsFast(
         context,
@@ -1132,10 +1220,7 @@ class SettingsItem extends StatelessWidget {
         duration: fade.duration,
         switchInCurve: fade.curve,
         switchOutCurve: fade.leaving,
-        child: KeyedSubtree(
-          key: ValueKey(busy),
-          child: end ?? const SizedBox(),
-        ),
+        child: KeyedSubtree(key: ValueKey(busy), child: end),
       );
     }
 
@@ -1169,48 +1254,13 @@ class SettingsItem extends StatelessWidget {
                   ),
                   SizedBox(width: context.tokens.rowIconGap),
                 ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _rowMeasure(
-                        context,
-                        _titleLine(
-                          context,
-                          Text(
-                            title,
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodyLarge?.copyWith(color: titleColor),
-                          ),
-                          titleTrailing,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        _rowMeasure(
-                          context,
-                          Text(
-                            subtitle!,
-                            // A Material phone keeps notes small, as Mornye.
-                            style:
-                                (context.isMornye || calmPhone
-                                        ? Theme.of(context).textTheme.bodySmall
-                                        : Theme.of(
-                                            context,
-                                          ).textTheme.bodyMedium)
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                          ),
-                        ),
-                      ],
-                      if (footer != null) ...[
-                        const SizedBox(height: 8),
-                        footer!,
-                      ],
-                    ],
-                  ),
+                _rowLabels(
+                  context,
+                  title: title,
+                  titleColor: titleColor,
+                  titleTrailing: titleTrailing,
+                  subtitle: subtitle,
+                  footer: footer,
                 ),
                 if (end != null) ...[const SizedBox(width: 8), end],
               ],
@@ -1220,28 +1270,14 @@ class SettingsItem extends StatelessWidget {
       ),
     );
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _GivingRow(enabled: !busy && onTap != null, builder: inkRow),
-        if (showDivider && !settingsRowHidesDivider(context))
-          Divider(
-            height: 1,
-            indent: showIcon
-                ? context.tokens.rowIconDividerIndent
-                : context.tokens.rowPaddingH,
-            endIndent: context.tokens.rowPaddingH,
-            color: context.isMornye
-                ? colorScheme.outlineVariant
-                : colorScheme.outlineVariant.withValues(alpha: 0.3),
-          ),
-      ],
+    return _pressableSettingsRow(
+      context,
+      title: title,
+      showIcon: showIcon,
+      showDivider: showDivider,
+      enabled: !busy && onTap != null,
+      builder: inkRow,
     );
-    // Only pages opened from search need a stateful highlight target.
-    if (_SettingsSearchHighlightInherited.maybeOf(context) == null) {
-      return content;
-    }
-    return SettingsSearchTarget(label: title, child: content);
   }
 }
 
@@ -1313,49 +1349,12 @@ class SettingsSwitchItem extends StatelessWidget {
                   ),
                   SizedBox(width: context.tokens.rowIconGap),
                 ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _rowMeasure(
-                        context,
-                        _titleLine(
-                          context,
-                          Text(
-                            title,
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(
-                                  color: isDisabled
-                                      ? colorScheme.outline
-                                      : null,
-                                ),
-                          ),
-                          titleTrailing,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        _rowMeasure(
-                          context,
-                          Text(
-                            subtitle!,
-                            style:
-                                (context.isMornye ||
-                                            materialPhoneLayout(context)
-                                        ? Theme.of(context).textTheme.bodySmall
-                                        : Theme.of(
-                                            context,
-                                          ).textTheme.bodyMedium)
-                                    ?.copyWith(
-                                      color: isDisabled
-                                          ? colorScheme.outline
-                                          : colorScheme.onSurfaceVariant,
-                                    ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                _rowLabels(
+                  context,
+                  title: title,
+                  titleTrailing: titleTrailing,
+                  subtitle: subtitle,
+                  disabled: isDisabled,
                 ),
                 const SizedBox(width: 8),
                 AppSwitch(
@@ -1369,24 +1368,14 @@ class SettingsSwitchItem extends StatelessWidget {
       ),
     );
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _GivingRow(enabled: !isDisabled, builder: inkRow),
-        if (showDivider && !settingsRowHidesDivider(context))
-          Divider(
-            height: 1,
-            indent: showIcon
-                ? context.tokens.rowIconDividerIndent
-                : context.tokens.rowPaddingH,
-            endIndent: context.tokens.rowPaddingH,
-            color: context.isMornye
-                ? colorScheme.outlineVariant
-                : colorScheme.outlineVariant.withValues(alpha: 0.3),
-          ),
-      ],
+    return _pressableSettingsRow(
+      context,
+      title: title,
+      showIcon: showIcon,
+      showDivider: showDivider,
+      enabled: !isDisabled,
+      builder: inkRow,
     );
-    return SettingsSearchTarget(label: title, child: content);
   }
 }
 
@@ -2085,7 +2074,6 @@ class SettingsSegmentedRow extends StatelessWidget {
       );
     }
     final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
     // Mornye rows carry no icon; the title starts at the row edge.
     final showIcon = !context.isMornye;
     final choice = context.isMornye
@@ -2132,34 +2120,12 @@ class SettingsSegmentedRow extends StatelessWidget {
                   ),
                   SizedBox(width: context.tokens.rowIconGap),
                 ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: textTheme.bodyLarge?.copyWith(
-                          color: enabled ? null : colorScheme.outline,
-                        ),
-                      ),
-                      if (description case final text?) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          text,
-                          // Small on a phone, as a row's note.
-                          style:
-                              (context.isMornye || materialPhoneLayout(context)
-                                      ? textTheme.bodySmall
-                                      : textTheme.bodyMedium)
-                                  ?.copyWith(
-                                    color: enabled
-                                        ? colorScheme.onSurfaceVariant
-                                        : colorScheme.outline,
-                                  ),
-                        ),
-                      ],
-                    ],
-                  ),
+                _rowLabels(
+                  context,
+                  title: title,
+                  subtitle: description,
+                  disabled: !enabled,
+                  segmented: true,
                 ),
                 if (beside) ...[
                   const SizedBox(width: 12),
@@ -2178,22 +2144,11 @@ class SettingsSegmentedRow extends StatelessWidget {
     );
     return SettingsSearchTarget(
       label: title,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          content,
-          if (showDivider && !settingsRowHidesDivider(context))
-            Divider(
-              height: 1,
-              indent: showIcon
-                  ? context.tokens.rowIconDividerIndent
-                  : context.tokens.rowPaddingH,
-              endIndent: context.tokens.rowPaddingH,
-              color: context.isMornye
-                  ? colorScheme.outlineVariant
-                  : colorScheme.outlineVariant.withValues(alpha: 0.3),
-            ),
-        ],
+      child: _rowWithDivider(
+        context,
+        showIcon: showIcon,
+        showDivider: showDivider,
+        child: content,
       ),
     );
   }

@@ -1,5 +1,5 @@
-/// Ordered row IDs for an immutable album or playlist snapshot. Each page
-/// supplies its ID format so repeated songs can be selected separately.
+/// Ordered IDs for an immutable list. Each page supplies its ID format so
+/// repeated songs can be selected separately.
 class CatalogTrackSelection<T> {
   CatalogTrackSelection(this.idFor);
 
@@ -18,11 +18,31 @@ class CatalogTrackSelection<T> {
     return _positions ??= {for (var i = 0; i < ids.length; i++) ids[i]: i};
   }
 
-  void update(List<T> tracks) {
-    if (identical(_tracks, tracks)) return;
+  /// Return rows in display order even when tapped in reverse. For a bulk
+  /// selection or repeated IDs, walk the cached IDs instead of sorting.
+  List<T> selectedInOrder(List<T> tracks, Set<String> selected) {
+    if (selected.isEmpty) return const [];
+    update(tracks);
+    if (selected.length * 2 < ids.length) {
+      final positions = positionsFor(tracks);
+      if (positions.length == ids.length) {
+        final indices = [for (final id in selected) ?positions[id]]..sort();
+        return [for (final i in indices) tracks[i]];
+      }
+    }
+    return [
+      for (var i = 0; i < ids.length; i++)
+        if (selected.contains(ids[i])) tracks[i],
+    ];
+  }
+
+  /// Returns whether the row IDs were rebuilt for a different list.
+  bool update(List<T> tracks) {
+    if (identical(_tracks, tracks)) return false;
     _tracks = tracks;
     ids = [for (var i = 0; i < tracks.length; i++) idFor(tracks[i], i)];
     _valid = null;
     _positions = null;
+    return true;
   }
 }

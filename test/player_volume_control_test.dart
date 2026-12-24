@@ -117,6 +117,22 @@ void main() {
     );
     expect(track.left, 12);
     expect(track.right, 114.5 - 12);
+    expect(
+      tester.renderObject(slider),
+      paints
+        ..rrect()
+        ..rrect(
+          rrect: RRect.fromLTRBR(
+            0,
+            14.5,
+            102.5,
+            20.5,
+            const Radius.circular(3),
+          ),
+        )
+        ..rrect(color: const Color(0x33000000))
+        ..rrect(color: Colors.white),
+    );
     expect(tester.takeException(), isNull);
   });
 

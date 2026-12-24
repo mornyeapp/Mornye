@@ -1,15 +1,26 @@
-import 'package:mornye/models/track.dart';
+import 'dart:collection';
+
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 
 /// Collection providers replace their track list when its contents change.
 /// Keep derived data across selection/layout rebuilds of the same snapshot.
 class LibraryTracksFolderData {
-  List<CollectionTrackEntry>? _entries;
+  final _rows = CatalogTrackSelection<CollectionTrackEntry>(
+    (entry, _) => entry.key,
+  );
+  List<CollectionTrackEntry> _entries = const [];
   List<String> ids = const [];
-  Set<String> keys = const {};
   List<Track> tracks = const [];
+
+  int? indexOf(String? key) =>
+      key == null ? null : _rows.positionsFor(_entries)[key];
+  Iterable<Track> selectedTracks(Set<String> selected) =>
+      _rows.selectedInOrder(_entries, selected).map((entry) => entry.track);
+
   LocalLibraryCoverBatchRequest? _coverRequest;
   LocalLibraryCoverBatchRequest get coverRequest => _coverRequest ??=
       LocalLibraryCoverBatchRequest(tracks.map(LocalLibraryCoverRequest.of));
@@ -52,16 +63,15 @@ class LibraryTracksFolderData {
   /// The tracks by `addedAt`, newest first.
   List<Track> get newestFirstTracks => _newestFirstTracks ??= [
     for (final entry in [
-      ...?_entries,
+      ..._entries,
     ]..sort((a, b) => b.addedAt.compareTo(a.addedAt)))
       entry.track,
   ];
 
   void update(List<CollectionTrackEntry> entries) {
-    if (identical(entries, _entries)) return;
+    if (!_rows.update(entries)) return;
     _entries = entries;
-    ids = List.unmodifiable(entries.map((entry) => entry.key));
-    keys = Set.unmodifiable(ids);
+    ids = UnmodifiableListView(_rows.ids);
     tracks = List.unmodifiable(entries.map((entry) => entry.track));
     _coverRequest = null;
     _needsDesktopCoverLookup = null;

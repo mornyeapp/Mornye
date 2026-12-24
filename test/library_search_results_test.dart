@@ -14,6 +14,7 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/library_lyrics_search_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/local_album_screen.dart';
@@ -159,11 +160,16 @@ void main() {
     addTearDown(tester.view.reset);
     final query = ValueNotifier('Fo');
     addTearDown(query.dispose);
+    final playback = mediaItemPlaybackUiProvider((id: '0', path: ''));
+    var playing = true;
     final pending = <LibrarySearchKind, Completer<List<LibrarySearchHit>>>{};
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           ...emptyLibraryLyrics,
+          playback.overrideWith(
+            (ref) => (isCurrent: true, isPlaying: playing, isLoading: false),
+          ),
           librarySearchProvider.overrideWith((ref, request) {
             final results = Completer<List<LibrarySearchHit>>();
             pending[request.kind] = results;
@@ -197,6 +203,17 @@ void main() {
     }
     expect(find.text('Found songs 0'), findsOneWidget);
     expect(chip('All'), same(all));
+
+    // Pausing updates the button and leaves the cover alone.
+    final row = find.widgetWithText(TrackCard, 'Found songs 0');
+    final song = tester.widget<TrackCard>(row);
+    expect(song.isPlaying, isTrue);
+    playing = false;
+    ProviderScope.containerOf(tester.element(row)).invalidate(playback);
+    await tester.pump();
+    final paused = tester.widget<TrackCard>(row);
+    expect(paused.isPlaying, isFalse);
+    expect(paused.leading, same(song.leading));
 
     query.value = 'Found';
     await tester.pump();
@@ -294,6 +311,12 @@ void main() {
       expect(findByTooltip('Show more'), findsNothing);
       expect(lyricsRequests.every((r) => r.source == 'on-device'), isTrue);
       expect(lyricsRequests.any((r) => r.offset == 41), isTrue);
+      // At the top, later pages should not keep their first song alive
+      // just to measure the scroll extent.
+      tester.state<ScrollableState>(scrollable).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(find.text('Title match'), findsOneWidget);
+      expect(find.text('Lyric 39', skipOffstage: false), findsNothing);
     },
   );
 
@@ -882,6 +905,8 @@ void main() {
     await tester.tap(find.text('new songs 0'));
     await tester.pump();
     expect(songRequests, 1);
+    // A long press can still be resolving that same song when Find changes.
+    await tester.longPress(find.text('new songs 0'));
     update(() => query = 'next');
     await tester.pumpAndSettle();
     pendingSong.complete(
@@ -901,6 +926,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TrackMetadataScreen), findsNothing);
     expect(find.text('next songs 0'), findsOneWidget);
+    expect(find.text('1 selected'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -928,6 +954,7 @@ void main() {
         final query = ValueNotifier('Song');
         addTearDown(query.dispose);
         final player = LibraryPlaybackRecorder();
+        Completer<UnifiedLibraryItem>? pending;
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -951,9 +978,10 @@ void main() {
                   _ => [],
                 },
               ),
-              librarySearchTrackProvider.overrideWith(
-                (ref, key) async => local(key.id),
-              ),
+              librarySearchTrackProvider.overrideWith((ref, key) async {
+                if (key.id == 'b' && pending != null) return pending.future;
+                return local(key.id);
+              }),
             ],
             child: MaterialApp(
               theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
@@ -1008,8 +1036,14 @@ void main() {
         await tester.tap(find.text('Song b'));
         await tester.pumpAndSettle();
         expect(find.text('1 selected'), findsOneWidget);
-        // Back leaves selection mode instead of the screen.
+        // Back ends selection even when another row is still resolving.
+        pending = Completer<UnifiedLibraryItem>();
+        await tester.tap(find.text('Song b'));
+        await tester.pump();
+        expect(find.text('1 selected'), findsOneWidget);
         await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        pending.complete(local('b'));
         await tester.pumpAndSettle();
         expect(find.textContaining('selected'), findsNothing);
         expect(findByTooltip('Show details'), findsNWidgets(2));

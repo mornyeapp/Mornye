@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -9,14 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/utils/album_track_metadata.dart';
-import 'package:mornye/providers/collection_track_files_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
-import 'package:mornye/providers/library_collections_provider.dart';
-import 'package:mornye/providers/music_player_provider.dart';
-import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
-import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
@@ -499,10 +492,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         ? null
         : _commonQualityTrack(tracks);
     final pageBackgroundColor = colorScheme.surface;
-    _selection.update(tracks);
+    if (_selection.update(tracks) && isSelectionMode) {
+      pruneSelection(_selection.validIds);
+    }
     final ids = _selection.ids;
     slideSelectIds = ids;
-    pruneSelection(_selection.validIds);
     _activateDesktopRow = null;
 
     final scaffold = CollectionScaffold(
@@ -600,8 +594,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       onActivate: () {
         final anchor = selectionAnchorId;
         if (anchor == null) return;
-        final index = ids.indexOf(anchor);
-        if (index >= 0) _activateDesktopRow?.call(index);
+        final index = _selection.positionsFor(tracks)[anchor];
+        if (index != null) _activateDesktopRow?.call(index);
       },
       child: scaffold,
     );
@@ -613,7 +607,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     Color pageBackgroundColor,
     Track? commonQualityTrack,
   ) {
-    final tracks = _tracks ?? [];
+    final tracks = _tracks ?? const <Track>[];
     final artistName =
         widget.artistName ??
         (tracks.isNotEmpty
@@ -685,6 +679,26 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     _centeredCover = context.isMornye && !immersive && !isDesktopPlatform;
 
     final albumName = _albumName;
+    ContextMenuAction openInOtherServices() => ContextMenuAction(
+      icon: Icons.open_in_new_rounded,
+      label: context.l10n.openInOtherServices,
+      onSelected: () => _showShareSheet(context, tracks, artistName),
+    );
+    final actions = isSelectionMode
+        ? null
+        : CollectionHeaderActions(
+            tracks: tracks,
+            onLoveAll: () => loveAllTracks(this.context, ref, tracks),
+            downloadIcon: Icons.download,
+            onDownloadAll: () => _downloadAll(context),
+            addToPlaylistIcon: Icons.add,
+            onAddToPlaylist: () => showAddTracksToPlaylistSheet(
+              context,
+              ref,
+              tracks,
+              playlistNamePrefill: _playlistName(tracks, artistName),
+            ),
+          );
     return AlbumDetailHeader(
       title: albumName,
       titlePlaceholder: albumName.isEmpty
@@ -751,21 +765,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               inHeader: true,
             )
           : null,
-      actions: isSelectionMode
-          ? null
-          : CollectionHeaderActions(
-              tracks: tracks,
-              onLoveAll: () => loveAllTracks(this.context, ref, tracks),
-              downloadIcon: Icons.download,
-              onDownloadAll: () => _downloadAll(context),
-              addToPlaylistIcon: Icons.add,
-              onAddToPlaylist: () => showAddTracksToPlaylistSheet(
-                context,
-                ref,
-                tracks,
-                playlistNamePrefill: _playlistName(tracks, artistName),
-              ),
-            ),
+      actions: actions,
       appBarTitle: isSelectionMode
           ? context.l10n.selectionSelected(selectedIds.length)
           : null,
@@ -776,7 +776,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               onPressed: exitSelectionMode,
             )
           : null,
-      appBarActions: isSelectionMode
+      appBarActions: actions == null
           ? const []
           : [
               if (isDesktopPlatform)
@@ -789,12 +789,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                       tracks,
                       service: _recommendedDownloadService(),
                     ),
-                    ContextMenuAction(
-                      icon: Icons.open_in_new_rounded,
-                      label: context.l10n.openInOtherServices,
-                      onSelected: () =>
-                          _showShareSheet(context, tracks, artistName),
-                    ),
+                    openInOtherServices(),
                   ],
                 )
               else
@@ -807,13 +802,18 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                       tracks,
                       service: _recommendedDownloadService(),
                     );
+                    void share() => _shareAlbum(tracks, artistName);
                     return HeaderShareMore(
-                      onShare: () => _shareAlbum(tracks, artistName),
-                      onMore: (button) => _showAlbumMenu(
+                      onShare: share,
+                      onMore: (button) => actions.showMore(
                         button,
-                        tracks,
-                        artistName,
-                        onDesktop: onDesktop,
+                        this.ref,
+                        onShare: share,
+                        otherActions: () => [
+                          ?onDesktop,
+                          ?_transferAlbum(tracks, artistName),
+                          openInOtherServices(),
+                        ],
                       ),
                     );
                   },
@@ -972,11 +972,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       '$index|${track.discNumber ?? 0}|${track.trackNumber ?? 0}|'
       '${track.id}|${track.name}';
 
-  List<Track> _selectedTracks(List<Track> tracks) => [
-    for (var index = 0; index < tracks.length; index++)
-      if (selectedIds.contains(_trackSelectionId(tracks[index], index)))
-        tracks[index],
-  ];
+  List<Track> _selectedTracks(List<Track> tracks) =>
+      _selection.selectedInOrder(tracks, selectedIds);
 
   CollectionSelectionBarBuilder _selectionBarBuilder(
     BuildContext barContext,
@@ -1107,109 +1104,16 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     album: true,
   );
 
-  /// The More menu of a phone header: shortcuts for the album's main
-  /// actions, then the rest. Queue rows show once a song has a file.
-  Future<void> _showAlbumMenu(
-    BuildContext button,
-    List<Track> tracks,
-    String? artistName, {
-    ContextMenuAction? onDesktop,
-  }) async {
-    final media = ref.read(playerUiEnabledProvider) && tracks.isNotEmpty
-        ? await resolveCollectionTrackFiles(
-            ref.read(playbackProvider.notifier),
-            tracks,
-          ).catchError((Object _) => <PlayableMedia>[])
-        : const <PlayableMedia>[];
-    if (!mounted || !button.mounted) return;
-    final l10n = context.l10n;
-    final collections = ref.read(libraryCollectionsProvider);
-    final allLoved = tracks.isNotEmpty && tracks.every(collections.isLoved);
-    final enabled = tracks.isNotEmpty;
-    void enqueue({required bool playNext}) => unawaited(
-      ref
-          .read(musicPlayerControllerProvider)
-          .enqueueMedia(media, playNext: playNext),
-    );
-    await showHeaderMenu(
-      button,
-      quickActions: [
-        ContextMenuAction(
-          icon: Icons.download,
-          label: l10n.dialogDownload,
-          onSelected: enabled ? () => _downloadAll(context) : null,
-        ),
-        ContextMenuAction(
-          icon: allLoved ? Icons.favorite : Icons.favorite_border,
-          label: allLoved ? l10n.mornyeFavorited : l10n.mornyeFavorite,
-          checked: allLoved,
-          onSelected: enabled
-              ? () => loveAllTracks(context, ref, tracks)
-              : null,
-        ),
-        ContextMenuAction(
-          icon: Icons.ios_share,
-          label: l10n.trackMetadataShare,
-          onSelected: () => _shareAlbum(tracks, artistName),
-        ),
-      ],
-      groups: [
-        [
-          ContextMenuAction(
-            icon: Icons.playlist_add,
-            label: l10n.collectionAddToPlaylist,
-            onSelected: enabled
-                ? () => showAddTracksToPlaylistSheet(
-                    context,
-                    ref,
-                    tracks,
-                    playlistNamePrefill: _playlistName(tracks, artistName),
-                  )
-                : null,
-          ),
-        ],
-        if (media.isNotEmpty)
-          [
-            ContextMenuAction(
-              icon: Icons.playlist_play,
-              label: l10n.trackPlayNext,
-              onSelected: () => enqueue(playNext: true),
-            ),
-            ContextMenuAction(
-              icon: Icons.queue_music,
-              label: l10n.trackAddToQueue,
-              onSelected: () => enqueue(playNext: false),
-            ),
-          ],
-        [
-          ?onDesktop,
-          ?_transferAlbum(tracks, artistName),
-          ContextMenuAction(
-            icon: Icons.open_in_new_rounded,
-            label: l10n.openInOtherServices,
-            onSelected: () => _showShareSheet(context, tracks, artistName),
-          ),
-        ],
-      ],
-    );
-  }
-
   void _showShareSheet(
     BuildContext context,
     List<Track> tracks,
     String? artistName,
   ) {
     final sourceExtensionId = _directMetadataProviderId() ?? '';
-    final resolvedArtists =
-        artistName ??
-        tracks.firstOrNull?.albumArtist ??
-        tracks.firstOrNull?.artistName ??
-        '';
-
     CrossExtensionShareSheet.show(
       context,
       name: _albumName,
-      artists: resolvedArtists,
+      artists: _albumArtists(tracks, artistName),
       type: 'album',
       sourceExtensionId: sourceExtensionId,
     );

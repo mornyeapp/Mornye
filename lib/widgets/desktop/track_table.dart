@@ -13,6 +13,7 @@ import 'package:flutter/rendering.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -274,12 +275,14 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   List<TrackTableRow>? _source;
   TrackTableSort? _sortedBy;
   List<TrackTableRow> _rows = const [];
-  List<String> _orderedIds = const [];
+  final _order = CatalogTrackSelection<TrackTableRow>((row, _) => row.id);
+  List<String> get _orderedIds => _order.ids;
+  Map<String, int> get _positions => _order.positionsFor(_rows);
   bool _hasTrailing = false;
 
   // Album layout: row indexes, with a disc heading (disc set) before each
   // disc's run when the rows hold several discs in disc order.
-  List<({int row, int? disc})> _albumEntries = const [];
+  List<({int row, int? disc})>? _albumEntries;
 
   // The album or library row a plain click marked while nothing is selected.
   String? _ownMark;
@@ -317,7 +320,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
             widget.selectedIds.isEmpty &&
             cursor != null &&
             cursor != id &&
-            orderedIds.contains(cursor)) {
+            _positions.containsKey(cursor)) {
           widget.onSelect(cursor, DesktopClick.replace, orderedIds);
         }
         widget.onSelect(id, kind, orderedIds);
@@ -349,17 +352,19 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
       DesktopArrow.left || DesktopArrow.right => 0,
     };
     if (step == 0) return false;
-    var at = _cursorId == null ? -1 : ids.indexOf(_cursorId!);
-    if (at < 0) at = ids.indexWhere(widget.selectedIds.contains);
-    if (step.abs() == 1 &&
-        (widget.selectedIds.isEmpty || !ids.any(widget.selectedIds.contains))) {
-      final start = _startRow(ids, focused: fromRow?.id);
+    final cursor = _positions[_cursorId];
+    final selected = cursor != null && widget.selectedIds.contains(_cursorId)
+        ? cursor
+        : _firstPosition(widget.selectedIds);
+    if (step.abs() == 1 && selected == null) {
+      final start = _startRow(focused: fromRow?.id);
       if (start == null) return false;
       widget.onSelect(start, DesktopClick.replace, ids);
       _cursorId = start;
       _reveal(start);
       return true;
     }
+    final at = cursor ?? selected ?? -1;
     final to = at < 0
         ? (step > 0 ? ids.length - 1 : 0)
         : (at + step).clamp(0, ids.length - 1);
@@ -382,14 +387,10 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   /// Where Up and Down start with nothing selected: the [focused] row, else
   /// the row clicked or reached last, the playing row, or the first row,
   /// each only where it shows.
-  String? _startRow(
-    List<String> ids, {
-    String? focused,
-    bool withPlaying = true,
-  }) {
-    if (focused != null && ids.contains(focused)) return focused;
+  String? _startRow({String? focused, bool withPlaying = true}) {
+    final positions = _positions;
+    if (focused != null && positions.containsKey(focused)) return focused;
     final container = ProviderScope.containerOf(context, listen: false);
-    final rows = {for (final row in widget.rows) row.id: row};
     String? cursor;
     String? playing;
     String? first;
@@ -397,11 +398,12 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     for (final MapEntry(key: id, value: built) in _rowContexts.entries) {
       final box = built.mounted ? built.findRenderObject() : null;
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
-      if (!ids.contains(id)) continue;
+      final index = positions[id];
+      if (index == null) continue;
       final center = box.localToGlobal(box.size.center(Offset.zero));
       if (!clickReaches(built, box, center)) continue;
       if (id == _cursorId) cursor = id;
-      final playback = withPlaying ? rows[id]?.playback : null;
+      final playback = withPlaying ? _rows[index].playback : null;
       if (playback != null && container.read(playback).isCurrent) {
         playing = id;
       }
@@ -414,16 +416,28 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     return cursor ?? playing ?? first;
   }
 
+  int? _firstPosition(Iterable<String> ids) {
+    final positions = _positions;
+    int? first;
+    for (final id in ids) {
+      final index = positions[id];
+      if (index == 0) return index;
+      if (index != null && (first == null || index < first)) first = index;
+    }
+    return first;
+  }
+
   /// The row Tab enters the table on: the first selected one that is built,
   /// else the one reached last or the first one, where it shows.
   BuildContext? _tabEntry() {
-    final ids = _orderedIds;
-    for (final id in ids) {
-      if (!widget.selectedIds.contains(id)) continue;
-      final row = _rowContexts[id];
-      if (row != null && row.mounted) return row;
-    }
-    return _rowContexts[_startRow(ids, withPlaying: false)];
+    final first = _firstPosition(
+      _rowContexts.keys.where(
+        (id) => widget.selectedIds.contains(id) && _rowContexts[id]!.mounted,
+      ),
+    );
+    return _rowContexts[first == null
+        ? _startRow(withPlaying: false)
+        : _orderedIds[first]];
   }
 
   BuildContext? _rowOf(BuildContext control) {
@@ -446,8 +460,8 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   // header inside its group, so a row would stay under it or past the end.
   void _revealNow(int pass) {
     final id = _revealId;
-    final ids = _orderedIds;
-    final to = ids.indexOf(id ?? '');
+    final positions = _positions;
+    final to = positions[id];
     final target = _rowContexts[id];
     // The row itself, or one built row to count whole rows from.
     final measured = [
@@ -455,10 +469,10 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
       ..._rowContexts.entries,
     ];
     for (final MapEntry(key: builtId, value: built) in measured) {
-      if (!mounted || to < 0) break;
+      if (!mounted || to == null) break;
       final box = built.mounted ? built.findRenderObject() : null;
-      final at = ids.indexOf(builtId);
-      if (box is! RenderBox || !box.attached || !box.hasSize || at < 0) {
+      final at = positions[builtId];
+      if (box is! RenderBox || !box.attached || !box.hasSize || at == null) {
         continue;
       }
       final viewport = RenderAbstractViewport.maybeOf(box);
@@ -545,11 +559,11 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     _rows = sort == null
         ? rows
         : [for (final i in _sortOrder(rows, sort)) rows[i]];
-    _orderedIds = [for (final row in _rows) row.id];
+    _order.update(_rows);
     _hasTrailing = _rows.any(
       (row) => row.trailing != null || row.pinned != null,
     );
-    _albumEntries = _discEntries(_rows);
+    _albumEntries = null;
   }
 
   static List<({int row, int? disc})> _discEntries(List<TrackTableRow> rows) {
@@ -618,7 +632,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
 
   Widget _buildAlbumList() {
     final rows = _rows;
-    final entries = _albumEntries;
+    final entries = _albumEntries ??= _discEntries(rows);
     final albumArtist = widget.albumArtist?.trim().toLowerCase();
     final onContextMenu = widget.onContextMenu;
     final focus = DesktopListScope.focusOf(context);

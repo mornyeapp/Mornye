@@ -60,13 +60,19 @@ class LinkSyncApplyResult {
   final int latest;
 }
 
-Iterable<List<T>> _chunks<T>(List<T> values) sync* {
-  for (var start = 0; start < values.length; start += _chunkSize) {
-    yield values.sublist(
-      start,
-      start + _chunkSize < values.length ? start + _chunkSize : values.length,
-    );
+Iterable<List<T>> _chunks<T>(
+  Iterable<T> values, {
+  int size = _chunkSize,
+}) sync* {
+  var chunk = <T>[];
+  for (final value in values) {
+    chunk.add(value);
+    if (chunk.length == size) {
+      yield chunk;
+      chunk = [];
+    }
   }
+  if (chunk.isNotEmpty) yield chunk;
 }
 
 String _placeholders(int count) => List.filled(count, '?').join(',');
@@ -166,7 +172,7 @@ class LinkCollectionSyncStore {
               !record.deleted &&
               !pagePlaylists.contains(record.scope))
             record.scope,
-      }.toList();
+      };
       final related = <_Record>[];
       for (final chunk in _chunks(parents)) {
         final parentRows = await txn.rawQuery(
@@ -188,33 +194,68 @@ class LinkCollectionSyncStore {
     });
   }
 
+  /// A track key can occur in many playlists with different metadata. Look
+  /// up the exact pairs together, both for outgoing rows and retained covers.
+  Future<void> _readTracks(
+    DatabaseExecutor db,
+    Iterable<_Identity> identities,
+    void Function(_Identity, Map<String, dynamic>, Object?) read,
+  ) async {
+    final groups = <String, List<_Identity>>{};
+    for (final id in identities) {
+      if (_trackTables.containsKey(id.$1) ||
+          id.$1 == LinkSyncKinds.playlistTrack) {
+        groups.putIfAbsent(id.$1, () => []).add(id);
+      }
+    }
+    for (final MapEntry(key: kind, value: ids) in groups.entries) {
+      final table = _trackTables[kind];
+      for (final chunk in _chunks(ids)) {
+        final rows = table == null
+            ? await db.rawQuery(
+                'WITH wanted(playlist_id, track_key) AS '
+                '(VALUES ${List.filled(chunk.length, '(?, ?)').join(',')}) '
+                'SELECT playlist_id, track_key, track_json, added_at '
+                'FROM wanted JOIN playlist_tracks USING (playlist_id, track_key)',
+                [
+                  for (final (_, scope, key) in chunk) ...[scope, key],
+                ],
+              )
+            : await db.rawQuery(
+                'SELECT track_key, track_json, added_at FROM $table '
+                'WHERE track_key IN (${_placeholders(chunk.length)})',
+                [for (final id in chunk) id.$3],
+              );
+        for (final row in rows) {
+          final track = _decodeMap(row['track_json']);
+          if (track == null) continue;
+          final scope = row['playlist_id'] as String? ?? '';
+          read(
+            (kind, scope, row['track_key']! as String),
+            track,
+            row['added_at'],
+          );
+        }
+      }
+    }
+  }
+
   Future<List<LinkSyncChange>> _withData(
     DatabaseExecutor db,
     List<_Record> records,
   ) async {
     final data = <_Identity, Map<String, dynamic>>{};
     final live = records.where((record) => !record.deleted).toList();
-    for (final MapEntry(key: kind, value: table) in _trackTables.entries) {
-      final keys = [
-        for (final record in live)
-          if (record.kind == kind) record.key,
-      ];
-      for (final chunk in _chunks(keys)) {
-        final rows = await db.rawQuery(
-          'SELECT track_key, track_json, added_at FROM $table '
-          'WHERE track_key IN (${_placeholders(chunk.length)})',
-          chunk,
-        );
-        for (final row in rows) {
-          final track = _decodeMap(row['track_json']);
-          if (track == null) continue;
-          data[(kind, '', row['track_key']! as String)] = {
-            'track': linkSyncTrack(track),
-            'addedMs': ?linkSyncIsoToMs(row['added_at']),
-          };
-        }
-      }
-    }
+    await _readTracks(db, live.map((record) => record.identity), (
+      id,
+      track,
+      addedAt,
+    ) {
+      data[id] = {
+        'track': linkSyncTrack(track),
+        'addedMs': ?linkSyncIsoToMs(addedAt),
+      };
+    });
     final artistKeys = [
       for (final record in live)
         if (record.kind == LinkSyncKinds.favoriteArtist) record.key,
@@ -248,32 +289,6 @@ class LinkCollectionSyncStore {
           'createdMs': ?linkSyncIsoToMs(row['created_at']),
           'updatedMs': ?linkSyncIsoToMs(row['updated_at']),
         };
-      }
-    }
-    final members = <String, List<String>>{};
-    for (final record in live) {
-      if (record.kind != LinkSyncKinds.playlistTrack) continue;
-      members.putIfAbsent(record.scope, () => []).add(record.key);
-    }
-    for (final MapEntry(key: playlistId, value: keys) in members.entries) {
-      for (final chunk in _chunks(keys)) {
-        final rows = await db.rawQuery(
-          'SELECT track_key, track_json, added_at FROM playlist_tracks '
-          'WHERE playlist_id = ? AND track_key IN (${_placeholders(chunk.length)})',
-          [playlistId, ...chunk],
-        );
-        for (final row in rows) {
-          final track = _decodeMap(row['track_json']);
-          if (track == null) continue;
-          data[(
-            LinkSyncKinds.playlistTrack,
-            playlistId,
-            row['track_key']! as String,
-          )] = {
-            'track': linkSyncTrack(track),
-            'addedMs': ?linkSyncIsoToMs(row['added_at']),
-          };
-        }
       }
     }
     final changes = <LinkSyncChange>[];
@@ -321,23 +336,25 @@ class LinkCollectionSyncStore {
     final db = await _open();
     return sqlite.transactionWithBusyRetry(db, (txn) async {
       final local = <_Identity, (int, String)>{};
-      final groups = <(String, String), List<String>>{};
-      for (final (kind, scope, key) in incoming.keys) {
-        groups.putIfAbsent((kind, scope), () => []).add(key);
-      }
-      for (final MapEntry(key: (kind, scope), value: keys) in groups.entries) {
-        for (final chunk in _chunks(keys)) {
-          final rows = await txn.rawQuery(
-            'SELECT key, updated_ms, origin FROM $linkSyncChangesTable '
-            'WHERE kind = ? AND scope = ? AND key IN (${_placeholders(chunk.length)})',
-            [kind, scope, ...chunk],
+      for (final chunk in _chunks(incoming.keys, size: 999 ~/ 3)) {
+        final rows = await txn.rawQuery(
+          'WITH wanted(kind, scope, key) AS '
+          '(VALUES ${List.filled(chunk.length, '(?, ?, ?)').join(',')}) '
+          'SELECT kind, scope, key, updated_ms, origin '
+          'FROM wanted JOIN $linkSyncChangesTable USING (kind, scope, key)',
+          [
+            for (final (kind, scope, key) in chunk) ...[kind, scope, key],
+          ],
+        );
+        for (final row in rows) {
+          local[(
+            row['kind']! as String,
+            row['scope']! as String,
+            row['key']! as String,
+          )] = (
+            row['updated_ms']! as int,
+            row['origin']! as String,
           );
-          for (final row in rows) {
-            local[(kind, scope, row['key']! as String)] = (
-              row['updated_ms']! as int,
-              row['origin']! as String,
-            );
-          }
         }
       }
       final winners = <LinkSyncChange>[];
@@ -355,7 +372,7 @@ class LinkCollectionSyncStore {
               : change.playlistId,
       }..remove('');
       final playlists = <String>{};
-      for (final chunk in _chunks(playlistIds.toList())) {
+      for (final chunk in _chunks(playlistIds)) {
         final rows = await txn.rawQuery(
           'SELECT id FROM playlists WHERE id IN (${_placeholders(chunk.length)})',
           chunk,
@@ -397,41 +414,22 @@ class LinkCollectionSyncStore {
     DatabaseExecutor db,
     List<LinkSyncChange> winners,
   ) async {
-    final groups = <(String, String), List<String>>{};
+    final tracks = <_Identity>[];
     for (final change in winners) {
       final track = change.data?['track'];
       if (change.deleted || track is! Map) continue;
       if (linkSyncRemoteArtwork(track['coverUrl']) != null) continue;
-      if (_trackTables.containsKey(change.kind) ||
-          change.kind == LinkSyncKinds.playlistTrack) {
-        groups
-            .putIfAbsent((change.kind, change.playlistId), () => [])
-            .add(change.key);
-      }
+      tracks.add((change.kind, change.playlistId, change.key));
     }
     final kept = <_Identity, String>{};
-    for (final MapEntry(key: (kind, scope), value: keys) in groups.entries) {
-      final table = _trackTables[kind];
-      for (final chunk in _chunks(keys)) {
-        final rows = await db.rawQuery(
-          table != null
-              ? 'SELECT track_key, track_json FROM $table '
-                    'WHERE track_key IN (${_placeholders(chunk.length)})'
-              : 'SELECT track_key, track_json FROM playlist_tracks '
-                    'WHERE playlist_id = ? '
-                    'AND track_key IN (${_placeholders(chunk.length)})',
-          [if (table == null) scope, ...chunk],
-        );
-        for (final row in rows) {
-          final cover = _decodeMap(row['track_json'])?['coverUrl'];
-          if (cover is String &&
-              cover.trim().isNotEmpty &&
-              linkSyncRemoteArtwork(cover) == null) {
-            kept[(kind, scope, row['track_key']! as String)] = cover;
-          }
-        }
+    await _readTracks(db, tracks, (id, track, _) {
+      final cover = track['coverUrl'];
+      if (cover is String &&
+          cover.trim().isNotEmpty &&
+          linkSyncRemoteArtwork(cover) == null) {
+        kept[id] = cover;
       }
-    }
+    });
     return kept;
   }
 
@@ -455,131 +453,101 @@ class LinkCollectionSyncStore {
     final addedAt = linkSyncMsToIso(
       linkSyncInt(data['addedMs']) ?? change.updatedMs,
     );
-    final changeAt = linkSyncMsToIso(change.updatedMs);
-    final writes = <void Function()>[];
+    // Set the trigger context only after validation, before the first write.
+    void markOrigin() => batch.rawUpdate(
+      'UPDATE $linkSyncStateTable '
+      'SET apply_origin = ?, apply_updated_ms = ? WHERE id = 1',
+      [change.origin, change.updatedMs],
+    );
+
     switch (change.kind) {
-      case LinkSyncKinds.loved || LinkSyncKinds.wishlist:
-        final table = _trackTables[change.kind]!;
+      case LinkSyncKinds.loved ||
+          LinkSyncKinds.wishlist ||
+          LinkSyncKinds.playlistTrack:
+        final member = change.kind == LinkSyncKinds.playlistTrack;
+        final table = member ? 'playlist_tracks' : _trackTables[change.kind]!;
         if (change.deleted) {
-          writes.add(
-            () => batch.delete(
-              table,
-              where: 'track_key = ?',
-              whereArgs: [change.key],
-            ),
+          markOrigin();
+          batch.delete(
+            table,
+            where: member
+                ? 'playlist_id = ? AND track_key = ?'
+                : 'track_key = ?',
+            whereArgs: [if (member) change.playlistId, change.key],
           );
         } else {
           final track = data['track'];
-          if (track is! Map) return false;
-          writes.add(
-            () => batch.insert(table, {
-              'track_key': change.key,
-              'track_json': jsonEncode(withCover(track)),
-              'added_at': addedAt,
-            }, conflictAlgorithm: ConflictAlgorithm.replace),
+          if (track is! Map ||
+              (member && !playlists.contains(change.playlistId))) {
+            return false;
+          }
+          markOrigin();
+          batch.insert(table, {
+            if (member) 'playlist_id': change.playlistId,
+            'track_key': change.key,
+            'track_json': jsonEncode(withCover(track)),
+            'added_at': addedAt,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (member) {
+          final changeAt = linkSyncMsToIso(change.updatedMs);
+          batch.rawUpdate(
+            'UPDATE playlists SET updated_at = ? '
+            'WHERE id = ? AND updated_at < ?',
+            [changeAt, change.playlistId, changeAt],
           );
         }
       case LinkSyncKinds.favoriteArtist:
+        final artist = data['artist'];
+        if (!change.deleted && artist is! Map) return false;
+        markOrigin();
         if (change.deleted) {
-          writes.add(
-            () => batch.delete(
-              'favorite_artists',
-              where: 'artist_key = ?',
-              whereArgs: [change.key],
-            ),
+          batch.delete(
+            'favorite_artists',
+            where: 'artist_key = ?',
+            whereArgs: [change.key],
           );
         } else {
-          final artist = data['artist'];
-          if (artist is! Map) return false;
-          writes.add(
-            () => batch.insert('favorite_artists', {
-              'artist_key': change.key,
-              'artist_json': jsonEncode(artist),
-              'added_at': addedAt,
-            }, conflictAlgorithm: ConflictAlgorithm.replace),
-          );
+          batch.insert('favorite_artists', {
+            'artist_key': change.key,
+            'artist_json': jsonEncode(artist),
+            'added_at': addedAt,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       case LinkSyncKinds.playlist:
+        final name = data['name'];
+        if (!change.deleted && name is! String) return false;
+        markOrigin();
         if (change.deleted) {
           // The foreign key cascade removes (and records) its members.
           playlists.remove(change.key);
-          writes.add(
-            () => batch.delete(
-              'playlists',
-              where: 'id = ?',
-              whereArgs: [change.key],
-            ),
-          );
+          batch.delete('playlists', where: 'id = ?', whereArgs: [change.key]);
         } else {
-          final name = data['name'];
-          if (name is! String) return false;
           final updatedAt = linkSyncMsToIso(
             linkSyncInt(data['updatedMs']) ?? change.updatedMs,
           );
           if (playlists.contains(change.key)) {
             // Never REPLACE a playlist: that would cascade its members.
-            writes.add(
-              () => batch.rawUpdate(
-                'UPDATE playlists SET name = ?, updated_at = CASE '
-                'WHEN updated_at < ? THEN ? ELSE updated_at END WHERE id = ?',
-                [name, updatedAt, updatedAt, change.key],
-              ),
+            batch.rawUpdate(
+              'UPDATE playlists SET name = ?, updated_at = CASE '
+              'WHEN updated_at < ? THEN ? ELSE updated_at END WHERE id = ?',
+              [name, updatedAt, updatedAt, change.key],
             );
           } else {
             playlists.add(change.key);
-            writes.add(
-              () => batch.insert('playlists', {
-                'id': change.key,
-                'name': name,
-                'cover_image_path': null,
-                'created_at': linkSyncMsToIso(
-                  linkSyncInt(data['createdMs']) ?? change.updatedMs,
-                ),
-                'updated_at': updatedAt,
-              }),
-            );
+            batch.insert('playlists', {
+              'id': change.key,
+              'name': name,
+              'cover_image_path': null,
+              'created_at': linkSyncMsToIso(
+                linkSyncInt(data['createdMs']) ?? change.updatedMs,
+              ),
+              'updated_at': updatedAt,
+            });
           }
         }
-      case LinkSyncKinds.playlistTrack:
-        if (change.deleted) {
-          writes.add(
-            () => batch.delete(
-              'playlist_tracks',
-              where: 'playlist_id = ? AND track_key = ?',
-              whereArgs: [change.playlistId, change.key],
-            ),
-          );
-        } else {
-          final track = data['track'];
-          if (track is! Map || !playlists.contains(change.playlistId)) {
-            return false;
-          }
-          writes.add(
-            () => batch.insert('playlist_tracks', {
-              'playlist_id': change.playlistId,
-              'track_key': change.key,
-              'track_json': jsonEncode(withCover(track)),
-              'added_at': addedAt,
-            }, conflictAlgorithm: ConflictAlgorithm.replace),
-          );
-        }
-        writes.add(
-          () => batch.rawUpdate(
-            'UPDATE playlists SET updated_at = ? '
-            'WHERE id = ? AND updated_at < ?',
-            [changeAt, change.playlistId, changeAt],
-          ),
-        );
       default:
         return false;
-    }
-    batch.rawUpdate(
-      'UPDATE $linkSyncStateTable '
-      'SET apply_origin = ?, apply_updated_ms = ? WHERE id = 1',
-      [change.origin, change.updatedMs],
-    );
-    for (final write in writes) {
-      write();
     }
     // The triggers skip writes that changed nothing (deleting a missing row,
     // renaming to the same name); record the winning version explicitly.

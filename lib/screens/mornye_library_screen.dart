@@ -1017,6 +1017,32 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     return periods;
   }
 
+  Widget _searchField({required bool compact}) {
+    final field = AppSearchField(
+      key: compact ? const ValueKey('library-toolbar-search') : null,
+      controller: _search,
+      compact: compact,
+      // The toolbar leaves Space and the other playback keys alone.
+      autofocus: !compact,
+      hintText: compact
+          ? _toolbarSearchHint(context)
+          : context.l10n.librarySearchHint,
+      clearTooltip: context.l10n.dialogClear,
+      samplesBackdrop: false,
+      onChanged: _searchChanged,
+      onClear: () {
+        _search.clear();
+        _searchChanged('');
+      },
+    );
+    if (!compact) return field;
+    return SizedBox(
+      key: _artistSplit ? _splitSearchKey : null,
+      width: _toolbarSearchWidth,
+      child: field,
+    );
+  }
+
   /// The toolbar field names the page it searches, as the reference's.
   String _toolbarSearchHint(BuildContext context) {
     final l10n = context.l10n;
@@ -1189,37 +1215,17 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             : _genres
             ? context.l10n.libraryGenres
             : context.l10n.searchAlbums);
-    final toolbarHint = _toolbarSearchHint(context);
-    final actions = <Widget>[
+    // The artist split hands its field to the detail pane's toolbar.
+    final ownToolbarSearch =
+        isDesktopPlatform && !widget.embedded && !_artistSplit;
+    late final actions = <Widget>[
       if (_overview) const OpenAudioButton(),
-      // Desktop has the room for the field itself, ready to type in. It
-      // never takes focus on its own: Space must keep playing and pausing.
-      // The artist split hands its field to the detail pane's toolbar.
-      if (isDesktopPlatform && (widget.embedded || _artistSplit))
-        ...[]
-      else if (isDesktopPlatform)
+      if (ownToolbarSearch && _overview)
         Padding(
-          padding: _overview
-              ? const EdgeInsetsDirectional.only(start: 8, end: 4)
-              : EdgeInsets.zero,
-          child: SizedBox(
-            width: _toolbarSearchWidth,
-            child: AppSearchField(
-              key: const ValueKey('library-toolbar-search'),
-              controller: _search,
-              compact: true,
-              hintText: toolbarHint,
-              clearTooltip: context.l10n.dialogClear,
-              samplesBackdrop: false,
-              onChanged: _searchChanged,
-              onClear: () {
-                _search.clear();
-                _searchChanged('');
-              },
-            ),
-          ),
+          padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
+          child: _searchField(compact: true),
         )
-      else
+      else if (!isDesktopPlatform)
         IconButton(
           tooltip: context.l10n.librarySearchHint,
           icon: const Icon(Icons.search),
@@ -1267,37 +1273,22 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           ),
         ),
       ],
+      if (ownToolbarSearch && !_overview) _searchField(compact: true),
+      ?widget.toolbarSearch,
     ];
-    // The desktop toolbar ends with its search field.
-    if (isDesktopPlatform && !_overview && !widget.embedded && !_artistSplit) {
-      actions.add(actions.removeAt(0));
-    }
-    final toolbarSearch = widget.toolbarSearch;
-    if (toolbarSearch != null) actions.add(toolbarSearch);
     Widget pageHeader(String title) => AppSliverHeader.page(
       title: title,
       actions: actions,
       desktopBand: !_artists && !_genres && !widget.embedded,
     );
-    final searchField = Padding(
+    late final searchField = Padding(
       padding: EdgeInsets.fromLTRB(
         _touchMargin + listInset,
         8,
         _touchMargin + listInset,
         16,
       ),
-      child: AppSearchField(
-        controller: _search,
-        autofocus: true,
-        hintText: context.l10n.librarySearchHint,
-        clearTooltip: context.l10n.dialogClear,
-        samplesBackdrop: false,
-        onChanged: _searchChanged,
-        onClear: () {
-          _search.clear();
-          _searchChanged('');
-        },
-      ),
+      child: _searchField(compact: false),
     );
     final scrollView = AppRefreshIndicator(
       onRefresh: () async {
@@ -1787,23 +1778,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     );
     if (_artistSplit) {
       final shown = _shownArtist(context);
-      final search = SizedBox(
-        key: _splitSearchKey,
-        width: _toolbarSearchWidth,
-        child: AppSearchField(
-          key: const ValueKey('library-toolbar-search'),
-          controller: _search,
-          compact: true,
-          hintText: _toolbarSearchHint(context),
-          clearTooltip: context.l10n.dialogClear,
-          samplesBackdrop: false,
-          onChanged: _searchChanged,
-          onClear: () {
-            _search.clear();
-            _searchChanged('');
-          },
-        ),
-      );
+      final search = _searchField(compact: true);
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

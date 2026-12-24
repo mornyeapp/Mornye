@@ -10,6 +10,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/lyrics_output_offset_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/services/lyrics_output.dart';
+import 'package:mornye/services/media_session_filter.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
@@ -405,9 +406,9 @@ final widgetLyricLine = ValueNotifier<PlacedLyricLine?>(null);
 /// shares the lock screen session, so keep its track metadata stable while
 /// the car is the audio output. Lyrics come from the song and its `.mlrc`
 /// file without an online search.
-class LockScreenLyrics extends AudioServicePlatform {
+class LockScreenLyrics extends MediaSessionProxy {
   LockScreenLyrics(
-    this.platform, {
+    super.platform, {
     Stream<bool> Function()? lockScreen,
     Stream<bool> Function()? screenOn,
     PlayerMetadataController Function()? metadata,
@@ -427,9 +428,6 @@ class LockScreenLyrics extends AudioServicePlatform {
     _inCar = carAudioActive?.call() ?? false;
     outputChanges?.addListener(_outputChanged);
   }
-
-  /// The system's end of the session.
-  final AudioServicePlatform platform;
 
   /// Whether each change goes out after a state at the current position.
   /// iOS's Now Playing takes a changed item's elapsed time from the last
@@ -863,30 +861,6 @@ class LockScreenLyrics extends AudioServicePlatform {
     _clearTimeline();
     return platform.stopService(request);
   }
-
-  @override
-  Future<void> configure(ConfigureRequest request) =>
-      platform.configure(request);
-
-  @override
-  Future<void> setQueue(SetQueueRequest request) => platform.setQueue(request);
-
-  @override
-  Future<void> setAndroidPlaybackInfo(SetAndroidPlaybackInfoRequest request) =>
-      platform.setAndroidPlaybackInfo(request);
-
-  @override
-  Future<void> androidForceEnableMediaButtons(
-    AndroidForceEnableMediaButtonsRequest request,
-  ) => platform.androidForceEnableMediaButtons(request);
-
-  @override
-  Future<void> notifyChildrenChanged(NotifyChildrenChangedRequest request) =>
-      platform.notifyChildrenChanged(request);
-
-  @override
-  void setHandlerCallbacks(AudioHandlerCallbacks callbacks) =>
-      platform.setHandlerCallbacks(callbacks);
 }
 
 LockScreenLyrics? _installed;

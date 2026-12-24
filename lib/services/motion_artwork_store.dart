@@ -70,15 +70,6 @@ class MotionArtworkStore {
 
   static final _storedKey = RegExp(r'^[0-9a-f]{64}$');
 
-  /// The key whose video [key] shows: its own, or the one its alias names.
-  Future<String> _resolve(Directory root, String key) async {
-    if (await File('${root.path}/$key.mp4').exists()) return key;
-    final alias = File('${root.path}/$key.alias');
-    if (!await alias.exists()) return key;
-    final target = (await alias.readAsString()).trim();
-    return _storedKey.hasMatch(target) ? target : key;
-  }
-
   /// Lets [album] show the video saved for [target] without a second copy.
   /// Players find a video by the album and the playing song's artist, so
   /// each song artist of one album needs a name for the same video.
@@ -107,14 +98,29 @@ class MotionArtworkStore {
     _legacyChecks.remove(key);
   }
 
-  Future<MotionArtwork?> find(MotionArtworkAlbum album) async {
+  Future<MotionArtwork?> find(MotionArtworkAlbum album) => _find(_key(album));
+
+  Future<MotionArtwork?> _find(String key) async {
     if (_clearing) return null;
     try {
       final root = await _directory();
-      final key = await _resolve(root, _key(album));
-      if (_invalid.contains(key)) return null;
-      final file = File('${root.path}/$key.mp4');
-      if (!await file.exists() || await file.length() == 0) return null;
+      var file = File('${root.path}/$key.mp4');
+      var stat = await file.stat();
+      // A direct video takes precedence, even when empty. Follow one alias
+      // only when the direct file is absent.
+      if (stat.type != FileSystemEntityType.file) {
+        final alias = File('${root.path}/$key.alias');
+        if (!await alias.exists()) return null;
+        key = (await alias.readAsString()).trim();
+        if (!_storedKey.hasMatch(key) || _invalid.contains(key)) return null;
+        file = File('${root.path}/$key.mp4');
+        stat = await file.stat();
+      }
+      if (stat.type != FileSystemEntityType.file ||
+          stat.size == 0 ||
+          _invalid.contains(key)) {
+        return null;
+      }
       double? ratio;
       var version = 0;
       final info = File('${root.path}/$key.json');
@@ -160,7 +166,7 @@ class MotionArtworkStore {
     final key = _key(album);
     return _pending.putIfAbsent(key, () async {
       try {
-        return await _save(album, key, resolveSource);
+        return await _save(key, resolveSource);
       } finally {
         _pending.remove(key);
       }
@@ -182,14 +188,13 @@ class MotionArtworkStore {
   }
 
   Future<MotionArtwork?> _save(
-    MotionArtworkAlbum album,
     String key,
     Future<String?> Function() resolveSource,
   ) async {
     File? temporary;
     File? infoTemporary;
     try {
-      final existing = await find(album);
+      final existing = await _find(key);
       if (existing != null) return existing;
       final source = normalizeRemoteHttpUrl(await resolveSource());
       if (source == null) return null;
@@ -197,11 +202,10 @@ class MotionArtworkStore {
       await root.create(recursive: true);
       temporary = File('${root.path}/$key.partial.mp4');
       final ratio = await _download(source, temporary.path);
-      if (ratio == null ||
-          !ratio.isFinite ||
-          ratio <= 0 ||
-          !await temporary.exists() ||
-          await temporary.length() == 0 ||
+      if (ratio == null || !ratio.isFinite || ratio <= 0) return null;
+      final stat = await temporary.stat();
+      if (stat.type != FileSystemEntityType.file ||
+          stat.size == 0 ||
           !await _validate(temporary.path)) {
         return null;
       }

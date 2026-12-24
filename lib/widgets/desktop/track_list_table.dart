@@ -92,8 +92,11 @@ class TrackListTable extends ConsumerStatefulWidget {
   /// Suggestions have no downloads to look up.
   final TrackHistoryForRow? historyForRow;
 
-  /// Find keeps each row's original position for numbering and history.
+  /// Find keeps each row's original position for numbering, history and
+  /// the collection's full lists of covers and artwork sources.
   final List<int>? sourceIndexes;
+
+  int _sourceIndex(int index) => sourceIndexes?[index] ?? index;
 
   /// The selected row Enter activates even after scrolling it out of view.
   final String? historyAnchorId;
@@ -136,6 +139,45 @@ class TrackListTable extends ConsumerStatefulWidget {
   ConsumerState<TrackListTable> createState() => _TrackListTableState();
 }
 
+/// Sorting only needs song metadata. Build the controls and playback lookup
+/// when a row comes into view and keep them for subsequent selections.
+class _TrackListRow extends TrackTableRow {
+  _TrackListRow(this._table, this._index, Track track, this._source)
+    : super(
+        id: _source.ids[_index],
+        number: !_source.numbered
+            ? null
+            : _source.showArtwork
+            ? _source._sourceIndex(_index) + 1
+            : track.trackNumber,
+        disc: track.discNumber,
+        title: track.name,
+        artist: track.artistName,
+        album: track.albumName,
+        quality: track.audioQuality,
+        duration: track.duration > 0 ? Duration(seconds: track.duration) : null,
+      );
+
+  final _TrackListTableState _table;
+  final int _index;
+  // An outgoing row may still be laid out after the table has a shorter list.
+  final TrackListTable _source;
+  late final _cells = _table._buildCells(_source, _index);
+
+  @override
+  Widget? get leading => _cells.leading;
+  @override
+  Widget get titleTrailing => _cells.status;
+  @override
+  Widget? get titleEnd => _cells.preview;
+  @override
+  Widget? get pinned => _cells.pinned;
+  @override
+  Widget? get trailing => _cells.actions;
+  @override
+  Provider<MediaPlaybackUi> get playback => _cells.playback;
+}
+
 class _TrackListTableState extends ConsumerState<TrackListTable> {
   // Selection changes keep the same rows and the table's sort order.
   late List<TrackTableRow> _rows = _buildRows();
@@ -143,8 +185,6 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
   late bool _hasQuality;
   late final _albumMark = ValueNotifier<String?>(null)
     ..addListener(() => setState(() {}));
-
-  int _sourceIndex(int index) => widget.sourceIndexes?[index] ?? index;
 
   @override
   void dispose() {
@@ -173,32 +213,48 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
   }
 
   List<TrackTableRow> _buildRows() {
-    final TrackListTable(
-      :tracks,
-      :ids,
-      :historyForRow,
-      :showArtwork,
-      :covers,
-      :showPreview,
-      :onSaveCover,
-    ) = widget;
-    // Sorting moves the rows without changing their source indexes. Resolve
-    // badges and menus only when mounted and keep the table's order intact.
-    Widget status(int i, {bool menu = false}) =>
-        _HistoryCell(tracks[i], historyForRow, _sourceIndex(i), menu: menu);
+    final tracks = widget.tracks;
+    _indexById = {};
+    _hasQuality = false;
+    return List.generate(tracks.length, (i) {
+      final row = _TrackListRow(this, i, tracks[i], widget);
+      _indexById[row.id] = i;
+      _hasQuality |= row.quality?.isNotEmpty ?? false;
+      return row;
+    }, growable: false);
+  }
 
-    Widget artwork(int i) {
-      final track = tracks[i];
+  ({
+    Widget? leading,
+    Widget status,
+    Widget? preview,
+    Widget? pinned,
+    Widget? actions,
+    Provider<MediaPlaybackUi> playback,
+  })
+  _buildCells(TrackListTable table, int i) {
+    final track = table.tracks[i];
+    final source = table._sourceIndex(i);
+    Widget status({bool menu = false}) =>
+        _HistoryCell(track, table.historyForRow, source, menu: menu);
+
+    Widget artwork() {
+      final covers = table.covers;
+      final sources = table.artworkSources;
       final cover = _Artwork(
-        url: covers != null ? covers[i] : track.coverUrl,
-        songFile: widget.artworkSources?[i],
+        url: covers != null ? covers[source] : track.coverUrl,
+        songFile: sources?[source],
         title: track.name,
-        onSave: onSaveCover == null ? null : () => widget.onSaveCover?.call(i),
+        onSave: table.onSaveCover == null
+            ? null
+            : () {
+                final index = _indexById[table.ids[i]];
+                if (mounted && index != null) widget.onSaveCover?.call(index);
+              },
       );
-      final sources = widget.artworkSources;
       if (sources == null) return cover;
       return TrackArtworkThumbnail(
-        source: sources[i] ?? '',
+        source: sources[source] ?? '',
         title: track.name,
         artist: track.artistName,
         album: track.albumName,
@@ -208,46 +264,25 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
       );
     }
 
-    final rows = [
-      for (var i = 0; i < tracks.length; i++)
-        TrackTableRow(
-          id: ids[i],
-          number: !widget.numbered
-              ? null
-              : showArtwork
-              ? _sourceIndex(i) + 1
-              : tracks[i].trackNumber,
-          disc: tracks[i].discNumber,
-          title: tracks[i].name,
-          artist: tracks[i].artistName,
-          album: tracks[i].albumName,
-          quality: tracks[i].audioQuality,
-          duration: tracks[i].duration > 0
-              ? Duration(seconds: tracks[i].duration)
-              : null,
-          leading: showArtwork ? artwork(i) : null,
-          titleTrailing: status(i),
-          // At the column's end, so the buttons line up whatever the title.
-          titleEnd: showPreview
-              ? PreviewButton(track: tracks[i], size: 20, dense: true)
-              : null,
-          // Reads the current callback, as the rows outlive it.
-          pinned: widget.rowActionPinned ? widget.rowAction?.call(i) : null,
-          trailing: !widget.showRowMenu && widget.rowActionPinned
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!widget.rowActionPinned) ?widget.rowAction?.call(i),
-                    if (widget.showRowMenu) status(i, menu: true),
-                  ],
-                ),
-          playback: catalogTrackPlaybackUiProvider(catalogTrackKey(tracks[i])),
-        ),
-    ];
-    _indexById = {for (var i = 0; i < rows.length; i++) rows[i].id: i};
-    _hasQuality = rows.any((row) => row.quality?.isNotEmpty ?? false);
-    return rows;
+    final action = table.rowAction?.call(i);
+    return (
+      leading: table.showArtwork ? artwork() : null,
+      status: status(),
+      preview: table.showPreview
+          ? PreviewButton(track: track, size: 20, dense: true)
+          : null,
+      pinned: table.rowActionPinned ? action : null,
+      actions: !table.showRowMenu && table.rowActionPinned
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!table.rowActionPinned) ?action,
+                if (table.showRowMenu) status(menu: true),
+              ],
+            ),
+      playback: catalogTrackPlaybackUiProvider(catalogTrackKey(track)),
+    );
   }
 
   @override
@@ -261,7 +296,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
     final index = _indexById[anchor];
     final history = widget.historyForRow;
     if (index != null && history != null) {
-      ref.listen(history(_sourceIndex(index)), (_, _) {});
+      ref.listen(history(widget._sourceIndex(index)), (_, _) {});
     }
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
@@ -314,7 +349,8 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
             widget.tracks[index],
             position: position,
             hasLocalPlaybackCandidate:
-                history != null && ref.read(history(_sourceIndex(index))),
+                history != null &&
+                ref.read(history(widget._sourceIndex(index))),
           );
         },
       ),

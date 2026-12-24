@@ -3,12 +3,11 @@ import 'dart:math';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
-import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_pin.dart';
-import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -17,10 +16,8 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
-import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/library_directory_index.dart';
 import 'package:mornye/services/library_search.dart' show LibrarySearchQuery;
-import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -56,14 +53,12 @@ import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/header_toolbar_actions.dart'
     show HeaderToolbarActions;
 import 'package:mornye/widgets/home_pin_action.dart';
-import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
-import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -105,8 +100,10 @@ class _FolderSongs {
   final List<UnifiedLibraryItem> items;
   final List<int>? rows;
   late final shown = collectionFindShown(items, rows);
-  late final ids = [for (final item in shown) item.id];
-  late final _positions = {for (final (i, id) in ids.indexed) id: i};
+  late final selection = CatalogTrackSelection<UnifiedLibraryItem>(
+    (item, _) => item.id,
+  )..update(shown);
+  List<String> get ids => selection.ids;
 
   // Details pages through one kind of record, in the full folder order.
   // Build that list on the first tap and stop at the first mixed row.
@@ -122,31 +119,12 @@ class _FolderSongs {
     }
     return records;
   }
-
-  List<UnifiedLibraryItem> selected(Set<String> selectedIds) {
-    if (selectedIds.isEmpty) return const [];
-    // A small selection follows folder order even when tapped in reverse.
-    // Keep the linear walk for bulk selections and any repeated ids.
-    if (selectedIds.length * 2 >= shown.length ||
-        _positions.length != shown.length) {
-      return [
-        for (final item in shown)
-          if (selectedIds.contains(item.id)) item,
-      ];
-    }
-    final indices = [for (final id in selectedIds) ?_positions[id]]..sort();
-    return [for (final i in indices) shown[i]];
-  }
 }
 
 class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
-    with SelectionModeMixin<LibraryDirectoryView> {
-  final SelectionOverlayController _selectionOverlay =
-      SelectionOverlayController();
-
-  /// Hidden while a sheet or dialog opened from the bar is on screen.
-  bool _suppressSelectionBar = false;
-
+    with
+        SelectionModeMixin<LibraryDirectoryView>,
+        LibraryTrackSelectionMixin<LibraryDirectoryView> {
   /// The folder's own songs as last built, for the selection and the bar.
   _FolderSongs _songs = _FolderSongs(const [], null);
   int _detailsRequest = 0;
@@ -187,7 +165,6 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
 
   @override
   void dispose() {
-    _selectionOverlay.dispose();
     _find.dispose();
     super.dispose();
   }
@@ -237,110 +214,21 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     return titles;
   }
 
-  List<UnifiedLibraryItem> get _selectedItems => _songs.selected(selectedIds);
+  @override
+  List<UnifiedLibraryItem> get selectedTracks => selectedIds.isEmpty
+      ? const []
+      : _songs.selection.selectedInOrder(_songs.shown, selectedIds);
 
-  void _finishSelectionAction() {
-    if (!mounted) return;
-    _suppressSelectionBar = false;
-    exitSelectionMode();
-    ref.invalidate(libraryDirectoryIndexProvider);
-  }
+  @override
+  bool allVisibleTracksSelected(int count) =>
+      count > 0 && count == _songs.shown.length;
 
-  void _hideSelectionBar() {
-    _suppressSelectionBar = true;
-    _selectionOverlay.hide();
-  }
+  @override
+  void selectVisibleTracks() => selectAll(_songs.ids);
 
-  Future<void> _restoreSelectionBar({Duration delay = Duration.zero}) async {
-    // Wait out the sheet or dialog exit so the bar does not cover it.
-    if (delay > Duration.zero) await Future<void>.delayed(delay);
-    _suppressSelectionBar = false;
-    if (mounted) setState(() {});
-  }
-
-  void _syncSelectionBar() {
-    if (!mounted) return;
-    if (!showsSelectionBar || _suppressSelectionBar) {
-      _selectionOverlay.hide();
-      return;
-    }
-    _selectionOverlay.show(context, _buildSelectionBar);
-  }
-
-  Widget _buildSelectionBar(BuildContext _) {
-    final items = _selectedItems;
-    // Select all takes the songs Find shows.
-    final shown = _songs.shown;
-    final allSelected = shown.isNotEmpty && items.length == shown.length;
-    final flacEligible = items.every((item) => item.localItem != null)
-        ? items
-              .map((item) => item.localItem!)
-              .where(LocalTrackRedownloadService.isFlacUpgradeEligible)
-              .toList(growable: false)
-        : const <LocalLibraryItem>[];
-    return LibraryTrackSelectionBar(
-      playbackActions: LibrarySelectionPlaybackActions(
-        items: items,
-        onClose: exitSelectionMode,
-      ),
-      selectedCount: items.length,
-      allSelected: allSelected,
-      onClose: exitSelectionMode,
-      onToggleSelectAll: allSelected
-          ? exitSelectionMode
-          : () => selectAll(shown.map((item) => item.id)),
-      bottomPadding: MediaQuery.paddingOf(context).bottom,
-      flacEligibleCount: flacEligible.length,
-      onQueueFlac: () => queueLocalTracksAsFlac(
-        context,
-        ref,
-        flacEligible,
-        isActive: () => mounted,
-        onComplete: exitSelectionMode,
-      ),
-      onReEnrich: (task) => _reEnrich(items, task),
-      onConvert: () => showBatchConvertSheet(
-        context,
-        ref,
-        items,
-        onExitSelectionMode: _finishSelectionAction,
-        onSheetOpen: _hideSelectionBar,
-        onSheetClosed: (_) =>
-            _restoreSelectionBar(delay: const Duration(milliseconds: 260)),
-      ),
-      onReplayGain: ({required remove}) => runBatchReplayGain(
-        context,
-        items,
-        remove: remove,
-        onExitSelectionMode: exitSelectionMode,
-        onConfirmOpen: _hideSelectionBar,
-        onConfirmClosed: (confirmed) => _restoreSelectionBar(
-          delay: confirmed ? Duration.zero : const Duration(milliseconds: 220),
-        ),
-      ),
-      onDelete: () => _delete(items),
-    );
-  }
-
-  Future<void> _reEnrich(List<UnifiedLibraryItem> items, ReEnrichTask task) =>
-      reEnrichLibraryTracks(
-        context,
-        ref,
-        items,
-        task: task,
-        isActive: () => mounted,
-        onSelectionHide: () async => _hideSelectionBar(),
-        onSelectionRestore: _restoreSelectionBar,
-        onComplete: _finishSelectionAction,
-      );
-
-  Future<void> _delete(List<UnifiedLibraryItem> items) => deleteLibraryTracks(
-    context,
-    ref,
-    items,
-    isActive: () => mounted,
-    onComplete: _finishSelectionAction,
-  );
+  @override
+  void refreshAfterTrackChanges() =>
+      ref.invalidate(libraryDirectoryIndexProvider);
 
   PlaybackRowKey _playbackKey(UnifiedLibraryItem item) => (
     id: item.historyItem?.id ?? item.localItem?.id ?? item.id,
@@ -534,29 +422,12 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     );
   }
 
-  Future<bool> _showSongMenu(UnifiedLibraryItem item, Offset position) {
-    final items = _selectedItems;
-    return showContextMenu(
-      context,
-      position: position,
-      groups: libraryTrackMenuGroups(
-        context,
-        ref,
-        items: items,
+  Future<bool> _showSongMenu(UnifiedLibraryItem item, Offset position) =>
+      showTrackSelectionMenu(
+        position,
         onPlay: () => _play(_items, start: item),
         onOpenDetails: () => _openDetails(item),
-        onDone: exitSelectionMode,
-        onReEnrich: (task) => _reEnrich(items, task),
-        onConvert: () => showBatchConvertSheet(
-          context,
-          ref,
-          items,
-          onExitSelectionMode: _finishSelectionAction,
-        ),
-        onDelete: () => _delete(items),
-      ),
-    );
-  }
+      );
 
   String _summary(LibraryDirectory folder) => [
     if (folder.folders.isNotEmpty)
@@ -683,9 +554,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         ),
       ];
     }
-    if (showsSelectionBar || _selectionOverlay.isVisible) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _syncSelectionBar());
-    }
+    syncTrackSelectionBar();
     final scrollView = CustomScrollView(
       key: PageStorageKey('library-folder:${key ?? ''}'),
       physics: const AlwaysScrollableScrollPhysics(),
@@ -747,7 +616,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
             ? null
             : () => selectAll(shown.map((item) => item.id)),
         onClearSelection: isSelectionMode ? exitSelectionMode : null,
-        onDelete: isSelectionMode ? () => _delete(_selectedItems) : null,
+        onDelete: isSelectionMode ? () => deleteTracks(selectedTracks) : null,
         onActivate: () {
           final anchor = items
               .where((item) => item.id == selectionAnchorId)
@@ -892,7 +761,9 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       if ((songsValue == null || songsValue.hasValue) &&
           (isSelectionMode || selectedIds.isNotEmpty)) {
         slideSelectIds = _songs.ids;
-        pruneSelection(slideSelectIds.toSet());
+        pruneSelectionBy(
+          _songs.selection.positionsFor(_songs.shown).containsKey,
+        );
       }
     }
     final shownItems = _songs.shown;

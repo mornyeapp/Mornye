@@ -300,6 +300,22 @@ void main() {
     expect(tall.b * 255, closeTo(100 * shade, 0.5));
   });
 
+  testWidgets('a rebuild reuses the glow until the fade height changes', (
+    tester,
+  ) async {
+    final cover = await _cover(tester, directory, const Color(0xff2040d0));
+    await pumpGlow(tester, artUri: cover);
+    await tester.pumpAndSettle();
+    final first = layers(tester).single;
+    await pumpGlow(tester, artUri: cover);
+    final next = layers(tester).single;
+    expect(next.image, same(first.image));
+    expect(next.opacity, same(first.opacity));
+    await pumpGlow(tester, artUri: cover, fadeStart: 0.6);
+    expect(layers(tester).single.image, isNot(same(first.image)));
+    expect(tester.getTopLeft(find.byType(RawImage)).dy, 240);
+  });
+
   testWidgets('a new cover fades in over the previous glow', (tester) async {
     final red = await _cover(tester, directory, const Color(0xffd02020));
     final blue = await _cover(tester, directory, const Color(0xff2040d0));

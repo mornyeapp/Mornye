@@ -380,6 +380,7 @@ Widget _selectionApp({
   required bool mornye,
   required _Player player,
   required _Playback playback,
+  _Collections? collections,
   _Library? library,
   _History? history,
   bool internalPlayer = true,
@@ -390,7 +391,9 @@ Widget _selectionApp({
     playerUiEnabledProvider.overrideWithValue(internalPlayer),
     musicPlayerControllerProvider.overrideWithValue(player),
     playbackProvider.overrideWith(() => playback),
-    libraryCollectionsProvider.overrideWith(_Collections.new),
+    libraryCollectionsProvider.overrideWith(
+      () => collections ?? _Collections(),
+    ),
     localLibraryProvider.overrideWith(() => library ?? _Library()),
     downloadHistoryProvider.overrideWith(() => history ?? _History()),
     downloadHistoryVisibleBatchExistsProvider.overrideWith(
@@ -633,37 +636,54 @@ void main() {
       );
     }
 
-    testWidgets('playlist desktop menu acts on its clicked track ($mornye)', (
-      tester,
-    ) async {
-      debugDesktopPlatformOverride = true;
-      addTearDown(() => debugDesktopPlatformOverride = null);
-      tester.view.physicalSize = const Size(1000, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final player = _Player();
-      await tester.pumpWidget(
-        _selectionApp(mornye: mornye, player: player, playback: _Playback()),
+    for (final removed in [false, true]) {
+      testWidgets(
+        removed
+            ? 'playlist menu ignores a song removed during sync ($mornye)'
+            : 'playlist desktop menu acts on its clicked track ($mornye)',
+        (tester) async {
+          debugDesktopPlatformOverride = true;
+          addTearDown(() => debugDesktopPlatformOverride = null);
+          tester.view.physicalSize = const Size(1000, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final player = _Player();
+          final collections = _RemovalCollections((_, _) {});
+          await tester.pumpWidget(
+            _selectionApp(
+              mornye: mornye,
+              player: player,
+              playback: _Playback(),
+              collections: collections,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('First'));
+          await tester.tap(
+            find.text('First'),
+            kind: PointerDeviceKind.mouse,
+            buttons: kSecondaryButton,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Add to queue'), findsOneWidget);
+          expect(find.text('Delete 1 track'), findsOneWidget);
+          expect(find.text('Remove from playlist (1)'), findsOneWidget);
+          if (removed) {
+            await collections.removeTracksFromPlaylist('playlist', ['First']);
+            await tester.pumpAndSettle();
+            expect(find.text('First'), findsNothing);
+          }
+          await tester.tap(find.text('Play next'));
+          await tester.pumpAndSettle();
+          expect(player.queue.map((item) => item.title), [
+            if (!removed) 'First',
+          ]);
+          if (!removed) expect(player.insertedNext, isTrue);
+          expect(find.byType(SelectionBottomBar), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
       );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('First'));
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.text('First')),
-        kind: PointerDeviceKind.mouse,
-        buttons: kSecondaryButton,
-      );
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(find.text('Add to queue'), findsOneWidget);
-      expect(find.text('Delete 1 track'), findsOneWidget);
-      expect(find.text('Remove from playlist (1)'), findsOneWidget);
-      await tester.tap(find.text('Play next'));
-      await tester.pumpAndSettle();
-      expect(player.queue.map((item) => item.title), ['First']);
-      expect(player.insertedNext, isTrue);
-      expect(find.byType(SelectionBottomBar), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+    }
 
     testWidgets('a desktop playlist row plays a song that is only a file, '
         'not a download ($mornye)', (tester) async {

@@ -166,47 +166,14 @@ class PreviewLevels {
 /// where one fades out as the next fades in.
 enum TransitionPreviewMode { pause, gapless, blend }
 
-/// The values a [PlayerCoverPreview] animates between.
-@immutable
-class _CoverValues {
-  const _CoverValues({
-    required this.fullScreen,
-    required this.size,
-    required this.fade,
-    required this.whole,
-  });
-
-  /// 0 for the card, 1 for the full screen cover.
-  final double fullScreen;
-
-  /// The card's size, a fraction of the largest card.
-  final double size;
-
-  /// How far up the full screen cover fades, a fraction of its height.
-  final double fade;
-
-  /// 1 shows the whole square cover, 0 crops it to fill the top.
-  final double whole;
-
-  static _CoverValues lerp(_CoverValues a, _CoverValues b, double t) =>
-      _CoverValues(
-        fullScreen: lerpDouble(a.fullScreen, b.fullScreen, t)!,
-        size: lerpDouble(a.size, b.size, t)!,
-        fade: lerpDouble(a.fade, b.fade, t)!,
-        whole: lerpDouble(a.whole, b.whole, t)!,
-      );
-
-  @override
-  bool operator ==(Object other) =>
-      other is _CoverValues &&
-      other.fullScreen == fullScreen &&
-      other.size == size &&
-      other.fade == fade &&
-      other.whole == whole;
-
-  @override
-  int get hashCode => Object.hash(fullScreen, size, fade, whole);
-}
+/// Card size and full screen fade are fractions of their maximum lengths.
+/// The other two values animate between 0 (off) and 1 (on).
+typedef _CoverValues = ({
+  double fullScreen,
+  double size,
+  double fade,
+  double whole,
+});
 
 /// Two small phones, the card and the full screen player, with the one in
 /// use drawn in full and its cover at the chosen size, fade and fit.
@@ -232,7 +199,7 @@ class PlayerCoverPreview extends StatelessWidget with SettingsMockup {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return SettingsPreviewMotion<_CoverValues>(
-      value: _CoverValues(
+      value: (
         fullScreen: fullScreen ? 1 : 0,
         size: size.clamp(0.5, 1).toDouble(),
         fade: switch (fade) {
@@ -242,7 +209,12 @@ class PlayerCoverPreview extends StatelessWidget with SettingsMockup {
         },
         whole: whole ? 1 : 0,
       ),
-      lerp: _CoverValues.lerp,
+      lerp: (a, b, t) => (
+        fullScreen: lerpDouble(a.fullScreen, b.fullScreen, t)!,
+        size: lerpDouble(a.size, b.size, t)!,
+        fade: lerpDouble(a.fade, b.fade, t)!,
+        whole: lerpDouble(a.whole, b.whole, t)!,
+      ),
       builder: (context, values) => CustomPaint(
         size: Size.infinite,
         painter: _CoverPainter(
@@ -326,7 +298,7 @@ class _CoverPainter extends CustomPainter {
       );
       textTop = origin.dy + coverHeight + 6;
     } else {
-      final side = w * 0.74 * (full ? 1 : values.size);
+      final side = w * 0.74 * values.size;
       final top = origin.dy + h * 0.14 + (w * 0.74 - side) / 2;
       canvas.drawRRect(
         RRect.fromRectAndRadius(

@@ -137,22 +137,18 @@ extension _HomeTabSearchDesktopUI on _HomeTabState {
   /// The songs as the desktop song table: a click does what a tap on the
   /// phone row does, a right click opens the song's options.
   Widget _buildSearchDesktopSongTable({
-    required List<Track> tracks,
-    required List<int> indexes,
+    required HomeSearchResultBuckets results,
     required bool showLocalLibraryIndicator,
   }) {
+    final tracks = results.realTracks;
     final history = _historySnapshot.pagedHistoryFor(tracks);
-    // Result ids can repeat; the result index keeps each row unique.
-    final ids = [
-      for (var i = 0; i < tracks.length; i++) '${tracks[i].id}#${indexes[i]}',
-    ];
     return SliverPadding(
       padding: EdgeInsets.symmetric(
         horizontal: searchCoverEdge(context) - wideListInset(context) - 8,
       ),
       sliver: TrackListTable(
         tracks: tracks,
-        ids: ids,
+        ids: results.desktopTrackIds,
         historyForRow: history,
         selectedIds: _searchSelectedIds,
         numbered: false,
@@ -192,7 +188,7 @@ extension _HomeTabSearchDesktopUI on _HomeTabState {
             isInHistory: ref.read(history(index)),
             isInLocalLibrary: isInLocalLibrary,
             onDownload: ({bool forceQualityPicker = false}) => _downloadTrack(
-              indexes[index],
+              results.realTrackIndexes[index],
               forceQualityPicker: forceQualityPicker,
             ),
           );

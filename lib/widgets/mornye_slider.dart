@@ -66,6 +66,13 @@ class MornyeSlider extends ConsumerStatefulWidget {
   ConsumerState<MornyeSlider> createState() => _MornyeSliderState();
 }
 
+typedef _SliderColors = ({
+  Color active,
+  Color inactive,
+  Color activeStop,
+  Color inactiveStop,
+});
+
 typedef _SliderStyle = ({
   _SliderColors colors,
   Color? focus,
@@ -92,6 +99,7 @@ class _MornyeSliderState extends ConsumerState<MornyeSlider>
   late double _target = _position.value;
   _SliderStyle? _style;
   late Widget _visual;
+  late SliderThemeData _engineTheme;
   final _focus = FocusNode(debugLabel: 'MornyeSlider');
   bool _held = false;
   bool _lensAllowed = false;
@@ -109,6 +117,25 @@ class _MornyeSliderState extends ConsumerState<MornyeSlider>
     super.initState();
     _focus.addListener(_focusChanged);
     FocusManager.instance.addHighlightModeListener(_highlightChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Value changes leave the native slider's geometry and bubble unchanged.
+    final theme = SliderTheme.of(context);
+    _engineTheme = theme.copyWith(
+      trackHeight: MornyeSlider.trackThickness,
+      trackShape: const _TrackGeometry(),
+      thumbShape: const _Space(
+        Size(MornyeSlider.thumbLength, MornyeSlider.thumbThickness),
+      ),
+      overlayShape: const _Space(Size.square(MornyeSlider.touchExtent)),
+      tickMarkShape: SliderTickMarkShape.noTickMark,
+      valueIndicatorShape: _RaisedIndicator(
+        theme.valueIndicatorShape ?? const DropSliderValueIndicatorShape(),
+      ),
+    );
   }
 
   @override
@@ -188,7 +215,7 @@ class _MornyeSliderState extends ConsumerState<MornyeSlider>
     final enabled = widget.onChanged != null;
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
-    final colors = _SliderColors(
+    final colors = (
       active: enabled
           ? scheme.primary
           : CupertinoColors.inactiveGray.resolveFrom(context),
@@ -218,19 +245,7 @@ class _MornyeSliderState extends ConsumerState<MornyeSlider>
       );
     }
     Widget engine = SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        trackHeight: MornyeSlider.trackThickness,
-        trackShape: const _TrackGeometry(),
-        thumbShape: const _Space(
-          Size(MornyeSlider.thumbLength, MornyeSlider.thumbThickness),
-        ),
-        overlayShape: const _Space(Size.square(MornyeSlider.touchExtent)),
-        tickMarkShape: SliderTickMarkShape.noTickMark,
-        valueIndicatorShape: _RaisedIndicator(
-          SliderTheme.of(context).valueIndicatorShape ??
-              const DropSliderValueIndicatorShape(),
-        ),
-      ),
+      data: _engineTheme,
       child: Slider(
         value: widget.value,
         min: widget.min,
@@ -261,7 +276,7 @@ class _MornyeSliderState extends ConsumerState<MornyeSlider>
   }
 
   Widget _controls(Size size, _SliderStyle style) {
-    final geometry = _Geometry(
+    final geometry = (
       extent: style.vertical ? size.height : size.width,
       discrete: style.divisions != null,
       reversed: style.reversed,
@@ -400,43 +415,11 @@ class _MornyeSliderState extends ConsumerState<MornyeSlider>
   ];
 }
 
-class _SliderColors {
-  const _SliderColors({
-    required this.active,
-    required this.inactive,
-    required this.activeStop,
-    required this.inactiveStop,
-  });
-
-  final Color active, inactive, activeStop, inactiveStop;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _SliderColors &&
-      other.active == active &&
-      other.inactive == inactive &&
-      other.activeStop == activeStop &&
-      other.inactiveStop == inactiveStop;
-
-  @override
-  int get hashCode => Object.hash(active, inactive, activeStop, inactiveStop);
-}
-
 /// Where the thumb stands along the slider. It mirrors the hidden [Slider]'s
 /// own geometry ([_TrackGeometry]), so a finger and the thumb agree.
-class _Geometry {
-  const _Geometry({
-    required this.extent,
-    required this.discrete,
-    required this.reversed,
-  });
+typedef _Geometry = ({double extent, bool discrete, bool reversed});
 
-  final double extent;
-  final bool discrete;
-
-  /// Max at the start: right-to-left, or bottom to top.
-  final bool reversed;
-
+extension on _Geometry {
   static const _inset = MornyeSlider.thumbLength / 2;
   static const _track = MornyeSlider.trackThickness;
 
@@ -444,21 +427,10 @@ class _Geometry {
     final width = extent - 2 * _inset;
     final visual = reversed ? 1 - fraction : fraction;
     // The framework keeps half a track of room at each end for stops.
-    final offset = discrete
+    return discrete
         ? _inset + _track / 2 + visual * (width - _track)
         : _inset + visual * width;
-    return offset;
   }
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Geometry &&
-      other.extent == extent &&
-      other.discrete == discrete &&
-      other.reversed == reversed;
-
-  @override
-  int get hashCode => Object.hash(extent, discrete, reversed);
 }
 
 class _TrackPainter extends CustomPainter {

@@ -2,16 +2,171 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
+    show desktopPlainRule;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopPushButton;
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/motion/selected_row_morph.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+
+/// The field and focus stay with their line when it scrolls out of view.
+class LyricsEditorLine {
+  LyricsEditorLine(String initial)
+    : text = TextEditingController(text: initial),
+      _lastText = initial,
+      _direction = ValueNotifier(strongTextDirection(initial)) {
+    text.addListener(() {
+      // Cursor moves and changes to the composing range do not edit lyrics.
+      if (_lastText == text.text) return;
+      _lastText = text.text;
+      _direction.value = strongTextDirection(_lastText);
+      onChanged();
+    });
+  }
+
+  final TextEditingController text;
+  final focus = FocusNode();
+  final key = GlobalKey();
+  final ValueNotifier<TextDirection?> _direction;
+  String _lastText;
+  late VoidCallback onChanged;
+
+  void dispose() {
+    text.dispose();
+    _direction.dispose();
+    focus.dispose();
+  }
+
+  Widget field(
+    BuildContext context,
+    Color ink, {
+    required String hint,
+    int? translationSegment,
+  }) {
+    final theme = Theme.of(context);
+    final desktop = context.isMornye && isDesktopPlatform;
+    final style = desktop
+        ? TextStyle(
+            fontFamily: theme.textTheme.bodyMedium?.fontFamily,
+            fontSize: 13,
+            height: 16 / 13,
+            color: ink,
+          )
+        : theme.textTheme.bodyLarge?.copyWith(color: ink);
+    final translation = translationSegment != null;
+    return ValueListenableBuilder<TextDirection?>(
+      valueListenable: _direction,
+      builder: (context, direction, _) => TextField(
+        key: translation
+            ? ValueKey('lyrics-translation-field-$translationSegment')
+            : null,
+        controller: text,
+        focusNode: focus,
+        textDirection: direction,
+        minLines: 1,
+        maxLines: null,
+        // A wheel over a field scrolls the list while the field grows.
+        scrollPhysics: const NeverScrollableScrollPhysics(),
+        textInputAction: TextInputAction.done,
+        style: style,
+        decoration: InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          filled: false,
+          hintText: hint,
+          hintStyle: style?.copyWith(
+            color: ink.withValues(alpha: desktop ? 0.4 : 0.5),
+          ),
+          contentPadding: desktop
+              ? EdgeInsets.fromLTRB(0, translation ? 3 : 7, 0, 7)
+              : EdgeInsets.symmetric(vertical: translation ? 8 : 12),
+        ),
+      ),
+    );
+  }
+}
+
+/// Both editors use a connected list, with the chosen line rounded on all
+/// sides, or plain rows with a selection fill on a Mornye computer.
+Widget buildLyricsEditorRow(
+  BuildContext context, {
+  required bool first,
+  required bool last,
+  required bool selected,
+  required VoidCallback onTap,
+  required Widget Function(BuildContext context, Color ink) content,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  if (context.isMornye && isDesktopPlatform) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: selected ? scheme.onSurface.withValues(alpha: 0.08) : null,
+          borderRadius: selected ? BorderRadius.circular(5) : null,
+          border: selected || last
+              ? null
+              : Border(bottom: BorderSide(color: desktopPlainRule(scheme))),
+        ),
+        child: content(context, scheme.onSurface),
+      ),
+    );
+  }
+  final outer = Radius.circular(context.tokens.radiusCard);
+  final inner = Radius.circular(context.tokens.radiusThumb);
+  final rest = RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(
+      top: first ? outer : inner,
+      bottom: last ? outer : inner,
+    ),
+  );
+  final chosen = RoundedRectangleBorder(borderRadius: BorderRadius.all(outer));
+  if (materialRefreshedLayout(context)) {
+    return SelectedRowMorph(
+      selected: selected,
+      restShape: rest,
+      selectedShape: chosen,
+      restColor: scheme.surfaceContainerHighest,
+      selectedColor: scheme.secondaryContainer,
+      onTap: onTap,
+      pressable: false,
+      builder: (context, selection) => content(
+        context,
+        Color.lerp(scheme.onSurface, scheme.onSecondaryContainer, selection)!,
+      ),
+    );
+  }
+  return Material(
+    color: selected
+        ? scheme.secondaryContainer
+        : context.isMornye
+        ? MornyeTheme.controlFill(context)
+        : scheme.surfaceContainerHighest,
+    shape: selected ? chosen : rest,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: content(
+        context,
+        selected ? scheme.onSecondaryContainer : scheme.onSurface,
+      ),
+    ),
+  );
+}
 
 /// Lyrics and translation share a sheet. Each editor places Cancel and Save
 /// alongside its own timing tools or track warning.

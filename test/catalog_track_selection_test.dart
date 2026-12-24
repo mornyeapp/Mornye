@@ -54,4 +54,14 @@ void main() {
       expect(rows.positionsFor([]), isEmpty);
     },
   );
+
+  test('selection follows display order across a refresh and repeated IDs', () {
+    final rows = CatalogTrackSelection<int>((value, _) => '$value');
+    final items = List.generate(1000, (i) => i);
+    expect(rows.selectedInOrder(items, {'941', '3', 'gone'}), [3, 941]);
+    expect(rows.selectedInOrder(items, {}), isEmpty);
+    final refreshed = [941, 3, 941, 4, 5, 6];
+    expect(rows.selectedInOrder(refreshed, {'3', '941'}), [941, 3, 941]);
+    expect(rows.selectedInOrder(refreshed, {'6', '5', '4'}), [4, 5, 6]);
+  });
 }

@@ -65,6 +65,7 @@ class _GroupState extends State<_Group> {
 void main() {
   testWidgets('a dependent row follows its parent switch', (tester) async {
     await _pump(tester, const _Group());
+    expect(find.byType(SettingsSearchTarget), findsNothing);
     expect(find.text('Dependent'), findsNothing);
 
     await tester.tap(find.text('Parent'));
@@ -118,6 +119,10 @@ void main() {
         targetLabel: 'Parent',
         child: _Group(),
       ),
+    );
+    expect(
+      find.byKey(const ValueKey('settings-highlight:Parent')),
+      findsOneWidget,
     );
     expect(find.text('Dependent'), findsNothing);
   });

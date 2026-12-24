@@ -10,66 +10,41 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_window.dart';
 
-/// The colours a small phone screen is drawn in, from one [ColorScheme].
-@immutable
-class _Ink {
-  _Ink.of(ColorScheme scheme)
-    : page = scheme.surface,
-      accent = scheme.primary,
-      soft = scheme.primaryContainer,
-      fill = scheme.surfaceContainerHighest,
-      text = scheme.onSurface,
-      quiet = scheme.onSurfaceVariant,
-      chosen = scheme.secondaryContainer,
-      onChosen = scheme.onSecondaryContainer;
+/// A phone's colours and, on a computer, the surrounding window.
+typedef _Ink = ({
+  Color page,
+  Color frame,
+  Color accent,
+  Color soft,
+  Color fill,
+  Color text,
+  Color quiet,
+  Color chosen,
+  Color onChosen,
+  SettingsWindowInk? window,
+});
 
-  final Color page;
-  final Color accent;
-  final Color soft;
-  final Color fill;
-  final Color text;
-  final Color quiet;
-
-  /// The bar's selected pill and what sits on it.
-  final Color chosen;
-  final Color onChosen;
-
-  /// A cover's colour, so neighbours differ.
-  Color art(int index) => index.isEven ? accent : soft;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Ink &&
-      other.page == page &&
-      other.accent == accent &&
-      other.soft == soft &&
-      other.fill == fill &&
-      other.text == text &&
-      other.quiet == quiet &&
-      other.chosen == chosen &&
-      other.onChosen == onChosen;
-
-  @override
-  int get hashCode =>
-      Object.hash(page, accent, soft, fill, text, quiet, chosen, onChosen);
+_Ink _inkOf(BuildContext context, {bool phoneOnly = false}) {
+  final scheme = Theme.of(context).colorScheme;
+  return (
+    page: scheme.surface,
+    frame: scheme.outlineVariant,
+    accent: scheme.primary,
+    soft: scheme.primaryContainer,
+    fill: scheme.surfaceContainerHighest,
+    text: scheme.onSurface,
+    quiet: scheme.onSurfaceVariant,
+    chosen: scheme.secondaryContainer,
+    onChosen: scheme.onSecondaryContainer,
+    window: !phoneOnly && isDesktopPlatform
+        ? SettingsWindowInk.of(scheme)
+        : null,
+  );
 }
 
-/// The outline of a small phone: [frame] at rest, [chosen] when in use.
-@immutable
-class _Outline {
-  _Outline.of(ColorScheme scheme)
-    : frame = scheme.outlineVariant,
-      chosen = scheme.primary;
-
-  final Color frame;
-  final Color chosen;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Outline && other.frame == frame && other.chosen == chosen;
-
-  @override
-  int get hashCode => Object.hash(frame, chosen);
+extension on _Ink {
+  /// A cover's colour, so neighbours differ.
+  Color art(int index) => index.isEven ? accent : soft;
 }
 
 List<double> _lerpList(List<double> a, List<double> b, double t) => [
@@ -132,7 +107,6 @@ void _phone(
   Canvas canvas,
   Rect bounds, {
   required _Ink ink,
-  required _Outline outline,
   required double use,
   double radius = 10,
   required void Function(double height) screen,
@@ -151,7 +125,7 @@ void _phone(
     Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
-      ..color = Color.lerp(outline.frame, outline.chosen, use.clamp(0, 1))!,
+      ..color = Color.lerp(ink.frame, ink.accent, use.clamp(0, 1))!,
   );
 }
 
@@ -764,26 +738,17 @@ class LibraryViewPreview extends StatelessWidget with SettingsMockup {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final ink = _inkOf(context);
     return SettingsPreviewMotion<double>(
       value: grid ? 1 : 0,
       lerp: (a, b, t) => lerpDouble(a, b, t)!,
       builder: (context, value) => CustomPaint(
         size: Size.infinite,
-        painter: _LibraryViewPainter(
-          grid: value,
-          ink: _Ink.of(scheme),
-          outline: _Outline.of(scheme),
-          window: _windowInkOf(scheme),
-        ),
+        painter: _LibraryViewPainter(grid: value, ink: ink),
       ),
     );
   }
 }
-
-/// A computer's colours for its window drawings, or null on a phone.
-SettingsWindowInk? _windowInkOf(ColorScheme scheme) =>
-    isDesktopPlatform ? SettingsWindowInk.of(scheme) : null;
 
 /// The Library's Songs page in a computer window, its songs as boxed rows
 /// or, as [grid] nears 1, as a grid of covers.
@@ -888,23 +853,14 @@ void _windowLibraryScreen(Canvas canvas, _Ink ink, double grid) {
 }
 
 class _LibraryViewPainter extends CustomPainter {
-  _LibraryViewPainter({
-    required this.grid,
-    required this.ink,
-    required this.outline,
-    this.window,
-  });
+  _LibraryViewPainter({required this.grid, required this.ink});
 
   final double grid;
   final _Ink ink;
-  final _Outline outline;
-
-  /// A computer shows the view in use in its one window.
-  final SettingsWindowInk? window;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (window case final window?) {
+    if (ink.window case final window?) {
       paintSettingsWindow(
         canvas,
         settingsWindowIn(size),
@@ -923,7 +879,6 @@ class _LibraryViewPainter extends CustomPainter {
         canvas,
         Offset(left + index * (_phoneSize.width + gap), top) & _phoneSize,
         ink: ink,
-        outline: outline,
         use: use,
         // The view not in use steps back.
         screen: (height) => _fade(canvas, 0.35 + 0.65 * use, () {
@@ -943,10 +898,7 @@ class _LibraryViewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LibraryViewPainter old) =>
-      old.grid != grid ||
-      old.ink != ink ||
-      old.outline != outline ||
-      old.window != window;
+      old.grid != grid || old.ink != ink;
 }
 
 /// What a [HomePreview] animates: each section's place down Home and how
@@ -1016,37 +968,23 @@ class HomePreview extends StatelessWidget with SettingsMockup {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final ink = _inkOf(context);
     return SettingsPreviewMotion<_HomeValues>(
       value: _values(),
       lerp: _HomeValues.lerp,
       builder: (context, values) => CustomPaint(
         size: Size.infinite,
-        painter: _HomePainter(
-          values: values,
-          ink: _Ink.of(scheme),
-          outline: _Outline.of(scheme),
-          window: _windowInkOf(scheme),
-        ),
+        painter: _HomePainter(values: values, ink: ink),
       ),
     );
   }
 }
 
 class _HomePainter extends CustomPainter {
-  _HomePainter({
-    required this.values,
-    required this.ink,
-    required this.outline,
-    this.window,
-  });
+  _HomePainter({required this.values, required this.ink});
 
   final _HomeValues values;
   final _Ink ink;
-  final _Outline outline;
-
-  /// A computer shows Home in its one window, which has room for more.
-  final SettingsWindowInk? window;
 
   /// Where the second phone's page begins, under the status bar.
   static const _resume = 48.0;
@@ -1092,7 +1030,7 @@ class _HomePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (window case final window?) {
+    if (ink.window case final window?) {
       paintSettingsWindow(
         canvas,
         settingsWindowIn(size),
@@ -1116,7 +1054,6 @@ class _HomePainter extends CustomPainter {
         canvas,
         Offset(left + index * (_phoneSize.width + gap), top) & _phoneSize,
         ink: ink,
-        outline: outline,
         // Both phones are the same Home: nothing here is chosen.
         use: 0,
         screen: (height) {
@@ -1168,10 +1105,7 @@ class _HomePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HomePainter old) =>
-      old.values != values ||
-      old.ink != ink ||
-      old.outline != outline ||
-      old.window != window;
+      old.values != values || old.ink != ink;
 }
 
 /// What a [StartupTabPreview] animates: how much each destination is in the
@@ -1216,7 +1150,7 @@ class StartupTabPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final ink = _inkOf(context, phoneOnly: true);
     final opens = switch (tab) {
       StartupTab.home => _BarTab.home,
       StartupTab.library => _BarTab.library,
@@ -1240,26 +1174,17 @@ class StartupTabPreview extends StatelessWidget {
       lerp: _BarValues.lerp,
       builder: (context, values) => CustomPaint(
         size: Size.infinite,
-        painter: _StartupPainter(
-          values: values,
-          ink: _Ink.of(scheme),
-          outline: _Outline.of(scheme),
-        ),
+        painter: _StartupPainter(values: values, ink: ink),
       ),
     );
   }
 }
 
 class _StartupPainter extends CustomPainter {
-  _StartupPainter({
-    required this.values,
-    required this.ink,
-    required this.outline,
-  });
+  _StartupPainter({required this.values, required this.ink});
 
   final _BarValues values;
   final _Ink ink;
-  final _Outline outline;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1271,7 +1196,6 @@ class _StartupPainter extends CustomPainter {
         height: _phoneSize.height,
       ),
       ink: ink,
-      outline: outline,
       use: 0,
       screen: (height) {
         final chrome = _chromeOf(height);
@@ -1311,7 +1235,7 @@ class _StartupPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_StartupPainter old) =>
-      old.values != values || old.ink != ink || old.outline != outline;
+      old.values != values || old.ink != ink;
 }
 
 /// One cover that makes one trip between two places each time [speed]
@@ -1419,38 +1343,23 @@ class BlurPreview extends StatelessWidget with SettingsMockup {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final ink = _inkOf(context);
     return SettingsPreviewMotion<double>(
       value: frosted ? 1 : 0,
       lerp: (a, b, t) => lerpDouble(a, b, t)!,
       builder: (context, value) => CustomPaint(
         size: Size.infinite,
-        painter: _FrostPainter(
-          frost: value.clamp(0.0, 1.0),
-          ink: _Ink.of(scheme),
-          outline: _Outline.of(scheme),
-          window: _windowInkOf(scheme),
-        ),
+        painter: _FrostPainter(frost: value.clamp(0.0, 1.0), ink: ink),
       ),
     );
   }
 }
 
 class _FrostPainter extends CustomPainter {
-  _FrostPainter({
-    required this.frost,
-    required this.ink,
-    required this.outline,
-    this.window,
-  });
+  _FrostPainter({required this.frost, required this.ink});
 
   final double frost;
   final _Ink ink;
-  final _Outline outline;
-
-  /// A computer frosts the top bar of a page, so its drawing is the top of
-  /// a window instead of the foot of a phone.
-  final SettingsWindowInk? window;
 
   /// The top of a window up close: covers passing under a page's top bar,
   /// which frosts them or stands solid over a page that fades into it.
@@ -1546,13 +1455,13 @@ class _FrostPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = outline.frame,
+        ..color = ink.frame,
     );
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (window case final window?) {
+    if (ink.window case final window?) {
       _paintWindowTop(canvas, size, window);
       return;
     }
@@ -1564,7 +1473,6 @@ class _FrostPainter extends CustomPainter {
         height: _closeUpSize.height,
       ),
       ink: ink,
-      outline: outline,
       use: 0,
       radius: 16,
       screen: (height) {
@@ -1622,9 +1530,5 @@ class _FrostPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_FrostPainter old) =>
-      old.frost != frost ||
-      old.ink != ink ||
-      old.outline != outline ||
-      old.window != window;
+  bool shouldRepaint(_FrostPainter old) => old.frost != frost || old.ink != ink;
 }

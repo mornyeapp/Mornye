@@ -1,16 +1,46 @@
 import 'package:audio_service_platform_interface/audio_service_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 
+/// The playback filter and lock screen intercept state, item and stop
+/// messages. Both forward the rest unchanged to the next platform.
+abstract class MediaSessionProxy extends AudioServicePlatform {
+  MediaSessionProxy(this.platform);
+
+  final AudioServicePlatform platform;
+
+  @override
+  Future<void> configure(ConfigureRequest request) =>
+      platform.configure(request);
+
+  @override
+  Future<void> setQueue(SetQueueRequest request) => platform.setQueue(request);
+
+  @override
+  Future<void> setAndroidPlaybackInfo(SetAndroidPlaybackInfoRequest request) =>
+      platform.setAndroidPlaybackInfo(request);
+
+  @override
+  Future<void> androidForceEnableMediaButtons(
+    AndroidForceEnableMediaButtonsRequest request,
+  ) => platform.androidForceEnableMediaButtons(request);
+
+  @override
+  Future<void> notifyChildrenChanged(NotifyChildrenChangedRequest request) =>
+      platform.notifyChildrenChanged(request);
+
+  @override
+  void setHandlerCallbacks(AudioHandlerCallbacks callbacks) =>
+      platform.setHandlerCallbacks(callbacks);
+}
+
 /// The system media session (notification, lock screen, Bluetooth, cars and
 /// watches) behind [platform], sent only the playback states it cannot work
 /// out itself. The OS advances the position from the last state's position,
 /// update time and speed, so a state that differs only by a position within
 /// [tolerance] of that is held back. The app's own listeners still see every
 /// state.
-class MediaSessionFilter extends AudioServicePlatform {
-  MediaSessionFilter(this.platform);
-
-  final AudioServicePlatform platform;
+class MediaSessionFilter extends MediaSessionProxy {
+  MediaSessionFilter(super.platform);
 
   /// How far the position may drift from what the OS shows while playing.
   static const tolerance = Duration(milliseconds: 500);
@@ -73,30 +103,6 @@ class MediaSessionFilter extends AudioServicePlatform {
     _latest = null;
     return platform.stopService(request);
   }
-
-  @override
-  Future<void> configure(ConfigureRequest request) =>
-      platform.configure(request);
-
-  @override
-  Future<void> setQueue(SetQueueRequest request) => platform.setQueue(request);
-
-  @override
-  Future<void> setAndroidPlaybackInfo(SetAndroidPlaybackInfoRequest request) =>
-      platform.setAndroidPlaybackInfo(request);
-
-  @override
-  Future<void> androidForceEnableMediaButtons(
-    AndroidForceEnableMediaButtonsRequest request,
-  ) => platform.androidForceEnableMediaButtons(request);
-
-  @override
-  Future<void> notifyChildrenChanged(NotifyChildrenChangedRequest request) =>
-      platform.notifyChildrenChanged(request);
-
-  @override
-  void setHandlerCallbacks(AudioHandlerCallbacks callbacks) =>
-      platform.setHandlerCallbacks(callbacks);
 
   /// Whether the OS, shown [sent], already shows [next]: nothing but the
   /// position changed, and only as far as [sent] advances on its own.

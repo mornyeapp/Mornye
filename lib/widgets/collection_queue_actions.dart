@@ -49,6 +49,13 @@ List<ContextMenuAction> listQueueActions(
     );
   }
 
+  return queuePlacementActions(l10n, enqueue);
+}
+
+List<ContextMenuAction> queuePlacementActions(
+  AppLocalizations l10n,
+  void Function({required bool playNext}) enqueue,
+) {
   return [
     ContextMenuAction(
       icon: Icons.playlist_play,

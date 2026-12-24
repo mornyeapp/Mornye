@@ -188,11 +188,20 @@ mixin SelectionModeMixin<T extends StatefulWidget> on State<T> {
       pruneSelectionBy(validIds.contains);
 
   /// Also accepts an existing row index without copying its keys into a set.
-  void pruneSelectionBy(bool Function(String) contains) {
-    selectedIds.removeWhere((id) => !contains(id));
-    if (selectedIds.isEmpty && isSelectionMode) {
+  void pruneSelectionBy(
+    bool Function(String) contains, {
+    bool exitIfEmpty = true,
+  }) {
+    bool missing(String id) => !contains(id);
+    selectedIds.removeWhere(missing);
+    // A continuing slide restores its starting selection on each move.
+    // Drop rows that left the list from both snapshots.
+    _slideSelectBase?.removeWhere(missing);
+    if (exitIfEmpty && selectedIds.isEmpty && isSelectionMode) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => isSelectionMode = false);
+        if (mounted && selectedIds.isEmpty && isSelectionMode) {
+          setState(() => isSelectionMode = false);
+        }
       });
     }
   }

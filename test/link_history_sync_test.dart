@@ -48,57 +48,6 @@ LinkHistoryEvent _event(
 Future<List<Map<String, Object?>>> _listening(Database db) =>
     db.rawQuery('SELECT * FROM listening ORDER BY day, track_key');
 
-/// A database that counts the statements it reads.
-class _CountingDatabase implements Database {
-  _CountingDatabase(this._db);
-
-  final Database _db;
-  int reads = 0;
-
-  @override
-  Future<List<Map<String, Object?>>> rawQuery(
-    String sql, [
-    List<Object?>? arguments,
-  ]) {
-    reads++;
-    return _db.rawQuery(sql, arguments);
-  }
-
-  @override
-  Future<T> transaction<T>(
-    Future<T> Function(Transaction txn) action, {
-    bool? exclusive,
-  }) => _db.transaction(
-    (txn) => action(_CountingTransaction(txn, this)),
-    exclusive: exclusive,
-  );
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _CountingTransaction implements Transaction {
-  _CountingTransaction(this._txn, this._database);
-
-  final Transaction _txn;
-  final _CountingDatabase _database;
-
-  @override
-  Future<List<Map<String, Object?>>> rawQuery(
-    String sql, [
-    List<Object?>? arguments,
-  ]) {
-    _database.reads++;
-    return _txn.rawQuery(sql, arguments);
-  }
-
-  @override
-  Batch batch() => _txn.batch();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 void main() {
   test('v1 statistics migrate to v2 and seed this device totals', () async {
     final directory = await linkSyncTempDirectory();
@@ -255,7 +204,7 @@ void main() {
     expect(expected['/phone/case.flac'], '/desk/case.flac');
     expect(expected['/phone/new.flac'], '/phone/new.flac');
 
-    final counted = _CountingDatabase(db);
+    final counted = CountingSyncDatabase(db);
     final result = await LinkHistorySyncStore(
       () async => counted,
     ).apply(events);
