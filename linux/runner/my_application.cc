@@ -57,6 +57,13 @@ struct _MyApplication {
   gboolean restore_maximized;
   gboolean restore_decorated;
 
+  // The full window's size and place while it is neither maximized nor full
+  // screen, kept for the next launch.
+  gint normal_x;
+  gint normal_y;
+  gint normal_width;
+  gint normal_height;
+
   // Where the mini player last sat, by its top-left corner.
   gboolean has_mini_player_origin;
   gint mini_player_x;
@@ -94,8 +101,11 @@ static void restore_tray_window(MyApplication* self) {
   if (self->window) gtk_window_present(self->window);
 }
 
+static void save_window_state(MyApplication* self);
+
 static gboolean tray_close_cb(GtkWidget*, GdkEvent*, gpointer data) {
   auto* self = MY_APPLICATION(data);
+  save_window_state(self);
   if (!self->hide_on_close) return FALSE;
   if (self->tray_connected) {
     self->tray_hidden = TRUE;
@@ -395,6 +405,98 @@ static void set_minimum_size(GtkWindow* window, gint width, gint height) {
   geometry.min_width = width;
   geometry.min_height = height;
   gtk_window_set_geometry_hints(window, nullptr, &geometry, GDK_HINT_MIN_SIZE);
+}
+
+// Wayland tells no window its place, so only the size is kept there.
+static gboolean knows_window_place(GtkWindow* window) {
+#ifdef GDK_WINDOWING_X11
+  return GDK_IS_X11_SCREEN(gtk_window_get_screen(window));
+#else
+  return FALSE;
+#endif
+}
+
+static void remember_window_place(MyApplication* self) {
+  if (self->window == nullptr || self->mini_player ||
+      gtk_window_is_maximized(self->window) ||
+      strcmp(window_mode(self), "fullscreen") == 0) {
+    return;
+  }
+  gtk_window_get_size(self->window, &self->normal_width, &self->normal_height);
+  gtk_window_get_position(self->window, &self->normal_x, &self->normal_y);
+}
+
+static void size_allocate_cb(GtkWidget*, GdkRectangle*, gpointer user_data) {
+  remember_window_place(MY_APPLICATION(user_data));
+}
+
+static gchar* window_state_path() {
+  return g_build_filename(g_get_user_config_dir(), APPLICATION_ID,
+                          "window.ini", nullptr);
+}
+
+static void save_window_state(MyApplication* self) {
+  remember_window_place(self);
+  if (self->window == nullptr || self->normal_width <= 0) return;
+  g_autoptr(GKeyFile) state = g_key_file_new();
+  g_key_file_set_integer(state, "Window", "width", self->normal_width);
+  g_key_file_set_integer(state, "Window", "height", self->normal_height);
+  if (knows_window_place(self->window)) {
+    g_key_file_set_integer(state, "Window", "x", self->normal_x);
+    g_key_file_set_integer(state, "Window", "y", self->normal_y);
+  }
+  g_key_file_set_boolean(state, "Window", "maximized",
+                         self->mini_player
+                             ? self->restore_maximized
+                             : gtk_window_is_maximized(self->window));
+  g_autofree gchar* path = window_state_path();
+  g_autofree gchar* directory = g_path_get_dirname(path);
+  g_mkdir_with_parents(directory, 0700);
+  g_key_file_save_to_file(state, path, nullptr);
+}
+
+// Whether enough of a title bar at |x|, |y| lies on a connected screen to
+// move the window by it.
+static gboolean title_bar_reachable(GtkWindow* window, gint x, gint y,
+                                    gint width) {
+  const GdkRectangle bar = {x, y, width, 40};
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  for (gint i = 0; i < gdk_display_get_n_monitors(display); ++i) {
+    GdkRectangle work;
+    GdkRectangle shown;
+    gdk_monitor_get_workarea(gdk_display_get_monitor(display, i), &work);
+    if (gdk_rectangle_intersect(&bar, &work, &shown) && shown.width >= 160 &&
+        shown.height >= 20) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+// Gives the window, before it shows, the size and place of the last launch.
+static void restore_window_state(MyApplication* self) {
+  g_autofree gchar* path = window_state_path();
+  g_autoptr(GKeyFile) state = g_key_file_new();
+  if (!g_key_file_load_from_file(state, path, G_KEY_FILE_NONE, nullptr)) return;
+  const gint width = g_key_file_get_integer(state, "Window", "width", nullptr);
+  const gint height =
+      g_key_file_get_integer(state, "Window", "height", nullptr);
+  if (width < kMinimumWidth || height < kMinimumHeight) return;
+  gtk_window_set_default_size(self->window, width, height);
+  if (knows_window_place(self->window) &&
+      g_key_file_has_key(state, "Window", "x", nullptr) &&
+      g_key_file_has_key(state, "Window", "y", nullptr)) {
+    const gint x = g_key_file_get_integer(state, "Window", "x", nullptr);
+    const gint y = g_key_file_get_integer(state, "Window", "y", nullptr);
+    if (title_bar_reachable(self->window, x, y, width)) {
+      gtk_window_move(self->window, x, y);
+    }
+  }
+  self->normal_width = width;
+  self->normal_height = height;
+  if (g_key_file_get_boolean(state, "Window", "maximized", nullptr)) {
+    gtk_window_maximize(self->window);
+  }
 }
 
 // Turns the window into a small undecorated panel of |width| x |height| that
@@ -941,6 +1043,8 @@ static void my_application_activate(GApplication* application) {
 
   gtk_window_set_default_size(window, 1280, 800);
   set_minimum_size(window, kMinimumWidth, kMinimumHeight);
+  restore_window_state(self);
+  g_signal_connect(window, "size-allocate", G_CALLBACK(size_allocate_cb), self);
 
   g_autofree gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
   if (executable != nullptr) {

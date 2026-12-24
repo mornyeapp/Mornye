@@ -49,6 +49,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   // AppKit's traffic light and performClose (including Cmd-W and the
   // borderless Flutter button) both consult the window delegate.
   func windowShouldClose(_ sender: NSWindow) -> Bool {
+    saveWindowFrame()
     guard hideOnClose, statusItem != nil, attachedSheet == nil else { return true }
     stopWindowResize()
     hiddenInMenuBar = true
@@ -224,6 +225,31 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   private static let miniPlayerOriginKey = "MornyeMiniPlayerTopLeft"
 
+  private static let windowFrameKey = "MornyeWindowFrame"
+
+  /// Keeps the full window's frame for the next launch, also while the mini
+  /// player or full screen shows.
+  private func saveWindowFrame() {
+    let full = miniPlayerRestore?.frame ?? fullScreenRestoreFrame ?? frame
+    UserDefaults.standard.set(NSStringFromRect(full), forKey: Self.windowFrameKey)
+  }
+
+  /// The frame of the last launch, or nil when its title bar would be out of
+  /// reach, for example on a screen that is gone.
+  private static func savedWindowFrame(minSize: NSSize) -> NSRect? {
+    guard let saved = UserDefaults.standard.string(forKey: windowFrameKey) else { return nil }
+    let frame = NSRectFromString(saved)
+    guard frame.width >= minSize.width, frame.height >= minSize.height else { return nil }
+    let titleBar = NSRect(
+      x: frame.minX, y: frame.maxY - titleBarHeight,
+      width: frame.width, height: titleBarHeight)
+    let reachable = NSScreen.screens.contains { screen in
+      let shown = screen.visibleFrame.intersection(titleBar)
+      return shown.width >= 160 && shown.height >= titleBarHeight / 2
+    }
+    return reachable ? frame : nil
+  }
+
   override func awakeFromNib() {
     let flutterViewController = MornyeFlutterViewController()
     self.contentViewController = flutterViewController
@@ -236,6 +262,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     self.styleMask.insert(.fullSizeContentView)
     self.titlebarAppearsTransparent = true
     self.titleVisibility = .hidden
+    if let saved = Self.savedWindowFrame(minSize: contentMinSize) {
+      setFrame(saved, display: false)
+    }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     FlutterMethodChannel(
@@ -315,6 +344,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       object: nil,
       queue: .main
     ) { [weak self] _ in
+      self?.saveWindowFrame()
       self?.closeMiniPlayer(animate: false)
     }
   }
@@ -405,6 +435,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   @objc private func windowControlsNeedLayout(_ notification: Notification) {
     if notification.name == NSWindow.didResignKeyNotification {
       stopWindowResize()
+      saveWindowFrame()
     }
     layoutWindowControls()
   }

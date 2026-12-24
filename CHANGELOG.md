@@ -83,6 +83,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Searching albums in a large Library**: Finding an album by name in the Library now reads only the albums that match, not every album you have.
 - **Simplified Chinese**: The translation now also covers smart playlists, podcast transcripts, automatic backup and the other features added in 5.5.5. Thanks @sige1991.
 - **Spanish** now covers 30 more messages in Home, Search, setup, playlist imports and Mornye Link. Thanks @odlanyer666.
+- **The window opens where you left it**: On a computer, Mornye remembers the size of its window and whether it was maximized, and also its place on the screen where the system allows it. If that screen is gone, the window opens at its usual size.
 
 ### Fixed
 

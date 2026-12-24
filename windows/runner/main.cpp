@@ -193,6 +193,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
+  window.RestorePlacement();
   window.OpenAudioFiles(arguments);
   if (action) window.RunAppAction(*action);
 

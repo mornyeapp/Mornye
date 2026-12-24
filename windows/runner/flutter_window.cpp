@@ -37,6 +37,28 @@ constexpr int kStartupRedraws = 8;
 constexpr UINT kTrayMessage = WM_APP + 0x0D49;
 const UINT kTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
 
+constexpr wchar_t kSettingsKey[] = L"Software\\Mornye";
+constexpr wchar_t kPlacementValue[] = L"WindowPlacement";
+
+// The window as kept between launches, in physical pixels.
+struct SavedPlacement {
+  RECT bounds;
+  DWORD maximized;
+};
+
+// Whether enough of the title bar of |bounds| lies on a connected screen to
+// move the window by it.
+bool TitleBarReachable(const RECT& bounds) {
+  const RECT bar = {bounds.left, bounds.top, bounds.right, bounds.top + 40};
+  const HMONITOR monitor = MonitorFromRect(&bar, MONITOR_DEFAULTTONULL);
+  MONITORINFO info = {};
+  info.cbSize = sizeof(info);
+  RECT shown = {};
+  return monitor != nullptr && GetMonitorInfo(monitor, &info) &&
+         IntersectRect(&shown, &bar, &info.rcWork) &&
+         shown.right - shown.left >= 160 && shown.bottom - shown.top >= 20;
+}
+
 void RestoreTrayWindow(HWND window) {
   ShowWindow(window, IsIconic(window) ? SW_RESTORE : SW_SHOW);
   SetForegroundWindow(window);
@@ -420,7 +442,11 @@ bool FlutterWindow::OnCreate() {
   LogAccessibility(L"SetChildContent returned");
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    if (start_maximized_) {
+      ShowWindow(GetHandle(), SW_SHOWMAXIMIZED);
+    } else {
+      this->Show();
+    }
     // The engine calls this once it has drawn the first frame, also when
     // that frame could not reach the window (surface not ready, or a size
     // change in between). An idle app draws nothing more, so the window
@@ -564,6 +590,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_CLOSE || message == WM_EXITSIZEMOVE ||
+      (message == WM_ENDSESSION && wparam)) {
+    SavePlacement();
+  }
   if (message == WM_CLOSE && !tray_quitting_ && tray_menu_ &&
       BoolArgument(&*tray_menu_, "hide")) {
     ShowWindow(hwnd, tray_visible_ ? SW_HIDE : SW_MINIMIZE);
@@ -945,6 +975,49 @@ void FlutterWindow::CloseMiniPlayer() {
                SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
   // Brings back the size and place, maximized when it was.
   SetWindowPlacement(hwnd, &mini_player_restore_placement_);
+}
+
+void FlutterWindow::SavePlacement() {
+  WINDOWPLACEMENT placement = {};
+  placement.length = sizeof(placement);
+  if (mini_player_) {
+    placement = mini_player_restore_placement_;
+  } else if (window_mode_ == "fullscreen") {
+    placement = fullscreen_restore_placement_;
+  } else if (!GetWindowPlacement(GetHandle(), &placement)) {
+    return;
+  }
+  const bool maximized =
+      placement.showCmd == SW_SHOWMAXIMIZED ||
+      (placement.showCmd == SW_SHOWMINIMIZED &&
+       (placement.flags & WPF_RESTORETOMAXIMIZED) != 0);
+  const SavedPlacement saved = {placement.rcNormalPosition,
+                                maximized ? 1ul : 0ul};
+  RegSetKeyValueW(HKEY_CURRENT_USER, kSettingsKey, kPlacementValue, REG_BINARY,
+                  &saved, sizeof(saved));
+}
+
+void FlutterWindow::RestorePlacement() {
+  SavedPlacement saved = {};
+  DWORD size = sizeof(saved);
+  if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, kPlacementValue,
+                   RRF_RT_REG_BINARY, nullptr, &saved,
+                   &size) != ERROR_SUCCESS ||
+      size != sizeof(saved) ||
+      saved.bounds.right - saved.bounds.left < kMinimumClientWidth / 2 ||
+      saved.bounds.bottom - saved.bounds.top < kMinimumClientHeight / 2 ||
+      !TitleBarReachable(saved.bounds)) {
+    return;
+  }
+  WINDOWPLACEMENT placement = {};
+  placement.length = sizeof(placement);
+  placement.showCmd = SW_HIDE;
+  placement.rcNormalPosition = saved.bounds;
+  // Moving to a screen with another scale resizes the window once; the
+  // second call sets the size kept.
+  SetWindowPlacement(GetHandle(), &placement);
+  SetWindowPlacement(GetHandle(), &placement);
+  start_maximized_ = saved.maximized != 0;
 }
 
 void FlutterWindow::SetHolidayIcon(bool on) {

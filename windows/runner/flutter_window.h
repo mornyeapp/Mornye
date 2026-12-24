@@ -27,6 +27,8 @@ class FlutterWindow : public Win32Window {
   static constexpr ULONG_PTR kAppActionMessage = 0x4D414354;
   // Runs an action of the Jump List, or keeps it until the app is ready.
   void RunAppAction(const std::string& action);
+  // Puts the window, before it shows, where the last launch left it.
+  void RestorePlacement();
 
  protected:
   bool OnCreate() override;
@@ -50,6 +52,10 @@ class FlutterWindow : public Win32Window {
   void CloseMiniPlayer();
 
   void StartDrag();
+
+  // Keeps the full window's size and place for the next launch, also while
+  // the mini player or full screen shows.
+  void SavePlacement();
 
   // The holiday icon on the window and in the taskbar, or the usual one.
   void SetHolidayIcon(bool on);
@@ -112,6 +118,7 @@ class FlutterWindow : public Win32Window {
   bool tray_quitting_ = false;
 
   int startup_redraws_left_ = 0;
+  bool start_maximized_ = false;
 
   bool mini_player_ = false;
   WINDOWPLACEMENT mini_player_restore_placement_ = {};
