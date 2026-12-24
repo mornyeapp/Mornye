@@ -78,6 +78,9 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
 internal fun hasReportedImpellerSurfaceAnr(sdk: Int, manufacturer: String, model: String): Boolean =
     (sdk == 34 && manufacturer.equals("xiaomi", ignoreCase = true) &&
         model.equals("22071219CG", ignoreCase = true)) ||
+        // Mornye #1228: surface teardown blocked the main thread for 16 seconds.
+        (sdk == 31 && manufacturer.equals("vivo", ignoreCase = true) &&
+            model.equals("vivo 1920", ignoreCase = true)) ||
         // Mornye #1131: surface teardown waited for a Mali GLES snapshot.
         (sdk == 31 && manufacturer.equals("infinix", ignoreCase = true) &&
             model.equals("Infinix X676C", ignoreCase = true)) ||

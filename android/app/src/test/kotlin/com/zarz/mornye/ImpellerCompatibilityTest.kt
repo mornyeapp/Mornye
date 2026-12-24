@@ -67,6 +67,16 @@ class ImpellerCompatibilityTest {
     }
 
     @Test
+    fun vivoSurfaceAnrUsesFallbackOnlyOn1920WithAndroid12() {
+        assertTrue(hasReportedImpellerSurfaceAnr(31, "vivo", "vivo 1920"))
+        assertTrue(hasReportedImpellerSurfaceAnr(31, "VIVO", "Vivo 1920"))
+        assertFalse(hasReportedImpellerSurfaceAnr(30, "vivo", "vivo 1920"))
+        assertFalse(hasReportedImpellerSurfaceAnr(32, "vivo", "vivo 1920"))
+        assertFalse(hasReportedImpellerSurfaceAnr(31, "vivo", "vivo 1921"))
+        assertFalse(hasReportedImpellerSurfaceAnr(31, "Other", "vivo 1920"))
+    }
+
+    @Test
     fun infinixSurfaceAnrUsesFallbackOnlyOnX676CWithAndroid12() {
         assertTrue(hasReportedImpellerSurfaceAnr(31, "INFINIX", "Infinix X676C"))
         assertTrue(hasReportedImpellerSurfaceAnr(31, "infinix", "infinix x676c"))
