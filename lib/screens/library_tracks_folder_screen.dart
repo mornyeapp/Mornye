@@ -66,6 +66,7 @@ import 'package:mornye/controllers/library_tracks_folder_data.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/widgets/collection_find.dart';
+import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/collection_track_sort_button.dart';
@@ -1643,6 +1644,8 @@ class _LibraryTracksFolderScreenState
         ? ref.read(wishlistOwnedKeysProvider).value ?? const <String>{}
         : const <String>{};
     return [
+      if (entries.isNotEmpty)
+        trackListQueueActions(context, ref, () async => tracks),
       [
         if (entries.isNotEmpty) ...[
           networkOfflineTracksAction(context, ref, tracks),

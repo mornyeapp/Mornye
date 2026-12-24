@@ -51,6 +51,38 @@
   "@folderPlaylistMissing": {"placeholders": {"count": {"type": "int"}}},
   "folderPlaylistAmbiguous": "{count} with multiple matches",
   "@folderPlaylistAmbiguous": {"placeholders": {"count": {"type": "int"}}},
+  "folderPlaylistSave": "Save as playlist",
+  "@folderPlaylistSave": {
+    "description": "Menu action of a playlist file found in a Library folder: copy its songs into a playlist of the app. Also the title of the name prompt"
+  },
+  "folderPlaylistSaved": "Saved {count, plural, =1{1 song} other{{count} songs}} as {name}. Later changes to the file are not copied.",
+  "@folderPlaylistSaved": {
+    "description": "Snackbar after a playlist file was copied into a playlist of the app",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueListSkipped": "{message}. {count, plural, =1{1 song without a file was skipped} other{{count} songs without a file were skipped}}",
+  "@queueListSkipped": {
+    "description": "Snackbar after a whole playlist was queued while some songs have no file. {message} is 'Playing next' or 'Added to queue'",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueListNoFiles": "None of these songs has a file to play",
+  "@queueListNoFiles": {
+    "description": "Snackbar when a playlist was to be queued but no song in it has a file"
+  },
   "folderPlaylistReadFailed": "Could not read this playlist from its Library folder.",
   "precisePlayerVolume": "Fine player volume",
   "precisePlayerVolumeHint": "Adjust app volume in 1% steps. Your phone buttons still control system volume. Direct USB uses the DAC's volume control.",

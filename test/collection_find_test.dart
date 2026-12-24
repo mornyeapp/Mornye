@@ -507,12 +507,15 @@ void main() {
       );
       final songs = [
         for (final track in _tracks)
-          PlayableMedia(
-            id: track.id,
-            source: '/music/${track.id}.flac',
-            title: track.name,
-            artist: track.artistName,
-            album: track.albumName,
+          UnifiedLibraryItem.fromLocalLibrary(
+            LocalLibraryItem(
+              id: track.id,
+              filePath: '/music/${track.id}.flac',
+              trackName: track.name,
+              artistName: track.artistName,
+              albumName: track.albumName,
+              scannedAt: DateTime(2026),
+            ),
           ),
       ];
       final playback = _Playback();

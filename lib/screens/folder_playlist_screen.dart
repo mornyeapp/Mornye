@@ -1,12 +1,18 @@
+import 'dart:math' show Random;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/folder_playlists_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/services/folder_playlists.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show wideListInset;
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderCircleButton, HeaderMoreButton;
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -15,17 +21,25 @@ import 'package:mornye/widgets/animation_utils.dart'
     show AlbumTrackListSkeleton;
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/collection_find.dart';
+import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart'
-    show ContextMenuAction;
+    show ContextMenuAction, DesktopContextMenuRegion;
+import 'package:mornye/widgets/desktop/library_track_menu.dart'
+    show showLibrarySongMenu;
 import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart'
-    show HeaderToolbarGroup;
+    show HeaderToolbarGroup, showHeaderMenu;
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
+import 'package:mornye/widgets/playlist_picker_sheet.dart'
+    show promptPlaylistName;
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+
+final _log = AppLogger('FolderPlaylist');
 
 class FolderPlaylistScreen extends ConsumerStatefulWidget {
   const FolderPlaylistScreen({super.key, required this.playlist});
@@ -41,8 +55,12 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
 
   /// Find narrows the rows; Play and the count keep every song.
   final _find = CollectionFind();
-  final _findMatcher = CollectionFindMatcher<PlayableMedia>(
-    (track) => collectionFindSongText(track.title, track.artist, track.album),
+  final _findMatcher = CollectionFindMatcher<UnifiedLibraryItem>(
+    (track) => collectionFindSongText(
+      track.trackName,
+      track.artistName,
+      track.albumName,
+    ),
   );
 
   @override
@@ -72,6 +90,31 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
     super.dispose();
   }
 
+  /// Copies [tracks] into a playlist of the app, repeated songs included.
+  Future<void> _saveAsPlaylist(List<UnifiedLibraryItem> tracks) async {
+    final l10n = context.l10n;
+    final name = (await promptPlaylistName(
+      context,
+      title: l10n.folderPlaylistSave,
+      confirmLabel: l10n.dialogSave,
+      initialName: widget.playlist.name,
+    ))?.trim();
+    if (name == null || name.isEmpty || !mounted) return;
+    final collections = ref.read(libraryCollectionsProvider.notifier);
+    String message;
+    try {
+      final id = await collections.createPlaylist(name);
+      final result = await collections.addTracksToPlaylist(id, [
+        for (final track in tracks) track.toTrack(),
+      ], preserveOccurrences: true);
+      message = l10n.folderPlaylistSaved(result.addedCount, name);
+    } catch (error, stack) {
+      _log.e('Failed to save a playlist file', error, stack);
+      message = l10n.playlistCreateFailed;
+    }
+    if (mounted) showAppSnackBar(context, content: Text(message));
+  }
+
   @override
   Widget build(BuildContext context) {
     final file = widget.playlist;
@@ -81,16 +124,23 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
         relativePath: file.relativePath,
       )),
     );
-    final tracks = contents.value?.tracks ?? const <PlayableMedia>[];
-    Future<void> play(int index) async {
+    final tracks = contents.value?.tracks ?? const <UnifiedLibraryItem>[];
+    List<PlayableMedia> media() => [
+      for (final track in tracks) playableFromLibrary(track),
+    ];
+    // Shuffle turns on after a song starts, as on a playlist's page.
+    Future<void> play(int index, {bool? shuffle}) async {
+      final player = ref.read(musicPlayerControllerProvider);
       try {
+        if (shuffle == false) await player.setShuffle(false);
         await ref
             .read(playbackProvider.notifier)
             .playMediaQueue(
-              tracks,
+              media(),
               startIndex: index,
-              externalPath: tracks[index].source,
+              externalPath: tracks[index].filePath,
             );
+        if (shuffle == true) await player.setShuffle(true);
       } catch (error) {
         if (context.mounted) {
           showCannotOpenFileSnackBar(context, error);
@@ -109,26 +159,54 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
     final findRows = findable ? _findMatcher.rows(tracks, _find.query) : null;
     final shown = findRows?.length ?? tracks.length;
     int whole(int index) => findRows?[index] ?? index;
+    final skipped =
+        (contents.value?.missing ?? 0) + (contents.value?.ambiguous ?? 0);
     void transfer() => showDeviceTransfer(
       context,
-      tracks,
-      missing:
-          (contents.value?.missing ?? 0) + (contents.value?.ambiguous ?? 0),
+      media(),
+      missing: skipped,
       playlist: (
         title: file.name,
         id: 'folder:${file.source.id}:${file.relativePath}',
       ),
     );
     final canTransfer = deviceTransferSupported && tracks.isNotEmpty;
-    // A phone keeps two controls: Play, and More with the rest.
-    final more = [
-      if (findable) collectionFindAction(context, _openFind),
-      if (canTransfer)
-        ContextMenuAction(
-          icon: Icons.usb_rounded,
-          label: context.l10n.deviceTransfer,
-          onSelected: transfer,
-        ),
+    void playAll() => play(0, shuffle: false);
+    void shuffleAll() => play(Random().nextInt(tracks.length), shuffle: true);
+    final canShuffle = tracks.isNotEmpty && ref.watch(playerUiEnabledProvider);
+    // A phone keeps two controls: Play, and More with the rest. A computer
+    // has room for all but the queue and saving.
+    List<List<ContextMenuAction>> more() => [
+      if (!isDesktopPlatform && findable)
+        [collectionFindAction(context, _openFind)],
+      if (tracks.isNotEmpty) ...[
+        [
+          if (!isDesktopPlatform && canShuffle)
+            ContextMenuAction(
+              icon: Icons.shuffle,
+              label: context.l10n.actionShuffle,
+              onSelected: shuffleAll,
+            ),
+          ...listQueueActions(
+            context,
+            ref,
+            () async => (media: media(), skipped: skipped),
+          ),
+        ],
+        [
+          ContextMenuAction(
+            icon: Icons.playlist_add,
+            label: context.l10n.folderPlaylistSave,
+            onSelected: () => _saveAsPlaylist(tracks),
+          ),
+          if (!isDesktopPlatform && canTransfer)
+            ContextMenuAction(
+              icon: Icons.usb_rounded,
+              label: context.l10n.deviceTransfer,
+              onSelected: transfer,
+            ),
+        ],
+      ],
     ];
     final header = _find.isOpen && !isDesktopPlatform
         ? CollectionFindBar(find: _find, title: file.name, onClose: _closeFind)
@@ -144,11 +222,30 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                         tooltip: context.l10n.deviceTransfer,
                         onPressed: transfer,
                       ),
+                    if (canShuffle)
+                      AppIconButton(
+                        icon: const Icon(Icons.shuffle),
+                        tooltip: context.l10n.actionShuffle,
+                        onPressed: shuffleAll,
+                      ),
                     AppIconButton(
                       icon: const Icon(Icons.play_arrow_rounded),
                       tooltip: context.l10n.tooltipPlay,
-                      onPressed: tracks.isEmpty ? null : () => play(0),
+                      onPressed: tracks.isEmpty ? null : playAll,
                     ),
+                    if (tracks.isNotEmpty)
+                      Builder(
+                        builder: (button) => CompactMenuPress(
+                          builder: (context, onPressed) => AppIconButton(
+                            icon: const Icon(Icons.more_horiz),
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).showMenuTooltip,
+                            onPressed: onPressed,
+                          ),
+                          onOpen: () => showHeaderMenu(button, groups: more()),
+                        ),
+                      ),
                   ]
                 : [
                     HeaderToolbarGroup(
@@ -156,17 +253,9 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                         HeaderCircleButton(
                           icon: Icons.play_arrow_rounded,
                           tooltip: context.l10n.tooltipPlay,
-                          onPressed: tracks.isEmpty ? null : () => play(0),
+                          onPressed: tracks.isEmpty ? null : playAll,
                         ),
-                        // One action alone needs no menu around it.
-                        if (more.length == 1)
-                          HeaderCircleButton(
-                            icon: more.single.icon,
-                            tooltip: more.single.label,
-                            onPressed: more.single.onSelected,
-                          )
-                        else if (more.isNotEmpty)
-                          HeaderMoreButton(groups: () => [more]),
+                        if (tracks.isNotEmpty) HeaderMoreButton(groups: more),
                       ],
                     ),
                   ],
@@ -235,26 +324,36 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                 return TrackCardSegment.at(
                   index: row,
                   count: shown,
-                  child: TrackCard(
-                    leadingWidth: 32,
-                    leading: SizedBox(
-                      width: 32,
-                      child: Center(
-                        child: Text(
-                          '${index + 1}',
-                          style: album
-                              ? theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w500,
-                                )
-                              : null,
+                  child: DesktopContextMenuRegion(
+                    touch: true,
+                    onContextMenu: (position) => showLibrarySongMenu(
+                      context,
+                      ref,
+                      track,
+                      position,
+                      onPlay: () => play(index),
+                    ),
+                    child: TrackCard(
+                      leadingWidth: 32,
+                      leading: SizedBox(
+                        width: 32,
+                        child: Center(
+                          child: Text(
+                            '${index + 1}',
+                            style: album
+                                ? theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w500,
+                                  )
+                                : null,
+                          ),
                         ),
                       ),
+                      title: track.trackName,
+                      subtitle: Text(track.artistName),
+                      style: collectionTrackCardStyle(context),
+                      onTap: () => play(index),
                     ),
-                    title: track.title,
-                    subtitle: Text(track.artist),
-                    style: collectionTrackCardStyle(context),
-                    onTap: () => play(index),
                   ),
                 );
               },

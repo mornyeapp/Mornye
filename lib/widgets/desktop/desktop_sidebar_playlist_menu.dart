@@ -6,13 +6,14 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 
-/// Opens the menu of [playlist] in the sidebar at [position]: play
-/// and shuffle, then open, rename and pin, then delete. [onDeleted] runs
+/// Opens the menu of [playlist] in the sidebar at [position]: play,
+/// shuffle and queue, then open, rename and pin, then delete. [onDeleted] runs
 /// once the playlist is gone.
 void showSidebarPlaylistMenu(
   BuildContext context,
@@ -50,6 +51,11 @@ void showSidebarPlaylistMenu(
             label: l10n.actionShuffle,
             onSelected: () => play(shuffle: true),
           ),
+        ...trackListQueueActions(
+          root,
+          ref,
+          () => savedPlaylistTracks(ref, playlist.id),
+        ),
       ],
       [
         ContextMenuAction(

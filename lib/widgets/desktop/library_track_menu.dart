@@ -11,10 +11,12 @@ import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/file_access.dart'
     show isContentUri, stripCueTrackSuffix;
 import 'package:mornye/utils/saf_display_path.dart' show formatSafUriForDisplay;
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
@@ -285,6 +287,45 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ),
     ],
   ];
+}
+
+/// The menu of one library song where rows have no selection of their own.
+Future<void> showLibrarySongMenu(
+  BuildContext context,
+  WidgetRef ref,
+  UnifiedLibraryItem song,
+  Offset position, {
+  required VoidCallback onPlay,
+}) {
+  final page = Scaffold.of(context).context;
+  return showContextMenu(
+    context,
+    position: position,
+    title: song.trackName,
+    subtitle: song.artistName,
+    groups: libraryTrackMenuGroups(
+      context,
+      ref,
+      items: [song],
+      onPlay: onPlay,
+      onDone: () {},
+      onOpenDetails: () async {
+        await prepareTrackDetailsCover(
+          page,
+          song.filePath,
+          fallback: song.localCoverPath ?? song.coverUrl,
+        );
+        if (!page.mounted) return;
+        await pushPage<void>(
+          page,
+          (_) => TrackMetadataScreen(
+            item: song.historyItem,
+            localItem: song.localItem,
+          ),
+        );
+      },
+    ),
+  );
 }
 
 /// The clipboard text for one library song. No file access is needed.

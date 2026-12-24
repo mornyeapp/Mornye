@@ -544,8 +544,8 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     ],
   );
 
-  /// The desktop menu of a playlist: open, rename, and delete. Deleting a
-  /// playlist outside the selection deletes only that playlist.
+  /// The desktop menu of a playlist, as the sidebar's. Deleting a playlist
+  /// outside the selection deletes only that playlist.
   void _showPlaylistMenu(
     BuildContext context,
     UserPlaylistCollection playlist,
@@ -553,10 +553,36 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
   ) {
     final l10n = context.l10n;
     final root = Navigator.of(context, rootNavigator: true).context;
+    Future<void> play({required bool shuffle}) async {
+      try {
+        await playSavedPlaylist(ref, playlist.id, shuffle: shuffle);
+      } catch (error) {
+        if (root.mounted) showCannotOpenFileSnackBar(root, error);
+      }
+    }
+
     showContextMenu(
       context,
       position: position,
       groups: [
+        [
+          ContextMenuAction(
+            icon: Icons.play_arrow_rounded,
+            label: l10n.tooltipPlay,
+            onSelected: () => play(shuffle: false),
+          ),
+          if (ref.read(playerUiEnabledProvider))
+            ContextMenuAction(
+              icon: Icons.shuffle,
+              label: l10n.actionShuffle,
+              onSelected: () => play(shuffle: true),
+            ),
+          ...trackListQueueActions(
+            root,
+            ref,
+            () => savedPlaylistTracks(ref, playlist.id),
+          ),
+        ],
         [
           ContextMenuAction(
             icon: Icons.open_in_new,

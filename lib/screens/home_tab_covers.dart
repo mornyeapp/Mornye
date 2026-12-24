@@ -1258,7 +1258,7 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
 
   Future<void> _openMenu(Offset position) async {
     setState(() => _menuOpen = true);
-    await _showHomeSongMenu(
+    await showLibrarySongMenu(
       context,
       ref,
       widget.song,
@@ -1892,45 +1892,6 @@ Future<void> _homePlayAlbum(
   },
 );
 
-/// The menu of a Library song on Home.
-Future<void> _showHomeSongMenu(
-  BuildContext context,
-  WidgetRef ref,
-  UnifiedLibraryItem song,
-  Offset position, {
-  required VoidCallback onPlay,
-}) {
-  final page = Scaffold.of(context).context;
-  return showContextMenu(
-    context,
-    position: position,
-    title: song.trackName,
-    subtitle: song.artistName,
-    groups: libraryTrackMenuGroups(
-      context,
-      ref,
-      items: [song],
-      onPlay: onPlay,
-      onDone: () {},
-      onOpenDetails: () async {
-        await prepareTrackDetailsCover(
-          page,
-          song.filePath,
-          fallback: song.localCoverPath ?? song.coverUrl,
-        );
-        if (!page.mounted) return;
-        await pushPage<void>(
-          page,
-          (_) => TrackMetadataScreen(
-            item: song.historyItem,
-            localItem: song.localItem,
-          ),
-        );
-      },
-    ),
-  );
-}
-
 /// The song at [index] of [songs] as a cover. A click plays it with the
 /// others after it.
 _HomeCover _homeSongCover(
@@ -1956,7 +1917,7 @@ _HomeCover _homeSongCover(
     onPlay: play,
     playback: mediaItemPlaybackUiProvider((id: song.id, path: song.filePath)),
     onMenu: (context, position) =>
-        _showHomeSongMenu(context, ref, song, position, onPlay: play),
+        showLibrarySongMenu(context, ref, song, position, onPlay: play),
   );
 }
 
@@ -2405,7 +2366,7 @@ _HomeCover _homeRepeatCover(
     onMenu: item == null
         ? null
         : (context, position) =>
-              _showHomeSongMenu(context, ref, item, position, onPlay: play),
+              showLibrarySongMenu(context, ref, item, position, onPlay: play),
   );
 }
 

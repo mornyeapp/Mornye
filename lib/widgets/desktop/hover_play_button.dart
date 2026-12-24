@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/models/download_history.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -273,13 +274,9 @@ class _DesktopCoverHoverState extends State<DesktopCoverHover> {
   }
 }
 
-/// Plays the playlist [id], or Loved without one, in the order its page
-/// lists it. Does nothing while it holds no songs.
-Future<void> playSavedPlaylist(
-  WidgetRef ref,
-  String? id, {
-  bool shuffle = false,
-}) async {
+/// The songs of the playlist [id], or of Loved without one, in the order its
+/// page lists them.
+Future<List<Track>> savedPlaylistTracks(WidgetRef ref, String? id) async {
   if (id != null) {
     await ref
         .read(libraryCollectionsProvider.notifier)
@@ -294,9 +291,19 @@ Future<void> playSavedPlaylist(
           ? 'loved'
           : playlistTrackSortKey(id)] ??
       CollectionTrackSort.custom;
-  final tracks = [
+  return [
     for (final entry in sortCollectionEntries(entries, sort)) entry.track,
   ];
+}
+
+/// Plays the playlist [id], or Loved without one, in the order its page
+/// lists it. Does nothing while it holds no songs.
+Future<void> playSavedPlaylist(
+  WidgetRef ref,
+  String? id, {
+  bool shuffle = false,
+}) async {
+  final tracks = await savedPlaylistTracks(ref, id);
   if (tracks.isEmpty) return;
   final player = ref.read(musicPlayerControllerProvider);
   final playback = ref.read(playbackProvider.notifier);
