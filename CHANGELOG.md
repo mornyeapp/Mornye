@@ -214,6 +214,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Linux and Windows startup** now recovers from a damaged settings file instead of opening a black window. Mornye keeps the damaged file, loads the default settings and leaves your Library, history and playlists intact. Thanks @odlanyer666.
 - **Share a song title to Mornye**: On Android, text without a link that you share to Mornye, such as a title and artist, is now searched for. Before, nothing happened.
 - **New episodes while the app stays open**: Followed podcasts are checked again every three hours, also when you never leave the app, as on a computer.
+- **Songs kept on your phone wait for Wi-Fi**: When downloads are set to Wi-Fi only, *Keep on this phone* in Mornye Link no longer copies songs over mobile data. It goes on when Wi-Fi is back.
 
 ## [5.5.5] - 2026-12-19
 
