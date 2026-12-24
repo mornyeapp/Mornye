@@ -1006,6 +1006,22 @@ void main() {
     expect(index.isrcs, contains('MOVED'));
   });
 
+  test('reads that start together attach the history once', () async {
+    await _seed();
+    final db = await _connection(p.join(root.path, 'local_library.db'));
+    addTearDown(db.close);
+    final queries = _Queries(db);
+    final library = LibraryDatabase.withDatabase(queries);
+    await Future.wait([
+      for (var read = 0; read < 7; read++) library.openWithHistory(),
+    ]);
+    expect(
+      queries.asked.where((sql) => sql.startsWith('ATTACH')),
+      hasLength(1),
+    );
+    expect(await db.rawQuery('SELECT id FROM history_db.history'), isNotEmpty);
+  });
+
   group('saved page order', () {
     Future<List<Object?>> tables(Database db) async => [
       for (final row in await db.rawQuery(

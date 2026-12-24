@@ -55,6 +55,7 @@ class LibraryDatabase {
   bool? _searchFtsAvailable;
   final _shadow = sqlite.LibraryShadowSnapshot();
   ({Database db, String stamp, LocalLibraryLookupIndex index})? _lookupIndex;
+  ({Database db, Future<void> done})? _attaching;
   final Database? _databaseOverride;
 
   LibraryDatabase._init() : _databaseOverride = null;
@@ -211,8 +212,19 @@ class LibraryDatabase {
     bool rebuild = true,
   }) => includeLocal ? _shadow.read(db, read, rebuild: rebuild) : read(false);
 
-  Future<void> _ensureHistoryAttached(Database db) async {
-    if (_historyAttached) return;
+  Future<void> _ensureHistoryAttached(Database db) {
+    if (_historyAttached) return Future.value();
+    // Reads that start together share one attach; a failed one runs again.
+    final running = _attaching;
+    if (running != null && identical(running.db, db)) return running.done;
+    final done = _attachHistory(db).whenComplete(() {
+      if (identical(_attaching?.db, db)) _attaching = null;
+    });
+    _attaching = (db: db, done: done);
+    return done;
+  }
+
+  Future<void> _attachHistory(Database db) async {
     await HistoryDatabase.instance.database;
     final dbPath = await sqlite.appDatabaseDirectory();
     final historyPath = join(dbPath.path, 'history.db');
