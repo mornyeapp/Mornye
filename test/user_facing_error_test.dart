@@ -124,6 +124,19 @@ void main() {
       );
     });
 
+    test('names the keyring for every failure of the Linux keyring', () {
+      const lookup = 'secret_password_lookupv_sync: user interaction failed';
+      for (final error in <Object>[
+        PlatformException(code: 'Libsecret error', message: lookup),
+        PlatformException(code: 'KeyringLocked', message: 'KeyringLocked'),
+        PlatformException(code: 'Libsecret error', message: lookup).toString(),
+        lookup,
+      ]) {
+        expect(userFacingErrorMessage(error), keyringErrorMessage);
+      }
+      expect(isKeyringErrorMessage('The client secret is wrong'), isFalse);
+    });
+
     test('maps connectivity and internal implementation errors', () {
       expect(
         userFacingErrorMessage('SocketException: Failed host lookup: api.test'),

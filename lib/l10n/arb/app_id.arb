@@ -1823,6 +1823,7 @@
   "@errorNoTracksFound": {
     "description": "Error - search returned no results"
   },
+  "errorKeyringUnavailable": "Keyring sistem tidak dapat dibuka. Buka kuncinya, lalu coba lagi.",
   "errorNoConnection": "Tidak dapat terhubung. Periksa koneksi internet.",
   "@errorNoConnection": {
     "description": "Error when a server cannot be reached at all"
@@ -2818,6 +2819,7 @@
   "@storeRepoUrlEmpty": {
     "description": "Add repository form - shown when Add is pressed with an empty address field"
   },
+  "storeRepoKeyringUnavailable": "Ekstensi membutuhkan keyring sistem, dan keyring itu tidak dapat dibuka. Buka kuncinya lalu coba lagi, atau aktifkan \"{setting}\" di {settings} > {extensions}.",
   "storeRepoUrlInvalid": "Ini bukan alamat repositori. Tempel tautan lengkapnya, diawali https://",
   "@storeRepoUrlInvalid": {
     "description": "Add repository form - shown when the typed text is not a web address the store can open"

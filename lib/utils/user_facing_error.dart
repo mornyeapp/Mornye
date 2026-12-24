@@ -6,6 +6,17 @@ const connectionErrorMessage =
     'Unable to connect. Check your internet connection.';
 const timedOutErrorMessage = 'The request timed out. Please try again.';
 const cancelledErrorMessage = 'The operation was cancelled.';
+const keyringErrorMessage =
+    'The system keyring could not be opened. Unlock it and try again.';
+
+final _keyringPattern = RegExp(
+  r'libsecret|keyringlocked|\bsecret_(?:password|service|collection)_',
+  caseSensitive: false,
+);
+
+/// Whether [message] comes from the Linux keyring: locked, missing, or the
+/// desktop could not ask for its password.
+bool isKeyringErrorMessage(String message) => _keyringPattern.hasMatch(message);
 
 final _rateLimitPattern = RegExp(
   r'\b429\b|rate limit|too many requests',
@@ -30,6 +41,7 @@ String userFacingErrorMessage(
   if (error == null) return safeFallback;
 
   if (error is PlatformException) {
+    if (isKeyringErrorMessage(error.code)) return keyringErrorMessage;
     final message = error.message?.trim();
     if (_isMeaningful(message)) {
       return _sanitizeText(message!, fallback: safeFallback);
@@ -79,6 +91,7 @@ final _errnoInText = RegExp(r', errno = \d+');
 
 String _sanitizeText(String raw, {required String fallback}) {
   if (!_isMeaningful(raw)) return fallback;
+  if (isKeyringErrorMessage(raw)) return keyringErrorMessage;
 
   var message = _unwrapExceptions(
     raw.trim(),

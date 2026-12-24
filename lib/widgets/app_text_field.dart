@@ -115,7 +115,7 @@ class AppTextField extends StatelessWidget {
         );
     // A long error wraps instead of ending in an ellipsis.
     final decoration = base.errorMaxLines == null
-        ? base.copyWith(errorMaxLines: 3)
+        ? base.copyWith(errorMaxLines: 6)
         : base;
     if (validator != null) {
       return _PlainTextFormField(field: this, decoration: decoration);

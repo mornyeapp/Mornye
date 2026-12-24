@@ -63,6 +63,9 @@ class _Repo extends RepoNotifier {
   final bool removes;
   final removed = <String>[];
   final added = <String>[];
+
+  /// What the next added repository fails with.
+  String? _addError;
   final moved = <(String, String)>[];
 
   void finishLoading() => state = _loaded().copyWith(isLoading: false);
@@ -127,6 +130,9 @@ class _Repo extends RepoNotifier {
   Future<RepoAddResult> addRegistryUrl(String url) async {
     if (state.registryUrls.contains(url)) {
       return RepoAddResult(RepoAddStatus.duplicate, registryUrl: url);
+    }
+    if (_addError != null) {
+      return RepoAddResult(RepoAddStatus.failed, error: _addError);
     }
     if (!url.startsWith('https://')) {
       return RepoAddResult(
@@ -558,6 +564,21 @@ void main() {
         findsOneWidget,
       );
       expect(repo.added, isEmpty);
+
+      // Without a keyring the way out is a switch on another page.
+      repo._addError =
+          'PlatformException(Libsecret error, secret_password_lookupv_sync: '
+          'user interaction failed, null, null)';
+      await tester.enterText(find.byType(EditableText), _first);
+      await tester.tap(find.text('Add Repository'));
+      await _settle(tester);
+      expect(
+        find.textContaining(
+          'turn on "Use unsecured extension storage" in Settings > Extensions',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('secret_password'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -649,7 +670,11 @@ void main() {
             )
             .opacity;
         expect(opacity.value, inExclusiveRange(0, 1));
-        await _settle(tester);
+        // A slow first frame counts as a short one, so one long pump is not
+        // enough.
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
         expect(opacity.value, 1);
       }
       await tester.pumpWidget(const SizedBox.shrink());

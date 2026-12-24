@@ -242,15 +242,29 @@ class _RepoTabState extends ConsumerState<RepoTab> {
             AppRefreshIndicator.sliver(),
 
             if (!hasRegistryUrl)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Builder(
-                  builder: (context) => _buildSetupRepoState(
-                    context,
-                    colorScheme,
-                    _setupError ?? error,
-                  ),
-                ),
+              SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  // The form gets its real width here: its height is measured
+                  // before its own limit applies, and a long error would not
+                  // fit a low window.
+                  final width = context.isMornye && isDesktopPlatform
+                      ? 424.0
+                      : 624.0;
+                  final side = (constraints.crossAxisExtent - width) / 2;
+                  return SliverPadding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: side > 0 ? side : 0,
+                    ),
+                    sliver: SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _buildSetupRepoState(
+                        context,
+                        colorScheme,
+                        _setupError ?? error,
+                      ),
+                    ),
+                  );
+                },
               )
             else ...[
               if (!toolbarSearch)

@@ -2657,6 +2657,10 @@
   "@errorNoConnection": {
     "description": "Error when a server cannot be reached at all"
   },
+  "errorKeyringUnavailable": "The system keyring could not be opened. Unlock it and try again.",
+  "@errorKeyringUnavailable": {
+    "description": "Error on Linux when the system keyring, which stores passwords, is locked or missing"
+  },
   "errorOperationFailed": "The operation could not be completed. Please try again.",
   "@errorOperationFailed": {
     "description": "Error without any known reason"
@@ -3809,6 +3813,24 @@
   "storeRepoUrlInvalid": "This is not a repository address. Paste the full link, starting with https://",
   "@storeRepoUrlInvalid": {
     "description": "Add repository form - shown when the typed text is not a web address the store can open"
+  },
+  "storeRepoKeyringUnavailable": "Extensions need the system keyring, and it could not be opened. Unlock it and try again, or turn on \"{setting}\" in {settings} > {extensions}.",
+  "@storeRepoKeyringUnavailable": {
+    "description": "Add repository form on Linux - shown when the system keyring is locked or missing",
+    "placeholders": {
+      "setting": {
+        "type": "String",
+        "description": "Title of the switch, from extensionsUnsecuredStorage"
+      },
+      "settings": {
+        "type": "String",
+        "description": "Name of the Settings page"
+      },
+      "extensions": {
+        "type": "String",
+        "description": "Name of the Extensions page in Settings"
+      }
+    }
   },
   "storeExtensionRepository": "Repository",
   "@storeExtensionRepository": {

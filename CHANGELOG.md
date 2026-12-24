@@ -150,6 +150,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Keyboard shortcuts on a computer**: While you set a shortcut, Tab now reaches the buttons and Enter or Space presses them, and the Mac's View menu shows the key of every page.
 - **Messages hidden behind a dialog**: When an announcement's link or the download folder picker cannot open, the message now shows in the dialog instead of behind it.
 - **Error messages in plain words**: An error now says only what went wrong, such as "Android could not play this audio.", in messages, notifications and on the Logs page. Before, some came with internal text such as "PlatformException(...)" and codes. Logs you copy or share still carry the codes, in brackets, for bug reports.
+- **Adding a repository on Linux**: When the system keyring cannot be opened, as can happen in the Flatpak, the page now says so and names the setting that lets extensions work without a keyring. Before, it only showed "secret_password_lookupv_sync: user interaction failed".
 - **Wrong "Rate limited" errors**: An error that only has the digits 429 inside an ID or a longer number is no longer shown as "Rate limited".
 - **Preview updates**: If you use a preview version, the app now offers the next preview of the same version too.
 - **Backups leaving choices out**: A backup now also holds what you pinned to Home, your keyboard shortcuts on a computer and the song order you chose for albums and playlists. Shortcuts return only on the same kind of computer.
