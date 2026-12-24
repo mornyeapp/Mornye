@@ -245,7 +245,7 @@ jobs:
             icons=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump xmltree --file AndroidManifest.xml \
               "$apk_dir/Mornye-${VERSION}-${abi}.apk" \
               | awk '/ E: /{alias=/activity-alias/} alias && /:icon\(/{sub(/.*=/, ""); print}' | sort | uniq -u | wc -l)
-            [ "$icons" -eq 8 ] || { echo "Expected 8 different app icons, found $icons" >&2; exit 1; }
+            [ "$icons" -eq 9 ] || { echo "Expected 9 different app icons, found $icons" >&2; exit 1; }
           done
           (cd "$apk_dir" && sha256sum Mornye-*.apk > SHA256SUMS.txt)
 
@@ -385,7 +385,7 @@ jobs:
           # Every app icon choice must be in the app.
           icons=$(plutil -extract CFBundleIcons.CFBundleAlternateIcons raw -o - \
             ios/build/Runner.xcarchive/Products/Applications/Runner.app/Info.plist | grep -c '^AppIcon' || true)
-          [ "$icons" -eq 8 ] || { echo "Expected 8 app icon choices, found $icons" >&2; exit 1; }
+          [ "$icons" -eq 9 ] || { echo "Expected 9 app icon choices, found $icons" >&2; exit 1; }
 
       - name: Create IPA
         env:

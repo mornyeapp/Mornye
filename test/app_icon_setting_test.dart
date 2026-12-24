@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -15,6 +17,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_setting.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -95,6 +98,7 @@ String _name(AppIconVariant icon) => switch (icon) {
   AppIconVariant.orange => _l10n.appIconOrange,
   AppIconVariant.pink => _l10n.appIconPink,
   AppIconVariant.ink => _l10n.appIconBlack,
+  AppIconVariant.white => _l10n.appIconWhite,
   AppIconVariant.holiday => _l10n.appIconHoliday,
 };
 
@@ -208,6 +212,34 @@ void main() {
     _expectChosen(tester, AppIconVariant.orange);
     expect(chosen, ['purple', 'brand', 'orange']);
     handle.dispose();
+  });
+
+  testWidgets('the check reads on every icon, the white one included', (
+    tester,
+  ) async {
+    _platform();
+    await _open(tester);
+    for (final icon in _usual) {
+      await tester.ensureVisible(_tile(icon));
+      await tester.tap(_tile(icon));
+      await tester.pumpAndSettle();
+      final check = find.descendant(
+        of: _tile(icon),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is AppIcon && widget.icon == Icons.check,
+        ),
+      );
+      final disc = tester.widget<Container>(
+        find.ancestor(of: check, matching: find.byType(Container)).first,
+      );
+      final under = (disc.decoration! as BoxDecoration).color!;
+      final over = tester.widget<AppIcon>(check).color!;
+      final light = [under, over].map((c) => c.computeLuminance());
+      final contrast =
+          (light.reduce(math.max) + 0.05) / (light.reduce(math.min) + 0.05);
+      expect(contrast, greaterThan(4.5), reason: icon.id);
+      expect(under, isNot(icon.background), reason: icon.id);
+    }
   });
 
   testWidgets('Android says when the icon changes, iOS does not', (

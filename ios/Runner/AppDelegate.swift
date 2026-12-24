@@ -123,6 +123,7 @@ import UniformTypeIdentifiers
         "orange": "AppIconOrange",
         "pink": "AppIconPink",
         "ink": "AppIconInk",
+        "white": "AppIconWhite",
         "holiday": "AppIconHoliday",
     ]
 

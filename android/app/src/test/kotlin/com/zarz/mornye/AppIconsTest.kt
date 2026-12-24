@@ -53,7 +53,7 @@ class AppIconsTest {
 
     @Test
     fun brandKeepsTheOldLauncherName() {
-        assertEquals(9, AppIcons.aliases.size)
+        assertEquals(10, AppIcons.aliases.size)
         assertEquals(brand, AppIcons.aliasOf(AppIcons.BRAND))
         assertEquals(brand, AppIcons.aliasOf(null))
         assertEquals(brand, AppIcons.aliasOf("unknown"))

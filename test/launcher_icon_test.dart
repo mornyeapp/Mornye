@@ -129,11 +129,12 @@ void main() {
     test('each icon is the nearest one to its own colour', () {
       for (final icon in AppIconVariant.values) {
         // The holiday icon wears the brand's colors and is never matched.
-        expect(
-          appIconForColor(icon.background),
-          icon == AppIconVariant.holiday ? AppIconVariant.brand : icon,
-          reason: icon.id,
-        );
+        // Neither is the white one: greys take the Ink icon.
+        expect(appIconForColor(icon.background), switch (icon) {
+          AppIconVariant.holiday => AppIconVariant.brand,
+          AppIconVariant.white => AppIconVariant.ink,
+          _ => icon,
+        }, reason: icon.id);
       }
     });
 

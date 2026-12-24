@@ -18680,6 +18680,10 @@
   "@appIconBlack": {
     "description": "Name of the near-black app icon; tooltip and screen reader label"
   },
+  "appIconWhite": "White",
+  "@appIconWhite": {
+    "description": "Name of the white app icon with a dark teal mark; tooltip and screen reader label"
+  },
   "appearanceHolidayIcon": "Christmas app icon",
   "@appearanceHolidayIcon": {
     "description": "Toggle in Appearance on a computer, shown 15 to 31 December: the app icon wears a Santa hat while the app is open"

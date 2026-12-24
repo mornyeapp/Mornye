@@ -16,6 +16,9 @@ enum AppIconVariant {
   pink('pink', 0xFF643B48, 0xFFFFD8E2),
   ink('ink', 0xFF121616, 0xFFBBEBEC),
 
+  /// The brand kit's Paper under a Deep Teal mark. Only ever a pick.
+  white('white', 0xFFFFFFFF, 0xFF1E4E4F),
+
   /// The brand icon in a Santa hat, standing in snow. A drawing of its own,
   /// offered only while the holiday snow is in season.
   holiday('holiday', 0xFF1E4E4F, 0xFFBBEBEC);
@@ -59,7 +62,11 @@ AppIconVariant appIconForColor(Color color) {
   AppIconVariant? best;
   var bestDistance = double.infinity;
   for (final icon in AppIconVariant.values) {
-    if (icon == AppIconVariant.ink || icon == AppIconVariant.holiday) continue;
+    if (icon == AppIconVariant.ink ||
+        icon == AppIconVariant.white ||
+        icon == AppIconVariant.holiday) {
+      continue;
+    }
     final distance = _hueDistance(
       hct.hue,
       Hct.fromInt(icon.backgroundValue).hue,
