@@ -13,10 +13,12 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/scroll_rebuilds.dart';
 
 Widget _app(Widget child, {bool mornye = false}) => ProviderScope(
   overrides: [
@@ -291,6 +293,64 @@ void main() {
       // quality. New rows are sorted by keys read once per row, where the
       // previous comparator read each row about 20 times.
       expect(reads, lessThan(freshRows ? 2 * source.length : source.length));
+    });
+  }
+
+  for (final (name, adjustable, library) in const [
+    ('Material', false, false),
+    ('adjustable Material', true, false),
+    ('Mornye Songs', true, true),
+  ]) {
+    testWidgets('scrolling the $name table keeps mounted titles', (
+      tester,
+    ) async {
+      final widths = adjustable ? DesktopTableWidths('example-widths') : null;
+      if (widths != null) addTearDown(widths.dispose);
+      await tester.pumpWidget(
+        _app(
+          CustomScrollView(
+            slivers: [
+              SliverTrackTable(
+                rows: [
+                  for (var i = 0; i < 100; i++)
+                    TrackTableRow(
+                      id: '$i',
+                      title: 'Song $i',
+                      artist: 'Artist $i',
+                    ),
+                ],
+                columns: const [
+                  TrackTableColumn.title,
+                  TrackTableColumn.artist,
+                ],
+                columnWidths: widths,
+                libraryLayout: library,
+                selectedIds: const {},
+                onSelect: (_, _, _) {},
+                onActivate: (_) {},
+              ),
+            ],
+          ),
+          mornye: library,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await expectStableTitlesWhileScrolling(tester, {
+        for (var i = 3; i <= 10; i++) 'Song $i',
+      });
+
+      // A change in available or preferred width still moves the divider.
+      final artist = find.text('Artist 5');
+      final left = tester.getTopLeft(artist).dx;
+      if (widths != null) {
+        widths.value = const {'title': 160};
+      } else {
+        addTearDown(tester.view.resetPhysicalSize);
+        tester.view.physicalSize =
+            const Size(600, 600) * tester.view.devicePixelRatio;
+      }
+      await tester.pump();
+      expect(tester.getTopLeft(artist).dx, lessThan(left));
     });
   }
 

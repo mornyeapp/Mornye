@@ -9,6 +9,7 @@ import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_link_library_jobs_view.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
@@ -133,6 +134,61 @@ void main() {
       },
     );
   }
+
+  testWidgets('Material: a computer lists file changes on the sheet edges', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    final host = _Host([
+      (
+        deviceId: 'phone-b',
+        job: const LinkLibraryJob(
+          id: 'convert',
+          action: LinkLibraryAction.convert,
+          status: LinkLibraryJobStatus.running,
+          total: 2,
+          currentTitle: 'Converting song',
+        ),
+      ),
+    ]);
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [linkDesktopHostProvider.overrideWith(() => host)],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: Center(
+              child: SizedBox(width: 560, child: DesktopLinkLibraryJobsView()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    // The box takes the inset every settings group has, nothing more.
+    final view = find.byType(DesktopLinkLibraryJobsView);
+    final row = find.byType(SettingsItem);
+    expect(
+      tester.getTopLeft(row).dx - tester.getTopLeft(view).dx,
+      settingsHorizontalInset(tester.element(view), 560),
+    );
+    // The computer stops after the current song; the row says it heard.
+    final spinner = find.descendant(
+      of: row,
+      matching: find.byType(AppLoadingIndicator),
+    );
+    expect(spinner, findsNothing);
+    await tester.tap(findByTooltip('Stop after the current song'));
+    await tester.pump();
+    expect(host.cancelled, ['phone-b:convert']);
+    expect(spinner, findsOneWidget);
+  });
 
   group('Mornye on a computer', () {
     setUp(() => debugDesktopPlatformOverride = true);

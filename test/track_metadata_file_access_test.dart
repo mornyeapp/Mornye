@@ -146,12 +146,18 @@ void main() {
           find.text('File not found'),
           unavailable ? findsNothing : findsOneWidget,
         );
-        expect(
-          find.text(
-            'File is currently unavailable. Check storage access and try again.',
-          ),
-          unavailable ? findsOneWidget : findsNothing,
-        );
+        // Material says the first sentence as the title, the rest under it.
+        for (final words
+            in mornye
+                ? [
+                    'File is currently unavailable. Check storage access and try again.',
+                  ]
+                : [
+                    'File is currently unavailable',
+                    'Check storage access and try again.',
+                  ]) {
+          expect(find.text(words), unavailable ? findsOneWidget : findsNothing);
+        }
         expect(tester.takeException(), isNull);
       });
     }

@@ -146,6 +146,7 @@ class LyricsOutputOffsetsNotifier
       } else {
         await prefs.setString(kLyricsOutputOffsetsKey, _encode(snapshot));
       }
+      lyricsTimingSaves.value++;
     } catch (error) {
       _log.w('Could not save output lyric offsets: $error');
     }
@@ -181,6 +182,24 @@ class LyricsOutputOffsetsNotifier
   Future<void> forget(String key) async {
     if (!state.containsKey(key)) return;
     _edit((current) => Map.of(current)..remove(key));
+    await _save();
+  }
+
+  /// Adds the timings of a backup, over this device's for the same output.
+  Future<void> restoreFromBackup(String saved) async {
+    final restored = decodeLyricsOutputOffsets(saved);
+    if (restored.isEmpty) return;
+    _edit((current) {
+      final own = {
+        for (final entry in current.entries)
+          if (!restored.containsKey(entry.key)) entry.key: entry.value,
+      };
+      final kept = {...own, ...restored};
+      while (kept.length > kMaxLyricsOutputOffsets) {
+        kept.remove(kept.keys.first);
+      }
+      return kept;
+    });
     await _save();
   }
 }

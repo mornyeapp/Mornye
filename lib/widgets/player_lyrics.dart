@@ -9,9 +9,13 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/rendering.dart'
     show
         OverflowBoxFit,
+        PaintingContext,
+        PipelineOwner,
         RenderAbstractViewport,
+        RenderProxyBox,
         RenderSliverVariedExtentList,
         ScrollDirection,
+        ShaderMaskLayer,
         SliverConstraints;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -1096,9 +1100,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         blurStrength > 0 &&
         // Defocused lines are filtered on every frame while their focus eases.
         ref.watch(mornyeLiquidGlassProvider);
-    // Turning pronunciation or translation on resizes every line, so the
-    // lines below move: Material's slow spatial spring stops at the new
-    // size, and Mornye moves them as content, on its standard spring.
+    // Keep row measurements and opacity in sync even during spring overshoot.
     final supplements = AppMotion.spatialSlow(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
@@ -1116,7 +1118,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         curve: supplements.curve,
         builder: (context, visibility, _) => _buildLyrics(
           context,
-          visibility,
+          Offset(visibility.dx.clamp(0, 1), visibility.dy.clamp(0, 1)),
           loading: loading,
           mornye: mornye,
           highContrast: highContrast,
@@ -1320,7 +1322,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             ),
             itemCount: lines.length + (widget.credits == null ? 0 : 1),
             itemBuilder: (context, row) {
-              if (row == lines.length) return widget.credits!;
+              if (row == lines.length) {
+                return _LyricEdgeFade(child: widget.credits!);
+              }
               final index = _displayLayout.lineOrder[row];
               final line = lines[index];
               final leadIndex = _displayLayout.leadForLine[index];
@@ -1486,6 +1490,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 );
               }
 
+              final translation = LyricScrollTranslation();
               return _revealRow(
                 index,
                 textAlign,
@@ -1532,6 +1537,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                             : Curves.easeInOutCubic,
                         child: LyricScrollMotion(
                           progress: _scrollMotion,
+                          translation: translation,
                           distance: _scrollMotionDistance,
                           rowsAfterFocus: row - _scrollMotionFocus,
                           motionRevision: _scrollMotionRevision,
@@ -1542,6 +1548,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                     ),
                   ),
                 ),
+                translation: translation,
               );
             },
           );
@@ -1557,8 +1564,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     int index,
     TextAlign align,
     TextDirection direction,
-    Widget child,
-  ) {
+    Padding child, {
+    LyricScrollTranslation? translation,
+  }) {
     final AlignmentGeometry alignment = align == TextAlign.end
         ? AlignmentDirectional.topEnd
         : align == TextAlign.center
@@ -1573,8 +1581,14 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       alignment: Alignment.topCenter,
       child: child,
     );
-    return KeyedSubtree(
+    final padding = _lines[index].isBackground || _lines[index].text.isEmpty
+        ? EdgeInsets.zero
+        : child.padding.resolve(direction);
+    return _LyricEdgeFade(
       key: _lineKeys[index],
+      motion: _scrollMotion,
+      padding: padding,
+      translation: translation,
       child: Directionality(
         textDirection: direction,
         child: !_lines[index].isBackground && _lines[index].text.isNotEmpty
@@ -1764,13 +1778,123 @@ class _LyricRowsDelegate extends SliverChildBuilderDelegate {
     super.builder, {
     required super.childCount,
     required this.revision,
-  });
+  }) : super(addRepaintBoundaries: false);
 
   final int revision;
 
   @override
   bool shouldRebuild(covariant _LyricRowsDelegate oldDelegate) =>
       oldDelegate.revision != revision;
+}
+
+/// Keep the row's repaint boundary inside the fade. The list viewport paints
+/// the fade at its scroll offset while word sweeps repaint independently.
+class _LyricEdgeFade extends SingleChildRenderObjectWidget {
+  _LyricEdgeFade({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.translation,
+    this.motion,
+    required Widget child,
+  }) : super(child: RepaintBoundary(child: child));
+
+  final EdgeInsets padding;
+  final LyricScrollTranslation? translation;
+  final AnimationController? motion;
+
+  @override
+  _RenderLyricEdgeFade createRenderObject(BuildContext context) =>
+      _RenderLyricEdgeFade((padding, translation), motion);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderLyricEdgeFade renderObject,
+  ) => renderObject.bounds = (padding, translation);
+}
+
+class _RenderLyricEdgeFade extends RenderProxyBox {
+  _RenderLyricEdgeFade(this._bounds, this._motion);
+
+  // The viewport stops scrolling before the stagger has settled. Keep the
+  // fade in step until then without rebuilding the list or repainting text.
+  final AnimationController? _motion;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _motion?.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _motion?.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  (EdgeInsets, LyricScrollTranslation?) _bounds;
+  set bounds((EdgeInsets, LyricScrollTranslation?) value) {
+    if (value == _bounds) return;
+    _bounds = value;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => child != null;
+
+  @override
+  ShaderMaskLayer? get layer => super.layer as ShaderMaskLayer?;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final viewport = RenderAbstractViewport.of(this).paintBounds;
+    final edge = (viewport.height * 0.2).clamp(0.0, 28.0);
+    // The stagger translates text inside its row without moving the row.
+    // Leave a little extra room for word lift and blur even after it stops.
+    final (padding, translation) = _bounds;
+    final y = offset.dy + (translation?.offset ?? 0);
+    final start = y + padding.top - 4;
+    final end = y + size.height - padding.bottom + 4;
+    if (size.isEmpty ||
+        end <= edge / 3 ||
+        start >= viewport.height - edge / 3) {
+      layer = null;
+      return;
+    }
+    final top = start < edge;
+    final bottom = end > viewport.height - edge;
+    if ((!top && !bottom) || edge == 0) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+
+    // Fade only the rows touching an edge. A mask over the whole viewport
+    // would composite all the lyrics on every frame of a word highlight.
+    final band = Rect.fromLTRB(
+      0,
+      top ? -1 : viewport.height - edge,
+      viewport.width,
+      bottom ? viewport.height + 1 : edge,
+    );
+    final fraction = edge / viewport.height;
+    const clear = Color(0x00FFFFFF);
+    const ink = Colors.white;
+    final mask = layer ?? ShaderMaskLayer();
+    if (mask.maskRect != band) {
+      mask
+        ..maskRect = band
+        ..blendMode = BlendMode.dstIn
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: const [clear, ink, ink, clear],
+          stops: [fraction / 3, fraction, 1 - fraction, 1 - fraction / 3],
+        ).createShader(viewport.shift(-band.topLeft));
+    }
+    layer = mask;
+    context.pushLayer(mask, super.paint, offset);
+  }
 }
 
 class _LyricRowVisibility extends ListBase<double> {

@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -141,7 +142,50 @@ void main() {
     );
     expect(find.text('Sensitivity: 50%'), findsOneWidget);
     expect(find.text('Pre-amp: 0 dB (target -18 LUFS)'), findsOneWidget);
-    expect(find.text('Mix duration: 5 s'), findsOneWidget);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(AutoMixSettings)),
+    );
+    expect(
+      find.text('${l10n.autoMixDuration}: ${l10n.spokenSeconds(5)}'),
+      findsOneWidget,
+    );
     expect(find.byType(SliderValueHeader), findsNothing);
   });
+
+  for (final leading in [false, true]) {
+    testWidgets('a long value wraps in its pill on a narrow row'
+        '${leading ? ', after a glyph' : ''}', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const value = '+6 dB (target -12 LUFS)';
+      await pump(
+        tester,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SliderValueHeader(
+            leading: leading ? const Icon(Icons.tune, size: 24) : null,
+            title: 'Pre-amp',
+            value: value,
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      // The title keeps its word on one line; the value takes the rest.
+      final title = tester.renderObject<RenderParagraph>(find.text('Pre-amp'));
+      final lines = {
+        for (final box in title.getBoxesForSelection(
+          const TextSelection(baseOffset: 0, extentOffset: 7),
+        ))
+          box.top,
+      };
+      expect(lines, hasLength(1));
+      expect(
+        tester.getTopRight(find.text('Pre-amp')).dx,
+        lessThan(tester.getTopLeft(find.text(value)).dx),
+      );
+      expect(tester.getTopRight(find.text(value)).dx, lessThanOrEqualTo(374));
+      expect(pill(tester, value), isNotNull);
+    });
+  }
 }

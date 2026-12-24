@@ -86,6 +86,15 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
     await _covers.release(oldDirectory);
   }
 
+  Future<void> _clearSelectedCover() async {
+    await _cleanupSelectedCoverTemp();
+    if (!mounted) return;
+    _setState(() {
+      // A size without a cover would make Save fail.
+      if (!_hasValue(_currentCoverPath)) _coverMaxDimension = null;
+    });
+  }
+
   Future<void> _pickCoverImage() async {
     try {
       final picked = await pickCoverImage(_covers);
@@ -170,13 +179,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
               if (hasSelectedCover)
                 SettingsFormPushButton(
                   title: context.l10n.trackCoverClearSelected,
-                  onPressed: _saving
-                      ? null
-                      : () async {
-                          await _cleanupSelectedCoverTemp();
-                          if (!mounted) return;
-                          _setState(() {});
-                        },
+                  onPressed: _saving ? null : _clearSelectedCover,
                 ),
             ],
           ),
@@ -284,6 +287,17 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
     if (desktopInfoLayout(context)) return _buildDesktopCoverEditor(cs);
     final hasSelectedCover = _hasValue(_selectedCoverPath);
     final hasCurrentCover = _hasValue(_currentCoverPath);
+    // A phone lines its notes up with the section label above.
+    final noteInset = materialPhoneLayout(context) ? 16.0 : 0.0;
+    Widget note(String text, {double bottom = 0}) => Padding(
+      padding: EdgeInsets.fromLTRB(noteInset, 0, noteInset, bottom),
+      child: Text(
+        text,
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+      ),
+    );
     return MetadataEditorSectionCard(
       colorScheme: widget.colorScheme,
       icon: Icons.image_outlined,
@@ -295,15 +309,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
             child: AppProgressIndicator.linear(minHeight: 2),
           )
         else if (!hasCurrentCover && !hasSelectedCover)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              context.l10n.trackCoverNoEmbeddedArt,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-            ),
-          ),
+          note(context.l10n.trackCoverNoEmbeddedArt, bottom: 8),
         Row(
           children: [
             Expanded(
@@ -329,13 +335,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
               const SizedBox(width: 8),
               AppIconButton(
                 tooltip: context.l10n.trackCoverClearSelected,
-                onPressed: _saving
-                    ? null
-                    : () async {
-                        await _cleanupSelectedCoverTemp();
-                        if (!mounted) return;
-                        _setState(() {});
-                      },
+                onPressed: _saving ? null : _clearSelectedCover,
                 icon: const Icon(Icons.close),
               ),
             ],
@@ -372,12 +372,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
           ),
           if (hasSelectedCover) ...[
             const SizedBox(height: 8),
-            Text(
-              context.l10n.trackCoverReplaceNotice,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-            ),
+            note(context.l10n.trackCoverReplaceNotice),
           ],
           const SizedBox(height: 12),
           MetadataEditorSelectionField(
@@ -391,12 +386,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
             enabled: !_saving,
             onTap: _showCoverResolutionPicker,
           ),
-          Text(
-            context.l10n.trackCoverResolutionHint,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-          ),
+          note(context.l10n.trackCoverResolutionHint),
         ],
         const SizedBox(height: 8),
       ],

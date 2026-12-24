@@ -6,6 +6,8 @@
     const boxedStringValue = String.prototype.valueOf;
     const boxedNumberValue = Number.prototype.valueOf;
     const boxedBooleanValue = Boolean.prototype.valueOf;
+    const objectTag = Symbol.toStringTag;
+    const tagString = Object.prototype.toString;
     function isPrimitive(value) {
         return value === null || (typeof value !== "object" && typeof value !== "function");
     }
@@ -50,6 +52,15 @@
         return value !== null && typeof value === "object" && !Array.isArray(value)
             && !ArrayBuffer.isView(value) && !(value instanceof Date)
             && !(value instanceof Map) && !(value instanceof Set);
+    }
+    // Whether an object is surely no boxed string, number or boolean. Asking it
+    // for one throws, and an error costs more than reading a small object.
+    function isPlain(value) {
+        try {
+            if (value[objectTag] !== undefined) return false;
+            const tag = stringApply(tagString, value, []);
+            return tag === "[object Object]" || tag === "[object Array]";
+        } catch (_) { return false; }
     }
     function formatGo(value) {
         if (value === null || value === undefined) return "<nil>";
@@ -124,12 +135,14 @@
         if (typeof value === "string") return value.toWellFormed();
         if (typeof value !== "object") throw new TypeError("unsupported JSON value");
         let stringObject;
-        try { stringObject = stringApply(boxedStringValue, value, []); } catch (_) {}
-        let primitive;
-        try { primitive = stringApply(boxedBooleanValue, value, []); } catch (_) {}
-        if (typeof primitive === "boolean") return primitive;
-        try { primitive = stringApply(boxedNumberValue, value, []); } catch (_) {}
-        if (typeof primitive === "number") return exportValue(primitive, ancestors);
+        if (!isPlain(value)) {
+            try { stringObject = stringApply(boxedStringValue, value, []); } catch (_) {}
+            let primitive;
+            try { primitive = stringApply(boxedBooleanValue, value, []); } catch (_) {}
+            if (typeof primitive === "boolean") return primitive;
+            try { primitive = stringApply(boxedNumberValue, value, []); } catch (_) {}
+            if (typeof primitive === "number") return exportValue(primitive, ancestors);
+        }
         if (ancestors.length >= 128 || ancestors.includes(value)) throw new TypeError("cyclic or deeply nested JSON value");
         if (responseByteArrays.has(value)) return host.encodeBuffer(responseByteArrays.get(value));
         if (byteArrays.has(value) || value instanceof Uint8Array) return host.encodeBytes(Array.from(value));
@@ -330,9 +343,9 @@
                 status() { return invokeSession("status", []); },
                 clear() { return invokeSession("clear", []); },
                 completeGrant(grant) { return invokeSession("completeGrant", arguments.length ? [goString(grant)] : []); },
-                signedFetch(method, path, body, headers) {
+                signedFetch(method, path, body, headers, timeoutMs) {
                     if (arguments.length < 2) return invokeSession("signedFetch", []);
-                    try { return invokeSession("signedFetch", [goString(method), goString(path), bodyString(body, false), requestHeaders(headers)]); }
+                    try { return invokeSession("signedFetch", [goString(method), goString(path), bodyString(body, false), requestHeaders(headers), timeoutMs]); }
                     catch (error) { return {ok: false, error: goString(error)}; }
                 }
             };

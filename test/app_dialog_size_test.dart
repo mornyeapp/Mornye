@@ -185,9 +185,14 @@ void main() {
   });
 
   group('Material alert dialogs stay within M3 widths', () {
-    Future<Rect> alert(WidgetTester tester, String message) async {
+    Future<Rect> alert(
+      WidgetTester tester,
+      String message, {
+      double width = 1200,
+    }) async {
       await open(
         tester,
+        width: width,
         (context) => showAppDialog<void>(
           context: context,
           builder: (context) => AppAlertDialog(
@@ -217,9 +222,15 @@ void main() {
       expect(rect.width, 440);
     });
 
-    testWidgets('phones keep the 280dp minimum', (tester) async {
+    testWidgets('a tablet starts at the compact width too', (tester) async {
       debugDesktopPlatformOverride = false;
       final rect = await alert(tester, 'Remove it?');
+      expect(rect.width, 440);
+    });
+
+    testWidgets('phones keep the 280dp minimum', (tester) async {
+      debugDesktopPlatformOverride = false;
+      final rect = await alert(tester, 'Remove it?', width: 393);
       expect(rect.width, lessThan(440));
       expect(rect.width, greaterThanOrEqualTo(280));
     });

@@ -8,11 +8,8 @@ Stopwatch Function() autoMixStopwatch = Stopwatch.new;
 // Plans, positions and leads are song time, which passes [playbackSpeed]
 // times faster than the clock that times fades and waits. AutoMix and
 // gapless playback run only on decks that apply the speed.
-
-/// Song time that passes in [clock].
 Duration _songTime(Duration clock) => clock * playbackSpeed.value;
 
-/// Clock time [song] takes to play.
 Duration _clockTime(Duration song) => song * (1 / playbackSpeed.value);
 
 /// A lead before a song's end, in song time, that still leaves at least

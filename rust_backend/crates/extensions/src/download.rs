@@ -14,7 +14,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use store::DownloadFile;
 
@@ -37,6 +37,8 @@ fn is_zero(value: &u16) -> bool {
 /// Go's native exports share this envelope, including file-only operations.
 /// It is distinct from the JS SDK transfer failure payload above.
 pub(crate) fn native_error_response(message: &str) -> serde_json::Value {
+    static RATE_LIMIT_STATUS: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"\b429\b").expect("rate limit status"));
     let lower = message.to_lowercase();
     let kind = [
         (
@@ -60,19 +62,7 @@ pub(crate) fn native_error_response(message: &str) -> serde_json::Value {
         ("request_auth_invalid", &["request_auth_invalid"][..]),
         ("provider_auth_failed", &["provider_auth_failed"][..]),
         ("provider_unavailable", &["provider_unavailable"][..]),
-        (
-            "rate_limit",
-            &[
-                "rate limit",
-                "http 429",
-                "http status 429",
-                "status 429",
-                "429 for ",
-                "429:",
-                "429;",
-                "too many requests",
-            ][..],
-        ),
+        ("rate_limit", &["rate limit", "too many requests"][..]),
         (
             "permission",
             &[
@@ -96,7 +86,10 @@ pub(crate) fn native_error_response(message: &str) -> serde_json::Value {
         ("network", &["network", "connection", "timeout", "dial"][..]),
     ]
     .into_iter()
-    .find(|(_, patterns)| patterns.iter().any(|pattern| lower.contains(pattern)))
+    .find(|(kind, patterns)| {
+        patterns.iter().any(|pattern| lower.contains(pattern))
+            || (*kind == "rate_limit" && RATE_LIMIT_STATUS.is_match(&lower))
+    })
     .map_or("unknown", |(kind, _)| kind);
     serde_json::json!({"success":false,"message":"","error":message,"error_type":kind})
 }

@@ -30,7 +30,7 @@ extension NetworkStorageUpload on NetworkStorageService {
     void Function()? checkpoint,
     void Function(int)? progress,
   }) async {
-    final client = _client();
+    final client = _client(c);
     try {
       final response = await _request(
         client,

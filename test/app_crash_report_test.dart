@@ -10,6 +10,9 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_crash_banner.dart';
+import 'package:mornye/widgets/error_card.dart' show StateBadge;
+
+import 'support/tooltip_finder.dart';
 
 Map<String, dynamic> _report() => {
   'id': '123456',
@@ -341,6 +344,38 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Material phone shows the crash as a calm boxed row', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: SingleChildScrollView(child: AppCrashBanner()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('The app previously crashed'), findsOneWidget);
+    expect(find.byType(StateBadge), findsOneWidget);
+    expect(find.byType(AppContentCard), findsNothing);
+    // The raw reason waits in the full report.
+    expect(find.text('Fatal signal 6 (SIGABRT)'), findsNothing);
+    await tester.tap(find.text('Copy report for developer'));
+    await tester.pumpAndSettle();
+    expect(clipboard, contains('Abort message: invalid pointer'));
+    await tester.tap(findByTooltip('Dismiss'));
+    await tester.pumpAndSettle();
+    expect(find.text('The app previously crashed'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('no crash means no Home card', (tester) async {
     stored = null;

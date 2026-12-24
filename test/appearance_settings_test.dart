@@ -1,23 +1,28 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/animation_utils.dart' show slidePageRoute;
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart'
     show DesktopSidebar;
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/app_icon_finder.dart';
@@ -105,9 +110,11 @@ void main() {
     WidgetTester tester,
     SharedPreferences prefs, {
     bool lowEnd = false,
+    Locale? locale,
+    Size window = const Size(390, 1000),
     Widget home = const MornyeSettingsTheme(child: AppearanceSettingsPage()),
   }) async {
-    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.physicalSize = window;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -124,7 +131,8 @@ void main() {
             theme: light,
             darkTheme: dark,
             themeMode: mode,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            locale: locale,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: home,
           ),
@@ -132,6 +140,195 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  // Material keeps some rows on part pages of their own.
+  Future<void> openPart(WidgetTester tester, String title) async {
+    final part = find.text(title);
+    await tester.scrollUntilVisible(
+      part,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(part);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openTextAndMotion(WidgetTester tester) =>
+      openPart(tester, 'Text and motion');
+
+  test('closing the desktop window quits by default and keeps the choice', () {
+    expect(
+      AppSettings.fromJson({}).desktopCloseBehavior,
+      DesktopCloseBehavior.quit,
+    );
+    expect(
+      AppSettings.fromJson({
+        'desktopCloseBehavior': 'unknown',
+      }).desktopCloseBehavior,
+      DesktopCloseBehavior.quit,
+    );
+    for (final choice in DesktopCloseBehavior.values) {
+      final settings = AppSettings().copyWith(desktopCloseBehavior: choice);
+      expect(
+        AppSettings.fromJson(settings.toJson()).desktopCloseBehavior,
+        choice,
+      );
+    }
+  });
+
+  test(
+    'old and unknown borderless title bar settings default to Now Playing',
+    () {
+      for (final json in [
+        <String, dynamic>{},
+        {'borderlessTitleBarAutoHide': 'future'},
+      ]) {
+        expect(
+          AppSettings.fromJson(json).borderlessTitleBarAutoHide,
+          BorderlessTitleBarAutoHide.nowPlaying,
+        );
+      }
+      for (final choice in BorderlessTitleBarAutoHide.values) {
+        final settings = AppSettings(borderlessTitleBarAutoHide: choice);
+        expect(
+          AppSettings.fromJson(
+            settings.toJson(),
+          ).copyWith(animationSpeed: 0.5).borderlessTitleBarAutoHide,
+          choice,
+        );
+      }
+    },
+  );
+
+  for (final mornye in [false, true]) {
+    testWidgets('desktop Appearance finds and saves title bar auto-hide '
+        '(Mornye: $mornye)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      SharedPreferences.setMockInitialValues({
+        kThemeStyleKey: mornye ? 'mornye' : 'material',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await openSettings(
+        tester,
+        prefs,
+        locale: Locale(mornye ? 'id' : 'en'),
+        window: const Size(800, 600),
+        home: mornye
+            ? const MornyeSettingsTheme(
+                child: MornyeSettingsForm(child: AppearanceSettingsPage()),
+              )
+            : const AppearanceSettingsPage(
+                section: AppearanceSettingsSection.layout,
+              ),
+      );
+      final l10n = tester.element(find.byType(AppearanceSettingsPage)).l10n;
+      expect(l10n.localeName, mornye ? 'id' : 'en');
+      final entry = SettingsSearchCatalog(l10n).appearance.singleWhere(
+        (entry) => entry.matches(SettingsSearchQuery('auto hide title bar')),
+      );
+      expect(entry.targetLabel, l10n.desktopTitleBarAutoHide);
+      expect(
+        appearanceSectionFor(l10n, entry.targetLabel),
+        AppearanceSettingsSection.layout,
+      );
+      expect(find.textContaining(entry.title), findsOneWidget);
+      await tester.tap(find.text(l10n.desktopTitleBarNowPlaying));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.desktopTitleBarNever), findsOneWidget);
+      await tester.tap(find.text(l10n.desktopTitleBarAlways));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.desktopTitleBarAlways), findsOneWidget);
+      expect(
+        loadBootstrapSettings(prefs).borderlessTitleBarAutoHide,
+        BorderlessTitleBarAutoHide.always,
+      );
+      final close = SettingsSearchCatalog(l10n).appearance.singleWhere(
+        (entry) => entry.matches(SettingsSearchQuery('system tray')),
+      );
+      expect(close.title, l10n.desktopCloseBehavior);
+      expect(
+        appearanceSectionFor(l10n, close.targetLabel),
+        AppearanceSettingsSection.layout,
+      );
+      await tester.ensureVisible(find.text(l10n.updateQuitApp));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.updateQuitApp));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.desktopCloseWhileActive));
+      await tester.pumpAndSettle();
+      expect(
+        loadBootstrapSettings(prefs).desktopCloseBehavior,
+        DesktopCloseBehavior.whileActive,
+      );
+      debugDesktopPlatformOverride = false;
+      expect(
+        SettingsSearchCatalog(
+          l10n,
+        ).appearance.any((entry) => entry.title == l10n.desktopCloseBehavior),
+        isFalse,
+      );
+      expect(
+        SettingsSearchCatalog(l10n).appearance.any(
+          (entry) => entry.title == l10n.desktopTitleBarAutoHide,
+        ),
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'Android Appearance opens the player widget editor (mornye: $mornye)',
+      (tester) async {
+        debugDesktopPlatformOverride = false;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        SharedPreferences.setMockInitialValues({
+          kThemeStyleKey: mornye ? 'mornye' : 'material',
+        });
+        const backend = MethodChannel('com.zarz.mornye/backend');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        var opens = 0;
+        messenger.setMockMethodCallHandler(backend, (call) async {
+          if (call.method != 'openPlayerWidgetSettings') return null;
+          opens++;
+          return true;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(backend, null));
+        const page = AppearanceSettingsPage();
+        await openSettings(
+          tester,
+          await SharedPreferences.getInstance(),
+          home: mornye ? const MornyeSettingsTheme(child: page) : page,
+        );
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(AppearanceSettingsPage)),
+        );
+        final entry = SettingsSearchCatalog(l10n).appearance.singleWhere(
+          (entry) => entry.title == l10n.appearancePlayerWidget,
+        );
+        expect(entry.matches(SettingsSearchQuery('widget')), isTrue);
+        // Material keeps the row with the Home rows, on Layout and Home.
+        expect(
+          appearanceSectionFor(l10n, entry.targetLabel),
+          AppearanceSettingsSection.layout,
+        );
+        if (!mornye) await openPart(tester, 'Layout and Home');
+        final target = find.text(entry.targetLabel);
+        await tester.scrollUntilVisible(
+          target,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(opens, 1);
+        expect(find.text(l10n.appearancePlayerWidgetUnavailable), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
   }
 
   testWidgets('a Mornye computer can go pure black in the dark', (
@@ -756,15 +953,23 @@ void main() {
           );
         }
       }
+      if (style == AppThemeStyle.material) {
+        // App Language comes first; type and motion wait in their part.
+        expect(await left('App Language'), styleRow);
+        expect(find.text('Use system font'), findsNothing);
+        await openTextAndMotion(tester);
+      }
       final neighbour = await left('Use system font');
       expect(styleRow, neighbour);
       expect(await left('Custom font'), neighbour);
-      expect(await left('App Language'), neighbour);
       if (style == AppThemeStyle.mornye) {
-        // History View is a row title over the same control as the theme.
-        expect(await left('History View'), neighbour);
+        expect(await left('App Language'), neighbour);
+      }
+      if (style == AppThemeStyle.mornye) {
+        // Library view is a row title over the same control as the theme.
+        expect(await left('Library view'), neighbour);
         final block = find.ancestor(
-          of: find.text('History View'),
+          of: find.text('Library view'),
           matching: find.byType(SettingsSearchTarget),
         );
         expect(
@@ -798,6 +1003,7 @@ void main() {
           tester.element(page),
         ).textTheme.bodyLarge!.fontFamily;
         final setting = find.text('Use system font');
+        if (style == AppThemeStyle.material) await openTextAndMotion(tester);
         await tester.scrollUntilVisible(
           setting,
           200,
@@ -826,6 +1032,7 @@ void main() {
           Theme.of(tester.element(page)).textTheme.bodyLarge!.fontFamily,
           systemFamily,
         );
+        if (style == AppThemeStyle.material) await openTextAndMotion(tester);
         await tester.scrollUntilVisible(
           setting,
           200,

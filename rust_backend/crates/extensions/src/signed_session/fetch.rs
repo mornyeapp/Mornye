@@ -2,111 +2,265 @@ use super::coordinator::SignedSessionClient;
 use super::protocol::{self, ErrorContract};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use zeroize::Zeroizing;
+
+// Only the last issue in this VM is eligible for an explicit replacement.
+// Remove it before redemption, including on cancellation and unknown outcomes.
+pub(super) struct IssuedTicket {
+    id: Zeroizing<String>,
+    handle: Option<String>,
+    generation: String,
+    body: Zeroizing<String>,
+    timeout: Option<Duration>,
+}
+
+fn ticket_id(bytes: &[u8]) -> Option<Zeroizing<String>> {
+    let fields = protocol::object_fields(bytes, &["ticket_id", "ticket"], &[], &[]).ok()?;
+    let id = fields
+        .get("ticket_id")
+        .or_else(|| fields.get("ticket"))?
+        .as_str()?;
+    if id.is_empty() || id.len() > 4096 || !id.bytes().all(|c| c.is_ascii_graphic()) {
+        return None;
+    }
+    Some(Zeroizing::new(id.to_owned()))
+}
 
 impl SignedSessionClient {
     pub fn signed_fetch(
-        &self,
+        self: &Arc<Self>,
         method: &str,
         path: &str,
         body: &str,
         headers: &BTreeMap<String, String>,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Value, String> {
-        self.check(&check)?;
+        self.signed_fetch_with_timeout(method, path, body, headers, None, None, check)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn signed_fetch_with_timeout(
+        self: &Arc<Self>,
+        method: &str,
+        path: &str,
+        body: &str,
+        headers: &BTreeMap<String, String>,
+        timeout: Option<Duration>,
+        lease: Option<&Arc<mornye_core::cancellation::RequestLease>>,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<Value, String> {
+        self.authorize(&check)?;
         let method = method.trim().to_uppercase();
-        let mut record = {
-            let state = self.scope.lock().expect("signed session coordinator lock");
-            let mut record = self.load()?;
-            let error = if record.session_id.is_empty() || record.session_secret.is_empty() {
-                Some("signed session is not authenticated")
-            } else if protocol::parse_time(&record.expires_at)
-                .is_some_and(|expires| self.registry.auth.now() > expires)
+        let route = path.split('?').next().unwrap_or_default();
+        if self.device.is_some() {
+            let endpoints = &self.config.endpoints;
+            if route.trim_matches('/').eq_ignore_ascii_case("pow/answer")
+                || !route.starts_with('/')
+                || route.contains("//")
+                || route.contains("..")
+                || !route
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"/.-_".contains(&c))
+                || [
+                    &endpoints.bootstrap,
+                    &endpoints.exchange,
+                    &endpoints.refresh,
+                    &endpoints.challenge,
+                ]
+                .iter()
+                .any(|auth| route.trim_end_matches('/').eq_ignore_ascii_case(auth))
             {
-                record.clear();
-                let _ = self.store.save(&record);
-                Some("signed session expired")
-            } else {
-                None
-            };
-            if let Some(error) = error {
-                drop(state);
-                let url = match self.bootstrap(&check) {
-                    Ok(url) => url,
-                    Err(_) => {
-                        return on_mint_failure(
-                            || self.check(&check),
-                            || self.verification_required(String::new()),
-                        );
-                    }
-                };
-                return if url.is_empty() {
-                    Err(error.into())
-                } else {
-                    Ok(self.verification_required(url))
-                };
+                return Err("reserved or invalid signed route".into());
             }
-            if state.blocked(&record) {
+        }
+        let ticket_header = format!("{}Ticket", self.config.header_prefix);
+        let ticket = headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(&ticket_header));
+        let ticketed = ticket.is_some();
+        let mint = method == "POST"
+            && path == self.config.endpoints.tickets
+            && !path.is_empty()
+            && headers.is_empty()
+            && body.len() <= 4096;
+        let mut issued = if mint || ticketed {
+            self.issued.lock().expect("issued ticket").take()
+        } else {
+            None
+        };
+        if self.device_bound() && ticketed && issued.is_none() {
+            return Err("no pending ticket for this operation".into());
+        }
+        if mint {
+            self.diagnostic("ticket request");
+        }
+        let mut record = {
+            let _state = self.scope.lock().expect("signed session coordinator lock");
+            self.load()?
+        };
+        // A ticket belongs to the issuing session. Do not rotate that session
+        // between issue and redemption, or change it during a busy retry.
+        if !ticketed && record.refresh_due(&self.config, self.registry.auth.now()) {
+            let _ = self.refresh(&check);
+            self.check(&check)?;
+        }
+        {
+            let state = self.scope.lock().expect("signed session coordinator lock");
+            if !ticketed && record.refresh_due(&self.config, self.registry.auth.now()) {
+                record = self.load()?;
+            }
+            if !record.usable(self.registry.auth.now()) || state.blocked(&record) {
                 drop(state);
-                let url = match self.bootstrap(&check) {
-                    Ok(url) => url,
-                    Err(_) => {
-                        return on_mint_failure(
-                            || self.check(&check),
-                            || self.verification_required(String::new()),
-                        );
-                    }
-                };
+                let url = self.bootstrap(&check, lease)?;
                 if !url.is_empty() {
                     return Ok(self.verification_required(url));
                 }
                 let state = self.scope.lock().expect("signed session coordinator lock");
                 record = self.load()?;
                 if !record.usable(self.registry.auth.now()) || state.blocked(&record) {
-                    return on_mint_failure(
-                        || self.check(&check),
-                        || self.verification_required(String::new()),
-                    );
+                    return Err("gateway did not issue a usable session".into());
                 }
             }
-            record
-        };
-        if record.refresh_due(&self.config, self.registry.auth.now()) {
-            let _ = self.refresh(&check);
-            self.check(&check)?;
-            let state = self.scope.lock().expect("signed session coordinator lock");
-            let latest = self.load()?;
-            if !latest.usable(self.registry.auth.now()) || state.blocked(&latest) {
-                drop(state);
-                let url = self.bootstrap(&check)?;
-                return if url.is_empty() {
-                    Err("signed session is not authenticated".into())
-                } else {
-                    Ok(self.verification_required(url))
-                };
-            }
-            record = latest;
         }
+        let mut request_headers = std::borrow::Cow::Borrowed(headers);
+        if let (Some(saved), Some((key, id))) = (&issued, ticket) {
+            if saved.handle.as_deref().unwrap_or(&saved.id) != id
+                || saved.generation != record.generation()
+            {
+                return Err("ticket does not match issuing session".into());
+            }
+            if saved.handle.is_some() {
+                request_headers
+                    .to_mut()
+                    .insert(key.clone(), saved.id.to_string());
+            }
+        }
+        let started = Instant::now();
         let mut session_retries = 0;
         let mut provider_retries = 0;
         let mut request_auth_retry = false;
         loop {
-            let response = self.signed_request(&record, &method, path, body, headers, &check)?;
-            let contract = ErrorContract::parse(&response.body);
-            if contract.provider_retry(response.status) {
-                if provider_retries >= 2 {
-                    return Ok(protocol::response_value(response, self.registry.auth.now()));
+            let result = self.signed_request(
+                &record,
+                &method,
+                path,
+                body,
+                &request_headers,
+                timeout,
+                &check,
+            );
+            let mut response = match result {
+                Err(_) if mint || (ticketed && !self.config.endpoints.tickets.is_empty()) => {
+                    self.check(&check)?;
+                    self.diagnostic("signed operation outcome unknown");
+                    return Err("Network request interrupted during download resolution".into());
                 }
-                provider_retries += 1;
-                self.wait(
-                    protocol::provider_delay(&response, &contract, self.registry.auth.now()),
+                other => other?,
+            };
+            if mint
+                && response.status == 200
+                && let Some(id) = ticket_id(&response.body)
+            {
+                // The extension can pass this one-use handle back to its
+                // own runtime without ever seeing the gateway credential.
+                let handle = if self.device_bound() {
+                    let handle = protocol::random_hex(16)?;
+                    let mut visible = serde_json::json!({"ticket_id":handle});
+                    if let Ok(fields) =
+                        protocol::object_fields(&response.body, &[], &[], &["expires_in"])
+                        && let Some(expires) = fields.get("expires_in")
+                    {
+                        visible["expires_in"] = expires.clone();
+                    }
+                    response.body = visible.to_string().into_bytes();
+                    response.headers.clear();
+                    Some(handle)
+                } else {
+                    None
+                };
+                *self.issued.lock().expect("issued ticket") = Some(IssuedTicket {
+                    id,
+                    handle,
+                    generation: record.generation(),
+                    body: Zeroizing::new(body.to_owned()),
+                    timeout,
+                });
+            }
+            let contract = if (200..300).contains(&response.status) {
+                ErrorContract::default()
+            } else {
+                ErrorContract::parse(&response.body)
+            };
+            let now = self.registry.auth.now();
+            if response.status == 403 && contract.code == "CLOCK_SKEW" {
+                return Err("CLOCK_SKEW".into());
+            }
+            if contract.replace_ticket(response.status)
+                && method == "POST"
+                && let (Some(saved), Some((key, _))) = (issued.take(), ticket)
+            {
+                let delay =
+                    protocol::provider_delay(protocol::retry_seconds(&response, &contract, now), 0);
+                if started.elapsed().saturating_add(delay) >= Duration::from_secs(50) {
+                    return Ok(protocol::response_value(response, &contract, now));
+                }
+                self.wait(delay, &check)?;
+                {
+                    let state = self.scope.lock().expect("signed session coordinator lock");
+                    if !self.load()?.same_session(&record)
+                        || state.blocked(&record)
+                        || !record.usable(self.registry.auth.now())
+                    {
+                        return Err("ticket session changed".into());
+                    }
+                }
+                self.diagnostic("gateway authorized ticket replacement");
+                let replacement = self.signed_request(
+                    &record,
+                    "POST",
+                    &self.config.endpoints.tickets,
+                    &saved.body,
+                    &BTreeMap::new(),
+                    saved.timeout,
                     &check,
                 )?;
+                if replacement.status != 200 {
+                    let failure = ErrorContract::parse(&replacement.body);
+                    return Ok(protocol::response_value(
+                        replacement,
+                        &failure,
+                        self.registry.auth.now(),
+                    ));
+                }
+                let id = ticket_id(&replacement.body)
+                    .filter(|id| id != &saved.id)
+                    .ok_or("invalid replacement ticket")?;
+                request_headers.to_mut().insert(key.clone(), id.to_string());
+                continue;
+            }
+            let busy = contract.busy(response.status);
+            if busy || contract.provider_retry(response.status) {
+                let delay = protocol::provider_delay(
+                    protocol::retry_seconds(&response, &contract, now),
+                    provider_retries,
+                );
+                if provider_retries >= (if busy { 4 } else { 2 })
+                    || started.elapsed().saturating_add(delay) >= Duration::from_secs(50)
+                {
+                    return Ok(protocol::response_value(response, &contract, now));
+                }
+                provider_retries += 1;
+                self.diagnostic("waiting for signed operation retry");
+                self.wait(delay, &check)?;
                 continue;
             }
             if contract.request_auth_invalid(response.status) {
                 let _state = self.scope.lock().expect("signed session coordinator lock");
                 let latest = self.load()?;
-                if !request_auth_retry
+                if !ticketed
+                    && !request_auth_retry
                     && latest.usable(self.registry.auth.now())
                     && !latest.same_session(&record)
                 {
@@ -114,16 +268,16 @@ impl SignedSessionClient {
                     record = latest;
                     continue;
                 }
-                return Ok(protocol::response_value(response, self.registry.auth.now()));
+                return Ok(protocol::response_value(response, &contract, now));
             }
             let action = contract.gateway_action(response.status);
-            if action.is_empty() {
-                return Ok(protocol::response_value(response, self.registry.auth.now()));
+            if action.is_empty() || session_retries >= 1 {
+                return Ok(protocol::response_value(response, &contract, now));
             }
             let mut state = self.scope.lock().expect("signed session coordinator lock");
             let mut latest = self.load()?;
             if latest.usable(self.registry.auth.now()) && !latest.same_session(&record) {
-                if session_retries >= 1 {
+                if ticketed || session_retries >= 1 {
                     return Err("signed-session retry limit reached".into());
                 }
                 session_retries += 1;
@@ -131,20 +285,23 @@ impl SignedSessionClient {
                 continue;
             }
             if action == "bootstrap_session" && latest.same_session(&record) {
+                state.pow_session = None;
                 state.blocked_generation.clear();
                 latest.clear();
                 self.store.save(&latest)?;
             } else if action == "verify" && latest.same_session(&record) {
+                state.pow_session = None;
                 state.blocked_generation = record.generation();
             }
             drop(state);
-            let url = self.bootstrap(&check)?;
+            let url = self.bootstrap(&check, lease)?;
             if !url.is_empty() {
                 return Ok(self.verification_required(url));
             }
             let _state = self.scope.lock().expect("signed session coordinator lock");
             let bootstrapped = self.load()?;
-            if bootstrapped.usable(self.registry.auth.now())
+            if !ticketed
+                && bootstrapped.usable(self.registry.auth.now())
                 && !bootstrapped.same_session(&record)
                 && session_retries < 1
             {
@@ -152,22 +309,13 @@ impl SignedSessionClient {
                 record = bootstrapped;
                 continue;
             }
-            return Ok(protocol::response_value(response, self.registry.auth.now()));
+            return Ok(protocol::response_value(response, &contract, now));
         }
     }
 }
 
-fn on_mint_failure<T>(
-    recheck: impl FnOnce() -> Result<(), String>,
-    verification: impl FnOnce() -> T,
-) -> Result<T, String> {
-    recheck()?;
-    Ok(verification())
-}
-
 #[cfg(test)]
 mod signed_session_mint_tests {
-    use super::on_mint_failure;
     use crate::auth::AuthRegistry;
     use crate::manifest::SignedSession;
     use crate::signed_session::SignedRegistry;
@@ -179,19 +327,7 @@ mod signed_session_mint_tests {
     use std::time::{Duration, Instant};
 
     #[test]
-    fn mint_failure_becomes_verification_required() {
-        let out = on_mint_failure(|| Ok(()), || serde_json::json!({"needsVerification": true}));
-        assert_eq!(out.unwrap()["needsVerification"], true);
-    }
-
-    #[test]
-    fn mint_failure_propagates_cancellation() {
-        let out = on_mint_failure(|| Err("download cancelled".to_string()), || 1);
-        assert_eq!(out.unwrap_err(), "download cancelled");
-    }
-
-    #[test]
-    fn signed_fetch_preserves_verification_for_missing_expired_and_blocked_sessions() {
+    fn bootstrap_failure_does_not_create_a_challenge_for_missing_expired_or_blocked_sessions() {
         let directory = tempfile::tempdir().unwrap();
         let network = NetworkService::new().unwrap();
         let registry = SignedRegistry::new(directory.path(), Arc::new(AuthRegistry::default()));
@@ -226,12 +362,9 @@ mod signed_session_mint_tests {
             }
             let result = client
                 .signed_fetch("GET", "/track", "", &BTreeMap::new(), || Ok(()))
-                .unwrap();
-            assert_eq!(result["ok"], false, "{state}");
-            assert_eq!(result["needsVerification"], true, "{state}");
-            assert_eq!(result["error"], "VERIFY_REQUIRED", "{state}");
-            assert_eq!(result["auth_url"], "", "{state}");
-            assert_eq!(result["open_auth_url"], "", "{state}");
+                .unwrap_err();
+            assert!(result.contains("network request"), "{state}");
+            assert!(registry.auth.pending("example.session").is_none());
             assert!(client.take_verification_url().is_empty());
         }
     }

@@ -5,6 +5,33 @@ import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/download_result.dart';
 
 void main() {
+  test('gateway limits never create a second queue retry budget', () {
+    for (final type in [
+      'server_busy',
+      'transfer_pending',
+      'clock_skew',
+      'rate_limited',
+      'rate_limit',
+    ]) {
+      final failure = DownloadResult.fromMap({
+        'error_type': type,
+        'retry_after_seconds': 8,
+      }).failure!;
+      expect(
+        failure.type,
+        type.startsWith('rate_limit')
+            ? DownloadErrorType.rateLimit
+            : DownloadErrorType.unknown,
+      );
+      expect(failure.allowsQueueRetry, type == 'rate_limit');
+    }
+    final daily = DownloadResult.fromMap({
+      'error_type': 'rate_limit',
+      'retry_after_seconds': 86400,
+    }).failure!;
+    expect(daily.allowsQueueRetry, isFalse);
+  });
+
   test('typed updates retain unknown extension fields in the original map', () {
     final original = <String, dynamic>{
       'success': true,

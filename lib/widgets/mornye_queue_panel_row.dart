@@ -299,7 +299,19 @@ Future<void> showQueuePanelEntryMenu(
     case 'remove':
       controller.removeQueuedItem(item);
     case 'next':
-      controller.moveQueueItem(index, first);
+      // The queue can move on while the menu is open.
+      final queue = ref.read(playQueueProvider).value ?? const [];
+      final next = ref.read(currentQueueIndexProvider) + 1;
+      var from = queue.indexWhere((entry) => identical(entry, item));
+      // A cover read since then, or a paired device's next report, makes the
+      // entry anew. It has not come nearer the end meanwhile.
+      if (from < 0 && queue.isNotEmpty) {
+        from = queue.lastIndexWhere(
+          (entry) => entry.id == item.id,
+          index.clamp(0, queue.length - 1),
+        );
+      }
+      if (from > next) controller.moveQueueItem(from, next);
     case 'playlist':
       await _withTrack(
         context,

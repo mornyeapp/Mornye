@@ -33,26 +33,26 @@ void main() {
                 : AppTheme.dark(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: Builder(
-              builder: (context) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(padding: const EdgeInsets.only(bottom: inset)),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const MornyeSettingsTheme(child: FilesSettingsPage()),
-                    const Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: inset,
-                      child: ColoredBox(color: Colors.black),
-                    ),
-                  ],
-                ),
+            // Over every route, as the shell's chrome floats over a part too.
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(padding: const EdgeInsets.only(bottom: inset)),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  child!,
+                  const Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: inset,
+                    child: ColoredBox(color: Colors.black),
+                  ),
+                ],
               ),
             ),
+            home: const MornyeSettingsTheme(child: FilesSettingsPage()),
           ),
         ),
       );
@@ -80,15 +80,41 @@ void main() {
       );
       scroll.position.jumpTo(scroll.position.maxScrollExtent);
       await tester.pumpAndSettle();
-      final filters = find.byWidgetPredicate(
-        (widget) =>
-            widget is SettingsItem && widget.title == 'Artist Name Filters',
-      );
-      expect(tester.getBottomRight(filters).dy, lessThanOrEqualTo(700 - inset));
-      await tester.tap(filters);
-      await tester.pumpAndSettle();
-      scroll.position.jumpTo(scroll.position.maxScrollExtent);
-      await tester.pumpAndSettle();
+      if (mornye) {
+        final filters = find.byWidgetPredicate(
+          (widget) =>
+              widget is SettingsItem && widget.title == 'Artist Name Filters',
+        );
+        expect(
+          tester.getBottomRight(filters).dy,
+          lessThanOrEqualTo(700 - inset),
+        );
+        await tester.tap(filters);
+        await tester.pumpAndSettle();
+        scroll.position.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+      } else {
+        // Material ends the landing on Existing Files; the filters close
+        // the Folder Organization part.
+        final last = find.byWidgetPredicate(
+          (widget) =>
+              widget is SettingsSwitchItem &&
+              widget.title == 'Remove Empty Folders',
+        );
+        expect(tester.getBottomRight(last).dy, lessThanOrEqualTo(700 - inset));
+        scroll.position.jumpTo(0);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Folder Organization'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Folder Organization'));
+
+        await tester.pumpAndSettle();
+        final part = tester.state<ScrollableState>(
+          find.byType(Scrollable).first,
+        );
+        part.position.jumpTo(part.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+      }
       final contributing = find.byWidgetPredicate(
         (widget) =>
             widget is SettingsSwitchItem &&

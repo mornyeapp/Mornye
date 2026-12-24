@@ -10,6 +10,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsChoiceMark;
 
 class _Settings extends SettingsNotifier {
   @override
@@ -170,6 +171,95 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Material phone marks each playlist with a check', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1080, 2340)
+      ..devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await _open(
+      tester,
+      mornye: false,
+      load: () async => const [
+        PlaylistPickerSummary(
+          id: 'a',
+          name: 'Morning run',
+          trackCount: 4,
+          containsAllRequestedTracks: false,
+        ),
+        PlaylistPickerSummary(
+          id: 'b',
+          name: 'Late night',
+          trackCount: 2,
+          containsAllRequestedTracks: true,
+        ),
+      ],
+    );
+    // The playlist that already holds the song keeps a still check; the
+    // other shows its ring with the shared check waiting over it.
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsOneWidget);
+    final mark = find.byType(SettingsChoiceMark);
+    expect(mark, findsOneWidget);
+    expect(tester.widget<SettingsChoiceMark>(mark).selected, isFalse);
+    // The title is the sheet title, not a list row.
+    expect(
+      find.ancestor(
+        of: find.text('Add to playlist'),
+        matching: find.byType(ListTile),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('Morning run'));
+    await tester.pump();
+    // The check is on its way in at once, then settles.
+    expect(tester.widget<SettingsChoiceMark>(mark).selected, isTrue);
+    expect(
+      tester.widget<AnimatedOpacity>(
+        find.descendant(of: mark, matching: find.byType(AnimatedOpacity)),
+      ),
+      isA<AnimatedOpacity>().having((fade) => fade.opacity, 'opacity', 1),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text('Morning run')),
+      isSemantics(isChecked: true, hasCheckedState: true),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material tablet shows the same title and checks', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1600, 2560)
+      ..devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await _open(
+      tester,
+      mornye: false,
+      load: () async => const [
+        PlaylistPickerSummary(
+          id: 'a',
+          name: 'Morning run',
+          trackCount: 4,
+          containsAllRequestedTracks: false,
+        ),
+      ],
+    );
+    expect(find.byType(SettingsChoiceMark), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('Add to playlist'),
+        matching: find.byType(ListTile),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   test('an album\'s playlist name is its artist, then the album', () {
     expect(

@@ -13,7 +13,9 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
+import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
@@ -213,6 +215,14 @@ void main() {
         ),
       );
       expect(find.text('1.25x · +2'), findsOneWidget);
+      // The Material pill gives under a press.
+      expect(
+        find.ancestor(
+          of: find.byKey(const ValueKey('playback-tempo-badge')),
+          matching: find.byType(ExpressivePressable),
+        ),
+        mornye ? findsNothing : findsOneWidget,
+      );
       playbackTempoSupport.value = PlaybackTempoSupport.speedOnly;
       await tester.pump();
       expect(find.text('1.25x'), findsOneWidget);
@@ -394,8 +404,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Material's landing has it as a category row at every size.
       final row = find.byWidgetPredicate(
-        (widget) => widget is SettingsItem && widget.title == 'Speed and pitch',
+        (widget) =>
+            (widget is SettingsItem && widget.title == 'Speed and pitch') ||
+            (widget is SettingsCategoryRow &&
+                widget.title == 'Speed and pitch'),
       );
       await tester.scrollUntilVisible(
         row,
@@ -403,13 +417,31 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(tester.widget<SettingsItem>(row).subtitle, '1.25x, +2 semitones');
+      final summary = switch (tester.widget(row)) {
+        final SettingsItem item => item.subtitle,
+        final SettingsCategoryRow item => item.description,
+        _ => null,
+      };
+      expect(summary, '1.25x, +2 semitones');
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(find.byKey(_speedSlider), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Material phone keeps the sheet colour behind the groups', (
+    tester,
+  ) async {
+    await _openSheet(tester, mornye: false);
+    final sheet = find.byType(BottomSheet);
+    // The groups' own colour as the sheet colour would hide them.
+    expect(
+      tester.widget<BottomSheet>(sheet).backgroundColor,
+      Theme.of(tester.element(sheet)).colorScheme.surfaceContainerLow,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('settings search finds Speed and pitch', (tester) async {
     final l10n = lookupAppLocalizations(const Locale('en'));

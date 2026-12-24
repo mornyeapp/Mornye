@@ -299,14 +299,8 @@ class _PageSheetRoute<T> extends PopupRoute<T>
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => AnimatedBuilder(
-    animation: animation,
-    builder: (context, child) => FractionalTranslation(
-      translation: Offset(0, _slide.value),
-      child: child,
-    ),
-    child: child,
-  );
+  ) =>
+      FractionalTranslation(translation: Offset(0, _slide.value), child: child);
 
   @override
   void dispose() {
@@ -597,13 +591,50 @@ class MornyePageSheetHeader extends StatelessWidget {
         ],
       );
     } else {
+      // A title too long for one line, as a computer's name can make it,
+      // takes two in the same row while they still read apart.
+      final twoLineHeight =
+          rowHeight /
+          2 /
+          MediaQuery.textScalerOf(context).scale(titleStyle?.fontSize ?? 17);
       row = NavigationToolbar(
         leading: _SheetGlassButton(
           icon: Icons.arrow_back,
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: () => Navigator.maybePop(context),
         ),
-        middle: text,
+        middle: twoLineHeight < 1.15
+            ? text
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final painter = TextPainter(
+                    text: TextSpan(
+                      text: title,
+                      style: DefaultTextStyle.of(
+                        context,
+                      ).style.merge(titleStyle),
+                    ),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    locale: Localizations.maybeLocaleOf(context),
+                    maxLines: 1,
+                  )..layout(maxWidth: constraints.maxWidth);
+                  final cut = painter.didExceedMaxLines;
+                  painter.dispose();
+                  if (!cut) return text;
+                  return Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      textWidthBasis: TextWidthBasis.longestLine,
+                      style: titleStyle?.copyWith(height: twoLineHeight),
+                    ),
+                  );
+                },
+              ),
         trailing: trailing.isEmpty
             ? null
             : Row(mainAxisSize: MainAxisSize.min, children: trailing),

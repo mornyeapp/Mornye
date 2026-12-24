@@ -98,6 +98,14 @@ class _Collections extends LibraryCollectionsNotifier {
 
   @override
   Future<void> ensurePlaylistLoaded(String id) async {}
+
+  /// Takes the song [key] out of Loved, as its heart turned off.
+  void unlove(String key) => state = state.copyWith(
+    loved: [
+      for (final entry in state.loved)
+        if (entry.key != key) entry,
+    ],
+  );
 }
 
 class _Library extends LocalLibraryNotifier {
@@ -295,6 +303,47 @@ void main() {
         );
       }
     });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets(
+      'a song taken out of Loved ${mornye ? 'goes at once' : 'closes '
+                'up, the songs after it sliding up'} (Mornye: $mornye)',
+      (tester) async {
+        await _open(
+          tester,
+          mornye: mornye,
+          mode: LibraryTracksFolderMode.loved,
+        );
+        final page = find.byType(LibraryTracksFolderScreen);
+        final collections =
+            ProviderScope.containerOf(
+                  tester.element(page),
+                ).read(libraryCollectionsProvider.notifier)
+                as _Collections;
+        final after = find.text('Apple 2');
+        final rest = tester.getTopLeft(after).dy;
+        final step = rest - tester.getTopLeft(find.text('apple 10')).dy;
+
+        collections.unlove('b');
+        await tester.pump();
+        if (mornye) {
+          expect(find.text('apple 10'), findsNothing);
+          expect(tester.getTopLeft(after).dy, rest - step);
+          return;
+        }
+        // The gone song still stands, fading, and takes no touch.
+        expect(find.text('apple 10'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 64));
+        expect(
+          tester.getTopLeft(after).dy,
+          inExclusiveRange(rest - step + 1, rest - 1),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('apple 10'), findsNothing);
+        expect(tester.getTopLeft(after).dy, moreOrLessEquals(rest - step));
+      },
+    );
   }
 
   for (final desktop in [false, true]) {

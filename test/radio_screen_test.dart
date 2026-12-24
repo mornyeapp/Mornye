@@ -66,18 +66,15 @@ class _Directory extends RadioDirectory {
 
   @override
   Future<List<RadioStation>> search(RadioStationQuery query) async {
+    if (query.name.isEmpty && query.tag.isEmpty && query.limit == 100) {
+      return _top(query.countryCode);
+    }
     queries.add(query);
     final end = (query.offset + query.limit).clamp(0, total);
     return [for (var n = query.offset; n < end; n++) _station(n)];
   }
 
-  @override
-  Future<List<RadioStation>> topInCountry(
-    String countryCode, {
-    RadioStationOrder order = RadioStationOrder.clicks,
-    int limit = 50,
-    int offset = 0,
-  }) async {
+  Future<List<RadioStation>> _top(String countryCode) async {
     topCountries.add(countryCode);
     return [
       RadioStation(
@@ -188,6 +185,18 @@ void main() {
         );
         expect(find.text('Jazz'), findsOneWidget);
         expect(find.text('News'), findsOneWidget);
+        // A Material phone boxes them with the 52dp tiles of the media rows.
+        final row = tester.widget<TrackCard>(
+          find.ancestor(
+            of: find.text('Jazz'),
+            matching: find.byType(TrackCard),
+          ),
+        );
+        expect(
+          row.style,
+          mornye ? isNot(TrackCardStyle.filled) : TrackCardStyle.filled,
+        );
+        if (!mornye) expect(row.leadingWidth, materialRowCoverSize);
 
         await tester.enterText(find.byType(EditableText), 'ne');
         await tester.pumpAndSettle();
@@ -226,16 +235,19 @@ void main() {
           directory: directory,
         );
         expect(find.text('Popular near you'), findsOneWidget);
-        expect(find.text('Top of DE'), findsOneWidget);
+        expect(find.text('Top of DE'), findsWidgets);
 
-        await tester.tap(find.text('Germany'));
+        final country = find.text('Germany');
+        await tester.ensureVisible(country);
+        await tester.pumpAndSettle();
+        await tester.tap(country);
         await tester.pumpAndSettle();
         expect(find.text('Choose a country'), findsOneWidget);
         expect(find.text('Worldwide'), findsOneWidget);
         await tester.tap(find.text('Japan'));
         await tester.pumpAndSettle();
         expect(find.text('Popular in Japan'), findsOneWidget);
-        expect(find.text('Top of JP'), findsOneWidget);
+        expect(find.text('Top of JP'), findsWidgets);
         expect(directory.topCountries.last, 'JP');
       });
 

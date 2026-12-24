@@ -4,6 +4,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/collection_suggestions_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -154,16 +155,20 @@ class _CollectionSuggestionsSliverState
 
   @override
   Widget build(BuildContext context) {
+    final source = collectionSuggestionsProvider(
+      CollectionSuggestionsRequest(
+        key: widget.collectionKey,
+        round: _round,
+        tracks: widget.tracks,
+      ),
+    );
+    // A short collection can show this section on its very first frame.
+    // Only a fresh extension lookup needs to wait for the zoom to finish.
+    if (CardEntrance.openingOf(context) && !ref.read(source.exists)) {
+      return const SliverToBoxAdapter();
+    }
     final suggestions = ref
-        .watch(
-          collectionSuggestionsProvider(
-            CollectionSuggestionsRequest(
-              key: widget.collectionKey,
-              round: _round,
-              tracks: widget.tracks,
-            ),
-          ),
-        )
+        .watch(source)
         .maybeWhen(data: (value) => value, orElse: () => null);
     final playlistId = widget.playlistId;
     // Songs added from here leave the list as they join the playlist.
@@ -191,7 +196,7 @@ class _CollectionSuggestionsSliverState
       }),
     );
     final inset = wideListInset(context);
-    final addTooltip = playlistId != null
+    String addTooltip(BuildContext context) => playlistId != null
         ? context.l10n.collectionSuggestionsAddHere
         : context.l10n.collectionAddToPlaylist;
     if (isDesktopPlatform) {
@@ -255,23 +260,27 @@ class _CollectionSuggestionsSliverState
                   TrackTableLayout.gap +
                   _plainAddWidth / 2
             : null,
-        rowAction: (index) => AppIconButton(
-          icon: AppIcon.adaptive(
-            Icons.add_circle_outline,
-            size: plain ? 17 : 20,
-            color: plain
-                ? Theme.of(context).colorScheme.onSurfaceVariant
-                : null,
-          ),
-          tooltip: addTooltip,
-          onPressed: () => _add(tracks[index]),
-          padding: EdgeInsets.zero,
-          constraints: BoxConstraints(
-            minWidth: plain ? _plainAddWidth : 32,
-            minHeight: 32,
-          ),
-          style: IconButton.styleFrom(
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        // The table keeps its rows, so each button reads the theme and
+        // the language itself.
+        rowAction: (index) => Builder(
+          builder: (context) => AppIconButton(
+            icon: AppIcon.adaptive(
+              Icons.add_circle_outline,
+              size: plain ? 17 : 20,
+              color: plain
+                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                  : null,
+            ),
+            tooltip: addTooltip(context),
+            onPressed: () => _add(tracks[index]),
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints(
+              minWidth: plain ? _plainAddWidth : 32,
+              minHeight: 32,
+            ),
+            style: IconButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
           ),
         ),
       );
@@ -299,7 +308,13 @@ class _CollectionSuggestionsSliverState
       );
     }
     return SliverPadding(
-      padding: EdgeInsets.fromLTRB(inset, 24, inset, 0),
+      // A Material phone leaves 32 dp between sections.
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        !context.isMornye && !isDesktopPlatform ? 32 : 24,
+        inset,
+        0,
+      ),
       sliver: SliverList.list(
         children: [
           header,
@@ -310,7 +325,7 @@ class _CollectionSuggestionsSliverState
               count: tracks.length,
               child: _SuggestionRow(
                 track: track,
-                addTooltip: addTooltip,
+                addTooltip: addTooltip(context),
                 onAdd: () => _add(track),
                 onDownload: () => _download(track),
               ),
@@ -449,6 +464,7 @@ class _SuggestionRow extends ConsumerWidget {
     return TrackCard(
       style: collectionTrackCardStyle(context),
       leadingArtwork: true,
+      leadingWidth: size,
       leading: ClipRRect(
         borderRadius: context.tokens.borderRadiusThumb,
         child: cover.isEmpty

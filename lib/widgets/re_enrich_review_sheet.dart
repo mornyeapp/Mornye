@@ -8,6 +8,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/library_database.dart' show LocalLibraryItem;
 import 'package:mornye/services/metadata_cover_resources.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart' show mornyeArrowForward;
 import 'package:mornye/utils/desktop_platform.dart';
@@ -28,8 +29,18 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/track_card.dart';
+
+/// The name of [task], as its button and its dialogs give it.
+String reEnrichTaskTitle(AppLocalizations l10n, ReEnrichTask task) =>
+    switch (task) {
+      ReEnrichTask.reEnrich => l10n.trackReEnrich,
+      ReEnrichTask.editDetails => l10n.selectionEditDetails,
+      ReEnrichTask.findLyrics => l10n.selectionFindLyrics,
+    };
 
 /// Results belong above the Library selection card and metadata sheets.
 /// A page snackbar can be painted behind either of those surfaces. With
@@ -38,12 +49,13 @@ import 'package:mornye/theme/mornye_theme.dart';
 Future<bool> showReEnrichResultDialog(
   BuildContext context, {
   required String message,
+  String? title,
   String? undoLabel,
 }) async =>
     await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AppAlertDialog(
-        title: Text(dialogContext.l10n.trackReEnrich),
+        title: Text(title ?? dialogContext.l10n.trackReEnrich),
         content: Text(message),
         actions: [
           if (undoLabel != null)
@@ -292,34 +304,64 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
         (preview.needsChoice ? null : preview.candidates.first);
     final busy = _choosing == preview.item.id;
     final failed = !busy && _failedPicks.contains(preview.item.id);
+    final leading = Icon(
+      preview.needsChoice ? Icons.manage_search : Icons.swap_horiz,
+    );
+    final title = Text(
+      preview.needsChoice
+          ? context.l10n.reEnrichChooseMatch
+          : context.l10n.reEnrichChangeMatch,
+    );
+    final subtitle = Text(
+      failed
+          ? context.l10n.reEnrichPickFailed
+          : current == null
+          ? context.l10n.reEnrichChooseMatchSubtitle
+          : [
+              (current['name'] ?? '').toString().trim(),
+              reEnrichCandidateSource(context, current, widget.providerName),
+            ].where((part) => part.isNotEmpty).join(' · '),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: failed
+          ? TextStyle(color: Theme.of(context).colorScheme.error)
+          : null,
+    );
+    final Widget end = busy
+        ? const AppLoadingIndicator(size: 24)
+        : const RowChevron(size: 24);
+    final onTap = _choosing == null ? () => _choose(index) : null;
+    if (materialRefreshedLayout(context)) {
+      // A sheet option whose box gives; the arrow and the spinner that shows
+      // the lookup started ease into each other, as a settings row's do.
+      final fade = AppMotion.effectsFast(
+        context,
+        const AppMotionSpec(Duration.zero, Curves.linear),
+      );
+      return AppSheetOption(
+        // Lined up with the song and change rows of its group.
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        leading: leading,
+        title: title,
+        subtitle: subtitle,
+        trailing: AnimatedSwitcher(
+          duration: fade.duration,
+          switchInCurve: fade.curve,
+          switchOutCurve: fade.leaving,
+          child: KeyedSubtree(
+            key: ValueKey(busy),
+            child: symbolIconWidget(end),
+          ),
+        ),
+        onTap: onTap,
+      );
+    }
     return ListTile(
-      leading: Icon(
-        preview.needsChoice ? Icons.manage_search : Icons.swap_horiz,
-      ),
-      title: Text(
-        preview.needsChoice
-            ? context.l10n.reEnrichChooseMatch
-            : context.l10n.reEnrichChangeMatch,
-      ),
-      subtitle: Text(
-        failed
-            ? context.l10n.reEnrichPickFailed
-            : current == null
-            ? context.l10n.reEnrichChooseMatchSubtitle
-            : [
-                (current['name'] ?? '').toString().trim(),
-                reEnrichCandidateSource(context, current, widget.providerName),
-              ].where((part) => part.isNotEmpty).join(' · '),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: failed
-            ? TextStyle(color: Theme.of(context).colorScheme.error)
-            : null,
-      ),
-      trailing: busy
-          ? const AppLoadingIndicator(size: 24)
-          : const Icon(Icons.chevron_right),
-      onTap: _choosing == null ? () => _choose(index) : null,
+      leading: leading,
+      title: title,
+      subtitle: subtitle,
+      trailing: end,
+      onTap: onTap,
     );
   }
 
@@ -404,33 +446,37 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     });
 
     return MergeSemantics(
-      child: InkWell(
-        onTap: waiting ? null : () => toggle(!on),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(56, 10, 12, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _fieldLabel(context, change.field),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+      // In a connected box the box gives under the press, as a switch row's.
+      child: Builder(
+        builder: (context) => InkWell(
+          onTap: waiting ? null : () => toggle(!on),
+          onHighlightChanged: settingsRowPress(context),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(56, 10, 12, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _fieldLabel(context, change.field),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    if (change.field == 'cover_url')
-                      _coverValues(context, preview, change)
-                    else
-                      _values(context, change),
-                  ],
+                      const SizedBox(height: 4),
+                      if (change.field == 'cover_url')
+                        _coverValues(context, preview, change)
+                      else
+                        _values(context, change),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              AppSwitch(value: on, onChanged: waiting ? null : toggle),
-            ],
+                const SizedBox(width: 12),
+                AppSwitch(value: on, onChanged: waiting ? null : toggle),
+              ],
+            ),
           ),
         ),
       ),
@@ -1040,7 +1086,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: Text(
+              child: RollingCountText(
                 summary,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,

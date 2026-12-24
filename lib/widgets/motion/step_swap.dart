@@ -1,0 +1,573 @@
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+
+/// Swaps [child] for the next one when [value] changes, as a step along
+/// [axis]: the old child moves toward the start and fades while the new one
+/// comes in from the end and settles. A [step] of -1 runs the other way, as
+/// for the song before; 0 fades the new child in on the same spot as the
+/// old one is nearly gone.
+///
+/// Only the Material style moves it, at every size but TV, and not under
+/// reduced motion or while it is off screen; elsewhere the new child shows
+/// at once. Paint only: the box takes the new child's size at once, and the
+/// leaving child is left out of hit testing and semantics, so a screen
+/// reader hears the new text once.
+/// Nothing ticks at rest, where the child paints as it is.
+class StepSwap extends StatefulWidget {
+  const StepSwap({
+    super.key,
+    required this.value,
+    required this.child,
+    this.step = 1,
+    this.axis = Axis.vertical,
+    this.alignment = AlignmentDirectional.topStart,
+    this.distance,
+    this.clip = false,
+  });
+
+  /// Names what [child] shows; a new value swaps.
+  final Object? value;
+  final Widget child;
+
+  /// Where the new child comes from: 1 the end (below, or the reading end
+  /// of a line), -1 the start, 0 nowhere. Read when [value] changes.
+  final int step;
+
+  final Axis axis;
+
+  /// Where a child of another size sits in the box.
+  final AlignmentGeometry alignment;
+
+  /// How far a child travels: [lineDistance] along a line and
+  /// [columnDistance] down a column unless set.
+  final double? distance;
+
+  /// Cuts a step at the box's edges across [axis], for a box with
+  /// something beside it to keep clear of.
+  final bool clip;
+
+  static const double lineDistance = 32;
+  static const double columnDistance = 16;
+
+  /// The alpha and shift of each child [renderObject] paints now, the new
+  /// one last; null at rest.
+  @visibleForTesting
+  static List<({double along, double alpha})>? debugMotionOf(
+    RenderObject renderObject,
+  ) {
+    if (renderObject is! _RenderStepSwap) return null;
+    final motions = renderObject._motions;
+    final progress = renderObject._progress;
+    if (motions == null || progress == null) return null;
+    return [for (final motion in motions) motion(progress.value)];
+  }
+
+  @override
+  State<StepSwap> createState() => _StepSwapState();
+}
+
+typedef _Motion = ({double along, double alpha}) Function(double t);
+
+/// A child and the id that keeps its element while it leaves.
+class _Slot {
+  const _Slot(this.id, this.child);
+
+  final int id;
+  final Widget child;
+}
+
+/// A child on its way out, from where it stood when its swap began.
+class _Leaving {
+  const _Leaving(this.slot, this.along, this.alpha);
+
+  final _Slot slot;
+  final double along;
+  final double alpha;
+}
+
+/// One swap's timing, read from its controller's value.
+class _Run {
+  _Run({required this.step, required this.distance}) {
+    // The new child starts once the old one is a quarter gone, so the two
+    // barely overlap and no frame between them is empty. In place, it waits
+    // until the old one is nearly gone, so two never read on one spot.
+    final delay = step == 0 ? _inPlaceDelay : _stepDelay;
+    length = [
+      if (step != 0) _move.duration,
+      _fadeOut.duration,
+      delay + _fade.duration,
+    ].reduce((a, b) => a > b ? a : b);
+    double part(Duration duration) =>
+        duration.inMicroseconds / length.inMicroseconds;
+    _moveEnd = part(_move.duration);
+    _fadeOutEnd = part(_fadeOut.duration);
+    _fadeInStart = part(delay);
+    _fadeInEnd = part(_fade.duration);
+  }
+
+  // The move barely passes its place; the old child is gone well before
+  // it ends and the new one is whole early.
+  static final _move = SpringCurve.standardDefault;
+  static final _fadeOut = SpringCurve.effectsFast;
+  static final _fade = SpringCurve.effectsDefault;
+  static final _inPlaceDelay = _fadeOut.duration * curveTimeFor(_fadeOut, 0.75);
+  static final _stepDelay = _fadeOut.duration * curveTimeFor(_fadeOut, 0.25);
+
+  final int step;
+  final double distance;
+  late final Duration length;
+  late final double _moveEnd;
+  late final double _fadeOutEnd;
+  late final double _fadeInStart;
+  late final double _fadeInEnd;
+
+  static double _over(Curve curve, double t, double end) =>
+      curve.transform((t / end).clamp(0.0, 1.0));
+
+  double _moved(double t) => _over(_move, t, _moveEnd);
+
+  // The old child is gone at nine tenths of its fade: the spring's tail
+  // would linger as a ghost.
+  double _out(double t) =>
+      (_over(_fadeOut, t, _fadeOutEnd) / 0.9).clamp(0.0, 1.0);
+
+  double _in(double t) =>
+      _over(_fade, (t - _fadeInStart).clamp(0.0, 1.0), _fadeInEnd);
+
+  ({double along, double alpha}) arriving(double t) =>
+      (along: step * distance * (1 - _moved(t)), alpha: _in(t));
+
+  _Motion leaving(_Leaving from) =>
+      (t) => (
+        along: from.along - step * distance * _moved(t),
+        alpha: from.alpha * (1 - _out(t)),
+      );
+}
+
+class _StepSwapState extends State<StepSwap>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  int _ids = 0;
+  late _Slot _current = _Slot(_ids++, widget.child);
+  List<_Leaving> _leaving = const [];
+  _Run? _run;
+
+  bool get _moves =>
+      TickerMode.valuesOf(context).enabled &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      materialRefreshedLayout(context);
+
+  void _finish() {
+    _controller?.stop();
+    _leaving = const [];
+    _run = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_run != null && !_moves) _finish();
+  }
+
+  @override
+  void didUpdateWidget(StepSwap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value == widget.value) {
+      _current = _Slot(_current.id, widget.child);
+      return;
+    }
+    if (!_moves) {
+      _finish();
+      _current = _Slot(_ids++, widget.child);
+      return;
+    }
+    // What shows now leaves from where it stands; the faintest go at once.
+    final run = _run;
+    final t = _controller?.value ?? 1;
+    final shown = [
+      if (run != null)
+        for (final leaving in _leaving)
+          () {
+            final now = run.leaving(leaving)(t);
+            return _Leaving(leaving.slot, now.along, now.alpha);
+          }(),
+      if (run == null)
+        _Leaving(_current, 0, 1)
+      else
+        () {
+          final now = run.arriving(t);
+          return _Leaving(_current, now.along, now.alpha);
+        }(),
+    ].where((leaving) => leaving.alpha >= 0.02).toList();
+    _leaving = shown.length > 2 ? shown.sublist(shown.length - 2) : shown;
+    _current = _Slot(_ids++, widget.child);
+    final next = _run = _Run(
+      step: widget.step.sign,
+      distance:
+          widget.distance ??
+          (widget.axis == Axis.horizontal
+              ? StepSwap.lineDistance
+              : StepSwap.columnDistance),
+    );
+    final controller = _controller ??= AnimationController(vsync: this)
+      ..addStatusListener(_onStatus);
+    controller
+      ..duration = MotionPace.duration(next.length)
+      ..forward(from: 0);
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && mounted) {
+      setState(() {
+        _leaving = const [];
+        _run = null;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final run = _run;
+    return _StepSwapBox(
+      axis: widget.axis,
+      alignment: widget.alignment,
+      clip: widget.clip,
+      textDirection: Directionality.maybeOf(context),
+      progress: run == null ? null : _controller,
+      motions: run == null
+          ? null
+          : [
+              for (final leaving in _leaving) run.leaving(leaving),
+              run.arriving,
+            ],
+      children: [
+        for (final leaving in _leaving)
+          KeyedSubtree(
+            key: ValueKey(leaving.slot.id),
+            child: leaving.slot.child,
+          ),
+        KeyedSubtree(key: ValueKey(_current.id), child: _current.child),
+      ],
+    );
+  }
+}
+
+class _StepSwapBox extends MultiChildRenderObjectWidget {
+  const _StepSwapBox({
+    required this.axis,
+    required this.alignment,
+    required this.clip,
+    required this.textDirection,
+    required this.progress,
+    required this.motions,
+    required super.children,
+  });
+
+  final Axis axis;
+  final AlignmentGeometry alignment;
+  final bool clip;
+  final TextDirection? textDirection;
+  final Animation<double>? progress;
+  final List<_Motion>? motions;
+
+  @override
+  _RenderStepSwap createRenderObject(BuildContext context) => _RenderStepSwap(
+    axis: axis,
+    alignment: alignment,
+    clip: clip,
+    textDirection: textDirection,
+  )..update(progress, motions);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderStepSwap renderObject) {
+    renderObject
+      ..axis = axis
+      ..alignment = alignment
+      ..clip = clip
+      ..textDirection = textDirection
+      ..update(progress, motions);
+  }
+}
+
+class _StepSwapParentData extends ContainerBoxParentData<RenderBox> {
+  // The layer follows its child through interrupted steps.
+  final opacity = LayerHandle<OpacityLayer>();
+
+  @override
+  void detach() {
+    opacity.layer = null;
+    super.detach();
+  }
+}
+
+/// Sizes to its last child, the one shown, and paints the others under it
+/// while they leave.
+class _RenderStepSwap extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _StepSwapParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _StepSwapParentData> {
+  _RenderStepSwap({
+    required Axis axis,
+    required AlignmentGeometry alignment,
+    required bool clip,
+    required TextDirection? textDirection,
+  }) : _axis = axis,
+       _alignment = alignment,
+       _clipped = clip,
+       _textDirection = textDirection;
+
+  Axis _axis;
+  set axis(Axis value) {
+    if (value == _axis) return;
+    _axis = value;
+    markNeedsPaint();
+  }
+
+  bool _clipped;
+  set clip(bool value) {
+    if (value == _clipped) return;
+    _clipped = value;
+    markNeedsPaint();
+  }
+
+  AlignmentGeometry _alignment;
+  set alignment(AlignmentGeometry value) {
+    if (value == _alignment) return;
+    _alignment = value;
+    markNeedsLayout();
+  }
+
+  TextDirection? _textDirection;
+  set textDirection(TextDirection? value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  Animation<double>? _progress;
+  List<_Motion>? _motions;
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  void update(Animation<double>? progress, List<_Motion>? motions) {
+    // A rebuild at rest leaves the paint alone.
+    if (motions == null && _motions == null && identical(progress, _progress)) {
+      return;
+    }
+    _motions = motions;
+    if (!identical(progress, _progress)) {
+      if (attached) {
+        _progress?.removeListener(markNeedsPaint);
+        progress?.addListener(markNeedsPaint);
+      }
+      if ((progress == null) != (_progress == null)) {
+        markNeedsCompositingBitsUpdate();
+      }
+      _progress = progress;
+    }
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _progress?.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _progress?.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _clearLayers();
+    super.dispose();
+  }
+
+  void _clearLayers() {
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      (child.parentData! as _StepSwapParentData).opacity.layer = null;
+    }
+    _clip.layer = null;
+  }
+
+  // Leaving and arriving children fade on layers of their own.
+  @override
+  bool get alwaysNeedsCompositing => _progress != null;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _StepSwapParentData) {
+      child.parentData = _StepSwapParentData();
+    }
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      lastChild?.getMinIntrinsicWidth(height) ?? 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      lastChild?.getMaxIntrinsicWidth(height) ?? 0;
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      lastChild?.getMinIntrinsicHeight(width) ?? 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      lastChild?.getMaxIntrinsicHeight(width) ?? 0;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      constraints.constrain(lastChild?.getDryLayout(constraints) ?? Size.zero);
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    final shown = lastChild;
+    if (shown == null) return null;
+    final distance = shown.getDistanceToActualBaseline(baseline);
+    if (distance == null) return null;
+    return distance + (shown.parentData! as _StepSwapParentData).offset.dy;
+  }
+
+  @override
+  void performLayout() {
+    final shown = lastChild;
+    var child = firstChild;
+    while (child != null) {
+      child.layout(constraints, parentUsesSize: true);
+      child = childAfter(child);
+    }
+    size = constraints.constrain(shown?.size ?? Size.zero);
+    final alignment = _alignment.resolve(_textDirection);
+    child = firstChild;
+    while (child != null) {
+      (child.parentData! as _StepSwapParentData).offset = alignment.alongOffset(
+        size - child.size as Offset,
+      );
+      child = childAfter(child);
+    }
+  }
+
+  Offset _shift(double along) => _axis == Axis.horizontal
+      ? Offset(_textDirection == TextDirection.rtl ? -along : along, 0)
+      : Offset(0, along);
+
+  ({double along, double alpha})? _motionOf(RenderBox child) {
+    final motions = _motions;
+    final progress = _progress;
+    if (motions == null || progress == null) return null;
+    var index = 0;
+    for (var each = firstChild; each != null; each = childAfter(each)) {
+      if (identical(each, child)) {
+        return index < motions.length ? motions[index](progress.value) : null;
+      }
+      index++;
+    }
+    return null;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final motions = _motions;
+    final progress = _progress;
+    if (motions == null || progress == null || motions.length != childCount) {
+      _clearLayers();
+      defaultPaint(context, offset);
+      return;
+    }
+    if (!_clipped) {
+      _clip.layer = null;
+      _paintMoving(context, offset, motions, progress.value);
+      return;
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      _travelClip(),
+      (context, offset) =>
+          _paintMoving(context, offset, motions, progress.value),
+      oldLayer: _clip.layer,
+    );
+  }
+
+  // Cut across the travel only: a larger leaving child may still hang out
+  // the other way.
+  Rect _travelClip() {
+    var reach = Offset.zero & size;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final at = (child.parentData! as _StepSwapParentData).offset;
+      reach = reach.expandToInclude(at & child.size);
+    }
+    return _axis == Axis.horizontal
+        ? Rect.fromLTRB(0, reach.top, size.width, reach.bottom)
+        : Rect.fromLTRB(reach.left, 0, reach.right, size.height);
+  }
+
+  void _paintMoving(
+    PaintingContext context,
+    Offset offset,
+    List<_Motion> motions,
+    double t,
+  ) {
+    var index = 0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final motion = motions[index++](t);
+      final data = child.parentData! as _StepSwapParentData;
+      if (motion.alpha <= 0 || motion.alpha >= 1) data.opacity.layer = null;
+      if (motion.alpha <= 0) continue;
+      final at = offset + data.offset + _shift(motion.along);
+      if (motion.alpha >= 1) {
+        context.paintChild(child, at);
+        continue;
+      }
+      final painted = child;
+      data.opacity.layer = context.pushOpacity(
+        at,
+        (motion.alpha * 255).round(),
+        (context, offset) => context.paintChild(painted, offset),
+        oldLayer: data.opacity.layer,
+      );
+    }
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final shift = _shift(_motionOf(child)?.along ?? 0);
+    final offset = (child.parentData! as _StepSwapParentData).offset + shift;
+    transform.translateByDouble(offset.dx, offset.dy, 0, 1);
+  }
+
+  // Only the child shown takes touches and is read out.
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final shown = lastChild;
+    if (shown == null) return false;
+    final offset =
+        (shown.parentData! as _StepSwapParentData).offset +
+        _shift(_motionOf(shown)?.along ?? 0);
+    return result.addWithPaintOffset(
+      offset: offset,
+      position: position,
+      hitTest: (result, transformed) =>
+          shown.hitTest(result, position: transformed),
+    );
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    final shown = lastChild;
+    if (shown != null) visitor(shown);
+  }
+}

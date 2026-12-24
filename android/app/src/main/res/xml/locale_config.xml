@@ -9,8 +9,10 @@
     <locale android:name="ru" />
     <locale android:name="tr" />
     <locale android:name="id" />
+    <locale android:name="it" />
     <locale android:name="pt-PT" />
     <locale android:name="ja" />
     <locale android:name="vi" />
     <locale android:name="zh-CN" />
+    <locale android:name="zh-TW" />
 </locale-config>

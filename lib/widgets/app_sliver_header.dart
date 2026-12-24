@@ -1,6 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter/rendering.dart'
+    show
+        BoxHitTestEntry,
+        BoxHitTestResult,
+        OverflowBoxFit,
+        RenderProxyBox,
+        SemanticsConfiguration;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -8,11 +14,18 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show desktopWindowActive;
+    show desktopOwnTitleBarFor, desktopTitleBarHeightFor, desktopWindowActive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialRefreshedLayout;
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -23,7 +36,8 @@ const statusBarFadeKey = ValueKey('app-sliver-header-status-bar-fade');
 /// The collapsing header used by every top-level tab and every settings-style
 /// sub-page.
 ///
-/// Expanded titles use [AppTokens.headerExpandedTitleSize].
+/// Expanded titles use [AppTokens.headerExpandedTitleSize], except on a
+/// Material phone, which sets them at 34/40.
 class AppSliverHeader extends StatelessWidget {
   /// Root of a navigation tab: no back button, and the title stays aligned with
   /// the content margin at every collapse ratio.
@@ -36,6 +50,9 @@ class AppSliverHeader extends StatelessWidget {
     this.alignToContent = false,
     this.contentInset,
     this.desktopToolbar,
+    this.markTitle,
+    this.headingEnd,
+    this.headingEndFills = false,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -55,6 +72,9 @@ class AppSliverHeader extends StatelessWidget {
        titleTrailing = null,
        titleTrailingWidth = null,
        desktopToolbar = null,
+       markTitle = null,
+       headingEnd = null,
+       headingEndFills = false,
        _showLeading = true;
 
   final String title;
@@ -93,6 +113,19 @@ class AppSliverHeader extends StatelessWidget {
   /// title, which scrolls away under it.
   final Widget? desktopToolbar;
 
+  /// A Material phone's Home: the app's mark starts the top row, with
+  /// [titleTrailing] at its end, and turns into this word in the bar once
+  /// the page is scrolled; [title] is a large line under the row that
+  /// leaves with the page. Other layouts show [title] as usual.
+  final String? markTitle;
+
+  /// A refreshed Material tab root's controls at the end of the large
+  /// title's line. They leave with it, unlike [titleTrailing].
+  final Widget? headingEnd;
+
+  /// Gives [headingEnd] the whole line after the title, not just its end.
+  final bool headingEndFills;
+
   final bool _showLeading;
 
   /// Left inset of the collapsed title when a leading button is present: enough
@@ -105,6 +138,12 @@ class AppSliverHeader extends StatelessWidget {
   /// Square slot for [titleTrailing]: a 44pt avatar in a 56pt touch target.
   static const double _titleTrailingExtent = 56;
 
+  /// The tallest [headingEnd].
+  static const double _headingEndExtent = 40;
+
+  /// [titleTrailing]'s size beside [markTitle]'s word.
+  static const double _trailingLatchedScale = 0.9;
+
   /// Air between the status bar and a Mornye tab root's large title.
   static const double _tabRootTopGap = 6;
 
@@ -115,21 +154,25 @@ class AppSliverHeader extends StatelessWidget {
   /// where the reference app's does.
   static const double _mornyeDesktopRootLift = 11.5;
 
-  static final _titleLineHeightCache = <Object, double>{};
+  /// Under this height a window gives the large title less headroom.
+  static const double _lowWindowHeight = 720;
 
-  /// Height of the title's line, which [titleTrailing] centers on. The title
-  /// inherits the style [FlexibleSpaceBar] gives it under Material 3.
-  static double _titleLineHeight(
-    BuildContext context,
-    String text,
-    TextStyle style,
-  ) {
+  /// The Material phone's expanded page title: 34/40, bold and tight.
+  static const double _materialTitleSize = 34;
+  static const double _materialTitleLineHeight = 40;
+  static const double _materialTitleTracking = -0.8;
+
+  static final _titleExtentCache = <Object, Size>{};
+
+  /// Size of the title on one unbroken line. The title inherits the style
+  /// [FlexibleSpaceBar] gives it under Material 3.
+  static Size _titleExtent(BuildContext context, String text, TextStyle style) {
     final resolvedStyle = Theme.of(context).textTheme.titleLarge!.merge(style);
     final direction = Directionality.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final locale = Localizations.maybeLocaleOf(context);
     final key = (text, resolvedStyle, direction, scaler, locale);
-    final cached = _titleLineHeightCache[key];
+    final cached = _titleExtentCache[key];
     if (cached != null) return cached;
     final painter = TextPainter(
       text: TextSpan(text: text, style: resolvedStyle),
@@ -138,13 +181,52 @@ class AppSliverHeader extends StatelessWidget {
       locale: locale,
       maxLines: 1,
     )..layout();
-    final height = painter.height;
+    final extent = painter.size;
     painter.dispose();
-    if (_titleLineHeightCache.length >= 32) {
-      _titleLineHeightCache.remove(_titleLineHeightCache.keys.first);
+    if (_titleExtentCache.length >= 32) {
+      _titleExtentCache.remove(_titleExtentCache.keys.first);
     }
-    _titleLineHeightCache[key] = height;
-    return height;
+    _titleExtentCache[key] = extent;
+    return extent;
+  }
+
+  /// The width a Material computer's tab title takes with its margins, up to
+  /// where a filling [headingEnd] starts.
+  static double headingEndStart(BuildContext context, String title) {
+    final tokens = context.tokens;
+    final style = TextStyle(
+      fontSize: tokens.headerExpandedTitleSize,
+      fontWeight: FontWeight.bold,
+    );
+    final width = _titleExtent(context, title, style).width.ceilToDouble();
+    return tokens.gapLg + 8 + width + tokens.gapXl;
+  }
+
+  /// Height of the title's line, which [titleTrailing] centers on.
+  static double _titleLineHeight(
+    BuildContext context,
+    String text,
+    TextStyle style,
+  ) => _titleExtent(context, text, style).height;
+
+  /// [style] shrunk toward [floor] until [title] fits [room] on one line,
+  /// in a line still [lineHeight] tall; [style] itself when it fits.
+  static TextStyle _fitTitle(
+    BuildContext context,
+    String title,
+    TextStyle style, {
+    required double room,
+    required double floor,
+    required double lineHeight,
+  }) {
+    final size = style.fontSize!;
+    final width = _titleExtent(context, title, style).width;
+    if (!room.isFinite || room <= 0 || width <= room) return style;
+    final fitted = math.max(floor, (size * room / width).floorToDouble());
+    return style.copyWith(
+      fontSize: fitted,
+      height: lineHeight / MediaQuery.textScalerOf(context).scale(fitted),
+    );
   }
 
   /// The form's glyph buttons are 22 pt, 4 pt apart, not phone touch
@@ -306,20 +388,28 @@ class AppSliverHeader extends StatelessWidget {
       );
     }
     // Short landscape windows give the large title less headroom so content
-    // starts higher. Portrait phones, even small ones, keep the full header.
+    // starts higher; a Material tab root does so in portrait too.
     final screenSize = MediaQuery.sizeOf(context);
     final shortened =
-        screenSize.height < screenSize.width && screenSize.height < 720
+        screenSize.height < screenSize.width &&
+            screenSize.height < _lowWindowHeight
         ? tokens.headerExpandedHeight - 24
         : tokens.headerExpandedHeight;
     // A back button needs the full phone header: the shorter desktop and
     // landscape headers left the large title touching it. A short window,
     // as a flip phone's cover screen, keeps the title in the toolbar.
-    final expandedTitleStyle = TextStyle(
-      fontSize: tokens.headerExpandedTitleSize,
+    final materialPhone = !context.isMornye && !isDesktopPlatform;
+    final wideTitleSize = materialPhone
+        ? _materialTitleSize
+        : tokens.headerExpandedTitleSize;
+    final wideTitleStyle = TextStyle(
+      fontSize: wideTitleSize,
+      height: materialPhone ? _materialTitleLineHeight / wideTitleSize : null,
       fontWeight: FontWeight.bold,
       // A Mornye computer spaces the title as the reference app's (+0.4pt).
-      letterSpacing: !context.isMornye
+      letterSpacing: materialPhone
+          ? _materialTitleTracking
+          : !context.isMornye
           ? null
           : isDesktopPlatform
           ? 0.4
@@ -333,12 +423,12 @@ class AppSliverHeader extends StatelessWidget {
         !isDesktopPlatform &&
         !_showLeading &&
         (actions?.isEmpty ?? true);
-    late final lineHeight = _titleLineHeight(
-      context,
-      title,
-      expandedTitleStyle,
-    );
-    final expandedHeight = isShortWindow(screenSize)
+    late final lineHeight = _titleLineHeight(context, title, wideTitleStyle);
+    // A Material computer's pane is shorter than its window: its roots keep
+    // the large title as its pushed pages do, at any Interface size.
+    final shortWindow =
+        isShortWindow(screenSize) && (context.isMornye || !isDesktopPlatform);
+    final expandedHeight = shortWindow
         ? kToolbarHeight
         : titleLed
         ? math.max(kToolbarHeight, _tabRootTopGap + lineHeight + tokens.gapLg)
@@ -366,8 +456,12 @@ class AppSliverHeader extends StatelessWidget {
     // That title is part of its page: it keeps its size and leaves with the
     // page, and only the status bar's band stays.
     final scrollsAway =
-        (titleLed || desktopRoot) &&
-        (toolbar != null || !isShortWindow(screenSize));
+        (titleLed || desktopRoot) && (toolbar != null || !shortWindow);
+    // With the window buttons in the page's top row, that row frosts what
+    // scrolls under them.
+    final frostedRow = desktopRoot && desktopOwnTitleBarFor(context)
+        ? desktopTitleBarHeightFor(context)
+        : 0.0;
     final edgeInset = detailHeaderEdgeInset(context);
     // A Mornye phone's page controls float on glass with plain glyphs, as
     // the system's toolbar buttons do.
@@ -418,13 +512,26 @@ class AppSliverHeader extends StatelessWidget {
                     TargetPlatform.iOS || TargetPlatform.macOS => false,
                     _ => true,
                   },
-                  child: Text(
-                    title,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleLarge!.merge(expandedTitleStyle),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  // A phone's title shrinks before it ellipsizes, as a larger
+                  // Interface size leaves it less room beside its controls.
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleLarge!.merge(
+                        titleLed
+                            ? _fitTitle(
+                                context,
+                                title,
+                                wideTitleStyle,
+                                room: constraints.maxWidth,
+                                floor: tokens.headerCollapsedTitleSize,
+                                lineHeight: lineHeight,
+                              )
+                            : wideTitleStyle,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ),
@@ -433,6 +540,45 @@ class AppSliverHeader extends StatelessWidget {
           ],
         ),
       );
+      if (toolbar == null && frostedRow > 0) {
+        return SliverAppBar(
+          expandedHeight: maxHeight,
+          toolbarHeight: 0,
+          collapsedHeight: frostedRow,
+          pinned: true,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          automaticallyImplyLeading: false,
+          flexibleSpace: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: _FadesUnderRow(
+                  row: frostedRow,
+                  line: lineHeight,
+                  below: tokens.gapLg,
+                  child: heading,
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: frostedRow,
+                // Clear at rest also where the title starts within the row.
+                child: TopBarFrost(
+                  lead: math.min(
+                    tokens.gapLg + lineHeight,
+                    math.max(0, maxHeight - frostedRow),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
       return SliverAppBar(
         expandedHeight: maxHeight,
         toolbarHeight: 0,
@@ -492,58 +638,82 @@ class AppSliverHeader extends StatelessWidget {
               ),
       );
     }
+    // A refreshed Material page passes under its bar, which frosts it, on a
+    // phone, a tablet or a computer alike.
+    final refreshed = materialRefreshedLayout(context);
+    final ownLeading = leading;
+    final leadingButton = !showLeading
+        ? null
+        // Expressive app bars hold navigation in a tonal circle.
+        : ownLeading == null && !context.isMornye
+        ? BarBackButton(
+            onPressed: onBack ?? () => Navigator.pop(context),
+            leavesPage: onBack == null,
+          )
+        : _BackTarget(
+            enabled: barGlass && ownLeading == null,
+            inset: tokens.gapLg,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: barGlass ? tokens.gapLg : edgeInset,
+              ),
+              child: _onBarGlass(
+                barGlass,
+                ownLeading == null
+                    ? AppIconButton(
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).backButtonTooltip,
+                        icon: const AppIcon.adaptive(Icons.arrow_back),
+                        onPressed: onBack ?? () => Navigator.pop(context),
+                      )
+                    // A page's own control, as a selection's close, joins the
+                    // bar's circles.
+                    : refreshed
+                    ? AppIconButtonTone(
+                        style: barControlStyle(colorScheme),
+                        child: ownLeading,
+                      )
+                    : ownLeading,
+              ),
+            ),
+          );
+    if (refreshed && !shortWindow) {
+      return _latchHeader(
+        context,
+        maxHeight: maxHeight,
+        titleStyle: Theme.of(
+          context,
+        ).textTheme.titleLarge!.merge(wideTitleStyle),
+        contentMargin: contentMargin,
+        edgeInset: edgeInset,
+        trailingInset: trailingInset,
+        leading: leadingButton,
+      );
+    }
     final header = SliverAppBar(
       expandedHeight: maxHeight,
       collapsedHeight: kToolbarHeight,
       floating: false,
       pinned: true,
-      backgroundColor: colorScheme.surface,
+      backgroundColor: refreshed ? Colors.transparent : colorScheme.surface,
       surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: refreshed ? 0 : null,
       automaticallyImplyLeading: false,
       leadingWidth: !showLeading
           ? null
           : barGlass
           ? tokens.gapLg + _barButton
           : kToolbarHeight + edgeInset,
-      leading: showLeading
-          ? Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: barGlass ? tokens.gapLg : edgeInset,
-              ),
-              child: _onBarGlass(
-                barGlass,
-                leading ??
-                    (context.isMornye
-                        ? AppIconButton(
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).backButtonTooltip,
-                            icon: const AppIcon.adaptive(Icons.arrow_back),
-                            onPressed: onBack ?? () => Navigator.pop(context),
-                          )
-                        // Expressive app bars hold navigation in a tonal circle.
-                        : AppIconButton.filledTonal(
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).backButtonTooltip,
-                            icon: const AppIcon(Icons.arrow_back),
-                            style: ButtonStyle(
-                              backgroundColor: WidgetStatePropertyAll(
-                                colorScheme.surfaceContainerHighest,
-                              ),
-                              foregroundColor: WidgetStatePropertyAll(
-                                colorScheme.onSurface,
-                              ),
-                            ),
-                            onPressed: onBack ?? () => Navigator.pop(context),
-                          )),
-              ),
-            )
-          : null,
+      leading: leadingButton,
       actionsPadding: EdgeInsetsDirectional.only(
         end: barGlass ? tokens.gapLg : edgeInset,
       ),
-      actions: barGlass ? _barActions(actions) : actions,
+      actions: barGlass
+          ? _barActions(actions)
+          : refreshed
+          ? barActions(context, actions)
+          : actions,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           // SliverAppBar adds the platform's actual top safe-area inset to its
@@ -566,51 +736,76 @@ class AppSliverHeader extends StatelessWidget {
                     (((_leadingClearance + edgeInset) - contentMargin) *
                         expandRatio)
               : contentMargin;
+          // A long phone title, as a greeting or a computer's name, shrinks
+          // toward the collapsed size before it ellipsizes.
+          final titleRoom = constraints.maxWidth - contentMargin - titleEnd;
+          final mornyeFit = context.isMornye && !isDesktopPlatform
+              ? _fitTitle(
+                  context,
+                  title,
+                  wideTitleStyle,
+                  room: titleRoom,
+                  floor: tokens.headerCollapsedTitleSize,
+                  lineHeight: lineHeight,
+                )
+              : null;
+          final titleWidth = materialPhone && titleRoom > 0
+              ? _titleExtent(context, title, wideTitleStyle).width
+              : 0.0;
+          final expandedTitleSize =
+              mornyeFit?.fontSize ??
+              (titleWidth > titleRoom
+                  ? math.max(
+                      tokens.headerCollapsedTitleSize,
+                      (_materialTitleSize * titleRoom / titleWidth)
+                          .floorToDouble(),
+                    )
+                  : wideTitleSize);
+          final expandedTitleStyle =
+              mornyeFit ??
+              (expandedTitleSize == wideTitleSize
+                  ? wideTitleStyle
+                  : wideTitleStyle.copyWith(
+                      fontSize: expandedTitleSize,
+                      height: _materialTitleLineHeight / expandedTitleSize,
+                    ));
           final fontSize =
               tokens.headerCollapsedTitleSize +
-              (tokens.headerExpandedTitleSize -
-                      tokens.headerCollapsedTitleSize) *
+              (expandedTitleSize - tokens.headerCollapsedTitleSize) *
                   expandRatio;
           final collapsedTitleStyle = TextStyle(
             fontSize: tokens.headerCollapsedTitleSize,
             fontWeight: FontWeight.bold,
             color: colorScheme.onSurface,
           );
+          Widget titleText(TextStyle style) => Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          );
           // Render crisp native glyphs at both resting states and picture-scale
           // the expanded title during intermediate collapse frames so scrolling
           // does not rebuild the GPU glyph atlas at a new font size each frame.
           final Widget titleWidget;
           if (expandRatio <= 0.001) {
-            titleWidget = Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: collapsedTitleStyle,
-            );
+            titleWidget = titleText(collapsedTitleStyle);
           } else if (expandRatio >= 0.999) {
-            titleWidget = Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: expandedTitleStyle,
-            );
+            titleWidget = titleText(expandedTitleStyle);
           } else {
-            final scale = fontSize / tokens.headerExpandedTitleSize;
+            final scale = fontSize / expandedTitleSize;
             // Tracking eases out with the collapse, as drawn after the
             // scale, so the collapsed style takes over without a jump.
-            final scaledTitleStyle = context.isMornye && scale > 0
+            final tracking = materialPhone ? _materialTitleTracking : -0.7;
+            final scaledTitleStyle =
+                (context.isMornye || materialPhone) && scale > 0
                 ? expandedTitleStyle.copyWith(
-                    letterSpacing: -0.7 * expandRatio / scale,
+                    letterSpacing: tracking * expandRatio / scale,
                   )
                 : expandedTitleStyle;
             titleWidget = LayoutBuilder(
               builder: (context, titleConstraints) {
-                final text = Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: scaledTitleStyle,
-                );
+                final text = titleText(scaledTitleStyle);
                 if (!titleConstraints.maxWidth.isFinite || scale <= 0) {
                   return Transform.scale(
                     scale: scale,
@@ -652,11 +847,13 @@ class AppSliverHeader extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     flexibleBar,
-                    trailingButton(fontSize / tokens.headerExpandedTitleSize),
+                    trailingButton(fontSize / expandedTitleSize),
                   ],
                 );
-          if (context.isMornye) return bar;
-          // Collapsed expressive bars sit on a container tone, like a
+          if (refreshed) return FrostedBarSpace(behind: true, child: bar);
+          // A tablet's bar stays on the page colour when collapsed.
+          if (context.isMornye || materialPhone) return bar;
+          // Collapsed desktop bars sit on a container tone, like a
           // scrolled-under app bar, and fade back to the surface on expand.
           return ColoredBox(
             color: Color.lerp(
@@ -673,7 +870,327 @@ class AppSliverHeader extends StatelessWidget {
     // single blur. A moving title action may pass under one of the controls.
     return barGlass && titleTrailing == null
         ? BackdropGroup(child: header)
-        : header;
+        : DesktopTopRow(trailing: edgeInset, child: header);
+  }
+
+  /// A Material phone's header: the large [title] leaves with the page,
+  /// under the pinned row, and once its middle has passed under the row the
+  /// row's word comes into focus on the latch's spring. With a [markTitle]
+  /// the app's mark holds that place at rest and turns into that word.
+  /// [titleTrailing] ends the row, after [actions].
+  Widget _latchHeader(
+    BuildContext context, {
+    required double maxHeight,
+    required TextStyle titleStyle,
+    required double contentMargin,
+    required double edgeInset,
+    required double trailingInset,
+    required Widget? leading,
+  }) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final band = MediaQuery.paddingOf(context).top;
+    final markTitle = this.markTitle;
+    final wordStyle = theme.textTheme.titleLarge!.merge(
+      TextStyle(
+        fontSize: tokens.headerCollapsedTitleSize,
+        fontWeight: FontWeight.bold,
+        color: colorScheme.onSurface,
+      ),
+    );
+    final trailing = titleTrailing;
+    final trailingWidth = titleTrailingWidth ?? _titleTrailingExtent;
+    // A shrunk long line keeps the same line height.
+    final line = _titleExtent(context, title, titleStyle);
+    final lineHeight = line.height;
+    // The controls center on the line, which keeps its place.
+    final headingEnd = this.headingEnd;
+    final headingRow = headingEnd == null
+        ? lineHeight
+        : math.max(lineHeight, _headingEndExtent);
+    // A tab root in a short portrait window, as a small phone or a large
+    // Interface size makes, sets its large line right under the row.
+    final size = MediaQuery.sizeOf(context);
+    final low =
+        leading == null &&
+        !isDesktopPlatform &&
+        size.height >= size.width &&
+        size.height < _lowWindowHeight;
+    // At rest the large line paints whole below the row, also where a short
+    // landscape, computer or scaled header would tuck it under. The window
+    // buttons, taller than the row at a small Interface size, also need the
+    // line's controls whole below them.
+    final buttons = desktopOwnTitleBarFor(context)
+        ? desktopTitleBarHeightFor(context)
+        : 0.0;
+    final underRow = math.max(
+      kToolbarHeight + tokens.gapLg + lineHeight,
+      buttons + tokens.gapLg + (headingRow + lineHeight) / 2,
+    );
+    final expandedHeight = low ? underRow : math.max(maxHeight, underRow);
+    // Scrolled this far, the large line's middle is under the row.
+    final latchAt =
+        expandedHeight - kToolbarHeight - tokens.gapLg - lineHeight / 2;
+    // The line fits the width of its slot. Only its opacity depends on the
+    // changing height of the bar, including when the word takes over.
+    final bar = band + kToolbarHeight;
+    final titleSize = titleStyle.fontSize!;
+    final heading = LayoutBuilder(
+      builder: (context, constraints) {
+        // A long line shrinks toward the bar's size before it ellipsizes.
+        final room = constraints.maxWidth;
+        final fontSize = line.width > room
+            ? math.max(
+                tokens.headerCollapsedTitleSize,
+                (titleSize * room / line.width).floorToDouble(),
+              )
+            : titleSize;
+        return Text(
+          title,
+          style: fontSize == titleSize
+              ? titleStyle
+              : titleStyle.copyWith(
+                  fontSize: fontSize,
+                  height: switch (titleStyle.height) {
+                    null => null,
+                    final height => height * titleSize / fontSize,
+                  },
+                ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      },
+    );
+
+    final fadingHeading = Semantics(
+      header: true,
+      namesRoute: switch (theme.platform) {
+        TargetPlatform.iOS || TargetPlatform.macOS => false,
+        _ => true,
+      },
+      child: _FadesUnderRow(
+        row: bar,
+        line: lineHeight,
+        below: tokens.gapLg,
+        child: heading,
+      ),
+    );
+
+    Widget fadingHeadingEnd(BuildContext context) {
+      final opacity = _FadesUnderRow.opacityOf(
+        context,
+        row: bar,
+        line: lineHeight,
+        below: tokens.gapLg,
+      );
+      return ExcludeFocus(
+        excluding: opacity == 0,
+        child: IgnorePointer(
+          ignoring: opacity == 0,
+          child: Opacity(opacity: opacity, child: headingEnd),
+        ),
+      );
+    }
+
+    final flexibleSpace = FrostedBarSpace(
+      lead: tokens.gapLg + lineHeight,
+      child: Stack(
+        children: [
+          Positioned(
+            top: bar,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: ColoredBox(color: colorScheme.surface),
+          ),
+          PositionedDirectional(
+            start: contentMargin,
+            end: headingEnd == null ? tokens.gapLg : _contentMargin,
+            bottom: tokens.gapLg - (headingRow - lineHeight) / 2,
+            height: headingEnd == null ? null : headingRow,
+            child: Row(
+              children: [
+                if (headingEndFills)
+                  fadingHeading
+                else
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: fadingHeading,
+                    ),
+                  ),
+                if (headingEnd != null) ...[
+                  SizedBox(width: tokens.gapXl),
+                  if (headingEndFills)
+                    Expanded(child: Builder(builder: fadingHeadingEnd))
+                  else
+                    Builder(builder: fadingHeadingEnd),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    final barEnd = trailing == null ? edgeInset : trailingInset;
+    final header = SliverLayoutInfoBuilder<bool>(
+      select: (constraints) =>
+          constraints.scrollOffset > 0 && constraints.scrollOffset >= latchAt,
+      builder: (context, latched) => MarkTitleLatch(
+        latched: latched,
+        builder: (context, progress) => SliverAppBar(
+          expandedHeight: expandedHeight,
+          collapsedHeight: kToolbarHeight,
+          pinned: true,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          automaticallyImplyLeading: false,
+          // The large line is the page's one heading.
+          excludeHeaderSemantics: true,
+          leadingWidth: leading == null ? null : kToolbarHeight + edgeInset,
+          leading: leading,
+          centerTitle: false,
+          titleSpacing: leading == null ? contentMargin : 0,
+          title: ExcludeSemantics(
+            child: _WordWhileLatching(
+              progress: progress,
+              // A wide window's rail or sidebar already carries the app;
+              // there the word arrives alone.
+              mark: markTitle != null && materialPhoneLayout(context),
+              word: Text(
+                markTitle ?? title,
+                style: wordStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          actionsPadding: EdgeInsetsDirectional.only(end: barEnd),
+          actions: [
+            ...?barActions(context, actions),
+            if (trailing != null)
+              // A picture gives way slightly to the word.
+              ScaleTransition(
+                scale: progress.drive(
+                  Tween(begin: 1.0, end: _trailingLatchedScale),
+                ),
+                child: SizedBox(
+                  width: trailingWidth,
+                  height: _titleTrailingExtent,
+                  child: Align(
+                    alignment: titleTrailingWidth == null
+                        ? Alignment.center
+                        : AlignmentDirectional.centerEnd,
+                    child: RepaintBoundary(child: trailing),
+                  ),
+                ),
+              ),
+          ],
+          flexibleSpace: flexibleSpace,
+        ),
+      ),
+    );
+    return DesktopTopRow(trailing: barEnd, child: header);
+  }
+}
+
+/// Fades a header's large title out as it passes under the pinned [row].
+class _FadesUnderRow extends StatelessWidget {
+  const _FadesUnderRow({
+    required this.row,
+    required this.line,
+    required this.below,
+    required this.child,
+  });
+
+  final double row;
+
+  /// The title's line height, and the space under it in the header.
+  final double line;
+  final double below;
+  final Widget child;
+
+  static double opacityOf(
+    BuildContext context, {
+    required double row,
+    required double line,
+    required double below,
+  }) {
+    final settings = context
+        .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
+    // Whole at rest, also where it starts within the row.
+    final under = math.min(
+      row - (settings.currentExtent - below - line),
+      settings.maxExtent - settings.currentExtent,
+    );
+    return (1 - (under / line - 0.25) / 0.65).clamp(0.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: opacityOf(context, row: row, line: line, below: below),
+    // Still the page's heading for a screen reader.
+    alwaysIncludeSemantics: true,
+    child: child,
+  );
+}
+
+/// The bar's [MarkTitle]. Without the mark nothing is painted at rest, so the
+/// word leaves the tree there and the large line is the page's one title.
+class _WordWhileLatching extends StatefulWidget {
+  const _WordWhileLatching({
+    required this.progress,
+    required this.mark,
+    required this.word,
+  });
+
+  final Animation<double> progress;
+  final bool mark;
+  final Text word;
+
+  @override
+  State<_WordWhileLatching> createState() => _WordWhileLatchingState();
+}
+
+class _WordWhileLatchingState extends State<_WordWhileLatching> {
+  late bool _moved = widget.progress.value > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.progress.addListener(_follow);
+  }
+
+  @override
+  void didUpdateWidget(_WordWhileLatching oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.progress, oldWidget.progress)) return;
+    oldWidget.progress.removeListener(_follow);
+    widget.progress.addListener(_follow);
+    _moved = widget.progress.value > 0;
+  }
+
+  @override
+  void dispose() {
+    widget.progress.removeListener(_follow);
+    super.dispose();
+  }
+
+  void _follow() {
+    final moved = widget.progress.value > 0;
+    if (moved != _moved) setState(() => _moved = moved);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.mark && !_moved) return const SizedBox.shrink();
+    return MarkTitle(
+      progress: widget.progress,
+      mark: widget.mark,
+      child: widget.word,
+    );
   }
 }
 
@@ -702,6 +1219,9 @@ class _MornyeDesktopToolbar extends StatelessWidget {
 
   static const double height = 52;
 
+  /// Room after the last button.
+  static const double _trailing = 8;
+
   final String title;
   final List<Widget>? actions;
   final Widget? leading;
@@ -722,7 +1242,10 @@ class _MornyeDesktopToolbar extends StatelessWidget {
       data: TooltipTheme.of(
         context,
       ).copyWith(waitDuration: const Duration(days: 1)),
-      child: _bar(context, colorScheme, active),
+      child: DesktopTopRow(
+        trailing: _trailing,
+        child: _bar(context, colorScheme, active),
+      ),
     );
   }
 
@@ -773,7 +1296,7 @@ class _MornyeDesktopToolbar extends StatelessWidget {
           ),
         ),
       ),
-      actionsPadding: const EdgeInsetsDirectional.only(end: 8),
+      actionsPadding: const EdgeInsetsDirectional.only(end: _trailing),
       actions: actions == null
           ? null
           : [
@@ -818,6 +1341,101 @@ class _BarGlass extends StatelessWidget {
       children: children,
     ),
   );
+}
+
+/// The leading slot of a bar with Mornye's 44 pt glass back: its tap target
+/// and semantic box grow to 48 dp around the disc, which stays as drawn.
+class _BackTarget extends SingleChildRenderObjectWidget {
+  const _BackTarget({
+    required this.enabled,
+    required this.inset,
+    required super.child,
+  });
+
+  final bool enabled;
+
+  /// The disc's start inset in the slot.
+  final double inset;
+
+  @override
+  _RenderBackTarget createRenderObject(BuildContext context) =>
+      _RenderBackTarget(enabled, inset, Directionality.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBackTarget target) {
+    target
+      ..enabled = enabled
+      ..inset = inset
+      ..textDirection = Directionality.of(context);
+  }
+}
+
+class _RenderBackTarget extends RenderProxyBox {
+  _RenderBackTarget(this._enabled, this._inset, this._textDirection);
+
+  bool _enabled;
+  set enabled(bool value) {
+    if (_enabled == value) return;
+    _enabled = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  double _inset;
+  set inset(double value) {
+    if (_inset == value) return;
+    _inset = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (_textDirection == value) return;
+    _textDirection = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  /// The drawn disc, centred in the slot's height.
+  Rect get _disc {
+    const side = AppSliverHeader._barButton;
+    final left = _textDirection == TextDirection.ltr
+        ? _inset
+        : size.width - _inset - side;
+    return Rect.fromLTWH(left, (size.height - side) / 2, side, side);
+  }
+
+  Rect get _target => Rect.fromCenter(
+    center: _disc.center,
+    width: math.max(kMinInteractiveDimension, _disc.width),
+    height: math.max(kMinInteractiveDimension, _disc.height),
+  );
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!_enabled) return super.hitTest(result, position: position);
+    if (!_target.contains(position)) return false;
+    // A touch beside the disc is passed on as one at its nearest edge.
+    final disc = _disc.deflate(0.5);
+    final inside = Offset(
+      position.dx.clamp(disc.left, disc.right),
+      position.dy.clamp(disc.top, disc.bottom),
+    );
+    if (!hitTestChildren(result, position: inside)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    return true;
+  }
+
+  @override
+  Rect get semanticBounds => _enabled ? _target : super.semanticBounds;
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    if (!_enabled) return;
+    // One node, the button's, over the whole target.
+    config
+      ..isSemanticBoundary = true
+      ..isMergingSemanticsOfDescendants = true;
+  }
 }
 
 /// A round glass toolbar button of the Mornye desktop toolbar.

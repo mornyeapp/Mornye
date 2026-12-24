@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/services/radio/radio_genres.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
@@ -167,7 +168,7 @@ String formatPlayerClock(num seconds) {
 String stationDescription(RadioStation station) {
   String capital(String tag) =>
       tag.isEmpty ? tag : tag[0].toUpperCase() + tag.substring(1);
-  final genres = station.tags.take(2).map(capital).join(', ');
+  final genres = radioStationGenres(station).take(2).map(capital).join(', ');
   return [
     genres,
     station.country,

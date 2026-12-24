@@ -7,23 +7,41 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 
 final _navigatorKey = GlobalKey<NavigatorState>();
+
+const _phone = Size(412, 915);
 
 Future<void> _pumpApp(
   WidgetTester tester,
   ThemeData theme, {
   bool reducedMotion = false,
+  Size? size,
+  double? interfaceSize,
+  Widget home = const Scaffold(body: Text('home')),
 }) async {
+  if (size != null) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+  Widget motion(BuildContext context, Widget child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(disableAnimations: reducedMotion),
+    child: child,
+  );
   await tester.pumpWidget(
     MaterialApp(
       navigatorKey: _navigatorKey,
       theme: theme,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: reducedMotion),
-        child: child!,
-      ),
-      home: const Scaffold(body: Text('home')),
+      // With an [interfaceSize] the app is laid out in a scaled window.
+      builder: (context, child) => interfaceSize == null
+          ? motion(context, child!)
+          : AdaptiveUiScaler(
+              userScale: interfaceSize,
+              child: Builder(builder: (context) => motion(context, child!)),
+            ),
+      home: home,
     ),
   );
 }
@@ -64,6 +82,16 @@ double _opacityAbove(WidgetTester tester, String label) => tester
       ),
     )
     .fold(1.0, (opacity, fade) => opacity * fade.opacity.value);
+
+/// How much of the page holding [label] shows through the veils and scrims
+/// laid over it.
+double _shownBelow(WidgetTester tester, String label) => tester
+    .widgetList<DecoratedBox>(
+      find.ancestor(of: find.text(label), matching: find.byType(DecoratedBox)),
+    )
+    .where((box) => box.position == DecorationPosition.foreground)
+    .map((box) => (box.decoration as BoxDecoration).color?.a ?? 0)
+    .fold(1.0, (shown, veil) => shown * (1 - veil));
 
 void main() {
   final material = AppTheme.light();
@@ -122,7 +150,11 @@ void main() {
   testWidgets('a Material Android push that starts late does not leap in', (
     tester,
   ) async {
-    await _pumpApp(tester, material.copyWith(platform: TargetPlatform.android));
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
     final width = tester.getSize(find.byType(Scaffold)).width;
     _push('page');
     await tester.pump();
@@ -131,7 +163,7 @@ void main() {
     final first = tester.getTopLeft(find.byType(Scaffold).last).dx;
     // Shown one frame in, with the page below it one frame out.
     expect(first, greaterThan(width / 3 * 0.95));
-    expect(_opacityAbove(tester, 'page'), inExclusiveRange(0, 0.6));
+    expect(_opacityAbove(tester, 'page'), inInclusiveRange(0, 0.6));
     expect(
       tester.getTopLeft(find.byType(Scaffold).first).dx,
       inExclusiveRange(-width * 0.25 * 0.05, 0),
@@ -154,7 +186,11 @@ void main() {
   testWidgets('Material Android pushes a solid page and pops it as a card', (
     tester,
   ) async {
-    await _pumpApp(tester, material.copyWith(platform: TargetPlatform.android));
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
     final width = tester.getSize(find.byType(Scaffold)).width;
     _push('page');
     await tester.pump();
@@ -164,7 +200,7 @@ void main() {
     await _frames(tester, 1);
 
     expect(find.byType(SnapshotWidget), findsNothing);
-    expect(_opacityAbove(tester, 'page'), inExclusiveRange(0.25, 1));
+    expect(_opacityAbove(tester, 'page'), inExclusiveRange(0, 1));
     final arriving = tester.getTopLeft(find.byType(Scaffold).last).dx;
     expect(arriving, inExclusiveRange(0, width / 3));
     // The page it covers moves the other way.
@@ -200,6 +236,223 @@ void main() {
     expect(find.text('page'), findsNothing);
     expect(tester.getTopLeft(find.byType(Scaffold)).dx, 0);
   });
+
+  testWidgets('a Material phone push hides the page below before the new '
+      'one is solid', (tester) async {
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
+    _push('page');
+    await tester.pump();
+    var arrived = false;
+    while (find.text('home').evaluate().isNotEmpty) {
+      // A route lays out offstage for its first frame.
+      if (find.text('page').evaluate().isEmpty) {
+        await _frames(tester, 1);
+        continue;
+      }
+      final arriving = _opacityAbove(tester, 'page');
+      final below = _shownBelow(tester, 'home');
+      // Never two pages read through each other, and never a blank frame.
+      expect(arriving > 0.3 && below > 0.3, isFalse);
+      expect(arriving + below, greaterThan(0.25));
+      // Once the new page is solid, its last few dp uncover nothing.
+      if (arriving == 1) {
+        arrived = true;
+        expect(below, 0);
+      }
+      await _frames(tester, 1);
+      if (tester.binding.hasScheduledFrame == false) break;
+    }
+    expect(arrived, isTrue);
+  });
+
+  for (final opaque in [true, false]) {
+    testWidgets('a Material Android push skips the page behind a solid veil '
+        '(opaque: $opaque)', (tester) async {
+      const key = Key('covered page');
+      final title = ValueNotifier('home');
+      addTearDown(title.dispose);
+      await _pumpApp(
+        tester,
+        material.copyWith(
+          platform: TargetPlatform.android,
+          scaffoldBackgroundColor: opaque ? Colors.white : Colors.white70,
+        ),
+        size: _phone,
+        home: RepaintBoundary(
+          key: key,
+          child: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: title,
+              builder: (_, value, _) => Text(value),
+            ),
+          ),
+        ),
+      );
+      final page = tester.renderObject(find.byKey(key));
+      final home = tester.state(find.byType(Scaffold));
+      _push('page');
+      await tester.pump();
+      await _frames(tester, 2);
+      expect(_shownBelow(tester, 'home'), greaterThan(0));
+      expect(page.debugLayer!.attached, isTrue);
+
+      // Sample the part of the push after the veil finishes fading in.
+      await _frames(tester, 2);
+      expect(_shownBelow(tester, 'home'), opaque ? 0 : greaterThan(0));
+      var framesInScene = 0;
+      for (var frame = 0; frame < 32; frame++) {
+        await tester.pump(const Duration(microseconds: 8333));
+        if (page.debugLayer!.attached) framesInScene++;
+      }
+      expect(find.text('home'), findsOneWidget);
+      expect(framesInScene, opaque ? 0 : 32);
+
+      title.value = 'updated';
+      await tester.pumpAndSettle();
+      _navigatorKey.currentState!.pop();
+      await tester.pump();
+      await _frames(tester, 1);
+      expect(page.debugLayer!.attached, isTrue);
+      expect(find.text('updated'), findsOneWidget);
+      expect(tester.state(find.byType(Scaffold).first), same(home));
+      await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets('a Material phone push lands as the card a pop leaves as', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
+    final width = tester.getSize(find.byType(Scaffold)).width;
+    bool outlined() => tester
+        .widgetList<DecoratedBox>(
+          find.ancestor(
+            of: find.text('page'),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .any(
+          (box) =>
+              box.position == DecorationPosition.foreground &&
+              (box.decoration as BoxDecoration).border != null,
+        );
+    _push('page');
+    await tester.pump();
+    await _frames(tester, 3);
+    expect(
+      tester.getRect(find.byType(Scaffold).last).width,
+      lessThan(width - 1),
+    );
+    expect(outlined(), isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(Scaffold).last).width, width);
+    expect(outlined(), isFalse);
+  });
+
+  testWidgets('a Material phone pop keeps the page below apart from the '
+      'card', (tester) async {
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
+    final width = tester.getSize(find.byType(Scaffold)).width;
+    _push('page');
+    await tester.pumpAndSettle();
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    var outlined = false;
+    var frames = 0;
+    while (find.text('page').evaluate().isNotEmpty) {
+      final card = tester.getRect(find.byType(Scaffold).last);
+      final below = _shownBelow(tester, 'home');
+      // Solid all the way off, so it is never read through.
+      expect(_opacityAbove(tester, 'page'), 1);
+      // Under most of the card the page below stays faded to the page
+      // colour, whatever that colour is, and clears as the card leaves.
+      if (card.left < width / 2) expect(below, lessThanOrEqualTo(0.75));
+      if (card.width < width - 1) {
+        outlined |= tester
+            .widgetList<DecoratedBox>(
+              find.ancestor(
+                of: find.text('page'),
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .any(
+              (box) =>
+                  box.position == DecorationPosition.foreground &&
+                  (box.decoration as BoxDecoration).border != null,
+            );
+      }
+      await _frames(tester, 1);
+      if (++frames > 40) break;
+    }
+    expect(outlined, isTrue);
+    await tester.pumpAndSettle();
+    expect(_shownBelow(tester, 'home'), 1);
+  });
+
+  for (final interfaceSize in <double?>[null, 0.8, 1.3]) {
+    testWidgets('a wide Android window moves its pages as far as a phone '
+        '(interface size: $interfaceSize)', (tester) async {
+      await _pumpApp(
+        tester,
+        material.copyWith(platform: TargetPlatform.android),
+        size: const Size(1280, 800),
+        interfaceSize: interfaceSize,
+      );
+      // Distances are in the app's dp; the rects here are window pixels. A
+      // tablet's own scale comes on top of the Interface size.
+      final scale =
+          1280 / MediaQuery.sizeOf(tester.element(find.text('home'))).width;
+      _push('page');
+      await tester.pump();
+      // Its first frame starts about as far in as a large phone's does, and
+      // the page below moves no further either.
+      await _frames(tester, 1);
+      // Measured at the centre: the page lands as a card drawn in around it.
+      final first = tester.getCenter(find.byType(Scaffold).last).dx - 640;
+      expect(first, inInclusiveRange(150 * scale, 160 * scale));
+      var furthest = 0.0;
+      for (var frame = 0; frame < 30; frame++) {
+        await _frames(tester, 1);
+        final pages = find.byType(Scaffold);
+        if (pages.evaluate().length < 2) break;
+        final dx = tester.getTopLeft(pages.first).dx;
+        if (dx < furthest) furthest = dx;
+      }
+      expect(furthest, inInclusiveRange(-120 * scale, -80 * scale));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(Scaffold).last).dx, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // On Back the card draws in by 32 dp a side at most.
+      _navigatorKey.currentState!.pop();
+      await tester.pump();
+      var narrowest = 1280.0;
+      for (var frame = 0; frame < 12; frame++) {
+        await _frames(tester, 1);
+        final pages = find.byType(Scaffold);
+        if (pages.evaluate().length < 2) break;
+        final card = tester.getRect(pages.last).width;
+        if (card < narrowest) narrowest = card;
+      }
+      expect(
+        narrowest,
+        inInclusiveRange(1280 - 64.5 * scale, 1280 - 20 * scale),
+      );
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('low-end Material Android scales a live card without a filter', (
     tester,
@@ -249,9 +502,74 @@ void main() {
     expect(find.text('during'), findsNothing);
   });
 
+  testWidgets('a wide pane grows into place by a phone\'s few dp', (
+    tester,
+  ) async {
+    Future<double> startsAt(double width) async {
+      await tester.pumpWidget(
+        Theme(
+          data: material,
+          child: Center(
+            child: SizedBox(
+              width: width,
+              height: 400,
+              child: MaterialTabTransition(
+                scale: const AlwaysStoppedAnimation(
+                  MaterialTabTransition.enterScale,
+                ),
+                opacity: kAlwaysCompleteAnimation,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester
+          .widget<Transform>(find.byType(Transform))
+          .transform
+          .entry(0, 0);
+    }
+
+    // A phone's page starts at 0.92; a wider pane's edges move 36 dp.
+    expect(await startsAt(412), closeTo(0.92, 0.0001));
+    expect(700 * (1 - await startsAt(700)), closeTo(36, 0.01));
+  });
+
+  for (final interfaceSize in [0.8, 1.3]) {
+    testWidgets('a wide tab page moves 36 dp at interface size '
+        '$interfaceSize', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const page = ValueKey('tab page');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: material,
+          builder: (context, child) =>
+              AdaptiveUiScaler(userScale: interfaceSize, child: child!),
+          home: MaterialTabTransition(
+            scale: const AlwaysStoppedAnimation(
+              MaterialTabTransition.enterScale,
+            ),
+            opacity: kAlwaysCompleteAnimation,
+            child: const SizedBox.expand(key: page),
+          ),
+        ),
+      );
+      // The page is laid out in dp and measured here in window pixels.
+      final scale =
+          1280 / MediaQuery.sizeOf(tester.element(find.byKey(page))).width;
+      final travel = 1280 - tester.getRect(find.byKey(page)).width;
+      expect(travel / scale, closeTo(36, 0.01));
+    });
+  }
+
   testWidgets('low-end Material tabs fade through the solid shell color', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     const color = Color(0xff123456);
     final opacity = AnimationController(vsync: tester, value: 0.25);
     addTearDown(opacity.dispose);
@@ -488,7 +806,7 @@ void main() {
     final android = material.copyWith(platform: TargetPlatform.android);
 
     testWidgets('the page follows the finger as a card', (tester) async {
-      await _pumpApp(tester, android);
+      await _pumpApp(tester, android, size: _phone);
       observe(() => [_navigatorKey.currentState]);
       final width = tester.getSize(find.byType(Scaffold)).width;
       _push('page');

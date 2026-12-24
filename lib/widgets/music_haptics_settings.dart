@@ -4,6 +4,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 
 /// Sensitivity and strength sliders shown under the music haptics switch.
@@ -35,26 +36,28 @@ class _MusicHapticsSettingsState extends ConsumerState<MusicHapticsSettings> {
       final percent = '${(value * 100).round()}%';
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (context.isMornye)
-              Text('$label: $percent')
-            else
-              SliderValueHeader(
-                title: label,
-                value: percent,
-                enabled: widget.enabled,
+        child: SliderHoldScope(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (context.isMornye)
+                Text('$label: $percent')
+              else
+                SliderValueHeader(
+                  title: label,
+                  value: percent,
+                  enabled: widget.enabled,
+                ),
+              AppSlider(
+                value: value,
+                divisions: 20,
+                label: percent,
+                semanticLabel: label,
+                onChanged: widget.enabled ? draft : null,
+                onChangeEnd: widget.enabled ? save : null,
               ),
-            AppSlider(
-              value: value,
-              divisions: 20,
-              label: percent,
-              semanticLabel: label,
-              onChanged: widget.enabled ? draft : null,
-              onChangeEnd: widget.enabled ? save : null,
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }

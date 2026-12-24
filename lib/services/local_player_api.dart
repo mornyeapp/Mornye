@@ -172,9 +172,7 @@ class LocalPlayerArtwork {
     try {
       final file = uri.isScheme('file')
           ? File.fromUri(uri)
-          : (await CoverCacheManager.instance.getFileFromCache(
-              uri.toString(),
-            ))?.file;
+          : (await CoverCacheManager.stored(uri.toString()))?.file;
       if (file == null) return null;
       if (await file.length() > 16 * 1024 * 1024) return null;
       final bytes = await shrinkLinkCover(

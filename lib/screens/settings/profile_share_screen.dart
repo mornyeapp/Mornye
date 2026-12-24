@@ -23,28 +23,32 @@ import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/widget_capture.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/hires_report_view.dart' show HiResSongColors;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
-/// Minutes under an hour, hours above: one decimal under ten hours.
+/// Minutes under an hour, hours above: one decimal under ten hours, and
+/// none for a whole hour.
 String profileDuration(BuildContext context, int milliseconds) {
   final minutes = (milliseconds / 60000).round();
   if (minutes < 60) return context.l10n.listeningStatsMinutes(minutes);
   final hours = milliseconds / 3600000;
-  return context.l10n.profileHours(
-    NumberFormat.decimalPatternDigits(
-      locale: Localizations.localeOf(context).toLanguageTag(),
-      decimalDigits: hours < 10 ? 1 : 0,
-    ).format(hours),
-  );
+  final format =
+      NumberFormat.decimalPattern(
+          Localizations.localeOf(context).toLanguageTag(),
+        )
+        ..minimumFractionDigits = 0
+        ..maximumFractionDigits = hours < 10 ? 1 : 0;
+  return context.l10n.profileHours(format.format(hours));
 }
 
 String _percent(BuildContext context, double share) =>
@@ -396,7 +400,7 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
     final l10n = context.l10n;
     final box = _shareButtonKey.currentContext?.findRenderObject();
     final origin = box is RenderBox && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
+        ? AdaptiveUiScale.windowRectOf(context, box)
         : null;
     setState(() => _sharing = true);
     try {
@@ -419,7 +423,12 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DesktopTopRowPage(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = context.tokens;
@@ -429,13 +438,15 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
       textStyle: WidgetStatePropertyAll(theme.textTheme.titleMedium),
     );
     return Scaffold(
-      appBar: AppBar(
-        leading: AppIconButton(
-          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          icon: const AppIcon(Icons.close),
-          onPressed: () => Navigator.of(context).maybePop(),
+      appBar: DesktopTopRowBar(
+        bar: AppBar(
+          leading: AppIconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            icon: const AppIcon(Icons.close),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          title: Text(l10n.profileShare),
         ),
-        title: Text(l10n.profileShare),
       ),
       body: SafeArea(
         top: false,
@@ -1418,7 +1429,6 @@ class _ShareRow extends StatelessWidget {
             child: Text(
               '$rank',
               style: TextStyle(
-                // The first place stands out.
                 color: rank == 1 ? ink.foreground : ink.secondary,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,

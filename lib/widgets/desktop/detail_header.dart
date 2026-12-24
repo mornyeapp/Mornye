@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -10,9 +12,14 @@ import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// Space below a desktop detail page, so its last rows clear the floating
 /// player.
@@ -23,6 +30,10 @@ const double _toolbarHeight = 52;
 /// The largest Mornye header artwork, and its distance from the pane's edge,
 /// the album list's own.
 const double _mornyeArtworkMaxSize = 270;
+
+/// The details' width under which Mornye's header actions leave the column
+/// beside the artwork: the narrowest any window gives at the default size.
+const double _mornyeActionsRoom = 280;
 const double _mornyeInset = TrackTableLayout.albumListInset;
 
 /// The height of the Mornye toolbar's back button and capsule.
@@ -75,6 +86,8 @@ TextStyle desktopDetailSubtitleStyle(BuildContext context) {
 ///
 /// A Mornye header with artwork sets [description] just over [actions];
 /// the header grows past the artwork when the two need more room.
+///
+/// [toolbarSearch] is a compact field set before the toolbar's buttons.
 List<Widget> desktopDetailHeaderSlivers(
   BuildContext context, {
   required String title,
@@ -92,9 +105,11 @@ List<Widget> desktopDetailHeaderSlivers(
   Widget? leading,
   Color? backgroundColor,
   double? compactArtworkSize,
+  Widget? toolbarSearch,
 }) {
   final theme = Theme.of(context);
   final mornye = context.isMornye;
+  final refreshed = materialRefreshedLayout(context);
   // A Mornye info page's smaller header: the cover at this side, a smaller
   // title, and the details from the cover's top.
   final compact = mornye ? compactArtworkSize : null;
@@ -104,14 +119,28 @@ List<Widget> desktopDetailHeaderSlivers(
   final trailing = [...?appBarActions, ?more];
 
   Widget details(BuildContext context, BoxConstraints constraints) {
+    final fromWidth = desktopDetailArtworkSize(
+      constraints.maxWidth,
+      mornye: mornye,
+    );
+    // A short Material window keeps rows in view under a smaller cover.
     final side =
         compact ??
-        desktopDetailArtworkSize(constraints.maxWidth, mornye: mornye);
+        (mornye
+            ? fromWidth
+            : math.min(
+                fromWidth,
+                math.max(120.0, MediaQuery.sizeOf(context).height * 0.4),
+              ));
     final gap = compact != null ? 20.0 : (mornye ? 32.0 : 28.0);
     final textWidth = (constraints.maxWidth - side - gap).clamp(
       0.0,
       double.infinity,
     );
+    // Too narrow beside the artwork, Mornye's actions go under it instead.
+    final actionsBelow =
+        mornye && actions != null && textWidth < _mornyeActionsRoom;
+    final besideActions = actionsBelow ? null : actions;
     final radius = circularArtwork
         ? side / 2
         : (compact != null ? 6.0 : (mornye ? 8.0 : 20.0));
@@ -126,7 +155,9 @@ List<Widget> desktopDetailHeaderSlivers(
               offset: Offset(0, compact != null ? 4 : 8),
             )
           : BoxShadow(
-              color: Colors.black.withValues(alpha: 0.18),
+              color: Theme.of(
+                context,
+              ).colorScheme.shadow.withValues(alpha: 0.18),
               blurRadius: 18,
               offset: const Offset(0, 6),
             ),
@@ -195,80 +226,91 @@ List<Widget> desktopDetailHeaderSlivers(
             )
           : ClipRRect(borderRadius: corners, child: artwork(context, side)),
     );
+    Widget withActions(Widget header) => !actionsBelow
+        ? header
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [header, const SizedBox(height: 18), actions],
+          );
     // The notes end 22 pt over the actions, as measured; the details keep
     // at least 12 pt above them.
     if (description != null && mornye && compact == null) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          cover,
-          SizedBox(width: gap),
-          Expanded(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: side),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 39.5, bottom: 12),
-                    child: text,
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      description,
-                      if (actions != null) ...[
-                        const SizedBox(height: 22),
-                        actions,
+      return withActions(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            cover,
+            SizedBox(width: gap),
+            Expanded(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: side),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 39.5, bottom: 12),
+                      child: text,
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        description,
+                        if (besideActions != null) ...[
+                          const SizedBox(height: 22),
+                          besideActions,
+                        ],
                       ],
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
-    return SizedBox(
-      height: side,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          cover,
-          SizedBox(width: gap),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: compact != null ? 2 : (mornye ? 39.5 : 0),
-                    ),
-                    child: Align(
-                      alignment: textAlignment,
-                      // Large text scales down instead of overflowing the
-                      // artwork's height.
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
+    return withActions(
+      SizedBox(
+        height: side,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            cover,
+            SizedBox(width: gap),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: compact != null ? 2 : (mornye ? 39.5 : 0),
+                      ),
+                      child: Align(
                         alignment: textAlignment,
-                        child: SizedBox(width: textWidth, child: text),
+                        // Large text scales down instead of overflowing the
+                        // artwork's height.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: textAlignment,
+                          child: SizedBox(width: textWidth, child: text),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (actions != null)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: actions,
-                  ),
-              ],
+                  if (besideActions != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: besideActions,
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -286,6 +328,8 @@ List<Widget> desktopDetailHeaderSlivers(
                     iconSize: 18,
                     onPressed: () => Navigator.maybePop(context),
                   )
+                : refreshed
+                ? const BarBackButton()
                 : AppIconButton(
                     tooltip: MaterialLocalizations.of(
                       context,
@@ -299,61 +343,143 @@ List<Widget> desktopDetailHeaderSlivers(
     context,
     AppMotionSpec(context.tokens.motionFast, Curves.linear),
   );
+  // The field keeps its own fill, out of the buttons' circles.
+  List<Widget>? withSearch(List<Widget>? buttons, Widget? field) =>
+      field == null
+      ? buttons
+      : [
+          field,
+          if (buttons != null && buttons.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            ...buttons,
+          ],
+        ];
 
+  final toolbarEnd = refreshed
+      ? detailHeaderEdgeInset(context)
+      : mornye
+      ? 8.0
+      : 16.0;
   return [
-    SliverLayoutInfoBuilder(
-      select: (constraints) =>
-          appBarTitle != null || (!mornye && constraints.scrollOffset > 200),
-      builder: (context, showTitle) {
-        return SliverAppBar(
-          pinned: true,
-          automaticallyImplyLeading: false,
-          toolbarHeight: _toolbarHeight,
-          // Mornye controls float over the pane.
-          backgroundColor: mornye
-              ? Colors.transparent
-              : backgroundColor ?? theme.colorScheme.surface,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: mornye ? 0 : null,
-          titleSpacing: 0,
-          title: AnimatedOpacity(
-            opacity: showTitle ? 1 : 0,
-            duration: titleFade.duration,
-            curve: titleFade.curve,
-            child: Text(
-              appBarTitle ?? title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+    DesktopTopRow(
+      trailing: toolbarEnd,
+      child: SliverLayoutInfoBuilder(
+        select: (constraints) =>
+            appBarTitle != null || (!mornye && constraints.scrollOffset > 200),
+        builder: (context, showTitle) {
+          // A refreshed bar is a phone's: a 56 dp row, the back button's
+          // circle at the edge inset, actions in the same circle, the word
+          // after the button.
+          if (refreshed) {
+            return SliverAppBar(
+              pinned: true,
+              automaticallyImplyLeading: false,
+              // Material frosts the page that passes under its bar.
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+              flexibleSpace: FrostedBarSpace(
+                color: backgroundColor ?? theme.colorScheme.surface,
+                child: const SizedBox.expand(),
+              ),
+              centerTitle: false,
+              titleSpacing: back == null ? inset : 0,
+              title: AnimatedOpacity(
+                opacity: showTitle ? 1 : 0,
+                duration: titleFade.duration,
+                curve: titleFade.curve,
+                child: Text(
+                  appBarTitle ?? title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+              leadingWidth: back == null
+                  ? null
+                  : BarBackButton.slotWidth(context),
+              leading: back == null || back is BarBackButton
+                  ? back
+                  : Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: detailHeaderEdgeInset(context),
+                      ),
+                      child: AppIconButtonTone(
+                        style: barControlStyle(theme.colorScheme),
+                        child: back,
+                      ),
+                    ),
+              actionsPadding: EdgeInsetsDirectional.only(end: toolbarEnd),
+              actions: withSearch(
+                barActions(context, trailing.isEmpty ? null : trailing),
+                toolbarSearch,
+              ),
+            );
+          }
+          return SliverAppBar(
+            pinned: true,
+            automaticallyImplyLeading: false,
+            toolbarHeight: _toolbarHeight,
+            // Mornye controls float over the pane.
+            backgroundColor: mornye
+                ? Colors.transparent
+                : backgroundColor ?? theme.colorScheme.surface,
+            surfaceTintColor: Colors.transparent,
+            scrolledUnderElevation: mornye ? 0 : null,
+            flexibleSpace: mornye
+                ? desktopRowFrost(context, color: backgroundColor)
+                : null,
+            titleSpacing: 0,
+            title: AnimatedOpacity(
+              opacity: showTitle ? 1 : 0,
+              duration: titleFade.duration,
+              curve: titleFade.curve,
+              child: Text(
+                appBarTitle ?? title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          ),
-          leadingWidth: _toolbarHeight + 12,
-          leading: back == null
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: EdgeInsetsDirectional.only(start: mornye ? 8 : 16),
-                  child: Align(
-                    alignment: mornye
-                        ? AlignmentDirectional.centerStart
-                        : Alignment.center,
-                    child: back,
+            leadingWidth: _toolbarHeight + 12,
+            leading: back == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: EdgeInsetsDirectional.only(start: mornye ? 8 : 16),
+                    child: Align(
+                      alignment: mornye
+                          ? AlignmentDirectional.centerStart
+                          : Alignment.center,
+                      child: back,
+                    ),
                   ),
-                ),
-          actionsPadding: EdgeInsetsDirectional.only(end: mornye ? 8 : 16),
-          actions: trailing.isEmpty
-              ? null
-              : mornye
-              ? [
-                  MornyeActionCapsule(
-                    extent: _mornyeToolbarExtent,
-                    children: trailing,
-                  ),
-                ]
-              : trailing,
-        );
-      },
+            actionsPadding: EdgeInsetsDirectional.only(end: toolbarEnd),
+            actions: withSearch(
+              trailing.isEmpty
+                  ? null
+                  : mornye
+                  ? [
+                      MornyeActionCapsule(
+                        extent: _mornyeToolbarExtent,
+                        children: trailing,
+                      ),
+                    ]
+                  : trailing,
+              // Mornye sets the field on glass of its own, as the list passes
+              // under the bar.
+              toolbarSearch == null || !mornye
+                  ? toolbarSearch
+                  : MornyeActionCapsule(
+                      extent: _mornyeToolbarExtent,
+                      inset: 0,
+                      children: [toolbarSearch],
+                    ),
+            ),
+          );
+        },
+      ),
     ),
     SliverToBoxAdapter(
       child: Padding(

@@ -83,6 +83,23 @@ const _track = MediaItem(id: 'track', title: 'A song', artist: 'An artist');
 ThemeData _theme(bool mornye) =>
     mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light();
 
+/// Clicks the player's button with [key], which the Material player shows
+/// while a mouse rests on it.
+Future<void> _tapInPlayer(WidgetTester tester, String key) async {
+  final island = find.byKey(const ValueKey('desktop-player-island'));
+  TestGesture? mouse;
+  if (island.evaluate().isNotEmpty) {
+    mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getRect(island).centerLeft + const Offset(90, 0));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+  await mouse?.removePointer();
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -325,7 +342,7 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('shows a scrollbar and the wheel reaches the last category', (
+      testWidgets('has a scrollbar and the wheel reaches the last category', (
         tester,
       ) async {
         // A short window: the last categories start below the fold.
@@ -370,7 +387,7 @@ void main() {
         expect(tester.takeException(), isNull);
       }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-      testWidgets('the single list shows a scrollbar', (tester) async {
+      testWidgets('the single list has a scrollbar', (tester) async {
         await setWindow(tester, 600);
         await tester.pumpWidget(
           app(
@@ -480,8 +497,7 @@ void main() {
         final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
         expect(lyrics, findsNothing);
 
-        await tester.tap(find.byKey(const ValueKey('desktop-player-lyrics')));
-        await tester.pumpAndSettle();
+        await _tapInPlayer(tester, 'desktop-player-lyrics');
         expect(lyrics, findsOneWidget);
         expect(
           tester.getSize(lyrics).width,
@@ -506,8 +522,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(upNext, findsOneWidget);
 
-        await tester.tap(find.byKey(const ValueKey('desktop-player-up-next')));
-        await tester.pumpAndSettle();
+        await _tapInPlayer(tester, 'desktop-player-up-next');
         expect(desktopInspectorPanel.value, isNull);
         expect(tester.takeException(), isNull);
       });
@@ -527,8 +542,31 @@ void main() {
         });
       }
 
-      testWidgets('floats over the content at 1000', (tester) async {
-        await pumpShell(tester, 1000);
+      if (!mornye) {
+        testWidgets('sits beside a page with room for it and stays on Escape', (
+          tester,
+        ) async {
+          await pumpShell(tester, 1000);
+          await pressShortcut(tester, LogicalKeyboardKey.keyL);
+          final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
+          final content = tester.getRect(
+            find.ancestor(
+              of: find.text('content'),
+              matching: find.byType(Center),
+            ),
+          );
+          expect(content.right, tester.getRect(lyrics).left);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          expect(lyrics, findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+      }
+
+      // Material floats it once the page beside it would be under 560 dp.
+      final narrow = mornye ? 1000.0 : 900.0;
+      testWidgets('floats over the content at $narrow', (tester) async {
+        await pumpShell(tester, narrow);
         await pressShortcut(tester, LogicalKeyboardKey.keyL);
         final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
         expect(lyrics, findsOneWidget);
@@ -538,8 +576,8 @@ void main() {
             matching: find.byType(Center),
           ),
         );
-        expect(content.right, 1000);
-        expect(tester.getRect(lyrics).right, 1000);
+        expect(content.right, narrow);
+        expect(tester.getRect(lyrics).right, narrow);
         expect(tester.getRect(lyrics).left, lessThan(content.right));
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -674,16 +712,14 @@ void main() {
         );
 
         // A window that is not full screen shows lyrics in the panel.
-        await tester.tap(find.byKey(const ValueKey('desktop-player-lyrics')));
-        await tester.pumpAndSettle();
+        await _tapInPlayer(tester, 'desktop-player-lyrics');
         expect(player, findsNothing);
         expect(inspectorLyrics, findsOneWidget);
         desktopInspectorPanel.value = null;
 
         desktopWindowFullScreen.value = true;
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('desktop-player-lyrics')));
-        await tester.pumpAndSettle();
+        await _tapInPlayer(tester, 'desktop-player-lyrics');
         expect(player, findsOneWidget);
         expect(
           find.byKey(const ValueKey('desktop-now-playing-lyrics')),

@@ -122,7 +122,7 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
     }
     final bitrate = entry.bitrate ?? 0;
     if (bitrate > 0) {
-      return '${(bitrate / 1000).round()}k${format.isEmpty ? '' : ' $format'}';
+      return '${bitrate}k${format.isEmpty ? '' : ' $format'}';
     }
     return format;
   }
@@ -205,10 +205,12 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
       l10n: l10n,
     );
     final delete = ref.read(songLeftoversProvider).deleteDuplicate;
-    final failed = await work.run(() async {
+    bool stopped() => work.cancelled || !mounted || route?.isActive == false;
+    var failed = 0;
+    await work.run(() async {
       final (:deleted, :skipped) = await deleteReviewedDuplicateCopies(
         plan: plan,
-        cancelled: () => work.cancelled || !mounted || route?.isActive == false,
+        cancelled: stopped,
         onProgress: (current, total) {
           work.update(current: current);
           setState(() {
@@ -216,7 +218,12 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
             _notice = context.l10n.duplicatesChecking(current, total);
           });
         },
-        deleteFile: delete,
+        deleteFile: (path, verify) async {
+          final removed = await delete(path, verify);
+          // Copies that Cancel left alone did not fail.
+          if (!removed && !stopped()) failed++;
+          return removed;
+        },
         removePhysicalFile: (path) async {
           // A download may also be indexed by a scan. Clear both references so
           // playlist resolution by ISRC finds the surviving file, not a ghost.
@@ -232,15 +239,13 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
           }
         },
       );
-      if (!mounted || route?.isActive == false) work.cancel();
-      final failed = plan.entriesToDelete.length - deleted;
+      if (stopped()) work.cancel();
       work.failed = deleted == 0 && failed > 0;
       work.summary = [
         if (deleted > 0 || failed == 0) l10n.snackbarDeletedTracks(deleted),
         if (failed > 0) l10n.duplicatesCopiesNotDeleted(failed),
         if (skipped > 0) l10n.duplicatesVerificationFailed,
       ].join('\n');
-      return failed;
     });
     if (!mounted) return;
     _notice = work.summary;
@@ -605,23 +610,44 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?_buildNotice(context, colorScheme),
-          ExpressiveButton(
-            onPressed: _deleteActionInProgress
-                ? null
-                : () => _keepBestAll(groups),
-            style: FilledButton.styleFrom(
-              backgroundColor: colorScheme.error,
-              foregroundColor: colorScheme.onError,
+          // A phone keeps the deleting action quiet: red outline and label.
+          if (materialPhoneLayout(context))
+            ExpressiveButton(
+              outlined: true,
+              onPressed: _deleteActionInProgress
+                  ? null
+                  : () => _keepBestAll(groups),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colorScheme.error,
+                side: BorderSide(color: colorScheme.error),
+              ),
+              icon: _deleteActionInProgress
+                  ? AppLoadingIndicator(
+                      size: 18,
+                      strokeWidth: 2,
+                      color: colorScheme.error,
+                    )
+                  : const Icon(Icons.delete_sweep_outlined),
+              child: Text(context.l10n.duplicatesKeepBestAll),
+            )
+          else
+            ExpressiveButton(
+              onPressed: _deleteActionInProgress
+                  ? null
+                  : () => _keepBestAll(groups),
+              style: FilledButton.styleFrom(
+                backgroundColor: colorScheme.error,
+                foregroundColor: colorScheme.onError,
+              ),
+              icon: _deleteActionInProgress
+                  ? AppLoadingIndicator(
+                      size: 18,
+                      strokeWidth: 2,
+                      color: colorScheme.onError,
+                    )
+                  : const Icon(Icons.delete_sweep_outlined),
+              child: Text(context.l10n.duplicatesKeepBestAll),
             ),
-            icon: _deleteActionInProgress
-                ? AppLoadingIndicator(
-                    size: 18,
-                    strokeWidth: 2,
-                    color: colorScheme.onError,
-                  )
-                : const Icon(Icons.delete_sweep_outlined),
-            child: Text(context.l10n.duplicatesKeepBestAll),
-          ),
         ],
       ),
     );
@@ -654,7 +680,10 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${first.artistName} • ${group.isrc}',
+                      [
+                        if (first.artistName.isNotEmpty) first.artistName,
+                        group.isrc,
+                      ].join(' • '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -679,11 +708,11 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
             dense: true,
             title: Row(
               children: [
-                AudioQualityBadge(
-                  label: _qualityLabel(group.entries[i]),
-                  colorScheme: colorScheme,
-                ),
-                const SizedBox(width: 8),
+                if (_qualityLabel(group.entries[i]) case final label
+                    when label.isNotEmpty) ...[
+                  AudioQualityBadge(label: label, colorScheme: colorScheme),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: Text(
                     _displayPath(group.entries[i].filePath),

@@ -9,6 +9,7 @@ import 'package:mornye/services/link/client/link_client_library.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
+import 'package:mornye/services/link/client/link_pairing_exchange.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
@@ -24,6 +25,7 @@ LinkPairingTarget linkTestTarget(
   bool pairing = true,
   LinkPublicEndpoint? publicEndpoint,
   List<String>? features,
+  bool canPair = true,
 }) => LinkPairingTarget(
   address: 'https://$host:47710',
   info: LinkServerInfo(
@@ -34,9 +36,60 @@ LinkPairingTarget linkTestTarget(
     fingerprint: linkTestFingerprint(serverId),
     pairing: pairing,
     publicEndpoint: publicEndpoint,
-    features: features,
+    features: canPair
+        ? [...?features, LinkHostFeatures.pairExchange]
+        : features,
   ),
 );
+
+/// The phone's half of pairing without its cryptography, which the Rust
+/// tests cover: messages name what they were made from.
+class FakeLinkPairingExchange implements LinkPairingExchange {
+  final started = <Map<String, String>>[];
+
+  /// What a computer that knows the secret answers `pair/finish` with.
+  static const computerConfirm = 'computer confirms';
+
+  @override
+  Future<({String id, String message})> start({
+    required String method,
+    required String secret,
+    required String deviceId,
+    required String serverId,
+    required String fingerprint,
+  }) async {
+    started.add({
+      'method': method,
+      'secret': secret,
+      'deviceId': deviceId,
+      'serverId': serverId,
+      'fingerprint': fingerprint,
+    });
+    return (id: '${started.length}', message: 'phone message');
+  }
+
+  @override
+  Future<String> confirm(String id, String message) async =>
+      'phone confirms $message';
+
+  @override
+  Future<bool> verify(String id, String confirm) async =>
+      confirm == computerConfirm;
+
+  @override
+  Future<({String value, String commitment})> commit({
+    required String deviceId,
+    required String fingerprint,
+  }) async => (value: 'phone value', commitment: 'commitment');
+
+  @override
+  Future<String> code({
+    required String deviceId,
+    required String fingerprint,
+    required String value,
+    required String hostValue,
+  }) async => '$value $hostValue $fingerprint';
+}
 
 class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
   FakeLinkSession(this.server, this.apiKey);
@@ -65,6 +118,13 @@ class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
 
   @override
   bool get activeOriginUsesSystemTrust => usingSystemTrust;
+
+  @override
+  bool matchesApiKey(String apiKey) => this.apiKey == apiKey;
+
+  bool get hasStateListener => _states.hasListener;
+
+  bool get hasMessageListener => _messages.hasListener;
 
   void emit(LinkConnectionState state, [LinkSessionIssue? reason]) {
     connectionState = state;
@@ -96,6 +156,7 @@ class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
   }) => throw UnimplementedError();
 
   @override
@@ -251,16 +312,27 @@ class FakeLinkPairing implements LinkPairingApi {
   /// Desktops [probe] finds, by host.
   final targets = <String, LinkPairingTarget>{};
   final probes = <({Uri address, String? expectedFingerprint})>[];
+
+  /// The secrets given to [pair], and where they came from.
   final pins = <String>[];
+  final methods = <LinkPairingMethod>[];
   final devices = <LinkDeviceIdentity>[];
   final requestCancellations = <LinkPairingCancellation>[];
-  final requestPending = <bool>[];
+
+  /// The code a host's owner is asked to compare.
+  static const code = '483920';
+
+  /// Whether that owner was asked; false on a network the host trusts.
+  bool requestCompared = true;
   String key = 'key-1';
   LinkPairingError? probeError;
   LinkPairingError? error;
   LinkPairingError? requestError;
 
-  /// Holds `pairWithoutPin` after it reports pending, as a host waiting for
+  /// What `pair` throws that is no pairing error, as failing storage does.
+  Object? pairFailure;
+
+  /// Holds `pairWithoutPin` after it reports the code, as a host waiting for
   /// approval does; a cancellation seen once it is released throws.
   Completer<void>? requestHold;
 
@@ -284,12 +356,15 @@ class FakeLinkPairing implements LinkPairingApi {
   @override
   Future<LinkPairingResult> pair(
     LinkPairingTarget target, {
-    required String pin,
+    required String secret,
     required LinkDeviceIdentity device,
+    LinkPairingMethod method = LinkPairingMethod.pin,
   }) async {
-    pins.add(pin);
+    pins.add(secret);
+    methods.add(method);
     devices.add(device);
     if (error case final error?) throw LinkPairingException(error);
+    if (pairFailure case final failure?) throw failure;
     return LinkPairingResult(
       apiKey: key,
       serverId: target.info.serverId,
@@ -303,25 +378,23 @@ class FakeLinkPairing implements LinkPairingApi {
     LinkPairingTarget target, {
     required LinkDeviceIdentity device,
     required LinkPairingCancellation cancellation,
-    void Function(bool pending)? onPending,
+    void Function(String code)? onCode,
   }) async {
     devices.add(device);
     requestCancellations.add(cancellation);
-    onPending?.call(true);
-    requestPending.add(true);
+    if (requestCompared) onCode?.call(code);
     if (requestError case final error?) throw LinkPairingException(error);
     if (requestHold case final hold?) await hold.future;
     if (cancellation.isCancelled) {
       throw const LinkPairingException(LinkPairingError.cancelled);
     }
     onRequestApproved?.call(cancellation);
-    onPending?.call(false);
-    requestPending.add(false);
     return LinkPairingResult(
       apiKey: key,
       serverId: target.info.serverId,
       name: target.info.name,
       fingerprint: target.fingerprint,
+      compared: requestCompared,
     );
   }
 }
@@ -369,6 +442,12 @@ class LinkClientHarness {
   bool localNetworkAllowed = true;
   bool onWifi = true;
 
+  /// Addresses whose server does not hold the certificate it announces.
+  final impostors = <String>{};
+
+  /// Holds the check of a found address back until it completes.
+  Completer<void>? proof;
+
   List<Override> get overrides => [
     linkClientSupportedProvider.overrideWithValue(supported),
     linkClientEnvironmentProvider.overrideWithValue(
@@ -391,6 +470,10 @@ class LinkClientHarness {
           }
         },
         onLocalNetwork: () async => onWifi,
+        holdsCertificate: (address, _) async {
+          await proof?.future;
+          return !impostors.contains(address);
+        },
         networkChanges: networkChanges,
         updateBackgroundConnection: (name) async {
           backgroundConnections.add(name);
@@ -417,6 +500,8 @@ class LinkClientHarness {
       container.read(linkClientControllerProvider.notifier);
   LinkClientState get state => container.read(linkClientControllerProvider);
   LinkClientApi? get active => container.read(linkActiveClientProvider);
+  LinkClientApi? clientFor(String serverId) =>
+      container.read(linkClientForServerProvider(serverId));
 
   /// Keeps the controller alive, as the app root does, and waits for it to
   /// load.

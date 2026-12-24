@@ -1,5 +1,7 @@
 package com.zarz.mornye
 
+import android.app.HandoffActivityData
+import android.app.HandoffActivityDataRequestInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,6 +16,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
@@ -40,7 +43,8 @@ import java.io.File
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicReference
 
-class MainActivity: DiscordRpcActivity() {
+// Android runs it as MornyeActivity; ".MainActivity" is now a launcher alias.
+open class MainActivity: DiscordRpcActivity() {
     // Mirrors audio_service's AudioServiceFragmentActivity: the shared engine
     // is owned by AudioServicePlugin's FlutterEngineCache. Without the
     // cached-engine-id + shouldDestroyEngineWithHost overrides, the activity
@@ -88,18 +92,21 @@ class MainActivity: DiscordRpcActivity() {
     private val LARGE_JSON_RESULT_FILE_KEY = "__json_file"
     private val LARGE_JSON_RESULT_FILE_THRESHOLD_BYTES = 256 * 1024
     private var keyboardDismissalPending = false
+    private val displayRefresh = FlutterDisplayRefresh(this)
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     internal var backendChannel: MethodChannel? = null
     internal var audioOutputChannel: MethodChannel? = null
     internal var concertCalendarChannel: MethodChannel? = null
     internal var surfaceChannel: MethodChannel? = null
     internal var systemBarsChannel: MethodChannel? = null
+    internal var appIconChannel: MethodChannel? = null
     internal var surfaceRenderer: FlutterRenderer? = null
     internal var surfaceListener: FlutterUiDisplayListener? = null
     internal val coreBackend: CoreBackend by lazy { createCoreBackend(applicationContext) }
     private val nativeBackendMethods = setOf(
         "isAndroidTv",
         "getAndroidSdkVersion",
+        "openPlayerWidgetSettings",
         "setScreenAwake",
         "isCharging",
         "getBackendImplementations",
@@ -150,6 +157,8 @@ class MainActivity: DiscordRpcActivity() {
         "safCreateFromPath",
         "safWriteSidecarFromPath",
         "safCreateIfAbsentFromPath",
+        "safFreeBytes",
+        "safTransferFile",
         "safCreateUniqueFromPath",
         "safCreateCollisionAwareFromPath",
         "writeTempToSaf",
@@ -420,10 +429,18 @@ class MainActivity: DiscordRpcActivity() {
         AudioServicePlugin.getFlutterEngine(this)
         super.onCreate(savedInstanceState)
         requestHighestRefreshRate()
+        repairAppIcon()
         handleVerificationNotificationIntent(intent)
         handleExtensionOAuthIntent(intent)
         PlayerWidgetBridge.handleIntent(intent)
+        // A restored activity still carries the request it was first opened with.
+        if (savedInstanceState == null) AppActionBridge.handleIntent(intent)
+        Handoff.enable(this)
     }
+
+    @RequiresApi(Build.VERSION_CODES.CINNAMON_BUN)
+    override fun onHandoffActivityDataRequested(info: HandoffActivityDataRequestInfo): HandoffActivityData =
+        Handoff.data(this)
 
     /**
      * Asks Android for the display's highest refresh rate at the resolution
@@ -469,9 +486,16 @@ class MainActivity: DiscordRpcActivity() {
             packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
             packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
 
+    override fun onStart() {
+        super.onStart()
+        if (!isTelevisionDevice()) flutterEngine?.let(displayRefresh::start)
+    }
+
     override fun onStop() {
+        displayRefresh.stop()
         keyboardDismissalPending = !isTelevisionDevice()
         super.onStop()
+        applyAppIconAfterLeaving()
     }
 
     override fun onPostResume() {
@@ -502,6 +526,7 @@ class MainActivity: DiscordRpcActivity() {
         handleVerificationNotificationIntent(intent)
         handleExtensionOAuthIntent(intent)
         PlayerWidgetBridge.handleIntent(intent)
+        AppActionBridge.handleIntent(intent)
     }
 
     internal fun reportLibraryScanError(path: String, operation: String, message: String) {
@@ -529,6 +554,8 @@ class MainActivity: DiscordRpcActivity() {
         audioOutputChannel = null
         systemBarsChannel?.setMethodCallHandler(null)
         systemBarsChannel = null
+        appIconChannel?.setMethodCallHandler(null)
+        appIconChannel = null
         unregisterSurfaceChannel()
         libraryStorageReceiver?.let {
             try {
@@ -566,6 +593,7 @@ class MainActivity: DiscordRpcActivity() {
         registerConcertCalendarChannel(messenger)
         registerAudioOutputChannel(messenger)
         registerSystemBarsChannel(messenger)
+        registerAppIconChannel(messenger)
         registerSurfaceChannel(flutterEngine)
 
         attachProgressStreams(messenger)
@@ -584,7 +612,14 @@ class MainActivity: DiscordRpcActivity() {
         }
 
         channel.setMethodCallHandler { call, result ->
-            scope.launch {
+            // Flutter already calls on Main. Start the two checks that gate
+            // the first frame without posting them behind the first layout.
+            val dispatcher = when {
+                call.method == "ensureInstallMarker" -> Dispatchers.IO
+                call.method == "isAndroidTv" -> Dispatchers.Main.immediate
+                else -> Dispatchers.Main
+            }
+            scope.launch(dispatcher) {
                 try {
                     if (call.method !in nativeBackendMethods && dispatchBackendApplication(call, result)) {
                         return@launch
@@ -592,6 +627,10 @@ class MainActivity: DiscordRpcActivity() {
                     when (call.method) {
                         "isAndroidTv" -> result.success(isTelevisionDevice())
                         "getAndroidSdkVersion" -> result.success(Build.VERSION.SDK_INT)
+                        "openPlayerWidgetSettings" -> {
+                            PlayerWidgetConfigurationActivity.openFromSettings(this@MainActivity)
+                            result.success(true)
+                        }
                         "processPendingExtensionCallbacks" -> {
                             processPendingExtensionCallbacks()
                             result.success(null)
@@ -629,6 +668,8 @@ class MainActivity: DiscordRpcActivity() {
                         "safCreateFromPath" -> handleSafCreateFromPath(call, result)
                         "safWriteSidecarFromPath" -> handleSafWriteSidecarFromPath(call, result)
                         "safCreateIfAbsentFromPath" -> handleSafCreateIfAbsentFromPath(call, result)
+                        "safFreeBytes" -> handleSafFreeBytes(call, result)
+                        "safTransferFile" -> handleSafTransferFile(call, result)
                         "safCreateUniqueFromPath" -> handleSafCreateUniqueFromPath(call, result)
                         "safCreateCollisionAwareFromPath" -> handleSafCreateCollisionAwareFromPath(call, result)
                         "openContentUri" -> handleOpenContentUri(call, result)
@@ -654,7 +695,7 @@ class MainActivity: DiscordRpcActivity() {
                         "reEnrichFile" -> handleReEnrichFile(call, result)
                         "startDownloadService" -> handleStartDownloadService(call, result)
                         "stopDownloadService" -> {
-                            DownloadService.stop(this@MainActivity)
+                            DownloadService.stop(this@MainActivity, call.argument<Int>("paused_songs") ?: 0)
                             result.success(null)
                         }
                         "updateDownloadServiceProgress" -> handleUpdateDownloadServiceProgress(call, result)

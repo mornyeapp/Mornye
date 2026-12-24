@@ -9,6 +9,7 @@ import 'package:mornye/services/link/features/link_phone_player.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 
@@ -60,7 +61,7 @@ MediaItem linkMediaItem(PlayableMedia media) => MediaItem(
 
 /// A [LinkClientApi] that records what the features send and answers from
 /// [onGet] and [onPost].
-class FakeLinkClient implements LinkClientApi {
+class FakeLinkClient implements LinkClientApi, LinkHostPermissionsClient {
   FakeLinkClient({
     this.server = linkTestServer,
     this.connectionState = LinkConnectionState.connected,
@@ -100,6 +101,22 @@ class FakeLinkClient implements LinkClientApi {
     _states.add(state);
   }
 
+  /// What the host allows; null, as an older host says.
+  @override
+  Set<LinkPermission>? hostPermissions;
+
+  final _permissions = StreamController<Set<LinkPermission>?>.broadcast(
+    sync: true,
+  );
+
+  @override
+  Stream<Set<LinkPermission>?> get hostPermissionChanges => _permissions.stream;
+
+  void setHostPermissions(Set<LinkPermission>? next) {
+    hostPermissions = next;
+    _permissions.add(next);
+  }
+
   /// The `player.state` messages sent so far.
   List<LinkPlayerState> get sentStates => [
     for (final message in sent)
@@ -120,9 +137,13 @@ class FakeLinkClient implements LinkClientApi {
     return reply;
   }
 
+  /// While set, posts wait for it, as a slow network.
+  Completer<void>? holdPost;
+
   @override
   Future<Object?> post(String op, Map<String, dynamic> body) async {
     posts.add((op: op, body: body));
+    await holdPost?.future;
     final reply = onPost?.call(op, body);
     if (reply is Exception) throw reply;
     return reply ?? {'ok': true};
@@ -136,15 +157,19 @@ class FakeLinkClient implements LinkClientApi {
   Future<void> Function(String name, int size, void Function(int sent) sent)?
   whileUploading;
 
-  /// The file names uploaded so far, with their bytes.
   final uploads = <({String name, List<int> bytes})>[];
+
+  /// What each file name was uploaded for.
+  final purposes = <String, String?>{};
 
   @override
   Future<void> upload(
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
   }) async {
+    purposes[name] = purpose;
     final failure = onUpload?.call(name);
     if (failure != null) throw failure;
     final bytes = await file.readAsBytes();
@@ -160,6 +185,7 @@ class FakeLinkClient implements LinkClientApi {
   Future<void> close() async {
     await _states.close();
     await _messages.close();
+    await _permissions.close();
   }
 }
 
@@ -173,6 +199,18 @@ class FakePhonePlayer implements LinkPhonePlayer {
 
   final calls = <String>[];
   final _changes = StreamController<void>.broadcast(sync: true);
+
+  /// While set, [playQueue] and [enqueue] wait for it, as a slow lookup.
+  Completer<void>? holdPlayQueue;
+  Completer<void>? holdEnqueue;
+
+  /// While set, [seek] waits for it, as a player slow to move.
+  Completer<void>? holdSeek;
+
+  /// Grows with each [playQueue]; a test grows it for a queue the person
+  /// replaced on the phone.
+  @override
+  int queueGeneration = 0;
 
   ({List<PlayableMedia> items, int index, Duration position, bool playing})?
   played;
@@ -217,6 +255,8 @@ class FakePhonePlayer implements LinkPhonePlayer {
     required bool playing,
     bool? shuffle,
   }) async {
+    await holdPlayQueue?.future;
+    queueGeneration++;
     calls.add('playQueue');
     played = (items: items, index: index, position: position, playing: playing);
     update(
@@ -250,6 +290,7 @@ class FakePhonePlayer implements LinkPhonePlayer {
 
   @override
   Future<void> seek(Duration position) async {
+    await holdSeek?.future;
     calls.add('seek ${position.inMilliseconds}');
     update(_with(positionMs: position.inMilliseconds));
   }
@@ -289,6 +330,74 @@ class FakePhonePlayer implements LinkPhonePlayer {
     calls.add('volume $value');
     update(_with(volume: value));
   }
+
+  /// As the app's player: after the current entry when [playNext], else at
+  /// the end; an empty queue starts with them.
+  @override
+  Future<void> enqueue(
+    List<PlayableMedia> items, {
+    required bool playNext,
+  }) async {
+    await holdEnqueue?.future;
+    calls.add('enqueue${playNext ? ' next' : ''} ${items.length}');
+    final added = [for (final item in items) linkMediaItem(item)];
+    if (snapshot.current == null) {
+      update(_with(queue: added, index: 0, playing: true, positionMs: 0));
+      return;
+    }
+    final queue = [...snapshot.queue];
+    queue.insertAll(playNext ? snapshot.index + 1 : queue.length, added);
+    update(_with(queue: queue));
+  }
+
+  @override
+  Future<void> prepend(List<PlayableMedia> items) async {
+    calls.add('prepend ${items.length}');
+    update(
+      _with(
+        queue: [
+          for (final item in items) linkMediaItem(item),
+          ...snapshot.queue,
+        ],
+        index: snapshot.index + items.length,
+      ),
+    );
+  }
+
+  @override
+  Future<void> move(int from, int to) async {
+    calls.add('move $from $to');
+    final queue = [...snapshot.queue];
+    final entry = queue.removeAt(from);
+    queue.insert(to, entry);
+    var index = snapshot.index;
+    if (index == from) {
+      index = to;
+    } else if (from < index && to >= index) {
+      index--;
+    } else if (from > index && to <= index) {
+      index++;
+    }
+    update(_with(queue: queue, index: index));
+  }
+
+  @override
+  Future<void> remove(List<MediaItem> entries) async {
+    calls.add('remove ${entries.length}');
+    final current = snapshot.current;
+    final queue = [
+      for (final item in snapshot.queue)
+        if (!entries.any((entry) => identical(entry, item))) item,
+    ];
+    update(
+      _with(
+        queue: queue,
+        index: current == null
+            ? -1
+            : queue.indexWhere((item) => identical(item, current)),
+      ),
+    );
+  }
 }
 
 /// A [LinkLibraryLookup] over fixed records.
@@ -297,6 +406,9 @@ class FakeLibraryLookup implements LinkLibraryLookup {
 
   final List<LinkLocalTrack> tracks;
   final queries = <String>[];
+
+  /// While set, [byMatchKey] waits for it, as a slow Library.
+  Completer<void>? hold;
 
   @override
   Future<LinkLocalTrack?> recordFor({
@@ -322,6 +434,7 @@ class FakeLibraryLookup implements LinkLibraryLookup {
   @override
   Future<List<LinkLocalTrack>> byMatchKey(String matchKey) async {
     queries.add('key $matchKey');
+    await hold?.future;
     return [
       for (final track in tracks)
         if (linkMatchKey(track.media.title, track.media.artist) == matchKey)
@@ -367,7 +480,6 @@ class FakeLibraryRows {
   List<Map<String, dynamic>> rows;
   final queries = <QueueLibraryDbQuery>[];
 
-  /// The Library revision the library sees.
   LinkPhoneLibraryRevision revision = (
     downloads: 0,
     library: 0,

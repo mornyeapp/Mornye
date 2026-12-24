@@ -18,6 +18,7 @@ class LinkServerRecord {
     this.publicAddress,
     this.suggestedPublicAddress,
     this.publicAddressInvalid = false,
+    this.libraryId,
   });
 
   final String serverId;
@@ -52,6 +53,11 @@ class LinkServerRecord {
   /// disabled until the person edits it.
   final bool publicAddressInvalid;
 
+  /// The id of the library the host serves, the same on every computer
+  /// whose library holds the same files (one NAS folder shared by two
+  /// computers); null for an older host or an empty library.
+  final String? libraryId;
+
   /// Whether the host has the optional ability [feature].
   bool supports(String feature) => features?.contains(feature) ?? true;
 
@@ -67,6 +73,7 @@ class LinkServerRecord {
     Object? publicAddress = _keepPublicAddress,
     Object? suggestedPublicAddress = _keepPublicAddress,
     bool? publicAddressInvalid,
+    Object? libraryId = _keepLibraryId,
   }) => LinkServerRecord(
     serverId: serverId,
     name: name ?? this.name,
@@ -86,6 +93,9 @@ class LinkServerRecord {
         ? this.suggestedPublicAddress
         : suggestedPublicAddress as String?,
     publicAddressInvalid: publicAddressInvalid ?? this.publicAddressInvalid,
+    libraryId: identical(libraryId, _keepLibraryId)
+        ? this.libraryId
+        : libraryId as String?,
   );
 
   /// The same record with what the host announced in [info] or a welcome.
@@ -93,15 +103,18 @@ class LinkServerRecord {
     required String platform,
     required List<String>? features,
     String? suggestedPublicAddress,
+    String? libraryId,
   }) =>
       platform == this.platform &&
           listEquals(features, this.features) &&
-          suggestedPublicAddress == this.suggestedPublicAddress
+          suggestedPublicAddress == this.suggestedPublicAddress &&
+          libraryId == this.libraryId
       ? this
       : copyWith(
           platform: platform,
           features: features,
           suggestedPublicAddress: suggestedPublicAddress,
+          libraryId: libraryId,
         );
 
   Map<String, dynamic> toJson() => {
@@ -116,6 +129,7 @@ class LinkServerRecord {
     'publicAddress': ?publicAddress,
     'suggestedPublicAddress': ?suggestedPublicAddress,
     if (publicAddressInvalid) 'publicAddressInvalid': true,
+    'libraryId': ?libraryId,
   };
 
   static LinkServerRecord? fromJson(Object? json) {
@@ -142,12 +156,14 @@ class LinkServerRecord {
       publicAddress: linkPublicUrl(json['publicAddress']),
       suggestedPublicAddress: linkPublicUrl(json['suggestedPublicAddress']),
       publicAddressInvalid: json['publicAddressInvalid'] == true,
+      libraryId: linkLibraryIdFromJson(json['libraryId']),
     );
   }
 }
 
 const Object _keepFeatures = Object();
 const Object _keepPublicAddress = Object();
+const Object _keepLibraryId = Object();
 
 enum LinkConnectionState { disconnected, connecting, connected }
 
@@ -175,11 +191,43 @@ abstract interface class LinkClientApi {
 
   /// `PUT /mornye/v1/files/<name>` with the bytes of [file], `<name>` being
   /// a [TrackRef.fileId] and an audio extension. [onProgress] gets the bytes
-  /// sent so far. Throws [LinkException].
+  /// sent so far. [purpose], the wire name of `player` or `transfers`, says
+  /// what it is for, so a refusal names it. Throws [LinkException].
   Future<void> upload(
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
+  });
+}
+
+/// A session that continues an upload the desktop holds part of, when the
+/// desktop announces [LinkTransferFeatures.uploadResume] (contract 13.10).
+abstract interface class LinkResumableUploads {
+  /// The bytes of [name] the desktop holds from this phone of the source
+  /// [version], [size] bytes long; 0 for none. [purpose] as for
+  /// [LinkClientApi.upload]. Throws [LinkException].
+  Future<int> heldBytes(
+    String name, {
+    required String version,
+    required int size,
+    String? purpose,
+  });
+
+  /// [LinkClientApi.upload] of [file] from byte [offset] on, the rest of
+  /// [version]. From an [offset] above 0 it names [sha256], the base64
+  /// SHA-256 of all of [file], which the joined file must have.
+  /// [onProgress] counts from the start of the file. Throws
+  /// [LinkException]: `conflict` when the desktop holds another offset,
+  /// `mismatch` when the joined file is another (its bytes are gone).
+  Future<void> uploadFrom(
+    String name,
+    File file, {
+    required String version,
+    required int offset,
+    String? sha256,
+    void Function(int sent)? onProgress,
+    String? purpose,
   });
 }
 

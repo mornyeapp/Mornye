@@ -139,7 +139,7 @@ void main() {
     expect(800 - trailing.right, moreOrLessEquals(leading.left));
   });
 
-  testWidgets('the dense size fits a desktop bar and disables without songs', (
+  testWidgets('the computer size is the mini pair with previous', (
     tester,
   ) async {
     final scheme = ColorScheme.fromSeed(seedColor: Colors.teal);
@@ -149,7 +149,7 @@ void main() {
         home: Scaffold(
           body: Center(
             child: SizedBox(
-              width: 192,
+              width: ExpressivePlaybackTransport.denseWidth,
               child: ExpressivePlaybackTransport(
                 colorScheme: scheme,
                 playing: false,
@@ -161,6 +161,8 @@ void main() {
                 onPlayPause: null,
                 onPrevious: null,
                 onNext: null,
+                wrapButton: (slot, button) =>
+                    KeyedSubtree(key: ValueKey('slot $slot'), child: button),
               ),
             ),
           ),
@@ -170,9 +172,12 @@ void main() {
     await tester.pumpAndSettle();
     final previous = tester.getRect(findByTooltip('Previous'));
     final play = tester.getRect(findByTooltip('Play'));
-    expect(previous.height, moreOrLessEquals(40));
-    expect(previous.width, moreOrLessEquals(48));
-    expect(play.width, moreOrLessEquals(64));
+    final next = tester.getRect(findByTooltip('Next'));
+    expect(previous.size, const Size(44, 44));
+    expect(play.size, const Size(60, 44));
+    expect(next.size, previous.size);
+    expect(next.right - previous.left, ExpressivePlaybackTransport.denseWidth);
+    expect(tester.getRect(find.byKey(const ValueKey('slot 1'))), play);
     await tester.tap(findByTooltip('Play'), warnIfMissed: false);
     expect(tester.takeException(), isNull);
   });

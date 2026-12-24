@@ -30,6 +30,7 @@ import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/collection_header_actions.dart';
 import 'package:mornye/widgets/album_description.dart';
@@ -77,7 +78,7 @@ class _AlbumCache {
   static void set(String key, _CachedAlbum album) => _cache.set(key, album);
 }
 
-class AlbumScreen extends ConsumerStatefulWidget {
+class AlbumScreen extends ConsumerStatefulWidget implements WideContentPage {
   final String albumId;
   final String albumName;
   final String? coverUrl;
@@ -120,6 +121,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         SelectionModeMixin<AlbumScreen>,
         CollapsingHeaderScrollMixin<AlbumScreen> {
   final _historySnapshot = TrackHistorySnapshot();
+  final _backdrop = CollectionBackdrop();
   List<Track>? _tracks;
   String? _fetchedName;
   bool _isLoading = false;
@@ -339,7 +341,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         _audioTraits = (audioTraits != null && audioTraits.isNotEmpty)
             ? audioTraits
             : _audioTraits;
-        _error = null;
+        _error = tracks.isEmpty ? context.l10n.errorNoTracksFound : null;
         _isLoading = false;
       });
       if (waitingForName) _recordAlbumAccess();
@@ -552,6 +554,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: ErrorCard(
+                title: _error == context.l10n.errorNoTracksFound
+                    ? null
+                    : context.l10n.albumLoadFailedTitle,
                 error: _error!,
                 colorScheme: colorScheme,
                 onRetry: _fetchTracks,
@@ -658,9 +663,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                   : missingCover(48)),
         );
 
-    final headerImage = fullHeaderUrl == null
-        ? missingCover(80)
-        : artwork(fullHeaderUrl, bgCacheWidth);
+    final headerImage = _backdrop.resolve(
+      context,
+      (fullHeaderUrl, bgCacheWidth, colorScheme, widget.coverPreview),
+      () => fullHeaderUrl == null
+          ? missingCover(80)
+          : artwork(fullHeaderUrl, bgCacheWidth),
+    );
 
     final Widget background = hasMotion
         ? MotionHeaderBanner(videoUrl: motionUrl, fallback: headerImage)
@@ -718,6 +727,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 extensionId: widget.extensionId,
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    : !context.isMornye
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         color: HeaderPalette.of(header).primary,
                         fontSize: context.tokens.headerSubtitleSize,
@@ -768,6 +779,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               if (isDesktopPlatform)
                 HeaderToolbarActions(
                   actions: (toolbar, ref) => [
+                    ?_transferAlbum(tracks, artistName),
                     ?linkDownloadOnDesktopAction(
                       toolbar,
                       ref,
@@ -931,7 +943,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                     width: 32,
                     child: Center(
                       child: Text(
-                        '${track.trackNumber ?? 0}',
+                        (track.trackNumber ?? 0) > 0
+                            ? '${track.trackNumber}'
+                            : '-',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w500,
@@ -975,7 +989,14 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     List<String> ids,
   ) {
     final selectedCount = selectedIds.length;
+    final transfer = selectedTracksTransferButton(
+      barContext,
+      ref,
+      _selectedTracks(tracks),
+      exitSelectionMode,
+    );
     final addToPlaylist = SelectionActionButton(
+      id: SelectionActionId.addToPlaylist,
       icon: Icons.playlist_add,
       label: barContext.l10n.collectionAddToPlaylist,
       colorScheme: colorScheme,
@@ -988,6 +1009,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             },
     );
     final download = SelectionActionButton(
+      id: SelectionActionId.download,
       icon: Icons.download_rounded,
       label: '${barContext.l10n.dialogDownload} ($selectedCount)',
       onPressed: selectedCount == 0
@@ -1001,10 +1023,16 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       // A Mornye computer lays the capsules in one row, as the Library's.
       children: barContext.isMornye && isDesktopPlatform
           ? [
-              SelectionActionGrid(children: [addToPlaylist, download]),
+              SelectionActionGrid(
+                children: [addToPlaylist, ?transfer, download],
+              ),
             ]
           : [
               SizedBox(width: double.infinity, child: addToPlaylist),
+              if (transfer != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(width: double.infinity, child: transfer),
+              ],
               const SizedBox(height: 8),
               SizedBox(width: double.infinity, child: download),
             ],
@@ -1069,6 +1097,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         album: _albumName,
         artist: _albumArtists(tracks, artistName),
       );
+
+  ContextMenuAction? _transferAlbum(List<Track> tracks, String? artistName) =>
+      collectionDeviceTransferAction(context, ref, tracks, (
+        title: _playlistName(tracks, artistName) ?? _albumName,
+        id: 'catalog-album:${widget.extensionId}:${widget.albumId}',
+      ));
 
   void _shareAlbum(List<Track> tracks, String? artistName) => showSongShare(
     context,
@@ -1153,6 +1187,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           ],
         [
           ?onDesktop,
+          ?_transferAlbum(tracks, artistName),
           ContextMenuAction(
             icon: Icons.open_in_new_rounded,
             label: l10n.openInOtherServices,

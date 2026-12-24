@@ -7,11 +7,19 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopHairline, DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
     show DesktopSheetButtons;
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show connectedRowRadius, materialRefreshedLayout, settingsGroupColor;
+import 'package:mornye/utils/adaptive_layout.dart'
+    show desktopReadingMaxWidth, wideListInset;
 
 /// A short editorial preview below the album controls, with a full reading sheet.
 class AlbumDescription extends StatefulWidget {
@@ -113,6 +121,7 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
         if (context.isMornye && isDesktopPlatform) {
           return _desktopPanel(context, text);
         }
+        if (materialRefreshedLayout(context)) return _boxSheet(context, text);
         // As tall as the text, up to most of the screen.
         return ConstrainedBox(
           constraints: BoxConstraints(
@@ -215,6 +224,40 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The Material reading sheet, or dialog on a computer: the app's sheet
+  /// title, with its close button, over the text.
+  Widget _boxSheet(BuildContext context, TextSpan text) {
+    final theme = Theme.of(context);
+    final tokens = context.tokens;
+    return AppBottomSheet(
+      key: const ValueKey('album-description-sheet'),
+      title: widget.title,
+      titleTrailing: AppIconButton(
+        icon: const AppIcon(Icons.close_rounded),
+        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      maxHeightFactor: 0.9,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          tokens.gapXl,
+          tokens.gapSm,
+          tokens.gapXl,
+          tokens.gapXl,
+        ),
+        child: SelectionArea(
+          child: Text.rich(
+            text,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              height: 1.45,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -324,7 +367,7 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
             ? Rect.fromLTRB(0, lastTop, side(fadeStart), height)
             : Rect.fromLTRB(fadeStart, lastTop, width, height);
         void open() => _showFullDescription(context, text);
-        return GestureDetector(
+        return TvTapTarget(
           behavior: HitTestBehavior.opaque,
           onTap: open,
           child: SizedBox(
@@ -371,6 +414,82 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
           ),
         );
       },
+    );
+  }
+
+  /// The Material preview: the notes in a box of the rows below, on the
+  /// list's own column at any width, which opens the full text.
+  Widget _boxPreview(BuildContext context, TextSpan text, String more) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tokens = context.tokens;
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    final edge = tokens.gapLg + wideListInset(context);
+    final box = LayoutBuilder(
+      builder: (context, constraints) {
+        final hasMore = _measureHasMore(
+          context,
+          constraints.maxWidth - 2 * tokens.gapLg,
+          style,
+        );
+        return ExpressivePressable(
+          color: settingsGroupColor(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: connectedRowRadius(context, first: true, last: true),
+          ),
+          onTap: hasMore ? () => _showFullDescription(context, text) : null,
+          child: Padding(
+            padding: EdgeInsets.all(tokens.gapLg),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  ),
+                ),
+                if (hasMore) ...[
+                  SizedBox(width: tokens.gapSm),
+                  Text(
+                    more,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    return Padding(
+      key: const ValueKey('album-description-box'),
+      // The rows below keep their own gap to it.
+      padding: EdgeInsets.fromLTRB(
+        edge,
+        widget.underSheetEdge ? 0 : tokens.gapSm,
+        edge,
+        0,
+      ),
+      // A computer keeps the lines to a reading length on a wide column.
+      child: isDesktopPlatform
+          ? Align(
+              alignment: AlignmentDirectional.topStart,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: desktopReadingMaxWidth,
+                ),
+                child: box,
+              ),
+            )
+          : box,
     );
   }
 
@@ -432,6 +551,9 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     final theme = Theme.of(context);
     final more = MaterialLocalizations.of(context).moreButtonTooltip;
     if (widget.inHeader) return _headerPreview(context, text, more);
+    if (materialRefreshedLayout(context)) {
+      return _boxPreview(context, text, more);
+    }
     final desktop = context.isMornye && isDesktopPlatform;
     final previewStyle = desktop
         ? theme.textTheme.bodyMedium?.copyWith(
@@ -526,7 +648,6 @@ class _ExceptRect extends CustomClipper<Path> {
   bool shouldReclip(_ExceptRect oldClipper) => oldClipper.rect != rect;
 }
 
-/// Only [rect].
 class _OnlyRect extends CustomClipper<Rect> {
   const _OnlyRect(this.rect);
 

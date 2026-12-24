@@ -64,6 +64,10 @@ class DownloadItem {
   final bool preserveQualityVariant;
   final String networkDownloadFolder;
 
+  /// The gone file this download stands in for. Its Library entries leave
+  /// once the download is done.
+  final String replacesMissingFile;
+
   const DownloadItem({
     required this.id,
     required this.track,
@@ -84,6 +88,7 @@ class DownloadItem {
     this.fromBatch = false,
     this.preserveQualityVariant = false,
     this.networkDownloadFolder = '',
+    this.replacesMissingFile = '',
   });
 
   DownloadItem copyWith({
@@ -106,6 +111,7 @@ class DownloadItem {
     bool? fromBatch,
     bool? preserveQualityVariant,
     String? networkDownloadFolder,
+    String? replacesMissingFile,
   }) {
     return DownloadItem(
       id: id ?? this.id,
@@ -135,6 +141,7 @@ class DownloadItem {
           preserveQualityVariant ?? this.preserveQualityVariant,
       networkDownloadFolder:
           networkDownloadFolder ?? this.networkDownloadFolder,
+      replacesMissingFile: replacesMissingFile ?? this.replacesMissingFile,
     );
   }
 

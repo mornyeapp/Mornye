@@ -51,6 +51,17 @@ void main() {
     }
   });
 
+  test('says where a flick will rest before it starts', () {
+    for (final (at, velocity) in [(50000.0, 3000.0), (99900.0, 6000.0)]) {
+      final glide = physics.createBallisticSimulation(list(at: at), velocity)!;
+      expect(
+        glide.x(double.infinity),
+        moreOrLessEquals(run(glide).rest, epsilon: 0.5),
+      );
+      expect(glide.isDone(double.infinity), isTrue);
+    }
+  });
+
   test('a fast flick goes further than the bounce carries it', () {
     final metrics = list();
     final bounce = const BouncingScrollPhysics().createBallisticSimulation(

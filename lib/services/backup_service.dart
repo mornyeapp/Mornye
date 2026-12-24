@@ -111,6 +111,10 @@ class BackupBundle {
   /// The audiobook folders, as `AudiobooksNotifier.exportJson` wrote them.
   final Map<String, dynamic> audiobooks;
 
+  /// Small stored choices by preference key, as `exportChoicesBackup` read
+  /// them; empty in a backup without them.
+  final Map<String, dynamic> choices;
+
   /// The extracted listening statistics and learning, as
   /// `writeLearningFile` wrote them; null in a backup without them.
   final String? learningPath;
@@ -131,6 +135,7 @@ class BackupBundle {
     this.radio = const {},
     this.podcasts = const {},
     this.audiobooks = const {},
+    this.choices = const {},
     this.learningPath,
     this.profile,
     this.hasHistory = true,
@@ -200,7 +205,9 @@ class BackupBundle {
       favoriteStationCount > 0 ||
       _listCount(radio, 'recents') > 0 ||
       followedShowCount > 0 ||
-      audiobookFolderCount > 0;
+      audiobookFolderCount > 0 ||
+      _listCount(podcasts, 'progress') > 0 ||
+      _listCount(audiobooks, 'progress') > 0;
 }
 
 class BackupService {
@@ -240,6 +247,7 @@ class BackupService {
     Map<String, dynamic> radio = const {},
     Map<String, dynamic> podcasts = const {},
     Map<String, dynamic> audiobooks = const {},
+    Map<String, dynamic> choices = const {},
     Future<void> Function(String path)? writeLearning,
   }) async {
     if (collectionsJson != null && collections.isNotEmpty) {
@@ -321,6 +329,7 @@ class BackupService {
           if (radio.isNotEmpty) 'radio': radio,
           if (podcasts.isNotEmpty) 'podcasts': podcasts,
           if (audiobooks.isNotEmpty) 'audiobooks': audiobooks,
+          if (choices.isNotEmpty) 'choices': choices,
         },
       };
       await writeBackupMetadata(
@@ -706,6 +715,7 @@ class BackupService {
         radio: parsed.radio,
         podcasts: parsed.podcasts,
         audiobooks: parsed.audiobooks,
+        choices: parsed.choices,
         temporaryDirectoryPath: staging.path,
       );
     } catch (error) {
@@ -763,6 +773,7 @@ class BackupService {
           radio: _mapOrEmpty(data['radio']),
           podcasts: _mapOrEmpty(data['podcasts']),
           audiobooks: _mapOrEmpty(data['audiobooks']),
+          choices: _mapOrEmpty(data['choices']),
           learningPath: result['learning_path'] as String?,
           temporaryDirectoryPath: stagingPath,
         );
@@ -920,6 +931,7 @@ class BackupService {
         radio: _mapOrEmpty(data['radio']),
         podcasts: _mapOrEmpty(data['podcasts']),
         audiobooks: _mapOrEmpty(data['audiobooks']),
+        choices: _mapOrEmpty(data['choices']),
         learningPath: learningPath,
         temporaryDirectoryPath: extractionDir.path,
       );
@@ -989,6 +1001,7 @@ class BackupService {
       radio: _mapOrEmpty(data['radio']),
       podcasts: _mapOrEmpty(data['podcasts']),
       audiobooks: _mapOrEmpty(data['audiobooks']),
+      choices: _mapOrEmpty(data['choices']),
     );
   }
 

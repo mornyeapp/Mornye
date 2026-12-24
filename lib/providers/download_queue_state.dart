@@ -213,6 +213,7 @@ class DownloadQueueState {
   final DownloadItem? currentDownload;
   final bool isProcessing;
   final bool isPaused;
+  final Set<String> checkingSessions;
   final String outputDir;
   final String filenameFormat;
   final String singleFilenameFormat;
@@ -226,6 +227,7 @@ class DownloadQueueState {
     this.currentDownload,
     this.isProcessing = false,
     this.isPaused = false,
+    this.checkingSessions = const {},
     this.outputDir = '',
     this.filenameFormat = '{artist} - {title}',
     this.singleFilenameFormat = '{title} - {artist}',
@@ -240,6 +242,7 @@ class DownloadQueueState {
     Object? currentDownload = _noChange,
     bool? isProcessing,
     bool? isPaused,
+    Set<String>? checkingSessions,
     String? outputDir,
     String? filenameFormat,
     String? singleFilenameFormat,
@@ -262,6 +265,9 @@ class DownloadQueueState {
           : currentDownload as DownloadItem?,
       isProcessing: isProcessing ?? this.isProcessing,
       isPaused: isPaused ?? this.isPaused,
+      checkingSessions: (isPaused ?? this.isPaused)
+          ? const {}
+          : checkingSessions ?? this.checkingSessions,
       outputDir: outputDir ?? this.outputDir,
       filenameFormat: filenameFormat ?? this.filenameFormat,
       singleFilenameFormat: singleFilenameFormat ?? this.singleFilenameFormat,
@@ -272,6 +278,34 @@ class DownloadQueueState {
           : reconnectRetry as DownloadQueueReconnectRetry?,
     );
   }
+
+  // Both native deltas and full snapshots carry the complete set of slow
+  // checks. It is transient and never belongs in a persisted download item.
+  DownloadQueueState withSessionChecks(Object? raw) {
+    if (isPaused || raw is! Map || raw.isEmpty) {
+      return checkingSessions.isEmpty
+          ? this
+          : copyWith(checkingSessions: const {});
+    }
+    final next = <String>{
+      for (final entry in raw.entries)
+        if (entry.key is String &&
+            entry.value is int &&
+            (entry.value as int) > 0)
+          (entry.key as String).toLowerCase(),
+    };
+    if (next.length == checkingSessions.length &&
+        checkingSessions.containsAll(next)) {
+      return this;
+    }
+    return copyWith(checkingSessions: Set.unmodifiable(next));
+  }
+
+  bool isCheckingSession(DownloadItem item) =>
+      !isPaused &&
+      item.status == DownloadStatus.downloading &&
+      checkingSessions.isNotEmpty &&
+      checkingSessions.contains(item.service.toLowerCase());
 
   int get queuedCount => items.isEmpty ? 0 : lookup.queuedCount;
   int get completedCount => items.isEmpty ? 0 : lookup.completedCount;

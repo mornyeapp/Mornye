@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderTransform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:mornye/widgets/player_underlay.dart';
 void main() {
   tearDown(() {
     NowPlayingRoute.moving.value = false;
+    NowPlayingRoute.growth.value = 0;
     NowPlayingRoute.coverLanding.value = false;
     MotionHeaderBanner.activeVideoCount.value = 0;
   });
@@ -156,6 +158,64 @@ void main() {
     NowPlayingRoute.moving.value = true;
     await tester.pump();
     expect(picture(tester).allowSnapshotting, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the live filter follows player growth and keeps taps', (
+    tester,
+  ) async {
+    var taps = 0;
+    final label = ValueNotifier('First');
+    addTearDown(label.dispose);
+    Widget shell(FilterQuality? quality) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: PlayerUnderlay(
+        enabled: false,
+        motionFilterQuality: quality,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => taps++,
+          child: ValueListenableBuilder(
+            valueListenable: label,
+            builder: (_, text, _) => Center(child: Text(text)),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(shell(FilterQuality.low));
+    final transform = tester.renderObject<RenderTransform>(
+      find.byType(PlayerUnderlay),
+    );
+    expect(transform.filterQuality, isNull);
+    final release = PlayerUnderlay.beginOverlayMotion();
+    addTearDown(release);
+    await tester.pump();
+    expect(transform.filterQuality, isNull);
+    release();
+
+    NowPlayingRoute.moving.value = true;
+    NowPlayingRoute.growth.value = 0.5;
+    await tester.pump();
+    expect(transform.filterQuality, FilterQuality.low);
+    expect(picture(tester).allowSnapshotting, isFalse);
+    label.value = 'Second';
+    await tester.pump();
+    await tester.tap(find.text('Second'));
+    expect(taps, 1);
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    // A shell without a filter still recedes but draws directly.
+    final width = tester.getRect(find.byType(GestureDetector).first).width;
+    await tester.pumpWidget(shell(null));
+    expect(transform.filterQuality, isNull);
+    expect(tester.getRect(find.byType(GestureDetector).first).width, width);
+    await tester.pumpWidget(shell(FilterQuality.low));
+    expect(transform.filterQuality, FilterQuality.low);
+
+    NowPlayingRoute.growth.value = 0;
+    await tester.pump();
+    expect(transform.filterQuality, isNull);
     expect(tester.takeException(), isNull);
   });
 

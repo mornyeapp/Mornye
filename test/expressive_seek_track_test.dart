@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/expressive_seek_track.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
@@ -19,6 +20,8 @@ Widget _host({
   Future<void> Function(Duration)? onSeek,
 }) => MaterialApp(
   theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
   home: MediaQuery(
     data: MediaQueryData(disableAnimations: reduceMotion),
     child: Directionality(

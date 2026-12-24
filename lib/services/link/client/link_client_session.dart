@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:mornye/services/link/client/link_client_http.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/utils/logger.dart';
@@ -34,6 +35,7 @@ enum LinkSessionIssue {
 /// A [LinkClientApi] the client controller can drive.
 abstract interface class LinkSession implements LinkClientApi {
   LinkSessionIssue? get issue;
+  bool matchesApiKey(String apiKey);
 
   /// Connects and keeps reconnecting until [dispose].
   void start();
@@ -228,7 +230,12 @@ bool _validOp(String op) =>
 /// over at once elsewhere. The route that worked is kept until the network
 /// changes; [networkChanged] reconnects immediately and returns to the LAN
 /// when the phone is home again.
-class LinkClientSession implements LinkSession, LinkPublicOriginClient {
+class LinkClientSession
+    implements
+        LinkSession,
+        LinkPublicOriginClient,
+        LinkHostPermissionsClient,
+        LinkResumableUploads {
   LinkClientSession({
     required LinkServerRecord server,
     required String apiKey,
@@ -273,6 +280,8 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
 
   LinkServerRecord _server;
   final String _apiKey;
+  @override
+  bool matchesApiKey(String apiKey) => _apiKey == apiKey;
   final LinkDeviceIdentity _device;
   final HttpClient Function(LinkServerRecord server) _createHttpClient;
   final HttpClient Function(Uri origin)? _createPublicHttpClient;
@@ -290,6 +299,8 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
 
   final _states = StreamController<LinkConnectionState>.broadcast();
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
+  final _permissionChanges = StreamController<Set<LinkPermission>?>.broadcast();
+  Set<LinkPermission>? _hostPermissions;
   HttpClient? _http;
   Uri? _activeOrigin;
   var _activePublic = false;
@@ -351,6 +362,13 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   LinkSessionIssue? get issue => _issue;
 
   @override
+  Set<LinkPermission>? get hostPermissions => _hostPermissions;
+
+  @override
+  Stream<Set<LinkPermission>?> get hostPermissionChanges =>
+      _permissionChanges.stream;
+
+  @override
   Uri get activeOrigin => _origin;
 
   @override
@@ -383,6 +401,19 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     _state = next;
     _states.add(next);
   }
+
+  void _setHostPermissions(Set<LinkPermission>? next) {
+    if (_disposed || _samePermissions(_hostPermissions, next)) return;
+    _hostPermissions = next == null ? null : Set.unmodifiable(next);
+    _permissionChanges.add(_hostPermissions);
+  }
+
+  static bool _samePermissions(
+    Set<LinkPermission>? a,
+    Set<LinkPermission>? b,
+  ) => a == null || b == null
+      ? a == b
+      : a.length == b.length && a.containsAll(b);
 
   @override
   void start() {
@@ -719,7 +750,20 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
                 if (!welcome.isCompleted) welcome.complete(message);
                 return;
               }
-              if (attempt == _attempt) _messages.add(message);
+              if (attempt != _attempt) return;
+              switch (message['type']) {
+                case LinkPermissionMessages.permissions:
+                  _setHostPermissions(
+                    linkPermissionsFromJson(message['permissions']),
+                  );
+                  return;
+                case LinkPermissionMessages.refused:
+                  _log.w(
+                    'The host refused ${message['about']}: '
+                    '${message['permission']}',
+                  );
+              }
+              _messages.add(message);
             },
             onError: (Object error) {
               if (!welcome.isCompleted) {
@@ -749,6 +793,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
               'platform': _device.platform,
               'appVersion': _device.appVersion,
               'protocol': linkProtocolVersion,
+              'features': const [linkPermissionsFeature],
             }),
           );
           final reply = await beforeDeadline(
@@ -874,7 +919,10 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
             : '',
         features: linkHostFeaturesFromJson(reply['features']),
         suggestedPublicAddress: suggestedPublicAddress,
+        libraryId: linkLibraryIdFromJson(reply['libraryId']),
       );
+      // An older host says nothing and allows everything.
+      _setHostPermissions(linkPermissionsFromJson(reply['permissions']));
       _issue = null;
       _preferPublic = _activePublic;
       _lanPatience = false;
@@ -1031,14 +1079,70 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
+  }) => _put(name, file, query: {'for': ?purpose}, onProgress: onProgress);
+
+  @override
+  Future<int> heldBytes(
+    String name, {
+    required String version,
+    required int size,
+    String? purpose,
+  }) async {
+    _checkUploadName(name);
+    final answer = await get('files/$name', {
+      'version': version,
+      'size': '$size',
+      'for': ?purpose,
+    });
+    final offset = answer is Map ? answer['offset'] : null;
+    if (answer is! Map ||
+        answer['name'] != name ||
+        offset is! int ||
+        offset < 0 ||
+        offset > size) {
+      throw const LinkException(
+        LinkClientErrors.invalid,
+        'The computer answered for another file',
+      );
+    }
+    return offset;
+  }
+
+  @override
+  Future<void> uploadFrom(
+    String name,
+    File file, {
+    required String version,
+    required int offset,
+    String? sha256,
+    void Function(int sent)? onProgress,
+    String? purpose,
+  }) async => _put(
+    name,
+    file,
+    query: {
+      'version': version,
+      'size': '${await file.length()}',
+      'offset': '$offset',
+      'for': ?purpose,
+    },
+    // RFC 9530: the digest of the whole file, whatever part is sent.
+    digest: sha256 == null ? null : 'sha-256=:$sha256:',
+    offset: offset,
+    onProgress: onProgress,
+  );
+
+  Future<void> _put(
+    String name,
+    File file, {
+    Map<String, String>? query,
+    String? digest,
+    int offset = 0,
+    void Function(int sent)? onProgress,
   }) async {
     _ensureOpen();
-    final dot = name.lastIndexOf('.');
-    if (dot < 0 ||
-        !isLinkFileId(name.substring(0, dot)) ||
-        !linkUploadExtensions.contains(name.substring(dot + 1))) {
-      throw LinkException(LinkClientErrors.invalid, 'Invalid file name $name');
-    }
+    _checkUploadName(name);
     final origin = _origin;
     final LinkHttpResponse response;
     _inFlight++;
@@ -1046,11 +1150,17 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       if (!_activePublic) await _ensureAccess(origin);
       response = await linkHttpUpload(
         _client,
-        origin.replace(path: '$linkFilesPath/$name'),
+        origin.replace(
+          path: '$linkFilesPath/$name',
+          queryParameters: query == null || query.isEmpty ? null : query,
+        ),
         file,
-        headers: _authorization,
+        headers: {..._authorization, 'repr-digest': ?digest},
+        offset: offset,
         onProgress: onProgress,
         timeout: _requestTimeout,
+        // The computer reads all of a joined file before it answers.
+        answerTimeout: digest == null ? null : linkTransferProofTimeout,
       );
     } catch (error) {
       throw linkTransportException(error);
@@ -1058,6 +1168,15 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       _inFlight--;
     }
     _answer(response);
+  }
+
+  void _checkUploadName(String name) {
+    final dot = name.lastIndexOf('.');
+    if (dot < 0 ||
+        !isLinkFileId(name.substring(0, dot)) ||
+        !linkUploadExtensions.contains(name.substring(dot + 1))) {
+      throw LinkException(LinkClientErrors.invalid, 'Invalid file name $name');
+    }
   }
 
   void _ensureOpen() {
@@ -1086,5 +1205,6 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     _http = null;
     await _states.close();
     await _messages.close();
+    await _permissionChanges.close();
   }
 }

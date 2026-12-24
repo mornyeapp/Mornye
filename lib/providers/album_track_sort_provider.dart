@@ -57,7 +57,7 @@ AlbumTrackChoice albumTrackChoiceIn(
 
 /// The albums whose songs are not in album order.
 class AlbumTrackChoices extends Notifier<Map<String, AlbumTrackChoice>> {
-  static const _prefsKey = 'album_track_choices';
+  static const prefsKey = 'album_track_choices';
   Future<void>? _loading;
 
   @override
@@ -69,7 +69,7 @@ class AlbumTrackChoices extends Notifier<Map<String, AlbumTrackChoice>> {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final json = jsonDecode(prefs.getString(_prefsKey) ?? '{}');
+      final json = jsonDecode(prefs.getString(prefsKey) ?? '{}');
       if (json is! Map || json.isEmpty || !ref.mounted) return;
       state = {
         for (final entry in json.entries)
@@ -89,7 +89,6 @@ class AlbumTrackChoices extends Notifier<Map<String, AlbumTrackChoice>> {
   void setSort(AlbumTrackSortKey key, AlbumTrackSort sort) =>
       _set(key, AlbumTrackChoice(sort: sort, custom: of(key).custom));
 
-  /// Applies [songs], in their new order, as the album's custom order.
   void setCustom(AlbumTrackSortKey key, List<String> songs) => _set(
     key,
     AlbumTrackChoice(
@@ -104,13 +103,23 @@ class AlbumTrackChoices extends Notifier<Map<String, AlbumTrackChoice>> {
     unawaited(_save());
   }
 
+  /// Replaces the choices with [saved], the stored text of a backup.
+  Future<void> restoreFromBackup(String saved) async {
+    await _loading;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(prefsKey, saved);
+    if (!ref.mounted) return;
+    state = const {};
+    await (_loading = _load());
+  }
+
   Future<void> _save() async {
     try {
       await _loading;
       if (!ref.mounted) return;
       final saved = jsonEncode(state);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefsKey, saved);
+      await prefs.setString(prefsKey, saved);
     } catch (error) {
       _log.w('Could not save the album order: ${error.runtimeType}');
     }

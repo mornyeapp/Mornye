@@ -76,6 +76,29 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
         padding: const EdgeInsets.symmetric(vertical: 16),
       ),
     );
+    // A Material phone lists the installed extensions first, then the one
+    // filled Install with its warning as a quiet line, then the priorities.
+    final phone = materialPhoneLayout(context);
+    final prioritySlivers = [
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(
+          title: context.l10n.extensionsProviderPrioritySection,
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsGroup(
+          connected: true,
+          children: [
+            _ExtensionPriorityLink(_PriorityLink.download),
+            _ExtensionPriorityLink(_PriorityLink.fallback),
+            _ExtensionPriorityLink(_PriorityLink.metadata),
+            _SearchProviderSelector(),
+            _HomeFeedProviderSelector(),
+            HomeFeedRegionSetting(),
+          ],
+        ),
+      ),
+    ];
 
     return MornyeSettingsTheme(
       child: PopScope(
@@ -136,24 +159,7 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
                   ),
                 ),
 
-              SliverToBoxAdapter(
-                child: SettingsSectionHeader(
-                  title: context.l10n.extensionsProviderPrioritySection,
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: SettingsGroup(
-                  connected: true,
-                  children: [
-                    _ExtensionPriorityLink(_PriorityLink.download),
-                    _ExtensionPriorityLink(_PriorityLink.fallback),
-                    _ExtensionPriorityLink(_PriorityLink.metadata),
-                    _SearchProviderSelector(),
-                    _HomeFeedProviderSelector(),
-                    HomeFeedRegionSetting(),
-                  ],
-                ),
-              ),
+              if (!phone) ...prioritySlivers,
 
               SliverToBoxAdapter(
                 child: SettingsSectionHeader(
@@ -167,7 +173,9 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
                     padding: EdgeInsets.symmetric(
                       horizontal: 16 + wideListInset(context),
                     ),
+                    // The Install button follows, so the row offers none.
                     child: EmptyState(
+                      inline: true,
                       icon: Icons.extension_outlined,
                       title: context.l10n.extensionsNoExtensions,
                       message: context.l10n.extensionsNoExtensionsSubtitle,
@@ -227,7 +235,6 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
                           constraints.maxWidth,
                         );
                         if (MornyeSettingsTheme.desktopList(context)) {
-                          // A computer's push button, under the list.
                           final edge = inset + context.tokens.rowPaddingH;
                           return Padding(
                             padding: EdgeInsets.fromLTRB(edge, 12, edge, 4),
@@ -238,7 +245,12 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
                           );
                         }
                         return Padding(
-                          padding: EdgeInsets.fromLTRB(inset, 16, inset, 16),
+                          padding: EdgeInsets.fromLTRB(
+                            inset,
+                            16,
+                            inset,
+                            phone ? 8 : 16,
+                          ),
                           child: context.isMornye
                               ? MornyeGlassPanel.overlay(
                                   radius: 28,
@@ -258,15 +270,32 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
                   ),
                 ),
 
-                SliverToBoxAdapter(
-                  child: SettingsInfoCard(
-                    icon: Icons.info_outline,
-                    tone: SettingsInfoTone.warning,
-                    message: context.l10n.extensionsInfoTip,
-                    margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                // A phone says the warning as one quiet line under the
+                // button, not a second card.
+                if (phone)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: Text(
+                        context.l10n.extensionsInfoTip,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  SliverToBoxAdapter(
+                    child: SettingsInfoCard(
+                      icon: Icons.info_outline,
+                      tone: SettingsInfoTone.warning,
+                      message: context.l10n.extensionsInfoTip,
+                      margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    ),
                   ),
-                ),
               ],
+              if (phone) ...prioritySlivers,
               const NavBarSliverSpacer(),
             ],
           ),

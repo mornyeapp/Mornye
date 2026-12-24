@@ -17,6 +17,7 @@ class RadioStation {
     this.artUrl = '',
     this.country = '',
     this.countryCode = '',
+    this.region = '',
     this.language = '',
     this.tags = const [],
     this.codec = '',
@@ -59,6 +60,9 @@ class RadioStation {
   /// Upper-case ISO 3166-1 code; empty when unknown.
   final String countryCode;
 
+  /// The state or city the directory names; empty when unknown.
+  final String region;
+
   /// The directory's language names, comma separated as it sends them.
   final String language;
   final List<String> tags;
@@ -84,7 +88,6 @@ class RadioStation {
 
   static String directoryIdFor(String uuid) => '$idPrefix$uuid';
 
-  /// The id of a station the listener added from [streamUrl].
   static String customIdFor(String streamUrl) {
     final digest = sha1.convert(utf8.encode(streamUrl.trim())).toString();
     return '$_customPrefix${digest.substring(0, 16)}';
@@ -102,10 +105,48 @@ class RadioStation {
   static String tidyName(String raw) =>
       raw.replaceAll(RegExp(r'\s+'), ' ').trim();
 
+  /// The directory gives formal names, which cut off the genre beside them.
+  static const _shortCountries = {
+    'Bolivarian Republic Of Venezuela': 'Venezuela',
+    'Brunei Darussalam': 'Brunei',
+    'Dutch Part Sint Maarten': 'Sint Maarten',
+    'Islamic Republic Of Iran': 'Iran',
+    'Republic Of North Macedonia': 'North Macedonia',
+    'State Of Palestine': 'Palestine',
+    'Syrian Arab Republic': 'Syria',
+    'Taiwan, Republic Of China': 'Taiwan',
+    'The Democratic Peoples Republic Of Korea': 'North Korea',
+    'The Democratic Republic Of The Congo': 'DR Congo',
+    'The Falkland Islands Malvinas': 'Falkland Islands',
+    'The Holy See': 'Vatican City',
+    'The Lao Peoples Democratic Republic': 'Laos',
+    'The Republic Of Korea': 'South Korea',
+    'The Republic Of Moldova': 'Moldova',
+    'The Russian Federation': 'Russia',
+    'The United Kingdom Of Great Britain And Northern Ireland':
+        'United Kingdom',
+    'The United States Of America': 'United States',
+    'United Republic Of Tanzania': 'Tanzania',
+  };
+
+  /// The directory's country name as people write it: "United States",
+  /// "Netherlands", "Isle of Man".
+  static String tidyCountry(String raw) {
+    final name = tidyName(raw);
+    return _shortCountries[name] ??
+        name
+            .replaceFirst(RegExp('^The '), '')
+            .replaceAllMapped(
+              RegExp('(?<= )(Of|And|The)(?= )'),
+              (match) => match[0]!.toLowerCase(),
+            );
+  }
+
   RadioStation copyWith({
     String? name,
     String? streamUrl,
     String? artUrl,
+    String? region,
     String? codec,
     int? bitrate,
     bool? hls,
@@ -117,6 +158,7 @@ class RadioStation {
     artUrl: artUrl ?? this.artUrl,
     country: country,
     countryCode: countryCode,
+    region: region ?? this.region,
     language: language,
     tags: tags,
     codec: codec ?? this.codec,
@@ -154,6 +196,7 @@ class RadioStation {
     if (artUrl.isNotEmpty) 'artUrl': artUrl,
     if (country.isNotEmpty) 'country': country,
     if (countryCode.isNotEmpty) 'countryCode': countryCode,
+    if (region.isNotEmpty) 'region': region,
     if (language.isNotEmpty) 'language': language,
     if (tags.isNotEmpty) 'tags': tags,
     if (codec.isNotEmpty) 'codec': codec,
@@ -191,8 +234,10 @@ class RadioStation {
       streamUrl: streamUrl,
       homepage: text('homepage'),
       artUrl: text('artUrl'),
-      country: text('country'),
+      // Stations saved earlier hold the formal name.
+      country: tidyCountry(text('country')),
       countryCode: text('countryCode'),
+      region: text('region'),
       language: text('language'),
       tags: tags is List
           ? List.unmodifiable(tags.whereType<String>())

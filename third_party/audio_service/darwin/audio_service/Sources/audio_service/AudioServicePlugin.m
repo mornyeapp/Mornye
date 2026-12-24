@@ -33,6 +33,17 @@ static NSString *artworkPath = nil;
 static struct stat artworkFile;
 static NSMutableDictionary *nowPlayingInfo = nil;
 static BOOL nowPlayingPublishPending = NO;
+#if TARGET_OS_IOS
+// The moving cover the app offers, and the song and cover it belongs to.
+static NSString *movingCoverItem = nil;
+static NSString *movingCoverArtUri = nil;
+static NSString *movingCoverPath = nil;
+// An MPMediaItemAnimatedArtwork made from movingCoverFile, for movingCoverKey.
+static id movingCover = nil;
+static NSString *movingCoverKey = nil;
+static struct stat movingCoverFile;
+static NSUInteger movingCoverGeneration = 0;
+#endif
 
 @implementation AudioServicePlugin {
     FlutterMethodChannel *_channel;
@@ -60,6 +71,19 @@ static BOOL nowPlayingPublishPending = NO;
                 methodChannelWithName:@"com.ryanheise.audio_service.handler.methods"
                       binaryMessenger:[registrar messenger]];
             [registrar addMethodCallDelegate:instance channel:handlerChannel];
+#if TARGET_OS_IOS
+            for (NSNotificationName name in @[
+                NSProcessInfoPowerStateDidChangeNotification,
+                UIAccessibilityReduceMotionStatusDidChangeNotification,
+            ]) {
+                [[NSNotificationCenter defaultCenter] addObserverForName:name
+                                                                  object:nil
+                                                                   queue:[NSOperationQueue mainQueue]
+                                                              usingBlock:^(NSNotification *note) {
+                    [AudioServicePlugin prepareMovingCover];
+                }];
+            }
+#endif
         }
     }
 }
@@ -225,6 +249,15 @@ static BOOL nowPlayingPublishPending = NO;
             [self updateNowPlayingInfoForce:YES];
         }
         result(@{});
+#if TARGET_OS_IOS
+    } else if ([@"setMovingCover" isEqualToString:call.method]) {
+        NSDictionary *args = (NSDictionary *)call.arguments;
+        movingCoverItem = [AudioServicePlugin string:args[@"id"]];
+        movingCoverArtUri = [AudioServicePlugin string:args[@"artUri"]];
+        movingCoverPath = [AudioServicePlugin string:args[@"path"]];
+        [AudioServicePlugin prepareMovingCover];
+        result(@{});
+#endif
     } else if ([@"stopService" isEqualToString:call.method]) {
         [commandCenter.changePlaybackRateCommand setEnabled:NO];
         [commandCenter.togglePlayPauseCommand setEnabled:NO];
@@ -295,6 +328,152 @@ static BOOL nowPlayingPublishPending = NO;
 #endif
 }
 
+#if TARGET_OS_IOS
++ (NSString *)string:(id)value {
+    return [value isKindOfClass:[NSString class]] ? value : nil;
+}
+
+// Makes the artwork for movingCoverPath, or takes the shown one away: there
+// is no video, or the phone saves power or reduces motion.
++ (void)prepareMovingCover {
+    if (@available(iOS 26.0, *)) {
+        NSUInteger generation = ++movingCoverGeneration;
+        NSString *path = movingCoverPath;
+        char cPath[PATH_MAX];
+        struct stat file;
+        // A file that is only in the cloud would be downloaded by opening it.
+        BOOL usable = path != nil &&
+            !NSProcessInfo.processInfo.lowPowerModeEnabled &&
+            !UIAccessibilityIsReduceMotionEnabled() &&
+            MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.count > 0 &&
+            [path getFileSystemRepresentation:cPath maxLength:sizeof(cPath)] &&
+            stat(cPath, &file) == 0 && !(file.st_flags & SF_DATALESS);
+        if (!usable) {
+            movingCover = nil;
+            movingCoverKey = nil;
+            [self publishMovingCover];
+            return;
+        }
+        // The next song of an album shows the same video: keep it moving.
+        if (movingCover != nil && file.st_dev == movingCoverFile.st_dev &&
+            file.st_ino == movingCoverFile.st_ino &&
+            file.st_size == movingCoverFile.st_size &&
+            file.st_mtimespec.tv_sec == movingCoverFile.st_mtimespec.tv_sec) {
+            [self publishMovingCover];
+            return;
+        }
+        movingCover = nil;
+        movingCoverKey = nil;
+        [self publishMovingCover];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            NSURL *url = [self localVideo:path file:file];
+            if (url == nil) return;
+            [self loadMovingCover:url file:file completion:^(id cover, NSString *key) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (generation != movingCoverGeneration) return;
+                    movingCover = cover;
+                    movingCoverKey = key;
+                    movingCoverFile = file;
+                    [self publishMovingCover];
+                });
+            }];
+        });
+    }
+}
+
++ (void)publishMovingCover {
+    if (commandCenter && mediaItem && processingState != ApsIdle) {
+        [plugins.anyObject updateNowPlayingInfo];
+    }
+}
+
+// The system reads the video itself, so one in a folder the person picked is
+// copied into the app; on the same volume the copy shares its storage.
++ (NSURL *)localVideo:(NSString *)path file:(struct stat)file {
+    NSString *home = [NSHomeDirectory() stringByResolvingSymlinksInPath];
+    if ([[path stringByResolvingSymlinksInPath] hasPrefix:[home stringByAppendingString:@"/"]]) {
+        return [NSURL fileURLWithPath:path];
+    }
+    NSFileManager *files = [NSFileManager defaultManager];
+    NSString *folder = [NSTemporaryDirectory() stringByAppendingPathComponent:@"moving_cover"];
+    NSString *name = [NSString stringWithFormat:@"%llu-%lld-%ld.mp4",
+        (unsigned long long)file.st_ino, (long long)file.st_size, (long)file.st_mtimespec.tv_sec];
+    NSString *target = [folder stringByAppendingPathComponent:name];
+    @synchronized(self) {
+        if ([files fileExistsAtPath:target]) return [NSURL fileURLWithPath:target];
+        [files removeItemAtPath:folder error:nil];
+        [files createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+        // Under another name until it is whole.
+        NSString *partial = [target stringByAppendingString:@".partial"];
+        if (![files copyItemAtPath:path toPath:partial error:nil] ||
+            ![files moveItemAtPath:partial toPath:target error:nil]) {
+            [files removeItemAtPath:partial error:nil];
+            return nil;
+        }
+    }
+    return [NSURL fileURLWithPath:target];
+}
+
+// Answers with the artwork and the Now Playing key of its shape, or with nil
+// when the system has no place for that shape.
++ (void)loadMovingCover:(NSURL *)url
+                   file:(struct stat)file
+             completion:(void (^)(id cover, NSString *key))completion API_AVAILABLE(ios(26.0)) {
+    AVURLAsset *asset = [AVURLAsset assetWithURL:url];
+    [asset loadTracksWithMediaType:AVMediaTypeVideo completionHandler:^(NSArray<AVAssetTrack *> *tracks, NSError *error) {
+        AVAssetTrack *track = tracks.firstObject;
+        CGSize size = track == nil ? CGSizeZero
+            : CGRectApplyAffineTransform((CGRect){CGPointZero, track.naturalSize}, track.preferredTransform).size;
+        double ratio = size.height == 0 ? 0 : fabs(size.width / size.height);
+        NSString *key = fabs(ratio - 1) <= 0.03 ? MPNowPlayingInfoProperty1x1AnimatedArtwork
+            : fabs(ratio - 0.75) <= 0.03 ? MPNowPlayingInfoProperty3x4AnimatedArtwork
+            : nil;
+        if (key == nil || ![MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys containsObject:key]) {
+            completion(nil, nil);
+            return;
+        }
+        // Read ahead, so the first frame is there when the Lock Screen asks.
+        [self firstFrameOf:url size:CGSizeMake(1200, 1200) completion:^(UIImage *image) {
+            NSString *identifier = [NSString stringWithFormat:@"%@-%llu-%lld-%ld", key,
+                (unsigned long long)file.st_ino, (long long)file.st_size, (long)file.st_mtimespec.tv_sec];
+            completion([[MPMediaItemAnimatedArtwork alloc]
+                initWithArtworkID:identifier
+                previewImageRequestHandler:^(CGSize requested, void (^done)(UIImage *)) {
+                    if (image != nil) {
+                        done(image);
+                    } else {
+                        [self firstFrameOf:url size:requested completion:done];
+                    }
+                }
+                videoAssetFileURLRequestHandler:^(CGSize requested, void (^done)(NSURL *)) {
+                    done([url checkResourceIsReachableAndReturnError:nil] ? url : nil);
+                }], key);
+        }];
+    }];
+}
+
++ (void)firstFrameOf:(NSURL *)url size:(CGSize)size completion:(void (^)(UIImage *))completion API_AVAILABLE(ios(16.0)) {
+    AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:[AVURLAsset assetWithURL:url]];
+    generator.appliesPreferredTrackTransform = YES;
+    generator.maximumSize = size;
+    generator.requestedTimeToleranceBefore = kCMTimeZero;
+    generator.requestedTimeToleranceAfter = kCMTimeZero;
+    [generator generateCGImageAsynchronouslyForTime:kCMTimeZero completionHandler:^(CGImageRef image, CMTime time, NSError *error) {
+        // Named here, so the generator lives until it has answered.
+        (void)generator;
+        completion(image == NULL ? nil : [UIImage imageWithCGImage:image]);
+    }];
+}
+
+// Whether the prepared cover belongs to the item shown: that song, or one
+// with the same still cover until the app has answered for it.
+- (BOOL)movingCoverFits {
+    if (movingCover == nil) return NO;
+    if ([movingCoverItem isEqual:mediaItem[@"id"]]) return YES;
+    return movingCoverArtUri != nil && [movingCoverArtUri isEqual:mediaItem[@"artUri"]];
+}
+#endif
+
 - (BOOL)updateNowPlayingField:(NSString *)field value:(id)value {
     // A null value matches a missing field ([nil isEqual:] is always NO), so
     // an item without an album or live flag does not republish every call.
@@ -328,6 +507,17 @@ static BOOL nowPlayingPublishPending = NO;
         if (@available(iOS 3.0, macOS 10.13.2, *)) {
             updated |= [self updateNowPlayingField:MPMediaItemPropertyArtwork value:artwork];
         }
+#if TARGET_OS_IOS
+        if (@available(iOS 26.0, *)) {
+            for (NSString *key in @[
+                MPNowPlayingInfoProperty1x1AnimatedArtwork,
+                MPNowPlayingInfoProperty3x4AnimatedArtwork,
+            ]) {
+                BOOL shown = [key isEqualToString:movingCoverKey] && [self movingCoverFits];
+                updated |= [self updateNowPlayingField:key value:shown ? movingCover : nil];
+            }
+        }
+#endif
     }
 
     if (@available(iOS 10.0, macOS 10.12.2, *)) {

@@ -8,11 +8,13 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_library_jobs_client.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
@@ -29,9 +31,13 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show NetworkDesktopGlyphButton;
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/link/link_permission_texts.dart';
+import 'package:mornye/widgets/link/link_rows_skeleton.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/re_enrich_field_dialog.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -70,11 +76,22 @@ bool hasLinkLibrarySongs(
   ProviderContainer container,
   List<UnifiedLibraryItem> items,
 ) {
-  final client = container.read(linkPhoneClientProvider);
-  return client != null &&
-      items.any(
-        (item) => linkDesktopSongId(item.filePath, client.server) != null,
-      );
+  return _libraryOwner(container, items) != null;
+}
+
+LinkServerRecord? _libraryOwner(
+  ProviderContainer container,
+  List<UnifiedLibraryItem> items,
+) {
+  if (!items.any((item) => item.filePath.startsWith('network://'))) return null;
+  final servers = container.read(linkClientControllerProvider).servers;
+  final active = container.read(linkPhoneClientProvider);
+  for (final server in [...servers, if (active != null) active.server]) {
+    if (items.any((item) => linkDesktopSongId(item.filePath, server) != null)) {
+      return server;
+    }
+  }
+  return null;
 }
 
 /// Runs [action] on the linked computer's copies of [items] the way the
@@ -86,11 +103,23 @@ Future<void> runLinkLibraryAction(
   ProviderContainer container,
   List<UnifiedLibraryItem> items,
   LinkLibraryAction action, {
+
+  /// Which of the tag tools a [LinkLibraryAction.reEnrich] is.
+  ReEnrichTask task = ReEnrichTask.reEnrich,
   VoidCallback? onAccepted,
 }) async {
   context = Navigator.of(context, rootNavigator: true).context;
-  final client = container.read(linkPhoneClientProvider);
-  if (client == null || items.isEmpty) return;
+  final owner = _libraryOwner(container, items);
+  if (owner == null) return;
+  final clientProvider = linkPairedClientProvider(owner.serverId);
+  final client = container.read(clientProvider);
+  if (client == null) {
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.linkConnectionDisconnected),
+    );
+    return;
+  }
   final ids = [
     for (final item in items) linkDesktopSongId(item.filePath, client.server),
   ];
@@ -112,13 +141,17 @@ Future<void> runLinkLibraryAction(
     notify(context.l10n.linkFileSelectionOneDevice);
     return;
   }
-  final controller = container.read(linkLibraryJobsProvider.notifier);
+  final provider = linkLibraryJobsForServerProvider(owner.serverId);
+  final subscription = container.listen(provider, (_, _) {});
+  final controller = container.read(provider.notifier);
   final songIds = ids.cast<String>();
   final options = <String, dynamic>{};
   var manualReEnrich = false;
+  var skippedLyrics = 0;
   Future<LinkLibraryJob?> follow(LinkLibraryJob job) => _followJob(
     context,
     container,
+    client,
     job,
     title: _progressTitle(context, job.action, manual: manualReEnrich),
     icon: _progressIcon(job.action, manual: manualReEnrich),
@@ -216,10 +249,33 @@ Future<void> runLinkLibraryAction(
         return;
       }
     } else if (action == LinkLibraryAction.reEnrich) {
-      final selection = await showReEnrichFieldDialog(
-        context,
-        selectedCount: items.length,
-      );
+      final finding = task == ReEnrichTask.findLyrics;
+      final ReEnrichFieldSelection? selection;
+      if (finding) {
+        final confirmed = await showAppConfirmDialog(
+          context,
+          title: context.l10n.linkFileActionOn(
+            context.l10n.selectionFindLyrics,
+            name,
+          ),
+          message: context.l10n.findLyricsConfirm(items.length),
+          confirmLabel: context.l10n.selectionFindLyrics,
+        );
+        selection = confirmed
+            ? const ReEnrichFieldSelection(
+                mode: ReEnrichBatchMode.selectedFields,
+                fields: [ReEnrichFields.lyrics],
+              )
+            : null;
+      } else {
+        selection = await showReEnrichFieldDialog(
+          context,
+          selectedCount: items.length,
+          editing: task == ReEnrichTask.editDetails
+              ? [for (final item in items) ?item.localItem]
+              : null,
+        );
+      }
       if (selection == null || !context.mounted) return;
       manualReEnrich = selection.usesManualValues;
       final preview = await follow(
@@ -227,6 +283,7 @@ Future<void> runLinkLibraryAction(
           'mode': selection.mode.name,
           'fields': selection.fields,
           'manualValues': selection.manualValues,
+          if (finding) 'keepLyrics': true,
         }),
       );
       if (preview == null ||
@@ -240,6 +297,12 @@ Future<void> runLinkLibraryAction(
         final changes = result['changes'];
         final at = songIds.indexOf(result['songId'] as String);
         if (at < 0 || changes is! List || changes.isEmpty) continue;
+        if (finding &&
+            changes.any(
+              (raw) => (raw as Map)['oldValue'] == reEnrichHasLyricsValue,
+            )) {
+          continue;
+        }
         final item = items[at].localItem;
         if (item == null) continue;
         approved.add(songIds[at]);
@@ -263,13 +326,20 @@ Future<void> runLinkLibraryAction(
         notify(
           preview.failed > 0
               ? _resultError(context, preview.results.first['error'])
+              : finding
+              ? context.l10n.findLyricsAllHave
               : context.l10n.trackReEnrichNoChanges,
         );
         return;
       }
+      skippedLyrics = finding
+          ? preview.total - preview.failed - previews.length
+          : 0;
       // The other device runs the job, so its songs keep their automatic
-      // results here.
-      if (await showReEnrichReviewSheet(context, previews: previews) == null ||
+      // results here. A lyrics lookup was agreed to above.
+      if (!finding &&
+              await showReEnrichReviewSheet(context, previews: previews) ==
+                  null ||
           !context.mounted) {
         return;
       }
@@ -307,7 +377,7 @@ Future<void> runLinkLibraryAction(
           saveTags: (metadata) async {
             final l10n = sheetContext.l10n;
             // A pairing change while editing must not redirect the save.
-            if (container.read(linkPhoneClientProvider) != client) {
+            if (container.read(clientProvider) != client) {
               return l10n.linkRequestFailed(name);
             }
             try {
@@ -317,7 +387,7 @@ Future<void> runLinkLibraryAction(
                 {'metadata': metadata},
               );
               onAccepted?.call();
-              final done = await _awaitJob(container, job.id);
+              final done = await _awaitJob(container, client, job.id);
               if (done == null) return l10n.linkRequestFailed(name);
               return done.failed > 0
                   ? (sheetContext.mounted
@@ -327,8 +397,9 @@ Future<void> runLinkLibraryAction(
                           )
                         : '')
                   : null;
-            } on Object {
-              return l10n.linkRequestFailed(name);
+            } on Object catch (error) {
+              return linkRefusedText(l10n, name, error) ??
+                  l10n.linkRequestFailed(name);
             }
           },
         ),
@@ -354,18 +425,29 @@ Future<void> runLinkLibraryAction(
       if (!confirmed || !context.mounted) return;
     }
     // A pairing change while a sheet was open must not redirect the operation.
-    if (container.read(linkPhoneClientProvider) != client) return;
+    if (container.read(clientProvider) != client) return;
     final job = await controller.start(action, songIds, options);
     onAccepted?.call();
     if (!context.mounted) return;
     final finished = await follow(job);
     if (finished == null || !context.mounted) return;
     notify(
-      _finishedMessage(context, finished, name, options),
+      [
+        if (finished.failed > 0 || task == ReEnrichTask.reEnrich)
+          _finishedMessage(context, finished, name, options)
+        else
+          context.l10n.linkFileJobFinished(
+            reEnrichTaskTitle(context.l10n, task),
+            name,
+          ),
+        if (skippedLyrics > 0) context.l10n.findLyricsSkipped(skippedLyrics),
+      ].join('\n'),
       action: finished.failed > 0 && finished.total > 1
           ? SnackBarAction(
               label: context.l10n.linkFileJobsView,
-              onPressed: () => unawaited(showLinkLibraryJobs(context)),
+              onPressed: () => unawaited(
+                showLinkLibraryJobs(context, serverId: owner.serverId),
+              ),
             )
           : null,
     );
@@ -374,11 +456,14 @@ Future<void> runLinkLibraryAction(
       notify(
         error.code == 'not_found'
             ? context.l10n.linkFileJobsUnsupported
-            : context.l10n.linkRequestFailed(name),
+            : linkRefusedText(context.l10n, name, error) ??
+                  context.l10n.linkRequestFailed(name),
       );
     }
   } on Object {
     if (context.mounted) notify(context.l10n.linkRequestFailed(name));
+  } finally {
+    subscription.close();
   }
 }
 
@@ -387,15 +472,16 @@ Future<void> runLinkLibraryAction(
 /// update before that.
 Future<LinkLibraryJob?> _awaitJob(
   ProviderContainer container,
+  LinkClientApi client,
   String id, {
   void Function(LinkLibraryJob job)? onProgress,
   Future<void>? stop,
 }) {
   final done = Completer<LinkLibraryJob?>();
   final jobs = container.listen(
-    linkLibraryJobsProvider.select(
-      (state) => state.jobs.where((job) => job.id == id).firstOrNull,
-    ),
+    linkLibraryJobsForServerProvider(
+      client.server.serverId,
+    ).select((state) => state.jobs.where((job) => job.id == id).firstOrNull),
     (_, job) {
       if (job == null || done.isCompleted) return;
       onProgress?.call(job);
@@ -403,11 +489,21 @@ Future<LinkLibraryJob?> _awaitJob(
     },
     fireImmediately: true,
   );
-  final connection = container.listen(linkConnectionStateProvider, (_, next) {
-    if (next.value == LinkConnectionState.disconnected && !done.isCompleted) {
-      done.complete(null);
-    }
-  });
+  void lost() {
+    if (!done.isCompleted) done.complete(null);
+  }
+
+  final owner = container.listen(
+    linkPairedClientProvider(client.server.serverId),
+    (_, next) {
+      if (next != client) lost();
+    },
+    fireImmediately: true,
+  );
+  final connection = client.connectionStates.listen((next) {
+    if (next == LinkConnectionState.disconnected) lost();
+  }, onDone: lost);
+  if (client.connectionState == LinkConnectionState.disconnected) lost();
   unawaited(
     stop?.then((_) {
       if (!done.isCompleted) done.complete(null);
@@ -415,7 +511,8 @@ Future<LinkLibraryJob?> _awaitJob(
   );
   return done.future.whenComplete(() {
     jobs.close();
-    connection.close();
+    owner.close();
+    return connection.cancel();
   });
 }
 
@@ -425,6 +522,7 @@ Future<LinkLibraryJob?> _awaitJob(
 Future<LinkLibraryJob?> _followJob(
   BuildContext context,
   ProviderContainer container,
+  LinkClientApi client,
   LinkLibraryJob job, {
   required String title,
   required IconData icon,
@@ -440,7 +538,9 @@ Future<LinkLibraryJob?> _followJob(
     onCancel: () {
       unawaited(
         container
-            .read(linkLibraryJobsProvider.notifier)
+            .read(
+              linkLibraryJobsForServerProvider(client.server.serverId).notifier,
+            )
             .cancel(job.id)
             .catchError((Object _) {}),
       );
@@ -449,6 +549,7 @@ Future<LinkLibraryJob?> _followJob(
     action: (work) async {
       final result = await _awaitJob(
         container,
+        client,
         job.id,
         stop: stopped.future,
         onProgress: (job) => work.update(
@@ -569,28 +670,40 @@ String _resultError(BuildContext context, Object? code) => switch (code) {
   _ => context.l10n.linkFileOperationFailed,
 };
 
-Future<void> showLinkLibraryJobs(BuildContext context) =>
+Future<void> showLinkLibraryJobs(BuildContext context, {String? serverId}) =>
     showAppScrollableBottomSheet<void>(
       context: context,
       title: context.l10n.linkFileJobs,
       builder: (context, scroll) =>
-          LinkLibraryJobsView(scrollController: scroll),
+          LinkLibraryJobsView(scrollController: scroll, serverId: serverId),
     );
 
 /// The file changes started from this phone on the linked computer, newest
 /// first, in one grouped list. Running changes show their progress and a
 /// stop button; finished ones list the songs that failed.
 class LinkLibraryJobsView extends ConsumerWidget {
-  const LinkLibraryJobsView({super.key, this.scrollController});
+  const LinkLibraryJobsView({super.key, this.scrollController, this.serverId});
 
   final ScrollController? scrollController;
+  final String? serverId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(linkLibraryJobsProvider);
-    final client = ref.watch(linkPhoneClientProvider);
-    final connection =
-        ref.watch(linkConnectionStateProvider).value ?? client?.connectionState;
+    final client = serverId == null
+        ? ref.watch(linkPhoneClientProvider)
+        : ref.watch(linkPairedClientProvider(serverId!));
+    if (client == null) {
+      return Center(child: Text(context.l10n.linkConnectionDisconnected));
+    }
+    final provider = linkLibraryJobsForServerProvider(client.server.serverId);
+    final state = ref.watch(provider);
+    final connection = serverId == null
+        ? ref.watch(linkConnectionStateProvider).value ?? client.connectionState
+        : ref.watch(
+            linkClientControllerProvider.select(
+              (s) => s.connectionFor(serverId!),
+            ),
+          );
     // Reading tags and previewing a re-enrich are steps of another change.
     final jobs = state.jobs.reversed
         .where(
@@ -602,6 +715,116 @@ class LinkLibraryJobsView extends ConsumerWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final theme = Theme.of(context);
+    final (emptyKind, empty) = !state.loaded || jobs.isNotEmpty
+        ? ('', null)
+        : state.supported
+        ? (
+            'none',
+            EmptyState(
+              icon: Icons.history,
+              title: l10n.linkFileJobsEmpty,
+              message: l10n.linkFileJobsEmptyMessage,
+            ),
+          )
+        : connection == LinkConnectionState.connected
+        ? (
+            'unsupported',
+            EmptyState(
+              icon: Icons.system_update_alt,
+              title: l10n.linkFileJobs,
+              message: l10n.linkFileJobsUnsupported,
+            ),
+          )
+        : (
+            'disconnected',
+            EmptyState(
+              icon: Icons.link_off,
+              title: l10n.linkConnectionDisconnected,
+            ),
+          );
+    Widget description(EdgeInsetsGeometry padding) => Padding(
+      padding: padding,
+      child: Text(
+        l10n.linkFileActionsDescription(linkDesktopName(client)),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+    final group = SettingsGroup(
+      children: [
+        for (final (i, job) in jobs.indexed)
+          LinkLibraryJobRow(
+            key: ValueKey(job.id),
+            job: job,
+            showDivider: i < jobs.length - 1,
+            onCancel: () async {
+              try {
+                await ref.read(provider.notifier).cancel(job.id);
+                return true;
+              } on Object catch (error) {
+                if (!context.mounted) return false;
+                final name = linkDesktopName(client);
+                showAppSnackBar(
+                  context,
+                  content: Text(
+                    linkRefusedText(l10n, name, error) ??
+                        l10n.linkRequestFailed(name),
+                  ),
+                );
+                return false;
+              }
+            },
+          ),
+      ],
+    );
+    if (materialRefreshedLayout(context)) {
+      // Rows hold the list's place while it loads and what comes fades over
+      // them; the sheet eases its own height. The box takes the sheet's own
+      // edges as the Devices sheet does, the note the title's.
+      return ListView(
+        controller: scrollController,
+        shrinkWrap: true,
+        padding: EdgeInsets.only(bottom: tokens.gapLg),
+        children: [
+          StepSwap(
+            value: !state.loaded
+                ? 'loading'
+                : empty == null
+                ? 'jobs'
+                : emptyKind,
+            step: 0,
+            child: !state.loaded
+                ? const LinkRowsSkeleton(rows: 2)
+                : empty ??
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final inset =
+                                  settingsHorizontalInset(
+                                    context,
+                                    constraints.maxWidth,
+                                  ) +
+                                  tokens.gapSm;
+                              return description(
+                                EdgeInsetsDirectional.fromSTEB(
+                                  inset,
+                                  0,
+                                  inset,
+                                  tokens.gapSm,
+                                ),
+                              );
+                            },
+                          ),
+                          group,
+                        ],
+                      ),
+          ),
+        ],
+      );
+    }
     return ListView(
       controller: scrollController,
       shrinkWrap: true,
@@ -612,54 +835,18 @@ class LinkLibraryJobsView extends ConsumerWidget {
             padding: EdgeInsets.all(tokens.gapXl),
             child: const Center(child: AppLoadingIndicator()),
           )
-        else if (jobs.isEmpty)
-          state.supported
-              ? EmptyState(
-                  icon: Icons.history,
-                  title: l10n.linkFileJobsEmpty,
-                  message: l10n.linkFileJobsEmptyMessage,
-                )
-              : connection == LinkConnectionState.connected
-              ? EmptyState(
-                  icon: Icons.system_update_alt,
-                  title: l10n.linkFileJobs,
-                  message: l10n.linkFileJobsUnsupported,
-                )
-              : EmptyState(
-                  icon: Icons.link_off,
-                  title: l10n.linkConnectionDisconnected,
-                )
+        else if (empty != null)
+          empty
         else ...[
-          if (client != null)
-            Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                tokens.gapSm,
-                0,
-                tokens.gapSm,
-                tokens.gapMd,
-              ),
-              child: Text(
-                l10n.linkFileActionsDescription(linkDesktopName(client)),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+          description(
+            EdgeInsetsDirectional.fromSTEB(
+              tokens.gapSm,
+              0,
+              tokens.gapSm,
+              tokens.gapMd,
             ),
-          SettingsGroup(
-            children: [
-              for (final (i, job) in jobs.indexed)
-                LinkLibraryJobRow(
-                  job: job,
-                  showDivider: i < jobs.length - 1,
-                  onCancel: () => unawaited(
-                    ref
-                        .read(linkLibraryJobsProvider.notifier)
-                        .cancel(job.id)
-                        .catchError((Object _) {}),
-                  ),
-                ),
-            ],
           ),
+          group,
         ],
       ],
     );
@@ -667,7 +854,7 @@ class LinkLibraryJobsView extends ConsumerWidget {
 }
 
 /// Shared progress and results for file changes on the phone and computer.
-class LinkLibraryJobRow extends StatelessWidget {
+class LinkLibraryJobRow extends StatefulWidget {
   const LinkLibraryJobRow({
     super.key,
     required this.job,
@@ -679,7 +866,35 @@ class LinkLibraryJobRow extends StatelessWidget {
   final LinkLibraryJob job;
   final bool showDivider;
   final String? deviceName;
-  final VoidCallback? onCancel;
+
+  /// Stops the job; false when the stop did not reach the computer.
+  final Future<bool> Function()? onCancel;
+
+  @override
+  State<LinkLibraryJobRow> createState() => _LinkLibraryJobRowState();
+}
+
+class _LinkLibraryJobRowState extends State<LinkLibraryJobRow> {
+  /// Stop was pressed; the computer ends the job after the current song.
+  bool _stopping = false;
+
+  LinkLibraryJob get job => widget.job;
+  bool get showDivider => widget.showDivider;
+  String? get deviceName => widget.deviceName;
+  Future<bool> Function()? get onCancel => widget.onCancel;
+
+  @override
+  void didUpdateWidget(LinkLibraryJobRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!job.active || job.id != oldWidget.job.id) _stopping = false;
+  }
+
+  Future<void> _stop() async {
+    // Refreshed Material shows the stop taken at once, as a busy row.
+    if (materialRefreshedLayout(context)) setState(() => _stopping = true);
+    final taken = await onCancel?.call() ?? true;
+    if (!taken && mounted) setState(() => _stopping = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -727,59 +942,69 @@ class LinkLibraryJobRow extends StatelessWidget {
         changed: changed,
       );
     }
+    final refreshed = materialRefreshedLayout(context);
+    final stoppable = job.active && onCancel != null;
+    final Widget trailing = stoppable
+        ? AppIconButton(
+            icon: const AppIcon.adaptive(Icons.stop_circle_outlined),
+            tooltip: l10n.linkFileCancelHint,
+            onPressed: _stop,
+          )
+        : Text(
+            _jobEnd(l10n, job),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          );
+    final Widget? footer = job.active
+        ? Padding(
+            padding: EdgeInsets.only(top: tokens.gapSm),
+            child: AppProgressIndicator.linear(
+              value: job.total == 0 || job.status == LinkLibraryJobStatus.queued
+                  ? null
+                  : job.finished / job.total,
+            ),
+          )
+        : failures.isEmpty && saved.isEmpty && changed.isEmpty
+        ? null
+        : Padding(
+            padding: EdgeInsets.only(top: tokens.gapXs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final title in changed) Text(title, style: detailStyle),
+                for (final line in failures)
+                  Text(
+                    line,
+                    style: detailStyle?.copyWith(color: colorScheme.error),
+                  ),
+                for (final line in saved)
+                  Text(
+                    line,
+                    style: detailStyle?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          );
     return SettingsItem(
       icon: linkLibraryActionIcon(job.action),
       title: linkLibraryActionLabel(context, job.action),
       subtitle: subtitle,
       showDivider: showDivider,
-      trailing: job.active && onCancel != null
-          ? AppIconButton(
-              icon: const AppIcon.adaptive(Icons.stop_circle_outlined),
-              tooltip: l10n.linkFileCancelHint,
-              onPressed: onCancel,
+      busy: refreshed && _stopping && job.active,
+      // Refreshed Material eases from the stop button to the result, and
+      // fades the progress into the lines of a job that ends with some.
+      trailing: refreshed
+          ? DownloadStateSwitcher(
+              state: stoppable ? 'stop' : job.status,
+              child: trailing,
             )
-          : Text(
-              switch (job.status) {
-                LinkLibraryJobStatus.cancelled => l10n.linkFileJobCancelled,
-                _ => l10n.linkFileJobCompleted,
-              },
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-      footer: job.active
-          ? Padding(
-              padding: EdgeInsets.only(top: tokens.gapSm),
-              child: AppProgressIndicator.linear(
-                value:
-                    job.total == 0 || job.status == LinkLibraryJobStatus.queued
-                    ? null
-                    : job.finished / job.total,
-              ),
-            )
-          : failures.isEmpty && saved.isEmpty && changed.isEmpty
-          ? null
-          : Padding(
-              padding: EdgeInsets.only(top: tokens.gapXs),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final title in changed) Text(title, style: detailStyle),
-                  for (final line in failures)
-                    Text(
-                      line,
-                      style: detailStyle?.copyWith(color: colorScheme.error),
-                    ),
-                  for (final line in saved)
-                    Text(
-                      line,
-                      style: detailStyle?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          : trailing,
+      footer: refreshed && footer != null
+          ? StepSwap(value: job.active, step: 0, child: footer)
+          : footer,
     );
   }
 
@@ -807,10 +1032,10 @@ class LinkLibraryJobRow extends StatelessWidget {
               icon: CupertinoIcons.stop_circle,
               onPressed: onCancel,
             )
-          : Text(switch (job.status) {
-              LinkLibraryJobStatus.cancelled => l10n.linkFileJobCancelled,
-              _ => l10n.linkFileJobCompleted,
-            }, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          : Text(
+              _jobEnd(l10n, job),
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
       footer: job.active
           ? Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -846,3 +1071,11 @@ class LinkLibraryJobRow extends StatelessWidget {
     );
   }
 }
+
+/// How a finished [job] ended.
+String _jobEnd(AppLocalizations l10n, LinkLibraryJob job) => switch (job) {
+  LinkLibraryJob(reason: linkForbiddenCode) => l10n.linkFileJobNotAllowed,
+  LinkLibraryJob(status: LinkLibraryJobStatus.cancelled) =>
+    l10n.linkFileJobCancelled,
+  _ => l10n.linkFileJobCompleted,
+};

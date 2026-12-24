@@ -302,6 +302,79 @@ void main() {
     expect(queued.items.single.id, 'download');
   });
 
+  test('a result of the system search plays its song or names its page, '
+      'and is null once it is gone', () async {
+    String id(
+      LibrarySearchKind kind,
+      String id, {
+      String source = '',
+      String title = 'Blue & Co',
+    }) => MediaLibraryBrowser.searchId(
+      LibrarySearchHit(
+        kind: kind,
+        id: id,
+        title: title,
+        artist: 'Artist',
+        source: source,
+      ),
+    );
+    final song = id(LibrarySearchKind.songs, 'l1', source: 'local');
+    final download = id(LibrarySearchKind.songs, 'd1', source: 'downloaded');
+    final album = id(
+      LibrarySearchKind.albums,
+      'scanned-album',
+      source: 'local',
+    );
+    final downloads = id(
+      LibrarySearchKind.albums,
+      'key',
+      source: 'downloaded',
+      title: 'Album',
+    );
+    final artist = id(LibrarySearchKind.artists, '');
+    final playlist = id(LibrarySearchKind.playlists, 'mine');
+    final all = [album, downloads, artist, playlist];
+
+    _Library library() => _Library(
+      byId: {'l1': _scanned('l1')},
+      localAlbum: [_scanned('l1')],
+      artists: [
+        {'artist_key': 'blue & co', 'artist_name': 'Blue & Co'},
+      ],
+    );
+    final browser = _browser(
+      library: library(),
+      history: _History(
+        album: [_download('d1')],
+        byId: {'d1': _download('d1')},
+      ),
+      collections: _Collections(playlists: {'mine': const []}),
+    );
+    expect((await browser.queueFor(song))!.items.single.title, 'Song l1');
+    expect((await browser.queueFor(download))!.items.single.title, 'Song d1');
+    final found = [for (final id in all) await browser.found(id)];
+    expect(
+      [for (final hit in found) hit?.title],
+      ['Blue & Co', 'Album', 'Blue & Co', 'Blue & Co'],
+    );
+    expect(found[0]!.cover, '/covers/l1.jpg');
+    expect(found[1]!.cover, 'https://covers.example/d1.jpg');
+    expect(found[3]!.id, 'mine');
+
+    final empty = _browser();
+    for (final id in [song, download]) {
+      expect(await empty.queueFor(id), isNull);
+    }
+    for (final id in all) {
+      expect(await empty.found(id), isNull);
+    }
+    expect(MediaLibraryBrowser.parseSearchId(song)!.title, 'Blue & Co');
+    final folderOff = _browser(library: library(), includeLocal: false);
+    expect(await folderOff.queueFor(song), isNull);
+    expect(await folderOff.found(album), isNull);
+    expect(MediaLibraryBrowser.parseSearchId('elsewhere'), isNull);
+  });
+
   test('an empty Songs tab has no playback action', () async {
     expect(await _browser().children(MediaLibraryBrowser.songsId), isEmpty);
   });
@@ -527,6 +600,10 @@ void main() {
           },
         ),
       );
+
+      final loved = (await browser.queueFor(MediaLibraryBrowser.playLovedId))!;
+      expect(loved.items.single.title, 'Loved');
+      expect(loved.shuffle, isFalse);
 
       final playlists = await browser.children(MediaLibraryBrowser.playlistsId);
       expect(_titles(playlists), ['Loved', 'Road trip']);

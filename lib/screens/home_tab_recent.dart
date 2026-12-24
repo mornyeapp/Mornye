@@ -1,5 +1,9 @@
 part of 'home_tab.dart';
 
+/// A recent's cover on a Material phone, as the Search result rows.
+const _homeRecentPhoneCoverSize = 52.0;
+const _homeRecentPhoneCoverRadius = 10.0;
+
 extension _HomeTabRecentUI on _HomeTabState {
   /// The Mornye desktop Search page lays recents out as a horizontal card shelf.
   bool get _recentAccessAsCards =>
@@ -27,27 +31,98 @@ extension _HomeTabRecentUI on _HomeTabState {
               );
             },
           )
-        else if (view.uniqueItems.isNotEmpty)
+        else if (view.uniqueItems.isNotEmpty &&
+            isDesktopPlatform &&
+            _plainSearchRows(context))
           SliverPadding(
             padding:
-                const EdgeInsets.fromLTRB(16, 0, 16, 8) +
+                const EdgeInsets.fromLTRB(8, 0, 8, 8) +
+                EdgeInsets.symmetric(horizontal: homeContentInset(context)),
+            sliver: SliverLayoutInfoBuilder<int>(
+              select: (constraints) =>
+                  _recentColumns(constraints.crossAxisExtent),
+              builder: (context, columns) =>
+                  _recentRuns(view, colorScheme, columns),
+            ),
+          )
+        else if (view.uniqueItems.isNotEmpty)
+          SliverPadding(
+            // Material rows are one connected run that sets its edges.
+            padding:
+                (_plainSearchRows(context)
+                    ? const EdgeInsets.only(bottom: 8)
+                    : const EdgeInsets.fromLTRB(16, 0, 16, 8)) +
                 EdgeInsets.symmetric(horizontal: homeContentInset(context)),
             sliver: SliverList.builder(
               itemCount: view.uniqueItems.length,
               itemBuilder: (context, index) {
                 final item = view.uniqueItems[index];
+                final row = _buildRecentAccessItem(
+                  item,
+                  colorScheme,
+                  view.downloadFilePathByRecentKey,
+                );
                 return KeyedSubtree(
                   key: ValueKey('${item.type.name}:${item.id}'),
-                  child: _buildRecentAccessItem(
-                    item,
-                    colorScheme,
-                    view.downloadFilePathByRecentKey,
-                  ),
+                  child: _plainSearchRows(context)
+                      ? ConnectedGroupRow(
+                          index: index,
+                          count: view.uniqueItems.length,
+                          pressable: true,
+                          child: row,
+                        )
+                      : row,
                 );
               },
             ),
           ),
       ],
+    );
+  }
+
+  /// How many runs a computer sets the recents in across [width], as the
+  /// Library's Genres: two from 840, three from 1400.
+  int _recentColumns(double width) => width >= 1400
+      ? 3
+      : width >= 840
+      ? 2
+      : 1;
+
+  /// A computer's recents in [columns] connected runs, read across, 16 apart.
+  Widget _recentRuns(
+    _RecentAccessView view,
+    ColorScheme colorScheme,
+    int columns,
+  ) {
+    final items = view.uniqueItems;
+    final lines = (items.length + columns - 1) ~/ columns;
+    return SliverList.builder(
+      itemCount: lines,
+      itemBuilder: (context, line) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var column = 0; column < columns; column++)
+            Expanded(
+              child: switch (line * columns + column) {
+                final index when index < items.length => KeyedSubtree(
+                  key: ValueKey('${items[index].type.name}:${items[index].id}'),
+                  child: ConnectedGroupRow(
+                    index: line,
+                    count: (items.length - column + columns - 1) ~/ columns,
+                    pressable: true,
+                    side: 8,
+                    child: _buildRecentAccessItem(
+                      items[index],
+                      colorScheme,
+                      view.downloadFilePathByRecentKey,
+                    ),
+                  ),
+                ),
+                _ => const SizedBox.shrink(),
+              },
+            ),
+        ],
+      ),
     );
   }
 
@@ -103,25 +178,46 @@ extension _HomeTabRecentUI on _HomeTabState {
       );
     }
 
+    // Material: the section heading style and a quiet Clear all;
+    // the run below starts 4 of the 12 under the heading.
+    final phone = _plainSearchRows(context);
     return Padding(
-      padding:
-          EdgeInsets.fromLTRB(16, 8, 16, uniqueItems.isEmpty ? 8 : 0) +
-          EdgeInsets.symmetric(horizontal: homeContentInset(context)),
+      padding: EdgeInsetsDirectional.only(
+        start: searchSectionEdge(context) + (phone ? _plainHeadingInset : 0),
+        top: 8,
+        end: (phone ? 4 : 16) + homeContentInset(context),
+        bottom: uniqueItems.isEmpty ? 8 : 0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  context.l10n.homeRecent,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+              if (phone)
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      context.l10n.homeRecent,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Semantics(
+                  header: true,
+                  child: Text(
+                    context.l10n.homeRecent,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
               if (uniqueItems.isNotEmpty)
                 ExpressiveButton(
                   text: true,
@@ -129,14 +225,36 @@ extension _HomeTabRecentUI on _HomeTabState {
                   child: Text(
                     context.l10n.dialogClearAll,
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: colorScheme.primary,
+                      color: phone
+                          ? colorScheme.onSurfaceVariant
+                          : colorScheme.primary,
                     ),
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 8),
-          if (uniqueItems.isEmpty)
+          if (uniqueItems.isEmpty && phone)
+            // One boxed row where the recents would run.
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: 4, end: 12),
+              child: EmptyState(
+                inline: true,
+                icon: hasHiddenDownloads ? Icons.visibility_off : Icons.history,
+                title: context.l10n.recentEmpty,
+                action: hasHiddenDownloads
+                    ? ExpressiveButton(
+                        tonal: true,
+                        onPressed: () => ref
+                            .read(recentAccessProvider.notifier)
+                            .clearHiddenDownloads(),
+                        icon: const Icon(Icons.visibility, size: 18),
+                        child: Text(context.l10n.recentShowAllDownloads),
+                      )
+                    : null,
+              ),
+            )
+          else if (uniqueItems.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: SizedBox(
@@ -245,8 +363,9 @@ extension _HomeTabRecentUI on _HomeTabState {
     Map<String, String> downloadFilePathByRecentKey, {
     required IconData fallbackIcon,
     required double radius,
+    double? size,
   }) {
-    final size = context.tokens.coverList;
+    size ??= context.tokens.coverList;
     return DownloadableCover(
       coverUrl: item.imageUrl,
       baseName: item.subtitle == null
@@ -335,6 +454,16 @@ extension _HomeTabRecentUI on _HomeTabState {
     final (typeIcon, typeLabel) = _recentAccessType(item);
     final isDownloaded = item.providerId == 'download';
 
+    if (_plainSearchRows(context)) {
+      return _buildRecentAccessPhoneRow(
+        item,
+        colorScheme,
+        downloadFilePathByRecentKey,
+        typeIcon: typeIcon,
+        typeLabel: typeLabel,
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: InkWell(
@@ -392,6 +521,74 @@ extension _HomeTabRecentUI on _HomeTabState {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// A recent on a Material phone: a boxed row of the recents' connected
+  /// run with a 52dp cover, one quiet supporting line and Dismiss as its
+  /// one control.
+  Widget _buildRecentAccessPhoneRow(
+    RecentAccessItem item,
+    ColorScheme colorScheme,
+    Map<String, String> downloadFilePathByRecentKey, {
+    required IconData typeIcon,
+    required String typeLabel,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: () => _navigateToRecentItem(
+        item,
+        filePath: downloadFilePathByRecentKey[_recentKey(item)],
+      ),
+      child: Padding(
+        padding: _boxedRowPadding,
+        child: Row(
+          children: [
+            _buildRecentAccessCover(
+              item,
+              colorScheme,
+              downloadFilePathByRecentKey,
+              fallbackIcon: typeIcon,
+              radius: _homeRecentPhoneCoverRadius,
+              size: _homeRecentPhoneCoverSize,
+            ),
+            SizedBox(width: context.tokens.gapMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  Text(
+                    _recentAccessSubtitle(item, typeLabel),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            AppIconButton(
+              tooltip: context.l10n.actionDismiss,
+              icon: Icon(
+                Icons.close,
+                size: 20,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              onPressed: () => _removeRecentAccessItem(item),
+            ),
+          ],
         ),
       ),
     );
@@ -483,7 +680,10 @@ extension _HomeTabRecentUI on _HomeTabState {
         if (historyItem != null) {
           _navigateToMetadataScreen(historyItem);
         } else {
-          showAppSnackBar(context, content: Text(item.name));
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.snackbarFileNotFound),
+          );
         }
         return;
       case RecentAccessType.playlist:

@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,10 +36,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/tooltip_finder.dart';
 
 class _Player extends MusicPlayerController {
-  _Player({this.itemEnd = true, this.mode = SleepTimerMode.off});
+  _Player({this.itemEnd = true, this.mode = SleepTimerMode.off, this.endsAt});
 
   final bool itemEnd;
   final SleepTimerMode mode;
+  final DateTime? endsAt;
   final calls = <String>[];
 
   @override
@@ -85,7 +87,7 @@ class _Player extends MusicPlayerController {
   bool get sleepAtEndOfSong => mode == SleepTimerMode.endOfItem;
 
   @override
-  DateTime? get sleepTimerEndsAt => null;
+  DateTime? get sleepTimerEndsAt => endsAt;
 
   @override
   void setSleepTimer(Duration duration) =>
@@ -99,6 +101,11 @@ class _Player extends MusicPlayerController {
 
   @override
   void cancelSleepTimer() => calls.add('sleepOff');
+}
+
+class _TimedPlayer extends _Player {
+  @override
+  DateTime? get sleepTimerEndsAt => DateTime(2026, 1, 1, 22, 45);
 }
 
 const _song = MediaItem(
@@ -162,6 +169,7 @@ Future<ProviderContainer> _pump(
   AppSettings settings = _settings,
   bool settle = false,
   String? transcript,
+  bool sleepTimer = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(420, 900);
@@ -189,6 +197,7 @@ Future<ProviderContainer> _pump(
       playerCollectionSpeedProvider.overrideWithValue(collectionSpeed),
       playerSongTempoProvider.overrideWithValue(songTempo),
       playerSleepModeProvider.overrideWithValue(player.mode),
+      sleepTimerAvailableProvider.overrideWithValue(sleepTimer),
       playerStationProvider.overrideWith((ref, id) => null),
       playerStationFavoriteProvider.overrideWith((ref, id) => false),
       mornyeLiquidGlassProvider.overrideWithValue(false),
@@ -298,8 +307,28 @@ void main() {
         await tester.tap(find.text('A sentence', findRichText: true).first);
         await tester.pump();
         expect(player.calls, contains('seek:90'));
-        await tester.tap(find.byKey(const ValueKey('transcript-options')));
+        final options = find.byKey(const ValueKey('transcript-options'));
+        double fill() => tester
+            .widget<IconButton>(
+              find.descendant(of: options, matching: find.byType(IconButton)),
+            )
+            .style!
+            .backgroundColor!
+            .resolve({})!
+            .a;
+        expect(fill(), moreOrLessEquals(0.16, epsilon: 0.01));
+        await tester.tap(options);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+        // Material eases the fill as the menu opens; Mornye swaps it.
+        expect(
+          fill(),
+          mornye
+              ? moreOrLessEquals(0.85, epsilon: 0.01)
+              : allOf(greaterThan(0.17), lessThan(0.84)),
+        );
         await tester.pumpAndSettle();
+        expect(fill(), moreOrLessEquals(0.85, epsilon: 0.01));
         await tester.tap(find.text('Chapters').last);
         await tester.pumpAndSettle();
         expect(find.text('Opening'), findsOneWidget);
@@ -486,8 +515,25 @@ void main() {
       expect(find.text(l10n.playerChapterNumber(3)), findsOneWidget);
       expect(find.text('2:00'), findsOneWidget);
       await tester.tap(find.text(l10n.playerChapterNumber(3)));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
       expect(player.calls, ['chapter:2']);
+      if (!mornye) {
+        // The check moves to the chapter tapped before the sheet closes.
+        expect(find.text(l10n.playerChapters), findsOneWidget);
+        expect(
+          tester
+              .widget<SettingsChoiceMark>(
+                find.descendant(
+                  of: find.byKey(const ValueKey('player-chapter-2')),
+                  matching: find.byType(SettingsChoiceMark),
+                ),
+              )
+              .selected,
+          isTrue,
+        );
+      }
+      await tester.pumpAndSettle();
       expect(find.text(l10n.playerChapters), findsNothing);
     });
 
@@ -836,6 +882,56 @@ void main() {
       });
     }
 
+    for (final wide in [false, true]) {
+      testWidgets('$style: a picked sleep length '
+          '${mornye ? 'closes the sheet at once' : 'shows its check first'}'
+          '${wide ? ' on a tablet' : ''}', (tester) async {
+        final player = _Player();
+        await _pump(
+          tester,
+          mornye: mornye,
+          item: _song,
+          player: player,
+          child: _opener(
+            (context) => showPlayerSleepTimerSheet(
+              context,
+              player,
+              Theme.of(context).colorScheme,
+            ),
+          ),
+        );
+        if (wide) {
+          tester.view.physicalSize = const Size(1280, 800);
+          await tester.pump();
+        }
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        final l10n = _l10n(tester);
+        final length = l10n.nowPlayingSleepTimerMinutes(30);
+        await tester.tap(find.text(length));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        if (mornye) {
+          expect(player.calls, ['sleep:30']);
+        } else {
+          // The check lands on the row before the sheet closes.
+          expect(player.calls, isEmpty);
+          expect(
+            find.descendant(
+              of: find.widgetWithText(SettingsItem, length),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is SettingsChoiceMark && widget.selected,
+              ),
+            ),
+            findsOneWidget,
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(player.calls, ['sleep:30']);
+        expect(find.text(length), findsNothing);
+      });
+    }
+
     testWidgets('$style: the sleep sheet marks a chapter stop', (tester) async {
       final player = _Player(mode: SleepTimerMode.endOfChapter);
       await _pump(
@@ -934,6 +1030,64 @@ void main() {
     });
   }
 
+  for (final item in [_station, _song]) {
+    testWidgets('the menu of a ${mediaKindOf(item).name} on a paired device '
+        'has no sleep timer', (tester) async {
+      await _pump(
+        tester,
+        mornye: true,
+        item: item,
+        player: _Player(),
+        sleepTimer: false,
+        child: SingleChildScrollView(
+          child: MornyePlayerActionsSheet(mediaItem: item),
+        ),
+      );
+      final l10n = _l10n(tester);
+      expect(find.text(l10n.equalizerTitle), findsOneWidget);
+      expect(find.text(l10n.nowPlayingSleepTimer), findsNothing);
+    });
+  }
+
+  testWidgets('the sleep timer names its end in the clock of the device', (
+    tester,
+  ) async {
+    final player = _Player(endsAt: DateTime(2026, 1, 1, 21, 30));
+    late String shown;
+    await _pump(
+      tester,
+      mornye: false,
+      item: _song,
+      player: player,
+      child: MediaQuery(
+        data: const MediaQueryData(alwaysUse24HourFormat: true),
+        child: Builder(
+          builder: (context) {
+            shown = playerSleepTimerSubtitle(context, player)!;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(shown, contains('21:30'));
+  });
+
+  testWidgets('a key opens the book from its author line', (tester) async {
+    await _pump(
+      tester,
+      mornye: false,
+      item: _bookPart,
+      player: _Player(),
+      child: const PlayerKindSubtitle(item: _bookPart),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    // Not among the listener's books here, which the open says.
+    expect(find.text(_l10n(tester).playerBookUnavailable), findsOneWidget);
+  });
+
   testWidgets('the Mornye menu of a station has no song or speed entries', (
     tester,
   ) async {
@@ -1023,5 +1177,32 @@ void main() {
     expect(formatPlayerClock(3600), '1:00:00');
     expect(formatPlayerClock(5405), '1:30:05');
     expect(formatPlayerClock(-4), '0:00');
+  });
+
+  testWidgets('the sleep timer ends in the clock the phone uses', (
+    tester,
+  ) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        ),
+        home: Builder(
+          builder: (inner) {
+            context = inner;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(
+      playerSleepTimerSubtitle(context, _TimedPlayer()),
+      contains('22:45'),
+    );
   });
 }

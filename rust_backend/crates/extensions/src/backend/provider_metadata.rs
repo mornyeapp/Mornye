@@ -260,6 +260,7 @@ impl Backend {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn metadata_provider_work(
         &self,
         check: &Check<'_>,

@@ -38,6 +38,8 @@ pub struct Alternate {
     pub bits: u8,
     pub subslot: u8,
     pub pcm: bool,
+    /// UAC2 Type I RAW_DATA in the streaming interface's bmFormats.
+    pub raw_data: bool,
     pub rates: Vec<(u32, u32)>,
     pub endpoints: Vec<Endpoint>,
 }
@@ -153,6 +155,7 @@ pub fn parse(bytes: &[u8]) -> Result<Device, String> {
                         if a.uac2 && length >= 16 && d[5] == 1 {
                             let formats = u32::from_le_bytes(d[6..10].try_into().unwrap());
                             a.pcm = formats & 1 != 0;
+                            a.raw_data = formats & (1 << 31) != 0;
                             a.channels = d[10];
                         } else if !a.uac2 {
                             a.pcm = u16le(&d[5..]) == 1;
@@ -291,6 +294,7 @@ fn native_encoding(device: &Device, a: &Alternate) -> Option<&'static str> {
         (0x16d0, 0x071a, 2, 0x0199) => Some("dsd_le"),
         (0x16d0, 0x071a, 2, 0x019b | 0x0203) => Some("dsd_be"),
         (0x2772, 0x0230, 2, _) | (0x20b1, 0x3089, 2, _) => Some("dsd_be"),
+        (0x2fc6, 0xf082, 4, _) if a.raw_data => Some("dsd_be"),
         _ => None,
     }
 }
@@ -393,6 +397,7 @@ pub fn mismatch(device: &Device, rate: u32, channels: u8, bits: u8, dsd: bool) -
     }
 }
 
+#[derive(Clone)]
 pub struct PacketClock {
     nominal: f64,
     feedback: Option<f64>,
@@ -418,6 +423,12 @@ impl PacketClock {
         }
         self.feedback = Some(frames);
         true
+    }
+    /// A DAC already making a large correction needs a short response time.
+    /// Reserve the outer half of the accepted 2% range for that correction.
+    pub fn feedback_near_nominal(&self) -> bool {
+        self.feedback
+            .is_some_and(|frames| (frames - self.nominal).abs() <= self.nominal * 0.01)
     }
     pub fn next(&mut self) -> usize {
         self.remainder += self.feedback.unwrap_or(self.nominal);
@@ -657,6 +668,65 @@ mod tests {
         );
         d.revision = 0x100;
         assert!(formats(&d, 2822400, 2, 1, true, false).is_empty());
+    }
+    #[test]
+    fn ifi_uno_native_dsd_uses_its_dsd_alternate() {
+        let a = Alternate {
+            uac2: true,
+            alternate: 4,
+            clock: 1,
+            channels: 2,
+            subslot: 4,
+            bits: 32,
+            raw_data: true,
+            ..Default::default()
+        };
+        let d = Device {
+            vendor: 0x2fc6,
+            product: 0xf082,
+            revision: 0x0201,
+            alternates: vec![a],
+        };
+        assert_eq!(
+            formats(&d, 11289600, 2, 1, true, false)[0].1.encoding,
+            "dsd_be"
+        );
+        let wrong_alternate = Alternate {
+            alternate: 2,
+            ..d.alternates[0].clone()
+        };
+        let d = Device {
+            alternates: vec![wrong_alternate],
+            ..d
+        };
+        assert!(formats(&d, 11289600, 2, 1, true, false).is_empty());
+    }
+    #[test]
+    fn ifi_uno_requires_raw_data_and_keeps_pcm_alternates_playable() {
+        let stream = |format: u32| {
+            let [b0, b1, b2, b3] = format.to_le_bytes();
+            parse(&[
+                18, 1, 0, 2, 0, 0, 0, 64, 0xc6, 0x2f, 0x82, 0xf0, 1, 2, 0, 0, 0, 1, 9, 4, 0, 0, 0,
+                1, 1, 0x20, 0, 17, 0x24, 2, 7, 1, 1, 0, 9, 2, 3, 0, 0, 0, 0, 0, 0, 0, 9, 4, 1, 4,
+                1, 1, 2, 0x20, 0, 16, 0x24, 1, 7, 0, 1, b0, b1, b2, b3, 2, 3, 0, 0, 0, 0, 6, 0x24,
+                2, 1, 4, 32, 7, 5, 1, 5, 0, 4, 1,
+            ])
+            .unwrap()
+        };
+        let dsd = stream(1 << 31);
+        let native = formats(&dsd, 2822400, 2, 1, true, false);
+        assert_eq!(native[0].1.encoding, "dsd_be");
+        assert_eq!(native[0].1.sample_rate, 88200);
+        let pcm = stream(1);
+        assert!(formats(&pcm, 2822400, 2, 1, true, false).is_empty());
+        assert_eq!(
+            formats(&pcm, 96000, 2, 24, false, false)[0].1.encoding,
+            "pcm"
+        );
+        assert_eq!(
+            formats(&pcm, 2822400, 2, 1, true, true)[0].1.encoding,
+            "dop"
+        );
     }
     fn range_reply(count: u16, ranges: &[(u32, u32, u32)]) -> Vec<u8> {
         let mut reply = count.to_le_bytes().to_vec();

@@ -104,7 +104,7 @@ class LinkPhoneHostSection extends ConsumerWidget {
                           tone: SettingsInfoTone.error,
                           icon: Icons.error_outline,
                           message: l10n.linkDesktopStatusFailed(
-                            host.error ?? '',
+                            l10n.errorMessage(host.error),
                           ),
                           action: AppActionButton(
                             onPressed: () => unawaited(notifier.retry()),

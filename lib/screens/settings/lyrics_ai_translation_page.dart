@@ -8,6 +8,7 @@ import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/services/lyrics_translation_languages.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -22,6 +23,8 @@ import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews_lyrics.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 class LyricsAiTranslationPage extends ConsumerStatefulWidget {
   const LyricsAiTranslationPage({super.key});
@@ -84,242 +87,313 @@ class _LyricsAiTranslationPageState
         : apiKey.isEmpty
         ? l10n.lyricsAiTestNeedsKey
         : l10n.lyricsAiTestNeedsModel;
+    // Material at every size: the short layout below.
+    final phone = materialRefreshedLayout(context);
+    // A row's description and its notes: Material takes the short
+    // description and a line each, Mornye keeps paragraphs.
+    String notes(String short, String full, [List<String> more = const []]) =>
+        [phone ? short : full, ...more].join(phone ? '\n' : '\n\n');
+
+    final custom = provider == LyricsAiProvider.custom;
+    final providerRow = SettingsChoiceItem<LyricsAiProvider>(
+      icon: Icons.auto_awesome_outlined,
+      title: l10n.lyricsAiProvider,
+      selected: provider,
+      choices: _providerChoices(context),
+      onSelected: (provider) =>
+          ref.read(settingsProvider.notifier).setLyricsAiProvider(provider.id),
+    );
+    final baseUrlRow = SettingsItem(
+      icon: Icons.dns_outlined,
+      title: l10n.lyricsAiBaseUrl,
+      subtitle: settings.lyricsAiBaseUrl.isEmpty
+          ? l10n.lyricsAiNotSet
+          : settings.lyricsAiBaseUrl,
+      onTap: () => _editBaseUrl(settings.lyricsAiBaseUrl),
+    );
+    final keyRow = SettingsItem(
+      key: const ValueKey('lyrics-ai-api-key'),
+      icon: Icons.key_outlined,
+      title: l10n.lyricsAiApiKey,
+      subtitle: apiKey.isNotEmpty
+          ? l10n.lyricsAiApiKeySaved(_keySuffix(apiKey))
+          : provider.requiresKey
+          ? l10n.lyricsAiNotSet
+          : l10n.lyricsAiApiKeyOptional,
+      onTap: () => _editKey(provider, apiKey),
+    );
+    final modelRow = SettingsItem(
+      icon: Icons.memory_outlined,
+      title: l10n.lyricsAiModel,
+      subtitle: settings.lyricsAiModel.isNotEmpty
+          ? settings.lyricsAiModel
+          : defaultModel != null
+          ? l10n.lyricsAiModelDefault(defaultModel)
+          : l10n.lyricsAiNotSet,
+      onTap: () => _editModel(provider, apiKey),
+    );
+    final testRow = SettingsDimmed(
+      enabled: ready,
+      child: SettingsItem(
+        key: const ValueKey('lyrics-ai-test'),
+        icon: Icons.network_check_outlined,
+        title: l10n.lyricsAiTestConnection,
+        subtitle: notes(
+          l10n.lyricsAiTestConnectionSubtitle,
+          l10n.lyricsAiTestConnectionSubtitle,
+          [?testBlocker],
+        ),
+        trailing: _testing
+            ? const AppLoadingIndicator(size: 24)
+            // The spinner's place, so the text keeps its lines.
+            : const SizedBox(width: 24),
+        onTap: ready && !_testing ? () => _testConnection(apiKey) : null,
+        showDivider: false,
+      ),
+    );
+    final targetRow = SettingsItem(
+      icon: Icons.language_outlined,
+      title: l10n.lyricsAiTargetLanguage,
+      subtitle: target == null
+          ? l10n.lyricsAiTargetLanguageApp(appLanguage.nativeName)
+          : target.nativeName,
+      onTap: () async {
+        final code = await showLyricsLanguagePicker(
+          context,
+          title: l10n.lyricsAiTargetLanguage,
+          selected: target?.code ?? '',
+          appDefaultLabel: l10n.lyricsAiTargetLanguageApp(
+            appLanguage.nativeName,
+          ),
+        );
+        if (code != null) {
+          notifier.setLyricsTranslationLanguage(code);
+        }
+      },
+    );
+    final secondLanguageRow = SettingsItem(
+      key: const ValueKey('lyrics-ai-second-language'),
+      icon: Icons.translate_outlined,
+      title: l10n.lyricsAiSecondLanguage,
+      subtitle:
+          secondLanguage?.nativeName ?? l10n.lyricsAiSecondLanguageSubtitle,
+      onTap: () async {
+        final code = await showLyricsLanguagePicker(
+          context,
+          title: l10n.lyricsAiSecondLanguage,
+          subtitle: l10n.lyricsAiSecondLanguageSubtitle,
+          selected: secondLanguage?.code ?? '',
+          appDefaultLabel: l10n.lyricsAiSecondLanguageOff,
+        );
+        if (code != null) {
+          notifier.setLyricsTranslationSecondLanguage(code);
+        }
+      },
+    );
+    final modeRow = SettingsChoiceItem<bool>(
+      key: const ValueKey('lyrics-ai-mode'),
+      icon: Icons.speed_outlined,
+      title: l10n.lyricsAiMode,
+      selected: settings.lyricsAiWordSync,
+      choices: [
+        AppChoice(
+          false,
+          Icons.bolt_outlined,
+          l10n.lyricsAiModeFast,
+          subtitle: l10n.lyricsAiModeFastDescription,
+        ),
+        AppChoice(
+          true,
+          Icons.lyrics_outlined,
+          l10n.lyricsAiModeSynced,
+          subtitle: l10n.lyricsAiModeSyncedDescription,
+        ),
+      ],
+      onSelected: notifier.setLyricsAiWordSync,
+    );
+    final instructionRow = SettingsItem(
+      icon: Icons.edit_note_outlined,
+      title: l10n.lyricsAiInstruction,
+      subtitle: settings.lyricsAiInstruction.isEmpty
+          ? l10n.lyricsAiInstructionNone
+          : settings.lyricsAiInstruction,
+      onTap: () => _editInstruction(settings.lyricsAiInstruction),
+    );
+    final autoTranslateRow = SettingsSwitchItem(
+      icon: Icons.bolt_outlined,
+      title: l10n.lyricsAiAutoTranslate,
+      subtitle: notes(
+        l10n.lyricsAiAutoTranslateShort,
+        l10n.lyricsAiAutoTranslateSubtitle,
+      ),
+      value: settings.lyricsAutoTranslate,
+      onChanged: notifier.setLyricsAutoTranslate,
+    );
+    final romanizeRow = SettingsSwitchItem(
+      key: const ValueKey('lyrics-ai-romanize'),
+      icon: Icons.record_voice_over_outlined,
+      title: l10n.lyricsAiRomanize,
+      // The Romanize lyrics switch shows only with the built-in
+      // player, so only then is it worth pointing at.
+      subtitle:
+          notes(l10n.lyricsAiRomanizeShort, l10n.lyricsAiRomanizeSubtitle, [
+            if (!settings.lyricsRomanize && settings.usesBuiltInPlayer)
+              l10n.lyricsAiRomanizeNeedsRomanize(l10n.lyricsRomanize),
+          ]),
+      value: settings.lyricsRomanize && settings.lyricsAiRomanize,
+      enabled: settings.lyricsRomanize,
+      onChanged: notifier.setLyricsAiRomanize,
+    );
+    // Greyed with nothing to clear; the form's button is also
+    // disabled while the count loads.
+    final clearRow = SettingsDimmed(
+      enabled: form ? (_cachedCount ?? 0) > 0 : _cachedCount != 0,
+      child: SettingsItem(
+        key: const ValueKey('lyrics-ai-clear'),
+        icon: Icons.delete_outline,
+        title: l10n.lyricsAiClearCache,
+        subtitle: _cachedCount == null
+            ? null
+            : l10n.lyricsAiClearCacheSubtitle(_cachedCount!),
+        onTap: (_cachedCount ?? 0) > 0 ? _clearCache : null,
+        showDivider: false,
+      ),
+    );
+    final saveToRow = SettingsChoiceItem<String>(
+      key: const ValueKey('lyrics-ai-save-to'),
+      icon: Icons.save_alt,
+      title: l10n.lyricsAiSaveTo,
+      subtitle: settings.lyricsTranslationSaveTo == lyricsTranslationSaveToMlrc
+          ? l10n.lyricsAiSaveToMlrc
+          : l10n.lyricsAiSaveToSongFile,
+      selected: settings.lyricsTranslationSaveTo,
+      choices: [
+        AppChoice(
+          lyricsTranslationSaveToSongFile,
+          Icons.audio_file_outlined,
+          l10n.lyricsAiSaveToSongFile,
+          subtitle: l10n.lyricsAiSaveToSongFileDescription,
+        ),
+        AppChoice(
+          lyricsTranslationSaveToMlrc,
+          Icons.insert_drive_file_outlined,
+          l10n.lyricsAiSaveToMlrc,
+          subtitle: l10n.lyricsAiSaveToMlrcDescription,
+        ),
+      ],
+      onSelected: notifier.setLyricsTranslationSaveTo,
+    );
+    final autoSaveRow = SettingsSwitchItem(
+      icon: Icons.autorenew_rounded,
+      title: l10n.lyricsAiAutoSave,
+      subtitle: notes(
+        l10n.lyricsAiAutoSaveShort,
+        l10n.lyricsAiAutoSaveSubtitle,
+      ),
+      value: settings.lyricsTranslationAutoSave,
+      onChanged: notifier.setLyricsTranslationAutoSave,
+    );
+    final downloadsRow = SettingsSwitchItem(
+      key: const ValueKey('lyrics-ai-translate-downloads'),
+      icon: Icons.download_for_offline_outlined,
+      title: l10n.lyricsAiTranslateDownloads,
+      subtitle: notes(
+        l10n.lyricsAiTranslateDownloadsShort,
+        l10n.lyricsAiTranslateDownloadsSubtitle,
+      ),
+      value: settings.lyricsTranslateDownloads,
+      onChanged: notifier.setLyricsTranslateDownloads,
+      showDivider: false,
+    );
 
     return MornyeSettingsTheme(
       child: Scaffold(
         body: CustomScrollView(
           slivers: [
             AppSliverHeader.page(title: l10n.lyricsAiTranslation),
-            SliverToBoxAdapter(
-              child: SettingsInfoCard(
-                icon: Icons.privacy_tip_outlined,
-                message: l10n.lyricsAiTranslationNotice,
+            // Material: the drawing with the translation rows, the files in
+            // a group of their own and the notice as the provider's last row.
+            if (phone) ...[
+              SliverToBoxAdapter(
+                child: SettingsSectionHeader(
+                  title: l10n.lyricsAiSectionProvider,
+                ),
               ),
-            ),
-            ...settingsSectionSlivers(
-              title: l10n.lyricsAiSectionProvider,
-              children: [
-                SettingsChoiceItem<LyricsAiProvider>(
-                  icon: Icons.auto_awesome_outlined,
-                  title: l10n.lyricsAiProvider,
-                  selected: provider,
-                  choices: _providerChoices(context),
-                  onSelected: (provider) => ref
-                      .read(settingsProvider.notifier)
-                      .setLyricsAiProvider(provider.id),
-                ),
-                if (provider == LyricsAiProvider.custom)
-                  SettingsItem(
-                    icon: Icons.dns_outlined,
-                    title: l10n.lyricsAiBaseUrl,
-                    subtitle: settings.lyricsAiBaseUrl.isEmpty
-                        ? l10n.lyricsAiNotSet
-                        : settings.lyricsAiBaseUrl,
-                    onTap: () => _editBaseUrl(settings.lyricsAiBaseUrl),
-                  ),
-                SettingsItem(
-                  key: const ValueKey('lyrics-ai-api-key'),
-                  icon: Icons.key_outlined,
-                  title: l10n.lyricsAiApiKey,
-                  subtitle: apiKey.isNotEmpty
-                      ? l10n.lyricsAiApiKeySaved(_keySuffix(apiKey))
-                      : provider.requiresKey
-                      ? l10n.lyricsAiNotSet
-                      : l10n.lyricsAiApiKeyOptional,
-                  onTap: () => _editKey(provider, apiKey),
-                ),
-                SettingsItem(
-                  icon: Icons.memory_outlined,
-                  title: l10n.lyricsAiModel,
-                  subtitle: settings.lyricsAiModel.isNotEmpty
-                      ? settings.lyricsAiModel
-                      : defaultModel != null
-                      ? l10n.lyricsAiModelDefault(defaultModel)
-                      : l10n.lyricsAiNotSet,
-                  onTap: () => _editModel(provider, apiKey),
-                ),
-                // Greyed while it cannot run; the subtitle says why.
-                SettingsDimmed(
-                  enabled: ready,
-                  child: SettingsItem(
-                    key: const ValueKey('lyrics-ai-test'),
-                    icon: Icons.network_check_outlined,
-                    title: l10n.lyricsAiTestConnection,
-                    subtitle: [
-                      l10n.lyricsAiTestConnectionSubtitle,
-                      ?testBlocker,
-                    ].join('\n\n'),
-                    trailing: _testing
-                        ? const AppLoadingIndicator(size: 24)
-                        // The spinner's place, so the text keeps its lines.
-                        : const SizedBox(width: 24),
-                    onTap: ready && !_testing
-                        ? () => _testConnection(apiKey)
-                        : null,
-                    showDivider: false,
-                  ),
-                ),
-              ],
-            ),
-            ...settingsSectionSlivers(
-              title: l10n.lyricsAiSectionTranslation,
-              children: [
-                SettingsItem(
-                  icon: Icons.language_outlined,
-                  title: l10n.lyricsAiTargetLanguage,
-                  subtitle: target == null
-                      ? l10n.lyricsAiTargetLanguageApp(appLanguage.nativeName)
-                      : target.nativeName,
-                  onTap: () async {
-                    final code = await showLyricsLanguagePicker(
-                      context,
-                      title: l10n.lyricsAiTargetLanguage,
-                      selected: target?.code ?? '',
-                      appDefaultLabel: l10n.lyricsAiTargetLanguageApp(
-                        appLanguage.nativeName,
-                      ),
-                    );
-                    if (code != null) {
-                      notifier.setLyricsTranslationLanguage(code);
-                    }
-                  },
-                ),
-                SettingsItem(
-                  key: const ValueKey('lyrics-ai-second-language'),
-                  icon: Icons.translate_outlined,
-                  title: l10n.lyricsAiSecondLanguage,
-                  subtitle:
-                      secondLanguage?.nativeName ??
-                      l10n.lyricsAiSecondLanguageSubtitle,
-                  onTap: () async {
-                    final code = await showLyricsLanguagePicker(
-                      context,
-                      title: l10n.lyricsAiSecondLanguage,
-                      subtitle: l10n.lyricsAiSecondLanguageSubtitle,
-                      selected: secondLanguage?.code ?? '',
-                      appDefaultLabel: l10n.lyricsAiSecondLanguageOff,
-                    );
-                    if (code != null) {
-                      notifier.setLyricsTranslationSecondLanguage(code);
-                    }
-                  },
-                ),
-                SettingsChoiceItem<bool>(
-                  key: const ValueKey('lyrics-ai-mode'),
-                  icon: Icons.speed_outlined,
-                  title: l10n.lyricsAiMode,
-                  selected: settings.lyricsAiWordSync,
-                  choices: [
-                    AppChoice(
-                      false,
-                      Icons.bolt_outlined,
-                      l10n.lyricsAiModeFast,
-                      subtitle: l10n.lyricsAiModeFastDescription,
-                    ),
-                    AppChoice(
-                      true,
-                      Icons.lyrics_outlined,
-                      l10n.lyricsAiModeSynced,
-                      subtitle: l10n.lyricsAiModeSyncedDescription,
-                    ),
+              SliverToBoxAdapter(
+                child: SettingsRevealGroup(
+                  children: [
+                    providerRow,
+                    SettingsReveal(visible: custom, child: baseUrlRow),
+                    keyRow,
+                    modelRow,
+                    testRow,
+                    _NoticeRow(message: l10n.lyricsAiTranslationNoticeShort),
                   ],
-                  onSelected: notifier.setLyricsAiWordSync,
                 ),
-                SettingsItem(
-                  icon: Icons.edit_note_outlined,
-                  title: l10n.lyricsAiInstruction,
-                  subtitle: settings.lyricsAiInstruction.isEmpty
-                      ? l10n.lyricsAiInstructionNone
-                      : settings.lyricsAiInstruction,
-                  onTap: () => _editInstruction(settings.lyricsAiInstruction),
+              ),
+              SliverToBoxAdapter(
+                child: SettingsSectionHeader(
+                  title: l10n.lyricsAiSectionTranslation,
                 ),
-                SettingsSwitchItem(
-                  icon: Icons.bolt_outlined,
-                  title: l10n.lyricsAiAutoTranslate,
-                  subtitle: l10n.lyricsAiAutoTranslateSubtitle,
-                  value: settings.lyricsAutoTranslate,
-                  onChanged: notifier.setLyricsAutoTranslate,
-                ),
-                SettingsSwitchItem(
-                  key: const ValueKey('lyrics-ai-romanize'),
-                  icon: Icons.record_voice_over_outlined,
-                  title: l10n.lyricsAiRomanize,
-                  // The Romanize lyrics switch shows only with the built-in
-                  // player, so only then is it worth pointing at.
-                  subtitle: [
-                    l10n.lyricsAiRomanizeSubtitle,
-                    if (!settings.lyricsRomanize && settings.usesBuiltInPlayer)
-                      l10n.lyricsAiRomanizeNeedsRomanize(l10n.lyricsRomanize),
-                  ].join('\n\n'),
-                  // Romanization off in Lyrics settings turns it off here too.
-                  value: settings.lyricsRomanize && settings.lyricsAiRomanize,
-                  enabled: settings.lyricsRomanize,
-                  onChanged: notifier.setLyricsAiRomanize,
-                ),
-                // Greyed with nothing to clear; the form's button is also
-                // disabled while the count loads.
-                SettingsDimmed(
-                  enabled: form ? (_cachedCount ?? 0) > 0 : _cachedCount != 0,
-                  child: SettingsItem(
-                    key: const ValueKey('lyrics-ai-clear'),
-                    icon: Icons.delete_outline,
-                    title: l10n.lyricsAiClearCache,
-                    subtitle: _cachedCount == null
-                        ? null
-                        : l10n.lyricsAiClearCacheSubtitle(_cachedCount!),
-                    onTap: (_cachedCount ?? 0) > 0 ? _clearCache : null,
-                    showDivider: false,
-                  ),
-                ),
-              ],
-            ),
-            ...settingsSectionSlivers(
-              title: l10n.lyricsAiSectionFiles,
-              children: [
-                SettingsChoiceItem<String>(
-                  key: const ValueKey('lyrics-ai-save-to'),
-                  icon: Icons.save_alt,
-                  title: l10n.lyricsAiSaveTo,
-                  subtitle:
-                      settings.lyricsTranslationSaveTo ==
-                          lyricsTranslationSaveToMlrc
-                      ? l10n.lyricsAiSaveToMlrc
-                      : l10n.lyricsAiSaveToSongFile,
-                  selected: settings.lyricsTranslationSaveTo,
-                  choices: [
-                    AppChoice(
-                      lyricsTranslationSaveToSongFile,
-                      Icons.audio_file_outlined,
-                      l10n.lyricsAiSaveToSongFile,
-                      subtitle: l10n.lyricsAiSaveToSongFileDescription,
+              ),
+              SliverToBoxAdapter(
+                child: SettingsRevealGroup(
+                  children: [
+                    LyricsTranslationPreview(
+                      translated: settings.lyricsAutoTranslate,
+                      romanized:
+                          settings.lyricsRomanize && settings.lyricsAiRomanize,
+                      synced: settings.lyricsAiWordSync,
                     ),
-                    AppChoice(
-                      lyricsTranslationSaveToMlrc,
-                      Icons.insert_drive_file_outlined,
-                      l10n.lyricsAiSaveToMlrc,
-                      subtitle: l10n.lyricsAiSaveToMlrcDescription,
-                    ),
+                    autoTranslateRow,
+                    targetRow,
+                    secondLanguageRow,
+                    modeRow,
+                    instructionRow,
+                    romanizeRow,
                   ],
-                  onSelected: notifier.setLyricsTranslationSaveTo,
                 ),
-                SettingsSwitchItem(
-                  icon: Icons.autorenew_rounded,
-                  title: l10n.lyricsAiAutoSave,
-                  subtitle: l10n.lyricsAiAutoSaveSubtitle,
-                  value: settings.lyricsTranslationAutoSave,
-                  onChanged: notifier.setLyricsTranslationAutoSave,
+              ),
+              // Clearing saved translations stays last, with the files.
+              ...settingsSectionSlivers(
+                title: l10n.lyricsAiSectionFiles,
+                connected: true,
+                children: [saveToRow, autoSaveRow, downloadsRow, clearRow],
+              ),
+            ] else ...[
+              SliverToBoxAdapter(
+                child: SettingsInfoCard(
+                  icon: Icons.privacy_tip_outlined,
+                  message: l10n.lyricsAiTranslationNotice,
                 ),
-                SettingsSwitchItem(
-                  key: const ValueKey('lyrics-ai-translate-downloads'),
-                  icon: Icons.download_for_offline_outlined,
-                  title: l10n.lyricsAiTranslateDownloads,
-                  subtitle: l10n.lyricsAiTranslateDownloadsSubtitle,
-                  value: settings.lyricsTranslateDownloads,
-                  onChanged: notifier.setLyricsTranslateDownloads,
-                  showDivider: false,
-                ),
-              ],
-            ),
+              ),
+              ...settingsSectionSlivers(
+                title: l10n.lyricsAiSectionProvider,
+                children: [
+                  providerRow,
+                  if (custom) baseUrlRow,
+                  keyRow,
+                  modelRow,
+                  testRow,
+                ],
+              ),
+              ...settingsSectionSlivers(
+                title: l10n.lyricsAiSectionTranslation,
+                children: [
+                  targetRow,
+                  secondLanguageRow,
+                  modeRow,
+                  instructionRow,
+                  autoTranslateRow,
+                  romanizeRow,
+                  clearRow,
+                ],
+              ),
+              ...settingsSectionSlivers(
+                title: l10n.lyricsAiSectionFiles,
+                children: [saveToRow, autoSaveRow, downloadsRow],
+              ),
+            ],
             const SliverToBoxAdapter(child: SizedBox(height: 32)),
             const NavBarSliverSpacer(),
           ],
@@ -476,6 +550,40 @@ class _LyricsAiTranslationPageState
     await ref.read(lyricsTranslationProvider.notifier).clearCache();
     _showMessage(l10n.lyricsAiClearCacheDone);
     await _loadCachedCount();
+  }
+}
+
+/// What happens to translated lyrics, as a quiet row in its group's fill.
+class _NoticeRow extends StatelessWidget {
+  const _NoticeRow({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.rowPaddingH,
+        vertical: tokens.rowPaddingVCompact,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppIcon(Icons.privacy_tip_outlined, size: 24, color: color),
+          SizedBox(width: tokens.rowIconGap),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -640,13 +748,14 @@ class _TextSheetBodyState extends State<_TextSheetBody> {
             maxLength: widget.multiline ? 500 : null,
             onSubmitted: widget.multiline ? null : (_) => _save(),
           );
+    final clear = widget.clearable
+        ? AppDialogAction(
+            isDestructive: true,
+            onPressed: () => Navigator.pop(context, ''),
+            child: Text(l10n.dialogClear),
+          )
+        : null;
     final actions = [
-      if (widget.clearable)
-        AppDialogAction(
-          isDestructive: true,
-          onPressed: () => Navigator.pop(context, ''),
-          child: Text(l10n.dialogClear),
-        ),
       AppDialogAction(
         onPressed: () => Navigator.pop(context),
         child: Text(l10n.dialogCancel),
@@ -677,12 +786,7 @@ class _TextSheetBodyState extends State<_TextSheetBody> {
               ),
             ),
           const SizedBox(height: 16),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            children: actions,
-          ),
+          AppSheetActions(helper: clear, actions: actions),
         ],
       ),
     );
@@ -786,12 +890,13 @@ class _ModelSheetState extends State<_ModelSheet> {
     final current = _controller.text.trim().isEmpty
         ? widget.defaultModel
         : _controller.text.trim();
+    final useDefault = widget.defaultModel == null
+        ? null
+        : AppDialogAction(
+            onPressed: () => Navigator.pop(context, ''),
+            child: Text(l10n.lyricsAiModelUseDefault),
+          );
     final actions = [
-      if (widget.defaultModel != null)
-        AppDialogAction(
-          onPressed: () => Navigator.pop(context, ''),
-          child: Text(l10n.lyricsAiModelUseDefault),
-        ),
       AppDialogAction(
         onPressed: () => Navigator.pop(context),
         child: Text(l10n.dialogCancel),
@@ -828,7 +933,6 @@ class _ModelSheetState extends State<_ModelSheet> {
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _save(),
                   )
-                // Model ids keep keyboard correction off.
                 : AppTextField(
                     controller: _controller,
                     autocorrect: false,
@@ -841,12 +945,7 @@ class _ModelSheetState extends State<_ModelSheet> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: actions,
-            ),
+            child: AppSheetActions(helper: useDefault, actions: actions),
           ),
           if ((widget.loadModels != null || widget.loadBlocker != null) &&
               _models == null)

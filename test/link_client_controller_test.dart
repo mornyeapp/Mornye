@@ -10,6 +10,7 @@ import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/network_storage_service.dart';
@@ -78,7 +79,9 @@ void main() {
     expect((await LinkClientStore().servers()).single.features, isEmpty);
 
     // The host updated meanwhile: its welcome tells the session.
-    final session = harness.sessions.single;
+    final session = harness.sessions
+        .where((session) => session.server.serverId == 'a')
+        .single;
     session.server = session.server.announced(
       platform: 'android',
       features: const [LinkHostFeatures.open],
@@ -89,6 +92,134 @@ void main() {
     expect((await LinkClientStore().servers()).single.features, [
       LinkHostFeatures.open,
     ]);
+  });
+
+  group('computers sharing one library', () {
+    LinkPairingTarget sharing(String id, String host, String? libraryId) {
+      final base = linkTestTarget(id, host: host);
+      return LinkPairingTarget(
+        address: base.address,
+        info: LinkServerInfo(
+          serverId: base.info.serverId,
+          name: base.info.name,
+          protocol: base.info.protocol,
+          appVersion: base.info.appVersion,
+          fingerprint: base.info.fingerprint,
+          pairing: true,
+          platform: 'linux',
+          libraryId: libraryId,
+        ),
+      );
+    }
+
+    LinkServerRecord record(String id, String? libraryId) => LinkServerRecord(
+      serverId: id,
+      name: id,
+      connectionId: 'c-$id',
+      address: 'https://$id:1',
+      fingerprint: 'f',
+      libraryId: libraryId,
+    );
+
+    test('keeps the first of each library', () {
+      expect(
+        linkSharedLibraryConnections([
+          record('a', 'nas'),
+          record('b', 'nas'),
+          record('c', 'other'),
+          record('d', null),
+          record('e', null),
+        ]),
+        {'c-b'},
+      );
+    });
+
+    test(
+      'pairing a second computer of the same library never scans it',
+      () async {
+        final harness = await _started();
+        final a = await harness.controller.pair(
+          sharing('a', '10.0.0.2', 'nas'),
+          '123456',
+        );
+        await pumpEventQueue();
+        final b = await harness.controller.pair(
+          sharing('b', '10.0.0.3', 'nas'),
+          '654321',
+        );
+        await pumpEventQueue();
+        expect(harness.bridge.calls, contains('source ${a.connectionId}'));
+        expect(
+          harness.bridge.calls,
+          isNot(contains('source ${b.connectionId}')),
+        );
+        expect(harness.bridge.calls, contains('hide ${b.connectionId}'));
+        expect(harness.state.servers.last.libraryId, 'nas');
+      },
+    );
+
+    test('a welcome naming the same library hides the later one', () async {
+      final harness = await _started();
+      final a = await harness.controller.pair(
+        sharing('a', '10.0.0.2', null),
+        '123456',
+      );
+      final b = await harness.controller.pair(
+        sharing('b', '10.0.0.3', null),
+        '654321',
+      );
+      await pumpEventQueue();
+      expect(harness.bridge.librarySources, {
+        a.connectionId: true,
+        b.connectionId: true,
+      });
+
+      // Both computers were updated: their welcomes name the library.
+      for (final session in harness.sessions) {
+        session.server = session.server.announced(
+          platform: 'linux',
+          features: session.server.features,
+          libraryId: 'nas',
+        );
+        session.emit(LinkConnectionState.connected);
+      }
+      await pumpEventQueue();
+      expect(harness.bridge.librarySources[a.connectionId], isTrue);
+      expect(harness.bridge.librarySources[b.connectionId], isFalse);
+      await Future<void>.delayed(
+        LinkClientController.rescanDelay + const Duration(milliseconds: 100),
+      );
+      expect(harness.bridge.calls.where((call) => call.startsWith('rescan ')), [
+        'rescan ${a.connectionId}',
+      ]);
+      expect((await LinkClientStore().servers()).map((s) => s.libraryId), [
+        'nas',
+        'nas',
+      ]);
+    });
+
+    test(
+      'unpairing the computer that showed the songs shows the other',
+      () async {
+        final harness = await _started();
+        await harness.controller.pair(
+          sharing('a', '10.0.0.2', 'nas'),
+          '123456',
+        );
+        final b = await harness.controller.pair(
+          sharing('b', '10.0.0.3', 'nas'),
+          '654321',
+        );
+        await pumpEventQueue();
+        // Never added to Library, so never scanned.
+        expect(harness.bridge.librarySources[b.connectionId], isNot(isTrue));
+
+        await harness.controller.forget('a', removeLibrary: true);
+        await pumpEventQueue();
+        expect(harness.bridge.librarySources[b.connectionId], isTrue);
+        expect(harness.bridge.calls.last, 'source ${b.connectionId}');
+      },
+    );
   });
 
   test('pairing publishes the first desktop and follows the choice', () async {
@@ -112,14 +243,15 @@ void main() {
     expect(connection.address, 'https://10.0.0.2:47710');
     expect(connection.name, 'Desktop a');
     expect(connection.trustedCertificateSha256, linkTestFingerprint('a'));
+    expect(connection.onlyTrustedCertificate, isTrue);
     expect(harness.bridge.calls, [
       'save ${a.connectionId}',
       'source ${a.connectionId}',
     ]);
-    expect(harness.state.activeServerId, 'a');
+    expect(harness.state.activeServerId, isNull);
     expect(harness.sessions, hasLength(1));
     final first = harness.sessions.single;
-    expect(harness.active, same(first));
+    expect(harness.active, isNull);
     expect(first.apiKey, 'key-1');
     expect(first.calls, ['start']);
     final stored = await LinkClientStore().servers();
@@ -132,13 +264,13 @@ void main() {
     );
     await pumpEventQueue();
     expect(harness.state.servers.map((s) => s.serverId), ['a', 'b']);
-    expect(harness.sessions, hasLength(1));
-    expect(harness.active, same(first));
+    expect(harness.sessions, hasLength(2));
+    expect(harness.active, isNull);
 
     await harness.controller.setActive('b');
     await pumpEventQueue();
     expect(harness.sessions, hasLength(2));
-    expect(first.disposed, isTrue);
+    expect(first.disposed, isFalse);
     expect(harness.active, same(harness.sessions.last));
     expect(harness.active!.server.serverId, 'b');
     expect(await LinkClientStore().activeServerId(), 'b');
@@ -146,8 +278,9 @@ void main() {
     final b = harness.state.activeServer!;
     await harness.controller.forget('b', removeLibrary: true);
     await pumpEventQueue();
+    // The other paired desktop takes over; nobody has to pick it.
     expect(harness.state.activeServerId, 'a');
-    expect(harness.active!.server.serverId, 'a');
+    expect(harness.active, same(first));
     expect(harness.sessions[1].disposed, isTrue);
     expect(harness.bridge.calls.last, 'remove ${b.connectionId}');
 
@@ -158,6 +291,198 @@ void main() {
     expect(harness.bridge.connections, contains(a.connectionId));
     expect(await LinkClientStore().servers(), isEmpty);
   });
+
+  test(
+    'removing the current host falls back to another and routing stays per-server',
+    () async {
+      final harness = await _started();
+      await harness.controller.pair(linkTestTarget('a'), '123456');
+      await harness.controller.pair(
+        linkTestTarget('b', host: '10.0.0.3'),
+        '654321',
+      );
+      await pumpEventQueue();
+      await harness.controller.setActive('b');
+      await pumpEventQueue();
+
+      final a = harness.sessions
+          .where((session) => session.server.serverId == 'a')
+          .single;
+      final b = harness.sessions
+          .where((session) => session.server.serverId == 'b')
+          .single;
+      expect(harness.clientFor('a'), same(a));
+      expect(harness.clientFor('b'), same(b));
+
+      await harness.controller.forget('b', removeLibrary: true);
+      await pumpEventQueue();
+      expect(harness.state.activeServerId, 'a');
+      expect(harness.active, same(a));
+      expect(harness.clientFor('b'), isNull);
+      expect(harness.clientFor('a'), same(a));
+      expect(a.disposed, isFalse);
+      expect(b.disposed, isTrue);
+    },
+  );
+
+  test(
+    'the first host to connect becomes current without being picked',
+    () async {
+      final harness = await _started();
+      await harness.controller.pair(linkTestTarget('a'), '123456');
+      await harness.controller.pair(
+        linkTestTarget('b', host: '10.0.0.3'),
+        '654321',
+      );
+      await pumpEventQueue();
+      expect(harness.state.activeServerId, isNull);
+      final a = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'a',
+      );
+      final b = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'b',
+      );
+
+      b.emit(LinkConnectionState.connected);
+      // Both welcomes can arrive before the first choice has been saved.
+      a.emit(LinkConnectionState.connected);
+      await pumpEventQueue();
+      expect(harness.state.activeServerId, 'b');
+      expect(harness.active, same(b));
+
+      // Another host connecting later does not take over.
+      a.emit(LinkConnectionState.disconnected);
+      a.emit(LinkConnectionState.connected);
+      await pumpEventQueue();
+      expect(harness.state.activeServerId, 'b');
+      expect(harness.clientFor('a'), same(a));
+    },
+  );
+
+  test(
+    'an offline destination stays selected while another host stays connected',
+    () async {
+      final harness = await _started();
+      await harness.controller.pair(linkTestTarget('a'), '123456');
+      await harness.controller.pair(
+        linkTestTarget('b', host: '10.0.0.3'),
+        '654321',
+      );
+      await pumpEventQueue();
+      await harness.controller.setActive('a');
+      await pumpEventQueue();
+      final a = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'a',
+      );
+      final b = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'b',
+      );
+
+      a.emit(LinkConnectionState.connected);
+      b.emit(LinkConnectionState.connected);
+      await pumpEventQueue();
+      a.emit(LinkConnectionState.disconnected, LinkSessionIssue.unreachable);
+      await pumpEventQueue();
+
+      expect(harness.state.activeServerId, 'a');
+      expect(harness.active, same(a));
+      expect(
+        harness.state.connectionFor('a'),
+        LinkConnectionState.disconnected,
+      );
+      expect(harness.state.issueFor('a'), LinkSessionIssue.unreachable);
+      expect(harness.state.connectionFor('b'), LinkConnectionState.connected);
+      expect(harness.clientFor('b'), same(b));
+
+      b.emit(LinkConnectionState.disconnected, LinkSessionIssue.unauthorized);
+      await pumpEventQueue();
+      expect(harness.state.issueFor('b'), LinkSessionIssue.unauthorized);
+      expect(harness.state.issue, LinkSessionIssue.unreachable);
+    },
+  );
+
+  test('retrying one host does not restart another host', () async {
+    final harness = await _started();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await harness.controller.pair(
+      linkTestTarget('b', host: '10.0.0.3'),
+      '654321',
+    );
+    await pumpEventQueue();
+    await harness.controller.setActive('a');
+    await pumpEventQueue();
+    final a = harness.sessions.firstWhere(
+      (session) => session.server.serverId == 'a',
+    );
+    final b = harness.sessions.firstWhere(
+      (session) => session.server.serverId == 'b',
+    );
+    b.emit(LinkConnectionState.connected);
+    a.emit(LinkConnectionState.disconnected, LinkSessionIssue.unreachable);
+    await pumpEventQueue();
+    final bCalls = List<String>.of(b.calls);
+
+    harness.controller.retryServer('a');
+    await pumpEventQueue();
+    expect(a.calls.last, 'reconnect');
+    expect(b.calls, bCalls);
+
+    a.emit(LinkConnectionState.connected);
+    await pumpEventQueue();
+    expect(harness.state.activeServerId, 'a');
+    expect(harness.state.connectionFor('a'), LinkConnectionState.connected);
+    expect(harness.state.connectionFor('b'), LinkConnectionState.connected);
+    expect(b.calls, bCalls);
+  });
+
+  test(
+    'forget cancels that host event subscription and rescan timer',
+    () async {
+      final harness = await _started();
+      final aRecord = await harness.controller.pair(
+        linkTestTarget('a'),
+        '123456',
+      );
+      final bRecord = await harness.controller.pair(
+        linkTestTarget('b', host: '10.0.0.3'),
+        '654321',
+      );
+      await pumpEventQueue();
+      final a = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'a',
+      );
+      final b = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'b',
+      );
+      a.emit(LinkConnectionState.connected);
+      a.push({'type': LinkMessageTypes.catalogChanged, 'version': 1});
+      await pumpEventQueue();
+      expect(a.hasMessageListener, isTrue);
+
+      await harness.controller.forget('a', removeLibrary: false);
+      await pumpEventQueue();
+      expect(a.hasMessageListener, isFalse);
+      expect(a.hasStateListener, isFalse);
+      expect(b.hasMessageListener, isTrue);
+      b.emit(LinkConnectionState.connected);
+      b.push({'type': LinkMessageTypes.catalogChanged, 'version': 1});
+      await Future<void>.delayed(
+        LinkClientController.rescanDelay + const Duration(milliseconds: 50),
+      );
+      expect(harness.bridge.calls.where((call) => call.startsWith('rescan ')), [
+        'rescan ${bRecord.connectionId}',
+      ]);
+      expect(
+        harness.bridge.calls,
+        isNot(contains('rescan ${aRecord.connectionId}')),
+      );
+
+      harness.container.dispose();
+      await pumpEventQueue();
+      expect(b.hasMessageListener, isFalse);
+      expect(b.hasStateListener, isFalse);
+    },
+  );
 
   test(
     'public URL advertisements only prefill the per-host user setting',
@@ -180,15 +505,15 @@ void main() {
         paired.suggestedPublicAddress,
       );
       expect(
-        harness.state.activeServer?.publicAddress,
+        harness.state.servers.single.publicAddress,
         'https://music.example.net',
       );
-      expect(harness.state.activeServer?.address, target.address);
+      expect(harness.state.servers.single.address, target.address);
 
       await harness.controller.setPublicAddress(paired.serverId, null);
-      expect(harness.state.activeServer?.publicAddress, isNull);
+      expect(harness.state.servers.single.publicAddress, isNull);
       expect(
-        harness.state.activeServer?.suggestedPublicAddress,
+        harness.state.servers.single.suggestedPublicAddress,
         'https://music.example.net',
       );
     },
@@ -209,7 +534,7 @@ void main() {
     );
     await pumpEventQueue();
 
-    final saved = harness.state.activeServer!;
+    final saved = harness.state.servers.single;
     expect(saved.publicAddress, 'https://music.example.net');
     expect(saved.publicAddressInvalid, isTrue);
     expect(saved.address, paired.address);
@@ -252,25 +577,69 @@ void main() {
     },
   );
 
-  test('pair.request saves an approved, fingerprint-pinned host', () async {
+  test('pairing without a PIN waits for the person on this phone', () async {
     final harness = await _started();
     final target = linkTestTarget(
       'a',
-      features: const [LinkHostFeatures.pairRequest],
+      features: const [LinkHostFeatures.pairCompare],
     );
+    final codes = <String>[];
+    final asked = Completer<bool>();
+    final agreed = Completer<bool>();
 
-    final record = await harness.controller.pairWithoutPin(
+    final pairing = harness.controller.pairWithoutPin(
       target,
       cancellation: LinkPairingCancellation(),
+      onCode: codes.add,
+      confirm: ({required compared}) {
+        asked.complete(compared);
+        return agreed.future;
+      },
     );
+    // The host approved, which any device can claim: nothing is saved yet.
+    expect(await asked.future, isTrue);
     await pumpEventQueue();
+    expect(codes, [FakeLinkPairing.code]);
+    expect(harness.state.servers, isEmpty);
+    expect(harness.bridge.connections, isEmpty);
 
+    agreed.complete(true);
+    final record = await pairing;
+    await pumpEventQueue();
     expect(harness.pairing.pins, isEmpty);
     expect(harness.pairing.devices.single.deviceId, isNotEmpty);
-    expect(harness.pairing.requestPending, [true, false]);
     expect(record.fingerprint, target.fingerprint);
     expect(harness.bridge.connections[record.connectionId]?.apiKey, 'key-1');
-    expect(harness.state.activeServerId, 'a');
+    expect(harness.state.servers.single.serverId, 'a');
+    // Pairing does not pick the player destination.
+    expect(harness.state.activeServerId, isNull);
+  });
+
+  test('a host that approved is not kept when the person refuses', () async {
+    final harness = await _started();
+    harness.pairing.requestCompared = false;
+    bool? claimed;
+    await expectLater(
+      harness.controller.pairWithoutPin(
+        linkTestTarget('a', features: const [LinkHostFeatures.pairCompare]),
+        cancellation: LinkPairingCancellation(),
+        confirm: ({required compared}) async {
+          claimed = compared;
+          return false;
+        },
+      ),
+      throwsA(
+        isA<LinkPairingException>().having(
+          (error) => error.error,
+          'error',
+          LinkPairingError.cancelled,
+        ),
+      ),
+    );
+    await pumpEventQueue();
+    expect(claimed, isFalse);
+    expect(harness.state.servers, isEmpty);
+    expect(harness.bridge.connections, isEmpty);
   });
 
   test(
@@ -282,8 +651,9 @@ void main() {
 
       await expectLater(
         harness.controller.pairWithoutPin(
-          linkTestTarget('a', features: const [LinkHostFeatures.pairRequest]),
+          linkTestTarget('a', features: const [LinkHostFeatures.pairCompare]),
           cancellation: LinkPairingCancellation(),
+          confirm: ({required compared}) async => true,
         ),
         throwsA(
           isA<LinkPairingException>().having(
@@ -301,23 +671,29 @@ void main() {
   );
 
   test(
-    'pair.request is rejected unless info explicitly announced it',
+    'pairing without a PIN needs a host that announced the compared code',
     () async {
       final harness = await _started();
 
-      await expectLater(
-        harness.controller.pairWithoutPin(
-          linkTestTarget('a'),
-          cancellation: LinkPairingCancellation(),
-        ),
-        throwsA(
-          isA<LinkPairingException>().having(
-            (error) => error.error,
-            'error',
-            LinkPairingError.incompatible,
+      for (final features in [
+        null,
+        const ['pair.request'],
+      ]) {
+        await expectLater(
+          harness.controller.pairWithoutPin(
+            linkTestTarget('a', features: features),
+            cancellation: LinkPairingCancellation(),
+            confirm: ({required compared}) async => true,
           ),
-        ),
-      );
+          throwsA(
+            isA<LinkPairingException>().having(
+              (error) => error.error,
+              'error',
+              LinkPairingError.incompatible,
+            ),
+          ),
+        );
+      }
       expect(harness.pairing.requestCancellations, isEmpty);
       expect(harness.bridge.calls, isEmpty);
     },
@@ -338,7 +714,7 @@ void main() {
     expect(harness.bridge.connections[first.connectionId]!.apiKey, 'key-2');
     expect(harness.sessions.last.apiKey, 'key-2');
     expect(harness.sessions.first.disposed, isTrue);
-    expect(harness.active, same(harness.sessions.last));
+    expect(harness.active, isNull);
   });
 
   test(
@@ -348,7 +724,9 @@ void main() {
       final a = await harness.controller.pair(linkTestTarget('a'), '123456');
       final b = await harness.controller.pair(linkTestTarget('b'), '123456');
       await pumpEventQueue();
-      final session = harness.sessions.single;
+      final session = harness.sessions
+          .where((session) => session.server.serverId == 'a')
+          .single;
       final options = harness.container.read(linkPhoneOptionsProvider.notifier);
 
       options.setShowComputerSongs(false);
@@ -359,7 +737,7 @@ void main() {
       });
       expect(harness.bridge.connections, hasLength(2));
       expect(harness.state.servers, hasLength(2));
-      expect(harness.active, same(session));
+      expect(harness.active, isNull);
       expect(session.disposed, isFalse);
       expect(
         harness.container.read(linkPhoneOptionsProvider).shareSongs,
@@ -369,8 +747,8 @@ void main() {
       options.setShowComputerSongs(true);
       await pumpEventQueue();
       expect(harness.bridge.librarySources.values, everyElement(isTrue));
-      expect(harness.active, same(session));
-      expect(harness.sessions, hasLength(1));
+      expect(harness.active, isNull);
+      expect(harness.sessions, hasLength(2));
     },
   );
 
@@ -398,6 +776,7 @@ void main() {
         harness.bridge.calls.where((c) => c.startsWith('rescan')),
         isEmpty,
       );
+      // Connecting makes it the current host on its own.
       expect(harness.active, same(session));
 
       harness.container
@@ -435,7 +814,8 @@ void main() {
       harness.bridge.librarySources[record.connectionId] = true;
       await harness.start();
       expect(harness.bridge.librarySources[record.connectionId], isFalse);
-      expect(harness.active, same(harness.sessions.single));
+      expect(harness.state.activeServerId, isNull);
+      expect(harness.active, isNull);
       expect(harness.sessions.single.calls, ['start']);
     },
   );
@@ -465,6 +845,8 @@ void main() {
     await harness.controller.pair(linkTestTarget('a'), '123456');
     await pumpEventQueue();
     final session = harness.sessions.single;
+    await harness.controller.setActive('a');
+    await pumpEventQueue();
     session.emit(LinkConnectionState.connected);
     session.push({'type': LinkMessageTypes.catalogChanged, 'version': 1});
     await pumpEventQueue();
@@ -499,6 +881,8 @@ void main() {
     final harness = await _started();
     final record = await harness.controller.pair(linkTestTarget('a'), '123456');
     await pumpEventQueue();
+    await harness.controller.setActive('a');
+    await pumpEventQueue();
     final session = harness.sessions.single;
     final moved = linkTestTarget('a', host: '192.168.18.5', pairing: false);
 
@@ -521,6 +905,8 @@ void main() {
     );
     await harness.controller.pair(linkTestTarget('a'), '123456');
     await pumpEventQueue();
+    await harness.controller.setActive('a');
+    await pumpEventQueue();
     harness.sessions.single.emit(
       LinkConnectionState.disconnected,
       LinkSessionIssue.unauthorized,
@@ -532,7 +918,7 @@ void main() {
       ),
       isFalse,
     );
-    expect(harness.state.activeServer!.address, 'https://10.0.0.2:47710');
+    expect(harness.state.servers.single.address, 'https://10.0.0.2:47710');
   });
 
   test('a known manual address must keep the paired certificate', () async {
@@ -562,7 +948,7 @@ void main() {
         ),
       ),
     );
-    expect(harness.state.activeServer!.address, 'https://10.0.0.2:47710');
+    expect(harness.state.servers.single.address, 'https://10.0.0.2:47710');
     expect(harness.sessions.single.calls, ['start']);
   });
 
@@ -622,11 +1008,47 @@ void main() {
     expect(harness.state.issue, LinkSessionIssue.unauthorized);
   });
 
+  test(
+    'a stale saved destination is cleared without selecting a host',
+    () async {
+      final record = LinkServerRecord(
+        serverId: 'a',
+        name: 'Desktop a',
+        connectionId: 'connection-a',
+        address: 'https://10.0.0.2:47710',
+        fingerprint: linkTestFingerprint('a'),
+      );
+      SharedPreferences.setMockInitialValues({
+        LinkClientStore.serversKey: jsonEncode([record.toJson()]),
+        LinkClientStore.activeServerKey: 'removed-host',
+      });
+      final harness = LinkClientHarness();
+      addTearDown(harness.container.dispose);
+      harness.bridge.connections[record.connectionId] = const NetworkConnection(
+        id: 'connection-a',
+        name: 'Desktop a',
+        protocol: NetworkProtocol.subsonic,
+        address: 'https://10.0.0.2:47710',
+        subsonicAuth: SubsonicAuth.apiKey,
+        apiKey: 'saved-key',
+      );
+
+      await harness.start();
+      await pumpEventQueue();
+      expect(harness.state.activeServerId, isNull);
+      expect(harness.active, isNull);
+      expect(await LinkClientStore().activeServerId(), isNull);
+      expect(harness.sessions, hasLength(1));
+    },
+  );
+
   test('state follows the session and discovery follows the desktop', () async {
     final harness = await _started();
     final record = await harness.controller.pair(linkTestTarget('a'), '123456');
     await pumpEventQueue();
     final session = harness.sessions.single;
+    await harness.controller.setActive('a');
+    await pumpEventQueue();
 
     // Disconnected: discovery looks for the desktop.
     expect(harness.browser.started, 1);
@@ -668,6 +1090,23 @@ void main() {
     expect(session.calls.last, 'update https://10.0.0.7:47710');
   });
 
+  test('a rejected pairing no longer keeps discovery running', () async {
+    final harness = await _started();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final session = harness.sessions.single;
+    expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+
+    session.emit(
+      LinkConnectionState.disconnected,
+      LinkSessionIssue.unauthorized,
+    );
+    await pumpEventQueue();
+
+    expect(harness.browser.stopped, 1);
+    expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+  });
+
   test('another certificate under a known id is not followed', () async {
     final harness = await _started();
     await harness.controller.pair(linkTestTarget('a'), '123456');
@@ -678,9 +1117,71 @@ void main() {
     expect(harness.state.servers.single.address, 'https://10.0.0.2:47710');
     expect(session.calls, ['start']);
     expect(
-      harness.state.certificateChanged(harness.state.activeServer!),
+      harness.state.certificateChanged(harness.state.servers.single),
       isTrue,
     );
+  });
+
+  test('an announced address is followed only once it is proven', () async {
+    final harness = await _started();
+    final record = await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    // Anyone can repeat the public id and fingerprint of a computer.
+    harness.impostors.add('https://203.0.113.9:47710');
+    harness.browser.resolve('a', '203.0.113.9');
+    await pumpEventQueue();
+    expect(harness.state.servers.single.address, 'https://10.0.0.2:47710');
+    expect(
+      harness.bridge.calls.where((call) => call.startsWith('address ')),
+      isEmpty,
+    );
+
+    harness.browser.resolve('a', '10.0.0.7');
+    await pumpEventQueue();
+    expect(harness.state.servers.single.address, 'https://10.0.0.7:47710');
+    expect(
+      harness.bridge.calls.last,
+      'address ${record.connectionId} https://10.0.0.7:47710',
+    );
+  });
+
+  test('an address typed during the check wins over a found one', () async {
+    final harness = await _started();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final proof = harness.proof = Completer<void>();
+    harness.browser.resolve('a', '10.0.0.7');
+    await pumpEventQueue();
+    final typed = linkTestTarget('a', host: '100.64.0.9', pairing: false);
+    expect(
+      await harness.controller.reconnectPaired(typed, typed: true),
+      isTrue,
+    );
+    proof.complete();
+    await pumpEventQueue();
+    expect(harness.state.servers.single.address, typed.address);
+    expect(harness.state.servers.single.typedAddress, isTrue);
+  });
+
+  test('computers paired by earlier versions get the strict check', () async {
+    final first = await _started();
+    final record = await first.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final earlier = NetworkConnection.fromJson(
+      first.bridge.connections[record.connectionId]!.toJson()
+        ..remove('onlyTrustedCertificate'),
+    );
+    expect(earlier.onlyTrustedCertificate, isFalse);
+
+    final next = LinkClientHarness();
+    addTearDown(next.container.dispose);
+    next.bridge.connections[record.connectionId] = earlier;
+    await next.start();
+    await pumpEventQueue();
+    final updated = next.bridge.connections[record.connectionId]!;
+    expect(updated.onlyTrustedCertificate, isTrue);
+    expect(updated.trustedCertificateSha256, linkTestFingerprint('a'));
+    expect(updated.apiKey, earlier.apiKey);
   });
 
   test('a typed address is not replaced by one discovery finds', () async {
@@ -784,7 +1285,9 @@ void main() {
       AppLifecycleState.resumed,
     ]);
     expect(connects, 2);
-    expect(harness.state.connection, LinkConnectionState.connecting);
+    // The player destination is chosen only after a connection succeeds.
+    expect(harness.state.activeServerId, isNull);
+    expect(harness.state.connectionFor('a'), LinkConnectionState.connecting);
   });
 
   test('what keeps the session connected also holds its route', () async {
@@ -803,6 +1306,40 @@ void main() {
     await pumpEventQueue();
     expect(session.routeHeld, isTrue);
   });
+
+  test(
+    'lifecycle applies to every paired host without changing destination',
+    () async {
+      final harness = await _started(platform: 'ios');
+      await harness.controller.pair(linkTestTarget('a'), '123456');
+      await harness.controller.pair(
+        linkTestTarget('b', host: '10.0.0.3'),
+        '654321',
+      );
+      await pumpEventQueue();
+      await harness.controller.setActive('a');
+      await pumpEventQueue();
+      final a = harness.sessions
+          .where((session) => session.server.serverId == 'a')
+          .single;
+      final b = harness.sessions
+          .where((session) => session.server.serverId == 'b')
+          .single;
+
+      await _lifecycle([AppLifecycleState.hidden, AppLifecycleState.paused]);
+      expect(a.calls, contains('pause'));
+      expect(b.calls, contains('pause'));
+      expect(harness.state.activeServerId, 'a');
+
+      await _lifecycle([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await pumpEventQueue();
+      expect(a.calls, contains('resume'));
+      expect(b.calls, contains('resume'));
+      expect(a.calls, contains('reconnect'));
+      expect(b.calls, contains('reconnect'));
+      expect(harness.state.activeServerId, 'a');
+    },
+  );
 
   test('the session stays connected in the background when asked', () async {
     final harness = await _started(platform: 'ios');
@@ -836,24 +1373,48 @@ void main() {
   test('an idle Android phone remains available after backgrounding', () async {
     final harness = await _started();
     await harness.controller.pair(linkTestTarget('a'), '123456');
+    await harness.controller.pair(
+      linkTestTarget('b', host: '10.0.0.3'),
+      '654321',
+    );
     await pumpEventQueue();
-    final session = harness.sessions.single;
+    await harness.controller.setActive('a');
+    await pumpEventQueue();
+    final session = harness.sessions.first;
+    await harness.controller.setActive('a');
+    await pumpEventQueue();
     session.emit(LinkConnectionState.connected);
     await pumpEventQueue();
 
     await _lifecycle([AppLifecycleState.hidden, AppLifecycleState.paused]);
-    expect(session.calls, ['start']);
+    expect(session.calls, contains('start'));
     expect(harness.state.connection, LinkConnectionState.connected);
-    expect(harness.backgroundConnections, ['Desktop a']);
+    expect(harness.backgroundConnections, [
+      'Desktop a',
+      'Desktop a, Desktop b',
+    ]);
+    final calls = [...session.calls];
 
     // No playback or transfer lease is needed for the PC to see this phone.
     harness.keepConnected(true);
     harness.keepConnected(false);
     await pumpEventQueue();
-    expect(session.calls, ['start']);
+    expect(session.calls, calls);
+    await harness.controller.forget('b', removeLibrary: false);
+    await pumpEventQueue();
+    expect(harness.backgroundConnections, [
+      'Desktop a',
+      'Desktop a, Desktop b',
+      'Desktop a',
+    ]);
     await harness.controller.forget('a', removeLibrary: false);
     await pumpEventQueue();
-    expect(harness.backgroundConnections, ['Desktop a', null]);
+    expect(harness.backgroundConnections, [
+      'Desktop a',
+      'Desktop a, Desktop b',
+      'Desktop a',
+      null,
+    ]);
     expect(session.disposed, isTrue);
   });
 
@@ -908,6 +1469,8 @@ void main() {
     final record = await harness.controller.pair(linkTestTarget('a'), '123456');
     await pumpEventQueue();
     final session = harness.sessions.single;
+    await harness.controller.setActive('a');
+    await pumpEventQueue();
     session.emit(LinkConnectionState.connected);
     session.push({'type': LinkMessageTypes.catalogChanged, 'version': 1});
     session.push({'type': 'player.state'});
@@ -932,6 +1495,8 @@ void main() {
       );
       await pumpEventQueue();
       final session = harness.sessions.single;
+      await harness.controller.setActive('a');
+      await pumpEventQueue();
       session.emit(LinkConnectionState.connected);
       await Future<void>.delayed(
         LinkClientController.rescanDelay + const Duration(milliseconds: 200),
@@ -1092,6 +1657,8 @@ void main() {
       );
       await pumpEventQueue();
       final session = harness.sessions.single;
+      await harness.controller.setActive('a');
+      await pumpEventQueue();
       session.emit(LinkConnectionState.connected);
       await pumpEventQueue();
       changes.add(null);
@@ -1126,6 +1693,8 @@ void main() {
     await harness.controller.pair(linkTestTarget('a'), '123456');
     await tester.pump();
     final session = harness.sessions.single;
+    await harness.controller.setActive('a');
+    await tester.pump();
     session.emit(LinkConnectionState.connected);
     await tester.pump();
 
@@ -1211,6 +1780,69 @@ void main() {
       expect(harness.state.unpaired.single.host, '192.168.18.5');
     },
   );
+
+  group('a scanned code', () {
+    final code = LinkPairingCode(
+      fingerprint: linkTestFingerprint('a'),
+      secret: '0f' * 16,
+      serverId: 'a',
+      port: 47710,
+      hosts: const ['10.0.0.8', '10.0.0.9', '192.168.18.5'],
+    );
+
+    test('pairs with the device it names, at any of its addresses', () async {
+      final harness = await _started();
+      // Another device took one of the addresses, and one is gone.
+      harness.pairing.targets['10.0.0.9'] = linkTestTarget('b');
+      harness.pairing.targets['192.168.18.5'] = linkTestTarget(
+        'a',
+        host: '192.168.18.5',
+      );
+      final record = await harness.controller.pairWithCode(code);
+      expect(record.serverId, 'a');
+      expect(record.address, 'https://192.168.18.5:47710');
+      expect(record.typedAddress, isFalse);
+      expect(harness.pairing.pins, [code.secret]);
+      expect(harness.pairing.methods, [LinkPairingMethod.qr]);
+      expect(
+        harness.pairing.probes.map((probe) => probe.address.host),
+        code.hosts,
+      );
+      for (final probe in harness.pairing.probes) {
+        expect(probe.address.port, 47710);
+        expect(probe.expectedFingerprint, code.fingerprint);
+      }
+    });
+
+    Future<void> refused(
+      LinkClientHarness harness,
+      LinkPairingError error,
+    ) async {
+      await expectLater(
+        harness.controller.pairWithCode(code),
+        throwsA(
+          isA<LinkPairingException>().having((e) => e.error, 'error', error),
+        ),
+      );
+      expect(harness.state.servers, isEmpty);
+    }
+
+    test('stores nothing when no address answers as that device', () async {
+      final harness = await _started();
+      await refused(harness, LinkPairingError.unreachable);
+      // Someone answers, but not that device: worth a warning.
+      harness.pairing.targets['10.0.0.9'] = linkTestTarget('b');
+      await refused(harness, LinkPairingError.certificateMismatch);
+      expect(harness.pairing.pins, isEmpty);
+    });
+
+    test('stores nothing when its window is over', () async {
+      final harness = await _started();
+      harness.pairing.targets['10.0.0.8'] = linkTestTarget('a');
+      harness.pairing.error = LinkPairingError.codeExpired;
+      await refused(harness, LinkPairingError.codeExpired);
+    });
+  });
 
   test('disposing closes the session and discovery', () async {
     final harness = LinkClientHarness();

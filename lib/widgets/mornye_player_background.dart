@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -49,6 +50,35 @@ double mornyeArtworkHeight(
   return immersion <= 0
       ? height
       : ui.lerpDouble(height, size.height, immersion.clamp(0.0, 1.0))!;
+}
+
+/// The pace of the player's fades: level where it starts and where it ends.
+/// A plain gradient turns a corner at both, which shows as the edge of a band.
+double mornyeEase(double t) {
+  final x = t.clamp(0.0, 1.0);
+  return x * x * (3 - 2 * x);
+}
+
+/// From [from] to [to] down the box, between [start] and [end] of its height,
+/// at the pace of [mornyeEase].
+LinearGradient mornyeEasedGradient(
+  Color from,
+  Color to, {
+  double start = 0,
+  double end = 1,
+}) {
+  const steps = 12;
+  return LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    stops: [
+      for (var i = 0; i <= steps; i++) ui.lerpDouble(start, end, i / steps)!,
+    ],
+    colors: [
+      for (var i = 0; i <= steps; i++)
+        Color.lerp(from, to, mornyeEase(i / steps))!,
+    ],
+  );
 }
 
 /// Runs [builder] with how far an animated cover has grown over the screen,
@@ -224,6 +254,13 @@ class MornyeControlsDim extends StatelessWidget {
   /// See [mornyeArtworkHeight].
   final double immersion;
 
+  /// What the title, the timeline and the controls take at the foot of a
+  /// phone's page (about 350), and some to spare.
+  static const _labelsRoom = 390.0;
+
+  /// The least of the page's height the layer takes to come in.
+  static const _shortestRamp = 0.2;
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
@@ -233,8 +270,20 @@ class MornyeControlsDim extends StatelessWidget {
       aspectRatio: artworkAspectRatio,
       immersion: immersion,
     );
-    final start = (artworkHeight * fadeStart / size.height).clamp(0.0, 1.0);
-    final end = ((start + artworkHeight / size.height) / 2).clamp(start, 1.0);
+    final fadeTop = artworkHeight * fadeStart;
+    // Whole by the middle of the fade, or just above the title where that is
+    // further down: the longer the way, the less it shows as a band.
+    final whole = math.min(
+      math.max(
+        (fadeTop + artworkHeight) / 2,
+        size.height - MediaQuery.paddingOf(context).bottom - _labelsRoom,
+      ),
+      size.height,
+    );
+    final end = size.height <= 0 ? 1.0 : whole / size.height;
+    final start = size.height <= 0
+        ? 0.0
+        : math.min(fadeTop / size.height, end - _shortestRamp).clamp(0.0, end);
     final motion = mornyePlayerPanelMotion(context);
     return IgnorePointer(
       child: TweenAnimationBuilder<double>(
@@ -246,17 +295,12 @@ class MornyeControlsDim extends StatelessWidget {
           if (alpha <= 0) return const SizedBox.shrink();
           return DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [start, end],
-                colors: [
-                  Colors.black.withValues(alpha: 0),
-                  // 4.5:1 for white over a white frame mid-fade.
-                  Colors.black.withValues(
-                    alpha: mornyeControlsDimAlpha * alpha,
-                  ),
-                ],
+              gradient: mornyeEasedGradient(
+                Colors.black.withValues(alpha: 0),
+                // 4.5:1 for white over a white frame behind the title.
+                Colors.black.withValues(alpha: mornyeControlsDimAlpha * alpha),
+                start: start,
+                end: end,
               ),
             ),
           );
@@ -291,11 +335,9 @@ class _ArtworkFade extends CustomPainter {
     final paint = Paint()..isAntiAlias = false;
     if (background.begin == Alignment.topCenter &&
         background.end == Alignment.bottomCenter) {
-      // Stops where either the colour or the alpha changes slope keep both
-      // linear between them.
+      // Stops along the ease, and where the colour changes slope.
       final stops = {
-        0.0,
-        1.0,
+        ...mornyeEasedGradient(Colors.transparent, Colors.white).stops!,
         for (final stop in background.stops ?? const <double>[])
           if (stop * size.height > top && stop * size.height < bottom)
             (stop * size.height - top) / (bottom - top),
@@ -307,7 +349,7 @@ class _ArtworkFade extends CustomPainter {
             for (final stop in stops)
               _backgroundAt(
                 (top + stop * (bottom - top)) / size.height,
-              ).withValues(alpha: stop * opacity),
+              ).withValues(alpha: mornyeEase(stop) * opacity),
           ], stops),
       );
       return;
@@ -326,10 +368,10 @@ class _ArtworkFade extends CustomPainter {
       rect,
       paint
         ..blendMode = BlendMode.dstIn
-        ..shader = ui.Gradient.linear(rect.topCenter, rect.bottomCenter, const [
-          Colors.transparent,
+        ..shader = mornyeEasedGradient(
+          Colors.white.withValues(alpha: 0),
           Colors.white,
-        ]),
+        ).createShader(rect),
     );
     canvas.restore();
   }

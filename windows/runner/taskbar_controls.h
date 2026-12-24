@@ -28,10 +28,14 @@ class TaskbarControls {
   TaskbarControls& operator=(const TaskbarControls&) = delete;
 
   void Update(TaskbarPlaybackState state);
+  // Shows |percent| on the button; TBPF_NOPROGRESS takes the bar away.
+  void SetProgress(TBPFLAG state, int percent);
   bool HandleMessage(UINT message, WPARAM wparam);
 
  private:
+  bool Connect();
   void Publish();
+  void PublishProgress();
   bool ResetIcons();
   void ReleaseTaskbar();
 
@@ -42,6 +46,8 @@ class TaskbarControls {
   bool ready_ = false;
   bool added_ = false;
   TaskbarPlaybackState state_;
+  TBPFLAG progress_state_ = TBPF_NOPROGRESS;
+  int progress_percent_ = 0;
   std::array<HICON, 4> icons_ = {};
   int last_icon_size_ = 0;
   COLORREF last_icon_color_ = CLR_INVALID;

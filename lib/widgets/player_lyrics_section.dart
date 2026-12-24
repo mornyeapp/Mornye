@@ -21,6 +21,11 @@ import 'package:mornye/widgets/lyrics_editor_sheet.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/lyrics_text_scale.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialWideLayout;
+
+/// Below this height the synced lines next to the centred one reach the
+/// options button, so they end above it.
+const _dockOptionsBelow = 360.0;
 
 /// The directions of plain lyrics' lines, worked out once for each lyrics.
 final _plainLyricDirections =
@@ -119,7 +124,14 @@ class PlayerLyricsSection extends ConsumerWidget {
                       )
                     : 0,
               ),
-              child: Center(child: _noLyrics(context)),
+              child: Center(
+                child: _noLyrics(
+                  context,
+                  room: constraints.hasBoundedHeight
+                      ? constraints.maxHeight - covered
+                      : null,
+                ),
+              ),
             ),
           );
         },
@@ -199,22 +211,38 @@ class PlayerLyricsSection extends ConsumerWidget {
     );
   }
 
-  Widget _noLyrics(BuildContext context) =>
+  Widget _noLyrics(BuildContext context, {double? room}) =>
       context.isMornye && isDesktopPlatform
       ? _desktopNoLyrics(context)
-      : _phoneNoLyrics(context);
+      : _phoneNoLyrics(context, icon: _noLyricsIconFits(context, room));
 
-  Widget _phoneNoLyrics(BuildContext context) => Padding(
+  /// Whether a Material phone's [room] holds the whole message with its
+  /// icon; a short one leads with the words instead.
+  bool _noLyricsIconFits(BuildContext context, double? room) {
+    if (room == null || context.isMornye) return true;
+    final scaler = MediaQuery.textScalerOf(context);
+    final line = Theme.of(context).textTheme.bodyMedium;
+    final buttons = [
+      if (metadata.canSearchOnline && !metadata.instrumental) 16 + 48.0,
+      if (canEditPlayerLyrics(metadata)) 8 + 48.0,
+    ].fold(0.0, (sum, height) => sum + height);
+    final text = scaler.scale((line?.fontSize ?? 14) * (line?.height ?? 1.43));
+    return room >= 32 + 40 + 12 + text + buttons;
+  }
+
+  Widget _phoneNoLyrics(BuildContext context, {bool icon = true}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppIcon(
-          metadata.instrumental ? Icons.music_note : Icons.lyrics_outlined,
-          size: 40,
-          color: colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(height: 12),
+        if (icon) ...[
+          AppIcon(
+            metadata.instrumental ? Icons.music_note : Icons.lyrics_outlined,
+            size: 40,
+            color: colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 12),
+        ],
         Text(
           _noLyricsText(context),
           textAlign: TextAlign.center,
@@ -236,6 +264,10 @@ class PlayerLyricsSection extends ConsumerWidget {
           ExpressiveButton(
             key: const ValueKey('lyrics-write'),
             text: true,
+            // The accent is hard to read on the cover's colours.
+            style: context.isMornye
+                ? TextButton.styleFrom(foregroundColor: colorScheme.onSurface)
+                : null,
             onPressed: () => openLyricsEditor(context, metadata),
             icon: const Icon(Icons.edit_note),
             child: Text(context.l10n.lyricsEditWrite),
@@ -251,28 +283,43 @@ class PlayerLyricsSection extends ConsumerWidget {
     ParsedLyrics lyrics,
   ) {
     if (metadata.lyrics.synced) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          SyncedLyricsView(
-            lyrics: lyrics,
-            seekPreview: seekPreview,
-            credits: _lyricsCredits(),
-            colorScheme: colorScheme,
-            isActive: isActive,
-            animateWords: animateWords,
-            showPronunciation: visibility.$1,
-            showTranslation: visibility.$2,
-            onLongPressLine: onShareLyrics,
-            songKey: songLyricsOffsetKeyOf(metadata.item),
-          ),
-          if (options != null)
-            PositionedDirectional(
-              end: context.isMornye ? mornyeLyricsContentInset : 24,
-              bottom: 8,
-              child: options!,
+      final view = SyncedLyricsView(
+        lyrics: lyrics,
+        seekPreview: seekPreview,
+        credits: _lyricsCredits(),
+        colorScheme: colorScheme,
+        isActive: isActive,
+        animateWords: animateWords,
+        showPronunciation: visibility.$1,
+        showTranslation: visibility.$2,
+        onLongPressLine: onShareLyrics,
+        songKey: songLyricsOffsetKeyOf(metadata.item),
+      );
+      return LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          fit: StackFit.expand,
+          children: [
+            // A short section on a tablet or a computer, as in a small window
+            // or at a large interface size, ends the lines above the button.
+            Padding(
+              padding: EdgeInsets.only(
+                bottom:
+                    options != null &&
+                        constraints.maxHeight < _dockOptionsBelow &&
+                        materialWideLayout(context)
+                    ? kMinInteractiveDimension + 16
+                    : 0,
+              ),
+              child: view,
             ),
-        ],
+            if (options != null)
+              PositionedDirectional(
+                end: context.isMornye ? mornyeLyricsContentInset : 24,
+                bottom: 8,
+                child: options!,
+              ),
+          ],
+        ),
       );
     }
     final plain = CustomScrollView(

@@ -187,7 +187,6 @@ fn path_part(text: &str) -> String {
         .collect()
 }
 
-/// The MIME type for a file suffix.
 pub(crate) fn content_type(suffix: &str) -> &'static str {
     match suffix {
         "mp3" => "audio/mpeg",

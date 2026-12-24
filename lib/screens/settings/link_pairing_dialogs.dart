@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -6,22 +7,60 @@ import 'package:flutter/services.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/app_text_field.dart';
+import 'package:mornye/widgets/link/link_pairing_digits.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+
+/// The theme's field is filled in the dialog's own colour with no border, so
+/// on a Material phone these fields draw the app's outlined field instead.
+InputDecoration _linkFieldDecoration(
+  BuildContext context, {
+  String? label,
+  String? hint,
+}) {
+  if (!materialPhoneLayout(context)) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      border: const OutlineInputBorder(),
+    );
+  }
+  final scheme = Theme.of(context).colorScheme;
+  final radius = BorderRadius.circular(context.tokens.radiusControl);
+  OutlineInputBorder outline(Color color, double width) => OutlineInputBorder(
+    borderRadius: radius,
+    borderSide: BorderSide(color: color, width: width),
+  );
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    filled: false,
+    border: outline(scheme.outline, 1),
+    enabledBorder: outline(scheme.outline, 1),
+    disabledBorder: outline(scheme.onSurface.withValues(alpha: 0.12), 1),
+    focusedBorder: outline(scheme.primary, 2),
+    errorBorder: outline(scheme.error, 1),
+    focusedErrorBorder: outline(scheme.error, 2),
+  );
+}
 
 String linkPairingErrorMessage(AppLocalizations l10n, LinkPairingError error) =>
     switch (error) {
       LinkPairingError.badPin => l10n.linkErrorBadPin,
       LinkPairingError.pairingClosed => l10n.linkErrorPairingClosed,
+      LinkPairingError.codeExpired => l10n.linkErrorCodeExpired,
       LinkPairingError.tooManyAttempts => l10n.linkErrorTooManyAttempts,
       LinkPairingError.requestDenied => l10n.linkPairRequestDenied,
       LinkPairingError.requestExpired => l10n.linkPairRequestExpired,
       LinkPairingError.cancelled => l10n.linkPairRequestCancelled,
       LinkPairingError.certificateMismatch => l10n.linkErrorCertificate,
       LinkPairingError.incompatible => l10n.linkErrorIncompatible,
+      LinkPairingError.hostOutdated => l10n.linkErrorHostOutdated,
       LinkPairingError.invalidAddress => l10n.linkErrorInvalidAddress,
       LinkPairingError.localNetworkPermission =>
         l10n.networkErrorLocalPermission,
@@ -33,21 +72,26 @@ String linkPairingErrorMessage(AppLocalizations l10n, LinkPairingError error) =>
 /// How [LinkPairRequestDialog] closed, other than cancelled (null).
 enum LinkPairRequestOutcome { paired, usePin }
 
-/// Asks a host with `pair.request` to approve this phone and shows the code
-/// to compare while it waits; "Use PIN instead" falls back to the PIN.
+/// Asks the owner of a host with `pair.compare` to allow this phone. Both
+/// screens show a code, and the phone pairs only once the person here said
+/// that they match too; "Use PIN instead" falls back to the PIN.
 class LinkPairRequestDialog extends StatefulWidget {
   const LinkPairRequestDialog({
     super.key,
     required this.serverName,
-    required this.shortFingerprint,
     required this.onPair,
   });
 
   final String serverName;
 
-  /// The fingerprint's first 8 hex characters, shown on the host too.
-  final String shortFingerprint;
-  final Future<void> Function(LinkPairingCancellation cancellation) onPair;
+  /// Asks the host. Reports the code once a person there is asked, and saves
+  /// the pairing only when `confirm` answers true.
+  final Future<void> Function({
+    required LinkPairingCancellation cancellation,
+    required void Function(String code) onCode,
+    required Future<bool> Function({required bool compared}) confirm,
+  })
+  onPair;
 
   @override
   State<LinkPairRequestDialog> createState() => _LinkPairRequestDialogState();
@@ -56,6 +100,18 @@ class LinkPairRequestDialog extends StatefulWidget {
 class _LinkPairRequestDialogState extends State<LinkPairRequestDialog> {
   var _cancellation = LinkPairingCancellation();
   LinkPairingError? _error;
+
+  /// The code to compare, once the host asks its owner.
+  String? _code;
+
+  /// The host let this phone in without asking anyone.
+  bool _uncompared = false;
+
+  /// The person here agreed.
+  bool _agreed = false;
+
+  /// Waits for the person here after the host approved.
+  Completer<bool>? _confirming;
 
   @override
   void initState() {
@@ -67,15 +123,44 @@ class _LinkPairRequestDialogState extends State<LinkPairRequestDialog> {
   void dispose() {
     // Closing the dialog any other way (Back, a route change) must not leave
     // the request waiting: a later approval would pair this phone unseen.
-    _cancellation.cancel();
+    _stop();
     super.dispose();
+  }
+
+  void _stop() {
+    _cancellation.cancel();
+    _answer(false);
+  }
+
+  void _answer(bool agreed) {
+    final confirming = _confirming;
+    _confirming = null;
+    confirming?.complete(agreed);
   }
 
   Future<void> _pair() async {
     if (!mounted) return;
     final cancellation = _cancellation;
     try {
-      await widget.onPair(cancellation);
+      await widget.onPair(
+        cancellation: cancellation,
+        onCode: (code) {
+          if (!mounted || cancellation.isCancelled) return;
+          setState(() => _code = code);
+        },
+        confirm: ({required compared}) async {
+          if (!mounted || cancellation.isCancelled) return false;
+          if (compared && _agreed) return true;
+          final confirming = _confirming = Completer<bool>();
+          if (!compared) {
+            setState(() {
+              _uncompared = true;
+              _agreed = false;
+            });
+          }
+          return confirming.future;
+        },
+      );
       if (mounted) Navigator.of(context).pop(LinkPairRequestOutcome.paired);
     } on LinkPairingException catch (error) {
       if (!mounted || cancellation.isCancelled) return;
@@ -86,16 +171,24 @@ class _LinkPairRequestDialogState extends State<LinkPairRequestDialog> {
     }
   }
 
+  void _agree() {
+    setState(() => _agreed = true);
+    _answer(true);
+  }
+
   void _retry() {
     setState(() {
       _cancellation = LinkPairingCancellation();
       _error = null;
+      _code = null;
+      _uncompared = false;
+      _agreed = false;
     });
     _pair();
   }
 
   void _close([LinkPairRequestOutcome? outcome]) {
-    _cancellation.cancel();
+    _stop();
     Navigator.of(context).pop(outcome);
   }
 
@@ -104,48 +197,73 @@ class _LinkPairRequestDialogState extends State<LinkPairRequestDialog> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final error = _error;
+    final code = _uncompared ? null : _code;
+    // On a phone on its side the actions leave room for little else, and
+    // nobody may agree without having seen the code: it goes first there,
+    // and the PIN is not offered beside it.
+    final low = MediaQuery.sizeOf(context).height < 480;
+    // Something is left to do here, not on the other device.
+    final asks = !_agreed && (_uncompared || code != null);
+    final gap = SizedBox(height: context.tokens.gapLg);
     return AppAlertDialog(
       title: Text(l10n.linkPinTitle(widget.serverName)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (error == null) ...[
-            Text(
-              l10n.linkPairRequestPending(
-                widget.serverName,
-                widget.shortFingerprint,
-              ),
-            ),
-            const SizedBox(height: 16),
-            const AppProgressIndicator.linear(),
-          ] else
-            Text(
-              linkPairingErrorMessage(l10n, error),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-        ],
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: error != null
+              ? [
+                  Text(
+                    linkPairingErrorMessage(l10n, error),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ]
+              : [
+                  if (low && code != null) ...[LinkPairingDigits(code), gap],
+                  Text(
+                    _uncompared
+                        ? l10n.linkPairUncompared(widget.serverName)
+                        : code == null
+                        ? l10n.linkPairCompareAsking(widget.serverName)
+                        : _agreed
+                        ? l10n.linkPairCompareWaiting(widget.serverName)
+                        : l10n.linkPairCompareMessage(widget.serverName),
+                  ),
+                  if (!low && code != null) ...[gap, LinkPairingDigits(code)],
+                  if (!asks) ...[gap, const AppProgressIndicator.linear()],
+                ],
+        ),
       ),
-      actions: error == null
+      actions: error != null
           ? [
-              AppDialogAction(
-                onPressed: _close,
-                child: Text(l10n.dialogCancel),
-              ),
-              AppDialogAction(
-                onPressed: () => _close(LinkPairRequestOutcome.usePin),
-                child: Text(l10n.linkPairUsePin),
-              ),
-            ]
-          : [
               AppDialogAction(onPressed: _close, child: Text(l10n.dialogClose)),
               AppDialogAction(
                 filled: true,
                 onPressed: _retry,
                 child: Text(l10n.dialogRetry),
               ),
+            ]
+          : [
+              AppDialogAction(
+                onPressed: _close,
+                child: Text(l10n.dialogCancel),
+              ),
+              if (!low || !asks)
+                AppDialogAction(
+                  onPressed: () => _close(LinkPairRequestOutcome.usePin),
+                  child: Text(l10n.linkPairUsePin),
+                ),
+              if (asks)
+                AppDialogAction(
+                  key: const ValueKey('link-pair-agree'),
+                  filled: true,
+                  onPressed: _agree,
+                  child: Text(
+                    _uncompared ? l10n.linkPair : l10n.linkPairCompareMatch,
+                  ),
+                ),
             ],
     );
   }
@@ -288,9 +406,9 @@ class _LinkPinDialogState extends State<LinkPinDialog> {
               autofillHints: const [AutofillHints.oneTimeCode],
               textAlign: TextAlign.center,
               style: pinStyle,
-              decoration: InputDecoration(
-                labelText: l10n.linkPinField,
-                border: const OutlineInputBorder(),
+              decoration: _linkFieldDecoration(
+                context,
+                label: l10n.linkPinField,
               ),
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _submit(),
@@ -301,33 +419,35 @@ class _LinkPinDialogState extends State<LinkPinDialog> {
     );
     return AppAlertDialog(
       title: Text(l10n.linkPinTitle(widget.serverName)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l10n.linkPinMessage),
-          const SizedBox(height: 16),
-          field,
-          const SizedBox(height: 12),
-          Text(l10n.linkPinCode(widget.shortFingerprint), style: note),
-          if (!widget.pairingOpen) ...[
-            const SizedBox(height: 8),
-            Text(l10n.linkPinNotOpen, style: note),
-          ],
-          if (_error case final error?) ...[
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.linkPinMessage),
+            const SizedBox(height: 16),
+            field,
             const SizedBox(height: 12),
-            Text(
-              linkPairingErrorMessage(l10n, error),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
+            Text(l10n.linkPinCode(widget.shortFingerprint), style: note),
+            if (!widget.pairingOpen) ...[
+              const SizedBox(height: 8),
+              Text(l10n.linkPinNotOpen, style: note),
+            ],
+            if (_error case final error?) ...[
+              const SizedBox(height: 12),
+              Text(
+                linkPairingErrorMessage(l10n, error),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
               ),
-            ),
+            ],
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              const AppProgressIndicator.linear(),
+            ],
           ],
-          if (_busy) ...[
-            const SizedBox(height: 12),
-            const AppProgressIndicator.linear(),
-          ],
-        ],
+        ),
       ),
       actions: [
         AppDialogAction(
@@ -412,10 +532,7 @@ class _LinkPublicUrlDialogState extends State<LinkPublicUrlDialog> {
       outlined: true,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _submit(),
-      decoration: const InputDecoration(
-        hintText: _example,
-        border: OutlineInputBorder(),
-      ),
+      decoration: _linkFieldDecoration(context, hint: _example),
     );
   }
 
@@ -538,11 +655,7 @@ class _LinkManualAddDialogState extends State<LinkManualAddDialog> {
       outlined: true,
       textInputAction: last ? TextInputAction.done : TextInputAction.next,
       onSubmitted: last ? (_) => _submit() : null,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        border: const OutlineInputBorder(),
-      ),
+      decoration: _linkFieldDecoration(context, label: label, hint: hint),
     );
   }
 

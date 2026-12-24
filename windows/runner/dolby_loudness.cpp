@@ -83,7 +83,6 @@ class LoudnessMeter {
     }
   }
 
-  // Seconds of audio measured so far.
   double Seconds() const { return static_cast<double>(steps_.size()) / 10.0; }
 
   // Empty below one 400 ms block or when everything is gated away.

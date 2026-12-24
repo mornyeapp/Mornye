@@ -25,7 +25,7 @@ replacing them.
 | `lib/theme/mornye_theme.dart` | `MornyeTheme`: the Mornye `ThemeExtension`, its `ThemeData` builder, `context.isMornye`, `MornyeSettingsTheme` |
 | `lib/theme/mornye_icons.dart` | `mornyeIconFor` (Material icon to Cupertino icon) and `context.adaptiveIcon` |
 | `lib/theme/material_symbols.dart` | Material Symbols Rounded counterparts of `Icons.*` for the Material style |
-| `lib/theme/material_expressive.dart` | `materialExpressiveEnabled` and `MaterialExpressiveScope`, the bridge to the Material UI and Material 3 Expressive packages |
+| `lib/theme/material_expressive.dart` | `materialExpressiveEnabled` checks style and motion preferences. `MaterialExpressiveScope` supplies tokens to controls that still use `material_3_expressive`. The shared buttons and loading indicator use `material_ui` directly. |
 | `lib/theme/app_motion.dart` | `AppMotionSpec`, `SpringCurve` and `AppMotion` spring presets |
 | `lib/theme/cover_palette.dart` | `CoverPalette`, `HeaderPalette`, `CoverPaletteBuilder` and `CoverSourceColorBuilder`: colors extracted from artwork |
 | `lib/theme/player_artwork_theme.dart` | `PlayerArtworkTheme`: the current track's artwork scheme for the Material player surfaces, through a local `Theme` |
@@ -34,10 +34,12 @@ replacing them.
 
 `DynamicColorWrapper` watches `themeProvider` and the custom font provider.
 
-- Material: `DynamicColorBuilder` supplies the wallpaper scheme when dynamic
-  color is on; otherwise `ColorScheme.fromSeed` uses the seed color. AMOLED
-  replaces the dark surfaces with black and near-black. `AppTheme` then adds
-  component themes and registers `AppTokens.standard`.
+- Material uses the wallpaper scheme from `DynamicColorBuilder` when dynamic
+  color is on and `ColorScheme.fromSeed` otherwise. The optional Softer
+  background setting blends 5% `onSurface` into light surfaces, including
+  cards, while preserving accent colors. It defaults to off. AMOLED replaces
+  the dark surfaces with black and near-black. `AppTheme` then adds component
+  themes and registers `AppTokens.standard`.
 - Mornye: `MornyeTheme.build(brightness, ...)` takes the Mornye accent
   (`MornyeAccent`, red by default), the system-font and custom-font choices,
   glass clarity (default 0.75) and glass outlines. It seeds a `ColorScheme`

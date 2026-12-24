@@ -21,6 +21,9 @@ class LinkConnectionService : Service() {
         @Volatile private var requestedName: String? = null
         @Volatile private var instance: LinkConnectionService? = null
 
+        /** A start was asked for and has not reached onStartCommand yet. */
+        @Volatile private var starting = false
+
         fun start(context: Context, name: String): Boolean {
             requestedName = name
             val active = instance
@@ -30,6 +33,7 @@ class LinkConnectionService : Service() {
             }
             return try {
                 val intent = Intent(context, LinkConnectionService::class.java)
+                starting = true
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
                 } else {
@@ -37,6 +41,7 @@ class LinkConnectionService : Service() {
                 }
                 true
             } catch (error: Exception) {
+                starting = false
                 requestedName = null
                 android.util.Log.w(TAG, "Could not start Link connection service", error)
                 false
@@ -46,6 +51,9 @@ class LinkConnectionService : Service() {
         fun stop(context: Context) {
             requestedName = null
             instance?.stopRequested = true
+            // Android ends the app when a service stops before it reached the
+            // foreground; onStartCommand promotes it, then stops it itself.
+            if (starting) return
             context.stopService(Intent(context, LinkConnectionService::class.java))
         }
     }
@@ -92,6 +100,7 @@ class LinkConnectionService : Service() {
             android.util.Log.w(TAG, "Could not promote Link connection service", error)
             stopSelf(startId)
         }
+        starting = false
         if (name == null) stopSelf(startId)
         // A killed process must not restart a socket whose Dart owner is gone.
         return START_NOT_STICKY

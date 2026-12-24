@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:fake_async/fake_async.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +41,15 @@ DownloadHistoryItem _entry(String id, DateTime at) => DownloadHistoryItem(
   service: 'example-provider',
   downloadedAt: at,
 );
+
+/// The Top Picks kept for [day], one album named [name].
+String _picks(String day, String name) => jsonEncode({
+  'day': day,
+  'extensionId': 'example',
+  'items': [
+    {'id': 'album', 'type': 'album', 'name': name},
+  ],
+});
 
 DownloadItem _item(String id, DownloadStatus status, {double progress = 0}) =>
     DownloadItem(
@@ -328,6 +340,83 @@ void main() {
       await container.read(homeVisitWindowProvider.future);
       expect(container.read(homeArrivalsProvider).count, 0);
     });
+
+    test('an open Home counts and picks for the new day after midnight', () {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({
+        'home_top_picks_v3': _picks('2026-11-23', 'Monday album'),
+      });
+      debugHomeDayTurns = true;
+      addTearDown(() => debugHomeDayTurns = false);
+      fakeAsync((time) {
+        final start = DateTime(2026, 11, 23, 23, 58);
+        final container = ProviderContainer(
+          overrides: [
+            homeStatusClockProvider.overrideWithValue(
+              () => start.add(time.elapsed),
+            ),
+            homeTopPicksExtensionProvider.overrideWithValue('example'),
+            downloadHistoryProvider.overrideWith(
+              () => _History([_entry('one', DateTime(2026, 11, 23, 8))]),
+            ),
+          ],
+        );
+        container.listen(homeFinishedTodayProvider, (_, _) {});
+        container.listen(homeTopPicksProvider, (_, _) {});
+        String? pick() =>
+            container.read(homeTopPicksProvider).value?.single.name;
+        time.flushMicrotasks();
+        expect(container.read(homeFinishedTodayProvider), 1);
+        expect(pick(), 'Monday album');
+
+        SharedPreferences.getInstance().then(
+          (prefs) => prefs.setString(
+            'home_top_picks_v3',
+            _picks('2026-11-24', 'Tuesday album'),
+          ),
+        );
+        time.elapse(const Duration(minutes: 1));
+        expect(container.read(homeFinishedTodayProvider), 1);
+        time.elapse(const Duration(minutes: 2));
+        expect(container.read(homeFinishedTodayProvider), 0);
+        time.flushMicrotasks();
+        expect(pick(), 'Tuesday album');
+        container.dispose();
+        expect(time.pendingTimers, isEmpty);
+      });
+    });
+
+    test('the day is read again when the app returns', () {
+      final binding = TestWidgetsFlutterBinding.ensureInitialized();
+      debugHomeDayTurns = true;
+      addTearDown(() => debugHomeDayTurns = false);
+      fakeAsync((time) {
+        // A sleeping phone: the clock moves on, its timers do not.
+        var now = DateTime(2026, 11, 23, 22);
+        final container = ProviderContainer(
+          overrides: [homeStatusClockProvider.overrideWithValue(() => now)],
+        );
+        container.listen(homeTodayProvider, (_, _) {});
+        expect(container.read(homeTodayProvider), DateTime(2026, 11, 23));
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ]) {
+          binding.handleAppLifecycleStateChanged(state);
+        }
+        now = DateTime(2026, 11, 24, 7);
+        for (final state in [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          binding.handleAppLifecycleStateChanged(state);
+        }
+        expect(container.read(homeTodayProvider), DateTime(2026, 11, 24));
+        container.dispose();
+      });
+    });
   });
 
   for (final mornye in [false, true]) {
@@ -479,7 +568,7 @@ void main() {
       if (!mornye) {
         expect(
           tester.getRect(find.text('Downloads')).top,
-          lessThan(tester.getRect(find.text('Shortcuts')).top),
+          lessThan(tester.getRect(find.text('Network storage')).top),
         );
       }
 

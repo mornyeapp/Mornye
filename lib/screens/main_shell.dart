@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show ImageFilter;
 import 'package:mornye/controllers/open_audio_controller.dart';
 import 'package:mornye/services/audio_file_open_service.dart';
 import 'package:device_info_plus/device_info_plus.dart';
@@ -43,7 +42,9 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/services/desktop_icon_progress.dart';
 import 'package:mornye/services/discord_presence_service.dart';
+import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/services/update_checker.dart';
@@ -62,6 +63,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -72,22 +74,23 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
-import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/search_moved_hint.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
+import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
+    show desktopMiniPlayerOpen, desktopPlayerTucked, setDesktopMiniPlayer;
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
+import 'package:mornye/utils/user_facing_error.dart' show isRateLimitMessage;
 
 part 'main_shell_startup_prompts.dart';
 
 final _log = AppLogger('MainShell');
-final _materialBottomBarBlur = ImageFilter.blur(sigmaX: 10, sigmaY: 10);
 
 /// The badge counts on Library (queued downloads) and Store (extension
 /// updates). Only the icon or sidebar row watches each count, so a download
@@ -148,7 +151,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _tabExitController,
   );
   late final Animation<double> _tabJumpScale = Tween<double>(
-    begin: 0.92,
+    begin: MaterialTabTransition.enterScale,
     end: 1,
   ).animate(_tabJumpScaleCurve);
   bool _hasCheckedUpdate = false;
@@ -157,6 +160,7 @@ class _MainShellState extends ConsumerState<MainShell>
   bool _safRepairDialogVisible = false;
   bool _usbVolumeWarningShown = false;
   StreamSubscription<String>? _shareSubscription;
+  StreamSubscription<String>? _shareTextSubscription;
   StreamSubscription<List<OpenAudioFile>>? _audioOpenSubscription;
   DateTime? _lastBackPress;
   late final PageBackSwipe _backSwipe = PageBackSwipe(_backNavigators);
@@ -168,6 +172,11 @@ class _MainShellState extends ConsumerState<MainShell>
       ShellNavigationService.repoTabNavigatorKey;
   final GlobalKey<NavigatorState> _searchTabNavigatorKey =
       ShellNavigationService.searchTabNavigatorKey;
+
+  /// Settings' own pages where it is a destination; its detail pane
+  /// registers the back navigator with [ShellNavigationService].
+  final GlobalKey<NavigatorState> _settingsTabNavigatorKey =
+      GlobalKey<NavigatorState>();
 
   late final _PreviewStopNavigatorObserver _homePreviewStopObserver;
   late final _PreviewStopNavigatorObserver _libraryPreviewStopObserver;
@@ -246,7 +255,17 @@ class _MainShellState extends ConsumerState<MainShell>
   bool get _settingsTab => shellSettingsIsTab(
     mornye: _indexStyleMornye ?? false,
     showRadio: ref.read(settingsProvider).showsRadioTab,
+    phone: _phoneLayout,
   );
+
+  /// Whether the window has the phone layout, noted in [build] without
+  /// depending on the window size; [_mobileScaffold] rebuilds on a change.
+  late bool _phoneLayout = _readPhoneLayout();
+
+  bool _readPhoneLayout() {
+    final media = context.getInheritedWidgetOfExactType<MediaQuery>()?.data;
+    return media != null && shellPhoneLayout(media.size);
+  }
 
   /// The destinations of the bar, rail or sidebar, in order.
   List<ShellTab> _tabOrder(AppSettings settings) => shellTabOrder(
@@ -277,6 +296,18 @@ class _MainShellState extends ConsumerState<MainShell>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _keepTabAcrossStyles();
+    if (MediaQuery.disableAnimationsOf(context) &&
+        (_tabLeaving || _tabJumpTransitionController.isAnimating)) {
+      // A page jump can notify the tab's navigator. Finish after layout.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !MediaQuery.disableAnimationsOf(context)) return;
+        if (_tabLeaving) {
+          _showCurrentTabPage();
+        } else {
+          _tabJumpTransitionController.value = 1;
+        }
+      });
+    }
     final l10n = context.l10n;
     final languageTag = Localizations.localeOf(context).toLanguageTag();
     if (identical(l10n, _servicesL10n) && languageTag == _servicesLanguageTag) {
@@ -285,6 +316,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _servicesL10n = l10n;
     _servicesLanguageTag = languageTag;
     NotificationService().updateStrings(l10n);
+    unawaited(AppActionService.instance.setTitles(l10n));
     final playback = ref.read(musicPlayerRuntimeProvider);
     playback.updateStrings(
       unknownTitle: l10n.unknownTitle,
@@ -303,24 +335,31 @@ class _MainShellState extends ConsumerState<MainShell>
     unawaited(PlatformBridge.setMetadataLanguage(languageTag));
   }
 
+  ProviderSubscription<void>? _iconProgress;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addObserver(_backSwipe);
+    if (isDesktopPlatform) {
+      // From the container: a widget's own listeners pause under a page.
+      _iconProgress = ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).listen(desktopIconProgressProvider, (_, _) {});
+    }
     usbAudioStatus.addListener(_onUsbAudioStatusChanged);
-    _homePreviewStopObserver = _PreviewStopNavigatorObserver(
-      () => ref.read(previewPlayerProvider.notifier).stop(),
-    );
-    _libraryPreviewStopObserver = _PreviewStopNavigatorObserver(
-      () => ref.read(previewPlayerProvider.notifier).stop(),
-    );
-    _repoPreviewStopObserver = _PreviewStopNavigatorObserver(
-      () => ref.read(previewPlayerProvider.notifier).stop(),
-    );
-    _searchPreviewStopObserver = _PreviewStopNavigatorObserver(
-      () => ref.read(previewPlayerProvider.notifier).stop(),
-    );
+    void onNavigate() {
+      ref.read(previewPlayerProvider.notifier).stop();
+      // A computer's player comes back whole on another page.
+      desktopPlayerTucked.value = false;
+    }
+
+    _homePreviewStopObserver = _PreviewStopNavigatorObserver(onNavigate);
+    _libraryPreviewStopObserver = _PreviewStopNavigatorObserver(onNavigate);
+    _repoPreviewStopObserver = _PreviewStopNavigatorObserver(onNavigate);
+    _searchPreviewStopObserver = _PreviewStopNavigatorObserver(onNavigate);
     final settings = ref.read(settingsProvider);
     final tabs = _tabOrder(settings);
     final startupTab = switch (settings.effectiveStartupTab) {
@@ -332,7 +371,9 @@ class _MainShellState extends ConsumerState<MainShell>
     _selection = ValueNotifier(tabs.indexOf(startupTab));
     _pageController = PageController(initialPage: _currentIndex);
     _tabJumpTransitionController = AnimationController(
-      vsync: this,
+      // Building a destination for the first time can take several frames.
+      // Keep its entrance in step with a page pushed on the navigator.
+      vsync: SteadyStartTicks(this),
       duration: const Duration(milliseconds: 180),
       value: 1,
     );
@@ -340,7 +381,7 @@ class _MainShellState extends ConsumerState<MainShell>
       vsync: this,
       duration: _tabExitDuration,
       value: 1,
-    );
+    )..addListener(_onTabExit);
     ShellNavigationService.registerTabSelectionHandler(
       owner: this,
       initialTab: startupTab,
@@ -486,6 +527,19 @@ class _MainShellState extends ConsumerState<MainShell>
       },
       cancelOnError: false,
     );
+
+    final pendingText = ShareIntentService().consumePendingText();
+    if (pendingText != null) _searchSharedText(pendingText);
+    _shareTextSubscription = ShareIntentService().sharedTextStream.listen(
+      _searchSharedText,
+    );
+  }
+
+  /// Text shared without a link is most likely a title, so search for it.
+  void _searchSharedText(String text) {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    ShellNavigationService.requestSearch(query: text, atLaunch: true);
   }
 
   Future<void> _openAudioFiles(List<OpenAudioFile> files) async {
@@ -554,10 +608,7 @@ class _MainShellState extends ConsumerState<MainShell>
     if (trackState.error != null && mounted) {
       final l10n = context.l10n;
       final errorMsg = trackState.error!;
-      final isRateLimit =
-          errorMsg.contains('429') ||
-          errorMsg.toLowerCase().contains('rate limit') ||
-          errorMsg.toLowerCase().contains('too many requests');
+      final isRateLimit = isRateLimitMessage(errorMsg);
       final displayMessage = errorMsg == 'url_not_recognized'
           ? l10n.errorUrlNotRecognizedMessage
           : isRateLimit
@@ -579,11 +630,13 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   void dispose() {
+    _iconProgress?.close();
     WidgetsBinding.instance.removeObserver(this);
     WidgetsBinding.instance.removeObserver(_backSwipe);
     usbAudioStatus.removeListener(_onUsbAudioStatusChanged);
     ShellNavigationService.unregisterTabSelectionHandler(this);
     _shareSubscription?.cancel();
+    _shareTextSubscription?.cancel();
     _audioOpenSubscription?.cancel();
     _pageController.dispose();
     _selection.dispose();
@@ -627,7 +680,12 @@ class _MainShellState extends ConsumerState<MainShell>
 
   void _onShellTabRequested(ShellTab tab) {
     // Picking a destination returns from Now Playing to the content pane.
-    if (isDesktopPlatform) desktopNowPlayingOpen.value = false;
+    if (isDesktopPlatform) {
+      desktopNowPlayingOpen.value = false;
+      if (tab == ShellTab.search && desktopMiniPlayerOpen.value) {
+        unawaited(setDesktopMiniPlayer(open: false));
+      }
+    }
     if (tab == ShellTab.settings && !_settingsTab) {
       unawaited(_openProfileSettings());
       return;
@@ -681,6 +739,11 @@ class _MainShellState extends ConsumerState<MainShell>
       _resetSearchToMain();
       return;
     }
+    // Settings again returns from an open category to the list.
+    if (index == _currentIndex && _tabAt(index) == ShellTab.settings) {
+      _settingsTabNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
 
     if (_currentIndex != index) {
       HapticFeedback.selectionClick();
@@ -725,23 +788,29 @@ class _MainShellState extends ConsumerState<MainShell>
       return;
     }
     _tabLeaving = true;
-    _tabExitController.value = shown;
     _tabExitController
-        .animateTo(
-          0,
-          duration: MotionPace.duration(_tabExitDuration) * shown,
-          curve: Easing.standardAccelerate,
-        )
-        .whenCompleteOrCancel(() {
-          if (mounted && _tabLeaving) _showCurrentTabPage();
-        });
+      ..value = shown
+      ..animateTo(
+        0,
+        duration: MotionPace.duration(_tabExitDuration) * shown,
+        curve: Easing.standardAccelerate,
+      );
   }
 
-  /// Jumps to the page of [_currentIndex] and fades it in.
+  void _onTabExit() {
+    // The last tick can round to transparent a frame before animateTo
+    // completes. Switch on that tick so a blank page never reaches paint.
+    if (_tabLeaving && _tabExitController.value < 0.5 / 255) {
+      _showCurrentTabPage();
+    }
+  }
+
+  /// Jumps to the page of [_currentIndex] and fades it in. The fade starts a
+  /// frame along, so the frame of the jump already shows the new page.
   void _showCurrentTabPage() {
     _tabLeaving = false;
-    if (_pageController.hasClients) _pageController.jumpToPage(_currentIndex);
-    _playTabFadeThrough();
+    _jumpToPage(_currentIndex);
+    _playTabFadeThrough(along: SteadyStartTicks.frameFor(context));
     _tabExitController.value = 1;
   }
 
@@ -749,7 +818,7 @@ class _MainShellState extends ConsumerState<MainShell>
   /// the effects spring, a scale up from 92 percent on the standard spatial
   /// spring, whose overshoot stays far below a pixel, so the page never
   /// spills over the rail. Reduced motion shows the page at once.
-  void _playTabFadeThrough() {
+  void _playTabFadeThrough({Duration along = Duration.zero}) {
     if (!materialExpressiveEnabled(context)) {
       _tabJumpTransitionController.value = 1;
       return;
@@ -776,10 +845,26 @@ class _MainShellState extends ConsumerState<MainShell>
     );
     _tabJumpTransitionController
       ..duration = total
-      ..forward(from: 0);
+      ..forward(from: (along.inMicroseconds / micros).clamp(0.0, 1.0));
+  }
+
+  bool _jumpingToPage = false;
+
+  /// Shows [page] of the tab view. A page added since the last layout is
+  /// past the old extent, where the jump reports the clamped page; the
+  /// shell has picked the page already, so that report is ignored.
+  void _jumpToPage(int page) {
+    if (!_pageController.hasClients) return;
+    _jumpingToPage = true;
+    try {
+      _pageController.jumpToPage(page);
+    } finally {
+      _jumpingToPage = false;
+    }
   }
 
   void _onPageChanged(int index) {
+    if (_jumpingToPage) return;
     _mornyeChrome.expand();
     if (_currentIndex != index) {
       ref.read(previewPlayerProvider.notifier).stop();
@@ -1135,7 +1220,7 @@ class _MainShellState extends ConsumerState<MainShell>
     ShellTab.radio => ShellNavigationService.radioTabNavigatorKey.currentState,
     ShellTab.repository => _repoTabNavigatorKey.currentState,
     ShellTab.search => _searchTabNavigatorKey.currentState,
-    ShellTab.settings => null,
+    ShellTab.settings => _settingsTabNavigatorKey.currentState,
   };
 
   @override
@@ -1183,9 +1268,11 @@ class _MainShellState extends ConsumerState<MainShell>
     final heroAnimationsEnabled = ref.watch(
       settingsProvider.select((s) => s.heroAnimationsEnabled),
     );
+    _phoneLayout = _readPhoneLayout();
     final settingsTab = shellSettingsIsTab(
       mornye: context.isMornye,
       showRadio: showRadio,
+      phone: _phoneLayout,
     );
     final order = shellTabOrder(
       showRadio: showRadio,
@@ -1243,8 +1330,17 @@ class _MainShellState extends ConsumerState<MainShell>
         heroAnimationsEnabled: heroAnimationsEnabled,
         child: const HomeTab(mode: HomeTabMode.search),
       ),
-      // Phones and tablets open Settings as a page instead.
-      if (settingsTab) const SettingsTab(key: ValueKey('tab-settings')),
+      // Phones and tablets open Settings as a page instead. The TV keeps
+      // its categories over the whole screen.
+      if (settingsTab && isAndroidTv)
+        const SettingsTab(key: ValueKey('tab-settings'))
+      else if (settingsTab)
+        _TabNavigator(
+          key: const ValueKey('tab-settings'),
+          navigatorKey: _settingsTabNavigatorKey,
+          heroAnimationsEnabled: heroAnimationsEnabled,
+          child: const SettingsTab(),
+        ),
     ];
 
     final maxIndex = tabs.length - 1;
@@ -1329,8 +1425,8 @@ class _MainShellState extends ConsumerState<MainShell>
                 // kept-alive pages otherwise keep running offscreen.
                 itemBuilder: (context, index) => _KeepAliveTabPage(
                   key: ValueKey(order[index]),
-                  child: _withSelection(
-                    (selected) => TickerMode(
+                  child: _withSelection((selected) {
+                    final page = TickerMode(
                       enabled: index == selected,
                       // Kept-alive hidden pages keep their last size, so
                       // resizes and rail motion rebuild only the page shown.
@@ -1338,8 +1434,15 @@ class _MainShellState extends ConsumerState<MainShell>
                         hidden: index != selected,
                         child: pages[index],
                       ),
-                    ),
-                  ),
+                    );
+                    // A computer's Tab passes over the tabs not shown.
+                    return isDesktopPlatform
+                        ? ExcludeFocus(
+                            excluding: index != selected,
+                            child: page,
+                          )
+                        : page;
+                  }),
                 ),
               ),
             ),
@@ -1420,9 +1523,12 @@ class _MainShellState extends ConsumerState<MainShell>
         ),
       ),
     );
+    // Mornye holds its glass bar still. Material keeps the page live
+    // beneath the player, including covers and playback progress.
+    final filterUnderlay =
+        !context.isMornye &&
+        Theme.of(context).platform == TargetPlatform.android;
     return DownloadQueueFeedback(
-      // Mornye's glass bar is the costly part of a page under a moving
-      // player. Material flies its cover as a Hero out of the live page.
       child: ValueListenableBuilder<Animation<double>?>(
         valueListenable: _settingsSlide,
         builder: (context, slide, child) => ClipRect(
@@ -1432,7 +1538,13 @@ class _MainShellState extends ConsumerState<MainShell>
               : MornyeSheetBackdropClipper(context, slide),
           child: child,
         ),
-        child: PlayerUnderlay(enabled: context.isMornye, child: shell),
+        child: PlayerUnderlay(
+          enabled: context.isMornye,
+          motionFilterQuality: filterUnderlay
+              ? PageScalePolicy.filterFor(context)
+              : null,
+          child: shell,
+        ),
       ),
     );
   }
@@ -1514,7 +1626,8 @@ class _MainShellState extends ConsumerState<MainShell>
                     ),
                     label: l10n.mornyeSearch,
                   ),
-          // Only TV lists Settings here; phones open it from the profile.
+          // TV and Material tablets list Settings here; phones open it from
+          // Home's profile button.
           ShellTab.settings =>
             mornye
                 ? NavigationDestination(
@@ -1542,7 +1655,16 @@ class _MainShellState extends ConsumerState<MainShell>
     required int maxIndex,
   }) {
     final screenSize = MediaQuery.sizeOf(context);
-    final isTablet = screenSize.shortestSide >= 600;
+    final phone = shellPhoneLayout(screenSize);
+    // A Material tablet: the phone's floating chrome at a tablet's width.
+    final wide = !context.isMornye && !phone;
+    // A tablet lists Settings where a phone does not: build the destinations
+    // again once the window crosses over.
+    if (phone != _phoneLayout) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _readPhoneLayout() != _phoneLayout) setState(() {});
+      });
+    }
     // Material follows its expanded window class: landscape tablets get the
     // rail, portrait tablets keep the bottom bar. Mornye keeps a bottom tab
     // bar on tablets, compact and centered once the window is expanded, and
@@ -1550,14 +1672,32 @@ class _MainShellState extends ConsumerState<MainShell>
     final useNavigationRail = context.isMornye
         ? useNavigationRailForWidth(screenSize.width)
         : useMaterialNavigationRailForWidth(screenSize.width);
+    // The window's class at the default Interface size, so a larger size
+    // keeps an expanded window's compact chrome.
     final compactMornyeChrome =
-        context.isMornye && screenSize.width >= expandedLayoutBreakpoint;
+        context.isMornye &&
+        screenSize.width * AdaptiveUiScale.userOf(context) >=
+            expandedLayoutBreakpoint;
     final canMinimizeChrome = _canMinimizeChromeAt(
       screenSize.width,
       MediaQuery.textScalerOf(context),
     );
+    // Material floats its two shapes no wider than reads as one control,
+    // in either arrangement; beside the rail they float over the pane alone.
+    var chromeStart = 0.0;
+    if (!context.isMornye && useNavigationRail) {
+      final padding = MediaQuery.paddingOf(context);
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      chromeStart =
+          ExpressiveNavigationRail.width +
+          (wide ? 0 : 1) +
+          (rtl ? padding.right : padding.left);
+    }
+    final chromeMaxWidth = context.isMornye
+        ? null
+        : _wideChromeWidth + 2 * FloatingChrome.sideMargin;
 
-    return Scaffold(
+    final scaffold = Scaffold(
       extendBody: true,
       // The tab view keeps one element across the rail<->bar structure
       // swap via _pageViewKey so rotation doesn't remount tab navigators.
@@ -1571,20 +1711,29 @@ class _MainShellState extends ConsumerState<MainShell>
                       left: !rtl,
                       right: rtl,
                       bottom: false,
-                      child: _withSelection(
-                        (index) => ExpressiveNavigationRail(
+                      child: _withSelection((index) {
+                        final rail = ExpressiveNavigationRail(
                           selectedIndex: index.clamp(0, maxIndex),
                           onDestinationSelected: _onNavTap,
                           backgroundColor: Theme.of(
                             context,
                           ).colorScheme.surfaceContainer,
                           destinations: destinations,
-                        ),
-                      ),
+                        );
+                        // A fixed width, so the floating chrome knows where
+                        // the pane beside it starts.
+                        return !context.isMornye
+                            ? SizedBox(
+                                width: ExpressiveNavigationRail.width,
+                                child: rail,
+                              )
+                            : rail;
+                      }),
                     );
                   },
                 ),
-                const VerticalDivider(width: 1),
+                // A tablet's rail stands apart by its tone alone.
+                if (!wide) const VerticalDivider(width: 1),
                 // Width-based layout (centered columns, grids) measures
                 // the space beside the rail rather than the whole screen.
                 Expanded(
@@ -1671,92 +1820,99 @@ class _MainShellState extends ConsumerState<MainShell>
             );
           }
           final blurEnabled = ref.watch(backdropBlurEnabledProvider);
-          // The mini player and the bar read as one surface, so the bar
-          // takes the playing track's artwork scheme too; with nothing
-          // playing both keep the app scheme. Only this scope listens
-          // to the track, so a cover change does not rebuild the shell.
-          // Only the fills fade; a whole-scheme move rebuilt the bar on
-          // every frame of a song change.
-          return Consumer(
-            builder: (context, ref, child) => PlayerArtworkTheme(
-              artUri: ref.watch(
-                currentMediaItemProvider.select(
-                  (item) => item.value?.artUri?.toString(),
-                ),
-              ),
-              fadesSurfaceOnly: true,
-              child: child!,
-            ),
-            child: Builder(
-              builder: (context) {
-                final surface = Theme.of(context).colorScheme.surface;
-                final overlay = settingsGroupOverlay(context);
-                // Painting the same tint over an opaque base changes no
-                // pixels. Keep both layers when either end of a fade needs
-                // transparency or the bar shows a blurred backdrop.
-                final sharedFill =
-                    !blurEnabled &&
-                    PlayerArtworkSurface.staysOpaque(context, surface);
-                Widget navigation() {
-                  final bar = _withSelection(
-                    (index) => ExpressiveNavigationBar(
-                      selectedIndex: index.clamp(0, maxIndex),
-                      onDestinationSelected: _onNavTap,
-                      isTablet: isTablet,
-                      backgroundColor: Colors.transparent,
-                      destinations: destinations,
-                    ),
-                  );
-                  if (sharedFill) return bar;
-                  return PlayerArtworkSurface(
-                    surface: surface,
-                    overlay: overlay,
-                    opacity: 0.72,
-                    child: bar,
-                  );
-                }
-
-                final bottomBar = Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (sharedFill)
-                      const MiniPlayer(paintMaterialSurface: false)
-                    else
-                      const MiniPlayer(),
-                    if (!useNavigationRail) navigation(),
-                  ],
-                );
-                // The backdrop blur re-filters everything scrolling
-                // underneath on every frame; low-end devices get an
-                // opaque base instead unless the user forces blur on in
-                // appearance settings.
-                if (!blurEnabled) {
-                  return PlayerArtworkSurface(
-                    surface: surface,
-                    overlay: overlay,
-                    child: bottomBar,
-                  );
-                }
-                return ClipRect(
-                  child: Stack(
-                    fit: StackFit.passthrough,
-                    children: [
-                      Positioned.fill(
-                        child: BackdropFilter(
-                          filter: _materialBottomBarBlur,
-                          blendMode: BlendMode.src,
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                      RepaintBoundary(child: bottomBar),
-                    ],
-                  ),
-                );
-              },
-            ),
+          return _floatingChrome(
+            context,
+            destinations: destinations,
+            maxIndex: maxIndex,
+            showBar: !useNavigationRail,
+            blur: blurEnabled,
+            maxWidth: chromeMaxWidth,
+            leading: chromeStart,
           );
         },
       ),
+    );
+    // Messages read where the chrome sits from this frame.
+    return FloatingChromeFrame(
+      start: chromeStart,
+      maxWidth: chromeMaxWidth,
+      child: scaffold,
+    );
+  }
+
+  /// The widest the floating mini player and bar grow.
+  static const double _wideChromeWidth = 560;
+
+  /// A Material phone's chrome: the mini player and the navigation bar
+  /// float as two shapes in the app scheme, without the cover's colours.
+  /// They centre within [maxWidth] in the pane [leading] past the rail.
+  Widget _floatingChrome(
+    BuildContext context, {
+    required List<NavigationDestination> destinations,
+    required int maxIndex,
+    required bool showBar,
+    required bool blur,
+    double? maxWidth,
+    double leading = 0,
+  }) {
+    final dark = Theme.of(context).colorScheme.brightness == Brightness.dark;
+    const margin = FloatingChrome.sideMargin;
+    Widget shapes = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showBar) const SizedBox(height: FloatingChrome.gap),
+        MiniPlayer(
+          floating: true,
+          bottomPadding: showBar ? FloatingChrome.gap : 0,
+        ),
+        if (showBar)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: margin),
+            // Holiday snow settles on the bar while no mini player covers it.
+            child: SnowLedge(
+              radius: FloatingNavigationBar.height / 2,
+              child: _withSelection(
+                (index) => FloatingNavigationBar(
+                  selectedIndex: index.clamp(0, maxIndex),
+                  onDestinationSelected: _onNavTap,
+                  destinations: destinations,
+                  blur: blur,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    if (maxWidth != null) {
+      shapes = Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: shapes,
+        ),
+      );
+    }
+    Widget chrome = FloatingChrome(
+      blur: blur,
+      child: SelectionCoveredChrome(child: RepaintBoundary(child: shapes)),
+    );
+    if (leading > 0) {
+      chrome = Padding(
+        padding: EdgeInsetsDirectional.only(start: leading),
+        child: chrome,
+      );
+    }
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // The gesture area shows the page colour the chrome fades into.
+      value: SystemUiOverlayStyle(
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: dark
+            ? Brightness.light
+            : Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: chrome,
     );
   }
 }
@@ -1862,7 +2018,8 @@ class _TabNavigatorState extends State<_TabNavigator> {
       onGenerateInitialRoutes: (_, _) => [
         MaterialPageRoute<void>(
           requestFocus: !isAndroidTv,
-          builder: (_) => widget.child,
+          // The holiday snow falls behind a tab's own page only.
+          builder: (_) => SnowPage(child: widget.child),
         ),
       ],
     );

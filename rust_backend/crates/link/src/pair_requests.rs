@@ -1,9 +1,11 @@
-//! Pairing without a PIN (`POST /mornye/v1/pair/request` and `pair/wait`).
-//! A phone asks; a person allows or denies it on this computer, or the
-//! computer allows a new phone at once when the phone is on a network the
-//! owner trusts. As with `pair`, the phone pins the certificate before it
-//! sends anything, so a relaying attacker cannot ask in its place.
+//! Pairing without a PIN (`POST /mornye/v1/pair/request`, `pair/reveal` and
+//! `pair/wait`). A phone asks, and a person allows or denies it on this
+//! computer after comparing the [`compare::code`] both screens show. Pinning
+//! the certificate alone does not help here: someone in between can ask in
+//! the phone's place, and then the two codes differ. On a network the owner
+//! trusts the computer allows a new phone at once and nobody compares.
 
+use crate::compare::{self, Block};
 use crate::store::{DeviceRecord, now_ms, random_bytes};
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
@@ -17,6 +19,13 @@ use tokio::time::Instant;
 pub(crate) const MAX_PENDING: usize = 5;
 /// An answered or expired request stays this long for the phone's last wait.
 const KEEP_ANSWERED: Duration = Duration::from_secs(60);
+/// The phone reveals its value within this time.
+const REVEAL_TTL: Duration = Duration::from_secs(30);
+/// Starts are limited in this time, for each address and in total. Every
+/// start draws a new code, so unlimited ones would find two that match.
+const START_WINDOW: Duration = Duration::from_secs(10 * 60);
+const MAX_STARTS_PER_ADDRESS: usize = 10;
+const MAX_STARTS: usize = 20;
 /// One address pairs without asking at most once in this time.
 const AUTOMATIC_INTERVAL: Duration = Duration::from_secs(60);
 /// At most [`AUTOMATIC_MAX`] phones pair without asking in this time.
@@ -47,12 +56,34 @@ impl Status {
 /// A rejected request.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum RequestError {
-    /// Another request waits from the same address, or too many wait (429).
+    /// Another device waits from the same address, or too many wait or
+    /// started lately (429).
     RateLimited,
+    /// The revealed value is not the one the phone committed to, or was
+    /// committed to for another certificate (403 `bad_reveal`).
+    BadReveal,
     /// No such waiting request for this device (404).
     NotFound,
     /// No random bytes for the id, or the device could not be stored (500).
     Failed(String),
+}
+
+/// What `pair/request` answers.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Asked {
+    pub(crate) request_id: String,
+    /// This computer's random value.
+    pub(crate) value: Block,
+}
+
+/// A phone that revealed what it committed to; only such a one is shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Revealed {
+    pub(crate) request_id: String,
+    pub(crate) device_id: String,
+    pub(crate) address: IpAddr,
+    /// The six digits the phone shows too.
+    pub(crate) code: String,
 }
 
 /// A request as `linkPairRequest` reports it to the app.
@@ -63,10 +94,27 @@ pub(crate) struct Opened {
     pub(crate) name: String,
     pub(crate) platform: String,
     pub(crate) address: IpAddr,
+    pub(crate) code: String,
     pub(crate) expires_ms: i64,
-    /// False when the same device asked again from the same address and got
-    /// the request it already had.
-    pub(crate) new: bool,
+    /// The waiting request of the same device and address this one replaces,
+    /// since its code is no longer on the phone.
+    pub(crate) replaced: Option<String>,
+}
+
+/// A phone that committed to its value and did not reveal it yet.
+struct Start {
+    device_id: String,
+    address: IpAddr,
+    commitment: Block,
+    value: Block,
+    expires_at: Instant,
+}
+
+#[derive(Default)]
+struct Starts {
+    open: HashMap<String, Start>,
+    /// Every start of the last [`START_WINDOW`], oldest first.
+    recent: VecDeque<(IpAddr, Instant)>,
 }
 
 struct Request {
@@ -75,7 +123,6 @@ struct Request {
     platform: String,
     address: IpAddr,
     expires_at: Instant,
-    expires_ms: i64,
     status: watch::Sender<Status>,
 }
 
@@ -83,21 +130,10 @@ impl Request {
     fn is_pending(&self) -> bool {
         matches!(*self.status.borrow(), Status::Pending)
     }
-
-    fn opened(&self, request_id: &str, new: bool) -> Opened {
-        Opened {
-            request_id: request_id.to_owned(),
-            device_id: self.device_id.clone(),
-            name: self.name.clone(),
-            platform: self.platform.clone(),
-            address: self.address,
-            expires_ms: self.expires_ms,
-            new,
-        }
-    }
 }
 
 pub(crate) struct PairRequests {
+    starts: Mutex<Starts>,
     requests: Mutex<HashMap<String, Request>>,
     ttl: Duration,
     /// "Trust this network": the subnets a new phone pairs from without
@@ -110,6 +146,7 @@ pub(crate) struct PairRequests {
 impl PairRequests {
     pub(crate) fn new(ttl: Duration) -> Self {
         Self {
+            starts: Mutex::default(),
             requests: Mutex::default(),
             ttl,
             trusted: Mutex::default(),
@@ -173,47 +210,137 @@ impl PairRequests {
         true
     }
 
-    /// Opens a request from `address`, or returns the one the same device
-    /// already has from there.
-    pub(crate) fn open(
+    /// Takes a phone's `commitment` and answers this computer's own value.
+    /// Nobody is asked before the phone reveals its value. An address has
+    /// one start open: a new one replaces it.
+    pub(crate) fn start(
         &self,
         device_id: &str,
-        name: &str,
-        platform: &str,
+        commitment: Block,
         address: IpAddr,
-    ) -> Result<Opened, RequestError> {
-        let mut requests = self.requests.lock().expect("link pair requests");
-        expire(&mut requests);
-        let pending: Vec<(&String, &Request)> = requests
-            .iter()
-            .filter(|(_, request)| request.is_pending())
-            .collect();
-        if let Some((id, request)) = pending
-            .iter()
-            .find(|(_, request)| request.device_id == device_id && request.address == address)
+    ) -> Result<Asked, RequestError> {
+        let now = Instant::now();
+        let mut starts = self.starts.lock().expect("link pair starts");
+        while starts
+            .recent
+            .front()
+            .is_some_and(|(_, at)| now.duration_since(*at) >= START_WINDOW)
         {
-            return Ok(request.opened(id, false));
+            starts.recent.pop_front();
         }
-        if pending.len() >= MAX_PENDING
-            || pending
-                .iter()
-                .any(|(_, request)| request.address == address)
-        {
+        let own = starts
+            .recent
+            .iter()
+            .filter(|(from, _)| *from == address)
+            .count();
+        if own >= MAX_STARTS_PER_ADDRESS || starts.recent.len() >= MAX_STARTS {
             return Err(RequestError::RateLimited);
         }
         let request_id = crate::auth::hex(&random_bytes::<12>().map_err(RequestError::Failed)?);
-        let request = Request {
-            device_id: device_id.to_owned(),
+        let value = random_bytes().map_err(RequestError::Failed)?;
+        starts.recent.push_back((address, now));
+        starts
+            .open
+            .retain(|_, start| now < start.expires_at && start.address != address);
+        starts.open.insert(
+            request_id.clone(),
+            Start {
+                device_id: device_id.to_owned(),
+                address,
+                commitment,
+                value,
+                expires_at: now + REVEAL_TTL,
+            },
+        );
+        Ok(Asked { request_id, value })
+    }
+
+    /// Checks the `value` a phone reveals against its commitment, which works
+    /// once. `fingerprint` is this computer's own certificate, so a
+    /// commitment made for another one fails.
+    pub(crate) fn reveal(
+        &self,
+        request_id: &str,
+        device_id: &str,
+        address: IpAddr,
+        fingerprint: &str,
+        value: &str,
+    ) -> Result<Revealed, RequestError> {
+        let start = self
+            .starts
+            .lock()
+            .expect("link pair starts")
+            .open
+            .remove(request_id)
+            .filter(|start| {
+                start.device_id == device_id
+                    && start.address == address
+                    && Instant::now() < start.expires_at
+            })
+            .ok_or(RequestError::NotFound)?;
+        let value = compare::decode(value)
+            .filter(|value| compare::commitment(device_id, fingerprint, value) == start.commitment)
+            .ok_or(RequestError::BadReveal)?;
+        Ok(Revealed {
+            request_id: request_id.to_owned(),
+            device_id: start.device_id,
+            address,
+            code: compare::code(device_id, fingerprint, &value, &start.value),
+        })
+    }
+
+    /// Opens the request of a phone that revealed its value, for a person to
+    /// answer. It replaces the one the same device has from that address.
+    pub(crate) fn open(
+        &self,
+        revealed: Revealed,
+        name: &str,
+        platform: &str,
+    ) -> Result<Opened, RequestError> {
+        let Revealed {
+            request_id,
+            device_id,
+            address,
+            code,
+        } = revealed;
+        let mut requests = self.requests.lock().expect("link pair requests");
+        expire(&mut requests);
+        let replaced = requests
+            .iter()
+            .find(|(_, request)| {
+                request.is_pending() && request.device_id == device_id && request.address == address
+            })
+            .map(|(id, _)| id.clone());
+        if let Some(request) = replaced.as_ref().and_then(|id| requests.remove(id)) {
+            request.status.send_replace(Status::Expired);
+        }
+        let mut pending = requests.values().filter(|request| request.is_pending());
+        if pending.clone().count() >= MAX_PENDING
+            || pending.any(|request| request.address == address)
+        {
+            return Err(RequestError::RateLimited);
+        }
+        requests.insert(
+            request_id.clone(),
+            Request {
+                device_id: device_id.clone(),
+                name: name.to_owned(),
+                platform: platform.to_owned(),
+                address,
+                expires_at: Instant::now() + self.ttl,
+                status: watch::Sender::new(Status::Pending),
+            },
+        );
+        Ok(Opened {
+            request_id,
+            device_id,
             name: name.to_owned(),
             platform: platform.to_owned(),
             address,
-            expires_at: Instant::now() + self.ttl,
+            code,
             expires_ms: now_ms() + self.ttl.as_millis() as i64,
-            status: watch::Sender::new(Status::Pending),
-        };
-        let opened = request.opened(&request_id, true);
-        requests.insert(request_id, request);
-        Ok(opened)
+            replaced,
+        })
     }
 
     /// Allows (`store` pairs the device) or denies a waiting request. Returns
@@ -296,6 +423,7 @@ impl PairRequests {
 
     /// Ends every waiting request (the server stops).
     pub(crate) fn clear(&self) {
+        self.starts.lock().expect("link pair starts").open.clear();
         let mut requests = self.requests.lock().expect("link pair requests");
         for request in requests.values() {
             if request.is_pending() {
@@ -423,6 +551,7 @@ mod tests {
             api_key: "key".to_owned(),
             paired_ms: 1,
             last_seen_ms: None,
+            permissions: None,
         })
     }
 
@@ -430,48 +559,196 @@ mod tests {
         IpAddr::V4(Ipv4Addr::new(192, 168, 1, last))
     }
 
+    /// The request of a phone at `address` that revealed its value.
+    fn open(
+        requests: &PairRequests,
+        device_id: &str,
+        address: IpAddr,
+    ) -> Result<Opened, RequestError> {
+        let revealed = Revealed {
+            request_id: crate::auth::hex(&random_bytes::<12>().unwrap()),
+            device_id: device_id.to_owned(),
+            address,
+            code: "123456".to_owned(),
+        };
+        requests.open(revealed, "Pixel", "android")
+    }
+
     #[test]
-    fn asking_again_returns_the_same_request() {
+    fn a_reveal_gives_both_sides_the_code() {
         let requests = PairRequests::new(Duration::from_secs(120));
-        let first = requests.open("phone", "Pixel", "android", PHONE).unwrap();
-        assert!(first.new);
-        assert_eq!(first.request_id.len(), 24);
-        let again = requests.open("phone", "Pixel", "android", PHONE).unwrap();
-        assert!(!again.new);
-        assert_eq!(again.request_id, first.request_id);
+        let value = [7; 32];
+        let commitment = compare::commitment("phone", "fp", &value);
+        let asked = requests.start("phone", commitment, PHONE).unwrap();
+        assert_eq!(asked.request_id.len(), 24);
+        let shown = compare::code("phone", "fp", &value, &asked.value);
+        let reveal = || {
+            requests.reveal(
+                &asked.request_id,
+                "phone",
+                PHONE,
+                "fp",
+                &compare::encode(&value),
+            )
+        };
+        let revealed = reveal().unwrap();
+        assert_eq!(revealed.code, shown);
+        // Once only.
+        assert_eq!(reveal(), Err(RequestError::NotFound));
+        let opened = requests.open(revealed, "Pixel", "android").unwrap();
+        assert_eq!(opened.request_id, asked.request_id);
+        assert_eq!(opened.code, shown);
+        assert_eq!(opened.replaced, None);
+        // Every start draws another value.
+        let again = requests.start("phone", commitment, PHONE).unwrap();
+        assert_ne!(again.value, asked.value);
+    }
+
+    #[test]
+    fn a_wrong_reveal_ends_the_start() {
+        let requests = PairRequests::new(Duration::from_secs(120));
+        let value = [7; 32];
+        let right = compare::encode(&value);
+        let start = |fingerprint: &str| {
+            let commitment = compare::commitment("phone", fingerprint, &value);
+            let asked = requests.start("phone", commitment, PHONE).unwrap();
+            asked.request_id
+        };
+        let reveal = |id: &str, device_id: &str, address: IpAddr, value: &str| {
+            requests.reveal(id, device_id, address, "fp", value)
+        };
+
+        let id = start("fp");
+        let other = compare::encode(&[8; 32]);
+        assert_eq!(
+            reveal(&id, "phone", PHONE, &other),
+            Err(RequestError::BadReveal)
+        );
+        assert_eq!(
+            reveal(&id, "phone", PHONE, &right),
+            Err(RequestError::NotFound)
+        );
+        // Committed to for the certificate of someone in between.
+        let id = start("relay");
+        assert_eq!(
+            reveal(&id, "phone", PHONE, &right),
+            Err(RequestError::BadReveal)
+        );
+        let id = start("fp");
+        assert_eq!(
+            reveal(&id, "phone", PHONE, ""),
+            Err(RequestError::BadReveal)
+        );
+        let id = start("fp");
+        assert_eq!(
+            reveal(&id, "tablet", PHONE, &right),
+            Err(RequestError::NotFound)
+        );
+        let id = start("fp");
+        assert_eq!(
+            reveal(&id, "phone", address(21), &right),
+            Err(RequestError::NotFound)
+        );
+        // Replaced by the address's next start.
+        let id = start("fp");
+        start("fp");
+        assert_eq!(
+            reveal(&id, "phone", PHONE, &right),
+            Err(RequestError::NotFound)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn starts_are_limited_and_expire() {
+        let requests = PairRequests::new(Duration::from_secs(120));
+        let value = [7; 32];
+        let commitment = compare::commitment("phone", "fp", &value);
+        let asked = requests.start("phone", commitment, PHONE).unwrap();
+        tokio::time::advance(REVEAL_TTL).await;
+        assert_eq!(
+            requests.reveal(
+                &asked.request_id,
+                "phone",
+                PHONE,
+                "fp",
+                &compare::encode(&value)
+            ),
+            Err(RequestError::NotFound)
+        );
+
+        for _ in 1..MAX_STARTS_PER_ADDRESS {
+            requests.start("phone", commitment, PHONE).unwrap();
+        }
+        assert_eq!(
+            requests.start("phone", commitment, PHONE),
+            Err(RequestError::RateLimited)
+        );
+        for last in 0..(MAX_STARTS - MAX_STARTS_PER_ADDRESS) as u8 {
+            requests
+                .start("phone", commitment, address(100 + last))
+                .unwrap();
+        }
+        assert_eq!(
+            requests.start("phone", commitment, address(99)),
+            Err(RequestError::RateLimited)
+        );
+        tokio::time::advance(START_WINDOW).await;
+        assert!(requests.start("phone", commitment, PHONE).is_ok());
+    }
+
+    #[tokio::test]
+    async fn asking_again_replaces_the_request() {
+        let requests = PairRequests::new(Duration::from_secs(120));
+        let first = open(&requests, "phone", PHONE).unwrap();
+        let again = open(&requests, "phone", PHONE).unwrap();
+        assert_eq!(again.replaced, Some(first.request_id.clone()));
+        // An answer to the old code pairs nothing.
+        assert_eq!(
+            requests.answer(&first.request_id, true, record),
+            Err(RequestError::NotFound)
+        );
+        assert!(!requests.expire(&first.request_id));
+        assert_eq!(
+            requests
+                .wait(&first.request_id, "phone", Duration::ZERO)
+                .await,
+            Err(RequestError::NotFound)
+        );
         // Another device from the same address waits its turn.
         assert_eq!(
-            requests.open("tablet", "Tab", "android", PHONE),
+            open(&requests, "tablet", PHONE),
             Err(RequestError::RateLimited)
         );
         // The same device from another address is another request.
-        let elsewhere = requests
-            .open("phone", "Pixel", "android", address(21))
-            .unwrap();
-        assert_ne!(elsewhere.request_id, first.request_id);
+        let elsewhere = open(&requests, "phone", address(21)).unwrap();
+        assert_eq!(elsewhere.replaced, None);
+        assert!(
+            requests
+                .answer(&again.request_id, true, record)
+                .unwrap()
+                .is_some()
+        );
     }
 
     #[test]
     fn at_most_five_wait_at_once() {
         let requests = PairRequests::new(Duration::from_secs(120));
-        for last in 0..MAX_PENDING as u8 {
-            requests
-                .open(&format!("phone-{last}"), "P", "ios", address(last))
-                .unwrap();
+        let first = open(&requests, "phone-0", address(0)).unwrap();
+        for last in 1..MAX_PENDING as u8 {
+            open(&requests, &format!("phone-{last}"), address(last)).unwrap();
         }
         assert_eq!(
-            requests.open("phone-9", "P", "ios", address(99)),
+            open(&requests, "phone-9", address(99)),
             Err(RequestError::RateLimited)
         );
-        let first = requests.open("phone-0", "P", "ios", address(0)).unwrap();
         requests.answer(&first.request_id, false, record).unwrap();
-        assert!(requests.open("phone-9", "P", "ios", address(99)).is_ok());
+        assert!(open(&requests, "phone-9", address(99)).is_ok());
     }
 
     #[tokio::test]
     async fn waits_for_the_answer() {
         let requests = Arc::new(PairRequests::new(Duration::from_secs(120)));
-        let opened = requests.open("phone", "Pixel", "android", PHONE).unwrap();
+        let opened = open(&requests, "phone", PHONE).unwrap();
         assert_eq!(
             requests
                 .wait(&opened.request_id, "phone", Duration::from_millis(20))
@@ -503,7 +780,7 @@ mod tests {
     #[tokio::test]
     async fn denies_and_expires() {
         let requests = PairRequests::new(Duration::from_secs(120));
-        let denied = requests.open("phone", "Pixel", "android", PHONE).unwrap();
+        let denied = open(&requests, "phone", PHONE).unwrap();
         assert_eq!(requests.answer(&denied.request_id, false, record), Ok(None));
         assert_eq!(
             requests
@@ -513,7 +790,7 @@ mod tests {
         );
 
         let short = PairRequests::new(Duration::from_millis(30));
-        let opened = short.open("phone", "Pixel", "android", PHONE).unwrap();
+        let opened = open(&short, "phone", PHONE).unwrap();
         // The wait ends with the request, before its own timeout.
         assert_eq!(
             short
@@ -527,19 +804,19 @@ mod tests {
             Err(RequestError::NotFound)
         );
         // An expired request frees its address.
-        assert!(short.open("tablet", "Tab", "android", PHONE).unwrap().new);
+        assert!(open(&short, "tablet", PHONE).is_ok());
     }
 
     #[test]
     fn the_expiry_timer_reports_unanswered_requests_only() {
         let requests = PairRequests::new(Duration::from_secs(120));
-        let opened = requests.open("phone", "Pixel", "android", PHONE).unwrap();
+        let opened = open(&requests, "phone", PHONE).unwrap();
         assert!(requests.expire(&opened.request_id));
         assert_eq!(
             requests.answer(&opened.request_id, true, record),
             Err(RequestError::NotFound)
         );
-        let denied = requests.open("tablet", "Tab", "ios", PHONE).unwrap();
+        let denied = open(&requests, "tablet", PHONE).unwrap();
         requests.answer(&denied.request_id, false, record).unwrap();
         assert!(!requests.expire(&denied.request_id));
         requests.clear();
@@ -639,9 +916,7 @@ mod tests {
         tokio::time::advance(AUTOMATIC_WINDOW).await;
         assert!(requests.take_automatic(address(99)));
         // Not while the address has a request waiting.
-        requests
-            .open("phone", "Pixel", "android", address(50))
-            .unwrap();
+        open(&requests, "phone", address(50)).unwrap();
         assert!(!requests.take_automatic(address(50)));
     }
 }

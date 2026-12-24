@@ -5,7 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/cover_palette.dart';
 
 void main() {
-  test('native ordered counts retain the pinned Material palette seeds', () {
+  // Material's seeds, except two near-gray samples whose grays no longer vote.
+  test('native ordered counts retain the pinned palette seeds', () {
     final fixtures =
         jsonDecode(
               File(

@@ -50,6 +50,28 @@ class _MornyeGlassPressState extends State<MornyeGlassPress>
   bool _hovered = false;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.enabled &&
+        _press.isAnimating &&
+        MediaQuery.disableAnimationsOf(context)) {
+      _settle();
+    }
+  }
+
+  @override
+  void didUpdateWidget(MornyeGlassPress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.enabled || widget.enabled) return;
+    // Removing the listener mid-press can also remove the matching up event.
+    _activePointer = null;
+    _hovered = false;
+    _pointer = null;
+    _drag.value = Offset.zero;
+    _press.value = 0;
+  }
+
+  @override
   void dispose() {
     _press.dispose();
     _drag.dispose();
@@ -77,6 +99,11 @@ class _MornyeGlassPressState extends State<MornyeGlassPress>
         _press.value,
         target,
         _press.velocity,
+        // A 5 pt swell has only 0.02 pt left at this distance.
+        tolerance: Tolerance(
+          distance: 0.004,
+          velocity: 0.1 / MotionPace.timeScale,
+        ),
         snapToEnd: true,
       ),
     );

@@ -21,10 +21,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/empty_lyrics_sidecar.dart';
 
 class _NoLyrics extends PlayerMetadataController {
+  _NoLyrics({this.search = true});
+
+  final bool search;
   int searches = 0;
 
   @override
-  bool get canSearchOnline => true;
+  bool get canSearchOnline => search;
 
   @override
   Future<void> searchOnline() async => searches++;
@@ -34,8 +37,9 @@ Future<_NoLyrics> _pump(
   WidgetTester tester, {
   required double height,
   required double covered,
+  bool search = true,
 }) async {
-  final metadata = _NoLyrics();
+  final metadata = _NoLyrics(search: search);
   final preview = PlaybackSeekPreview();
   addTearDown(metadata.dispose);
   addTearDown(preview.dispose);
@@ -140,6 +144,55 @@ void main() {
     }
   }
 
+  testWidgets("a Mornye phone writes lyrics in the player's text colour", (
+    tester,
+  ) async {
+    const scheme = ColorScheme.dark(onSurface: Color(0xFFFAFAFA));
+    final metadata = PlayerMetadataController(
+      sidecar: const EmptyLyricsSidecar(),
+      lrcFile: const EmptyLyricsSidecar(),
+      readMetadata: (_) async => const {},
+      parseLyrics: (raw) async => LyricsParser.parse(raw),
+    );
+    final preview = PlaybackSeekPreview();
+    addTearDown(metadata.dispose);
+    addTearDown(preview.dispose);
+    await metadata.load(
+      const MediaItem(
+        id: 'song',
+        title: 'Song',
+        extras: {'source': '/music/song.flac'},
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: PlayerLyricsSection(
+              metadata: metadata,
+              seekPreview: preview,
+              colorScheme: scheme,
+              isActive: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final label = find.descendant(
+      of: find.byKey(const ValueKey('lyrics-write')),
+      matching: find.byType(RichText),
+    );
+    expect(label, findsWidgets);
+    for (final text in tester.widgetList<RichText>(label)) {
+      expect(text.text.style?.color, scheme.onSurface);
+    }
+  });
+
   testWidgets('a Mornye computer says no lyrics in a gray line and capsules', (
     tester,
   ) async {
@@ -193,6 +246,18 @@ void main() {
     final message = tester.getCenter(find.text('No lyrics in this file'));
     expect(message.dy, closeTo(150, 40));
   });
+
+  // The lyrics pane of a 360 dp phone at the largest Interface size.
+  for (final (height, icon) in [(72.0, false), (160.0, true)]) {
+    testWidgets('a Material pane $height tall shows the words '
+        '${icon ? 'under the icon' : 'without the icon'}', (tester) async {
+      await _pump(tester, height: height, covered: 0, search: false);
+      expect(find.byType(AppIcon), icon ? findsOneWidget : findsNothing);
+      final words = tester.getRect(find.text('No lyrics in this file'));
+      expect(words.top, greaterThanOrEqualTo(0));
+      expect(words.bottom, lessThanOrEqualTo(height));
+    });
+  }
 
   testWidgets('a short visible area scrolls to the search button', (
     tester,

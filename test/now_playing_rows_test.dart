@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
@@ -710,6 +711,87 @@ void main() {
       expect(_textStyle(tester, 'Song')?.color, isNot(accent));
     });
 
+    testWidgets('Mornye marks the current track with bars where its accent '
+        'is white', (tester) async {
+      Widget tinted(Widget child) => Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          return Theme(
+            data: theme.copyWith(
+              colorScheme: theme.colorScheme.copyWith(primary: Colors.white),
+            ),
+            child: child,
+          );
+        },
+      );
+      await tester.pumpWidget(_app(tinted(card(current: true)), mornye: true));
+      await tester.pump();
+      expect(
+        tester
+            .widget<NowPlayingIndicator>(find.byType(NowPlayingIndicator))
+            .color,
+        Colors.white,
+      );
+      // Without a button after them they end with the separator.
+      await tester.pumpWidget(
+        _app(
+          tinted(
+            const TrackCard(
+              style: TrackCardStyle.flat,
+              isCurrent: true,
+              leading: SizedBox.square(dimension: 56),
+              title: 'Song',
+              subtitle: Text('Artist'),
+            ),
+          ),
+          mornye: true,
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester.getTopRight(find.byType(NowPlayingIndicator)).dx,
+        tester.getTopRight(find.byType(Divider)).dx,
+      );
+
+      await tester.pumpWidget(_app(tinted(card()), mornye: true));
+      await tester.pump();
+      expect(find.byType(NowPlayingIndicator), findsNothing);
+    });
+
+    testWidgets('a Mornye separator starts under the title', (tester) async {
+      for (final (style, width, artwork) in const [
+        (TrackCardStyle.flat, null, true),
+        (TrackCardStyle.flat, 48.0, true),
+        (TrackCardStyle.flat, 24.0, false),
+        (TrackCardStyle.filled, null, true),
+        (TrackCardStyle.filled, 48.0, true),
+      ]) {
+        await tester.pumpWidget(
+          _app(
+            Builder(
+              builder: (context) => TrackCard(
+                style: style,
+                leadingArtwork: artwork,
+                leadingWidth: width,
+                leading: SizedBox.square(
+                  dimension: width ?? context.tokens.coverList,
+                ),
+                title: 'Song',
+                subtitle: const Text('Artist'),
+              ),
+            ),
+            mornye: true,
+          ),
+        );
+        await tester.pump();
+        expect(
+          tester.getTopLeft(find.byType(Divider)).dx,
+          tester.getTopLeft(find.text('Song')).dx,
+          reason: '$style $width',
+        );
+      }
+    });
+
     testWidgets('Mornye keeps its selection tint', (tester) async {
       await tester.pumpWidget(_app(card(selected: true), mornye: true));
       await tester.pump();
@@ -781,8 +863,8 @@ void main() {
   });
 
   group('AlbumTrackTile', () {
-    Widget tile({required bool current}) => AlbumTrackTile(
-      trackNumber: 1,
+    Widget tile({required bool current, int? number = 1}) => AlbumTrackTile(
+      trackNumber: number,
       trackName: 'Song',
       artist: 'Artist',
       filePath: '/music/song.flac',
@@ -796,7 +878,20 @@ void main() {
       isPlaying: current,
     );
 
+    testWidgets('a missing number is a dash, not 0', (tester) async {
+      for (final number in [null, 0]) {
+        await tester.pumpWidget(_app(tile(current: false, number: number)));
+        await _pumpFor(tester, _settle);
+        expect(find.text('-'), findsOneWidget);
+        expect(find.text('0'), findsNothing);
+      }
+    });
+
     testWidgets('marks the current track and offers pause', (tester) async {
+      // A phone row ends in the tonal circle; a tablet's is a plain icon.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(_app(tile(current: true), tapPlays: false));
       await _pumpFor(tester, _settle);
 

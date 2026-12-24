@@ -14,11 +14,38 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class NativeWorkerPolicyTest {
     @Test
+    fun nativeWorkerRespectsCompletedRetriesAndLongCooldowns() {
+        for (type in listOf("server_busy", "rate_limited", "clock_skew", "transfer_pending")) {
+            assertFalse(NativeWorkerPolicy.shouldRetryRateLimit(type, "HTTP 429", 0))
+            assertFalse(NativeWorkerPolicy.isVerificationRequired(type, "Verification required"))
+        }
+        assertFalse(NativeWorkerPolicy.shouldRetryRateLimit("rate_limit", "HTTP 429", 0, 86400))
+        assertFalse(NativeWorkerPolicy.shouldRetryRateLimit("rate_limit", "retry-after: 301", 0))
+        assertTrue(NativeWorkerPolicy.shouldRetryRateLimit("rate_limit", "HTTP 429", 0, 300))
+    }
+
+    @Test
     fun percentOnlyNotificationTotalsDoNotRenderAsBytes() {
         assertTrue(DownloadService.isPercentOnlyNotificationTotal(10_000L))
         assertTrue(DownloadService.isPercentOnlyNotificationTotal(100L))
         assertFalse(DownloadService.isPercentOnlyNotificationTotal(72L * 1024L * 1024L))
         assertFalse(DownloadService.isPercentOnlyNotificationTotal(0L))
+    }
+
+    @Test
+    fun downloadNotificationIsSentAgainOnlyForWhatItShows() {
+        val mb = 1024L * 1024L
+        val total = 30 * mb
+        // One update a second at 200 KB/s, for the third of 25 songs.
+        val steps = (0..150).map { it * total / 150 }
+        fun sent(songs: Int, showsSize: Boolean) = steps.map { bytes ->
+            val song = (bytes * 100 / total).toInt()
+            val run = if (songs > 1) RunProgress(2, songs, (200 + song) / songs) else RunProgress(0, 1, song)
+            NativeWorkerPolicy.visibleProgress(run, showsSize, bytes, total)
+        }.distinct().size
+        assertEquals(5, sent(songs = 25, showsSize = true))
+        assertEquals(101, sent(songs = 1, showsSize = false))
+        assertEquals(151, sent(songs = 1, showsSize = true))
     }
 
     @Test
@@ -55,6 +82,9 @@ class NativeWorkerPolicyTest {
                 attempts = 0,
             ),
         )
+        for (message in listOf("Song 1429077 not found", "File 5a429f is gone", "Track 1429: not found")) {
+            assertFalse(message, NativeWorkerPolicy.shouldRetryRateLimit("not_found", message, 0))
+        }
     }
 
     @Test

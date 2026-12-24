@@ -13,6 +13,7 @@ import 'package:mornye/utils/logger.dart';
 const _extensionMasterKeyName = 'extension_storage_master_key_v2';
 const _localMasterKeyFileName = '.master_key_unsecured';
 const _keyRecordFileName = '.key_record';
+const _deviceMarker = '.v2-device-install';
 const _lostSuffix = '.lost';
 
 final _log = AppLogger('ExtensionStorage');
@@ -58,6 +59,9 @@ class ExtensionStorageService {
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
     aOptions: secureStorageAndroidOptions,
     mOptions: secureStorageMacOsOptions,
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
   );
   static Future<ExtensionStoragePaths>? _preparing;
   static Future<void>? _changingMode;
@@ -134,6 +138,12 @@ class ExtensionStorageService {
           final local = await _readLocalMasterKey(dataDir);
           if (enabled) {
             if (local != null) return;
+            // Never export the key used to derive a device credential.
+            if (await File(p.join(dataDir.path, '.v2-device.enc')).exists()) {
+              throw const ExtensionStorageModeException(
+                ExtensionStorageModeFailure.keyringRequired,
+              );
+            }
             String? key = prepared?.masterKey;
             var reachable = true;
             if (key == null) {
@@ -153,6 +163,8 @@ class ExtensionStorageService {
             }
             key = key == null ? _generateMasterKey() : _validateMasterKey(key);
             await _writeLocalMasterKey(dataDir, key);
+            final marker = File(p.join(dataDir.path, _deviceMarker));
+            if (await marker.exists()) await marker.delete();
           } else if (local != null) {
             final secured = await _secureStorage.read(
               key: _extensionMasterKeyName,
@@ -225,6 +237,9 @@ class ExtensionStorageService {
         ),
       ]);
     }
+    // Never infer a fresh installation from a missing provider session.
+    // Updates, restored data and keyring recovery must keep legacy quota IDs.
+    final fresh = !await dataDir.exists() && !await extensionsDir.exists();
     await Future.wait([
       extensionsDir.create(recursive: true),
       dataDir.create(recursive: true),
@@ -233,11 +248,14 @@ class ExtensionStorageService {
     return ExtensionStoragePaths(
       extensionsDir: extensionsDir.path,
       dataDir: dataDir.path,
-      masterKey: await _loadOrCreateMasterKey(dataDir),
+      masterKey: await _loadOrCreateMasterKey(dataDir, fresh: fresh),
     );
   }
 
-  static Future<String> _loadOrCreateMasterKey(Directory dataDir) async {
+  static Future<String> _loadOrCreateMasterKey(
+    Directory dataDir, {
+    required bool fresh,
+  }) async {
     final local = await _readLocalMasterKey(dataDir);
     if (local != null) return local;
     // A read that fails (a locked keyring, a keystore that is not ready)
@@ -264,6 +282,10 @@ class ExtensionStorageService {
         lost: record.lost,
         notice: record.notice,
       ));
+      if (fresh && record.lost == 0) {
+        // Non-secret eligibility marker. Rust owns all device credentials.
+        await File(p.join(dataDir.path, _deviceMarker)).create(exclusive: true);
+      }
       return encoded;
     }
     _log.w('Extension storage key kept in a local file from now on');

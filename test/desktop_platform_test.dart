@@ -7,6 +7,7 @@ import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/theme/app_scroll_physics.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/computer_scrollbar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -136,7 +137,8 @@ void main() {
             ),
           ),
         );
-        expect(find.byType(Scrollbar), findsOneWidget);
+        // The Material style's own thumb, which grows under the pointer.
+        expect(find.byType(ComputerScrollbar), findsOneWidget);
       }
       debugDefaultTargetPlatformOverride = null;
     });

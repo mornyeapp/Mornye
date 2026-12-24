@@ -223,6 +223,11 @@ class UserPlaylistCollection {
   Set<String> get trackKeys => UnmodifiableSetView(_trackKeys);
   int get trackCount => _trackKeys.length;
 
+  /// The stored cover of the first song, the same before and after the
+  /// songs are loaded. Null when that song has none.
+  String? get firstSongCover =>
+      tracksLoaded ? tracks.firstOrNull?.track.coverUrl : previewCover;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,

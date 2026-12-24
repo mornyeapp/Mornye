@@ -537,7 +537,7 @@ void main() {
       );
       expect(jazz.map((song) => song.id), unorderedEquals(['other', 'jazz']));
       final natal = await loadAutoplayLibrary(
-        track('seed', album: 'Lagu Natal'),
+        track('seed', album: 'Feliz Natal'),
         runtime,
       );
       expect(
@@ -545,7 +545,7 @@ void main() {
         unorderedEquals(['other', 'carol', 'natal', 'christmas']),
       );
       final random = await loadAutoplayLibrary(
-        track('seed', album: 'Lagu Natal', genre: 'Jazz'),
+        track('seed', album: 'Feliz Natal', genre: 'Jazz'),
         MusicPlayerRuntime(
           settings: runtime.settings.copyWith(autoplayRandomness: 1),
           dependencies: runtime.dependencies,

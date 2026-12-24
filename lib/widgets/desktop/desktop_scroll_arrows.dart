@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -20,9 +21,24 @@ typedef DesktopScrollArrowsBuilder =
 /// without them a mouse user cannot reach the rest of a shelf. Phones and
 /// tablets get the list unchanged.
 class DesktopScrollArrows extends StatefulWidget {
-  const DesktopScrollArrows({super.key, required this.builder});
+  const DesktopScrollArrows({
+    super.key,
+    required this.builder,
+    this.pageOf,
+    this.edge = 8,
+    this.centerAt,
+  });
 
   final DesktopScrollArrowsBuilder builder;
+
+  /// How far a press scrolls a list this wide; null for most of its width.
+  final double Function(double viewport)? pageOf;
+
+  /// Space between a Material button and the edge of this widget.
+  final double edge;
+
+  /// Where the Material buttons center, from the top; null for the middle.
+  final double? centerAt;
 
   @override
   State<DesktopScrollArrows> createState() => _DesktopScrollArrowsState();
@@ -61,11 +77,13 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
   void _page(int direction) {
     if (!_controller.hasClients) return;
     final position = _controller.position;
-    final target =
-        (position.pixels + direction * position.viewportDimension * 0.8).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        );
+    final page =
+        widget.pageOf?.call(position.viewportDimension) ??
+        position.viewportDimension * 0.8;
+    final target = (position.pixels + direction * page).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.jumpTo(target);
     } else {
@@ -91,6 +109,8 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
       },
       onExit: (_) => _hovered.value = false,
       child: Stack(
+        // A button at the edge keeps its shadow.
+        clipBehavior: Clip.none,
         children: [
           list,
           // A zero-size child paints and hits nothing, as no child did.
@@ -136,6 +156,7 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
       builder: (context, edges, _) {
         final (hasBack, hasForward) = edges;
         return Stack(
+          clipBehavior: Clip.none,
           children: [
             if (hasBack) _arrow(context, forward: false),
             if (hasForward) _arrow(context, forward: true),
@@ -146,18 +167,22 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
   }
 
   /// How far Mornye's glass inspector reaches over this shelf, so the forward
-  /// paddle stays beside it instead of beneath it.
-  double _glassCover(BuildContext context) {
+  /// paddle stays beside it instead of beneath it. It measures the shelf
+  /// itself, laid out already when the paddles are first built.
+  double _glassCover() {
     if (desktopInspectorPanel.value == null) return 0;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return 0;
     final windowWidth = MediaQuery.sizeOf(context).width;
     if (!desktopInspectorOverlays(windowWidth)) return 0;
+    // The shelf's edges in the layout's units, as the window width above.
+    double edgeX(double x) =>
+        AdaptiveUiScale.fromWindow(context, box.localToGlobal(Offset(x, 0))).dx;
     if (Directionality.of(context) == TextDirection.rtl) {
-      final shelfStart = box.localToGlobal(Offset.zero).dx;
+      final shelfStart = edgeX(0);
       return math.max(0, mornyeGlassInspectorWidth - shelfStart);
     }
-    final shelfEnd = box.localToGlobal(Offset(box.size.width, 0)).dx;
+    final shelfEnd = edgeX(box.size.width);
     return math.max(0, shelfEnd - (windowWidth - mornyeGlassInspectorWidth));
   }
 
@@ -169,7 +194,7 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
       // A tall glass paddle stays close to the edge of the shelf.
       return PositionedDirectional(
         start: forward ? null : 6,
-        end: forward ? 6 + _glassCover(context) : null,
+        end: forward ? 6 + _glassCover() : null,
         top: 0,
         bottom: 0,
         child: Center(
@@ -214,11 +239,13 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
         ),
       );
     }
+    final centerAt = widget.centerAt;
     return PositionedDirectional(
-      start: forward ? null : 8,
-      end: forward ? 8 : null,
+      start: forward ? null : widget.edge,
+      end: forward ? widget.edge : null,
       top: 0,
-      bottom: 0,
+      bottom: centerAt == null ? 0 : null,
+      height: centerAt == null ? null : 2 * centerAt,
       child: Center(
         child: Tooltip(
           message: forward ? l10n.desktopScrollForward : l10n.desktopScrollBack,
@@ -226,7 +253,7 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
             color: colorScheme.secondaryContainer,
             shape: const CircleBorder(),
             elevation: 2,
-            shadowColor: Colors.black38,
+            shadowColor: colorScheme.shadow.withValues(alpha: 0x61 / 0xFF),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => _page(forward ? 1 : -1),

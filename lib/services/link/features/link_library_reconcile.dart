@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
-import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
@@ -45,7 +44,8 @@ Iterable<({String source, bool removed})> linkLibraryChangedSources(
 final linkLibraryReconcileProvider = Provider<LinkLibraryReconcile>(
   (ref) => (client, job) async {
     bool current() =>
-        ref.mounted && ref.read(linkPhoneClientProvider) == client;
+        ref.mounted &&
+        ref.read(linkClientForServerProvider(client.server.serverId)) == client;
     if (!current()) return;
     final storage = NetworkStorageService.instance;
     final connection = await storage.connection(client.server.connectionId);

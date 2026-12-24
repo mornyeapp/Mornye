@@ -6,12 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/music_player_service.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_choice_settle.dart';
 
 /// The protocol names of [kinds] (every named kind when null) as one phrase,
 /// such as "Google Cast, DLNA and FCast".
@@ -62,9 +67,11 @@ class CastDeviceList extends StatefulWidget {
   State<CastDeviceList> createState() => _CastDeviceListState();
 }
 
-class _CastDeviceListState extends State<CastDeviceList> {
+class _CastDeviceListState extends State<CastDeviceList>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
   /// How long an empty list waits before it says nothing was found.
   static const _patience = Duration(seconds: 15);
+  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
   String? _connecting;
   Timer? _emptyTimer;
@@ -120,7 +127,7 @@ class _CastDeviceListState extends State<CastDeviceList> {
   }
 
   Future<void> _connect(CastDevice device) async {
-    if (_connecting != null) return;
+    if (_connecting != null || choiceSettling) return;
     final output = widget.output;
     if (output.connected && output.deviceId == device.id) {
       Navigator.pop(context);
@@ -134,7 +141,13 @@ class _CastDeviceListState extends State<CastDeviceList> {
       // The player moves its queue to the receiver once the session reports in.
       if (identical(output, CastOutput.instance)) await initMusicPlayer();
       await output.connect(device.id);
-      if (mounted) Navigator.pop(context);
+      // Material shows the receiver checked before the sheet closes.
+      if (mounted) {
+        settleThen(
+          () => Navigator.pop(context),
+          show: () => _connecting = null,
+        );
+      }
     } on Object catch (error) {
       AppLogger('Cast').w('Could not connect to ${device.name}: $error');
       if (!mounted) return;
@@ -151,7 +164,7 @@ class _CastDeviceListState extends State<CastDeviceList> {
     } on Object catch (error) {
       AppLogger('Cast').w('Could not end Cast session: $error');
     }
-    if (mounted) Navigator.pop(context);
+    if (mounted) settleThen(() => Navigator.pop(context));
   }
 
   static IconData _icon(CastKind kind, bool connected) => switch (kind) {
@@ -183,6 +196,34 @@ class _CastDeviceListState extends State<CastDeviceList> {
         if (context.isMornye && isDesktopPlatform) {
           return _desktop(context, devices, connected: connected);
         }
+        final refreshed = materialRefreshedLayout(context);
+        final swap = AppMotion.effectsFast(context, _still);
+        // Material eases between the glyph and the spinner of a receiver
+        // being reached.
+        Widget leading(CastDevice device) {
+          final live = connected && output.deviceId == device.id;
+          if (!refreshed) {
+            return _connecting == device.id
+                ? const AppLoadingIndicator(size: 24, strokeWidth: 2.5)
+                : Icon(_icon(device.kind, live));
+          }
+          return AnimatedSwitcher(
+            duration: swap.duration,
+            switchInCurve: swap.curve,
+            switchOutCurve: swap.leaving,
+            child: _connecting == device.id
+                ? const AppLoadingIndicator(
+                    key: ValueKey('connecting'),
+                    size: 24,
+                    strokeWidth: 2.5,
+                  )
+                : AppIcon.adaptive(
+                    _icon(device.kind, live),
+                    key: ValueKey(_icon(device.kind, live)),
+                  ),
+          );
+        }
+
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -218,17 +259,7 @@ class _CastDeviceListState extends State<CastDeviceList> {
                       key: ValueKey('cast-device-${device.id}'),
                       title: Text(device.name),
                       subtitle: _describe(device),
-                      leading: _connecting == device.id
-                          ? const AppLoadingIndicator(
-                              size: 24,
-                              strokeWidth: 2.5,
-                            )
-                          : Icon(
-                              _icon(
-                                device.kind,
-                                connected && output.deviceId == device.id,
-                              ),
-                            ),
+                      leading: leading(device),
                       selected: connected && output.deviceId == device.id,
                       onTap: () => _connect(device),
                     ),

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/l10n/supported_locales.dart';
@@ -14,7 +16,10 @@ import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/notification_service.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_auto_keep.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
+import 'package:mornye/services/link/features/link_download_partials.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
 import 'package:mornye/services/link/features/link_library_jobs_client.dart';
@@ -34,6 +39,8 @@ import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_lyrics_translations.dart';
+import 'package:mornye/services/link/link_permissions.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/services/lyrics_translation_sharing.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -78,19 +85,29 @@ final linkPhonePlayerProvider = Provider<LinkPhonePlayer>(
 );
 
 /// Queue item refs for the paired desktop, remembered for its session.
-final linkTrackRefCacheProvider = Provider<LinkTrackRefCache>(
-  (ref) => LinkTrackRefCache(
+final linkTrackRefCacheProvider = Provider<LinkTrackRefCache>((ref) {
+  final pairedServers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  final servers = {for (final server in pairedServers) server.serverId: server};
+  return LinkTrackRefCache(
     lookup: ref.watch(linkLibraryLookupProvider),
     server: ref.watch(linkPhoneClientProvider)?.server,
-  ),
-);
+    servers: servers,
+  );
+});
 
-final linkTrackResolverProvider = Provider<LinkTrackResolver>(
-  (ref) => LinkTrackResolver(
+final linkTrackResolverProvider = Provider<LinkTrackResolver>((ref) {
+  final pairedServers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  final servers = {for (final server in pairedServers) server.serverId: server};
+  return LinkTrackResolver(
     lookup: ref.watch(linkLibraryLookupProvider),
     server: ref.watch(linkPhoneClientProvider)?.server,
-  ),
-);
+    servers: servers,
+  );
+});
 
 /// Sends this phone's song files to the paired desktop. One instance for the
 /// app, so a new handoff stops the uploads of the one before.
@@ -124,6 +141,22 @@ Future<bool> linkHistoryFileExists(String id) async {
   return path is String && await fileExists(path);
 }
 
+/// Downloads from a desktop that broke off, in the cache folder.
+final _linkDownloadPartials = LinkDownloadPartials(
+  () async =>
+      Directory(p.join((await getTemporaryDirectory()).path, 'link_partial')),
+);
+
+/// How long the session to the paired desktop has been up, for its kept
+/// downloads (contract 13.9); one per client, whatever else rebuilds.
+final _linkSessionUptimeProvider = Provider<LinkSessionUptime?>((ref) {
+  final client = ref.watch(linkPhoneClientProvider);
+  if (client == null) return null;
+  final uptime = LinkSessionUptime(client);
+  ref.onDispose(uptime.dispose);
+  return uptime;
+});
+
 /// Saves the paired desktop's songs to this phone, or null when none is
 /// paired. A transfer keeps the saver, and so the folder settings, it was
 /// queued with.
@@ -134,9 +167,22 @@ final linkOfflineSaverProvider = Provider<LinkOfflineSaver?>((ref) {
   // Captured rather than read through `ref` later: a run outlives a rebuild
   // of this provider.
   final history = ref.watch(downloadHistoryProvider.notifier);
+  final session = ref.watch(_linkSessionUptimeProvider);
   return LinkOfflineSaver(
     serverId: client.server.serverId,
-    openTransport: () => LinkSubsonicTransport(connectionId: connectionId),
+    openTransport: () => LinkSubsonicTransport(
+      connectionId: connectionId,
+      serverId: client.server.serverId,
+      session: session,
+      // Only a desktop that versions its downloads has a part go on.
+      partials:
+          linkHostHasTransferFeature(
+            client.server.features,
+            LinkTransferFeatures.downloadResume,
+          )
+          ? _linkDownloadPartials
+          : null,
+    ),
     destination: LinkDownloadFolderDestination(ref.watch(settingsProvider)),
     record: history.saveOfflineCopy,
     existsOrigin: (origin) async {
@@ -197,19 +243,54 @@ String linkTransferTitle(AppLocalizations l10n, LinkTransfer transfer) {
       : l10n.linkSendSending(count, title, transfer.peerName);
 }
 
+/// How far [transfer] is, and "3/12 • Song" for the one being copied.
+({int percent, String body}) linkTransferProgress(LinkTransfer transfer) {
+  final index = transfer.status.index;
+  final total = transfer.entries.length;
+  return (
+    percent: (transfer.status.fraction * 100).floor(),
+    body: total > 1 && index < total
+        ? '${index + 1}/$total • ${transfer.entries[index].title}'
+        : '',
+  );
+}
+
 /// Keeps a transfer with the paired desktop running while the app is in the
 /// background (Android's foreground service, an iOS background task). Tests
 /// override it.
 final linkTransferWorkProvider = Provider<LinkTransferWork>((ref) {
   final notifications = NotificationService();
   return (transfer) async {
-    final kind = 'link_transfer_${transfer.id}';
+    final incoming = transfer.direction == LinkTransferDirection.incoming;
+    final kind = 'link_transfer_${incoming ? 'in_' : ''}${transfer.id}';
     final l10n = appLocalizationsFor(ref.read(settingsProvider).locale);
+    final title = linkTransferTitle(l10n, transfer);
     await notifications.beginBackgroundWork(
       kind,
-      title: linkTransferTitle(l10n, transfer),
+      title: title,
+      onCancel: () =>
+          ref.read(linkTransfersProvider.notifier).cancel(transfer.id),
     );
-    return () => notifications.endBackgroundWork(kind);
+    var shown = '';
+    final progress = ref.listen(linkTransfersProvider, (_, _) {
+      final now = ref.read(linkTransfersProvider.notifier).byId(transfer.id);
+      if (now == null || !now.active) return;
+      final (:percent, :body) = linkTransferProgress(now);
+      if (shown == '$percent $body') return;
+      shown = '$percent $body';
+      unawaited(
+        notifications.showWorkProgress(
+          kind,
+          title: title,
+          body: body,
+          progress: percent,
+        ),
+      );
+    });
+    return () {
+      progress.close();
+      return notifications.endBackgroundWork(kind);
+    };
   };
 });
 
@@ -221,6 +302,10 @@ final linkPhoneReceiverProvider = Provider<LinkPhoneReceiver>((ref) {
     transfers: ref.watch(linkTransfersProvider.notifier),
     saver: () => ref.read(linkOfflineSaverProvider),
     acquireWork: ref.watch(linkTransferWorkProvider),
+    allows: linkComputerAllowsFrom(ref),
+    // An offer made before the choices are read waits for them.
+    ready: () =>
+        ref.read(linkComputerPermissionsProvider.notifier).ensureLoaded(),
   );
   ref.listen(
     linkPhoneClientProvider,
@@ -287,11 +372,22 @@ final linkPhoneLibraryRowsProvider = Provider<LinkPhoneRowLoader>(
 final linkPhoneLibraryProvider = Provider<LinkPhoneLibraryPublisher?>((ref) {
   final client = ref.watch(linkPhoneClientProvider);
   final options = ref.watch(linkPhoneOptionsProvider);
-  if (client == null || !options.loaded) return null;
+  // Null until loaded; false keeps this phone's songs from this computer.
+  final shown = ref.watch(
+    linkComputerPermissionsProvider.select(
+      (computers) => computers.loaded
+          ? computers.allows(
+              client?.server.serverId ?? '',
+              LinkPermission.catalog,
+            )
+          : null,
+    ),
+  );
+  if (client == null || !options.loaded || shown == null) return null;
   late LinkPhoneLibraryRevision revision;
   final library = LinkPhoneLibrary(
     revision: () => revision,
-    loadPage: options.shareSongs
+    loadPage: options.shareSongs && shown
         ? ref.watch(linkPhoneLibraryRowsProvider)
         : (_) async => const QueueLibraryDbPage(rows: [], nextCursor: null),
   );
@@ -312,6 +408,7 @@ final linkPhoneLibraryProvider = Provider<LinkPhoneLibraryPublisher?>((ref) {
             return true;
           }
         : null,
+    allows: linkComputerAllowsFrom(ref),
   );
   ref.listen(linkPhoneLibraryRevisionProvider, (previous, next) {
     revision = next;
@@ -337,34 +434,106 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
   ref.listen(linkPhoneReceiverProvider, (_, _) {});
   ref.listen(linkPhoneSenderProvider, (_, _) {});
   ref.listen(linkAutoKeepProvider, (_, _) {});
+  ref.listen(linkPhoneOtherSessionsProvider, (_, _) {});
   final client = ref.watch(linkPhoneClientProvider);
   final handoff = ref.watch(linkHandoffProvider);
-  if (client == null || handoff == null) return null;
+  final computersLoaded = ref.watch(
+    linkComputerPermissionsProvider.select((computers) => computers.loaded),
+  );
+  if (client == null || handoff == null || !computersLoaded) return null;
+  return _startPhoneSession(ref, handoff, active: true);
+});
+
+/// Every host uses the same permission and queue-lock checks. Only the
+/// destination can switch this phone's player to its desktop player.
+LinkPhoneSession _startPhoneSession(
+  Ref ref,
+  LinkHandoff handoff, {
+  required bool active,
+}) {
+  final client = handoff.client;
   final session = LinkPhoneSession(
     client: client,
     player: handoff.player,
     refs: handoff.refs,
     handoff: handoff,
     openUrl: ref.watch(linkOpenUrlProvider),
-    lyricsTranslations: LinkLyricsTranslations(
-      sharing: ref.watch(lyricsTranslationSharingProvider),
-      send: (message, _) {
-        if (client.connectionState == LinkConnectionState.connected) {
-          client.send(message);
-        }
-      },
-    ),
-    onDesktopPlaybackStarted: () {
-      if (ref.mounted) {
-        ref.read(linkPlaysOnDesktopProvider.notifier).set(true);
-      }
-    },
+    allows: linkComputerAllowsFrom(ref),
+    letsRelay: (server) => ref
+        .read(linkComputerPermissionsProvider)
+        .allows(
+          server.serverId,
+          LinkPermission.relay,
+          phoneHost: server.isPhone,
+        ),
+    queueLocked: () => ref.read(settingsProvider).queueLocked,
+    lyricsTranslations: !active
+        ? null
+        : LinkLyricsTranslations(
+            sharing: ref.watch(lyricsTranslationSharingProvider),
+            send: (message, _) {
+              if (client.connectionState == LinkConnectionState.connected) {
+                client.send(message);
+              }
+            },
+          ),
+    onDesktopPlaybackStarted: !active
+        ? null
+        : () {
+            if (ref.mounted) {
+              ref.read(linkPlaysOnDesktopProvider.notifier).set(true);
+            }
+          },
   )..start();
   ref.listen(settingsProvider.select((s) => (s.autoplay, s.autoMix)), (_, _) {
     scheduleMicrotask(() {
       if (ref.mounted) session.pushState();
     });
   });
+  // The host reads from it whether it may hand this phone's queue on.
+  ref.listen(linkComputerPermissionsProvider, (_, _) {
+    session.announceAllows();
+  });
   ref.onDispose(session.dispose);
   return session;
+}
+
+/// The phone's side of the session with paired computer [serverId] when it
+/// is not the one [linkPhoneFeaturesProvider] talks to: that computer lists
+/// this phone too, so it hears what the phone plays and may steer it ("Play
+/// on iPhone" there). Without it the phone reports to the active computer
+/// alone, and the other one shows a stale phone that ignores its commands.
+/// Hand-offs it asks for go to that computer, through its own session.
+final linkPhoneOtherSessionProvider = Provider.autoDispose
+    .family<LinkPhoneSession?, String>((ref, serverId) {
+      if (!isLinkPhonePlatform) return null;
+      final client = ref.watch(linkClientForServerProvider(serverId));
+      final active = ref.watch(
+        linkPhoneClientProvider.select(
+          (current) => current?.server.serverId == serverId,
+        ),
+      );
+      final loaded = ref.watch(
+        linkComputerPermissionsProvider.select((s) => s.loaded),
+      );
+      if (client == null || active || !loaded) return null;
+      final handoff = LinkHandoff(
+        client: client,
+        player: ref.watch(linkPhonePlayerProvider),
+        refs: ref.watch(linkTrackRefCacheProvider),
+        resolver: ref.watch(linkTrackResolverProvider),
+        files: ref.watch(linkPhoneFilesProvider),
+        isCharging: PlatformBridge.isCharging,
+      );
+      return _startPhoneSession(ref, handoff, active: false);
+    });
+
+/// Keeps [linkPhoneOtherSessionProvider] running for every paired computer.
+final linkPhoneOtherSessionsProvider = Provider<void>((ref) {
+  final servers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  for (final server in servers) {
+    ref.watch(linkPhoneOtherSessionProvider(server.serverId));
+  }
 });

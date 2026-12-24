@@ -1,0 +1,25 @@
+<resources>
+    <plurals name="download_notification_songs">
+        <item quantity="other">Mengunduh %1$d lagu</item>
+    </plurals>
+    <plurals name="download_notification_waiting">
+        <item quantity="other">%1$d lagu menunggu</item>
+    </plurals>
+    <plurals name="download_notification_done">
+        <item quantity="other">%1$d lagu selesai diunduh</item>
+    </plurals>
+    <string name="download_notification_finished">Unduhan selesai</string>
+    <string name="download_notification_failed">%1$d selesai, %2$d gagal</string>
+    <string name="download_notification_paused">Unduhan dijeda</string>
+    <string name="download_notification_open">Buka Mornye untuk melanjutkan</string>
+    <string name="download_notification_pause">Jeda</string>
+    <string name="download_notification_resume">Lanjutkan</string>
+    <string name="download_notification_cancel">Batal</string>
+    <string name="download_notification_preparing">Menyiapkan…</string>
+    <string name="download_notification_finalizing">Menulis tag…</string>
+    <string name="download_notification_wifi">Menunggu Wi-Fi…</string>
+    <string name="download_notification_rate_limited">Layanan meminta jeda, sebentar lagi dicoba lagi…</string>
+    <string name="download_notification_verify">Perlu verifikasi</string>
+    <string name="download_notification_verify_hint">Buka Mornye untuk verifikasi dan lanjut mengunduh</string>
+    <string name="tile_recognize">Kenali lagu</string>
+</resources>

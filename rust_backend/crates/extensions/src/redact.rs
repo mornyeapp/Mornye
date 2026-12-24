@@ -6,6 +6,7 @@ static PATTERNS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     // Go's RE2 uses ASCII whitespace and word boundaries. Keep Unicode token
     // contents inside the redacted match instead of treating them as delimiters.
     vec![
+        (r#"(?i)("?(?:device[_-]?(?:receipt|proof|key)|install[_-]?id|private[_-]?key|grant|otp|email|ticket[_-]?id)"?)([\t\n\f\r ]*[:=][\t\n\f\r ]*)("(?:\\.|[^"\\])*"|[^\t\n\f\r ,;&}\]]+)"#, "${1}${2}[REDACTED]"),
         (r"(?i)(?-u:\b)Authorization(?-u:\b)[\t\n\f\r ]*[:=][\t\n\f\r ]*Bearer[\t\n\f\r ]+[A-Za-z0-9._~+/\-]+=*", "Authorization: Bearer [REDACTED]"),
         (r#"(?i)("?(?:access[_\t\n\f\r -]?token|refresh[_\t\n\f\r -]?token|id[_\t\n\f\r -]?token|client[_\t\n\f\r -]?secret|authorization|password|api[_\t\n\f\r -]?key|session[_\t\n\f\r -]?secret|decryption[_\t\n\f\r -]?key|cookie|set-cookie)"?)([\t\n\f\r ]*[:=][\t\n\f\r ]*)("(?:\\.|[^"\\])*"|[^\t\n\f\r ,;}\]]+)"#, "${1}${2}[REDACTED]"),
         (r"(?i)([?&](?:access_token|refresh_token|id_token|token|client_secret|api_key|apikey|password|code|grant|sig|signature|x-amz-signature|x-amz-credential|x-amz-security-token|awsaccesskeyid|googleaccessid|policy|key-pair-id)=)[^&\t\n\f\r ]+", "${1}[REDACTED]"),
@@ -89,6 +90,14 @@ fn decoded_positions(mut bytes: &[u8]) -> (String, Vec<usize>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostics_strip_device_credentials_and_account_data() {
+        let input = br#"X-Mornye-Device-Receipt: sample1 {"grant":"sample2","device_proof":"sample3","otp":"sample4","email":"sample5","ticket_id":"sample6"}"#;
+        let safe = preview(input, usize::MAX);
+        assert!(!safe.contains("sample"));
+        assert_eq!(safe.matches("[REDACTED]").count(), 6);
+    }
 
     #[test]
     fn redaction_preserves_unicode_and_invalid_bytes_around_secret_values() {

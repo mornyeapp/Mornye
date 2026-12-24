@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/track_redownload.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/missing_song_files_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
@@ -17,7 +21,8 @@ import 'package:mornye/providers/network_upload_provider.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
 
 /// Collection actions stay separate from actions that modify audio files.
-class LibrarySelectionPlaybackActions extends ConsumerWidget {
+class LibrarySelectionPlaybackActions extends ConsumerWidget
+    implements SelectionActionSource {
   const LibrarySelectionPlaybackActions({
     super.key,
     required this.items,
@@ -28,12 +33,26 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget {
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  List<SelectionActionButton> selectionActions(
+    BuildContext context,
+    WidgetRef ref,
+  ) {
     final colors = Theme.of(context).colorScheme;
     final showPlayer = ref.watch(playerUiEnabledProvider);
-    final actions = <Widget>[
+    final gone = ref.watch(missingSongFilesProvider);
+    ref
+        .read(missingSongFilesProvider.notifier)
+        .look(items.map((item) => item.filePath));
+    final missing = gone.isEmpty
+        ? const <LocalLibraryItem>[]
+        : [
+            for (final item in items)
+              if (gone.contains(item.filePath)) ?redownloadSourceOf(item),
+          ];
+    final actions = <SelectionActionButton>[
       if (items.any((item) => networkOfflineOrigin(item) != null))
         SelectionActionButton(
+          id: SelectionActionId.saveOffline,
           icon: Icons.download_for_offline_outlined,
           label: context.l10n.offlineSave,
           colorScheme: colors,
@@ -48,6 +67,7 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget {
         items,
       ))
         SelectionActionButton(
+          id: SelectionActionId.upload,
           icon: Icons.cloud_upload_outlined,
           label: context.l10n.networkUpload,
           colorScheme: colors,
@@ -58,6 +78,7 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget {
           },
         ),
       SelectionActionButton(
+        id: SelectionActionId.addToPlaylist,
         icon: Icons.playlist_add,
         label: context.l10n.collectionAddToPlaylist,
         colorScheme: colors,
@@ -75,6 +96,7 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget {
       ),
       for (final next in showPlayer ? [true, false] : const <bool>[])
         SelectionActionButton(
+          id: next ? SelectionActionId.playNext : SelectionActionId.addToQueue,
           icon: next ? Icons.playlist_play : Icons.queue_music,
           label: next
               ? context.l10n.trackPlayNext
@@ -98,19 +120,56 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget {
                 },
         ),
       // Copying songs to or from the paired computer (Mornye Link).
-      ...linkTransferSelectionActions(context, ref, items, onClose: onClose),
+      ...linkTransferSelectionActions(
+        context,
+        ref,
+        items,
+        onClose: onClose,
+      ).whereType<SelectionActionButton>(),
       if (hiResCheckableItems(items).isNotEmpty)
         SelectionActionButton(
+          id: SelectionActionId.hiResCheck,
           icon: Icons.verified_outlined,
           label: context.l10n.hiResBatchAction,
           colorScheme: colors,
+          group: SelectionActionGroup.file,
           onPressed: () {
             final root = Navigator.of(context, rootNavigator: true).context;
             onClose();
             unawaited(showHiResBatchCheckSheet(root, items));
           },
         ),
+      if (missing.isNotEmpty)
+        SelectionActionButton(
+          id: SelectionActionId.downloadAgain,
+          icon: Icons.download_outlined,
+          label: '${context.l10n.downloadAgain} (${missing.length})',
+          colorScheme: colors,
+          group: SelectionActionGroup.file,
+          onPressed: () => redownloadMissingSongs(
+            Navigator.of(context, rootNavigator: true).context,
+            missing,
+            onQueued: () {
+              if (context.mounted) onClose();
+            },
+          ),
+        ),
+      if (deviceTransferAction(context, items, onDone: onClose)
+          case final action?)
+        SelectionActionButton(
+          id: SelectionActionId.transferToDevice,
+          icon: action.icon,
+          label: action.label,
+          colorScheme: colors,
+          onPressed: action.onSelected,
+        ),
     ];
+    return actions;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final actions = selectionActions(context, ref);
     return LayoutBuilder(
       builder: (context, constraints) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -122,7 +181,12 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget {
               if (isDesktopPlatform)
                 action
               else
-                SizedBox(width: (constraints.maxWidth - 8) / 2, child: action),
+                SizedBox(
+                  width: actions.length.isOdd && action == actions.last
+                      ? constraints.maxWidth
+                      : (constraints.maxWidth - 8) / 2,
+                  child: action,
+                ),
           ],
         ),
       ),

@@ -1,20 +1,41 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_provider_picker.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Events extends SourceMetadataEvents {
+  @override
+  Future<void> publish(String source) async {}
+}
 
 class _NoExtensions extends ExtensionNotifier {
   @override
   ExtensionState build() => const ExtensionState(isInitialized: true);
+}
+
+/// Frame by frame: the results ease in only once the sheet has shown, and a
+/// provider that still loads never lets the page settle.
+Future<void> _openSheet(WidgetTester tester) async {
+  for (var frame = 0; frame < 60; frame++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
 }
 
 void main() {
@@ -106,7 +127,7 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await _openSheet(tester);
 
       expect(find.text('LRCLIB'), findsOneWidget);
       expect(find.text('Netease'), findsOneWidget);
@@ -127,6 +148,180 @@ void main() {
       await tester.tap(find.text('From LRCLIB'));
       await tester.pumpAndSettle();
       expect(chosen, '[00:01.00]From LRCLIB');
+    });
+  }
+
+  Future<(PlayerMetadataController, List<String>)> player(
+    WidgetTester tester, {
+    required bool mornye,
+    String source = '/music/song.flac',
+  }) async {
+    SharedPreferences.setMockInitialValues({});
+    final saved = <String>[];
+    final metadata = PlayerMetadataController(
+      readMetadata: (_) async => {'lyrics': '[00:01.00]Wrong words'},
+      parseLyrics: (raw) async => LyricsParser.parse(raw),
+      saveOnlineLyrics: (_, raw) async => saved.add(raw),
+      metadataEvents: _Events(),
+    );
+    addTearDown(metadata.dispose);
+    await metadata.load(
+      MediaItem(
+        id: source,
+        title: 'Song',
+        artist: 'Artist',
+        extras: {
+          'source': source,
+          if (source.startsWith('http')) 'lyrics': '[00:01.00]Wrong words',
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          extensionProvider.overrideWith(_NoExtensions.new),
+          initialSettingsProvider.overrideWithValue(const AppSettings()),
+        ],
+        child: MaterialApp(
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Column(
+              children: [
+                Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => choosePlayerLyrics(
+                      context,
+                      metadata,
+                      loadProviders: () async => ['lrclib', 'netease'],
+                      fetch: (provider) async => {
+                        'lyrics': '[00:02.00]From $provider',
+                        'sync_type': 'LINE_SYNCED',
+                      },
+                    ),
+                    child: const Text('open'),
+                  ),
+                ),
+                LyricsOptionsButton(
+                  metadata: metadata,
+                  colorScheme: const ColorScheme.dark(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return (metadata, saved);
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('other lyrics are saved with the playing song once confirmed '
+        '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
+      final (metadata, saved) = await player(tester, mornye: mornye);
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('From lrclib'));
+      await tester.pumpAndSettle();
+      expect(find.text('Replace the lyrics?'), findsOneWidget);
+
+      // Declined, the list stays open for another look.
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(saved, isEmpty);
+      expect(find.text('From netease'), findsOneWidget);
+
+      await tester.tap(find.text('From netease'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+      expect(saved, ['[00:02.00]From netease']);
+      expect(metadata.lyrics.lines.single.text, 'From netease');
+      expect(find.text('Lyrics saved'), findsOneWidget);
+    });
+
+    testWidgets('the lyrics menu offers other lyrics for a file only '
+        '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
+      await player(tester, mornye: mornye);
+      await tester.tap(find.byType(LyricsOptionsButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose lyrics'), findsOneWidget);
+      expect(find.text('Edit lyrics'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      final (metadata, _) = await player(
+        tester,
+        mornye: mornye,
+        source: 'https://example.com/song.mp3',
+      );
+      expect(canChoosePlayerLyrics(metadata), isFalse);
+    });
+  }
+
+  for (final (device, size) in [
+    ('phone', const Size(412, 915)),
+    ('tablet', const Size(1280, 800)),
+  ]) {
+    testWidgets('a Material $device checks the chosen lyrics before closing', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      String? chosen;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [extensionProvider.overrideWith(_NoExtensions.new)],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async {
+                    chosen = await showLyricsProviderPicker(
+                      context,
+                      title: 'Song',
+                      artist: 'Artist',
+                      loadProviders: () async => ['lrclib', 'netease'],
+                      fetch: (provider) async => provider == 'lrclib'
+                          ? {
+                              'lyrics': '[00:01.00]From LRCLIB',
+                              'sync_type': 'LINE_SYNCED',
+                            }
+                          : const {},
+                    );
+                  },
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await _openSheet(tester);
+      Finder mark(String provider) => find.descendant(
+        of: find.byKey(ValueKey('lyrics-provider-$provider')),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is SettingsChoiceMark && widget.selected,
+        ),
+      );
+      expect(mark('lrclib'), findsNothing);
+
+      await tester.tap(find.text('From LRCLIB'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(chosen, isNull);
+      expect(mark('lrclib'), findsOneWidget);
+      // Taps while the check shows do not choose again.
+      await tester.tap(find.text('From LRCLIB'));
+      await tester.pumpAndSettle();
+      expect(chosen, '[00:01.00]From LRCLIB');
+      expect(find.text('LRCLIB'), findsNothing);
     });
   }
 
@@ -177,7 +372,7 @@ void main() {
         );
         await tester.tap(find.text('open'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
+        await _openSheet(tester);
 
         final panel = find.byKey(const ValueKey('lyrics-picker-desktop'));
         if (!computer) {
@@ -208,7 +403,7 @@ void main() {
         expect(chosen, isNull);
         await tester.tap(find.text('open'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
+        await _openSheet(tester);
         await tester.tap(find.text('From LRCLIB'));
         await tester.pumpAndSettle();
         expect(chosen, '[00:01.00]From LRCLIB');

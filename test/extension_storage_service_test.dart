@@ -90,6 +90,43 @@ void main() {
   File localKey() =>
       File('${root.path}/support/extension_data/.master_key_unsecured');
 
+  test('only a new secure installation opts in to device identity', () async {
+    final storage = await ExtensionStorageService.prepare();
+    final marker = File('${storage.dataDir}/.v2-device-install');
+    expect(await marker.length(), 0);
+    ExtensionStorageService.resetForTesting();
+    expect(
+      (await ExtensionStorageService.prepare()).masterKey,
+      storage.masterKey,
+    );
+    expect(await marker.exists(), isTrue);
+  });
+
+  test('legacy data or an existing key never opts in on upgrade', () async {
+    await seed('support/extension_data/example/settings.json', [123, 125]);
+    final storage = await ExtensionStorageService.prepare();
+    final marker = File('${storage.dataDir}/.v2-device-install');
+    expect(await marker.exists(), isFalse);
+    ExtensionStorageService.resetForTesting();
+    await Directory('${root.path}/support').delete(recursive: true);
+    expect(
+      (await ExtensionStorageService.prepare()).masterKey,
+      storage.masterKey,
+    );
+    expect(await marker.exists(), isFalse);
+  });
+
+  test('a device-bound key cannot be moved to unsecured storage', () async {
+    linux();
+    await ExtensionStorageService.prepare();
+    await seed('support/extension_data/.v2-device.enc', [1, 2, 3]);
+    await expectLater(
+      ExtensionStorageService.setUnsecuredStorage(true),
+      throwsA(isA<ExtensionStorageModeException>()),
+    );
+    expect(await localKey().exists(), isFalse);
+  });
+
   test('mode changes serialize with startup and waiting preparation', () async {
     linux();
     final reading = Completer<void>();
@@ -420,7 +457,7 @@ void main() {
       await Directory(
         storage.dataDir,
       ).list().map((entry) => entry.uri.pathSegments.last).toList(),
-      ['.key_record'],
+      unorderedEquals(['.key_record', '.v2-device-install']),
     );
   });
 

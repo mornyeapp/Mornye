@@ -1,4 +1,306 @@
 {
+  "libraryLyricsSearchDescription": "Şarkılarınızdaki kayıtlı sözlerde arama yapın. İlk arama biraz zaman alabilir; işlemi durdurmak için filtreleri değiştirebilirsiniz.",
+  "libraryLyricsIndexing": "Şarkı sözü araması hazırlanıyor: {count} parça kontrol edildi",
+  "@libraryLyricsIndexing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryLyricsSearchIncomplete": "Bazı parçalar okunamadı. Sonuçlar eksik olabilir.",
+  "libraryLyricsRefresh": "Şarkı sözü aramasını yenile",
+  "networkErrorListing": "Sunucu yanıt verdi ancak klasör listesi okunamadı. WebDAV için WebDAV uç noktasını kullanın. HTTP için dizin listesi veya doğrudan ses dosyası URL'si kullanın.",
+  "networkErrorStorage": "Sunucuya ulaşıldı ancak bu cihaz bağlantıyı kaydedemedi. Uygulama günlüğünü kontrol edip yeniden deneyin.",
+  "networkUpload": "Ağ depolamasına yükle",
+  "@networkUpload": {
+    "description": "Library song action that copies songs stored on this device to a NAS or WebDAV folder; also the title of the folder choice sheet"
+  },
+  "networkUploadChooseFolder": "Klasör seç",
+  "@networkUploadChooseFolder": {
+    "description": "Subtitle of a network connection in the upload sheet; opens its folders to pick the upload destination"
+  },
+  "networkUploadHere": "Bu klasöre yükle",
+  "@networkUploadHere": {
+    "description": "Action in the network folder browser that picks the current folder as the upload destination"
+  },
+  "networkUploadResult": "Yüklendi: {saved}, zaten mevcut: {skipped}, başarısız: {failed}",
+  "@networkUploadResult": {
+    "description": "Snackbar after uploading Library songs to network storage",
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "networkUploadCancelled": "Yükleme durduruldu",
+  "@networkUploadCancelled": {
+    "description": "Snackbar when the listener cancels uploading Library songs to network storage"
+  },
+  "networkUploadFailed": "Şarkılar yüklenemedi. Sunucu bağlantısını ve bu hesabın klasöre yazma iznini kontrol edin.",
+  "@networkUploadFailed": {
+    "description": "Snackbar when uploading Library songs to network storage fails as a whole"
+  },
+  "networkUploadReadOnly": "Bu bağlantı dosya yüklemeyi desteklemiyor. Bir SMB veya WebDAV klasörü seçin.",
+  "@networkUploadReadOnly": {
+    "description": "Snackbar when the chosen upload destination is a read-only connection or no longer exists"
+  },
+  "networkUploadNoSongs": "Bu seçimde cihazda depolanan şarkı yok.",
+  "@networkUploadNoSongs": {
+    "description": "Snackbar when the upload action is used on songs that already stream from a server"
+  },
+  "usbOutputReady": "USB ses çıkışı hazır. Etkinleştirmek için oynatmayı başlatın.",
+  "usbOutputPreparing": "USB ses çıkışı hazırlanıyor...",
+  "usbOutputCancelled": "USB hazırlığı iptal edildi. Yeniden denemek için bir parça seçin.",
+  "artistLatestRelease": "En Son Yayın",
+  "@artistLatestRelease": {
+    "description": "Artist page on desktop: heading above the newest album"
+  },
+  "artistTopSongs": "En Popüler Şarkılar",
+  "@artistTopSongs": {
+    "description": "Artist page on desktop: heading above the artist's best known songs"
+  },
+  "libraryFindMovedDownloads": "Taşınan İndirmeleri Bul",
+  "@libraryFindMovedDownloads": {
+    "description": "Library action that relinks downloads whose files were moved to the current download folder"
+  },
+  "libraryFindMovedDownloadsSubtitle": "Hiçbir şeyi kaldırmadan, mevcut indirme klasörüne taşıdığınız indirmelerin bağlantısını yeniden kurun",
+  "@libraryFindMovedDownloadsSubtitle": {
+    "description": "Subtitle for the Find Moved Downloads action"
+  },
+  "libraryFindMovedDownloadsResult": "{relinked, plural, =0{Taşınan indirme bulunamadı} =1{1 indirme yeniden bağlandı} other{{relinked} indirme yeniden bağlandı}}{missing, plural, =0{} =1{ · 1 dosya hâlâ eksik} other{ · {missing} dosya hâlâ eksik}}",
+  "@libraryFindMovedDownloadsResult": {
+    "description": "Snackbar after Find Moved Downloads: downloads relinked, then downloads whose files are still missing",
+    "placeholders": {
+      "relinked": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "collectionDeleteFilesMessage": "{count} {count, plural, =1{ses dosyası} other{ses dosyası}} depolamadan kalıcı olarak silinsin mi? Bu işlem {count, plural, =1{bu dosyayı} other{bu dosyaları}} kullanan tüm çalma listelerini etkiler.",
+  "@collectionDeleteFilesMessage": {
+    "description": "Confirmation for physical file deletion from a collection selection, distinct from removing playlist entries",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nowPlayingTranslateLyricsTo": "{language} diline çevir",
+  "@nowPlayingTranslateLyricsTo": {
+    "description": "Player lyrics menu action that translates the current lyrics with the user's AI provider into the language chosen in settings; language is that language's own name",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "nowPlayingTranslateOtherLanguage": "Diğer Dil…",
+  "@nowPlayingTranslateOtherLanguage": {
+    "description": "Player lyrics menu action that opens a sheet to translate the current lyrics into a language other than the one in settings"
+  },
+  "lyricsAiMode": "Çeviri Modu",
+  "@lyricsAiMode": {
+    "description": "Select fast line translation or slower word-synced translation"
+  },
+  "lyricsAiModeFast": "Hızlı",
+  "lyricsAiModeFastDescription": "Sözcük zamanlaması olmadan satır satır çevirir. Daha az zaman ve çıktı gerektirir.",
+  "lyricsAiModeSynced": "Eşzamanlı",
+  "lyricsAiModeSyncedDescription": "Çevirileri ve Latin harfli yazımı söylenen sözcük ve ifadelere hizalar. Daha uzun sürer ve sözcük zamanlamalı şarkı sözleri gerektirir.",
+  "artistShuffleEmpty": "Arşivinizde henüz bu sanatçıya ait şarkı yok",
+  "@artistShuffleEmpty": {
+    "description": "Snackbar when shuffling an artist with no songs in the Library"
+  },
+  "trackOptionCopyLink": "{service} bağlantısını kopyala",
+  "@trackOptionCopyLink": {
+    "description": "Track menu action that copies the track's web link on its streaming service",
+    "placeholders": {
+      "service": {
+        "type": "String",
+        "description": "Streaming service name, such as Spotify"
+      }
+    }
+  },
+  "mornyeGetInfo": "Bilgi Al",
+  "autoHideLyricsControls": "Şarkı sözlerini otomatik tam ekran yap",
+  "@autoHideLyricsControls": {
+    "description": "Playback switch that lets lyrics take more screen space after five idle seconds"
+  },
+  "queueAutoplay": "Otomatik Oynatma",
+  "homeRecentlyPlayed": "Son Çalınanlar",
+  "@homeRecentlyPlayed": {
+    "description": "Mornye Home: heading of the shelf of what was played lately"
+  },
+  "searchResults": "Arama Sonuçları",
+  "@searchResults": {
+    "description": "Heading of a mixed preview of search result types, without implying a relevance ranking"
+  },
+  "homeTopPicks": "Sizin İçin Önerilenler",
+  "@homeTopPicks": {
+    "description": "Mornye Home: heading of the first shelf, the day's mixes shown as banners"
+  },
+  "homeMadeForYou": "Sizin İçin Hazırlandı",
+  "@homeMadeForYou": {
+    "description": "Mornye Home: small label on a mix banner"
+  },
+  "snackbarPlaybackFormatUnsupported": "Bu biçim bu cihazda oynatılamıyor: {format}",
+  "@snackbarPlaybackFormatUnsupported": {
+    "description": "Shown when the player cannot decode a song and stops on it. format is a file format name such as APE or WavPack.",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "snackbarPlaybackFormatUnsupportedSkipped": "Bu biçim bu cihazda oynatılamıyor: {format}. Sonraki şarkı çalınıyor.",
+  "@snackbarPlaybackFormatUnsupportedSkipped": {
+    "description": "Shown when the player cannot decode a song and continues with the next one in the queue. format is a file format name such as APE or WavPack.",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "audioInfoBitPerfectUnverified": "Doğrulanmadı",
+  "audioInfoBitPerfectProcessed": "Hayır, ses işleme etkin",
+  "audioInfoBluetoothUnavailable": "Bu uygulama tarafından kullanılamıyor",
+  "audioInfoBluetoothUnavailableHint": "Android, etkin kodlayıcıyı Bluetooth ayarlarında gösterebilir ancak bu bilgiyi Mornye'ye sunmayabilir. Bu, şarkının dosya biçiminden ayrıdır.",
+  "audioAnalysisFileBitrate": "Ortalama dosya bit hızı",
+  "audioAnalysisFileBitrateHint": "Etiketler ve kapsayıcı ek yükü dahildir. Ses akışının bit hızından farklı olabilir ve Bluetooth bit hızı değildir.",
+  "desktopShortcutForward": "İleri",
+  "@desktopShortcutForward": {
+    "description": "Keyboard Shortcuts row and View menu item that returns to the destination left with Back"
+  },
+  "lastfmDescription": "Dinlediklerinizi takip edin ve o anda çalan parçayı Last.fm'de gösterin.",
+  "lastfmConnect": "Last.fm'e Bağlan",
+  "lastfmConnecting": "Last.fm'e bağlanılıyor...",
+  "lastfmFinishConnection": "Bağlantıyı tamamla",
+  "lastfmScrobbling": "Dinleme kaydı gönderimi",
+  "lastfmScrobblingDescription": "Yerleşik oynatıcıda dinlediğiniz şarkıları Last.fm'e gönderin.",
+  "lastfmNowPlaying": "Şu An Çalanı Göster",
+  "lastfmNowPlayingDescription": "Çalan şarkıyı Last.fm profilinizde gösterin.",
+  "lastfmDisconnect": "Last.fm Bağlantısını Kes",
+  "lastfmConnectionError": "Last.fm'e ulaşılamadı. Kaydedilen dinleme kayıtları otomatik olarak yeniden gönderilecek.",
+  "lastfmStorageError": "Last.fm ayarları kaydedilemedi. Bu cihazın güvenli depolamasına erişimi kontrol edip yeniden deneyin.",
+  "lastfmAuthorizationPending": "Erişim henüz onaylanmadı. Tarayıcınızda Mornye'ye yetki vermeyi tamamlayın.",
+  "lastfmAuthorizationExpired": "Bu bağlantı isteğinin süresi doldu. Devam etmek için yeniden bağlanın.",
+  "lastfmReauthenticate": "Last.fm bağlantınızın süresi doldu. Dinleme kaydı göndermeye devam etmek için yeniden bağlanın.",
+  "lastfmUnavailable": "Last.fm bu sürümde kullanılamıyor.",
+  "lastfmRejected": "Last.fm dinleme kaydını reddetti. Şarkının adını ve sanatçı etiketlerini kontrol edin.",
+  "lastfmPending": "{count, plural, =1{Eşzamanlanmayı bekleyen 1 dinleme kaydı} other{Eşzamanlanmayı bekleyen {count} dinleme kaydı}}",
+  "@lastfmPending": {
+    "description": "Number of saved Last.fm scrobbles awaiting submission",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "audioOutputSystem": "Bu cihaz ve Bluetooth",
+  "audioOutputCast": "Televizyona yayınla",
+  "audioOutputStopCasting": "Yayınlamayı durdur",
+  "audioOutputCastUnavailable": "Google Cast açılamadı. Google Play hizmetlerini ve yerel ağ erişimini kontrol edin.",
+  "audioOutputAirPlay": "AirPlay ve Bluetooth",
+  "@audioOutputAirPlay": {
+    "description": "iOS Audio output sheet row that opens the system picker for AirPlay, Bluetooth and this iPhone"
+  },
+  "audioOutputCastConnectFailed": "{device} cihazına bağlanılamadı",
+  "@audioOutputCastConnectFailed": {
+    "description": "Snackbar after connecting to a Google Cast receiver failed; device is the name the owner gave it",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineSave": "Çevrimdışı kaydet",
+  "offlineOnDevice": "Bu cihazda",
+  "offlineOnIPhone": "iPhone'da",
+  "offlineOnPhone": "Telefonda",
+  "offlineServerOnly": "Sadece sunucu",
+  "offlineServerAndDevice": "Sunucu + cihaz",
+  "offlineDeviceOnly": "Sadece cihaz",
+  "offlineRemove": "Çevrimdışı kopyayı kaldır",
+  "offlineRemoveMessage": "Bu cihazdaki çevrimdışı kopya kaldırılsın mı? Sunucudaki dosya korunacak.",
+  "offlineDeleteServer": "Sunucudaki kopyayı sil",
+  "offlineServerReadOnly": "Bu sunucu bağlantısı dosya silmeyi desteklemiyor.",
+  "offlineDeleteServerMessage": "Sunucudaki özgün dosya silinsin mi? Bu cihazdaki çevrimdışı kopya korunacak.",
+  "offlineSaving": "Çevrimdışı kaydediliyor",
+  "offlineResult": "Kaydedildi: {saved}, zaten mevcut: {skipped}, başarısız: {failed}",
+  "@offlineResult": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "offlineFailed": "Çevrimdışı kopya kaydedilemedi. Sunucu bağlantısını ve indirme klasörüne erişimi kontrol edin.",
+  "offlineNoSongs": "Bu seçimde ağ Arşivi'ne ait şarkı yok.",
+  "offlineCopyUnavailable": "Çevrimdışı kopya kullanılamıyor. Sunucudaki kopyayı silmeden önce yeniden kaydedin.",
+  "offlinePlayingLocal": "Bu cihazdan çalınıyor",
+  "offlineStreaming": "{server} üzerinden aktarılıyor",
+  "@offlineStreaming": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "openAudio": "Ses dosyası aç",
+  "openAudioFiles": "Ses dosyalarını aç",
+  "openAudioFolder": "Klasörü çal",
+  "lyricsEditTitle": "Şarkı sözlerini düzenle",
+  "@lyricsEditTitle": {
+    "description": "Lyrics menu action and title of the lyrics editor, which edits lines and their times"
+  },
+  "lyricsEditWrite": "Şarkı sözlerini yaz",
+  "@lyricsEditWrite": {
+    "description": "Button under 'No lyrics' in the player that opens the lyrics editor with an empty line"
+  },
+  "lyricsEditSetTime": "Zamanı ayarla",
+  "@lyricsEditSetTime": {
+    "description": "Lyrics editor button that gives the selected line the current playback position, then selects the next line"
+  },
+  "lyricsEditSetTimeTooltip": "Seçili satıra geçerli zaman konumunu ata",
+  "lyricsEditEarlierTooltip": "0,1 sn geriye taşı",
+  "lyricsEditLaterTooltip": "0,1 sn ileriye taşı",
+  "lyricsEditNoTime": "Zaman yok",
+  "@lyricsEditNoTime": {
+    "description": "Shown for a lyric line that has no time yet"
+  },
+  "lyricsEditPlayFrom": "{time} konumundan çal",
+  "@lyricsEditPlayFrom": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsEditOutOfOrder": "Önceki satırdan daha erken",
+  "lyricsEditLineHint": "Şarkı sözü satırı",
+  "lyricsEditAddLine": "Satır ekle",
+  "lyricsEditInsertBelow": "Altına satır ekle",
+  "lyricsEditRemoveTime": "Zamanı kaldır",
+  "lyricsEditDeleteLine": "Satırı sil",
+  "lyricsEditLineActions": "Satır işlemleri",
+  "lyricsEditSaved": "Şarkı sözleri kaydedildi",
+  "lyricsEditSaveFailed": "Şarkı sözleri bu dosyaya kaydedilemedi",
+  "lyricsEditReadOnly": "Şarkı sözleri bu şarkının dosyasına kaydedilemiyor",
   "extensionsUnsecuredStorage": "Güvenli olmayan uzantı depolaması kullan",
   "extensionsUnsecuredStorageDescription": "Uzantıları Linux anahtarlığı olmadan çalıştırın. Anahtar yerel olarak kaydedilir, bu nedenle uygulama dosyalarınıza erişimi olan herkes uzantı kimlik bilgilerini okuyabilir. Kapalı seçeneği sistem anahtarlığını kullanır.",
   "extensionsStorageKeyringRequired": "Mevcut uzantı verileri özgün anahtarını gerektiriyor. Sistem anahtarlığının kilidini bir kez açın, ardından güvenli olmayan depolamayı yeniden etkinleştirin. Verileriniz korundu.",
@@ -553,7 +855,7 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "Geçmiş Düzeni",
+  "appearanceHistoryView": "Kitaplık Düzeni",
   "@appearanceHistoryView": {
     "description": "Layout style for history"
   },
@@ -565,7 +867,7 @@
   "@appearanceHistoryViewGrid": {
     "description": "Grid layout option"
   },
-  "optionsPrimaryProvider": "Ana Kaynek",
+  "optionsPrimaryProvider": "Birincil Sağlayıcı",
   "@optionsPrimaryProvider": {
     "description": "Main search provider setting"
   },
@@ -2143,6 +2445,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "Sanatçı gruplandırması",
+  "libraryTrackArtist": "Parça sanatçısı",
+  "libraryAllArtistCredits": "Tüm sanatçılar",
+  "albumQualityUpTo": "En fazla {quality}",
+  "albumMixedFormats": "Farklı biçimler",
+  "albumMixedQuality": "Farklı kaliteler",
+  "albumUnknownQuality": "Bilinmeyen kalite",
   "trackAlbumArtist": "Albüm sanatçısı",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"
@@ -3333,19 +3642,19 @@
   "@libraryFilterAll": {
     "description": "Filter chip - show all library items"
   },
-  "libraryReEnrichAll": "Re-enrich All Tracks",
+  "libraryReEnrichAll": "Tüm Parçaların Meta Verilerini Yeniden Tamamla",
   "@libraryReEnrichAll": {
     "description": "Library settings action - re-enrich the metadata of every track in the Library"
   },
-  "libraryReEnrichAllSubtitle": "Look up and fill in metadata for every track in your Library, then review the changes",
+  "libraryReEnrichAllSubtitle": "Arşivinizdeki her parçanın meta verilerini bulup tamamlayın, ardından değişiklikleri gözden geçirin",
   "@libraryReEnrichAllSubtitle": {
     "description": "Subtitle for the Re-enrich All Tracks action"
   },
-  "libraryReEnrichAllEmpty": "No tracks to re-enrich. Tracks from network connections are not included.",
+  "libraryReEnrichAllEmpty": "Meta verileri yeniden tamamlanacak parça yok. Ağ bağlantılarından gelen parçalar dahil değildir.",
   "@libraryReEnrichAllEmpty": {
     "description": "Snackbar when the Library has no tracks Re-enrich can write to"
   },
-  "libraryReEnrichAllBusy": "Wait for the Library scan to finish, then try again.",
+  "libraryReEnrichAllBusy": "Arşiv taramasının bitmesini bekleyin, ardından yeniden deneyin.",
   "@libraryReEnrichAllBusy": {
     "description": "Snackbar when Re-enrich All is started during a Library scan"
   },
@@ -5998,7 +6307,7 @@
   "@searchTracks": {
     "description": "Search filter label - tracks"
   },
-  "homeSearchHintDefault": "Paste supported URL or search...",
+  "homeSearchHintDefault": "Search or paste a supported URL...",
   "@homeSearchHintDefault": {
     "description": "Default placeholder for the main search field on Home"
   },
@@ -6947,7 +7256,7 @@
   "@libraryExternalPlayer": {
     "description": "Setting option to use an external music player"
   },
-  "libraryExternalPlayerSubtitle": "Recommended for listening, best quality, gapless playback, EQ, and wider format support",
+  "libraryExternalPlayerSubtitle": "Open tracks in another music app on your device",
   "@libraryExternalPlayerSubtitle": {
     "description": "Subtitle for external player option"
   },
@@ -7816,7 +8125,7 @@
   "@trackConvertDitherTriangular": {
     "description": "Lossless conversion triangular probability density function dither option"
   },
-  "trackConvertDitherTriangularHp": "Triangular HP",
+  "trackConvertDitherTriangularHp": "TPDF HP",
   "@trackConvertDitherTriangularHp": {
     "description": "Lossless conversion high-pass triangular dither option"
   },
@@ -9122,6 +9431,11 @@
   "desktopWindowed": "Pencereli",
   "desktopWindowFullscreen": "Tam ekran",
   "desktopWindowBorderless": "Kenarlıksız",
+  "desktopTitleBarAutoHide": "Kenarlıksız pencerede başlık çubuğunu otomatik gizle",
+  "desktopTitleBarAutoHideHint": "Denetimleri göstermek için işaretçiyi pencerenin üst kenarına getirin.",
+  "desktopTitleBarNever": "Hiçbir zaman",
+  "desktopTitleBarNowPlaying": "Yalnızca Şimdi çalıyor ekranında",
+  "desktopTitleBarAlways": "Her zaman",
   "desktopExitFullscreen": "Tam ekrandan çık",
   "desktopMinimizeWindow": "Pencereyi küçült",
   "desktopZoomWindow": "Pencereyi büyüt veya geri yükle",
@@ -9631,14 +9945,6 @@
   "linkStateDisconnected": "Bağlı değil",
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
-  },
-  "linkStateInactive": "Bu bilgisayarı kullanmak için dokunun",
-  "@linkStateInactive": {
-    "description": "Status of a paired computer other than the one in use; tapping it makes it the one in use"
-  },
-  "linkActive": "Kullanımda",
-  "@linkActive": {
-    "description": "Label next to the paired computer the phone currently uses, shown when several are paired"
   },
   "linkForget": "Unut",
   "@linkForget": {
@@ -10284,31 +10590,31 @@
   "@collectionSuggestionsAddHere": {
     "description": "Tooltip of the button that adds a suggested song to the user's playlist shown above"
   },
-  "sectionExistingDownloads": "Existing Files",
+  "sectionExistingDownloads": "Mevcut Dosyalar",
   "@sectionExistingDownloads": {
     "description": "Files settings section header for actions on already-downloaded files"
   },
-  "reorganizeLibraryTitle": "Apply Rules to Existing Files",
+  "reorganizeLibraryTitle": "Mevcut Dosyalara Kuralları Uygula",
   "@reorganizeLibraryTitle": {
     "description": "Files settings action that moves and renames already-downloaded tracks to match the current folder and filename rules"
   },
-  "reorganizeLibrarySubtitle": "Move and rename downloads and Local Library files in your download folder so they follow the folder and filename rules above",
+  "reorganizeLibrarySubtitle": "İndirme klasörünüzdeki indirilen ve Yerel Arşiv dosyalarını yukarıdaki klasör ve dosya adı kurallarına uymaları için taşıyıp yeniden adlandırın",
   "@reorganizeLibrarySubtitle": {
     "description": "Subtitle of the apply-rules-to-existing-files action"
   },
-  "reorganizeLibraryScanning": "Checking your files…",
+  "reorganizeLibraryScanning": "Dosyalarınız kontrol ediliyor…",
   "@reorganizeLibraryScanning": {
     "description": "Shown while Mornye works out which downloaded files need to move"
   },
-  "reorganizeLibraryBusy": "Wait for active downloads to finish before reorganizing files",
+  "reorganizeLibraryBusy": "Dosyaları yeniden düzenlemeden önce etkin indirmelerin bitmesini bekleyin",
   "@reorganizeLibraryBusy": {
     "description": "Snackbar when the user tries to reorganize files while downloads are running"
   },
-  "reorganizeLibraryNothingTitle": "Already Organized",
+  "reorganizeLibraryNothingTitle": "Zaten Düzenli",
   "@reorganizeLibraryNothingTitle": {
     "description": "Dialog title when every downloaded file already follows the rules"
   },
-  "reorganizeLibraryNothingMessage": "{count, plural, =0{There are no tracks in your download folder to reorganize. Files Mornye did not download are included once the folder is added and scanned in Local Library.} =1{The track in your download folder already follows the current rules.} other{All {count} tracks in your download folder already follow the current rules.}}",
+  "reorganizeLibraryNothingMessage": "{count, plural, =0{İndirme klasörünüzde yeniden düzenlenecek parça yok. Mornye tarafından indirilmeyen dosyalar, klasörleri Yerel Arşiv'e eklenip tarandıktan sonra dahil edilir.} =1{İndirme klasörünüzdeki parça zaten geçerli kurallara uyuyor.} other{İndirme klasörünüzdeki {count} parçanın tamamı zaten geçerli kurallara uyuyor.}}",
   "@reorganizeLibraryNothingMessage": {
     "description": "Dialog message when there is nothing to move",
     "placeholders": {
@@ -10317,7 +10623,7 @@
       }
     }
   },
-  "reorganizeLibraryConfirmTitle": "Reorganize {count} {count, plural, =1{file} other{files}}?",
+  "reorganizeLibraryConfirmTitle": "{count} {count, plural, =1{dosya} other{dosya}} yeniden düzenlensin mi?",
   "@reorganizeLibraryConfirmTitle": {
     "description": "Confirmation dialog title before moving files",
     "placeholders": {
@@ -10326,15 +10632,15 @@
       }
     }
   },
-  "reorganizeLibraryConfirmMessage": "These tracks will be moved or renamed to match your current Files settings, using their tags. Lyrics (.lrc) files next to them move too, and folders left empty are removed.",
+  "reorganizeLibraryConfirmMessage": "Bu parçalar etiketleri kullanılarak mevcut Dosyalar ayarlarınıza uygun şekilde taşınacak veya yeniden adlandırılacak. Yanlarındaki şarkı sözü (.lrc) dosyaları da taşınacak ve boş kalan klasörler kaldırılacak.",
   "@reorganizeLibraryConfirmMessage": {
     "description": "Confirmation dialog body before moving files"
   },
-  "reorganizeLibraryExamples": "For example:",
+  "reorganizeLibraryExamples": "Örneğin:",
   "@reorganizeLibraryExamples": {
     "description": "Label above a few sample moves in the reorganize confirmation dialog"
   },
-  "reorganizeLibraryMoreChanges": "…and {count} more",
+  "reorganizeLibraryMoreChanges": "…ve {count} değişiklik daha",
   "@reorganizeLibraryMoreChanges": {
     "description": "Shown under the sample moves when more files will be moved",
     "placeholders": {
@@ -10343,7 +10649,7 @@
       }
     }
   },
-  "reorganizeLibraryAlreadyOrganized": "{count} {count, plural, =1{track already matches} other{tracks already match}} and will stay where {count, plural, =1{it is} other{they are}}.",
+  "reorganizeLibraryAlreadyOrganized": "{count} {count, plural, =1{parça zaten kurallara uyuyor} other{parça zaten kurallara uyuyor}} ve {count, plural, =1{bulunduğu yerde kalacak} other{bulundukları yerde kalacak}}.",
   "@reorganizeLibraryAlreadyOrganized": {
     "description": "Note in the reorganize confirmation dialog",
     "placeholders": {
@@ -10352,7 +10658,7 @@
       }
     }
   },
-  "reorganizeLibraryOutsideFolder": "{count} {count, plural, =1{track is} other{tracks are}} stored outside the current download folder and will be left alone.",
+  "reorganizeLibraryOutsideFolder": "{count} {count, plural, =1{parça} other{parça}} mevcut indirme klasörünün dışında saklanıyor ve olduğu gibi bırakılacak.",
   "@reorganizeLibraryOutsideFolder": {
     "description": "Note in the reorganize confirmation dialog",
     "placeholders": {
@@ -10361,7 +10667,7 @@
       }
     }
   },
-  "reorganizeLibraryMissing": "{count} {count, plural, =1{file} other{files}} could not be found and will be skipped.",
+  "reorganizeLibraryMissing": "{count} {count, plural, =1{dosya} other{dosya}} bulunamadı ve atlanacak.",
   "@reorganizeLibraryMissing": {
     "description": "Note in the reorganize confirmation dialog",
     "placeholders": {
@@ -10370,7 +10676,7 @@
       }
     }
   },
-  "reorganizeLibraryUntagged": "{count} {count, plural, =1{file has} other{files have}} no artist tag and will be left alone.",
+  "reorganizeLibraryUntagged": "{count} {count, plural, =1{dosyanın} other{dosyanın}} sanatçı etiketi yok ve olduğu gibi bırakılacak.",
   "@reorganizeLibraryUntagged": {
     "description": "Note in the reorganize confirmation dialog about scanned files without tags",
     "placeholders": {
@@ -10379,31 +10685,31 @@
       }
     }
   },
-  "reorganizeLibraryScanHint": "Files Mornye did not download are only included after their folder is added and scanned in Local Library.",
+  "reorganizeLibraryScanHint": "Mornye'nin indirmediği dosyalar, yalnızca klasörleri Yerel Arşiv'e eklenip tarandıktan sonra dahil edilir.",
   "@reorganizeLibraryScanHint": {
     "description": "Hint in the reorganize confirmation dialog about which files are covered"
   },
-  "reorganizeLibraryKeepsPlaylistFolders": "Your folder rule uses the playlist name, which Mornye doesn't keep for past downloads, so files stay in their current folder and are only renamed.",
+  "reorganizeLibraryKeepsPlaylistFolders": "Klasör kuralınız çalma listesi adını kullanıyor, ancak Mornye eski indirmelerin hangi listeden geldiğini saklamıyor. Bu nedenle dosyalar geçerli klasörlerinde kalacak, yalnızca yeniden adlandırılacak.",
   "@reorganizeLibraryKeepsPlaylistFolders": {
     "description": "Warning in the reorganize confirmation dialog when the folder rule depends on the playlist"
   },
-  "reorganizeLibraryDropsPlaylistFolders": "Mornye doesn't keep which playlist a past download came from, so tracks inside playlist folders will be moved out of them.",
+  "reorganizeLibraryDropsPlaylistFolders": "Mornye geçmişte indirilen parçaların hangi çalma listesinden geldiğini saklamadığından, çalma listesi klasörlerindeki parçalar bu klasörlerin dışına taşınacak.",
   "@reorganizeLibraryDropsPlaylistFolders": {
     "description": "Warning in the reorganize confirmation dialog when playlist folders are enabled"
   },
-  "reorganizeLibrarySafNote": "Your download folder was picked through Android's folder picker, so each file is copied to its new place and then removed. This can take a while for a large library.",
+  "reorganizeLibrarySafNote": "İndirme klasörünüz Android'in klasör seçicisiyle belirlendiğinden her dosya önce yeni konumuna kopyalanıp ardından eski konumundan silinir. Büyük arşivlerde bu işlem zaman alabilir.",
   "@reorganizeLibrarySafNote": {
     "description": "Note in the reorganize confirmation dialog in Android SAF storage mode"
   },
-  "reorganizeLibraryConfirmAction": "Move Files",
+  "reorganizeLibraryConfirmAction": "Dosyaları Taşı",
   "@reorganizeLibraryConfirmAction": {
     "description": "Confirm button of the reorganize dialog"
   },
-  "reorganizeLibraryMoving": "Moving files",
+  "reorganizeLibraryMoving": "Dosyalar taşınıyor",
   "@reorganizeLibraryMoving": {
     "description": "Title of the progress dialog while files are moved"
   },
-  "reorganizeLibraryDone": "Moved {moved} of {total} {total, plural, =1{file} other{files}}",
+  "reorganizeLibraryDone": "{total} {total, plural, =1{dosyadan} other{dosyadan}} {moved} tanesi taşındı",
   "@reorganizeLibraryDone": {
     "description": "Snackbar after reorganizing files",
     "placeholders": {
@@ -10415,7 +10721,7 @@
       }
     }
   },
-  "reorganizeLibraryDoneWithFailures": "Moved {moved} of {total} {total, plural, =1{file} other{files}} · {failed} failed",
+  "reorganizeLibraryDoneWithFailures": "{total} {total, plural, =1{dosyadan} other{dosyadan}} {moved} tanesi taşındı · {failed} başarısız",
   "@reorganizeLibraryDoneWithFailures": {
     "description": "Snackbar after reorganizing files when some moves failed",
     "placeholders": {
@@ -10430,7 +10736,7 @@
       }
     }
   },
-  "reorganizeLibraryFailed": "Couldn't reorganize your files: {error}",
+  "reorganizeLibraryFailed": "Dosyalar yeniden düzenlenemedi: {error}",
   "@reorganizeLibraryFailed": {
     "description": "Snackbar when planning or applying the reorganization fails",
     "placeholders": {

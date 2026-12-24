@@ -10,9 +10,12 @@ import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
 import 'package:mornye/screens/settings/download_settings_page.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/screens/settings/metadata_provider_priority_page.dart';
+import 'package:mornye/screens/settings/provider_priority_list_page.dart';
 import 'package:mornye/screens/settings/provider_priority_page.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/priority_settings_scaffold.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -198,7 +201,12 @@ void main() {
     for (final page in [ExtensionsPage, DownloadSettingsPage]) {
       testWidgets('Fallback Extensions says it needs Auto Fallback '
           '($mornye, $page)', (tester) async {
-        tester.view.physicalSize = const Size(430, 2400);
+        // Material hides the row while Auto Fallback is off at every size;
+        // a TV keeps the whole Download page with the note.
+        final tv = !mornye && page == DownloadSettingsPage;
+        debugAndroidTvOverride = tv ? true : null;
+        addTearDown(() => debugAndroidTvOverride = null);
+        tester.view.physicalSize = Size(tv ? 960 : 430, 2400);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         await tester.pumpWidget(
@@ -246,6 +254,7 @@ void main() {
             theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
+            // A phone keeps both rows in the landing's Search Source group.
             home: const DownloadSettingsPage(),
           ),
         ),
@@ -260,6 +269,21 @@ void main() {
           .getSize(find.byWidget(target(label), skipOffstage: false))
           .width;
       expect(width('Primary Provider'), width('Default Search Tab'));
+      if (!mornye) {
+        // A Material phone titles both like the rows around them.
+        final body = Theme.of(
+          tester.element(find.byType(DownloadSettingsPage)),
+        ).textTheme.bodyLarge!;
+        for (final title in ['Primary Provider', 'Default Search Tab']) {
+          final text = tester.widget<Text>(find.text(title));
+          expect(text.style?.fontSize, body.fontSize);
+          expect(text.style?.fontWeight, body.fontWeight);
+        }
+        expect(
+          tester.getTopLeft(find.text('Primary Provider')).dx,
+          tester.getTopLeft(find.text('Default Search Tab')).dx,
+        );
+      }
       // The reason has its own line; the choice is not cut off.
       expect(find.text('Auto'), findsOneWidget);
       expect(
@@ -349,6 +373,46 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a priority order dragged back has nothing to save', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          extensionProvider.overrideWith(() => _Extensions(extension)),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ProviderPriorityListPage(
+            loadAllProviders: (_) => ['one', 'two'],
+            currentPriority: (_) => ['one', 'two'],
+            save: (_, _) async {},
+            title: (_) => 'Order',
+            description: (_) => 'Description',
+            infoText: (_) => 'Info',
+            emptyTitle: (_) => 'Empty',
+            savedSnackbar: (_) => 'Saved',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    bool changed() => tester
+        .widget<PrioritySettingsScaffold>(find.byType(PrioritySettingsScaffold))
+        .hasChanges;
+    void move(int from, int to) => tester
+        .widget<SliverReorderableList>(find.byType(SliverReorderableList))
+        .onReorderItem!(from, to);
+    move(0, 1);
+    await tester.pump();
+    expect(changed(), isTrue);
+    move(0, 1);
+    await tester.pump();
+    expect(changed(), isFalse);
+  });
 
   testWidgets('an empty priority page is a note in the desktop form', (
     tester,

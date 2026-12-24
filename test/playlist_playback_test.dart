@@ -28,6 +28,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -37,6 +38,8 @@ import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 import 'support/app_icon_finder.dart';
+import 'support/fixed_settings.dart';
+import 'support/selection_actions.dart';
 import 'support/tooltip_finder.dart';
 
 final _tracks = [
@@ -63,7 +66,24 @@ class _Settings extends SettingsNotifier {
   void setPlayerMode(String mode) => state = state.copyWith(playerMode: mode);
 }
 
-class _Handler extends Fake implements MusicPlayerHandler {}
+/// Starts the song on its own, then queues its neighbours, as the player
+/// does. The call ends with the queue, so a test can read it at once.
+class _Handler extends Fake implements MusicPlayerHandler {
+  _Handler(this.player);
+
+  final _Player player;
+
+  @override
+  Future<void> playWithQueue(
+    PlayableMedia song,
+    PlaybackQueueLoader load,
+  ) async {
+    await player.playAll([song]);
+    final queue = await load(Completer<void>().future);
+    if (queue == null || !identical(player.queue.single, song)) return;
+    await player.playAll(queue.items, initialIndex: queue.index);
+  }
+}
 
 class _Player extends MusicPlayerController {
   int initializations = 0;
@@ -84,7 +104,7 @@ class _Player extends MusicPlayerController {
   @override
   Future<MusicPlayerHandler?> ensureInitialized() async {
     initializations++;
-    return _Handler();
+    return _Handler(this);
   }
 
   @override
@@ -105,6 +125,9 @@ class _Playback extends PlaybackController {
   _Playback({super.openExternal});
 
   final List<List<String>> resolvedRequests = [];
+
+  /// Holds back the lookups of the tracks named in it.
+  final Map<String, Completer<void>> held = {};
   final Map<String, String?> paths = {
     'First': 'content://library/first',
     'Selected': 'content://library/selected',
@@ -113,7 +136,9 @@ class _Playback extends PlaybackController {
 
   @override
   Future<List<String?>> resolveTrackFilePaths(List<Track> tracks) async {
-    resolvedRequests.add(tracks.map((track) => track.id).toList());
+    final names = tracks.map((track) => track.id).toList();
+    resolvedRequests.add(names);
+    await held[names.join(' ')]?.future;
     return [for (final track in tracks) paths[track.id]];
   }
 }
@@ -387,6 +412,32 @@ Widget _selectionApp({
   ),
 );
 
+/// The selection action labelled [label]. The Material phone bar shows its
+/// most used actions without a count that repeats its title's, and opens
+/// the rest from More.
+Future<Finder> _selectionAction(WidgetTester tester, String label) async {
+  final button = find.widgetWithText(SelectionActionButton, label);
+  if (button.evaluate().isNotEmpty) return button;
+  final plain = label.replaceFirst(RegExp(r' \(\d+\)$'), '');
+  Finder inBar(String text) => find.descendant(
+    of: find.byType(SelectionBottomBar),
+    matching: find.text(text),
+  );
+  for (final text in {label, plain}) {
+    if (inBar(text).evaluate().isNotEmpty) return inBar(text);
+    // A computer's line short of room names its buttons by tooltips.
+    final named = find.descendant(
+      of: find.byType(SelectionBottomBar),
+      matching: findByTooltip(text),
+    );
+    if (named.evaluate().isNotEmpty) return named;
+  }
+  await tester.tap(findByTooltip('More'));
+  await tester.pumpAndSettle();
+  final row = find.text(label);
+  return row.evaluate().isNotEmpty ? row : find.text(plain);
+}
+
 Future<void> _selectAllTracks(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('First'));
@@ -412,8 +463,13 @@ class _DownloadSelection extends DownloadQueueNotifier {
   DownloadQueueState build() => const DownloadQueueState();
 
   @override
-  void addIndividualTracksToQueue(List<Track> tracks, String service) =>
-      _record(tracks, service);
+  void addMultipleToQueue(
+    List<Track> tracks,
+    String service, {
+    String? qualityOverride,
+    String? playlistName,
+    List<int?>? playlistPositions,
+  }) => _record(tracks, service);
 }
 
 class _DownloadExtensions extends ExtensionNotifier {
@@ -473,8 +529,8 @@ void main() {
               _selectionApp(mornye: mornye, player: player, playback: playback),
             );
             await _selectAllTracks(tester);
-            final action = find.widgetWithText(
-              SelectionActionButton,
+            final action = await _selectionAction(
+              tester,
               next == null
                   ? 'Play'
                   : next
@@ -539,10 +595,7 @@ void main() {
             ),
           );
           await _selectAllTracks(tester);
-          final queue = find.widgetWithText(
-            SelectionActionButton,
-            'Queue FLAC (2)',
-          );
+          final queue = await _selectionAction(tester, 'Queue FLAC (2)');
           expect(queue, findsOneWidget);
           await tester.ensureVisible(queue);
           await tester.tap(queue);
@@ -693,14 +746,21 @@ void main() {
           ),
         );
         await _selectAllTracks(tester);
-        // Phones end the selection bar with the full-width delete button.
-        final delete = find.widgetWithText(
-          DestructiveSelectionButton,
-          'Delete 2 tracks',
-        );
-        await tester.ensureVisible(delete);
-        await tester.tap(delete);
-        await tester.pumpAndSettle();
+        // Mornye phones end the selection bar with the full-width delete
+        // button; the Material phone bar lists it last in More.
+        Future<void> tapDelete() async {
+          final delete = mornye
+              ? find.widgetWithText(
+                  DestructiveSelectionButton,
+                  'Delete 2 tracks',
+                )
+              : await _selectionAction(tester, 'Delete 2 tracks');
+          await tester.ensureVisible(delete);
+          await tester.tap(delete);
+          await tester.pumpAndSettle();
+        }
+
+        await tapDelete();
         expect(find.text('Delete'), findsOneWidget);
         expect(
           find.textContaining('Permanently delete 2 audio files'),
@@ -712,8 +772,7 @@ void main() {
         expect(library.removedFiles, isEmpty);
         expect(history.removedFiles, isEmpty);
 
-        await tester.tap(delete);
-        await tester.pumpAndSettle();
+        await tapDelete();
         await tester.tap(find.text('Delete'));
         await tester.pumpAndSettle();
         for (
@@ -748,15 +807,25 @@ void main() {
         _selectionApp(mornye: mornye, player: _Player(), playback: playback),
       );
       await _selectAllTracks(tester);
+      if (mornye) {
+        final next = tester.widget<SelectionActionButton>(
+          find.widgetWithText(SelectionActionButton, 'Play next'),
+        );
+        expect(next.onPressed, isNotNull);
+      } else {
+        final next = tester.widget<ExpressiveIconButton>(
+          find.ancestor(
+            of: findByTooltip('Play next'),
+            matching: find.byType(ExpressiveIconButton),
+          ),
+        );
+        expect(next.onPressed, isNotNull);
+      }
       expect(
-        find.widgetWithText(SelectionActionButton, 'Remove from playlist (4)'),
+        await _selectionAction(tester, 'Remove from playlist (4)'),
         findsOneWidget,
       );
       expect(find.textContaining('Delete '), findsNothing);
-      final next = tester.widget<SelectionActionButton>(
-        find.widgetWithText(SelectionActionButton, 'Play next'),
-      );
-      expect(next.onPressed, isNotNull);
       expect(tester.takeException(), isNull);
     });
 
@@ -844,9 +913,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Wishlist enqueues one selection (Mornye: $mornye)', (
-      tester,
-    ) async {
+    testWidgets('Wishlist enqueues one selection without the songs already '
+        'downloaded (Mornye: $mornye)', (tester) async {
       tester.view.physicalSize = const Size(800, 1100);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -854,7 +922,14 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            settingsProvider.overrideWith(_Settings.new),
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                const AppSettings(
+                  playerMode: 'internal',
+                  askQualityBeforeDownload: false,
+                ),
+              ),
+            ),
             musicPlayerControllerProvider.overrideWithValue(_Player()),
             playbackProvider.overrideWith(_Playback.new),
             libraryCollectionsProvider.overrideWith(
@@ -868,6 +943,11 @@ void main() {
             ),
             localLibraryProvider.overrideWith(_Library.new),
             downloadHistoryProvider.overrideWith(_History.new),
+            downloadHistoryBatchExistsProvider.overrideWith(
+              (ref, request) async => {
+                historyLookupForTrack(_tracks[2]).lookupKey,
+              },
+            ),
             downloadHistoryVisibleBatchExistsProvider.overrideWith(
               (ref, request) => const {},
             ),
@@ -897,16 +977,22 @@ void main() {
       await tester.ensureVisible(find.text('First'));
       await tester.tap(find.text('First'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Selected'));
+      await tester.tap(find.text('Selected'));
+      await tester.pumpAndSettle();
       final l10n = AppLocalizations.of(
         tester.element(find.byType(LibraryTracksFolderScreen)),
       );
-      await tester.tap(find.text('${l10n.settingsDownload} (2)'));
+      await tapSelectionAction(tester, '${l10n.settingsDownload} (3)');
       await tester.pumpAndSettle();
       expect(calls, hasLength(1));
       expect(calls.single.$1, [_tracks[0], _tracks[1]]);
       expect(calls.single.$2, 'example');
       expect(findAppIcon(Icons.remove_circle_outline), findsNothing);
-      expect(find.text(l10n.snackbarAddedTracksToQueue(2)), findsOneWidget);
+      expect(
+        find.text(l10n.discographySkippedDownloaded(2, 1)),
+        findsOneWidget,
+      );
       expect(find.text('First'), findsOneWidget);
       expect(find.text('Unavailable'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1013,6 +1099,23 @@ void main() {
           await tester.ensureVisible(find.text('First'));
           await tester.longPress(find.text('First'));
           await tester.pumpAndSettle();
+          // Removal names the list it takes songs off, never a folder.
+          final bar = tester.widget<SelectionBottomBar>(
+            find.byType(SelectionBottomBar),
+          );
+          expect(
+            [
+              for (final grid in bar.children.whereType<SelectionActionGrid>())
+                for (final action
+                    in grid.children.whereType<SelectionActionButton>())
+                  action.label,
+            ],
+            contains(switch (mode) {
+              LibraryTracksFolderMode.wishlist => 'Remove from Wishlist (1)',
+              LibraryTracksFolderMode.loved => 'Remove from Loved (1)',
+              LibraryTracksFolderMode.playlist => 'Remove from playlist (1)',
+            }),
+          );
           await Scrollable.ensureVisible(
             tester.element(find.text('Unavailable')),
             alignment: 0.15,
@@ -1020,6 +1123,11 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Unavailable'));
           await tester.pumpAndSettle();
+          // The Material phone bar lists removal in its More sheet.
+          if (!mornye) {
+            await tester.tap(findByTooltip('More'));
+            await tester.pumpAndSettle();
+          }
           await tester.tap(findAppIcon(Icons.remove_circle_outline));
           await tester.pumpAndSettle();
           expect(calls, hasLength(1));
@@ -1496,6 +1604,48 @@ void main() {
         .read(playbackProvider.notifier)
         .playTrackList(_tracks, startIndex: 1);
     expect(player.queue[player.index!].title, 'Selected');
+  });
+
+  test('a list ending in songs without files starts at its top', () async {
+    playback.paths
+      ..remove('Selected')
+      ..remove('Last');
+    await container
+        .read(playbackProvider.notifier)
+        .playTrackList(_tracks, startIndex: 2);
+    expect(player.queue.map((item) => item.title), ['First']);
+    expect(player.index, 0);
+  });
+
+  test('the chosen song plays before the rest of its list is found', () async {
+    final rest = playback.held['First Unavailable Selected Last'] =
+        Completer<void>();
+    final played = container
+        .read(playbackProvider.notifier)
+        .playTrackList(_tracks, startIndex: 2);
+    await pumpEventQueue();
+    expect(player.queue.map((item) => item.title), ['Selected']);
+    expect(player.index, 0);
+
+    rest.complete();
+    await played;
+    expect(player.queue.map((item) => item.title), [
+      'First',
+      'Selected',
+      'Last',
+    ]);
+    expect(player.index, 1);
+  });
+
+  test('a slow first tap does not play over a later one', () async {
+    final slow = playback.held['First'] = Completer<void>();
+    final controller = container.read(playbackProvider.notifier);
+    final first = controller.playTrackList(_tracks);
+    await pumpEventQueue();
+    await controller.playTrackList(_tracks, startIndex: 3);
+    slow.complete();
+    await first;
+    expect(player.queue[player.index!].title, 'Last');
   });
 
   test('empty playlist leaves existing playback alone', () async {

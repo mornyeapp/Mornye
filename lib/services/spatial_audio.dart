@@ -14,7 +14,6 @@ final _log = AppLogger('SpatialAudio');
 /// audio to the system, so they have none.
 enum SpatialAudioPlatform { android, ios, macos, none }
 
-/// Overrides [spatialAudioPlatform] in tests.
 @visibleForTesting
 SpatialAudioPlatform? debugSpatialAudioPlatformOverride;
 

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/download_history.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/services/playable_media.dart';
 
@@ -21,6 +22,49 @@ void main() {
     expect(item.artUri, isNull);
     expect(item.extras?['artworkRef'], reference);
     expect(normalizeArtUri(reference), reference);
+  });
+
+  test('a downloaded song shows a cover stored as a plain path', () {
+    const path = '/music/covers/cover #1.jpg';
+    final fileUri = Uri.file(path);
+    for (final (input, expected) in [
+      (path, fileUri),
+      ('$fileUri', fileUri),
+      (
+        'https://example.test/cover.jpg',
+        Uri.parse('https://example.test/cover.jpg'),
+      ),
+      (
+        'content://example.documents/cover',
+        Uri.parse('content://example.documents/cover'),
+      ),
+      ('', null),
+      (null, null),
+    ]) {
+      final download = playableFromHistory(
+        DownloadHistoryItem(
+          id: 'song',
+          trackName: 'Song',
+          artistName: 'Artist',
+          albumName: 'Album',
+          service: 'example',
+          filePath: '/music/song.flac',
+          coverUrl: input,
+          downloadedAt: DateTime(2026),
+        ),
+      );
+      final row = playableFromQueueRow({
+        'id': 'song',
+        'queue_source': 'history',
+        'file_path': '/music/song.flac',
+        'track_name': 'Song',
+        'artist_name': 'Artist',
+        'album_name': 'Album',
+        'cover_url': input,
+      });
+      expect(download.toMediaItem().artUri, expected, reason: '$input');
+      expect(row.toMediaItem().artUri, expected, reason: '$input');
+    }
   });
 
   test('scanned artwork keeps existing URIs and escapes local paths once', () {

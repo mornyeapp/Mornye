@@ -3,6 +3,7 @@ package com.zarz.mornye
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -244,13 +245,7 @@ class Media3PlayerPluginTest {
         val arguments = InstrumentationRegistry.getArguments()
         val sample = arguments.getString("dolbySample")
         val file = if (sample != null) File(context.cacheDir, sample) else {
-            val encoded = File(files, "surround.m4a")
-            val result = NativeDownloadFinalizer.runFFmpegArguments(arrayOf(
-                "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
-                "-t", "2", "-ac", "6", "-c:a", "eac3", "-f", "mp4", "-y", encoded.path,
-            ))
-            assertTrue(result.second, result.first)
-            encoded
+            encodeDolby("surround.m4a", "-f", "mp4", seconds = 2)
         }
         create()
         setSource(file)
@@ -263,6 +258,74 @@ class Media3PlayerPluginTest {
         arguments.getString("expectedOutputChannels")?.let { count ->
             assertTrue(messenger.outputTrace, messenger.outputTrace.contains(", $count ch,"))
         }
+    }
+
+    @Test fun rawDolbySeeksWhilePlayingAndPaused() {
+        val sample = InstrumentationRegistry.getArguments().getString("dolbySeekSample")
+        val file = if (sample != null) File(context.cacheDir, sample) else {
+            encodeDolby("surround.eac3", "-f", "eac3")
+        }
+        create()
+        call("setVolume", mapOf("volume" to 0.0)).success()
+        setSource(file)
+        checkDolbySeeks()
+    }
+
+    @Test fun unindexedDolbyFragmentsSeekThroughDescriptor() {
+        val file = encodeDolby(
+            "surround.m4a", "-f", "mp4", "-movflags", "+delay_moov+default_base_moof+skip_trailer",
+            "-frag_duration", "2000000",
+        )
+        create()
+        call("setVolume", mapOf("volume" to 0.0)).success()
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { lease ->
+            call("setSource", mapOf("uri" to "/proc/self/fd/${lease.fd}", "isLocal" to true)).success()
+        }
+        checkDolbySeeks()
+    }
+
+    @Test fun dolbySeeksPastTheFirstSegmentIndexes() {
+        val file = encodeDolby(
+            "segments.m4a", "-f", "mp4", "-movflags", "+delay_moov+default_base_moof+dash+skip_trailer",
+            "-frag_duration", "2000000",
+        )
+        create()
+        call("setVolume", mapOf("volume" to 0.0)).success()
+        setSource(file)
+        checkDolbySeeks()
+    }
+
+    private fun encodeDolby(name: String, vararg muxer: String, seconds: Int = 90): File {
+        val encoded = File(files, name)
+        val result = NativeDownloadFinalizer.runFFmpegArguments(arrayOf(
+            "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+            "-t", seconds.toString(), "-ac", "6", "-c:a", "eac3", *muxer, "-y", encoded.path,
+        ))
+        assertTrue(result.second, result.first)
+        return encoded
+    }
+
+    private fun checkDolbySeeks() {
+        fun expectPlaybackAfter(target: Long) {
+            // Wait past the player's one second position extrapolation.
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            while (position() < target + 1200 && SystemClock.elapsedRealtime() < deadline) Thread.sleep(50)
+            val heard = position()
+            assertTrue("Seek to $target ms landed at $heard ms", heard in target + 1000..target + 6500)
+        }
+
+        call("play").success()
+        awaitState("playing")
+        expectPlaybackAfter(0)
+        // Beyond the local player's 50 second buffer.
+        call("seek", mapOf("positionMs" to 75000)).success()
+        expectPlaybackAfter(75000)
+        call("pause").success()
+        call("seek", mapOf("positionMs" to 8000)).success()
+        Thread.sleep(350)
+        assertEquals(8000.0, position().toDouble(), 180.0)
+        call("play").success()
+        expectPlaybackAfter(8000)
     }
 
     @Test fun bundledAlacDecoderPlaysAndSeeks() {

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 
 /// A count update leaves the destination icon and the rest of the bar intact.
 class NavigationBadge extends ConsumerWidget {
@@ -21,7 +22,7 @@ class NavigationBadge extends ConsumerWidget {
     final count = watchCount(ref);
     final badge = Badge(
       isLabelVisible: count > 0,
-      label: Text('$count'),
+      label: RollingCountText('$count'),
       child: child,
     );
     return animate ? AnimatedBadge(count: count, child: badge) : badge;
@@ -36,7 +37,10 @@ abstract class _SelectedIconState<T extends StatefulWidget> extends State<T>
     with SingleTickerProviderStateMixin {
   static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
-  late final AnimationController _controller = AnimationController(vsync: this);
+  // A late frame should move the glyph and its selection pill together.
+  late final AnimationController _controller = AnimationController(
+    vsync: SteadyStartTicks(this),
+  );
   late final CurvedAnimation spatial = CurvedAnimation(
     parent: _controller,
     curve: Curves.linear,
@@ -45,13 +49,11 @@ abstract class _SelectedIconState<T extends StatefulWidget> extends State<T>
     parent: _controller,
     curve: Curves.linear,
   );
-  bool _started = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
+    if (_controller.isCompleted) return;
     final move = AppMotion.spatialFast(context, _still);
     final fade = AppMotion.effectsFast(context, _still);
     final length = move.duration > fade.duration
@@ -61,6 +63,7 @@ abstract class _SelectedIconState<T extends StatefulWidget> extends State<T>
       _controller.value = 1;
       return;
     }
+    if (_controller.isAnimating) return;
     double part(Duration duration) =>
         duration.inMicroseconds / length.inMicroseconds;
     spatial.curve = Interval(0, part(move.duration), curve: move.curve);

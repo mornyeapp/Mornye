@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
@@ -18,8 +20,12 @@ import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show MediaRowColumns, mediaRowColumns;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 class ArtistConcertsScreen extends StatefulWidget {
   const ArtistConcertsScreen({
@@ -80,6 +86,7 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
             scrolledUnderElevation: 0,
+            flexibleSpace: desktopRowFrost(context),
             leadingWidth: 64,
             leading: Padding(
               padding: const EdgeInsetsDirectional.only(start: 8),
@@ -147,13 +154,33 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
     final textTheme = Theme.of(context).textTheme;
     final mornye = context.isMornye;
     final inset = wideListInset(context) + 24;
-    final locale = Localizations.localeOf(context).toString();
+    // Material's run starts at the page margin, as other boxed lists do.
+    final refreshed = materialRefreshedLayout(context);
+    final listInset = refreshed ? wideListInset(context) + 16 : inset;
+    final noPhoto = refreshed
+        ? ColoredBox(
+            color: scheme.surfaceContainerHigh,
+            child: Center(
+              child: AppIcon.adaptive(
+                Icons.person,
+                size: 56,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        : const AppIcon.adaptive(Icons.person, size: 56);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
             pinned: true,
             surfaceTintColor: Colors.transparent,
+            // Material's list passes under the bar, which frosts it.
+            backgroundColor: refreshed ? Colors.transparent : null,
+            scrolledUnderElevation: refreshed ? 0 : null,
+            flexibleSpace: refreshed
+                ? const FrostedBarSpace(child: SizedBox.expand())
+                : null,
             leadingWidth: 64,
             leading: Padding(
               padding: const EdgeInsetsDirectional.only(start: 12),
@@ -174,15 +201,12 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                     child: SizedBox.square(
                       dimension: 96,
                       child: widget.coverUrl == null || widget.coverUrl!.isEmpty
-                          ? const AppIcon.adaptive(Icons.person, size: 56)
+                          ? noPhoto
                           : CachedCoverImage(
                               imageUrl: widget.coverUrl!,
                               fit: BoxFit.cover,
                               memCacheWidth: 288,
-                              errorWidget: (_, _, _) => const AppIcon.adaptive(
-                                Icons.person,
-                                size: 56,
-                              ),
+                              errorWidget: (_, _, _) => noPhoto,
                             ),
                     ),
                   ),
@@ -233,135 +257,166 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                 ),
               ),
             )
+          else if (materialWideLayout(context))
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+              sliver: SliverLayoutInfoBuilder<double>(
+                select: (constraints) => constraints.crossAxisExtent,
+                builder: (context, width) {
+                  final count = widget.concerts.length;
+                  // From an 840 pane the dates read down two columns.
+                  final columns = mediaRowColumns(context, width);
+                  final perColumn = (count + columns - 1) ~/ columns;
+                  Widget run(int column) {
+                    final start = column * perColumn;
+                    final end = math.min(count, start + perColumn);
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        spacing: 2,
+                        children: [
+                          for (var index = start; index < end; index++)
+                            _row(
+                              context,
+                              widget.concerts[index],
+                              first: index == start,
+                              last: index == end - 1,
+                            ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  return SliverToBoxAdapter(
+                    child: columns < 2
+                        ? run(0)
+                        : MediaRowColumns.halves(width, [run(0), run(1)]),
+                  );
+                },
+              ),
+            )
           else
             SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: inset),
+              padding: EdgeInsets.symmetric(horizontal: listInset),
               sliver: SliverList.separated(
                 itemCount: widget.concerts.length,
                 separatorBuilder: (_, _) => mornye
                     ? const Divider(height: 1, indent: 60)
                     : const SizedBox(height: 2),
-                itemBuilder: (context, index) {
-                  final concert = widget.concerts[index];
-                  final date = DateFormat.MMMEd(locale).format(concert.date);
-                  final details = [
-                    if (concert.venue.isNotEmpty) concert.venue,
-                    DateFormat.y(locale).format(concert.date),
-                    date,
-                    if (concert.hasTime)
-                      DateFormat.Hm(locale).format(concert.date),
-                  ].join(' · ');
-                  final row = InkWell(
-                    onTap: () => _openConcert(context, concert),
-                    borderRadius: mornye ? BorderRadius.circular(12) : null,
-                    child: Padding(
-                      padding: mornye
-                          ? const EdgeInsets.symmetric(vertical: 5)
-                          : const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                      child: Row(
-                        children: [
-                          Semantics(
-                            label: date,
-                            excludeSemantics: true,
-                            child: Container(
-                              width: 48,
-                              padding: const EdgeInsets.symmetric(vertical: 3),
-                              decoration: BoxDecoration(
-                                color: mornye
-                                    ? scheme.surfaceContainerHigh
-                                    : scheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(9),
-                                border: mornye
-                                    ? Border.all(color: scheme.outlineVariant)
-                                    : null,
-                              ),
-                              child: Column(
-                                children: [
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      DateFormat.MMM(
-                                        locale,
-                                      ).format(concert.date),
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        color: scheme.primary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      DateFormat.d(locale).format(concert.date),
-                                      style: textTheme.headlineMedium?.copyWith(
-                                        height: 1.05,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  concert.location,
-                                  style: textTheme.bodyLarge,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  details,
-                                  maxLines:
-                                      MediaQuery.textScalerOf(
-                                            context,
-                                          ).scale(1) >
-                                          1.3
-                                      ? null
-                                      : 1,
-                                  overflow:
-                                      MediaQuery.textScalerOf(
-                                            context,
-                                          ).scale(1) >
-                                          1.3
-                                      ? null
-                                      : TextOverflow.ellipsis,
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                  if (mornye) return row;
-                  return Material(
-                    color: settingsGroupColor(context),
-                    clipBehavior: Clip.antiAlias,
-                    borderRadius: connectedRowRadius(
-                      context,
-                      first: index == 0,
-                      last: index == widget.concerts.length - 1,
-                    ),
-                    child: row,
-                  );
-                },
+                itemBuilder: (context, index) => _row(
+                  context,
+                  widget.concerts[index],
+                  first: index == 0,
+                  last: index == widget.concerts.length - 1,
+                ),
               ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
           const NavBarSliverSpacer(),
         ],
       ),
+    );
+  }
+
+  /// One date: the day on a small tile beside the city and the details.
+  Widget _row(
+    BuildContext context,
+    ArtistConcert concert, {
+    required bool first,
+    required bool last,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final mornye = context.isMornye;
+    final locale = Localizations.localeOf(context).toString();
+    final date = DateFormat.MMMEd(locale).format(concert.date);
+    final details = [
+      if (concert.venue.isNotEmpty) concert.venue,
+      DateFormat.y(locale).format(concert.date),
+      date,
+      if (concert.hasTime) DateFormat.Hm(locale).format(concert.date),
+    ].join(' · ');
+    final row = InkWell(
+      onTap: () => _openConcert(context, concert),
+      borderRadius: mornye ? BorderRadius.circular(12) : null,
+      child: Padding(
+        padding: mornye
+            ? const EdgeInsets.symmetric(vertical: 5)
+            : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Semantics(
+              label: date,
+              excludeSemantics: true,
+              child: Container(
+                width: 48,
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                decoration: BoxDecoration(
+                  color: mornye
+                      ? scheme.surfaceContainerHigh
+                      : scheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(9),
+                  border: mornye
+                      ? Border.all(color: scheme.outlineVariant)
+                      : null,
+                ),
+                child: Column(
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        DateFormat.MMM(locale).format(concert.date),
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: scheme.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        DateFormat.d(locale).format(concert.date),
+                        style: textTheme.headlineMedium?.copyWith(height: 1.05),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(concert.location, style: textTheme.bodyLarge),
+                  const SizedBox(height: 2),
+                  Text(
+                    details,
+                    maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.3
+                        ? null
+                        : 1,
+                    overflow: MediaQuery.textScalerOf(context).scale(1) > 1.3
+                        ? null
+                        : TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mornye) return row;
+    return Material(
+      color: settingsGroupColor(context),
+      clipBehavior: Clip.antiAlias,
+      borderRadius: connectedRowRadius(context, first: first, last: last),
+      child: row,
     );
   }
 

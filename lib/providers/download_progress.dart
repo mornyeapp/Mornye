@@ -93,6 +93,69 @@ class DownloadProgressSample {
   }
 }
 
+/// How far a run is: [done] of [total] songs, and [percent] of the whole,
+/// which stays under 100 until the run ends.
+typedef DownloadRun = ({int done, int total, int percent});
+
+int downloadRunPercent({
+  required int finished,
+  required Iterable<DownloadItem> items,
+}) => downloadRun(finished: finished, items: items).percent;
+
+/// Counts the [finished] downloads and what [items] still has to do.
+DownloadRun downloadRun({
+  required int finished,
+  required Iterable<DownloadItem> items,
+}) {
+  var total = finished;
+  var done = finished.toDouble();
+  for (final item in items) {
+    switch (item.status) {
+      case DownloadStatus.queued:
+        total++;
+      case DownloadStatus.downloading:
+        total++;
+        done += item.progress.clamp(0.0, 1.0);
+      case DownloadStatus.finalizing:
+        total++;
+        done += 1;
+      case DownloadStatus.completed ||
+          DownloadStatus.failed ||
+          DownloadStatus.skipped:
+        break;
+    }
+  }
+  return (
+    done: finished,
+    total: total,
+    percent: total == 0 ? 0 : (done * 100 / total).floor().clamp(0, 99),
+  );
+}
+
+/// How fast the running downloads are together and, when no other song waits
+/// behind them and their sizes are known, how long they still take.
+({double speedMBps, Duration? left}) downloadPace(
+  Iterable<DownloadItem> items,
+) {
+  var speed = 0.0;
+  var bytesLeft = 0;
+  var known = true;
+  for (final item in items) {
+    if (item.status == DownloadStatus.queued) known = false;
+    if (item.status != DownloadStatus.downloading) continue;
+    speed += item.speedMBps;
+    if (item.bytesTotal <= 0) known = false;
+    bytesLeft += item.bytesTotal - item.bytesReceived;
+  }
+  final seconds = known && speed > 0 && bytesLeft > 0
+      ? (bytesLeft / (speed * 1024 * 1024)).ceil()
+      : 0;
+  return (
+    speedMBps: speed,
+    left: seconds > 0 ? Duration(seconds: seconds) : null,
+  );
+}
+
 /// Tracks sampling cadence and notification deduplication for one queue run.
 /// Platform calls remain in the orchestrator; this policy is platform-neutral.
 class DownloadProgressTracker {

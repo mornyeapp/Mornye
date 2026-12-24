@@ -14,6 +14,7 @@ struct PlayerWidgetState: Codable {
     var artworkName = ""
 
     static let kind = "MornyePlayer"
+    static let playbackControlKind = "MornyePlayback"
     static var container: URL? {
         let group = Bundle.main.object(forInfoDictionaryKey: "PlayerWidgetAppGroup") as? String
             ?? "group.com.zarz.mornye"

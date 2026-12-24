@@ -9,6 +9,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 /// Keeps the built-in methods: no cache, no network.
 class _OfflineConfig extends AppRemoteConfigService {
@@ -108,6 +109,55 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a Material phone lists the methods in one group', (
+    tester,
+  ) async {
+    final copied = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: DonatePage(remoteConfigService: _OfflineConfig()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final methods = DonateConfig.fallback().methods;
+    expect(find.byType(AppContentCard), findsNothing);
+    final group = find.ancestor(
+      of: find.text(methods.first.title),
+      matching: find.byType(SettingsGroup),
+    );
+    for (final method in methods) {
+      expect(
+        find.descendant(of: group, matching: find.text(method.title)),
+        findsOneWidget,
+      );
+    }
+
+    final wallet = methods.firstWhere((method) => method.isWallet);
+    await tester.tap(find.text(wallet.title));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(copied, [wallet.walletAddress]);
   });
 
   testWidgets('the desktop form lists the methods as link rows', (

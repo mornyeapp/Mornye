@@ -61,6 +61,15 @@ class ProfileAvatar extends StatelessWidget {
     );
     final decodeWidth = (diameter * MediaQuery.devicePixelRatioOf(context))
         .ceil();
+    // A verified file may still need a frame to decode. Keep the same
+    // initial in place until the photo can actually be painted.
+    Widget showPhoto(
+      BuildContext context,
+      Widget child,
+      int? frame,
+      bool sync,
+    ) => frame == null ? fallback : child;
+
     return ExcludeSemantics(
       child: ClipOval(
         child: SizedBox.square(
@@ -70,6 +79,7 @@ class ProfileAvatar extends StatelessWidget {
                   photo!,
                   fit: BoxFit.cover,
                   cacheWidth: decodeWidth,
+                  frameBuilder: showPhoto,
                   errorBuilder: (_, _, _) => fallback,
                 )
               : photoPath != null
@@ -77,6 +87,7 @@ class ProfileAvatar extends StatelessWidget {
                   File(photoPath!),
                   fit: BoxFit.cover,
                   cacheWidth: decodeWidth,
+                  frameBuilder: showPhoto,
                   errorBuilder: (_, _, _) => fallback,
                 )
               : fallback,
@@ -102,7 +113,7 @@ class HomeProfileButton extends ConsumerWidget {
         visualDensity: VisualDensity.standard,
         onPressed: () => ShellNavigationService.requestTab(ShellTab.settings),
         icon: ProfileAvatar(
-          name: profile?.name ?? '',
+          name: profile?.name ?? ref.watch(userProfileNameProvider),
           photoPath: profile?.photoPath,
           size: 44,
         ),

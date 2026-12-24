@@ -361,41 +361,41 @@ class _TranscriptOptionsButtonState
       (line) => line?.trim().isNotEmpty == true,
     );
     final l10n = context.l10n;
-    final colorScheme = widget.colorScheme;
-    final foreground = _open ? colorScheme.surface : colorScheme.onSurface;
-    return Builder(
-      builder: (buttonContext) => AppIconButton.filledTonal(
-        key: const ValueKey('transcript-options'),
-        tooltip: job == null
-            ? l10n.transcriptOptions
-            : transcriptJobLabel(l10n, job),
-        icon: job == null
-            ? const AppIcon.adaptive(Icons.tune_rounded)
-            : SizedBox.square(
-                dimension: 20,
-                child: AppProgressIndicator.circular(
-                  key: const ValueKey('transcript-job-progress'),
-                  value: job.percent == 0 ? null : job.percent / 100,
-                  color: foreground,
-                  strokeWidth: 2.5,
-                  wavy: false,
-                ),
-              ),
-        style: IconButton.styleFrom(
-          foregroundColor: foreground,
-          backgroundColor: colorScheme.onSurface.withValues(
-            alpha: _open ? 0.85 : 0.16,
+    // Tinted as the lyrics options button, easing while the menu is open.
+    return PlayerOptionsTint(
+      colorScheme: widget.colorScheme,
+      open: _open,
+      builder: (buttonContext, foreground, background) =>
+          AppIconButton.filledTonal(
+            key: const ValueKey('transcript-options'),
+            tooltip: job == null
+                ? l10n.transcriptOptions
+                : transcriptJobLabel(l10n, job),
+            icon: job == null
+                ? const AppIcon.adaptive(Icons.tune_rounded)
+                : SizedBox.square(
+                    dimension: 20,
+                    child: AppProgressIndicator.circular(
+                      key: const ValueKey('transcript-job-progress'),
+                      value: job.percent == 0 ? null : job.percent / 100,
+                      color: foreground,
+                      strokeWidth: 2.5,
+                      wavy: false,
+                    ),
+                  ),
+            style: IconButton.styleFrom(
+              foregroundColor: foreground,
+              backgroundColor: background,
+            ),
+            onPressed: () => _showMenu(
+              buttonContext,
+              media,
+              data,
+              chapters: chapters,
+              translated: translated == true,
+              job: job,
+            ),
           ),
-        ),
-        onPressed: () => _showMenu(
-          buttonContext,
-          media,
-          data,
-          chapters: chapters,
-          translated: translated == true,
-          job: job,
-        ),
-      ),
     );
   }
 

@@ -73,6 +73,16 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIsNone(notes.written_notes("## [5.4.0]\n\n## [5.3.0]\n- x", "v5.4.0"))
         self.assertIsNone(notes.written_notes("", "v5.4.0"))
 
+    def test_a_long_commit_list_is_cut_to_what_a_release_holds(self):
+        commits = "\n".join(f"- commit number {i} with some words" for i in range(9000))
+        text = notes.body("- **One**: Note", commits)
+        self.assertLessEqual(len(text), notes.BODY_LIMIT)
+        self.assertGreater(len(text), notes.BODY_LIMIT - 1000)
+        shown = text.count("- commit number")
+        self.assertIn(f"...and {9000 - shown} more, listed under Full Changelog.", text)
+        self.assertTrue(text.endswith("</details>"))
+        self.assertEqual(notes.shortened("- one\n- two", 200), "- one\n- two")
+
     def test_the_commit_list_loses_its_heading_and_footer(self):
         commits = notes.commit_list(COMMITS)
         self.assertTrue(commits.startswith("### New Features"))

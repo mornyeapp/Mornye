@@ -151,6 +151,46 @@ void main() {
     );
   });
 
+  for (final device in ['phone', 'tablet', 'computer']) {
+    testWidgets('a Material $device groups the facts under quiet labels', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = device == 'phone'
+            ? const Size(1080, 2340)
+            : const Size(2560, 1600)
+        ..devicePixelRatio = device == 'phone' ? 2.75 : 2;
+      addTearDown(tester.view.reset);
+      debugDesktopPlatformOverride = device == 'computer';
+      await open(
+        tester,
+        mornye: false,
+        item: _item.copyWith(
+          extras: {
+            ..._item.extras!,
+            'format': 'flac',
+            'sample_rate': 96000,
+            'bit_depth': 24,
+          },
+        ),
+      );
+      expect(find.text('Metadata'), findsOneWidget);
+      expect(find.text('Audio'), findsOneWidget);
+      // No release facts, so no empty Release group.
+      expect(find.text('Release'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Metadata')).dy,
+        lessThan(tester.getTopLeft(find.text('An album')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Audio')).dy,
+        greaterThan(tester.getTopLeft(find.text('An album')).dy),
+      );
+      expect(find.text('An album'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final desktop in [false, true]) {
     testWidgets('the Mornye ${desktop ? 'dialog' : 'sheet'} ends at its '
         'last row', (tester) async {

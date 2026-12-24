@@ -9,9 +9,15 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
 
 - Android asks for USB permission; the engine, not the Activity, owns the
   connection. Permission denial and absent hardware leave PCM on normal output.
-- One Rust worker owns libusb, its claimed interfaces, four isochronous output
-  transfers, and a separate explicit-feedback transfer. The bounded queue holds
-  approximately 200 ms of audio (minimum 256 KiB). There is no resampling or gain.
+- One Rust worker owns libusb, its claimed interfaces, and the isochronous
+  transfers. The decoded audio queue holds 1.5 seconds (minimum 256 KiB).
+  To cover brief scheduling delays, the worker can schedule up to 32 ms of
+  audio on the bus. Only complete transfers of music extend the original
+  four transfers. The transport applies no resampling or gain.
+- With an explicit feedback endpoint, the window starts at four transfers
+  and grows by one per steady reading. A failed reading or rate correction
+  over 1% after expansion brings it back to four for the rest of that run.
+  Already submitted audio plays out. Pause and seek reset the window.
 - UAC1 fixed rates are verified from descriptors; variable UAC1/UAC2 rates are
   read back from the endpoint/clock. Implicit feedback, ambiguous clocks, and
   multiple configurations fail closed. Endpoint capacities bound packet sizes.
@@ -21,6 +27,9 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
   the kernel's own driver: it is counted (`lost_transfers`) and the output
   goes on. The output ends when the device reports it left, or when no
   transfer got through for one second.
+- `queue_drains` counts refills where every transfer had completed with music
+  still waiting. It can flag scheduling pressure even with zero lost transfers.
+  It does not measure the audible duration of a gap.
 - Every native transfer is cancelled and acknowledged before its memory is
   freed. The worker joins before Android closes the original USB descriptor.
   Interfaces are released and the kernel driver reattached automatically.
@@ -71,6 +80,10 @@ settings; no product-name match or assumption that PCM support implies DSD:
 | 16d0:071a (Amanero Combo384) | 2 | 019b, 0203 | U32 BE |
 | 2772:0230 (Pro-Ject Pre Box S2 Digital) | 2 | any | U32 BE |
 | 20b1:3089 (Mola-Mola) | 2 | any | U32 BE |
+| 2fc6:f082 (iFi USB Audio SE / Uno) | 4 | any | U32 BE |
+
+On the iFi Uno, alternate 4 must advertise UAC2 Type I RAW_DATA. A PCM-only
+alternate with the same number remains available for PCM and opt-in DoP.
 
 DoP is a separate opt-in for a DAC explicitly known to support it; USB audio
 descriptors do not announce DoP support. Keep it disabled for ordinary USB

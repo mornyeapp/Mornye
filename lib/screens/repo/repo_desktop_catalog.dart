@@ -35,7 +35,7 @@ List<Widget> repoDesktopCatalogSlivers(
   BuildContext context, {
   required List<RepoExtension> extensions,
   required double edge,
-  required String? downloadingId,
+  required Set<String> busyIds,
   required bool showRepository,
   required bool showCategory,
   required IconData Function(String category) categoryIcon,
@@ -64,7 +64,7 @@ List<Widget> repoDesktopCatalogSlivers(
             ? repoCategoryLabel(context, ext.category)
             : null,
         showRepository: showRepository,
-        isDownloading: downloadingId == ext.id,
+        isDownloading: busyIds.contains(ext.id),
         actionWidth: actionWidth,
         showRule: !last,
         onInstall: () => onInstall(ext),

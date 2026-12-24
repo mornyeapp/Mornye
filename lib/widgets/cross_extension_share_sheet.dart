@@ -2,9 +2,13 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/error_card.dart' show EmptyState;
+import 'package:mornye/widgets/song_action_sheet.dart' show SheetGroupInset;
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton;
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -44,10 +48,12 @@ List<CrossExtensionShareResult> sortCrossExtensionResults(
 Rect shareOriginOf(BuildContext context) {
   final box = context.findRenderObject();
   if (box is RenderBox && box.attached && box.hasSize) {
-    return box.localToGlobal(Offset.zero) & box.size;
+    return AdaptiveUiScale.windowRectOf(context, box);
   }
   return Rect.fromCenter(
-    center: MediaQuery.sizeOf(context).center(Offset.zero),
+    center:
+        MediaQuery.sizeOf(context).center(Offset.zero) *
+        AdaptiveUiScale.of(context),
     width: 1,
     height: 1,
   );
@@ -154,14 +160,29 @@ class _CrossExtensionShareSheetState
         }
 
         final results = snapshot.data ?? const [];
+        final emptyTitle = widget.share && widget.type == 'track'
+            ? context.l10n.shareSongLinkNoServices
+            : context.l10n.shareSheetNoExtensions;
+        if (results.isEmpty && materialRefreshedLayout(context)) {
+          // The shared empty row, as the download sheet's. It scrolls so a
+          // wide screen's centred state keeps to its own height.
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(bottom: context.tokens.gapLg),
+            child: SheetGroupInset(
+              child: EmptyState(
+                icon: Icons.link_off_rounded,
+                title: emptyTitle,
+                inline: true,
+              ),
+            ),
+          );
+        }
         if (results.isEmpty) {
           return SizedBox(
             height: 180,
             child: Center(
               child: Text(
-                widget.share && widget.type == 'track'
-                    ? context.l10n.shareSongLinkNoServices
-                    : context.l10n.shareSheetNoExtensions,
+                emptyTitle,
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
@@ -273,7 +294,10 @@ class _CrossExtensionShareTile extends StatelessWidget {
     }
 
     final tile = AppSheetOption(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+      // A phone row starts where the other rows of a sheet group do.
+      contentPadding: materialPhoneLayout(context)
+          ? null
+          : const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
       leading: Container(
         width: 44,
         height: 44,

@@ -5,6 +5,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,15 +16,20 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
+import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -268,6 +275,119 @@ void main() {
       expect(tester.testTextInput.isVisible, isFalse);
       expect(controller.text, 'Album');
     });
+
+    testWidgets('a compact Material field keeps its search icon clear of '
+        'the round end', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      for (final direction in TextDirection.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: Directionality(
+              textDirection: direction,
+              child: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 220,
+                    child: AppSearchField(
+                      controller: controller,
+                      hintText: 'Find in Library',
+                      clearTooltip: 'Clear',
+                      onClear: () {},
+                      compact: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final field = tester.getRect(find.byType(AppSearchField));
+        final icon = tester.getRect(findAppIcon(Icons.search));
+        final hint = tester.getRect(find.text('Find in Library'));
+        expect(field.height, AppSearchField.compactHeight);
+        expect(icon.center.dy, field.center.dy);
+        if (direction == TextDirection.ltr) {
+          expect(icon.left - field.left, AppSearchField.compactIconInset);
+          expect(hint.left, greaterThan(icon.right));
+        } else {
+          expect(field.right - icon.right, AppSearchField.compactIconInset);
+          expect(hint.right, lessThan(icon.left));
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+      testWidgets('a compact Material field in a toned toolbar keeps its clear '
+          'button plain and inside the focus ring (${platform.name})', (
+        tester,
+      ) async {
+        final controller = TextEditingController(text: 're');
+        addTearDown(controller.dispose);
+        final theme = AppTheme.dark().copyWith(
+          platform: platform,
+          materialTapTargetSize: platform == TargetPlatform.macOS
+              ? MaterialTapTargetSize.shrinkWrap
+              : MaterialTapTargetSize.padded,
+        );
+        final tone = barControlStyle(theme.colorScheme);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Center(
+                child: IconButtonTheme(
+                  data: IconButtonThemeData(style: tone),
+                  child: AppIconButtonTone(
+                    style: tone,
+                    child: SizedBox(
+                      width: 220,
+                      child: AppSearchField(
+                        controller: controller,
+                        hintText: 'Find in Library',
+                        clearTooltip: 'Clear',
+                        onClear: () {},
+                        compact: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final field = tester.getRect(find.byType(AppSearchField));
+        final circle = find.descendant(
+          of: find.byType(AppIconButton),
+          matching: find.byType(Material),
+        );
+        final box = tester.getRect(circle.first);
+        expect(field.height, AppSearchField.compactHeight);
+        expect(box.size, const Size.square(28));
+        expect(box.center.dy, field.center.dy);
+        expect(
+          tester.widget<Material>(circle.first).color ?? Colors.transparent,
+          Colors.transparent,
+        );
+        if (platform == TargetPlatform.macOS) {
+          // As far from the end as from the top, so the arcs run parallel.
+          expect(field.right - box.right, box.top - field.top);
+        } else {
+          expect(field.right - box.right, greaterThan(4));
+        }
+        // The whole height of the field takes the tap on a touch screen.
+        await tester.tapAt(
+          platform == TargetPlatform.android
+              ? Offset(box.center.dx, field.top + 2)
+              : box.center,
+        );
+        await tester.pump();
+        expect(controller.text, isEmpty);
+      });
+    }
 
     testWidgets('a field beside toolbar buttons is as tall as they are in '
         'Mornye only', (tester) async {
@@ -538,11 +658,11 @@ void main() {
       final appBar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
       expect(appBar.leadingWidth, kToolbarHeight + 12);
       expect(appBar.actionsPadding, const EdgeInsetsDirectional.only(end: 12));
-      final leadingPadding = appBar.leading! as Padding;
-      expect(
-        leadingPadding.padding,
-        const EdgeInsetsDirectional.only(start: 12),
+      final back = find.descendant(
+        of: find.byType(BarBackButton),
+        matching: find.byType(AppIconButton),
       );
+      expect(tester.getTopLeft(back).dx, 12);
     });
   });
 
@@ -554,7 +674,8 @@ void main() {
         _hostSliver(const AppSliverHeader.tabRoot(title: 'Library')),
       );
 
-      expect(find.text('Library'), findsOneWidget);
+      // The large line, and the bar's word it hands over to.
+      expect(find.text('Library'), findsAtLeastNWidgets(1));
       expect(findAppIcon(Icons.arrow_back), findsNothing);
     });
 
@@ -585,20 +706,69 @@ void main() {
 
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(find.text('Downloads'), findsOneWidget);
+      // The large line, and the bar's word it hands over to.
+      expect(find.text('Downloads'), findsAtLeastNWidgets(1));
 
       await tester.tap(findAppIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
       expect(find.text('Downloads'), findsNothing);
     });
 
-    testWidgets('expanded title uses the shared type ramp', (tester) async {
+    testWidgets('a Material phone title is 34/40, bold and tight', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _hostSliver(const AppSliverHeader.tabRoot(title: 'Home')),
       );
 
-      final style = tester.widget<Text>(find.text('Home')).style!;
-      expect(style.fontSize, AppTokens.standard.headerExpandedTitleSize);
+      // The large line, before the bar's word.
+      final style = tester.widget<Text>(find.text('Home').first).style!;
+      expect(style.fontSize, 34);
+      expect(style.height! * style.fontSize!, closeTo(40, 0.001));
+      expect(style.fontWeight, FontWeight.w700);
+      expect(style.letterSpacing, -0.8);
+    });
+
+    testWidgets('a collapsed Material header paints no band of its own', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: CustomScrollView(
+              controller: controller,
+              slivers: const [
+                AppSliverHeader.page(title: 'Downloads'),
+                SliverToBoxAdapter(child: SizedBox(height: 1200)),
+              ],
+            ),
+          ),
+        ),
+      );
+      controller.jumpTo(AppTokens.standard.headerExpandedHeight);
+      // The bar's word comes in on the latch.
+      await tester.pumpAndSettle();
+
+      final word = find.descendant(
+        of: find.byType(MarkTitle),
+        matching: find.text('Downloads'),
+      );
+      final bands = tester.widgetList<ColoredBox>(
+        find.ancestor(of: word, matching: find.byType(ColoredBox)),
+      );
+      // No band paints behind the collapsed title; the page passes under
+      // it and the bar's frost treats it.
+      expect(bands.where((band) => band.color.a > 0), isEmpty);
+      final bar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
+      expect(bar.backgroundColor, Colors.transparent);
+      expect(find.byType(TopBarFrost), findsOneWidget);
+      expect(
+        tester.widget<Text>(word).style?.fontSize,
+        AppTokens.standard.headerCollapsedTitleSize,
+      );
     });
 
     // A flip phone's cover screen has no height for a large title.
@@ -655,9 +825,13 @@ void main() {
           );
 
           controller.jumpTo(AppTokens.standard.headerExpandedHeight);
-          await tester.pump();
+          await tester.pumpAndSettle();
 
-          final title = find.text('Metadata');
+          // The bar's word, which the large line hands the title to.
+          final title = find.descendant(
+            of: find.byType(MarkTitle),
+            matching: find.text('Metadata'),
+          );
           final backIcon = findAppIcon(Icons.arrow_back);
           expect(
             tester.getRect(title).overlaps(tester.getRect(backIcon)),
@@ -709,7 +883,8 @@ void main() {
             )
             // A theme change is animated.
             .then((_) => tester.pumpAndSettle())
-            .then((_) => tester.getRect(find.text('Home')));
+            // The large line; a Material bar's word comes after it.
+            .then((_) => tester.getRect(find.text('Home').first));
       }
 
       final title = await titleRect(mornye: true);
@@ -836,6 +1011,10 @@ void main() {
     testWidgets(
       'collapsing header picture-scales during intermediate scroll frames',
       (tester) async {
+        // A TV keeps the collapsing header; refreshed Material hands its
+        // title over instead.
+        debugAndroidTvOverride = true;
+        addTearDown(() => debugAndroidTvOverride = null);
         final controller = ScrollController();
         addTearDown(controller.dispose);
         await tester.pumpWidget(
@@ -876,10 +1055,8 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(
-          tester.widget<Text>(find.text('Library')).style?.fontSize,
-          AppTokens.standard.headerExpandedTitleSize,
-        );
+        // The Material phone's expanded title size.
+        expect(tester.widget<Text>(find.text('Library')).style?.fontSize, 34);
 
         // Fully collapsed returns to crisp native collapsed font size.
         controller.jumpTo(AppTokens.standard.headerExpandedHeight);
@@ -1144,10 +1321,68 @@ void main() {
 
       final cardRect = tester.getRect(find.byType(AppContentCard));
       final trailingRect = tester.getRect(find.byKey(trailingKey));
-      // The card's render box includes its 8dp flat-row margin; content is
-      // inset another 6dp from the painted card edge.
-      expect(cardRect.right - trailingRect.right, 14);
+      // A 4dp margin and 12dp of padding end the content on the 16dp page
+      // margin, with the highlight 12dp beyond it.
+      expect(cardRect.right - trailingRect.right, 16);
     });
+
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('a skipped dense Library box keeps the laid-out row height '
+          '(text scale $scale)', (tester) async {
+        final subtitle = Text(
+          'Artist · 24-bit',
+          maxLines: 1,
+          style: AppTheme.light().textTheme.bodyMedium,
+        );
+        // A row inside a run, as the Library lays its songs out.
+        final card = TrackCardSegment(
+          first: false,
+          last: false,
+          child: TrackCard(
+            dense: true,
+            leading: const SizedBox.square(dimension: materialRowCoverSize),
+            title: 'Song',
+            subtitle: subtitle,
+            trailing: const SizedBox.square(dimension: 48),
+          ),
+        );
+        final skipped = TrackCardSegment(
+          first: false,
+          last: false,
+          child: TrackCard.measureLibraryRow(
+            title: 'Song',
+            subtitle: subtitle,
+            dense: true,
+            leadingSize: materialRowCoverSize,
+          ),
+        );
+        await tester.pumpWidget(
+          host(
+            MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: SizedBox(
+                width: 390,
+                child: Column(
+                  children: [
+                    KeyedSubtree(key: const Key('laid-out'), child: card),
+                    KeyedSubtree(key: const Key('measured'), child: skipped),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        final laidOut = tester.getSize(find.byKey(const Key('laid-out')));
+        expect(
+          tester.getSize(find.byKey(const Key('measured'))).height,
+          laidOut.height,
+        );
+        if (scale == 1.0) {
+          // 52dp cover, 8dp above and below, 1dp margins: 70dp apart.
+          expect(laidOut.height, 70);
+        }
+      });
+    }
 
     testWidgets('grid variant is a real button with a semantic label', (
       tester,
@@ -1238,19 +1473,126 @@ void main() {
       await tester.tap(button);
       expect(taps, 1);
     });
+
+    for (final (mornye, compact, direction) in [
+      (false, false, TextDirection.ltr),
+      (false, false, TextDirection.rtl),
+      (false, true, TextDirection.ltr),
+      (true, false, TextDirection.ltr),
+    ]) {
+      testWidgets('grid play action keeps hover and press on its circle '
+          '(Mornye: $mornye, compact: $compact, ${direction.name})', (
+        tester,
+      ) async {
+        final boundary = GlobalKey();
+        var taps = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            home: Directionality(
+              textDirection: direction,
+              child: Center(
+                child: RepaintBoundary(
+                  key: boundary,
+                  child: Material(
+                    color: Colors.black,
+                    child: TrackGridPlayButton(
+                      tooltip: 'Play Song by Artist',
+                      onPressed: () => taps++,
+                      compact: compact,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final button = find.byType(TrackGridPlayButton);
+        final size = tester.getSize(button);
+        final radius =
+            (compact
+                ? TrackGridPlayButton.compactDiameter
+                : TrackGridPlayButton.visualDiameter) /
+            2;
+        final center = Offset(
+          direction == TextDirection.ltr ? size.width - radius : radius,
+          size.height - radius,
+        );
+
+        // The colour near the circle's top edge, clear of the glyph; no pixel
+        // outside the circle may be painted.
+        Future<Color> circleColor(String state) async {
+          final render =
+              boundary.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final bytes = (await tester.runAsync(() async {
+            final image = await render.toImage();
+            final data = await image.toByteData();
+            image.dispose();
+            return data;
+          }))!;
+          final width = size.width.round();
+          Color at(int x, int y) {
+            final i = (y * width + x) * 4;
+            return Color.fromARGB(
+              bytes.getUint8(i + 3),
+              bytes.getUint8(i),
+              bytes.getUint8(i + 1),
+              bytes.getUint8(i + 2),
+            );
+          }
+
+          final stray = [
+            for (var y = 0; y < size.height.round(); y++)
+              for (var x = 0; x < width; x++)
+                if ((Offset(x + 0.5, y + 0.5) - center).distance > radius + 1 &&
+                    at(x, y) != const Color(0xFF000000))
+                  (x, y),
+          ];
+          expect(stray, isEmpty, reason: '$state paints beside the circle');
+          return at(center.dx.round(), (center.dy - radius + 4).round());
+        }
+
+        final rest = await circleColor('rest');
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(button));
+        await tester.pumpAndSettle();
+        final hover = await circleColor('hover');
+        await mouse.down(tester.getCenter(button));
+        await tester.pump(const Duration(milliseconds: 200));
+        final press = await circleColor('press');
+        await mouse.up();
+        await tester.pumpAndSettle();
+
+        // Mornye has no hover fill; both styles show the press.
+        expect(hover, mornye ? rest : isNot(rest));
+        expect(press, isNot(rest));
+
+        // The hit box reaches past the circle.
+        expect(taps, 1);
+        await tester.tapAt(
+          tester.getRect(button).topCenter + const Offset(0, 2),
+        );
+        expect(taps, 2);
+      });
+    }
   });
 
   group('selection bar', () {
     test(
       'selection bars and menu popups use their dedicated overlay hosts',
       () {
-        // Menus and the mini player drag preview own their overlay lifecycle;
-        // they are not selection bars.
+        // Menus, the mini player drag preview and the cover that flies to the
+        // mini player own their overlay lifecycle; they are not selection bars.
         const overlayHosts = {
           'selection_bottom_bar.dart',
           'app_menu_button.dart',
           'context_menu.dart',
           'mini_player.dart',
+          'mini_player_handoff.dart',
         };
         final offenders = _libSources()
             .where(

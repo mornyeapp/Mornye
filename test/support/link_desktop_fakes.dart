@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:mornye/models/download_history.dart';
@@ -20,6 +21,7 @@ import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 import 'package:mornye/services/link/desktop/link_web_covers.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/link_host_router.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 
@@ -45,6 +47,14 @@ class FakeLinkBackend implements LinkDesktopBackend {
   Completer<void>? catalogGate;
   Completer<void>? stopGate;
 
+  /// Holds [setPermissions] open while set; [keptPermissions] is what the
+  /// server keeps of the choices it gets.
+  Completer<void>? permissionsGate;
+  Set<LinkPermission> Function(Set<LinkPermission> chosen)? keptPermissions;
+
+  /// Holds the next answer of [devices], read when it was asked.
+  Completer<void>? devicesGate;
+
   /// Whether each audio file embeds a picture; missing ones answer null.
   Map<String, bool> pictures = {};
   final probed = <List<String>>[];
@@ -55,6 +65,9 @@ class FakeLinkBackend implements LinkDesktopBackend {
     pin: '123456',
     expiresMs: DateTime.now().millisecondsSinceEpoch + 300000,
     fingerprint: fakeFingerprint,
+    secret: '0f' * 16,
+    serverId: 'server-1',
+    addresses: const ['https://192.168.18.5:47710'],
   );
 
   final _requests = StreamController<LinkRequestEvent>.broadcast();
@@ -101,7 +114,19 @@ class FakeLinkBackend implements LinkDesktopBackend {
   void message(String deviceId, Map<String, dynamic> message) =>
       _messages.add(LinkMessageEvent(deviceId: deviceId, message: message));
 
-  void connect(List<LinkClientInfo> clients) => _clients.add(clients);
+  void connect(List<LinkClientInfo> clients) {
+    final now = {for (final client in clients) client.deviceId};
+    _left
+      ..addAll(_connected.difference(now))
+      ..removeAll(now);
+    _connected = now;
+    _clients.add(clients);
+  }
+
+  /// Devices that were connected and left: as in Rust, nothing reaches
+  /// them and [send] counts 0.
+  final _left = <String>{};
+  var _connected = <String>{};
 
   void pairingEvent(LinkPairingEvent event) => _pairing.add(event);
 
@@ -170,7 +195,11 @@ class FakeLinkBackend implements LinkDesktopBackend {
   @override
   Future<List<LinkPairedDevice>> devices() async {
     calls.add('devices');
-    return deviceList;
+    final read = deviceList;
+    final gate = devicesGate;
+    devicesGate = null;
+    await gate?.future;
+    return read;
   }
 
   @override
@@ -180,6 +209,21 @@ class FakeLinkBackend implements LinkDesktopBackend {
       for (final device in deviceList)
         if (device.deviceId != deviceId) device,
     ];
+  }
+
+  @override
+  Future<Set<LinkPermission>> setPermissions(
+    String deviceId,
+    Set<LinkPermission> permissions,
+  ) async {
+    calls.add('setPermissions:$deviceId:${linkPermissionsToJson(permissions)}');
+    await permissionsGate?.future;
+    final kept = keptPermissions?.call(permissions) ?? permissions;
+    deviceList = [
+      for (final device in deviceList)
+        device.deviceId == deviceId ? device.withPermissions(kept) : device,
+    ];
+    return kept;
   }
 
   @override
@@ -194,14 +238,36 @@ class FakeLinkBackend implements LinkDesktopBackend {
     Object? result,
     LinkException? error,
   }) async {
-    replies.add((requestId: requestId, result: result, error: error));
+    final answer = (requestId: requestId, result: result, error: error);
+    replies.add(answer);
+    _answers.add(answer);
   }
 
   @override
   Future<int> send(Map<String, dynamic> message, {String? deviceId}) async {
-    sent.add((message: message, deviceId: deviceId));
+    final entry = (message: message, deviceId: deviceId);
+    sent.add(entry);
+    if (deviceId != null && _left.contains(deviceId)) return 0;
+    _sends.add(entry);
     return delivered;
   }
+
+  final _answers =
+      StreamController<
+        ({String requestId, Object? result, LinkException? error})
+      >.broadcast(sync: true);
+  final _sends =
+      StreamController<
+        ({Map<String, dynamic> message, String? deviceId})
+      >.broadcast(sync: true);
+
+  /// Each answer to a request, as it is given.
+  Stream<({String requestId, Object? result, LinkException? error})>
+  get answers => _answers.stream;
+
+  /// Each message sent to the devices, as it is sent.
+  Stream<({Map<String, dynamic> message, String? deviceId})> get sends =>
+      _sends.stream;
 
   @override
   Future<List<bool?>> embeddedPictures(List<String> paths) async {
@@ -301,6 +367,10 @@ class FakeLinkPlayer implements LinkPlayerPort {
 
   @override
   Future<void> removeQueueItem(int index) async => calls.add('remove:$index');
+
+  @override
+  Future<void> removeQueueItems(List<int> indexes) async =>
+      calls.add('remove:${indexes.join(',')}');
 
   @override
   Future<void> playQueue(
@@ -548,6 +618,10 @@ List<Override> linkHostOverrides({
   LinkTransferDownloads? transferDownloads,
   LinkWebCovers? webCovers,
 }) => [
+  // Moves keep their time with the test's fake clock.
+  linkHostClockProvider.overrideWithValue(
+    () => clock.now().millisecondsSinceEpoch,
+  ),
   linkWebCoversProvider.overrideWithValue(webCovers ?? FakeLinkWebCovers()),
   if (transferDownloads != null)
     linkTransferDownloadsProvider.overrideWithValue(transferDownloads),

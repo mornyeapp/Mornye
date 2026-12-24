@@ -14,9 +14,13 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_appearance.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// Where the person arranges Home: which sections show and in what order.
 /// Every change applies at once.
@@ -27,13 +31,14 @@ class HomeLayoutPage extends ConsumerWidget {
   /// sections keep their places in the saved order.
   void _reorder(
     WidgetRef ref,
-    bool Function(HomeSection) available,
+    List<HomeSection> Function(HomeLayout) sectionsOf,
+    bool Function(HomeSection) movable,
     int from,
     int to,
   ) {
     final layout = ref.read(settingsProvider).homeLayout;
-    final all = layout.sections;
-    final listed = all.where(available).toList();
+    final all = sectionsOf(layout);
+    final listed = all.where(movable).toList();
     listed.insert(to, listed.removeAt(from));
     var next = 0;
     ref
@@ -41,7 +46,7 @@ class HomeLayoutPage extends ConsumerWidget {
         .setHomeLayout(
           layout.withOrder([
             for (final section in all)
-              available(section) ? listed[next++] : section,
+              movable(section) ? listed[next++] : section,
           ]),
         );
   }
@@ -94,35 +99,44 @@ class HomeLayoutPage extends ConsumerWidget {
       desktop: isDesktopPlatform,
       ios: defaultTargetPlatform == TargetPlatform.iOS,
     );
-    final ordered = HomeLayout(order: order).sections;
-    final sections = ordered.where(available).toList();
+    final computer = isDesktopPlatform && !mornye;
+    // A computer keeps the Shortcuts beside the greeting, so they are only
+    // shown or hidden.
+    bool movable(HomeSection section) =>
+        available(section) && !(computer && section == HomeSection.shortcuts);
+    List<HomeSection> sectionsOf(HomeLayout layout) =>
+        computer ? layout.computerSections : layout.sections;
+    final sections = sectionsOf(
+      HomeLayout(order: order),
+    ).where(movable).toList();
     final side = wideListInset(context);
     final form = MornyeSettingsForm.of(context);
+    _SectionRow row(HomeSection section, {int? index}) => _SectionRow(
+      key: ValueKey(section),
+      section: section,
+      form: form,
+      index: index,
+      first: index == null || index == 0,
+      last: index == null || index == sections.length - 1,
+      icon: homeSectionIcon(section, computer: computer),
+      title: homeSectionName(l10n, section, computer: computer),
+      subtitle: homeSectionAbout(
+        l10n,
+        section,
+        pinsApart: available(HomeSection.pins),
+        computer: computer,
+      ),
+    );
     // The reorderable list asks for its rows again on pointer down and drag
     // updates. Reuse them until the page supplies a new order or layout.
     final rows = List<_SectionRow?>.filled(sections.length, null);
     final list = SliverReorderableList(
       proxyDecorator: priorityDragProxy(context),
+      onReorderStart: reorderPickUpTick(context),
       itemCount: sections.length,
-      onReorderItem: (from, to) => _reorder(ref, available, from, to),
-      itemBuilder: (context, index) {
-        final section = sections[index];
-        return rows[index] ??= _SectionRow(
-          key: ValueKey(section),
-          section: section,
-          form: form,
-          index: index,
-          first: index == 0,
-          last: index == sections.length - 1,
-          icon: homeSectionIcon(section),
-          title: homeSectionName(l10n, section),
-          subtitle: homeSectionAbout(
-            l10n,
-            section,
-            pinsApart: available(HomeSection.pins),
-          ),
-        );
-      },
+      onReorderItem: (from, to) => _reorder(ref, sectionsOf, movable, from, to),
+      itemBuilder: (context, index) =>
+          rows[index] ??= row(sections[index], index: index),
     );
     return Scaffold(
       body: CustomScrollView(
@@ -130,9 +144,10 @@ class HomeLayoutPage extends ConsumerWidget {
           AppSliverHeader.page(title: l10n.homeEdit),
           if (form)
             // The form sets the hint and the rows on its control column.
-            SliverLayoutBuilder(
-              builder: (context, constraints) {
-                final column = settingsFormColumn(constraints.crossAxisExtent);
+            SliverLayoutInfoBuilder<double>(
+              select: (constraints) => constraints.crossAxisExtent,
+              builder: (context, width) {
+                final column = settingsFormColumn(width);
                 return SliverPadding(
                   padding: EdgeInsetsDirectional.only(
                     start: column.controls,
@@ -156,6 +171,14 @@ class HomeLayoutPage extends ConsumerWidget {
               },
             )
           else ...[
+            // A phone shows Home as the rows below arrange it.
+            if (materialPhoneLayout(context))
+              SliverToBoxAdapter(
+                child: SettingsGroup(
+                  connected: true,
+                  children: [_HomeLayoutPreview(sections: sections)],
+                ),
+              ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(32 + side, 8, 32 + side, 16),
@@ -167,6 +190,13 @@ class HomeLayoutPage extends ConsumerWidget {
                 ),
               ),
             ),
+            if (computer)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16 + side, 0, 16 + side, 16),
+                  child: row(HomeSection.shortcuts),
+                ),
+              ),
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: 16 + side),
               sliver: list,
@@ -179,6 +209,7 @@ class HomeLayoutPage extends ConsumerWidget {
                 SettingsItem(
                   key: const ValueKey('home-reset'),
                   icon: Icons.restart_alt,
+                  iconColor: theme.colorScheme.error,
                   title: l10n.homeReset,
                   titleColor: theme.colorScheme.error,
                   // An action, not a way to another page: no chevron.
@@ -192,6 +223,35 @@ class HomeLayoutPage extends ConsumerWidget {
           const SliverToBoxAdapter(child: SizedBox(height: 32)),
           const NavBarSliverSpacer(),
         ],
+      ),
+    );
+  }
+}
+
+/// Home in small, following the order and the switches of the rows below.
+/// It alone rebuilds when a switch changes.
+class _HomeLayoutPreview extends ConsumerWidget {
+  const _HomeLayoutPreview({required this.sections});
+
+  /// The sections listed, in order.
+  final List<HomeSection> sections;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(
+      settingsProvider.select(
+        (s) => sections.fold<int>(
+          0,
+          (mask, section) =>
+              s.homeShows(section) ? mask | 1 << section.index : mask,
+        ),
+      ),
+    );
+    return SettingsPreviewRow(
+      height: 128,
+      child: HomePreview(
+        order: sections,
+        shows: (section) => shown & 1 << section.index != 0,
       ),
     );
   }
@@ -217,7 +277,9 @@ class _SectionRow extends ConsumerWidget {
 
   /// Passed in, since the drag proxy builds outside the form's scope.
   final bool form;
-  final int index;
+
+  /// Its place in the list, or null for a row that keeps its place.
+  final int? index;
   final bool first;
   final bool last;
   final IconData icon;
@@ -235,7 +297,8 @@ class _SectionRow extends ConsumerWidget {
 
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    if (form) {
+    final index = this.index;
+    if (form && index != null) {
       // The handle sits on the title's line, as in the priority lists.
       return Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -277,16 +340,22 @@ class _SectionRow extends ConsumerWidget {
         color: settingsGroupColor(context),
         borderRadius: priorityRowRadius(context, first: first, last: last),
         clipBehavior: Clip.antiAlias,
-        child: ReorderableDelayedDragStartListener(
-          index: index,
-          child: Padding(
+        child: _dragged(
+          index,
+          Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 4, 10),
             child: Row(
               children: [
                 if (!context.isMornye) ...[
+                  // A phone keeps the glyphs plain; the switch shows the state.
                   AppIcon(
                     icon,
-                    color: shown
+                    color:
+                        shown &&
+                            (isDesktopPlatform ||
+                                MediaQuery.navigationModeOf(context) ==
+                                    NavigationMode.directional ||
+                                MediaQuery.sizeOf(context).shortestSide >= 600)
                         ? colorScheme.primary
                         : colorScheme.onSurfaceVariant,
                   ),
@@ -323,16 +392,20 @@ class _SectionRow extends ConsumerWidget {
                   semanticLabel: title,
                   onChanged: onShown,
                 ),
-                ReorderableDragStartListener(
-                  index: index,
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: Icon(
-                      Icons.drag_handle,
-                      color: colorScheme.onSurfaceVariant,
+                // Without a handle the switch keeps its place in the column.
+                if (index == null)
+                  const SizedBox(width: 48)
+                else
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Icon(
+                        Icons.drag_handle,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -340,4 +413,8 @@ class _SectionRow extends ConsumerWidget {
       ),
     );
   }
+
+  static Widget _dragged(int? index, Widget row) => index == null
+      ? row
+      : ReorderableDelayedDragStartListener(index: index, child: row);
 }

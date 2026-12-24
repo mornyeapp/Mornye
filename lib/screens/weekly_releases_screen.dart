@@ -23,11 +23,19 @@ import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeSegmentedControl;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show RadioSectionHeading;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart'
+    show
+        TrackCard,
+        TrackCardSegment,
+        TrackCardStyle,
+        materialRowCoverRadius,
+        materialRowCoverSize;
 
 class WeeklyReleasesScreen extends ConsumerStatefulWidget {
   const WeeklyReleasesScreen({super.key, this.days = 7});
@@ -88,7 +96,26 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(context.l10n.weeklyReleasesDescription),
+                          // A phone sets the note quietly under the
+                          // title's 24.
+                          if (materialPhoneLayout(context))
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                start: 8,
+                                end: 8,
+                              ),
+                              child: Text(
+                                context.l10n.weeklyReleasesDescription,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            )
+                          else
+                            Text(context.l10n.weeklyReleasesDescription),
                           const SizedBox(height: 16),
                           SettingsSegmentedChoice<int>(
                             selected: _days,
@@ -106,114 +133,130 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
                       ),
                     ),
                   ),
-                  ...feed.when(
-                    loading: () => [
-                      const SliverToBoxAdapter(
-                        child: Center(child: AppLoadingIndicator()),
-                      ),
-                    ],
-                    error: (_, _) => [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: ErrorCard(
-                            // Nothing can be pulled with a mouse; Retry stays.
-                            error: isDesktopPlatform
-                                ? context.l10n.weeklyReleasesLoadErrorNoPull
-                                : context.l10n.weeklyReleasesLoadError,
-                            colorScheme: Theme.of(context).colorScheme,
-                            onRetry: _reload,
+                  ...fadeLoadedState(
+                    context,
+                    loading: !feed.hasValue && !feed.hasError,
+                    key: const ValueKey('weekly-releases-state'),
+                    feed.when(
+                      loading: () => [
+                        const SliverToBoxAdapter(
+                          child: Center(child: AppLoadingIndicator()),
+                        ),
+                      ],
+                      error: (_, _) => [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: ErrorCard(
+                              // Nothing can be pulled with a mouse; Retry stays.
+                              // A phone's Retry says it already.
+                              error:
+                                  isDesktopPlatform ||
+                                      materialPhoneLayout(context)
+                                  ? context.l10n.weeklyReleasesLoadErrorNoPull
+                                  : context.l10n.weeklyReleasesLoadError,
+                              colorScheme: Theme.of(context).colorScheme,
+                              onRetry: _reload,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                    data: (data) {
-                      final releases = data.inPeriod(DateTime.now(), _days);
-                      return [
-                        if (data.unavailableArtists.isNotEmpty)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Text(
-                                '${context.l10n.weeklyReleasesUnavailable}\n'
-                                '${data.unavailableArtists.join(', ')}',
+                      ],
+                      data: (data) {
+                        final releases = data.inPeriod(DateTime.now(), _days);
+                        return [
+                          if (data.unavailableArtists.isNotEmpty)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Text(
+                                  '${context.l10n.weeklyReleasesUnavailable}\n'
+                                  '${data.unavailableArtists.join(', ')}',
+                                ),
                               ),
                             ),
-                          ),
-                        if (releases.isEmpty && _noFavoriteArtists())
-                          SliverToBoxAdapter(
-                            child: EmptyState(
-                              icon: Icons.favorite_border,
-                              title: context
-                                  .l10n
-                                  .collectionFavoriteArtistsEmptyTitle,
-                              message:
-                                  context.l10n.weeklyReleasesNoFavoritesMessage,
+                          if (releases.isEmpty && _noFavoriteArtists())
+                            SliverToBoxAdapter(
+                              child: EmptyState(
+                                icon: Icons.favorite_border,
+                                title: context
+                                    .l10n
+                                    .collectionFavoriteArtistsEmptyTitle,
+                                message: context
+                                    .l10n
+                                    .weeklyReleasesNoFavoritesMessage,
+                              ),
+                            )
+                          else if (releases.isEmpty)
+                            SliverToBoxAdapter(
+                              child: EmptyState(
+                                icon: Icons.new_releases_outlined,
+                                title: context.l10n.weeklyReleasesEmpty,
+                              ),
                             ),
-                          )
-                        else if (releases.isEmpty)
-                          SliverToBoxAdapter(
-                            child: EmptyState(
-                              icon: Icons.new_releases_outlined,
-                              title: context.l10n.weeklyReleasesEmpty,
-                            ),
-                          ),
-                        if (releases.isNotEmpty)
-                          SliverList.separated(
-                            itemCount: releases.length,
-                            separatorBuilder: (_, _) => context.isMornye
-                                ? const Divider(height: 1, indent: 88)
-                                : const SizedBox(height: 2),
-                            itemBuilder: (context, index) {
-                              final release = releases[index];
-                              final tile = ListTile(
-                                leading: release.coverUrl == null
-                                    ? const SizedBox(
-                                        width: 56,
-                                        height: 56,
-                                        child: AppIcon.adaptive(
-                                          Icons.album_outlined,
-                                        ),
-                                      )
-                                    : CachedCoverImage(
-                                        imageUrl: release.coverUrl!,
-                                        width: 56,
-                                        height: 56,
-                                        borderRadius: BorderRadius.circular(8),
+                          if (releases.isNotEmpty)
+                            SliverList.separated(
+                              itemCount: releases.length,
+                              separatorBuilder: (_, _) => context.isMornye
+                                  ? const Divider(height: 1, indent: 88)
+                                  : materialPhoneLayout(context)
+                                  ? const SizedBox.shrink()
+                                  : const SizedBox(height: 2),
+                              itemBuilder: (context, index) {
+                                final release = releases[index];
+                                if (materialPhoneLayout(context)) {
+                                  return _PhoneReleaseRow(
+                                    release: release,
+                                    index: index,
+                                    count: releases.length,
+                                  );
+                                }
+                                final tile = ListTile(
+                                  leading: LocalOrNetworkCoverImage(
+                                    url: release.coverUrl ?? '',
+                                    width: 56,
+                                    height: 56,
+                                    borderRadius: BorderRadius.circular(8),
+                                    placeholder: (_) => const SizedBox.square(
+                                      dimension: 56,
+                                      child: AppIcon.adaptive(
+                                        Icons.album_outlined,
                                       ),
-                                title: Text(release.name),
-                                subtitle: Text(
-                                  '${release.artist}\n${DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag()).format(release.date)}',
-                                ),
-                                onTap: () => navigateToAlbum(
-                                  context,
-                                  albumName: release.name,
-                                  albumId: release.id,
-                                  artistName: release.artist,
-                                  coverUrl: release.coverUrl,
-                                  extensionId: release.providerId,
-                                ),
-                              );
-                              if (context.isMornye) return tile;
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: Material(
-                                  color: settingsGroupColor(context),
-                                  clipBehavior: Clip.antiAlias,
-                                  borderRadius: connectedRowRadius(
-                                    context,
-                                    first: index == 0,
-                                    last: index == releases.length - 1,
+                                    ),
                                   ),
-                                  child: tile,
-                                ),
-                              );
-                            },
-                          ),
-                      ];
-                    },
+                                  title: Text(release.name),
+                                  subtitle: Text(
+                                    '${release.artist}\n${DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag()).format(release.date)}',
+                                  ),
+                                  onTap: () => navigateToAlbum(
+                                    context,
+                                    albumName: release.name,
+                                    albumId: release.id,
+                                    artistName: release.artist,
+                                    coverUrl: release.coverUrl,
+                                    extensionId: release.providerId,
+                                  ),
+                                );
+                                if (context.isMornye) return tile;
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: Material(
+                                    color: settingsGroupColor(context),
+                                    clipBehavior: Clip.antiAlias,
+                                    borderRadius: connectedRowRadius(
+                                      context,
+                                      first: index == 0,
+                                      last: index == releases.length - 1,
+                                    ),
+                                    child: tile,
+                                  ),
+                                );
+                              },
+                            ),
+                        ];
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -495,6 +538,71 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
 }
 
 const _periods = [7, 30];
+
+/// A release on a Material phone: a row of the boxed run with the 52dp
+/// cover, the artist and the date on one line.
+class _PhoneReleaseRow extends StatelessWidget {
+  const _PhoneReleaseRow({
+    required this.release,
+    required this.index,
+    required this.count,
+  });
+
+  final WeeklyRelease release;
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(materialRowCoverRadius);
+    final cover = release.coverUrl;
+    final date = DateFormat.yMMMd(
+      Localizations.localeOf(context).toLanguageTag(),
+    ).format(release.date);
+    return TrackCardSegment.at(
+      index: index,
+      count: count,
+      child: TrackCard(
+        style: TrackCardStyle.filled,
+        leading: LocalOrNetworkCoverImage(
+          url: cover ?? '',
+          width: materialRowCoverSize,
+          height: materialRowCoverSize,
+          borderRadius: radius,
+          placeholder: (_) => SizedBox.square(
+            dimension: materialRowCoverSize,
+            child: ColoredBox(
+              color: colors.surfaceContainerHighest,
+              child: Center(
+                child: AppIcon.adaptive(
+                  Icons.album_outlined,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+        leadingWidth: materialRowCoverSize,
+        leadingRadius: radius,
+        title: release.name,
+        subtitle: Text(
+          '${release.artist} · $date',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        onTap: () => navigateToAlbum(
+          context,
+          albumName: release.name,
+          albumId: release.id,
+          artistName: release.artist,
+          coverUrl: release.coverUrl,
+          extensionId: release.providerId,
+        ),
+      ),
+    );
+  }
+}
 
 /// [releases] by the week they came out in, newest week first; a week
 /// starts on the locale's [firstDay] (0 is Sunday).

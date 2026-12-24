@@ -89,6 +89,7 @@ public class FFmpegKitFlutterPlugin implements FlutterPlugin, ActivityAware, Met
     public static final String KEY_SESSION_CREATE_TIME = "createTime";
     public static final String KEY_SESSION_START_TIME = "startTime";
     public static final String KEY_SESSION_COMMAND = "command";
+    public static final String KEY_SESSION_ARGUMENTS = "arguments";
     public static final String KEY_SESSION_TYPE = "type";
     public static final String KEY_SESSION_MEDIA_INFORMATION = "mediaInformation";
 
@@ -1497,6 +1498,7 @@ public class FFmpegKitFlutterPlugin implements FlutterPlugin, ActivityAware, Met
         sessionMap.put(KEY_SESSION_CREATE_TIME, toLong(session.getCreateTime()));
         sessionMap.put(KEY_SESSION_START_TIME, toLong(session.getStartTime()));
         sessionMap.put(KEY_SESSION_COMMAND, session.getCommand());
+        sessionMap.put(KEY_SESSION_ARGUMENTS, Arrays.asList(session.getArguments()));
 
         if (session.isFFmpeg()) {
             sessionMap.put(KEY_SESSION_TYPE, SESSION_TYPE_FFMPEG);
@@ -1586,7 +1588,7 @@ public class FFmpegKitFlutterPlugin implements FlutterPlugin, ActivityAware, Met
             statisticsMap.put(KEY_STATISTICS_VIDEO_FRAME_NUMBER, statistics.getVideoFrameNumber());
             statisticsMap.put(KEY_STATISTICS_VIDEO_FPS, statistics.getVideoFps());
             statisticsMap.put(KEY_STATISTICS_VIDEO_QUALITY, statistics.getVideoQuality());
-            statisticsMap.put(KEY_STATISTICS_SIZE, (statistics.getSize() < Integer.MAX_VALUE) ? (int) statistics.getSize() : (int) (statistics.getSize() % Integer.MAX_VALUE));
+            statisticsMap.put(KEY_STATISTICS_SIZE, statistics.getSize());
             statisticsMap.put(KEY_STATISTICS_TIME, statistics.getTime());
             statisticsMap.put(KEY_STATISTICS_BITRATE, statistics.getBitrate());
             statisticsMap.put(KEY_STATISTICS_SPEED, statistics.getSpeed());

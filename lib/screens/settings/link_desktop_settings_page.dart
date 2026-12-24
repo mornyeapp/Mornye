@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/link_device_permissions_page.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -18,6 +19,8 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
+import 'package:mornye/widgets/link/link_pairing_digits.dart';
+import 'package:mornye/widgets/link/link_pairing_qr.dart';
 import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -73,7 +76,9 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
               child: SettingsInfoCard(
                 tone: SettingsInfoTone.error,
                 icon: Icons.error_outline,
-                message: l10n.linkDesktopStatusFailed(host.error ?? ''),
+                message: l10n.linkDesktopStatusFailed(
+                  l10n.errorMessage(host.error),
+                ),
                 action: MornyeSettingsForm.of(context)
                     ? SettingsFormPushButton(
                         title: l10n.dialogRetry,
@@ -198,7 +203,9 @@ String linkHostStatus(BuildContext context, LinkDesktopHostState host) {
   final l10n = context.l10n;
   return switch (host.phase) {
     LinkHostPhase.running => l10n.linkDesktopStatusRunning(host.clients.length),
-    LinkHostPhase.failed => l10n.linkDesktopStatusFailed(host.error ?? ''),
+    LinkHostPhase.failed => l10n.linkDesktopStatusFailed(
+      l10n.errorMessage(host.error),
+    ),
     LinkHostPhase.starting ||
     LinkHostPhase.stopped => l10n.linkDesktopStatusStarting,
   };
@@ -392,53 +399,39 @@ class _DeviceRow extends ConsumerWidget {
             ),
           )
         : l10n.linkDesktopDeviceNeverSeen;
-    final name = device.name.isEmpty ? device.deviceId : device.name;
+    final name = device.name.isEmpty ? l10n.linkDeviceUnnamed : device.name;
+    void revoke() =>
+        unawaited(linkHostRevoke(context, ref, device, phone: phone));
     return SettingsItem(
       key: ValueKey('link-device-${device.deviceId}'),
       icon: device.isSubsonicApp ? Icons.vpn_key_outlined : Icons.phone_android,
       showIconInMornye: phone,
       title: name,
-      subtitle: device.isSubsonicApp
-          ? '${l10n.linkDesktopSubsonicApp} · $status'
-          : status,
+      subtitle: [
+        if (device.isSubsonicApp) l10n.linkDesktopSubsonicApp,
+        status,
+        if (linkDeviceLimited(l10n, device, phone: phone))
+          l10n.linkPermissionsLimited,
+      ].join(' · '),
       showDivider: showDivider,
+      // The device's page holds its permissions and Remove.
+      onTap: () =>
+          unawaited(showLinkDevicePermissions(context, device, phone: phone)),
       trailing: phone
           ? LinkRowAction(
               key: ValueKey('link-revoke-${device.deviceId}'),
               tooltip: l10n.linkDesktopRevoke,
               icon: Icons.link_off,
               cupertinoIcon: CupertinoIcons.minus_circle,
-              onPressed: () => unawaited(_revoke(context, ref, name)),
+              onPressed: revoke,
             )
           : AppIconButton(
               key: ValueKey('link-revoke-${device.deviceId}'),
               tooltip: l10n.linkDesktopRevoke,
               icon: AppIcon.adaptive(Icons.delete_outline, size: 22),
-              onPressed: () => unawaited(_revoke(context, ref, name)),
+              onPressed: revoke,
             ),
     );
-  }
-
-  Future<void> _revoke(BuildContext context, WidgetRef ref, String name) async {
-    final l10n = context.l10n;
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: l10n.linkDesktopRevokeTitle(name),
-      message: phone
-          ? l10n.linkPhoneHostRevokeMessage
-          : l10n.linkDesktopRevokeMessage,
-      confirmLabel: l10n.linkDesktopRevoke,
-      destructive: true,
-      errorConfirm: true,
-    );
-    if (!confirmed) return;
-    try {
-      await ref.read(linkDesktopHostProvider.notifier).revoke(device.deviceId);
-      // The row leaves the list on the next frame; it is still mounted here.
-      if (context.mounted) _toast(context, l10n.linkDesktopRevoked(name));
-    } on Object catch (error) {
-      if (context.mounted) _toastError(context, error);
-    }
   }
 }
 
@@ -448,7 +441,7 @@ void _toast(BuildContext context, String message) =>
 void _toastError(BuildContext context, Object error) =>
     _toast(context, context.l10n.snackbarError(context.friendlyError(error)));
 
-/// Shows the pairing PIN, the security code and a countdown until a phone
+/// Shows the pairing PIN, a code to scan instead and a countdown until a phone
 /// pairs or the window closes. Pops the [LinkPairingEvent] that ended it,
 /// or null when the owner cancels.
 class LinkDesktopPairingDialog extends StatefulWidget {
@@ -534,56 +527,55 @@ class _LinkDesktopPairingDialogState extends State<LinkDesktopPairingDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final pin = widget.window.pin;
-    final spaced = pin.length == 6
-        ? '${pin.substring(0, 3)} ${pin.substring(3)}'
-        : pin;
+    final scanText = widget.window.scanText;
     final seconds = (_remainingMs / 1000).ceil();
     final countdown =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
     return AppAlertDialog(
       title: Text(l10n.linkDesktopPairPhone),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.phone
-                ? l10n.linkPhoneHostPairInstructions
-                : l10n.linkDesktopPairInstructions,
-          ),
-          SizedBox(height: context.tokens.gapLg),
-          Semantics(
-            label: pin.split('').join(' '),
-            excludeSemantics: true,
-            child: Text(
-              spaced,
+      // Taller than a phone on its side, or with large text.
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.phone
+                  ? l10n.linkPhoneHostPairInstructions
+                  : l10n.linkDesktopPairInstructions,
+            ),
+            SizedBox(height: context.tokens.gapLg),
+            LinkPairingDigits(
+              widget.window.pin,
               key: const ValueKey('link-pairing-pin'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.displayMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                letterSpacing: 4,
+            ),
+            SizedBox(height: context.tokens.gapLg),
+            Text(
+              (widget.phone
+                  ? l10n.linkPhoneHostPairCheckCode
+                  : l10n.linkDesktopPairCheckCode)(
+                linkGroupedCode(
+                  linkShortFingerprint(widget.window.fingerprint),
+                ),
+              ),
+            ),
+            if (scanText != null) ...[
+              SizedBox(height: context.tokens.gapLg),
+              Text(l10n.linkDesktopPairScan),
+              SizedBox(height: context.tokens.gapMd),
+              LinkPairingQr(scanText, key: const ValueKey('link-pairing-qr')),
+              SizedBox(height: context.tokens.gapSm),
+            ],
+            SizedBox(height: context.tokens.gapSm),
+            Text(
+              l10n.linkDesktopPairExpires(countdown),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-          ),
-          SizedBox(height: context.tokens.gapLg),
-          Text(
-            (widget.phone
-                ? l10n.linkPhoneHostPairCheckCode
-                : l10n.linkDesktopPairCheckCode)(
-              linkGroupedCode(linkShortFingerprint(widget.window.fingerprint)),
-            ),
-          ),
-          SizedBox(height: context.tokens.gapSm),
-          Text(
-            l10n.linkDesktopPairExpires(countdown),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
       actions: [
         AppDialogAction(

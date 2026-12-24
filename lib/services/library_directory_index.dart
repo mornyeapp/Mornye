@@ -276,8 +276,6 @@ class LibraryDirectoryTrack {
   final String? cover;
   final int? discNumber;
   final int? trackNumber;
-
-  /// The stored path of the song file.
   final String filePath;
 
   String get itemId => source == 'local' ? 'local_$id' : 'dl_$id';

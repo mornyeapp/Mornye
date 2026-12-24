@@ -47,6 +47,55 @@ const _tracks = {
 };
 
 void main() {
+  test('no name turns into a step out of the download folder', () {
+    final queue = DownloadQueueNotifier();
+    for (final name in [
+      '..',
+      '_.._',
+      '_._',
+      '_ .. _',
+      '._..',
+      '__..__',
+      '/../',
+      r'\_..\',
+      '\u0000_.._',
+    ]) {
+      for (final organization in ['artist', 'album', 'artist_album']) {
+        final dir = queue.relativeOutputDirFor(
+          Track(
+            id: 'crafted',
+            name: 'Song',
+            artistName: name,
+            albumName: name,
+            duration: 180,
+          ),
+          AppSettings(
+            folderOrganization: organization,
+            createPlaylistFolder: true,
+          ),
+          playlistName: name,
+        );
+        expect(
+          dir.split('/'),
+          everyElement('Unknown'),
+          reason: '$name, $organization',
+        );
+      }
+    }
+    // Dots inside or after a name stay as before.
+    final dir = queue.relativeOutputDirFor(
+      const Track(
+        id: 'dots',
+        name: 'Song',
+        artistName: 'Mr. A.B',
+        albumName: 'Vol. 2...',
+        duration: 180,
+      ),
+      const AppSettings(folderOrganization: 'artist_album'),
+    );
+    expect(dir, 'Mr. A.B/Vol. 2');
+  });
+
   test('relative output folders stay identical for every settings mix', () {
     final queue = DownloadQueueNotifier();
     final lines = <String>[];

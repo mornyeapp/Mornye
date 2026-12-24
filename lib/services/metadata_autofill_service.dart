@@ -212,9 +212,10 @@ class MetadataAutofillService {
           deezerId,
         );
         if (extended != null) {
-          enriched['genre'] = extended['genre'] ?? '';
-          enriched['label'] = extended['label'] ?? '';
-          enriched['copyright'] = extended['copyright'] ?? '';
+          for (final key in const ['genre', 'label', 'copyright']) {
+            final value = extended[key]?.trim() ?? '';
+            if (value.isNotEmpty) enriched[key] = value;
+          }
         }
       } catch (_) {
         // Extended metadata is best-effort

@@ -79,6 +79,10 @@ class BatchWork {
         '$current / $total  •  $percent%',
         if (detail != null && detail.isNotEmpty) detail,
       ].join('\n'),
+      detail: [
+        '$current/$total',
+        if (detail != null && detail.isNotEmpty) detail,
+      ].join(' • '),
       progress: percent,
     );
   }

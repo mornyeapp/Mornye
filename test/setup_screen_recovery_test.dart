@@ -6,15 +6,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EExtendedFab;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/setup_screen.dart';
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -30,9 +31,57 @@ const _permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
 const _treeUri =
     'content://com.android.externalstorage.documents/tree/primary%3AMusic';
 const _selection = '{"tree_uri":"$_treeUri","display_name":"Music"}';
+const _libraryNote = 'Music already in this folder is added to your Library.';
 
-Widget _setup() => ProviderScope(
-  overrides: [settingsProvider.overrideWith(_Settings.new)],
+/// Records the folders setup hands to the Library and the scans it starts.
+class _Library extends LocalLibraryNotifier {
+  final added = <(String path, String name)>[];
+  final scanned = <String>[];
+
+  @override
+  LocalLibraryState build() => LocalLibraryState();
+
+  @override
+  Future<LocalLibrarySource> addSource({
+    required String path,
+    required String displayName,
+    String? bookmark,
+    String? volumeId,
+    bool isRemovable = false,
+  }) async {
+    added.add((path, displayName));
+    return LocalLibrarySource(
+      id: 'setup',
+      path: path,
+      displayName: displayName,
+    );
+  }
+
+  @override
+  Future<void> startSourceScan(
+    String sourceId, {
+    bool forceFullScan = false,
+    bool notify = true,
+    bool waitForCurrentScan = false,
+  }) async => scanned.add(sourceId);
+}
+
+class _RefusingLibrary extends _Library {
+  @override
+  Future<LocalLibrarySource> addSource({
+    required String path,
+    required String displayName,
+    String? bookmark,
+    String? volumeId,
+    bool isRemovable = false,
+  }) => Future.error(StateError('The library database is closed'));
+}
+
+Widget _setup([_Library? library]) => ProviderScope(
+  overrides: [
+    settingsProvider.overrideWith(_Settings.new),
+    if (library != null) localLibraryProvider.overrideWith(() => library),
+  ],
   child: const MaterialApp(
     locale: Locale('en'),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -156,11 +205,11 @@ void main() {
     }
   });
 
-  Future<void> openFolderStep(WidgetTester tester) async {
+  Future<void> openFolderStep(WidgetTester tester, [_Library? library]) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_setup());
+    await tester.pumpWidget(_setup(library));
     await tester.pumpAndSettle();
     expect(find.text('1/5'), findsOneWidget);
     for (var step = 0; step < 4; step++) {
@@ -204,16 +253,17 @@ void main() {
     tester,
   ) async {
     await openFolderStep(tester);
-    M3EExtendedFab fab() => tester.widget(find.byType(M3EExtendedFab));
-    expect(find.text('Get Started'), findsOneWidget);
-    expect(fab().onPressed, isNull);
+    // Until a folder is chosen, the step's one button chooses it.
+    expect(find.text('Get Started'), findsNothing);
+    expect(find.text('Select Folder'), findsOneWidget);
     await tester.tap(find.text('Select Folder'));
     await tester.pump();
     retainedSelection = _selection;
     picker.complete(_selection);
     await tester.pumpAndSettle();
     expect(find.text('Music'), findsOneWidget);
-    expect(fab().onPressed, isNotNull);
+    expect(find.text('Select Folder'), findsNothing);
+    expect(find.text('Get Started'), findsOneWidget);
   });
 
   testWidgets('normal picker return saves folder without restarting setup', (
@@ -404,9 +454,11 @@ void main() {
       'setup_progress_v1',
       jsonEncode({'step': 4, 'directory': folder, 'treeUri': ''}),
     );
-    await tester.pumpWidget(_setup());
+    final library = _Library();
+    await tester.pumpWidget(_setup(library));
     await tester.pumpAndSettle();
     expect(find.text(folder), findsOneWidget);
+    expect(find.text(_libraryNote), findsNothing);
     await tester.tap(find.text('Get Started'));
     // The folder is created on disk, which fake time does not run.
     for (var i = 0; i < 5; i++) {
@@ -416,6 +468,154 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
     expect(prefs.getBool('saf_migration_prompt_shown'), isTrue);
+    // The app's own folder holds no music yet, so it is not scanned.
+    expect(library.added, isEmpty);
+    final settings = ProviderScope.containerOf(
+      tester.element(find.byType(SetupScreen)),
+    ).read(settingsProvider);
+    expect(settings.localLibraryEnabled, isFalse);
+  });
+
+  testWidgets('a folder the person chose joins the Library and is scanned', (
+    tester,
+  ) async {
+    final library = _Library();
+    await openFolderStep(tester, library);
+    expect(find.text(_libraryNote), findsNothing);
+    await tester.tap(find.text('Select Folder'));
+    await tester.pump();
+    retainedSelection = _selection;
+    picker.complete(_selection);
+    await tester.pumpAndSettle();
+    // The folder's card says so before the person goes on.
+    expect(find.text(_libraryNote), findsOneWidget);
+    expect(library.added, isEmpty);
+
+    await tester.tap(find.text('Get Started'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(library.added, [(_treeUri, 'Music')]);
+    expect(library.scanned, ['setup']);
+    final settings = ProviderScope.containerOf(
+      tester.element(find.byType(SetupScreen)),
+    ).read(settingsProvider);
+    expect(settings.localLibraryEnabled, isTrue);
+    expect(settings.downloadTreeUri, _treeUri);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a folder the Library refuses does not hold setup back', (
+    tester,
+  ) async {
+    final library = _RefusingLibrary();
+    await openFolderStep(tester, library);
+    await tester.tap(find.text('Select Folder'));
+    await tester.pump();
+    retainedSelection = _selection;
+    picker.complete(_selection);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Get Started'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(library.scanned, isEmpty);
+    expect(prefs.getString('setup_progress_v1'), isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  void phone(WidgetTester tester) {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  testWidgets('a phone step offers its request as the one action until done', (
+    tester,
+  ) async {
+    phone(tester);
+    audioGranted = false;
+    await prefs.setString('setup_progress_v1', '{"step":2}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    // No floating Next: the foot button is the step's only action.
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).floatingActionButton,
+      isNull,
+    );
+    expect(find.text('Grant Permission'), findsOneWidget);
+    expect(find.text('Next'), findsNothing);
+    await tester.tap(find.text('Grant Permission'));
+    await tester.pumpAndSettle();
+    expect(permissionRequests, 1);
+    // A refusal leaves the request in place, never Next.
+    expect(find.text('Next'), findsNothing);
+    expect(find.text('Grant Permission'), findsOneWidget);
+    expect(find.text('3/5'), findsOneWidget);
+  });
+
+  testWidgets('a phone puts Skip under Enable Notifications', (tester) async {
+    phone(tester);
+    notificationsGranted = false;
+    await prefs.setString('setup_progress_v1', '{"step":3}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    expect(find.text('Enable Notifications'), findsNWidgets(2));
+    await tester.tap(find.text('Skip for now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Skip for now'), findsNothing);
+    expect(
+      find.text(
+        'Notifications are off. You can turn them on later in system settings.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('5/5'), findsOneWidget);
+  });
+
+  testWidgets('a phone keeps every language clear of the foot button', (
+    tester,
+  ) async {
+    phone(tester);
+    await prefs.setString('setup_progress_v1', '{"step":1}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    Finder checkedRow(String name) => find.ancestor(
+      of: find.byIcon(Icons.check_circle),
+      matching: find.ancestor(
+        of: find.text(name),
+        matching: find.byType(InkWell),
+      ),
+    );
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(checkedRow('System Default'), findsOneWidget);
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(checkedRow('English'), findsOneWidget);
+    // At the end of the list the last language sits above the foot button.
+    await tester.drag(find.byType(ListView), const Offset(0, -4000));
+    await tester.pumpAndSettle();
+    final lastRow = tester.getRect(
+      find
+          .descendant(of: find.byType(ListView), matching: find.byType(InkWell))
+          .last,
+    );
+    final next = tester.getRect(find.widgetWithText(ExpressiveButton, 'Next'));
+    expect(lastRow.bottom, lessThanOrEqualTo(next.top));
+  });
+
+  testWidgets('a phone setup step fits a narrow scaled screen', (tester) async {
+    tester.view.physicalSize = const Size(277, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    notificationsGranted = false;
+    await prefs.setString('setup_progress_v1', '{"step":3}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    expect(find.text('Skip for now'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('system back goes to the previous step', (tester) async {

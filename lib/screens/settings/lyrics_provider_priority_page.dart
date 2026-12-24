@@ -10,6 +10,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart' show MornyeSettingsTheme;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -70,12 +71,15 @@ class _LyricsProviderPriorityPageState
     final extensions = ref.watch(extensionProvider).extensions;
     final extensionNames = <String, String>{
       for (final extension in extensions)
-        if (extension.enabled && extension.hasLyricsProvider)
+        if (extension.hasLyricsProvider)
           'extension:${extension.id.toLowerCase()}': extension.displayName,
     };
+    // A switched-off extension keeps its place, but cannot be added.
     final allProviderIds = <String>[
       ..._builtInProviderIds,
-      ...extensionNames.keys.where((id) => !_builtInProviderIds.contains(id)),
+      for (final extension in extensions)
+        if (extension.enabled && extension.hasLyricsProvider)
+          'extension:${extension.id.toLowerCase()}',
     ];
     final disabled = allProviderIds
         .where((id) => !_enabledProviders.contains(id))
@@ -105,6 +109,7 @@ class _LyricsProviderPriorityPageState
           SliverPriorityPadding(
             sliver: SliverReorderableList(
               proxyDecorator: priorityDragProxy(context),
+              onReorderStart: reorderPickUpTick(context),
               itemCount: _enabledProviders.length,
               itemBuilder: (context, index) {
                 final id = _enabledProviders[index];
@@ -378,7 +383,12 @@ class _DisabledProviderItem extends StatelessWidget {
       );
     }
 
-    final backgroundColor = isDark
+    // Refreshed Material keeps its groups' fill and readable text; the
+    // switch says off.
+    final refreshed = materialRefreshedLayout(context);
+    final backgroundColor = refreshed
+        ? settingsGroupColor(context)
+        : isDark
         ? Color.alphaBlend(
             Colors.white.withValues(alpha: 0.03),
             colorScheme.surface,
@@ -389,7 +399,7 @@ class _DisabledProviderItem extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: priorityRowGap(context, last: isLast)),
       child: Opacity(
-        opacity: 0.6,
+        opacity: refreshed ? 1 : 0.6,
         child: Material(
           color: backgroundColor,
           borderRadius: radius,
@@ -419,7 +429,11 @@ class _DisabledProviderItem extends StatelessWidget {
                         Text(
                           info.description,
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colorScheme.outline),
+                              ?.copyWith(
+                                color: refreshed
+                                    ? colorScheme.onSurfaceVariant
+                                    : colorScheme.outline,
+                              ),
                         ),
                       ],
                     ),

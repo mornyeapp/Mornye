@@ -21,7 +21,20 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/lyrics_text_scale.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
+
+/// A slider row's padding; a Material phone keeps the rows' 20 dp edge.
+EdgeInsetsGeometry _sliderRowPadding(BuildContext context) =>
+    settingsRowPadding(
+      context,
+      materialPhoneLayout(context)
+          ? EdgeInsets.symmetric(
+              horizontal: context.tokens.rowPaddingH,
+              vertical: 16,
+            )
+          : const EdgeInsets.all(16),
+    );
 
 class LyricsSizeSetting extends ConsumerWidget {
   const LyricsSizeSetting({super.key});
@@ -39,34 +52,36 @@ class LyricsSizeSetting extends ConsumerWidget {
       icon: const Icon(Icons.restart_alt),
     );
     return Padding(
-      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SliderValueHeader(
-            title: context.l10n.lyricsTextSize,
-            value: percent,
-            trailing: reset,
-          ),
-          LyricsTextScale(
-            child: Text(
-              context.l10n.lyricsTextPreview,
-              style: Theme.of(context).textTheme.headlineSmall,
+      padding: _sliderRowPadding(context),
+      child: SliderHoldScope(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SliderValueHeader(
+              title: context.l10n.lyricsTextSize,
+              value: percent,
+              trailing: reset,
             ),
-          ),
-          AppSlider(
-            value: scale,
-            min: 0.8,
-            max: 1.4,
-            divisions: 12,
-            label: percent,
-            semanticLabel: context.l10n.lyricsTextSize,
-            semanticFormatterCallback: (value) => '${(value * 100).round()}%',
-            onChanged: (value) =>
-                notifier.setLyricsTextScale(value, persist: false),
-            onChangeEnd: notifier.setLyricsTextScale,
-          ),
-        ],
+            LyricsTextScale(
+              child: Text(
+                context.l10n.lyricsTextPreview,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
+            AppSlider(
+              value: scale,
+              min: 0.8,
+              max: 1.4,
+              divisions: 12,
+              label: percent,
+              semanticLabel: context.l10n.lyricsTextSize,
+              semanticFormatterCallback: (value) => '${(value * 100).round()}%',
+              onChanged: (value) =>
+                  notifier.setLyricsTextScale(value, persist: false),
+              onChangeEnd: notifier.setLyricsTextScale,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -83,14 +98,14 @@ String lyricsOffsetLabel(AppLocalizations l10n, num value) {
       : l10n.lyricsOffsetEarlier(seconds);
 }
 
-/// What lyrics timing calls [output]: its own name, or its kind for the
-/// phone's speaker and an output without a name.
+/// What lyrics timing and the equalizer call [output]: its own name, or its
+/// kind for the phone's speaker and an output without a name.
 String lyricsOutputLabel(AppLocalizations l10n, LyricsOutput output) =>
     output.builtIn || output.name.trim().isEmpty
     ? l10n.audioInfoDeviceType(output.type)
     : output.name.trim();
 
-IconData _lyricsOutputIcon(String type) => switch (type) {
+IconData lyricsOutputIcon(String type) => switch (type) {
   'bluetooth' || 'bluetooth_le' => Icons.bluetooth,
   'wired_headphones' ||
   'wired_headset' ||
@@ -154,7 +169,7 @@ class LyricsOutputOffsetItem extends ConsumerWidget {
     final output = entry.output;
     return SettingsItem(
       key: ValueKey('lyrics-output-${output.key}'),
-      icon: _lyricsOutputIcon(output.type),
+      icon: lyricsOutputIcon(output.type),
       title: lyricsOutputLabel(l10n, output),
       subtitle: lyricsOffsetLabel(l10n, entry.offsetMs),
       trailing: AppIconButton(
@@ -262,32 +277,34 @@ class _LyricsOffsetSlider extends StatelessWidget {
       return _desktop(context, value, semanticLabel, format);
     }
     return Padding(
-      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SliderValueHeader(title: title, value: value, trailing: reset),
-          if (subtitle != null)
-            Text(
-              subtitle!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+      padding: _sliderRowPadding(context),
+      child: SliderHoldScope(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SliderValueHeader(title: title, value: value, trailing: reset),
+            if (subtitle != null)
+              Text(
+                subtitle!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
+            AppSlider(
+              value: offsetMs.toDouble(),
+              min: -kMaxLyricsOffsetMs.toDouble(),
+              max: kMaxLyricsOffsetMs.toDouble(),
+              centered: true,
+              label: value,
+              semanticLabel: semanticLabel,
+              semanticFormatterCallback: format,
+              onChanged: (value) =>
+                  onChanged((value / 100).round() * 100, persist: false),
+              onChangeEnd: (value) =>
+                  onChanged((value / 100).round() * 100, persist: true),
             ),
-          AppSlider(
-            value: offsetMs.toDouble(),
-            min: -kMaxLyricsOffsetMs.toDouble(),
-            max: kMaxLyricsOffsetMs.toDouble(),
-            centered: true,
-            label: value,
-            semanticLabel: semanticLabel,
-            semanticFormatterCallback: format,
-            onChanged: (value) =>
-                onChanged((value / 100).round() * 100, persist: false),
-            onChangeEnd: (value) =>
-                onChanged((value / 100).round() * 100, persist: true),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -457,7 +474,7 @@ class LyricsBlurSetting extends ConsumerWidget {
     final style = Theme.of(context).textTheme.headlineSmall;
     final sigma = strength * 2.4;
     return Padding(
-      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
+      padding: _sliderRowPadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

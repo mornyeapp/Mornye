@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,9 +33,11 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitCutMark;
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/no_spoken_shelves.dart';
 
 final _song = UnifiedLibraryItem.fromLocalLibrary(
   LocalLibraryItem(
@@ -74,6 +78,7 @@ List<Override> _overrides(
     (ref, notifier) => Stream<MediaItem?>.value(null),
   ),
   playbackResumeProvider.overrideWith((ref) async => null),
+  ...noSpokenShelves,
 ];
 
 Widget _app(
@@ -173,6 +178,24 @@ void main() {
       expect(older.shows(HomeSection.onRepeat), isFalse);
     });
 
+    test('a Material computer leads with the mixes until they are moved', () {
+      final shipped = const HomeLayout().computerSections;
+      expect(shipped.toSet(), HomeSection.values.toSet());
+      expect(shipped, hasLength(HomeSection.values.length));
+      expect(
+        shipped.indexOf(HomeSection.mixes),
+        lessThan(shipped.indexOf(HomeSection.continueListening)),
+      );
+      expect(
+        [...shipped]..remove(HomeSection.mixes),
+        [...HomeSection.values]..remove(HomeSection.mixes),
+      );
+      final saved = const HomeLayout().withOrder(HomeSection.values);
+      expect(saved.computerSections, HomeSection.values);
+      final hidden = const HomeLayout().withVisible(HomeSection.mixes, false);
+      expect(hidden.shows(HomeSection.mixes), isFalse);
+    });
+
     test('a saved order leads and the rest land where they ship', () {
       final layout = const HomeLayout().withOrder([
         HomeSection.onRepeat,
@@ -249,8 +272,9 @@ void main() {
     testWidgets('sections keep the shipped order until moved', (tester) async {
       await _open(tester, _home);
       expect(tester.takeException(), isNull);
+      // A phone's shortcuts are a row of pills without a heading.
       expect(
-        _top(tester, 'Shortcuts'),
+        _top(tester, 'Shuffle library'),
         lessThan(_top(tester, 'Recently added')),
       );
       expect(
@@ -274,7 +298,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(
         _top(tester, 'Recently added'),
-        lessThan(_top(tester, 'Shortcuts')),
+        lessThan(_top(tester, 'Shuffle library')),
       );
     });
 
@@ -292,7 +316,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('Recently added'), findsNothing);
-      expect(find.text('Shortcuts'), findsNothing);
+      expect(find.text('Shuffle library'), findsNothing);
       expect(find.text('Nothing here yet'), findsNothing);
       expect(find.text('Edit Home'), findsOneWidget);
     });
@@ -312,6 +336,78 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('Recently added'), findsNothing);
+      expect(find.text('Edit Home'), findsOneWidget);
+    });
+
+    testWidgets('Mornye opens the first shelf at full height and animates '
+        'later arrivals', (tester) async {
+      final added = Completer<HomeRecentlyAdded>();
+      final quick = Completer<List<UnifiedLibraryItem>>();
+      await _open(
+        tester,
+        ProviderScope(
+          overrides: [
+            homeRecentlyAddedProvider.overrideWith((ref) => added.future),
+            homeQuickSongsProvider.overrideWith((ref) => quick.future),
+          ],
+          child: _home,
+        ),
+        mornye: true,
+      );
+      expect(find.text('Recently added'), findsNothing);
+      expect(find.text('Nothing here yet'), findsNothing);
+
+      Future<void> pumpUntilShown(String title) async {
+        final heading = find.text(title);
+        for (var i = 0; i < 5 && heading.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(heading, findsOneWidget);
+      }
+
+      added.complete((items: [_song], trackCount: 1));
+      await pumpUntilShown('Recently added');
+      final recent = find.byKey(
+        const PageStorageKey(HomeSection.recentlyAdded),
+      );
+      final firstHeight = tester.getSize(recent).height;
+      await _settle(tester);
+      expect(firstHeight, tester.getSize(recent).height);
+
+      // Quick play arrives above the visible shelf. It should ease it down.
+      final before = _top(tester, 'Recently added');
+      quick.complete([_song]);
+      await pumpUntilShown('Quick play');
+      await tester.pump(const Duration(milliseconds: 80));
+      final moving = _top(tester, 'Recently added');
+      await _settle(tester);
+      expect(moving, greaterThan(before));
+      expect(moving, lessThan(_top(tester, 'Recently added')));
+    });
+
+    testWidgets('a phone shows Edit Home once the Library shelves are in, '
+        'not waiting for the network', (tester) async {
+      final added = Completer<HomeRecentlyAdded>();
+      await _open(
+        tester,
+        ProviderScope(
+          overrides: [
+            homeQuickSongsProvider.overrideWith((ref) async => [_song]),
+            homeRecentlyAddedProvider.overrideWith((ref) => added.future),
+            homeRecommendationsProvider.overrideWith(
+              (ref) => Completer<List<Track>>().future,
+            ),
+          ],
+          child: _home,
+        ),
+      );
+      // Quick play is in, so Edit Home would stand right under it.
+      expect(find.text('Quick play'), findsOneWidget);
+      expect(find.text('Edit Home'), findsNothing);
+      added.complete((items: [_song], trackCount: 1));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Recently added'), findsOneWidget);
       expect(find.text('Edit Home'), findsOneWidget);
     });
 
@@ -464,6 +560,11 @@ void main() {
         ),
       );
       await tester.scrollUntilVisible(find.text('Reset Home'), 200);
+      // A red action is red in its icon as in its label.
+      final row = tester.widget<SettingsItem>(
+        find.byKey(const ValueKey('home-reset')),
+      );
+      expect(row.iconColor, row.titleColor);
       await tester.tap(find.text('Reset Home'));
       await _settle(tester);
       await tester.tap(find.text('Reset'));
@@ -487,6 +588,88 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('what you pinned'), findsNothing);
+    });
+
+    group('on a Material computer', () {
+      setUp(() => debugDesktopPlatformOverride = true);
+      tearDown(() => debugDesktopPlatformOverride = null);
+
+      double top(WidgetTester tester, String name) =>
+          tester.getTopLeft(find.text(name)).dy;
+
+      testWidgets('Top Picks takes the place of Mixes for you', (tester) async {
+        await _open(tester, const HomeLayoutPage());
+        expect(find.text('Mixes for you'), findsNothing);
+        expect(
+          find.text("Today's mixes, Loved and albums from your Library"),
+          findsOneWidget,
+        );
+        // Shipped first, until the person moves a section.
+        expect(
+          top(tester, 'Top Picks for You'),
+          lessThan(top(tester, 'Continue listening')),
+        );
+        await tester.tap(switchOf('Top Picks for You'));
+        await _settle(tester);
+        expect(_settingsOf(tester, HomeLayoutPage).homeLayout.hidden, {
+          'mixes',
+        });
+      });
+
+      testWidgets('a saved order keeps the mixes\' place', (tester) async {
+        final layout = const HomeLayout().withOrder(HomeSection.values);
+        await _open(
+          tester,
+          const HomeLayoutPage(),
+          settings: AppSettings(homeLayout: layout),
+        );
+        expect(
+          top(tester, 'Top Picks for You'),
+          greaterThan(top(tester, 'Quick play')),
+        );
+      });
+
+      testWidgets('the Shortcuts are only shown or hidden', (tester) async {
+        await _open(tester, const HomeLayoutPage());
+        expect(
+          top(tester, 'Shortcuts'),
+          lessThan(top(tester, 'Top Picks for You')),
+        );
+        expect(switchOf('Shortcuts'), findsNothing);
+        expect(
+          find.byType(AppSwitch),
+          findsNWidgets(find.byIcon(Icons.drag_handle).evaluate().length + 1),
+        );
+        await tester.tap(find.byType(AppSwitch).first);
+        await _settle(tester);
+        expect(_settingsOf(tester, HomeLayoutPage).homeLayout.hidden, {
+          'shortcuts',
+        });
+      });
+
+      testWidgets('dragging saves the order the page shows', (tester) async {
+        await _open(tester, const HomeLayoutPage());
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byIcon(Icons.drag_handle).first),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        for (var step = 0; step < 6; step++) {
+          await gesture.moveBy(const Offset(0, 15));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await gesture.up();
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        final layout = _settingsOf(tester, HomeLayoutPage).homeLayout;
+        final places = layout.computerSections;
+        expect(
+          places.indexOf(HomeSection.mixes),
+          greaterThan(places.indexOf(HomeSection.continueListening)),
+        );
+        expect(layout.sections, places);
+        expect(places.toSet(), HomeSection.values.toSet());
+        expect(places, hasLength(HomeSection.values.length));
+      });
     });
 
     testWidgets('Mornye\'s Reset Home promises no shortcuts', (tester) async {

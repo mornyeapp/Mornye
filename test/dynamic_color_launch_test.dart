@@ -64,8 +64,12 @@ class _Launch {
   int themeBuilds = 0;
   late ProviderContainer container;
 
-  Future<void> pump(WidgetTester tester, {DynamicColors? colors}) async {
-    SharedPreferences.setMockInitialValues({});
+  Future<void> pump(
+    WidgetTester tester, {
+    DynamicColors? colors,
+    Map<String, Object> preferences = const {},
+  }) async {
+    SharedPreferences.setMockInitialValues(preferences);
     final prefs = await SharedPreferences.getInstance();
     container = ProviderContainer(
       overrides: [
@@ -177,6 +181,43 @@ void main() {
     // The theme reuses the launch request instead of asking again.
     expect(system.requests, [DynamicColorPlugin.methodName]);
   });
+
+  for (final style in AppThemeStyle.values) {
+    testWidgets('a late palette leaves the $style fixed theme alone', (
+      tester,
+    ) async {
+      final system = _SystemColors(tester)..gate = Completer<void>();
+      final colors = DynamicColors.request();
+      final launch = _Launch();
+      await launch.pump(
+        tester,
+        colors: colors,
+        preferences: {
+          kThemeStyleKey: style.name,
+          kUseDynamicColorKey: style == AppThemeStyle.mornye,
+        },
+      );
+      await launch.settleFrames(tester);
+      expect(launch.themeBuilds, 1);
+
+      system.gate!.complete();
+      await tester.pump();
+      await launch.settleFrames(tester);
+      expect(colors.isSettled, isTrue);
+      expect(launch.themeBuilds, 1);
+
+      final notifier = launch.container.read(themeProvider.notifier);
+      if (style == AppThemeStyle.mornye) {
+        await notifier.setStyle(AppThemeStyle.material);
+      } else {
+        await notifier.setUseDynamicColor(true);
+      }
+      await tester.pump();
+      await launch.settleFrames(tester);
+      expect(launch.builds.last.colorScheme.primary, _palettePrimary);
+      expect(system.requests, [DynamicColorPlugin.methodName]);
+    });
+  }
 
   testWidgets('without a launch request the theme asks, as before', (
     tester,

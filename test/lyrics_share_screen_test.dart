@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
@@ -12,7 +13,9 @@ import 'package:mornye/screens/lyrics_share_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -99,6 +102,52 @@ void main() {
     // The player shows a countdown once the line ended.
     expect(lyricsShareRowAt(lyrics, const Duration(seconds: 6)), -1);
     expect(lyricsShareRowAt(lyrics, const Duration(seconds: 11)), 2);
+  });
+
+  testWidgets('a line held as its romanization preselects the original', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const lyrics = ParsedLyrics(
+      lines: [
+        LyricLine(time: Duration(seconds: 1), text: 'First line'),
+        LyricLine(time: Duration(seconds: 5), text: 'Second line'),
+      ],
+      plainText: '',
+      synced: true,
+      wordSynced: false,
+    );
+    late BuildContext page;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) {
+            page = context;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    unawaited(
+      openLyricsShare(
+        page,
+        mediaItem: const MediaItem(id: 'track', title: 'Track'),
+        lyrics: lyrics,
+        initial: const LyricLine(
+          time: Duration(seconds: 5),
+          text: 'Romanized line',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<LyricsShareScreen>(find.byType(LyricsShareScreen))
+          .initialSelection,
+      {1},
+    );
   });
 
   testWidgets('a preselected line opens centered in the list', (tester) async {
@@ -419,6 +468,71 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
+    testWidgets('a picked line eases and Save shows its work '
+        '(Mornye: $mornye)', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: LyricsShareScreen(
+            mediaItem: const MediaItem(id: 'track', title: 'Track'),
+            lines: [
+              for (var i = 0; i < 3; i++) (text: 'Line $i', background: false),
+            ],
+            saveImage: (name, png) => Completer<bool>().future,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final row = find.descendant(
+        of: find.byType(ListView),
+        matching: find.text('Line 1'),
+      );
+      final colors = Theme.of(tester.element(row)).colorScheme;
+      Color fill() => tester
+          .widgetList<Material>(
+            find.ancestor(of: row, matching: find.byType(Material)),
+          )
+          .map((material) => material.color)
+          .firstWhere(
+            (color) => color != null && color.a > 0,
+            orElse: () => null,
+          )!;
+      // Material's row gives under a press, as the queue's does.
+      expect(
+        find.ancestor(of: row, matching: find.byType(ExpressivePressable)),
+        mornye ? findsNothing : findsOneWidget,
+      );
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      if (!mornye) {
+        expect(fill(), isNot(colors.surfaceContainerLow));
+        expect(fill(), isNot(colors.secondaryContainer));
+      }
+      await tester.pumpAndSettle();
+      if (!mornye) expect(fill(), colors.secondaryContainer);
+
+      Finder working(String label) => find.descendant(
+        of: find.ancestor(
+          of: find.text(label),
+          matching: find.byType(ExpressiveButton),
+        ),
+        matching: find.byType(AppLoadingIndicator),
+      );
+      expect(working('Save'), findsNothing);
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      // Material spins the tapped action's glyph; Share keeps its own.
+      expect(working('Save'), mornye ? findsNothing : findsOneWidget);
+      expect(working('Share'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('the style is chosen, kept and the card saved '
         '(Mornye: $mornye)', (tester) async {
       SharedPreferences.setMockInitialValues({});

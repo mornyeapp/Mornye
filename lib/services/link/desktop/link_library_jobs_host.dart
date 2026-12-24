@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -17,6 +18,9 @@ class _Job {
   LinkLibraryJobStatus status = LinkLibraryJobStatus.queued;
   String currentTitle = '';
   bool cancelled = false;
+
+  /// Stopped because its device may no longer change files here.
+  bool refused = false;
   int completedMs = 0;
   final results = <Map<String, dynamic>>[];
 
@@ -30,6 +34,7 @@ class _Job {
     currentTitle: currentTitle,
     results: List.unmodifiable(results),
     completedMs: completedMs,
+    reason: refused ? linkForbiddenCode : null,
   );
 }
 
@@ -42,9 +47,14 @@ class LinkLibraryJobsHost {
     required this.notify,
     required this.onChanged,
     this.titleFor,
-  });
+    Future<bool> Function(String deviceId)? mayChange,
+  }) : mayChange = mayChange ?? isPaired;
 
   final Future<bool> Function(String deviceId) isPaired;
+
+  /// Whether the device may still change files here, asked before each
+  /// song. A device may always list and cancel its own jobs.
+  final Future<bool> Function(String deviceId) mayChange;
   final LinkLibraryExecute execute;
   final void Function(String deviceId, LinkLibraryJob job) notify;
   final Future<void> Function() onChanged;
@@ -175,6 +185,23 @@ class LinkLibraryJobsHost {
         job.status = LinkLibraryJobStatus.running;
         for (final id in job.work.songIds) {
           if (_closed || job.cancelled) break;
+          final bool may;
+          try {
+            may = await mayChange(job.work.deviceId);
+          } on Object catch (error, stack) {
+            AppLogger('LinkLibrary').e(
+              'Could not check whether a phone may change files',
+              error,
+              stack,
+            );
+            _fail(job);
+            break;
+          }
+          if (!may) {
+            _refuse(job.work.deviceId);
+            break;
+          }
+          if (_closed || job.cancelled) break;
           job.currentTitle = titleFor?.call(id) ?? id;
           _notify(job);
           try {
@@ -214,6 +241,37 @@ class LinkLibraryJobsHost {
       }
     } finally {
       _running = false;
+    }
+  }
+
+  /// Ends [job] with its songs not done yet failed, when whether it may go
+  /// on cannot be told.
+  void _fail(_Job job) {
+    final done = {for (final result in job.results) result['songId']};
+    for (final id in job.work.songIds) {
+      if (done.contains(id)) continue;
+      job.results.add({
+        'songId': id,
+        'title': titleFor?.call(id) ?? id,
+        'error': 'operation_failed',
+      });
+    }
+  }
+
+  /// Stops the running job of [deviceId] and drops its queued ones: it may
+  /// no longer change files here.
+  void _refuse(String deviceId) {
+    for (final job in _jobs.values) {
+      if (job.work.deviceId != deviceId || !job.snapshot.active) continue;
+      job
+        ..cancelled = true
+        ..refused = true;
+      if (job.status == LinkLibraryJobStatus.queued) {
+        job
+          ..status = LinkLibraryJobStatus.cancelled
+          ..completedMs = DateTime.now().millisecondsSinceEpoch;
+        _notify(job);
+      }
     }
   }
 

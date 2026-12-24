@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/app_crash_banner.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:flutter/services.dart';
@@ -11,9 +12,11 @@ import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart'
     show mornyeGlassLevelProvider;
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/user_facing_error.dart' show isRateLimitMessage;
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -117,7 +120,6 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   Future<void> _scrollToLatest(int generation) async {
-    // A short follow of the newest row; reduced motion jumps to it.
     final jump = MediaQuery.disableAnimationsOf(context);
     await WidgetsBinding.instance.endOfFrame;
     while (mounted &&
@@ -456,7 +458,6 @@ class _LogScreenState extends State<LogScreen> {
                       ),
                       child: Row(
                         children: [
-                          // A computer's rows carry no leading glyph.
                           if (!MornyeSettingsTheme.desktopList(context)) ...[
                             AppIcon(
                               Icons.filter_list,
@@ -486,24 +487,31 @@ class _LogScreenState extends State<LogScreen> {
                           ExpressiveButton(
                             tonal: true,
                             onPressed: () => _showLevelPicker(context),
-                            icon: const Icon(Icons.arrow_drop_down, size: 20),
                             style: FilledButton.styleFrom(
                               minimumSize: const Size(0, 40),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
+                              padding: const EdgeInsetsDirectional.only(
+                                start: 16,
+                                end: 10,
                               ),
                             ),
-                            child: Text(
-                              _levelLabel(context, _selectedLevel),
-                              style: TextStyle(
-                                color: _selectedLevel == 'ALL'
-                                    ? null
-                                    : _getLevelColor(
-                                        _selectedLevel,
-                                        colorScheme,
-                                      ),
-                                fontWeight: FontWeight.w600,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 4,
+                              children: [
+                                Text(
+                                  _levelLabel(context, _selectedLevel),
+                                  style: TextStyle(
+                                    color: _selectedLevel == 'ALL'
+                                        ? null
+                                        : _getLevelColor(
+                                            _selectedLevel,
+                                            colorScheme,
+                                          ),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const Icon(Icons.arrow_drop_down, size: 20),
+                              ],
                             ),
                           ),
                         ],
@@ -566,7 +574,10 @@ class _LogScreenState extends State<LogScreen> {
                       child: SettingsGroup(
                         children: [
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 48,
+                            ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -591,6 +602,7 @@ class _LogScreenState extends State<LogScreen> {
                                   const SizedBox(height: 4),
                                   Text(
                                     context.l10n.logNoLogsYetSubtitle,
+                                    textAlign: TextAlign.center,
                                     style: Theme.of(context)
                                         .textTheme
                                         .bodyMedium

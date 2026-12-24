@@ -9,11 +9,29 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/motion/arriving_row.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 
 class _Settings extends SettingsNotifier {
   @override
   AppSettings build() => const AppSettings();
+}
+
+/// Gives every cover [scheme] without decoding an image.
+class _CoverPalette extends PlayerArtworkPalette {
+  _CoverPalette(this.scheme);
+
+  final ColorScheme scheme;
+
+  @override
+  ColorScheme? peek(String source, Brightness brightness) => scheme;
+
+  @override
+  Future<ColorScheme?> resolve(String source, Brightness brightness) async =>
+      scheme;
 }
 
 final _defaultQueue = [
@@ -43,8 +61,17 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
   WidgetTester tester, {
   required int playing,
   bool sheet = false,
+  bool phone = false,
+  bool mornye = false,
+  bool embedded = false,
   List<MediaItem>? queue,
+  StreamController<List<MediaItem>>? queueUpdates,
 }) async {
+  if (phone) {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
   final songs = queue ?? _defaultQueue;
   final current = StreamController<MediaItem?>();
   addTearDown(current.close);
@@ -53,19 +80,23 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
   final container = ProviderContainer(
     overrides: [
       settingsProvider.overrideWith(_Settings.new),
+      initialSettingsProvider.overrideWithValue(const AppSettings()),
       musicPlayerControllerProvider.overrideWithValue(MusicPlayerController()),
       currentMediaItemProvider.overrideWithBuild(
         (ref, notifier) => current.stream,
       ),
-      playQueueProvider.overrideWith((ref) => Stream.value(songs)),
+      playQueueProvider.overrideWith(
+        (ref) => queueUpdates?.stream ?? Stream.value(songs),
+      ),
       playbackStateProvider.overrideWith(
         (ref) => Stream.value(PlaybackState(queueIndex: playing)),
       ),
     ],
   );
   addTearDown(container.dispose);
+  queueUpdates?.add(songs);
   current.add(songs[playing]);
-  final theme = AppTheme.light();
+  final theme = mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light();
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -86,6 +117,7 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
               : PlayerQueueSheet(
                   colorScheme: theme.colorScheme,
                   scrollController: scroll,
+                  embedded: embedded,
                 ),
         ),
       ),
@@ -118,6 +150,40 @@ void main() {
     final rowHeight = tester.getSize(_row(20)).height + _rowGap;
     expect(scroll.offset, moreOrLessEquals(19 * rowHeight));
     expect(tester.getTopLeft(_row(19)).dy, moreOrLessEquals(_listTop(tester)));
+  });
+
+  testWidgets('a song put in the queue while it is open makes room as it '
+      'comes in; a queue replaced shows at once', (tester) async {
+    final updates = StreamController<List<MediaItem>>();
+    addTearDown(updates.close);
+    final songs = _defaultQueue.take(4).toList();
+    await _pump(tester, playing: 0, queue: songs, queueUpdates: updates);
+    final rowHeight = tester.getSize(_row(1)).height + _rowGap;
+    final before = tester.getTopLeft(_row(1)).dy;
+    final growing = find.descendant(
+      of: find.byType(ArrivingRow),
+      matching: find.byType(SizeTransition),
+    );
+
+    const added = MediaItem(id: 'added', title: 'Added', artist: 'Artist');
+    updates.add([songs.first, added, ...songs.skip(1)]);
+    // The queue arrives, then the sheet builds the row with it.
+    await tester.pump();
+    await tester.pump();
+    expect(growing, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(
+      tester.getTopLeft(_row(1)).dy,
+      inExclusiveRange(before + 1, before + rowHeight - 1),
+    );
+    await tester.pumpAndSettle();
+    expect(growing, findsNothing);
+    expect(tester.getTopLeft(_row(1)).dy, moreOrLessEquals(before + rowHeight));
+
+    updates.add(_defaultQueue.skip(10).take(4).toList());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(growing, findsNothing);
   });
 
   testWidgets('a song change while open never moves the list', (tester) async {
@@ -206,7 +272,8 @@ void main() {
   });
 
   testWidgets('the songs are one connected group of rows', (tester) async {
-    await _pump(tester, playing: 0, queue: _defaultQueue.sublist(0, 3));
+    // The playing row is a pill, so it sits away from the rows measured.
+    await _pump(tester, playing: 3, queue: _defaultQueue.sublist(0, 5));
     Finder surface(int index) =>
         find.ancestor(of: _row(index), matching: find.byType(Material)).first;
     BorderRadius corners(int index) =>
@@ -223,9 +290,110 @@ void main() {
     // Large corners close the group, small ones join the rows inside it.
     expect(corners(0).topLeft.x, greaterThan(corners(0).bottomLeft.x));
     expect(corners(1).topLeft, corners(1).bottomLeft);
-    expect(corners(2).bottomLeft.x, greaterThan(corners(2).topLeft.x));
+    expect(corners(4).bottomLeft.x, greaterThan(corners(4).topLeft.x));
     expect(tester.takeException(), isNull);
-    expect(tester.takeException(), isNull);
+  });
+
+  for (final phone in [true, false]) {
+    testWidgets('on a ${phone ? 'phone' : 'larger screen'} the song that '
+        'starts playing eases into a pill', (tester) async {
+      final (_, current) = await _pump(
+        tester,
+        playing: 2,
+        phone: phone,
+        queue: _defaultQueue.sublist(0, 8),
+      );
+      Material surface(int index) => tester.widget<Material>(
+        find.ancestor(of: _row(index), matching: find.byType(Material)).first,
+      );
+      final rest = surface(5).color;
+      final playing = surface(2).color;
+      expect(surface(2).shape, isA<StadiumBorder>());
+      expect(surface(5).shape, isA<RoundedRectangleBorder>());
+      // Each row gives under the finger.
+      expect(
+        find.ancestor(of: _row(5), matching: find.byType(ExpressivePressable)),
+        findsOneWidget,
+      );
+
+      current.add(_defaultQueue[5]);
+      await tester.pump();
+      // The move starts with the next frame.
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 50));
+      // Midway the fill is between the two and the corners still moving.
+      for (final index in [2, 5]) {
+        expect(surface(index).color, isNot(anyOf(rest, playing)));
+        expect(surface(index).shape, isNot(isA<StadiumBorder>()));
+        expect(surface(index).shape, isNot(isA<RoundedRectangleBorder>()));
+      }
+
+      await tester.pumpAndSettle();
+      expect(surface(5).shape, isA<StadiumBorder>());
+      expect(surface(5).color, playing);
+      expect(surface(2).shape, isA<RoundedRectangleBorder>());
+      expect(surface(2).color, rest);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final embedded in [true, false]) {
+    testWidgets(
+      embedded
+          ? "a computer's panel fills the playing row from its cover"
+          : 'a sheet fills the playing row from the scheme it is given',
+      (tester) async {
+        final cover = ColorScheme.fromSeed(seedColor: const Color(0xFFE0A030));
+        PlayerArtworkTheme.debugPalette = _CoverPalette(cover);
+        addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+        final songs = [
+          for (var i = 0; i < 6; i++)
+            MediaItem(
+              id: 'song$i',
+              title: 'Song $i',
+              artist: 'Artist',
+              artUri: Uri.parse('https://example.com/cover$i.jpg'),
+            ),
+        ];
+        final (_, current) = await _pump(
+          tester,
+          playing: 2,
+          embedded: embedded,
+          queue: songs,
+        );
+        Material surface(int index) => tester.widget<Material>(
+          find.ancestor(of: _row(index), matching: find.byType(Material)).first,
+        );
+        final app = AppTheme.light().colorScheme;
+        final playing = embedded ? cover : app;
+        expect(surface(2).color, playing.primaryContainer);
+        // The other rows and the page keep the app's colours.
+        expect(surface(4).color, isNot(cover.primaryContainer));
+        expect(
+          tester.widget<Text>(find.text('Song 2')).style?.color,
+          playing.onPrimaryContainer,
+        );
+
+        current.add(songs[4]);
+        await tester.pumpAndSettle();
+        expect(surface(4).color, playing.primaryContainer);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('Mornye keeps its queue rows as they were', (tester) async {
+    await _pump(
+      tester,
+      playing: 2,
+      mornye: true,
+      queue: _defaultQueue.sublist(0, 8),
+    );
+    expect(find.byType(ExpressivePressable), findsNothing);
+    final surface = tester.widget<Material>(
+      find.ancestor(of: _row(2), matching: find.byType(Material)).first,
+    );
+    expect(surface.shape, isA<RoundedRectangleBorder>());
   });
 
   testWidgets('the Now Playing sheet opens at the playing song and scrolls '

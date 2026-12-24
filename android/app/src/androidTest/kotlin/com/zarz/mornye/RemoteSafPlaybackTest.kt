@@ -1,6 +1,7 @@
 package com.zarz.mornye
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.HandlerThread
@@ -86,16 +87,16 @@ class RemoteSafPlaybackTest {
         }
     }
 
-    @Test fun proxyMetadataAndCoverReadOnlyTagsAndKeepOriginalLeaseOpen() {
+    private fun flacWithArtwork(artworkSize: Int = 0, dimension: Int = 2): ByteArray {
         val image = ByteArrayOutputStream().apply {
-            val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(dimension, dimension, Bitmap.Config.RGB_565)
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, this)
             bitmap.recycle()
-        }.toByteArray()
+        }.toByteArray().let { if (artworkSize > it.size) it.copyOf(artworkSize) else it }
         val picture = ByteArrayOutputStream().apply {
             DataOutputStream(this).apply {
                 writeInt(3); writeInt(9); write("image/png".toByteArray()); writeInt(0)
-                writeInt(2); writeInt(2); writeInt(32); writeInt(0)
+                writeInt(dimension); writeInt(dimension); writeInt(24); writeInt(0)
                 writeInt(image.size); write(image)
             }
         }.toByteArray()
@@ -103,13 +104,16 @@ class RemoteSafPlaybackTest {
             putShort(4096); putShort(4096); position(10)
             putLong((44100L shl 44) or (1L shl 41) or (15L shl 36) or 44100L)
         }.array()
-        val header = ByteArrayOutputStream().apply {
+        return ByteArrayOutputStream().apply {
             write("fLaC".toByteArray()); write(byteArrayOf(0, 0, 0, 34)); write(streamInfo)
             write(0x86); write(picture.size shr 16); write(picture.size shr 8); write(picture.size)
             write(picture)
             write(0xff); write(0xf8) // First audio frame's FLAC sync marker.
         }.toByteArray()
-        withProxy(header, 64L * 1024 * 1024) { fd, reads ->
+    }
+
+    @Test fun proxyMetadataAndCoverReadOnlyTagsAndKeepOriginalLeaseOpen() {
+        withProxy(flacWithArtwork(), 64L * 1024 * 1024) { fd, reads ->
             val result = readLibraryMetadataFromDescriptor(fd.fd, "Remote.flac", "", true, null)
             assertTrue(result.coverBytes.isNotEmpty())
             assertEquals(44100, JSONObject(result.metadataJson).getInt("sampleRate"))
@@ -117,6 +121,42 @@ class RemoteSafPlaybackTest {
             assertEquals(16, complete.getInt("bit_depth"))
             assertTrue("Metadata must not transfer 64 MiB of audio", reads.get() < 1024 * 1024)
             assertTrue(fd.fileDescriptor.valid())
+        }
+    }
+
+    @Test fun largeLocalArtworkIsCachedAsADecodableThumbnail() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "large-cover-${System.nanoTime()}").apply { mkdirs() }
+        val library = File(root, "library").apply { mkdirs() }
+        val backend = createCoreBackend(context)
+        try {
+            backend.invokeApplication("initExtensionSystem", mapOf(
+                "extensions_dir" to File(root, "sources").apply { mkdirs() }.path,
+                "data_dir" to File(root, "data").apply { mkdirs() }.path,
+                "master_key" to "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                "allowed_directories" to listOf(library.path),
+            ))
+            backend.setLibraryCoverCacheDirectory(File(root, "covers").path)
+            // Above the shared decoder's 16 million pixel budget, so Android
+            // has to sample the embedded picture itself.
+            val song = File(library, "Local.flac").apply {
+                writeBytes(flacWithArtwork(8 shl 20, 4096))
+            }
+            ParcelFileDescriptor.open(song, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                val metadata = backend.readAudioMetadataObject(
+                    "/proc/self/fd/${fd.fd}", song.name, "content://example/Local.flac",
+                )
+                val thumbnail = File(metadata.getString("coverPath"))
+                assertTrue(thumbnail.length() in 1L..65536L)
+                val bitmap = BitmapFactory.decodeFile(thumbnail.path)
+                assertNotNull(bitmap)
+                assertTrue(bitmap.width in 1..800 && bitmap.height in 1..800)
+                bitmap.recycle()
+                assertTrue(fd.fileDescriptor.valid())
+            }
+        } finally {
+            backend.invokeApplication("cleanupExtensions", emptyMap<String, Any>())
+            root.deleteRecursively()
         }
     }
 

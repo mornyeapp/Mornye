@@ -79,14 +79,17 @@ void main() {
       ], sourceId: source.id);
       final playlist = (await discoverFolderPlaylists([source])).single;
       final result = await readFolderPlaylist(playlist);
-      expect(result.tracks.map((track) => track.source), [
+      expect(result.tracks.map((track) => track.filePath), [
         download,
         song,
         download,
       ]);
       expect(result.missing, 1);
       content = 'one.flac';
-      expect((await readFolderPlaylist(playlist)).tracks.single.title, 'One');
+      expect(
+        (await readFolderPlaylist(playlist)).tracks.single.trackName,
+        'One',
+      );
     },
   );
   test(

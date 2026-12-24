@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -175,6 +176,43 @@ void main() {
       expect(find.byType(CoverViewer), findsOneWidget);
       await doubleTap();
       expect(scale(), closeTo(1, 0.01));
+    });
+
+    testWidgets('$style: the bar frosts only over a zoomed picture', (
+      tester,
+    ) async {
+      await _pumpPage(tester, mornye: mornye);
+      await _open(tester);
+      final viewer = find.byType(CoverViewer);
+      // No gradient scrim: the bar's frost, as over a page.
+      expect(
+        find.descendant(
+          of: viewer,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).gradient != null,
+          ),
+        ),
+        findsNothing,
+      );
+      double frost() => tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(
+                  of: find.byType(TopBarFrost),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(frost(), 0);
+      await tester.tapAt(const Offset(210, 450));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(const Offset(210, 450));
+      await tester.pumpAndSettle();
+      expect(frost(), 1);
     });
   }
 

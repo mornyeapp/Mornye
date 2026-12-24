@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart' show Transaction;
 import 'package:mornye/models/external_playlist.dart';
 import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/services/artwork_repair.dart';
 import 'package:mornye/providers/music_player_provider.dart'
     show musicPlayerRuntimeProvider;
 import 'package:mornye/services/autoplay_personalization.dart'
@@ -1152,6 +1153,53 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     await _load();
     _invalidatePlaylistPickerSummaries();
   });
+
+  /// Publish only affected rows without reloading every playlist after each
+  /// download. A lazy playlist still reads its tracks from the database.
+  Future<int> fillPlaylistArtwork(ArtworkIndex artwork, {Set<String>? keys}) =>
+      _mutate(() async {
+        if (!state.hasPlaylistTracks || artwork.isEmpty) return 0;
+        final changed = await _db.fillPlaylistArtwork(artwork, keys: keys);
+        if (changed.isEmpty || !ref.mounted) return 0;
+        await Future.wait([
+          for (final id in changed.keys) ?_playlistLoadFutures[id],
+        ]);
+        if (!ref.mounted) return 0;
+        final playlists = [...state.playlists];
+        for (var i = 0; i < playlists.length; i++) {
+          final playlist = playlists[i];
+          final changes = changed[playlist.id];
+          if (changes == null) continue;
+          final first = playlist.tracksLoaded
+              ? playlist.tracks.firstOrNull?.key
+              : playlist.trackKeys.firstOrNull;
+          playlists[i] = playlist.copyWith(
+            keepTrackKeys: true,
+            tracksLoaded: playlist.tracksLoaded,
+            previewCover:
+                changes[first] ?? playlist.previewCover ?? changes.values.first,
+            tracks: playlist.tracksLoaded
+                ? [
+                    for (final entry in playlist.tracks)
+                      if (changes[entry.key] case final cover?)
+                        CollectionTrackEntry(
+                          key: entry.key,
+                          track: entry.track.copyWith(coverUrl: cover),
+                          addedAt: entry.addedAt,
+                        )
+                      else
+                        entry,
+                  ]
+                : null,
+          );
+        }
+        state = state.copyWith(playlists: playlists);
+        _invalidatePlaylistPickerSummaries();
+        return changed.values.fold<int>(
+          0,
+          (sum, entries) => sum + entries.length,
+        );
+      });
 
   /// Reloads every collection after another writer (Mornye Link sync)
   /// changed the database. Queued behind pending mutations.

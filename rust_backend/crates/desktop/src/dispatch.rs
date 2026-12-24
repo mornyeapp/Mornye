@@ -719,6 +719,9 @@ pub(crate) static METHODS: &[Entry] = &[
     }),
     pool("linkDevices", |c, _| c.rt.link.devices(&c.rt.config)),
     pool("linkRevoke", |c, a| c.rt.link.revoke(&c.rt.config, a)),
+    pool("linkSetPermissions", |c, a| {
+        c.rt.link.set_permissions(&c.rt.config, a)
+    }),
     pool("linkCreateKey", |c, a| c.rt.link.create_key(a)),
     pool("linkReply", |c, a| c.rt.link.reply(a)),
     pool("linkSend", |c, a| c.rt.link.send(a)),

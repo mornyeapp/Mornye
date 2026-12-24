@@ -1,11 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart'
+    show FloatingChrome, FloatingChromeFrame;
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/eased_place.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Applies the same transient-message policy to existing snackbar call sites.
 /// A new message replaces the old one instead of building a stale FIFO queue:
@@ -144,7 +152,7 @@ class _TransientSnackBar extends SnackBar {
       newAnimation,
       fallbackKey: fallbackKey,
     );
-    return SnackBar(
+    final shown = SnackBar(
       key: animated.key,
       content: animated.content,
       backgroundColor: animated.backgroundColor,
@@ -165,6 +173,87 @@ class _TransientSnackBar extends SnackBar {
       onVisible: animated.onVisible,
       dismissDirection: animated.dismissDirection,
       clipBehavior: animated.clipBehavior,
+    );
+    return _PlacedSnackBar(shown);
+  }
+}
+
+/// The room a computer's floating Material player takes at the bottom of the
+/// window; messages float above it.
+final messageLift = ValueNotifier<double>(0);
+
+/// In the Material style a message eases to its new place when the player's
+/// room comes or goes at once, rising the mini player's 16 dp with it.
+class _PlacedSnackBar extends SnackBar {
+  _PlacedSnackBar(this.shown)
+    : super(
+        key: ObjectKey(shown),
+        content: shown.content,
+        duration: shown.duration,
+        persist: shown.persist,
+        behavior: shown.behavior,
+        width: shown.width,
+      );
+
+  final SnackBar shown;
+
+  @override
+  State<SnackBar> createState() => _PlacedSnackBarState();
+}
+
+class _PlacedSnackBarState extends State<_PlacedSnackBar> {
+  /// Whether a sheet or dialog shows the message in its own messenger, which
+  /// covers the player.
+  late final bool _inSheet =
+      context
+          .findAncestorStateOfType<_AppScaffoldMessengerState>()
+          ?.context
+          .findAncestorStateOfType<_AppScaffoldMessengerState>() !=
+      null;
+
+  @override
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
+      ? EasedPlace(
+          riseFrom: 16,
+          child: _abovePlayer(context, _overPane(context, widget.shown)),
+        )
+      : widget.shown;
+
+  Widget _abovePlayer(BuildContext context, Widget message) {
+    if (!isDesktopPlatform || _inSheet) return message;
+    final motion = AppMotion.surface(context);
+    return ValueListenableBuilder<double>(
+      valueListenable: messageLift,
+      builder: (context, lift, message) => AnimatedPadding(
+        duration: motion.duration,
+        curve: motion.curve,
+        padding: EdgeInsets.only(bottom: lift),
+        child: message,
+      ),
+      child: message,
+    );
+  }
+
+  /// A tablet's message takes the floating chrome's width, centred over the
+  /// pane beside the rail, as the mini player and bar are.
+  Widget _overPane(BuildContext context, SnackBar shown) {
+    final frame = FloatingChromeFrame.maybeOf(context);
+    final widest = frame?.maxWidth;
+    if (frame == null || widest == null) return shown;
+    final direction = Directionality.of(context);
+    final rtl = direction == TextDirection.rtl;
+    final pane = MediaQuery.sizeOf(context).width - frame.start;
+    final side =
+        (pane - math.min(pane, widest)) / 2 + FloatingChrome.sideMargin;
+    // The message keeps its own margin; the rest is padding around it.
+    final own = (shown.margin ?? const EdgeInsets.fromLTRB(15, 5, 15, 10))
+        .resolve(direction);
+    return Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: math.max(0, frame.start + side - (rtl ? own.right : own.left)),
+        end: math.max(0, side - (rtl ? own.left : own.right)),
+      ),
+      child: shown,
     );
   }
 }

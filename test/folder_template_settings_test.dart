@@ -155,6 +155,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        // Material keeps the row in the Folder Organization part.
+        if (!mornye) {
+          await tester.tap(find.text('Folder Organization'));
+          await tester.pumpAndSettle();
+        }
         // On a phone the row is below the part of the list that is built.
         await tester.scrollUntilVisible(
           find.text('Custom Folder Structure'),
@@ -393,7 +398,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // The section and its row share the title; the row comes second.
+    // A phone lists Atur Folder as a part of its own; open it.
+    await tester.tap(find.text('Atur Folder'));
+    await tester.pumpAndSettle();
+    // The page and its row share the title; the row comes second.
     final row = find.text('Atur Folder');
     while (row.hitTestable().evaluate().length < 2) {
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));

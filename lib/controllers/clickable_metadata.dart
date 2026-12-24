@@ -18,12 +18,15 @@ import 'package:mornye/screens/extension_collection_screens.dart'
     show ExtensionArtistScreen, ExtensionAlbumScreen;
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/tv_focus_traversal.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
 
 final _log = AppLogger('ClickableMetadata');
 
@@ -41,18 +44,29 @@ Future<_MetadataSearchResult?> _searchMetadataProviders(
   int limit = 5,
   String? sourceProviderId,
 }) async {
-  final providerIds = _metadataSearchProviderCandidates(
-    context,
+  final container = ProviderScope.containerOf(context, listen: false);
+  final state = container.read(extensionProvider);
+  final providerIds = metadataLookupOrder(
+    extensionState: state,
+    allMetadataProviders: container
+        .read(extensionProvider.notifier)
+        .getAllMetadataProviders(),
     sourceProviderId: sourceProviderId,
+    searchProvider: container.read(settingsProvider).searchProvider,
   );
+  final byId = {
+    for (final extension in state.extensions) extension.id: extension,
+  };
 
   for (final providerId in providerIds) {
     try {
-      final items = await _searchMetadataProvider(
+      // Each catalog declares its own filter IDs, even for the same kind.
+      final filterId =
+          byId[providerId]?.searchBehavior?.filterIdForKind(filter) ?? filter;
+      final items = await PlatformBridge.customSearchWithExtension(
         providerId,
         query,
-        filter: filter,
-        limit: limit,
+        options: {'filter': filterId, 'limit': limit},
       );
       if (items.isNotEmpty) {
         return _MetadataSearchResult(providerId: providerId, items: items);
@@ -65,34 +79,6 @@ Future<_MetadataSearchResult?> _searchMetadataProviders(
   }
 
   return null;
-}
-
-Future<List<Map<String, dynamic>>> _searchMetadataProvider(
-  String providerId,
-  String query, {
-  required String filter,
-  required int limit,
-}) async {
-  return PlatformBridge.customSearchWithExtension(
-    providerId,
-    query,
-    options: {'filter': filter, 'limit': limit},
-  );
-}
-
-List<String> _metadataSearchProviderCandidates(
-  BuildContext context, {
-  String? sourceProviderId,
-}) {
-  final container = ProviderScope.containerOf(context, listen: false);
-  return metadataLookupOrder(
-    extensionState: container.read(extensionProvider),
-    allMetadataProviders: container
-        .read(extensionProvider.notifier)
-        .getAllMetadataProviders(),
-    sourceProviderId: sourceProviderId,
-    searchProvider: container.read(settingsProvider).searchProvider,
-  );
 }
 
 /// The extensions a lookup by name asks, in order: the item's own provider,
@@ -320,6 +306,23 @@ Future<String?> libraryArtistFor(
     }
   }
   return null;
+}
+
+/// Opens the Library's page of the artist, or says that the Library has none.
+Future<void> openLibraryArtist(BuildContext context, String artistName) async {
+  final artist = await libraryArtistFor(
+    ProviderScope.containerOf(context, listen: false),
+    artistName,
+  );
+  if (!context.mounted) return;
+  if (artist == null) {
+    _showUnavailable(context, context.l10n.trackArtist);
+    return;
+  }
+  pushViaPreferredNavigator(
+    context,
+    (context) => LibraryArtistScreen(artist: artist),
+  );
 }
 
 /// The whole credit first, then each of the names it lists.
@@ -830,6 +833,24 @@ class _ClickableArtistNameState extends State<ClickableArtistName> {
 
   @override
   Widget build(BuildContext context) {
+    final name = _name(context);
+    // A remote selects a name of its own, as in a page header. The names in
+    // a row stay with the row, whose menu opens the artist.
+    if (!isAndroidTv || _artistTargets.isEmpty || tvInsideItem(context)) {
+      return name;
+    }
+    return TvFocusable(
+      onPressed: () => navigateToArtistCredits(
+        context,
+        artistNames: widget.artistName,
+        artistIds: widget.artistId,
+        extensionId: widget.extensionId,
+      ),
+      child: name,
+    );
+  }
+
+  Widget _name(BuildContext context) {
     if (_artistTargets.isEmpty) {
       return Text(
         widget.artistName,

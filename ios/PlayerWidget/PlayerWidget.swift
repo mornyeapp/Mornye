@@ -159,14 +159,41 @@ struct PlayerWidgetView: View {
     }
 }
 
+/// The Lock Screen sizes have their own layout.
+struct PlayerWidgetContent: View {
+    let entry: PlayerEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        switch family {
+        case .accessoryRectangular, .accessoryCircular, .accessoryInline: AccessoryPlayerView(entry: entry)
+        default: PlayerWidgetView(entry: entry)
+        }
+    }
+}
+
 @main
+struct MornyeWidgets: WidgetBundle {
+    var body: some Widget {
+        MornyePlayerWidget()
+        WorkLiveActivity()
+        if #available(iOS 18.0, *) {
+            PlaybackControl()
+            ShuffleLibraryControl()
+            IdentifySongControl()
+        }
+    }
+}
+
 struct MornyePlayerWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: PlayerWidgetState.kind, intent: PlayerWidgetConfiguration.self, provider: PlayerTimelineProvider()) { entry in
-            PlayerWidgetView(entry: entry)
+            PlayerWidgetContent(entry: entry)
         }
         .configurationDisplayName("Mornye Player")
         .description("Your music, artwork, and playback controls.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([
+            .systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline,
+        ])
     }
 }

@@ -18,7 +18,6 @@ final _log = AppLogger('SongTempoStore');
 class SongTempo {
   const SongTempo({this.speed = 1, this.keepPitch = true, this.pitch = 0});
 
-  /// The app's own speed and pitch settings.
   SongTempo.of(AppSettings settings)
     : speed = settings.playbackSpeed,
       keepPitch = settings.playbackKeepPitch,
@@ -72,7 +71,6 @@ class SongTempoStore extends ChangeNotifier {
   }) : _read = read ?? _readStore,
        _write = write ?? _writeStore;
 
-  /// The app's store.
   static final instance = SongTempoStore();
 
   /// The most songs kept; saving another forgets the oldest.
@@ -155,6 +153,42 @@ class SongTempoStore extends ChangeNotifier {
     return flush();
   }
 
+  /// The name of [exportJson]'s entry in the app's backup.
+  static const backupKey = _key;
+
+  /// The songs that keep their own tempo for the app's backup, or null when
+  /// there are none.
+  Future<String?> exportJson() async {
+    await load();
+    return _entries.isEmpty ? null : _encode();
+  }
+
+  /// Adds the songs of a backup made by [exportJson]. They match here when
+  /// their files are in the same place.
+  Future<void> restoreFromBackup(String saved) async {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(saved);
+    } on FormatException {
+      return;
+    }
+    if (decoded is! Map<String, dynamic>) return;
+    await load();
+    for (final entry in decoded.entries) {
+      final tempo = SongTempo.fromJson(entry.value);
+      if (tempo == null) continue;
+      _entries.remove(entry.key);
+      _entries[entry.key] = tempo;
+    }
+    _trim();
+    _changed();
+    await flush();
+  }
+
+  String _encode() => jsonEncode({
+    for (final entry in _entries.entries) entry.key: entry.value.toJson(),
+  });
+
   void _changed() {
     _revision++;
     notifyListeners();
@@ -174,12 +208,7 @@ class SongTempoStore extends ChangeNotifier {
     try {
       while (_savedRevision != _revision) {
         final revision = _revision;
-        await _write(
-          jsonEncode({
-            for (final entry in _entries.entries)
-              entry.key: entry.value.toJson(),
-          }),
-        );
+        await _write(_encode());
         _savedRevision = revision;
       }
     } catch (error) {

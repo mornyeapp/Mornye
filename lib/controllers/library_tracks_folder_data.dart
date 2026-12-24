@@ -21,13 +21,10 @@ class LibraryTracksFolderData {
     (track) =>
         !collectionCoverIsPortable(LocalLibraryCoverRequest.of(track).cover),
   );
-  int? _firstCoverIndex;
-  String? get firstCover {
-    final index = _firstCoverIndex ??= tracks.indexWhere(
-      (track) => LocalLibraryCoverRequest.of(track).cover != null,
-    );
-    return index < 0 ? null : LocalLibraryCoverRequest.of(tracks[index]).cover;
-  }
+
+  /// The stored cover of the first song, as the Library's tile takes it.
+  String? get firstCover =>
+      tracks.isEmpty ? null : LocalLibraryCoverRequest.of(tracks.first).cover;
 
   final _history = TrackHistorySnapshot();
   HistoryBatchLookupRequest get historyRequest => _history.request;
@@ -85,7 +82,6 @@ class LibraryTracksFolderData {
     tracks = List.unmodifiable(entries.map((entry) => entry.track));
     _coverRequest = null;
     _needsDesktopCoverLookup = null;
-    _firstCoverIndex = null;
     _pendingCovers = null;
     _history.update(tracks);
     _newestFirstTracks = null;

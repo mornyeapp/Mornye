@@ -38,13 +38,16 @@ void main() {
       requests.add(
         jsonDecode(call.arguments as String) as Map<String, dynamic>,
       );
+      final album = requests.last['type'] == 'album';
       return jsonEncode([
         {
           'extension_id': 'example-provider',
           'display_name': 'Example Provider',
           'found': true,
-          'url': 'https://example.com/track/2',
-          'item_name': 'Example Song',
+          'url': album
+              ? 'https://example.com/album/001'
+              : 'https://example.com/track/2',
+          'item_name': requests.last['name'],
         },
         {
           'extension_id': 'example-other',
@@ -63,6 +66,7 @@ void main() {
     WidgetTester tester, {
     required bool mornye,
     bool installed = true,
+    bool album = false,
   }) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1;
@@ -83,8 +87,9 @@ void main() {
               builder: (context) => TextButton(
                 onPressed: () => showSongShare(
                   context,
-                  title: 'Example Song',
+                  title: album ? 'Example "Collection" Vol. 1' : 'Example Song',
                   artist: 'Example Artist',
+                  album: album,
                 ),
                 child: const Text('Open'),
               ),
@@ -145,6 +150,22 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('$style: Share link keeps the album title and volume', (
+      tester,
+    ) async {
+      await open(tester, mornye: mornye, album: true);
+      await tester.tap(find.text('Share link'));
+      await tester.pumpAndSettle();
+
+      expect(requests.single['type'], 'album');
+      expect(requests.single['name'], 'Example "Collection" Vol. 1');
+      expect(requests.single['artists'], 'Example Artist');
+      await tester.tap(find.text('Example Provider'));
+      await tester.pumpAndSettle();
+      expect(shared, ['https://example.com/album/001']);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('$style: Share link says why it cannot be used', (
       tester,
     ) async {
@@ -163,4 +184,23 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Material phones keep the sheet colour behind the rows', (
+    tester,
+  ) async {
+    final sheet = find.byType(BottomSheet).last;
+    Color? sheetColor() => tester.widget<BottomSheet>(sheet).backgroundColor;
+    Color themeColor() =>
+        Theme.of(tester.element(sheet)).colorScheme.surfaceContainerLow;
+    await open(tester, mornye: false);
+    // The theme's sheet colour sits a step below the rows, so the group
+    // shows; the rows' own colour would hide it.
+    expect(sheetColor(), themeColor());
+
+    await tester.tap(find.text('Share link'));
+    await tester.pumpAndSettle();
+    expect(find.text('Example Provider'), findsOneWidget);
+    expect(sheetColor(), themeColor());
+    expect(tester.takeException(), isNull);
+  });
 }

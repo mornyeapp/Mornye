@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:mornye/services/cache_maintenance_service.dart';
 import 'package:mornye/services/cover_cache_info_repository.dart';
 import 'package:mornye/utils/cache_byte_budget.dart';
+import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/periodic_async_task.dart';
 
 /// Persistent cache manager for album/track cover images.
@@ -49,6 +50,18 @@ class CoverCacheManager {
   static CacheManager get instance => _instance ??= _createManager();
 
   static bool get isInitialized => _initialized;
+
+  /// The largest copy of [url] on this device. Downloads nothing.
+  static Future<FileInfo?> stored(String url) async {
+    for (final key in [
+      url,
+      for (final side in coverSides.reversed) ?coverCacheKey(url, width: side),
+    ]) {
+      final info = await instance.getFileFromCache(key);
+      if (info != null) return info;
+    }
+    return null;
+  }
 
   static Future<void> initialize() => _initialization ??= _initialize();
 
@@ -256,9 +269,111 @@ class CoverCacheManager {
 }
 
 /// The byte budget sweep deletes files behind the cache manager, so a memory
-/// hit counts only while its file exists.
+/// hit counts only while its file exists. A key from [coverCacheKey] loads
+/// the cover at that size.
 class _CoverCache extends CacheManager {
   _CoverCache(super.config);
+
+  /// Sizes an origin did not serve, but for which the original worked.
+  final _unsupportedSizes = <(String, int)>{};
+
+  @override
+  Stream<FileResponse> getFileStream(
+    String url, {
+    String? key,
+    Map<String, String>? headers,
+    bool withProgress = false,
+  }) {
+    final side = coverSideOf(url, key);
+    return side == null
+        ? super.getFileStream(
+            url,
+            key: key,
+            headers: headers,
+            withProgress: withProgress,
+          )
+        : _sized(url, side, headers: headers, withProgress: withProgress);
+  }
+
+  @override
+  Future<cache_file.File> getSingleFile(
+    String url, {
+    String? key,
+    Map<String, String>? headers,
+  }) async {
+    final side = coverSideOf(url, key);
+    if (side == null) {
+      return super.getSingleFile(url, key: key, headers: headers);
+    }
+    final files = _sized(url, side, headers: headers);
+    return (await files.where((file) => file is FileInfo).last as FileInfo)
+        .file;
+  }
+
+  /// [url] at [side] pixels. A larger copy on this device is used instead of
+  /// a download, a smaller one shows until the download is there, and a host
+  /// without that size gives the picture as it is.
+  Stream<FileResponse> _sized(
+    String url,
+    int side, {
+    Map<String, String>? headers,
+    bool withProgress = false,
+  }) async* {
+    Stream<FileResponse> load(int? side) => super.getFileStream(
+      side == null ? url : sizedCoverUrl(url, side)!,
+      key: side == null ? url : coverCacheKey(url, width: side),
+      headers: headers,
+      withProgress: withProgress,
+    );
+    final sides = [
+      for (final other in coverSides)
+        if (sizedCoverUrl(url, other) != null) other,
+    ];
+    for (final other in [...sides.where((other) => other >= side), null]) {
+      final key = other == null ? url : coverCacheKey(url, width: other)!;
+      if (await getFileFromCache(key) == null) continue;
+      yield* load(other);
+      return;
+    }
+    var shown = false;
+    for (final other in sides.reversed.where((other) => other < side)) {
+      final smaller = await getFileFromCache(coverCacheKey(url, width: other)!);
+      if (smaller == null) continue;
+      yield smaller;
+      shown = true;
+      break;
+    }
+    final uri = Uri.tryParse(url);
+    final variant = uri != null && uri.host.isNotEmpty
+        ? (uri.origin, side)
+        : null;
+    try {
+      if (!_unsupportedSizes.contains(variant)) {
+        try {
+          await for (final response in load(side)) {
+            yield response;
+          }
+          return;
+        } on HttpExceptionWithStatus catch (error) {
+          // A temporary outage or rate limit says nothing about size support.
+          // Do not follow it up with a larger request.
+          if (error.statusCode == HttpStatus.tooManyRequests ||
+              error.statusCode == HttpStatus.requestTimeout ||
+              error.statusCode >= 500) {
+            rethrow;
+          }
+        }
+      }
+      await for (final response in load(null)) {
+        yield response;
+        if (response is FileInfo && variant != null) {
+          _unsupportedSizes.add(variant);
+        }
+      }
+    } on Object {
+      if (!shown) rethrow;
+    }
+  }
 
   @override
   Future<FileInfo?> getFileFromMemory(String key) async {

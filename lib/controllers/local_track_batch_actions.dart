@@ -25,6 +25,7 @@ import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/ffmpeg_reenrich.dart';
 import 'package:mornye/services/re_enrich_undo.dart';
+import 'package:mornye/services/song_lyrics_check.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/lyrics_metadata_helper.dart';
@@ -37,6 +38,9 @@ import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
+
+export 'package:mornye/services/batch_metadata_re_enrich.dart'
+    show ReEnrichTask;
 
 final _reEnrichLog = AppLogger('BatchReEnrich');
 
@@ -133,6 +137,7 @@ Future<void> reEnrichLibraryTracks(
   BuildContext context,
   WidgetRef ref,
   List<UnifiedLibraryItem> selected, {
+  ReEnrichTask task = ReEnrichTask.reEnrich,
   required bool Function() isActive,
   required Future<void> Function() onSelectionHide,
   required VoidCallback onSelectionRestore,
@@ -150,6 +155,7 @@ Future<void> reEnrichLibraryTracks(
       container,
       selected,
       LinkLibraryAction.reEnrich,
+      task: task,
       onAccepted: () {
         accepted = true;
         if (isActive()) onComplete();
@@ -178,6 +184,7 @@ Future<void> reEnrichLibraryTracks(
             'scannedAt': track.downloadedAt.toIso8601String(),
           }),
     ],
+    task: task,
     isActive: isActive,
     onSelectionHide: onSelectionHide,
     onSelectionRestore: onSelectionRestore,
@@ -257,6 +264,7 @@ Future<void> reEnrichLocalTracks(
   BuildContext context,
   WidgetRef ref,
   List<LocalLibraryItem> selected, {
+  ReEnrichTask task = ReEnrichTask.reEnrich,
   required bool Function() isActive,
   required Future<void> Function() onSelectionHide,
   required VoidCallback onSelectionRestore,
@@ -277,6 +285,7 @@ Future<void> reEnrichLocalTracks(
       context,
       ref,
       selected,
+      task: task,
       isActive: isActive,
       onSelectionHide: onSelectionHide,
       onSelectionRestore: onSelectionRestore,
@@ -295,6 +304,7 @@ Future<void> _reEnrichLocalTracks(
   BuildContext context,
   WidgetRef ref,
   List<LocalLibraryItem> selected, {
+  required ReEnrichTask task,
   required bool Function() isActive,
   required Future<void> Function() onSelectionHide,
   required VoidCallback onSelectionRestore,
@@ -319,6 +329,7 @@ Future<void> _reEnrichLocalTracks(
       container,
       items,
       LinkLibraryAction.reEnrich,
+      task: task,
       onAccepted: () {
         accepted = true;
         if (isActive()) onComplete();
@@ -331,17 +342,6 @@ Future<void> _reEnrichLocalTracks(
   context = Navigator.of(context, rootNavigator: true).context;
   await onSelectionHide();
   if (!context.mounted || !isActive()) return;
-  final selection = await showReEnrichFieldDialog(
-    context,
-    selectedCount: selected.length,
-    covers: pickedCovers,
-  );
-
-  if (selection == null || !context.mounted || !isActive()) {
-    if (context.mounted && isActive()) onSelectionRestore();
-    return;
-  }
-
   final runner = BatchReEnrichRunner(
     undo: undo,
     sourceTrackIds: sourceTrackIds,
@@ -360,6 +360,45 @@ Future<void> _reEnrichLocalTracks(
     },
   );
   final l10n = context.l10n;
+  if (task == ReEnrichTask.findLyrics) {
+    final wanted = [
+      for (final item in selected)
+        if (!item.hasLyrics) item,
+    ];
+    if (!await _confirmFindLyrics(
+          context,
+          enabled: ref.read(settingsProvider).embedLyrics,
+          wanted: wanted.length,
+          skipped: selected.length - wanted.length,
+        ) ||
+        !context.mounted ||
+        !isActive()) {
+      if (context.mounted && isActive()) onSelectionRestore();
+      return;
+    }
+    return _applyReEnrich(
+      context,
+      ref,
+      runner,
+      [for (final item in wanted) _lyricsPreview(item)],
+      task: task,
+      skipped: selected.length - wanted.length,
+      isActive: isActive,
+      onComplete: onComplete,
+      refreshLibrary: refreshLibrary,
+    );
+  }
+  final selection = await showReEnrichFieldDialog(
+    context,
+    selectedCount: selected.length,
+    covers: pickedCovers,
+    editing: task == ReEnrichTask.editDetails ? selected : null,
+  );
+  if (selection == null || !context.mounted || !isActive()) {
+    if (context.mounted && isActive()) onSelectionRestore();
+    return;
+  }
+
   final previews = await BatchProgressDialog.run(
     context: context,
     title: selection.usesManualValues
@@ -394,6 +433,7 @@ Future<void> _reEnrichLocalTracks(
   if (previews.isEmpty) {
     await showReEnrichResultDialog(
       context,
+      title: reEnrichTaskTitle(l10n, task),
       message: context.l10n.trackReEnrichNoChanges,
     );
     // Restore after the result closes so root-overlay fallback bars cannot
@@ -463,19 +503,98 @@ Future<void> _reEnrichLocalTracks(
     return;
   }
 
+  await _applyReEnrich(
+    context,
+    ref,
+    runner,
+    toApply,
+    task: task,
+    isActive: isActive,
+    onComplete: onComplete,
+    refreshLibrary: refreshLibrary,
+  );
+}
+
+/// A write that asks for nothing but [item]'s lyrics.
+BatchReEnrichPreview _lyricsPreview(LocalLibraryItem item) =>
+    BatchReEnrichPreview(
+      item: item,
+      updateFields: const [ReEnrichFields.lyrics],
+      enrichedMetadata: const {},
+      changes: buildReEnrichMetadataChanges(item, const {}, const [
+        ReEnrichFields.lyrics,
+      ]),
+    );
+
+/// Asks before looking up lyrics for [wanted] songs, or says why there is
+/// nothing to look up.
+Future<bool> _confirmFindLyrics(
+  BuildContext context, {
+  required bool enabled,
+  required int wanted,
+  required int skipped,
+}) async {
+  final l10n = context.l10n;
+  if (!enabled || wanted == 0) {
+    await showReEnrichResultDialog(
+      context,
+      title: l10n.selectionFindLyrics,
+      message: wanted == 0
+          ? l10n.findLyricsAllHave
+          : l10n.trackReEnrichLyricsDisabled,
+    );
+    return false;
+  }
+  return showAppConfirmDialog(
+    context,
+    title: l10n.selectionFindLyrics,
+    message: [
+      l10n.findLyricsConfirm(wanted),
+      if (skipped > 0) l10n.findLyricsSkipped(skipped),
+    ].join('\n\n'),
+    confirmLabel: l10n.selectionFindLyrics,
+  );
+}
+
+/// Writes [toApply], reports the outcome with its undo, and refreshes the
+/// Library. [skipped] songs were left out of a lyrics lookup beforehand.
+Future<void> _applyReEnrich(
+  BuildContext context,
+  WidgetRef ref,
+  BatchReEnrichRunner runner,
+  List<BatchReEnrichPreview> toApply, {
+  required ReEnrichTask task,
+  int skipped = 0,
+  required bool Function() isActive,
+  required VoidCallback onComplete,
+  required Future<void> Function(Set<String> written)? refreshLibrary,
+}) async {
+  final l10n = context.l10n;
   final total = toApply.length;
   final lyricsSummary = ReEnrichLyricsSummary();
   final written = <String>{};
+  final finding = task == ReEnrichTask.findLyrics;
   final summary = await BatchProgressDialog.run(
     context: context,
-    title: context.l10n.trackReEnrichProgress,
+    title: switch (task) {
+      ReEnrichTask.reEnrich => l10n.trackReEnrichProgress,
+      ReEnrichTask.editDetails => l10n.editDetailsProgress,
+      ReEnrichTask.findLyrics => l10n.findLyricsProgress,
+    },
     total: total,
-    icon: Icons.auto_fix_high,
+    icon: switch (task) {
+      ReEnrichTask.reEnrich => Icons.auto_fix_high,
+      ReEnrichTask.editDetails => Icons.edit_note,
+      ReEnrichTask.findLyrics => Icons.lyrics_outlined,
+    },
     action: (work) async {
+      var failed = 0;
       final count = await runner.apply(
         toApply,
         onResult: lyricsSummary.add,
         onWritten: (item) => written.add(item.id),
+        onFailed: (_, _) => failed++,
+        onHasLyrics: finding ? (_) => skipped++ : null,
         shouldStop: () => work.cancelled || !context.mounted || !isActive(),
         onProgress: (index, item) => work.update(
           current: index + 1,
@@ -483,8 +602,17 @@ Future<void> _reEnrichLocalTracks(
         ),
       );
       if (!context.mounted || !isActive()) work.markStopped();
-      work.failed = count == 0;
-      return work.summary = lyricsSummary.message(l10n, count, total);
+      work.failed = count == 0 && !(finding && failed == 0);
+      return work.summary = switch (task) {
+        ReEnrichTask.reEnrich => lyricsSummary.message(l10n, count, total),
+        ReEnrichTask.editDetails =>
+          '${l10n.trackReEnrichMetadataSaved} ($count/$total)',
+        ReEnrichTask.findLyrics => lyricsSummary.findMessage(
+          l10n,
+          skipped: skipped,
+          failed: failed,
+        ),
+      };
     },
   );
   if (!context.mounted || !isActive()) return;
@@ -495,6 +623,7 @@ Future<void> _reEnrichLocalTracks(
   final undoable = [...runner.undoSources];
   final resultClosed = showReEnrichResultDialog(
     context,
+    title: reEnrichTaskTitle(l10n, task),
     message: summary,
     undoLabel: undoable.isEmpty
         ? null
@@ -517,6 +646,7 @@ Future<void> _reEnrichLocalTracks(
     ref,
     runner,
     undoable,
+    title: reEnrichTaskTitle(l10n, task),
     ids: {
       for (final preview in toApply) preview.item.filePath: preview.item.id,
     },
@@ -532,6 +662,7 @@ Future<void> _undoReEnrichRun(
   WidgetRef ref,
   BatchReEnrichRunner runner,
   List<String> sources, {
+  required String title,
   required Map<String, String> ids,
   required bool Function() isActive,
   Future<void> Function(Set<String> written)? refreshLibrary,
@@ -589,7 +720,11 @@ Future<void> _undoReEnrichRun(
       l10n.trackSaveFailed(context.friendlyError(error)),
     if (coverKept) l10n.trackReEnrichUndoCoverKept,
   ].join('\n');
-  final closed = showReEnrichResultDialog(context, message: message);
+  final closed = showReEnrichResultDialog(
+    context,
+    title: title,
+    message: message,
+  );
   if (restored.isNotEmpty) {
     if (refreshLibrary != null) {
       await refreshLibrary(restored);
@@ -629,6 +764,9 @@ class BatchReEnrichRunner {
   final Future<MetadataSaveResult> Function(MetadataSaveRequest request)
   saveMetadata;
 
+  /// Whether a song has lyrics, asked before a lyrics lookup writes to it.
+  final Future<bool> Function(String source, {required String local}) hasLyrics;
+
   /// Saves what each write replaces, so a song can be restored later.
   final ReEnrichUndo undo;
 
@@ -648,6 +786,7 @@ class BatchReEnrichRunner {
     this.applyFfmpeg = applyFfmpegReEnrichResult,
     this.saveMotionArtwork,
     this.saveMetadata = _saveWithEditor,
+    this.hasLyrics = songHasLyrics,
     ReEnrichUndo? undo,
   }) : undo = undo ?? ReEnrichUndo.instance,
        undoBatch = 'reenrich-${DateTime.now().microsecondsSinceEpoch}';
@@ -769,6 +908,10 @@ class BatchReEnrichRunner {
     /// A song that was not written, with the backend error or exception
     /// when there is one.
     void Function(LocalLibraryItem item, Object? error)? onFailed,
+
+    /// Given, songs whose file already has lyrics are left as they are and
+    /// reported here.
+    void Function(LocalLibraryItem item)? onHasLyrics,
   }) async {
     if (shouldStop()) return 0;
     // Settings may have changed while the review sheet was open.
@@ -779,9 +922,15 @@ class BatchReEnrichRunner {
       final preview = previews[index];
       onProgress(index, preview.item);
       ReEnrichUndoDraft? draft;
+      var kept = false;
       Future<({bool written, Map<String, dynamic> result})> write(
         LocalLibraryItem target,
       ) async {
+        if (onHasLyrics != null &&
+            await hasLyrics(preview.item.filePath, local: target.filePath)) {
+          kept = true;
+          return (written: false, result: const <String, dynamic>{});
+        }
         draft = await _captureUndo(preview, target.filePath, settings);
         return _write(preview, settings, target);
       }
@@ -806,7 +955,9 @@ class BatchReEnrichRunner {
                 publishLyricsSidecar: true,
               )
             : await write(preview.item);
-        if (applied.written) {
+        if (kept) {
+          onHasLyrics?.call(preview.item);
+        } else if (applied.written) {
           successes++;
           onWritten?.call(preview.item);
           final saved = draft;
@@ -958,7 +1109,9 @@ class BatchReEnrichRunner {
 
 /// Cancellation stops further matching and retains reliable matches already
 /// resolved, matching the queue action's existing partial-completion behavior.
-Future<({List<Track> tracks, int skipped})> matchLocalTracksForFlac(
+/// [items] holds the song of each found track, in the same order.
+Future<({List<Track> tracks, List<LocalLibraryItem> items, int skipped})>
+matchLocalTracksForFlac(
   List<LocalLibraryItem> items, {
   required Future<LocalTrackRedownloadResolution> Function(LocalLibraryItem)
   resolve,
@@ -966,6 +1119,7 @@ Future<({List<Track> tracks, int skipped})> matchLocalTracksForFlac(
   required void Function(int, LocalLibraryItem) onProgress,
 }) async {
   final tracks = <Track>[];
+  final matched = <LocalLibraryItem>[];
   var skipped = 0;
   for (var index = 0; index < items.length; index++) {
     if (shouldStop()) break;
@@ -974,6 +1128,7 @@ Future<({List<Track> tracks, int skipped})> matchLocalTracksForFlac(
       final resolution = await resolve(items[index]);
       if (resolution.canQueue && resolution.match != null) {
         tracks.add(resolution.match!);
+        matched.add(items[index]);
       } else {
         skipped++;
       }
@@ -981,7 +1136,7 @@ Future<({List<Track> tracks, int skipped})> matchLocalTracksForFlac(
       skipped++;
     }
   }
-  return (tracks: tracks, skipped: skipped);
+  return (tracks: tracks, items: matched, skipped: skipped);
 }
 
 /// Confirms, then deletes the files behind [selected] and removes their
@@ -1027,6 +1182,8 @@ Future<void> deleteLibraryTracks(
   final deletedPaths = <String>{};
   final leftovers = container.read(songLeftoversProvider);
   var deletedCount = 0;
+  // Songs left alone after Cancel did not fail.
+  var tried = 0;
   final work = BatchWork(
     title: l10n.linkFileDeleting,
     total: selected.length,
@@ -1037,6 +1194,7 @@ Future<void> deleteLibraryTracks(
       for (final (index, item) in selected.indexed) {
         if (work.cancelled) break;
         work.update(current: index + 1, detail: item.trackName);
+        tried++;
         final cleanPath = DownloadedEmbeddedCoverResolver.cleanFilePath(
           item.filePath,
         );
@@ -1051,7 +1209,7 @@ Future<void> deleteLibraryTracks(
     return work.summary = trackDeletionResultMessage(
       l10n,
       deleted: deletedCount,
-      requested: selected.length,
+      requested: tried,
     );
   });
   if (!isActive() || !context.mounted) return;

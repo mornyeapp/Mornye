@@ -23,6 +23,7 @@ class DynamicColorWrapper extends ConsumerWidget {
     required ColorScheme? darkDynamic,
     required Color seedColor,
     required bool useAmoled,
+    required bool softLightBackground,
     required bool useSystemFont,
     required String? fontFamily,
   }) {
@@ -37,6 +38,7 @@ class DynamicColorWrapper extends ConsumerWidget {
           ? null
           : seedColor,
       useAmoled,
+      softLightBackground,
       useSystemFont,
       fontFamily,
     );
@@ -60,6 +62,12 @@ class DynamicColorWrapper extends ConsumerWidget {
       );
     }
 
+    // The page tone settles before AMOLED, which wins.
+    lightScheme = AppTheme.refreshedScheme(lightScheme);
+    if (softLightBackground) {
+      lightScheme = _softLightScheme(lightScheme);
+    }
+    darkScheme = AppTheme.refreshedScheme(darkScheme);
     if (useAmoled) {
       darkScheme = _applyAmoledColors(darkScheme);
     }
@@ -95,6 +103,7 @@ class DynamicColorWrapper extends ConsumerWidget {
           useDynamicColor: s.useDynamicColor,
           seedColor: s.seedColor,
           useAmoled: s.useAmoled,
+          softLightBackground: s.softLightBackground,
           mornyeAccent: s.mornyeAccent,
           useSystemFont: s.useSystemFont,
           mornyeGlassClarity: s.mornyeGlassClarity,
@@ -112,6 +121,9 @@ class DynamicColorWrapper extends ConsumerWidget {
     // app, losing its state and briefly mounting a second macOS menu bar.
     return _DynamicColorBuilder(
       colors: ref.watch(initialDynamicColorsProvider),
+      enabled:
+          themeSettings.style == AppThemeStyle.material &&
+          themeSettings.useDynamicColor,
       builder: (lightDynamic, darkDynamic) {
         if (themeSettings.style == AppThemeStyle.mornye) {
           return builder(
@@ -142,6 +154,7 @@ class DynamicColorWrapper extends ConsumerWidget {
           darkDynamic: darkDynamic,
           seedColor: themeSettings.seedColor,
           useAmoled: themeSettings.useAmoled,
+          softLightBackground: themeSettings.softLightBackground,
           useSystemFont: themeSettings.useSystemFont,
           fontFamily: fontFamily,
         );
@@ -151,7 +164,25 @@ class DynamicColorWrapper extends ConsumerWidget {
     );
   }
 
+  /// Lower the light surfaces together so cards still stand apart from the
+  /// page. The tint follows the wallpaper or seed and leaves accents alone.
+  static ColorScheme _softLightScheme(ColorScheme scheme) {
+    final tint = scheme.onSurface.withValues(alpha: 0.05);
+    Color soften(Color surface) => Color.alphaBlend(tint, surface);
+    return scheme.copyWith(
+      surface: soften(scheme.surface),
+      surfaceBright: soften(scheme.surfaceBright),
+      surfaceDim: soften(scheme.surfaceDim),
+      surfaceContainerLowest: soften(scheme.surfaceContainerLowest),
+      surfaceContainerLow: soften(scheme.surfaceContainerLow),
+      surfaceContainer: soften(scheme.surfaceContainer),
+      surfaceContainerHigh: soften(scheme.surfaceContainerHigh),
+      surfaceContainerHighest: soften(scheme.surfaceContainerHighest),
+    );
+  }
+
   /// Apply AMOLED colors: a pure black page with a neutral container ladder.
+  /// Runs after [AppTheme.refreshedScheme], so its black surfaces win.
   ///
   /// The tiers keep the M3 dark tone steps around the container (low -2,
   /// high +5, highest +10), anchored near tone 7 so the lowest raised tier,
@@ -174,9 +205,14 @@ class DynamicColorWrapper extends ConsumerWidget {
 /// Builds with the system's colors. A launch request answered before the
 /// first frame builds it with them, so the theme does not fade into them.
 class _DynamicColorBuilder extends StatefulWidget {
-  const _DynamicColorBuilder({required this.colors, required this.builder});
+  const _DynamicColorBuilder({
+    required this.colors,
+    required this.enabled,
+    required this.builder,
+  });
 
   final DynamicColors? colors;
+  final bool enabled;
   final Widget Function(ColorScheme? lightDynamic, ColorScheme? darkDynamic)
   builder;
 
@@ -196,7 +232,14 @@ class _DynamicColorBuilderState extends State<_DynamicColorBuilder> {
       return;
     }
     colors.future.then<void>((schemes) {
-      if (mounted && schemes != null) setState(() => _schemes = schemes);
+      if (!mounted || schemes == null) return;
+      // Fixed colors need no second app build. Keep the answer for when
+      // the user switches back to the wallpaper palette.
+      if (widget.enabled) {
+        setState(() => _schemes = schemes);
+      } else {
+        _schemes = schemes;
+      }
     }, onError: (Object _) {});
   }
 

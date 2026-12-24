@@ -9,9 +9,12 @@ import 'package:mornye/screens/tutorial_screen.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
+import 'package:mornye/providers/app_icon_provider.dart';
+import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/services/app_status_bar.dart';
+import 'package:mornye/services/desktop_holiday_icon.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
@@ -32,10 +35,19 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/android_keyboard_lifecycle.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/computer_scrollbar.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart'
+    show DesktopScrollbarRoom;
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopOwnTitleBarPlatform;
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
+import 'package:mornye/widgets/desktop/desktop_tray.dart';
+import 'package:mornye/widgets/desktop/keyboard_focus_ring.dart';
 import 'package:mornye/widgets/desktop/library_drop_target.dart';
+import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_pair_request_dialog.dart';
+import 'package:mornye/widgets/link/link_refusal_notices.dart';
 import 'package:mornye/widgets/mornye_glass_preparation.dart';
 import 'package:mornye/widgets/playback_feedback.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
@@ -101,20 +113,56 @@ class _FluidScrollBehavior extends _VerticalScrollbarBehavior {
       androidGlide != oldDelegate.androidGlide;
 }
 
-/// Desktop scrollbars mark long vertical content only. Rows that scroll
+/// Desktop scrollbars serve vertical content only. Rows that scroll
 /// sideways (carousels, shelves, recent cards) already show arrows and read
 /// cleaner without a bar.
 class _VerticalScrollbarBehavior extends MaterialScrollBehavior {
   const _VerticalScrollbarBehavior();
+
+  /// Holiday snow falls behind what a page scrolls, on phones and tablets.
+  /// A list inside another list is part of that page already.
+  static Widget _snowBehind(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    if (child is SnowBackdrop || isDesktopPlatform || isAndroidTv) return child;
+    if (axisDirectionToAxis(details.direction) == Axis.horizontal ||
+        Scrollable.maybeOf(context, axis: Axis.vertical) != null) {
+      return child;
+    }
+    return SnowBackdrop(child: child);
+  }
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => _snowBehind(
+    context,
+    super.buildOverscrollIndicator(context, child, details),
+    details,
+  );
 
   @override
   Widget buildScrollbar(
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) => axisDirectionToAxis(details.direction) == Axis.horizontal
-      ? child
-      : super.buildScrollbar(context, child, details);
+  ) {
+    // A list without overscroll effects comes here without its backdrop.
+    child = _snowBehind(context, child, details);
+    if (axisDirectionToAxis(details.direction) == Axis.horizontal) {
+      return child;
+    }
+    Widget scrollbar(BuildContext context, Widget child) => isDesktopPlatform
+        ? ComputerScrollbar(controller: details.controller, child: child)
+        : super.buildScrollbar(context, child, details);
+    return desktopOwnTitleBarPlatform
+        ? DesktopScrollbarRoom(scrollbar: scrollbar, child: child)
+        : scrollbar(context, child);
+  }
 }
 
 /// Mobile and macOS use the fluid bounce. Windows and Linux keep Material's
@@ -234,7 +282,9 @@ Widget buildAppContent(
   // wrapper: remounting it would mount a second macOS menu bar before the
   // first is gone.
   if (isDesktopPlatform) {
-    appContent = DesktopShortcuts(child: appContent);
+    appContent = DesktopTray(
+      child: KeyboardFocusRing(child: DesktopShortcuts(child: appContent)),
+    );
   }
   if (isAndroidTv) {
     appContent = ColoredBox(
@@ -276,13 +326,28 @@ class _AppMediaQuery extends ConsumerWidget {
           userScale: interfaceScale,
           child: PageScalePolicy(
             lowEnd: ref.watch(lowEndDeviceProvider),
-            child: child,
+            child: HolidaySnow(child: child),
           ),
         ),
       ),
     );
   }
 }
+
+/// A live subscription for each paired computer, independent of the player.
+/// Forgetting one drops only its subscriptions and their timers.
+final _linkPairedSyncProvider = Provider<void>((ref) {
+  final servers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  for (final server in servers) {
+    final id = server.serverId;
+    ref.listen(linkSyncRunnerForServerProvider(id), (_, _) {});
+    ref.listen(linkSoundSyncRunnerForServerProvider(id), (_, _) {});
+    ref.listen(linkProfileSyncRunnerForServerProvider(id), (_, _) {});
+    ref.listen(linkAppSettingsSyncRunnerForServerProvider(id), (_, _) {});
+  }
+});
 
 class MornyeApp extends ConsumerWidget {
   final bool disableOverscrollEffects;
@@ -293,6 +358,11 @@ class MornyeApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Keeps the equalizer loaded for the app's lifetime without rebuilding.
     ref.listen(equalizerProvider, (_, _) {});
+    // The launcher icon follows the app's color when asked to.
+    if (AppIconService.platformOffers) ref.listen(appIconProvider, (_, _) {});
+    if (desktopHolidayIconOffered) {
+      ref.listen(desktopHolidayIconProvider, (_, _) {});
+    }
     // The status bar follows its setting from the first frame on.
     AppStatusBar.setAlwaysHidden(ref.read(settingsProvider).hideStatusBar);
     ref.listen(
@@ -302,11 +372,7 @@ class MornyeApp extends ConsumerWidget {
     // On phones, keeps the link to a paired computer, its sync and the
     // remote control features running.
     if (ref.read(linkClientSupportedProvider)) {
-      ref.listen(linkClientControllerProvider, (_, _) {});
-      ref.listen(linkSyncRunnerProvider, (_, _) {});
-      ref.listen(linkSoundSyncRunnerProvider, (_, _) {});
-      ref.listen(linkProfileSyncRunnerProvider, (_, _) {});
-      ref.listen(linkAppSettingsSyncRunnerProvider, (_, _) {});
+      ref.listen(_linkPairedSyncProvider, (_, _) {});
       ref.listen(linkPhoneFeaturesProvider, (_, _) {});
       ref.listen(linkTransferOfferNoticesProvider, (_, _) {});
       // Hides a computer's songs while it is not connected.
@@ -314,9 +380,11 @@ class MornyeApp extends ConsumerWidget {
       // Shares this phone with other phones when the owner turned it on.
       if (!isDesktopPlatform) ref.listen(linkDesktopHostProvider, (_, _) {});
     }
-    // On computers, asks the owner about phones that pair without a PIN.
+    // On computers, asks the owner about phones that pair without a PIN and
+    // says what a phone did not allow.
     if (isDesktopPlatform) {
       ref.listen(linkPairRequestNoticesProvider, (_, _) {});
+      ref.listen(linkRefusalNoticesProvider, (_, _) {});
     }
     final router = ref.watch(_routerProvider);
     final localeString = ref.watch(settingsProvider.select((s) => s.locale));

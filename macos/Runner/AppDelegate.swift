@@ -7,6 +7,75 @@ class AppDelegate: FlutterAppDelegate {
   private var pendingAudio: [[String]] = []
   private var audioOpenReady = false
 
+  /// Ids of `AppAction` (lib/services/app_actions.dart), as the Dock menu
+  /// lists them.
+  private static let appActions = ["shuffle", "loved", "recognize", "search"]
+  private var appActionChannel: FlutterMethodChannel?
+  private var appActionTitles: [String: String] = [:]
+  private var appActionsReady = false
+  private var pendingAppAction: String?
+
+  func installAppActionChannel(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.zarz.mornye/app_actions", binaryMessenger: messenger)
+    appActionChannel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { result(nil); return }
+      switch call.method {
+      case "ready":
+        result(nil)
+        self.appActionsReady = true
+        if let action = self.pendingAppAction {
+          self.pendingAppAction = nil
+          self.runAppAction(action)
+        }
+      case "titles":
+        self.appActionTitles = call.arguments as? [String: String] ?? [:]
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  override func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+    let menu = NSMenu()
+    mainWindow?.addDockPlayback(to: menu)
+    let actions = Self.appActions.filter { appActionTitles[$0] != nil }
+    if menu.numberOfItems > 0, !actions.isEmpty { menu.addItem(.separator()) }
+    for action in actions {
+      let item = NSMenuItem(
+        title: appActionTitles[action] ?? "", action: #selector(chooseAppAction(_:)),
+        keyEquivalent: "")
+      item.target = self
+      item.representedObject = action
+      menu.addItem(item)
+    }
+    return menu
+  }
+
+  @objc private func chooseAppAction(_ item: NSMenuItem) {
+    if let action = item.representedObject as? String { runAppAction(action) }
+  }
+
+  /// Search and Identify open a page, so they bring the window back. The
+  /// others play behind it, unless there was nothing to play.
+  private func runAppAction(_ action: String) {
+    guard Self.appActions.contains(action) else { return }
+    if action == "search" || action == "recognize" { mainWindow?.restoreFromMenuBar() }
+    guard appActionsReady else {
+      pendingAppAction = action
+      return
+    }
+    appActionChannel?.invokeMethod("run", arguments: action) { [weak self] ran in
+      if ran as? Bool == false { self?.mainWindow?.restoreFromMenuBar() }
+    }
+  }
+
+  private var mainWindow: MainFlutterWindow? {
+    NSApp.windows.lazy.compactMap { $0 as? MainFlutterWindow }.first
+  }
+
   func installAudioOpenChannel(_ messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "com.zarz.mornye/open_audio", binaryMessenger: messenger)
     audioOpenChannel = channel
@@ -28,11 +97,34 @@ class AppDelegate: FlutterAppDelegate {
         if pendingAudio.count >= 32 { pendingAudio.removeFirst() }
         pendingAudio.append(files)
       }
-      application.activate(ignoringOtherApps: true)
-      application.windows.first?.makeKeyAndOrderFront(nil)
+      if let window = hiddenMainWindow {
+        window.restoreFromMenuBar()
+      } else {
+        application.activate(ignoringOtherApps: true)
+        application.windows.first?.makeKeyAndOrderFront(nil)
+      }
     }
     let links = urls.filter { !$0.isFileURL }
-    if !links.isEmpty { super.application(application, open: links) }
+    if !links.isEmpty {
+      if links.contains(where: { $0.scheme == "mornye" }) {
+        hiddenMainWindow?.restoreFromMenuBar()
+      }
+      super.application(application, open: links)
+    }
+  }
+
+  private var hiddenMainWindow: MainFlutterWindow? {
+    NSApp.windows.compactMap { $0 as? MainFlutterWindow }.first { $0.hiddenInMenuBar }
+  }
+
+  override func applicationShouldHandleReopen(
+    _ sender: NSApplication, hasVisibleWindows flag: Bool
+  ) -> Bool {
+    if let window = hiddenMainWindow {
+      window.restoreFromMenuBar()
+      return false
+    }
+    return true
   }
 
   override func applicationWillFinishLaunching(_ notification: Notification) {

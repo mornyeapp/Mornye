@@ -13,12 +13,14 @@ import 'package:mornye/screens/settings/cache_management_page.dart';
 import 'package:mornye/services/explore_cache_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews_library.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -110,9 +112,32 @@ void main() {
       final l10n = tester.element(find.byType(CacheManagementPage)).l10n;
       String sized(int bytes, int files) =>
           l10n.cacheSizeWithFiles(formatBytes(bytes), files);
-      final rows = tester
+      final all = tester
           .widgetList<SettingsItem>(find.byType(SettingsItem))
           .toList();
+      // A Material phone opens on the total, then Clear all as a red row.
+      final clearAll = mornye ? null : all.first;
+      final rows = mornye ? all : all.skip(1).toList();
+      if (clearAll != null) {
+        expect(
+          (
+            clearAll.icon,
+            clearAll.title,
+            clearAll.subtitle,
+            clearAll.showChevron,
+          ),
+          (
+            Icons.delete_sweep_outlined,
+            l10n.cacheClearAll,
+            l10n.cacheSummarySubtitle,
+            false,
+          ),
+        );
+        final error = Theme.of(
+          tester.element(find.byType(CacheManagementPage)),
+        ).colorScheme.error;
+        expect((clearAll.titleColor, clearAll.iconColor), (error, error));
+      }
       expect(
         [
           for (final row in rows)
@@ -168,6 +193,12 @@ void main() {
             false,
           ),
           (
+            Icons.image_search_outlined,
+            l10n.cacheRepairArtwork,
+            l10n.cacheRepairArtworkDesc,
+            true,
+          ),
+          (
             Icons.cleaning_services_outlined,
             l10n.cacheCleanupUnused,
             // One line: the row once repeated itself in other words.
@@ -177,15 +208,90 @@ void main() {
         ],
       );
       for (final row in rows) {
+        if (row.title == l10n.cacheRepairArtwork) continue;
         expect(row.trailing, isA<ExpressiveButton>(), reason: row.title);
       }
-      // The total counts every sized row, audio analysis and motion included.
+      await tester.tap(find.text(l10n.cacheRepairArtwork));
+      await tester.pumpAndSettle();
+      AppDialogAction action(String label) =>
+          tester.widget(find.widgetWithText(AppDialogAction, label));
+      expect(action(l10n.cacheRepairArtworkLocal).filled, isTrue);
+      // Material sets the two choices apart, says what each reads, and
+      // leaves Cancel the only bare label. Mornye keeps the plain alert.
+      expect(action(l10n.cacheRepairArtworkCsv).outlined, !mornye);
+      expect(action(l10n.dialogCancel).outlined, isFalse);
+      expect(action(l10n.dialogCancel).filled, isFalse);
+      for (final hint in [
+        l10n.cacheRepairArtworkLocalHint,
+        l10n.cacheRepairArtworkCsvHint,
+      ]) {
+        expect(
+          find.textContaining(hint, findRichText: true),
+          mornye ? findsNothing : findsOneWidget,
+          reason: hint,
+        );
+      }
       expect(
-        find.text(
-          l10n.cacheEstimatedTotal(formatBytes(1500 + 2048 + 300 + 4096)),
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text(l10n.cacheRepairArtworkDesc),
         ),
-        findsOneWidget,
+        mornye ? findsOneWidget : findsNothing,
       );
+      await tester.tap(find.text(l10n.dialogCancel));
+      await tester.pumpAndSettle();
+      // The total counts every sized row, audio analysis and motion included.
+      const total = 1500 + 2048 + 300 + 4096;
+      if (mornye) {
+        expect(
+          find.text(l10n.cacheEstimatedTotal(formatBytes(total))),
+          findsOneWidget,
+        );
+        expect(find.byType(StorageShareBar), findsNothing);
+        expect(find.byType(StorageShareLine), findsNothing);
+      } else {
+        // The phone shows the size alone and reads the sentence aloud.
+        expect(find.text(formatBytes(total)), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(l10n.cacheEstimatedTotal(formatBytes(total))),
+          findsOneWidget,
+        );
+        // One bar split by kind in row order, and each sized row its share.
+        final bar = tester.widget<StorageShareBar>(
+          find.byType(StorageShareBar),
+        );
+        expect(bar.shares, [
+          1500 / total,
+          2048 / total,
+          0,
+          0,
+          300 / total,
+          4096 / total,
+          0,
+          0,
+        ]);
+        expect(
+          [
+            for (final line in tester.widgetList<StorageShareLine>(
+              find.byType(StorageShareLine),
+            ))
+              (line.index, line.share),
+          ],
+          [
+            (0, 1500 / total),
+            (1, 2048 / total),
+            (4, 300 / total),
+            (5, 4096 / total),
+          ],
+        );
+      }
+      // A Material phone refreshes from the header alone; Mornye keeps the
+      // summary's own Refresh button.
+      expect(
+        find.text(l10n.cacheRefreshStats),
+        mornye ? findsOneWidget : findsNothing,
+      );
+      expect(findByTooltip(l10n.cacheRefresh), findsOneWidget);
 
       // Clear all says it keeps the motion covers, which it does not clear.
       await tester.tap(find.text(l10n.cacheClearAll));
@@ -417,6 +523,51 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('every cache search result names a row on the page '
+        '(Mornye: $mornye)', (tester) async {
+      tester.view.physicalSize = const Size(430, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const CacheManagementPage(),
+            ),
+          ),
+        );
+        for (var i = 0; i < 50; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+          if (find.byType(SettingsItem).evaluate().isNotEmpty) break;
+        }
+      });
+      await tester.pump();
+      final l10n = tester.element(find.byType(CacheManagementPage)).l10n;
+      final entries = SettingsSearchCatalog(l10n).cache;
+      // The offline motion covers were once missing from search.
+      expect(
+        entries.map((entry) => entry.title),
+        contains(l10n.cacheMotionArtwork),
+      );
+      for (final entry in entries) {
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                (w is SettingsItem && w.title == entry.targetLabel) ||
+                (w is SettingsSearchTarget && w.label == entry.targetLabel),
+          ),
+          findsWidgets,
+          reason: entry.title,
+        );
+      }
     });
   }
 

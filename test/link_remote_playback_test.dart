@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -19,6 +20,7 @@ import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/remote_playback.dart';
@@ -79,6 +81,8 @@ void main() {
   late LinkRemotePlayback playback;
   final artwork = <String>[];
   final extracted = <String>[];
+  final prefetched = <String>[];
+  Future<void> Function()? readMetadata;
   String? embeddedCover;
   var artworkUnavailable = false;
   var coverVersion = 0;
@@ -118,6 +122,8 @@ void main() {
     lookup = FakeLibraryLookup();
     artwork.clear();
     extracted.clear();
+    prefetched.clear();
+    readMetadata = null;
     embeddedCover = null;
     artworkUnavailable = false;
     coverVersion = 0;
@@ -142,6 +148,10 @@ void main() {
         return embeddedCover;
       },
       tick: const Duration(milliseconds: 10),
+      prefetchMetadata: (source) async {
+        prefetched.add(source);
+        await readMetadata?.call();
+      },
     );
     await Future<void>.delayed(Duration.zero);
   });
@@ -659,6 +669,134 @@ void main() {
     expect(extracted, ['/music/mine.flac']);
   });
 
+  group('next song metadata', () {
+    final songs = [for (var i = 0; i < 4; i++) _desktopSong('s$i')];
+    String source(int i) => linkDesktopSongSource(linkTestServer, 's$i');
+    const wait = Duration(seconds: 2);
+
+    void show(
+      int index, {
+      bool playing = true,
+      bool shuffle = false,
+      bool repeat = false,
+    }) {
+      playback.show(
+        LinkPlayerState(
+          track: songs[index],
+          queue: songs,
+          index: index,
+          playing: playing,
+          shuffle: shuffle,
+          repeat: repeat ? LinkRepeatMode.one : LinkRepeatMode.none,
+          updatedMs: 1,
+        ),
+      );
+    }
+
+    Future<void> loadQueue() async {
+      show(0, playing: false);
+      await playback.queues
+          .firstWhere(
+            (rows) =>
+                rows.length == songs.length &&
+                rows.every((row) => row.artUri != null),
+          )
+          .timeout(wait);
+    }
+
+    test(
+      'reads only the next desktop song once during sequential playback',
+      () async {
+        await loadQueue();
+        fakeAsync((time) {
+          show(0, shuffle: true);
+          time.elapse(wait);
+          show(0, repeat: true);
+          time.elapse(wait);
+          show(0);
+          show(0, playing: false);
+          time.elapse(wait);
+          show(3);
+          time.elapse(wait);
+          expect(prefetched, isEmpty);
+          show(1);
+          time.elapse(const Duration(milliseconds: 800));
+          show(0);
+          time.elapse(const Duration(milliseconds: 400));
+          expect(prefetched, isEmpty);
+          time.elapse(wait);
+          show(0);
+          time.elapse(wait);
+          expect(prefetched, [source(1)]);
+        });
+      },
+    );
+
+    test(
+      'skips a song the phone already has and respects catalog access',
+      () async {
+        lookup.tracks.add(
+          LinkLocalTrack(linkLocalMedia('mine', title: 'Song s1')),
+        );
+        await loadQueue();
+        fakeAsync((time) {
+          show(0);
+          time.elapse(wait);
+          show(1);
+          client.setHostPermissions({LinkPermission.player});
+          time.elapse(wait);
+          expect(prefetched, isEmpty);
+          client.setHostPermissions({
+            LinkPermission.player,
+            LinkPermission.catalog,
+          });
+          show(1);
+          time.elapse(wait);
+          expect(prefetched, [source(2)]);
+        });
+      },
+    );
+
+    test('does not start a network read after the connection drops', () async {
+      await loadQueue();
+      fakeAsync((time) {
+        show(0);
+        client.setConnection(LinkConnectionState.disconnected);
+        time.elapse(wait);
+        expect(prefetched, isEmpty);
+        client.setConnection(LinkConnectionState.connected);
+        show(0);
+        time.elapse(wait);
+        expect(prefetched, [source(1)]);
+      });
+    });
+
+    test(
+      'coalesces skips, tolerates a failed read and stops on disposal',
+      () async {
+        await loadQueue();
+        fakeAsync((time) {
+          final pending = Completer<void>();
+          readMetadata = () => pending.future;
+          show(0);
+          time.elapse(wait);
+          show(1);
+          show(2);
+          time.elapse(wait);
+          expect(prefetched, [source(1)]);
+          readMetadata = null;
+          pending.completeError(StateError('offline'));
+          time.elapse(wait);
+          expect(prefetched, [source(1), source(3)]);
+          show(1);
+          playback.dispose();
+          time.elapse(wait);
+          expect(prefetched, [source(1), source(3)]);
+        });
+      },
+    );
+  });
+
   test(
     'fetches the covers of the playing song and the next three only',
     () async {
@@ -890,6 +1028,78 @@ void main() {
         },
       ],
     );
+  });
+
+  group('Clear upcoming on the desktop', () {
+    void showFive() => client.push({
+      'type': LinkMessageTypes.playerState,
+      'state': LinkPlayerState(
+        track: _desktopSong('s0'),
+        playing: true,
+        updatedMs: 1,
+        queue: [for (var i = 0; i < 5; i++) _desktopSong('s$i')],
+        index: 1,
+      ).toJson(),
+    });
+
+    List<Object?> sentRemovals() => [
+      for (final post in client.posts)
+        if (post.body['action'] == LinkActions.remove) post.body['args'],
+    ];
+
+    test('an older desktop gets one removal at a time, last first', () async {
+      await settle();
+      showFive();
+      await settle();
+      final rows = await playback.queues.first;
+      client.posts.clear();
+      await playback.removeQueueItems(rows.sublist(2));
+      // Each index still names its row when the ones after it went first.
+      expect(sentRemovals(), [
+        {'index': 4},
+        {'index': 3},
+        {'index': 2},
+      ]);
+      expect((await playback.queues.first).map((item) => item.title), [
+        'Song s0',
+        'Song s1',
+      ]);
+    });
+
+    test('a desktop that takes several gets them in one command', () async {
+      final batched = LinkRemotePlayback(
+        name: 'Studio PC',
+        remote: container.read(linkDesktopRemoteProvider.notifier),
+        handoff: LinkHandoff(
+          client: client,
+          player: FakePhonePlayer(),
+          refs: LinkTrackRefCache(lookup: lookup, server: client.server),
+          resolver: LinkTrackResolver(lookup: lookup, server: client.server),
+        ),
+        covers: covers,
+        removesMany: () => true,
+      );
+      addTearDown(batched.dispose);
+      container.listen(linkDesktopRemoteProvider, (_, next) {
+        batched.update(next);
+      });
+      await settle();
+      showFive();
+      await settle();
+      final rows = await batched.queues.first;
+      client.posts.clear();
+      await batched.removeQueueItems(rows.sublist(2));
+      expect(sentRemovals(), [
+        {
+          'indexes': [2, 3, 4],
+        },
+      ]);
+      // The rows go at once, before the desktop's next state.
+      expect((await batched.queues.first).map((item) => item.title), [
+        'Song s0',
+        'Song s1',
+      ]);
+    });
   });
 
   test('reports a song file on its way to the desktop', () async {
@@ -1160,6 +1370,63 @@ void main() {
       expect(follower.read(linkPlaysOnDesktopProvider), isFalse);
       expect(desktop.posts.single.op, LinkOps.command);
       expect(desktop.posts.single.body['action'], LinkActions.pause);
+    });
+
+    test('a late response cannot take over after changing computers', () async {
+      final reply = Completer<Object?>();
+      final first = FakeLinkClient(onGet: (_, _) => reply.future);
+      final second = FakeLinkClient(
+        onGet: (_, _) => _state(playing: false)['state'],
+      );
+      addTearDown(first.close);
+      addTearDown(second.close);
+      final switching = ProviderContainer(
+        overrides: [
+          linkPhoneClientProvider.overrideWith(
+            (ref) => ref.watch(linkActiveClientProvider),
+          ),
+          musicPlayerRuntimeProvider.overrideWithValue(runtime),
+          linkPhoneOptionsProvider.overrideWith(
+            () => LinkPhoneOptionsNotifier(
+              initial: const LinkPhoneOptions(
+                loaded: true,
+                followDesktop: true,
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(switching.dispose);
+      final destination = switching.read(linkActiveClientProvider.notifier);
+      destination.set(first);
+      switching.listen(linkPlaysOnDesktopProvider, (_, _) {});
+      expect(first.gets, contains(LinkOps.state));
+      destination.set(second);
+      await switching.pump();
+      reply.complete(_state()['state']);
+      await settle();
+      expect(switching.read(linkPlaysOnDesktopProvider), isFalse);
+      second.push(_state());
+      expect(switching.read(linkPlaysOnDesktopProvider), isTrue);
+    });
+
+    test('forgetting the destination resets remote playback mode', () {
+      final switching = ProviderContainer(
+        overrides: [
+          linkPhoneClientProvider.overrideWith(
+            (ref) => ref.watch(linkActiveClientProvider),
+          ),
+          musicPlayerRuntimeProvider.overrideWithValue(runtime),
+        ],
+      );
+      addTearDown(switching.dispose);
+      switching.read(linkActiveClientProvider.notifier).set(client);
+      switching.listen(linkPlaysOnDesktopProvider, (_, _) {});
+      switching.read(linkPlaysOnDesktopProvider.notifier).set(true);
+      expect(switching.read(linkPlaysOnDesktopProvider), isTrue);
+
+      switching.read(linkActiveClientProvider.notifier).set(null);
+      expect(switching.read(linkPlaysOnDesktopProvider), isFalse);
     });
 
     test('a phone the desktop pauses follows it', () async {

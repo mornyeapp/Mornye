@@ -17,7 +17,6 @@ class AudiobookProgress {
     this.updatedAt,
   });
 
-  /// Nothing heard yet.
   const AudiobookProgress.none(this.bookId)
     : currentPart = 0,
       position = Duration.zero,

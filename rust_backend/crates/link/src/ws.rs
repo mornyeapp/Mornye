@@ -6,6 +6,7 @@
 //! and drops clients silent for 60 s. One connection per device: a newer one
 //! replaces the older (close 4409).
 
+use crate::permissions::{self, Refusal, Surface};
 use crate::server::State;
 use crate::store::{DeviceRecord, now_ms};
 use crate::types::{HttpResponse, full, json};
@@ -60,6 +61,9 @@ struct Client {
     sender: mpsc::Sender<String>,
     pending_bytes: Arc<AtomicUsize>,
     closing: watch::Sender<Option<CloseReason>>,
+    /// The `hello` named [`permissions::FEATURE`]: it is told its
+    /// permissions and why a message was refused.
+    knows_permissions: bool,
 }
 
 /// The open WebSocket connections, one per device.
@@ -77,6 +81,7 @@ impl Clients {
         sender: mpsc::Sender<String>,
         pending_bytes: Arc<AtomicUsize>,
         closing: watch::Sender<Option<CloseReason>>,
+        knows_permissions: bool,
     ) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         let client = Client {
@@ -85,6 +90,7 @@ impl Clients {
             sender,
             pending_bytes,
             closing,
+            knows_permissions,
         };
         let replaced = self
             .by_device
@@ -131,11 +137,22 @@ impl Clients {
     /// Queues `text` for `device_id`, or every client. Returns how many
     /// clients it was queued for.
     pub(crate) fn send(&self, device_id: Option<&str>, text: &str) -> usize {
+        self.send_where(device_id, text, |_| true)
+    }
+
+    /// [`Clients::send`] to the clients whose device `allowed` accepts.
+    pub(crate) fn send_where(
+        &self,
+        device_id: Option<&str>,
+        text: &str,
+        allowed: impl Fn(&str) -> bool,
+    ) -> usize {
         let clients = self.by_device.lock().expect("link clients");
         let mut queued = 0;
         for client in clients.values() {
             if device_id.is_some_and(|id| client.info.device_id != id)
                 || client.closing.borrow().is_some()
+                || !allowed(&client.info.device_id)
             {
                 continue;
             }
@@ -157,6 +174,37 @@ impl Clients {
             }
         }
         queued
+    }
+
+    /// Whether `device_id`'s open connection named [`permissions::FEATURE`].
+    fn knows_permissions(&self, device_id: &str) -> bool {
+        self.by_device
+            .lock()
+            .expect("link clients")
+            .get(device_id)
+            .is_some_and(|client| client.knows_permissions)
+    }
+
+    /// Sends `{"type":"permissions","permissions"}` to `device_id` when its
+    /// connection understands it.
+    pub(crate) fn tell_permissions(&self, device_id: &str, names: &[&str]) {
+        if self.knows_permissions(device_id) {
+            let message = object!({"type": "permissions", "permissions": names});
+            self.send(Some(device_id), &message.to_string());
+        }
+    }
+
+    /// Tells `device_id`, when it understands it, that its message of `kind`
+    /// was dropped: `{"type":"refused","about","permission"}`.
+    fn tell_refused(&self, device_id: &str, kind: &str, refusal: &Refusal) {
+        if self.knows_permissions(device_id) {
+            let message = object!({
+                "type": "refused",
+                "about": kind,
+                "permission": refusal.permission,
+            });
+            self.send(Some(device_id), &message.to_string());
+        }
     }
 
     /// Closes and unregisters `device_id`'s connection. Returns whether one
@@ -255,7 +303,10 @@ where
             hello.ok().flatten()
         }
     };
-    let Some(info) = hello.and_then(|text| parse_hello(&text, &device)) else {
+    let Some((info, knows_permissions)) = hello.and_then(|text| {
+        let info = parse_hello(&text, &device)?;
+        Some((info, names_feature(&text, permissions::FEATURE)))
+    }) else {
         close(&mut socket, CLOSE_UNAUTHORIZED, "hello required").await;
         return;
     };
@@ -263,9 +314,13 @@ where
     let (sender, mut outgoing) = mpsc::channel(MAX_OUTGOING);
     let pending_bytes = Arc::new(AtomicUsize::new(0));
     let (closing, mut closed) = watch::channel(None);
-    let id = state
-        .clients
-        .insert(info, sender, Arc::clone(&pending_bytes), closing);
+    let id = state.clients.insert(
+        info,
+        sender,
+        Arc::clone(&pending_bytes),
+        closing,
+        knows_permissions,
+    );
     let mut welcome = object!({
         "type": "welcome",
         "serverId": state.shared.server_id,
@@ -273,6 +328,14 @@ where
         "protocol": 1,
     });
     state.shared.config.announce(&mut welcome);
+    if knows_permissions {
+        let granted = state
+            .store
+            .get(&device_id)
+            .map(|record| record.permissions())
+            .unwrap_or_default();
+        welcome["permissions"] = object!(granted.names());
+    }
     // Keep disconnects outside the write loop so even a blocked welcome,
     // push or ping can be interrupted. Close signals bypass the text queue.
     let reason = tokio::select! {
@@ -390,15 +453,32 @@ fn parse_hello(text: &str, device: &DeviceRecord) -> Option<ClientInfo> {
     })
 }
 
+/// Whether the `features` list of the JSON `text` names `feature`.
+fn names_feature(text: &str, feature: &str) -> bool {
+    serde_json::from_str::<Value>(text)
+        .ok()
+        .and_then(|hello| hello.get("features").and_then(Value::as_array).cloned())
+        .is_some_and(|features| features.iter().any(|named| named.as_str() == Some(feature)))
+}
+
 /// Hands a client frame to the app as `linkMessage`. Frames that are not
-/// JSON, and repeated `hello` frames, are dropped.
+/// JSON, repeated `hello` frames and frames the device's permissions do not
+/// allow are dropped; a `permission` a frame names is one this version
+/// knows.
 fn forward(state: &State, device_id: &str, text: &str) {
-    let Ok(message) = serde_json::from_str::<Value>(text) else {
+    let Ok(mut message) = serde_json::from_str::<Value>(text) else {
         return;
     };
-    if message.get("type").and_then(Value::as_str) == Some("hello") {
+    let kind = permissions::kind(&message);
+    if kind == "hello" {
         return;
     }
+    let need = permissions::for_message(kind);
+    if let Err(refusal) = state.store.check(device_id, Surface::Mornye, need) {
+        state.clients.tell_refused(device_id, kind, &refusal);
+        return;
+    }
+    permissions::tidy(&mut message);
     state.store.touch(device_id);
     state.shared.host.event(
         "linkMessage",

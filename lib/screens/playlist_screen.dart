@@ -9,9 +9,11 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/collection_find.dart';
 import 'package:mornye/widgets/collection_header_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
@@ -47,7 +49,7 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 
-class PlaylistScreen extends ConsumerStatefulWidget {
+class PlaylistScreen extends ConsumerStatefulWidget implements WideContentPage {
   final String playlistName;
   final String? coverUrl;
   final String? headerVideoUrl;
@@ -76,8 +78,21 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         SelectionModeMixin<PlaylistScreen>,
         CollapsingHeaderScrollMixin<PlaylistScreen> {
   final _historySnapshot = TrackHistorySnapshot();
+  final _backdrop = CollectionBackdrop();
 
   late final _selection = CatalogTrackSelection(_trackSelectionId);
+
+  /// Find narrows the rows; the header and Play keep every song.
+  final _find = CollectionFind();
+  final _findMatcher = CollectionFindMatcher<Track>(
+    (track) =>
+        collectionFindSongText(track.name, track.artistName, track.albumName),
+  );
+
+  /// Where each shown song stands in [_tracks]; null shows every song.
+  List<int>? _findRows;
+
+  /// Runs the desktop row of a song by its place in [_tracks].
   ValueChanged<int>? _activateDesktopRow;
   List<Track>? _fetchedTracks;
   bool _isLoading = false;
@@ -108,7 +123,14 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     List<String> ids,
   ) {
     final selectedCount = selectedIds.length;
+    final transfer = selectedTracksTransferButton(
+      context,
+      ref,
+      _selectedTracks,
+      exitSelectionMode,
+    );
     final download = SelectionActionButton(
+      id: SelectionActionId.download,
       icon: Icons.download_rounded,
       label: '${context.l10n.dialogDownload} ($selectedCount)',
       onPressed: selectedCount == 0 ? null : _downloadSelected,
@@ -120,9 +142,14 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       // A Mornye computer keeps the capsule at its own width.
       children: [
         if (context.isMornye && isDesktopPlatform)
-          SelectionActionGrid(children: [download])
-        else
+          SelectionActionGrid(children: [?transfer, download])
+        else ...[
+          if (transfer != null) ...[
+            SizedBox(width: double.infinity, child: transfer),
+            const SizedBox(height: 8),
+          ],
           SizedBox(width: double.infinity, child: download),
+        ],
       ],
     );
   }
@@ -135,7 +162,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       ref,
       selected,
       artistNameForPicker: _playlistName,
-      recommendedService: widget.recommendedService,
+      recommendedService: _recommendedDownloadService(),
+      playlistName: _playlistName,
       forceQualityPicker: true,
       onQueued: exitSelectionMode,
     );
@@ -187,7 +215,28 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
   @override
   void initState() {
     super.initState();
+    _find.addListener(_findChanged);
     _fetchTracksIfNeeded();
+  }
+
+  @override
+  void dispose() {
+    _find.dispose();
+    super.dispose();
+  }
+
+  void _findChanged() => setState(() {});
+
+  /// A phone's Find bar takes the header's place, over the list's start.
+  void _openFind() {
+    if (scrollController.hasClients) scrollController.jumpTo(0);
+    _find.open();
+  }
+
+  /// The header and every song come back, from the top.
+  void _closeFind() {
+    if (scrollController.hasClients) scrollController.jumpTo(0);
+    _find.close();
   }
 
   Future<void> _fetchTracksIfNeeded() async {
@@ -272,54 +321,70 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
   Widget _buildPage(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     _selection.update(_tracks);
-    final ids = _selection.ids;
+    final findRows = _findRows = _isLoading || _error != null
+        ? null
+        : _findMatcher.rows(_tracks, _find.query);
+    final ids = collectionFindShown(_selection.ids, findRows);
     slideSelectIds = ids;
-    pruneSelection(_selection.validIds);
+    pruneSelection(findRows == null ? _selection.validIds : ids.toSet());
     _activateDesktopRow = null;
 
-    return DesktopListScope(
-      onSelectAll: ids.isEmpty ? null : () => selectAll(ids),
-      onClearSelection: isSelectionMode ? exitSelectionMode : null,
-      onActivate: () {
-        final anchor = selectionAnchorId;
-        if (anchor == null) return;
-        final index = ids.indexOf(anchor);
-        if (index >= 0) _activateDesktopRow?.call(index);
+    return PopScope(
+      canPop: !_find.isOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        // Registered before the scaffold's, so a selection ends first.
+        if (!didPop && _find.isOpen && !isSelectionMode) _closeFind();
       },
-      child: CollectionScaffold(
-        scrollController: scrollController,
-        isSelectionMode: isSelectionMode,
-        onExitSelectionMode: exitSelectionMode,
-        selectionBarBuilder: isSelectionMode
-            ? _selectionBarBuilder(context, colorScheme, ids)
-            : null,
-        appBar: _buildAppBar(context, colorScheme),
-        slivers: [
-          // The desktop table fades in once over its skeleton's place;
-          // phone rows stagger in on their own.
-          LoadedSliverFadeIn(
-            loading: _isLoading,
-            enabled: isDesktopPlatform,
-            sliver: _buildTrackList(context, colorScheme),
-          ),
-          if (!_isLoading && _tracks.isNotEmpty)
-            CollectionEndSliver(
-              key: ValueKey((
-                widget.metadataProviderId,
-                widget.playlistId ?? widget.playlistName,
-              )),
-              builder: (context) => [
-                _buildPlaylistFooter(context, colorScheme),
-                if (!isSelectionMode)
-                  CollectionSuggestionsSliver(
-                    collectionKey:
-                        'playlist:${widget.metadataProviderId}:'
-                        '${widget.playlistId ?? widget.playlistName}',
-                    tracks: _tracks,
-                  ),
-              ],
+      child: DesktopListScope(
+        onSelectAll: ids.isEmpty ? null : () => selectAll(ids),
+        onClearSelection: isSelectionMode ? exitSelectionMode : null,
+        onActivate: () {
+          final anchor = selectionAnchorId;
+          if (anchor == null) return;
+          final index = _selection.ids.indexOf(anchor);
+          if (index >= 0) _activateDesktopRow?.call(index);
+        },
+        child: CollectionScaffold(
+          scrollController: scrollController,
+          isSelectionMode: isSelectionMode,
+          onExitSelectionMode: exitSelectionMode,
+          selectionBarBuilder: isSelectionMode
+              ? _selectionBarBuilder(context, colorScheme, ids)
+              : null,
+          appBar: _find.isOpen && !isDesktopPlatform
+              ? CollectionFindBar(
+                  find: _find,
+                  title: _playlistName,
+                  onClose: _closeFind,
+                )
+              : _buildAppBar(context, colorScheme),
+          slivers: [
+            // The desktop table fades in once over its skeleton's place;
+            // phone rows stagger in on their own.
+            LoadedSliverFadeIn(
+              loading: _isLoading,
+              enabled: isDesktopPlatform,
+              sliver: _buildTrackList(context, colorScheme),
             ),
-        ],
+            if (!_isLoading && _tracks.isNotEmpty && !_find.active)
+              CollectionEndSliver(
+                key: ValueKey((
+                  widget.metadataProviderId,
+                  widget.playlistId ?? widget.playlistName,
+                )),
+                builder: (context) => [
+                  _buildPlaylistFooter(context, colorScheme),
+                  if (!isSelectionMode)
+                    CollectionSuggestionsSliver(
+                      collectionKey:
+                          'playlist:${widget.metadataProviderId}:'
+                          '${widget.playlistId ?? widget.playlistName}',
+                      tracks: _tracks,
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -352,7 +417,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
     }
 
-    final Widget coverImage = _coverUrl != null
+    Widget buildCover() => _coverUrl != null
         ? CachedCoverImage(
             imageUrl: highResCoverUrl(_coverUrl) ?? _coverUrl!,
             fit: BoxFit.cover,
@@ -361,6 +426,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
             errorWidget: (_, _, _) => Container(color: colorScheme.surface),
           )
         : playlistPlaceholder();
+    final coverImage = _backdrop.resolve(context, (
+      _coverUrl,
+      bgCacheWidth,
+      colorScheme,
+      plain,
+    ), buildCover);
 
     return AlbumDetailHeader(
       title: _playlistName,
@@ -414,6 +485,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         if (isDesktopPlatform)
           HeaderToolbarActions(
             actions: (context, ref) => [
+              ?_transferPlaylist(),
               ?linkDownloadOnDesktopAction(
                 context,
                 ref,
@@ -442,6 +514,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
             },
           ),
       ],
+      toolbarSearch: isDesktopPlatform && _findable
+          ? CollectionFindField(find: _find, title: _playlistName)
+          : null,
       actions: CollectionHeaderActions(
         tracks: _tracks,
         onLoveAll: () => loveAllTracks(this.context, ref, _tracks),
@@ -457,12 +532,21 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
           context,
           ref,
           _tracks,
-          playlistNamePrefill: widget.playlistName,
+          playlistNamePrefill: _playlistName,
           preserveOccurrences: true,
         ),
       ),
     );
   }
+
+  /// Whether the loaded songs are enough to look one up.
+  bool get _findable => !_isLoading && _error == null && _tracks.length > 1;
+
+  ContextMenuAction?
+  _transferPlaylist() => collectionDeviceTransferAction(context, ref, _tracks, (
+    title: _playlistName,
+    id: 'catalog-playlist:${widget.metadataProviderId}:${widget.playlistId ?? _playlistName}',
+  ));
 
   void _sharePlaylist(BuildContext button) =>
       sharePlaylist(button, name: _playlistName, tracks: _tracks);
@@ -520,6 +604,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       ],
       groups: [
         [
+          if (_findable) collectionFindAction(context, _openFind),
           ContextMenuAction(
             icon: Icons.playlist_add,
             label: l10n.collectionAddToPlaylist,
@@ -528,7 +613,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                     context,
                     ref,
                     tracks,
-                    playlistNamePrefill: widget.playlistName,
+                    playlistNamePrefill: _playlistName,
                     preserveOccurrences: true,
                   )
                 : null,
@@ -547,7 +632,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
               onSelected: () => enqueue(playNext: false),
             ),
           ],
-        [?onDesktop],
+        [?onDesktop, ?_transferPlaylist()],
       ],
     );
   }
@@ -571,6 +656,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: ErrorCard(
+            title: _error == context.l10n.errorNoTracksFound
+                ? null
+                : context.l10n.collectionPlaylistLoadError,
             error: _error!,
             colorScheme: colorScheme,
             onRetry: _fetchTracksIfNeeded,
@@ -579,6 +667,14 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
     }
 
+    if (_tracks.isEmpty && materialRefreshedLayout(context)) {
+      return SliverToBoxAdapter(
+        child: EmptyState(
+          icon: Icons.queue_music,
+          title: context.l10n.errorNoTracksFound,
+        ),
+      );
+    }
     if (_tracks.isEmpty) {
       return SliverToBoxAdapter(
         child: Padding(
@@ -595,6 +691,13 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
 
     final tracks = _tracks;
     final ids = _selection.ids;
+    // Found songs play on through the whole list from their own place.
+    final findRows = _findRows;
+    if (findRows != null && findRows.isEmpty) {
+      return const CollectionFindNoMatch();
+    }
+    final shown = findRows?.length ?? tracks.length;
+    int whole(int index) => findRows?[index] ?? index;
     if (isDesktopPlatform) {
       _historySnapshot.update(tracks);
       final existingHistoryKeys = ref.watch(
@@ -620,34 +723,44 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
       _activateDesktopRow = activate;
       return TrackListTable(
-        tracks: tracks,
-        ids: ids,
-        isInHistory: inHistory,
+        tracks: collectionFindShown(tracks, findRows),
+        ids: collectionFindShown(ids, findRows),
+        isInHistory: collectionFindShown(inHistory, findRows),
         selectedIds: selectedIds,
         onSelect: applyDesktopClick,
-        onActivate: activate,
+        onActivate: (index) => activate(whole(index)),
         showArtwork: true,
         showAlbum: true,
+        // Found songs keep their numbers and the whole list's columns.
+        numbers: findRows == null
+            ? null
+            : [for (final row in findRows) row + 1],
+        showQuality: findRows == null
+            ? null
+            : tracks.any((track) => track.audioQuality?.isNotEmpty ?? false),
       );
     }
     final history = _historySnapshot.historyFor(tracks);
     return SliverPadding(
       padding: EdgeInsets.symmetric(
         horizontal: wideListInset(context),
-      ).copyWith(top: collectionRunTopGap(context)),
+      ).copyWith(top: _find.isOpen ? 0 : collectionRunTopGap(context)),
       sliver: SliverList(
-        delegate: SliverChildBuilderDelegate((context, index) {
+        delegate: SliverChildBuilderDelegate((context, row) {
+          final index = whole(row);
           final track = tracks[index];
           final selectionId = ids[index];
           // Material joins the rows into one connected list.
           return TrackCardSegment.at(
             key: ValueKey(selectionId),
-            index: index,
-            count: tracks.length,
+            index: row,
+            count: shown,
             child: slideSelectRow(
               selectionId,
               StaggeredListItem(
-                index: index,
+                index: row,
+                // Found rows show at once, without the reveal.
+                animate: !_find.active,
                 child: TrackListTile(
                   track: track,
                   history: history(index),
@@ -665,39 +778,24 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                         forceQualityPicker: forceQualityPicker,
                       ),
                   leadingArtwork: true,
-                  leading: track.coverUrl != null
-                      ? DownloadableCover(
-                          coverUrl: track.coverUrl,
-                          baseName: '${track.artistName} - ${track.name}',
-                          enabled: !isSelectionMode,
-                          child: CachedCoverImage(
-                            imageUrl: track.coverUrl!,
-                            width: 48,
-                            height: 48,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        )
-                      : Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            Icons.music_note,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+                  leadingWidth: 48,
+                  leading: DownloadableCover(
+                    coverUrl: track.coverUrl,
+                    baseName: '${track.artistName} - ${track.name}',
+                    enabled: !isSelectionMode && track.coverUrl != null,
+                    child: LocalOrNetworkCoverImage(
+                      url: track.coverUrl ?? '',
+                      width: 48,
+                      height: 48,
+                      borderRadius: BorderRadius.circular(8),
+                      placeholder: (_) => const TrackCoverPlaceholder(size: 48),
+                    ),
+                  ),
                 ),
               ),
             ),
           );
-        }, childCount: tracks.length),
+        }, childCount: shown),
       ),
     );
   }

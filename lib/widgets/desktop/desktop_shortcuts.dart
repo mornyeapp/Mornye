@@ -22,6 +22,8 @@ import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
+import 'package:mornye/widgets/desktop/desktop_now_playing.dart'
+    show desktopPanelOnScreen, toggleDesktopPanel;
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
@@ -69,7 +71,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
 
   Future<Object?> _localRequest(String op) async {
     if (!mounted || !ref.read(playerUiEnabledProvider)) return null;
-    final lyrics = desktopInspectorPanel.value == DesktopInspectorPanel.lyrics;
+    final lyrics = desktopPanelOnScreen() == DesktopInspectorPanel.lyrics;
     switch (op) {
       case 'status':
         return localPlayerSnapshot(
@@ -170,6 +172,8 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
         _editingText ||
             _canCloseTopLayer ||
             desktopWindowMode.value != DesktopWindowMode.windowed,
+      // The Mornye sidebar always shows.
+      DesktopCommand.toggleSidebar => !context.isMornye,
       _ => true,
     };
   }
@@ -234,9 +238,9 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
           unawaited(leaveDesktopWindowMode());
         }
       case DesktopCommand.lyrics:
-        toggleDesktopInspector(DesktopInspectorPanel.lyrics);
+        toggleDesktopPanel(DesktopInspectorPanel.lyrics);
       case DesktopCommand.upNext:
-        toggleDesktopInspector(DesktopInspectorPanel.upNext);
+        toggleDesktopPanel(DesktopInspectorPanel.upNext);
       case DesktopCommand.toggleSidebar:
         toggleDesktopSidebar();
       case DesktopCommand.refresh:
@@ -333,6 +337,8 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
   }
 
   double? get _volume {
+    final volume = ref.read(desktopVolumeProvider);
+    if (volume.remote != null) return volume.level;
     final usb = usbHardwareVolume.value;
     return usb == null
         ? ref.read(systemVolumeProvider).value
@@ -345,7 +351,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     final current = _volume;
     if (current == null) return;
     unawaited(
-      ref.read(systemVolumeWriterProvider)((current + delta).clamp(0.0, 1.0)),
+      ref.read(desktopVolumeProvider).set((current + delta).clamp(0.0, 1.0)),
     );
   }
 
@@ -363,6 +369,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     // current values even while no player surface is visible.
     ref.listen(playbackPlayingProvider, (_, _) {});
     ref.listen(systemVolumeProvider, (_, _) {});
+    ref.listen(desktopVolumeProvider, (_, _) {});
     Widget child = Shortcuts(
       shortcuts: desktopShortcutBindings(),
       child: Actions(
@@ -617,7 +624,7 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
               for (var i = 0; i < tabs.length; i++)
                 PlatformMenuItem(
                   label: tabLabel(tabs[i]),
-                  shortcut: i < 5 ? desktopDestinationShortcut(i + 1) : null,
+                  shortcut: desktopDestinationShortcut(i + 1),
                   onSelected: () => state._selectDestination(i + 1),
                 ),
             ],

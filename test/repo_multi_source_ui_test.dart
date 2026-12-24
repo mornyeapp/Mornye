@@ -16,9 +16,11 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/widgets/extension_row.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
 const _first = 'https://example.com/registry.json';
@@ -46,16 +48,34 @@ final _sources = [
 ];
 
 class _Repo extends RepoNotifier {
-  _Repo({this.urls = const [_first, _second], this.missing = false});
+  _Repo({
+    this.urls = const [_first, _second],
+    this.missing = false,
+    this.loading = false,
+    this.removes = true,
+  });
 
   final List<String> urls;
   final bool missing;
+
+  /// Starts with no extensions yet, until [finishLoading].
+  final bool loading;
+  final bool removes;
   final removed = <String>[];
   final added = <String>[];
+
+  /// What the next added repository fails with.
+  String? _addError;
   final moved = <(String, String)>[];
 
+  void finishLoading() => state = _loaded().copyWith(isLoading: false);
+
   @override
-  RepoState build() => RepoState(
+  RepoState build() => loading
+      ? RepoState(isInitialized: true, isLoading: true, registryUrls: urls)
+      : _loaded();
+
+  RepoState _loaded() => RepoState(
     isInitialized: true,
     registryUrls: urls,
     sources: [
@@ -91,7 +111,11 @@ class _Repo extends RepoNotifier {
   Future<void> refresh({bool forceRefresh = false}) async {}
 
   @override
-  Future<void> removeRegistryUrl(String url) async {
+  Future<bool> removeRegistryUrl(String url) async {
+    if (!removes) {
+      state = state.copyWith(error: 'Disk is full');
+      return false;
+    }
     removed.add(url);
     state = state.copyWith(
       registryUrls: [
@@ -99,12 +123,16 @@ class _Repo extends RepoNotifier {
           if (u != url) u,
       ],
     );
+    return true;
   }
 
   @override
   Future<RepoAddResult> addRegistryUrl(String url) async {
     if (state.registryUrls.contains(url)) {
       return RepoAddResult(RepoAddStatus.duplicate, registryUrl: url);
+    }
+    if (_addError != null) {
+      return RepoAddResult(RepoAddStatus.failed, error: _addError);
     }
     if (!url.startsWith('https://')) {
       return RepoAddResult(
@@ -184,6 +212,26 @@ void main() {
       await _settle(tester);
       expect(repo.removed, [_second]);
       expect(find.byKey(const ValueKey('repository-$_second')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$style repository that cannot be removed says why', (
+      tester,
+    ) async {
+      final repo = _Repo(removes: false);
+      await tester.pumpWidget(app(repo, const RepositoriesScreen()));
+      await _settle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('repository-$_second')),
+          matching: findByTooltip('Remove repository'),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Remove'));
+      await _settle(tester);
+      expect(find.textContaining("Couldn't remove example/repo"), findsOne);
+      expect(find.byKey(const ValueKey('repository-$_second')), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -313,7 +361,7 @@ void main() {
         findsOneWidget,
       );
       await tester.tap(row);
-      await _settle(tester);
+      await pumpFrames(tester);
       expect(find.text('Change repository'), findsOneWidget);
       expect(find.text('v2.0.0'), findsOneWidget);
       await tester.tap(find.text('example/repo').last);
@@ -434,13 +482,50 @@ void main() {
       }
 
       await open('999.0.0');
-      expect(
-        find.text(
-          'This version needs app version 999.0.0 or newer. '
-          'Update the app first.',
-        ),
-        findsOneWidget,
-      );
+      final notice = find.byKey(const ValueKey('store-requires-newer-app'));
+      expect(notice, findsOneWidget);
+      Finder said(String text) =>
+          find.descendant(of: notice, matching: find.text(text));
+      if (mornye) {
+        expect(
+          said(
+            'This version needs app version 999.0.0 or newer. '
+            'Update the app first.',
+          ),
+          findsOneWidget,
+        );
+      } else {
+        // A Material tablet says it as a failure row: a title, then what to do.
+        expect(
+          said('This version needs app version 999.0.0 or newer'),
+          findsOneWidget,
+        );
+        expect(said('Update the app first.'), findsOneWidget);
+        expect(
+          tester.getRect(said('Update the app first.')).top,
+          greaterThan(
+            tester
+                .getRect(
+                  said('This version needs app version 999.0.0 or newer'),
+                )
+                .bottom,
+          ),
+        );
+        // The row keeps the info card's edges, as the red card did.
+        final card = find.byType(ExtensionRepoCard).first;
+        final cardBox = tester
+            .widget<ExtensionRepoCard>(card)
+            .margin
+            .resolve(TextDirection.ltr)
+            .deflateRect(tester.getRect(card));
+        final row = tester.getRect(
+          find
+              .descendant(of: notice, matching: find.byType(DecoratedBox))
+              .first,
+        );
+        expect(row.left, cardBox.left);
+        expect(row.right, cardBox.right);
+      }
       await open('1.0.0');
       expect(
         find.byKey(const ValueKey('store-requires-newer-app')),
@@ -479,6 +564,21 @@ void main() {
         findsOneWidget,
       );
       expect(repo.added, isEmpty);
+
+      // Without a keyring the way out is a switch on another page.
+      repo._addError =
+          'PlatformException(Libsecret error, secret_password_lookupv_sync: '
+          'user interaction failed, null, null)';
+      await tester.enterText(find.byType(EditableText), _first);
+      await tester.tap(find.text('Add Repository'));
+      await _settle(tester);
+      expect(
+        find.textContaining(
+          'turn on "Use unsecured extension storage" in Settings > Extensions',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('secret_password'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -537,5 +637,47 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       });
     }
+
+    testWidgets('$style store page ${mornye ? 'swaps' : 'fades'} its list '
+        'in over the skeleton', (tester) async {
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        paths,
+        (_) async => '/tmp/mornye-repo-test',
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      final repo = _Repo(loading: true);
+      await tester.pumpWidget(app(repo, const RepoTab()));
+      await tester.pump();
+      expect(find.text('Example extension'), findsNothing);
+
+      repo.finishLoading();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('Example extension'), findsOneWidget);
+      final fade = find.byType(LoadedSliverFadeIn);
+      if (mornye) {
+        expect(fade, findsNothing);
+      } else {
+        final opacity = tester
+            .widget<SliverFadeTransition>(
+              find.ancestor(
+                of: find.text('Example extension'),
+                matching: find.byType(SliverFadeTransition),
+              ),
+            )
+            .opacity;
+        expect(opacity.value, inExclusiveRange(0, 1));
+        // A slow first frame counts as a short one, so one long pump is not
+        // enough.
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(opacity.value, 1);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   }
 }

@@ -255,24 +255,38 @@ class AudioCompareView extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: inset),
           child: child,
         );
+        final body = stage != null
+            ? padded(_CompareProgress(stage: stage!, onCancel: onCancel))
+            : error != null
+            ? padded(
+                _CompareNotice(
+                  key: const ValueKey('audio-compare-error'),
+                  icon: Icons.error_outline,
+                  lines: [_audioCompareErrorMessage(context, error)],
+                  action:
+                      error is AudioCompareException &&
+                          error.failure == AudioCompareFailure.decodeFailed
+                      ? onRetry
+                      : null,
+                ),
+              )
+            : result != null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _buildResult(context, result, padded),
+              )
+            : null;
         final children = <Widget>[
-          if (stage != null)
-            padded(_CompareProgress(stage: stage!, onCancel: onCancel))
-          else if (error != null)
-            padded(
-              _CompareNotice(
-                key: const ValueKey('audio-compare-error'),
-                icon: Icons.error_outline,
-                lines: [_audioCompareErrorMessage(context, error)],
-                action:
-                    error is AudioCompareException &&
-                        error.failure == AudioCompareFailure.decodeFailed
-                    ? onRetry
-                    : null,
-              ),
-            )
-          else if (result != null)
-            ..._buildResult(context, result, padded),
+          // The Material style steps from the progress to what it found.
+          if (body != null)
+            StepSwap(
+              value: stage != null
+                  ? 'progress'
+                  : error != null
+                  ? 'error'
+                  : 'result',
+              child: body,
+            ),
           SizedBox(height: tokens.gapLg),
         ];
         return SingleChildScrollView(
@@ -425,9 +439,11 @@ class AudioCompareView extends StatelessWidget {
       ),
       (
         label: l10n.audioCompareOffset,
-        value: l10n.audioCompareOffsetValue(
-          result.offsetFrames.toString(),
-          result.offsetMs.toStringAsFixed(1),
+        value: _keepUnits(
+          l10n.audioCompareOffsetValue(
+            result.offsetFrames.toString(),
+            result.offsetMs.toStringAsFixed(1),
+          ),
         ),
         detail: result.offsetFrames > 0
             ? l10n.audioCompareOffsetLater
@@ -479,18 +495,26 @@ class AudioCompareView extends StatelessWidget {
   }
 }
 
+// A narrow row may break between values, never between a number and its
+// unit: these join them with a no-break space.
 String _formatKHz(int hz) {
   final khz = hz / 1000;
-  return '${khz == khz.roundToDouble() ? khz.toStringAsFixed(0) : khz.toStringAsFixed(1)} kHz';
+  return '${khz == khz.roundToDouble() ? khz.toStringAsFixed(0) : khz.toStringAsFixed(1)}\u00a0kHz';
 }
 
 String _formatDb(double db) {
-  if (db <= audioCompareFloorDb) return '-${(-audioCompareFloorDb).round()} dB';
-  return '${db.toStringAsFixed(1)} dB';
+  if (db <= audioCompareFloorDb) {
+    return '-${(-audioCompareFloorDb).round()}\u00a0dB';
+  }
+  return '${db.toStringAsFixed(1)}\u00a0dB';
 }
 
 String _signedDb(double db, {int digits = 1}) =>
-    '${db > 0 ? '+' : ''}${db.toStringAsFixed(digits)} dB';
+    '${db > 0 ? '+' : ''}${db.toStringAsFixed(digits)}\u00a0dB';
+
+/// [text] with each number held to the word after it, its unit.
+String _keepUnits(String text) =>
+    text.replaceAllMapped(RegExp(r'(\d) '), (match) => '${match[1]}\u00a0');
 
 String _audioCompareFileDetail(
   BuildContext context,
@@ -775,6 +799,10 @@ class _CompareProgress extends StatelessWidget {
         ),
       );
     }
+    final fill = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: tokens.gapLg),
       child: Column(
@@ -785,29 +813,44 @@ class _CompareProgress extends StatelessWidget {
               const AppLoadingIndicator(size: 28, strokeWidth: 2.5),
               SizedBox(width: tokens.gapMd),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: theme.textTheme.titleSmall),
-                    Text(
-                      l10n.audioCompareStepLabel(
-                        (stage.index + 1).toString(),
-                        total.toString(),
+                // The Material style steps each stage in; its bar fills on.
+                child: StepSwap(
+                  value: stage,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: theme.textTheme.titleSmall),
+                      Text(
+                        l10n.audioCompareStepLabel(
+                          (stage.index + 1).toString(),
+                          total.toString(),
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
           SizedBox(height: tokens.gapLg),
-          AppProgressIndicator.linear(
-            value: (stage.index + 1) / (total + 1),
-            semanticsLabel: label,
-          ),
+          if (materialRefreshedLayout(context))
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: (stage.index + 1) / (total + 1)),
+              duration: fill.duration,
+              curve: fill.curve,
+              builder: (context, value, _) => AppProgressIndicator.linear(
+                value: value,
+                semanticsLabel: label,
+              ),
+            )
+          else
+            AppProgressIndicator.linear(
+              value: (stage.index + 1) / (total + 1),
+              semanticsLabel: label,
+            ),
           SizedBox(height: tokens.gapMd),
           Align(
             alignment: AlignmentDirectional.centerEnd,
@@ -1322,6 +1365,7 @@ class _ResidualTimelineState extends State<_ResidualTimeline> {
                   child: Text(
                     selected == null
                         ? l10n.audioCompareTimelineHint
+                        // A narrow row breaks after the time, never in "dB".
                         : '${formatClock(result.windows[selected].startSeconds)}'
                               '   ${_formatDb(values[selected])}',
                     key: const ValueKey('audio-compare-readout'),
@@ -1339,28 +1383,36 @@ class _ResidualTimelineState extends State<_ResidualTimeline> {
                             ),
                   ),
                 ),
-                if (selected != null && widget.onSeek != null)
-                  context.isMornye
-                      ? CupertinoButton(
-                          key: const ValueKey('audio-compare-seek'),
-                          minimumSize: Size.square(tokens.minTouchTarget),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: tokens.gapSm,
+                if (widget.onSeek != null && !context.isMornye)
+                  // The first pick fades Play from Here in on its spot.
+                  StepSwap(
+                    value: selected != null,
+                    step: 0,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: selected == null
+                        ? const SizedBox.shrink()
+                        : ExpressiveButton(
+                            key: const ValueKey('audio-compare-seek'),
+                            tonal: true,
+                            icon: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 20,
+                            ),
+                            onPressed: () => widget.onSeek!(
+                              result.windows[selected].startSeconds,
+                            ),
+                            child: Text(l10n.audioComparePlayFromHere),
                           ),
-                          onPressed: () => widget.onSeek!(
-                            result.windows[selected].startSeconds,
-                          ),
-                          child: Text(l10n.audioComparePlayFromHere),
-                        )
-                      : ExpressiveButton(
-                          key: const ValueKey('audio-compare-seek'),
-                          tonal: true,
-                          icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                          onPressed: () => widget.onSeek!(
-                            result.windows[selected].startSeconds,
-                          ),
-                          child: Text(l10n.audioComparePlayFromHere),
-                        ),
+                  )
+                else if (selected != null && widget.onSeek != null)
+                  CupertinoButton(
+                    key: const ValueKey('audio-compare-seek'),
+                    minimumSize: Size.square(tokens.minTouchTarget),
+                    padding: EdgeInsets.symmetric(horizontal: tokens.gapSm),
+                    onPressed: () =>
+                        widget.onSeek!(result.windows[selected].startSeconds),
+                    child: Text(l10n.audioComparePlayFromHere),
+                  ),
               ],
             ),
           ),

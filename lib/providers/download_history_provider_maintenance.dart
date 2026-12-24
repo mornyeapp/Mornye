@@ -87,7 +87,12 @@ extension _HistoryStartupMaintenance on DownloadHistoryNotifier {
     try {
       final parsed = Uri.parse(uri);
       if (parsed.pathSegments.isNotEmpty) {
-        return Uri.decodeComponent(parsed.pathSegments.last);
+        // In `volume:folder/name` only the volume separator is special.
+        // A colon inside the file name belongs to the title.
+        final id = parsed.pathSegments.last;
+        final slash = id.lastIndexOf('/');
+        if (slash >= 0) return id.substring(slash + 1);
+        return id.substring(id.indexOf(':') + 1);
       }
     } catch (_) {}
     return '';

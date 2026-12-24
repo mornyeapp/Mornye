@@ -7,25 +7,43 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show wideListInset;
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart' show AppDialogAction;
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/prompt_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/track_detail_actions.dart';
 
-/// Looks up the songs every incomplete Library album misses, shows what it
-/// found and, on the listener's word, queues them as an album page would.
-Future<void> showAlbumGapFill(BuildContext context, WidgetRef ref) async {
+/// Looks up the songs every incomplete Library album misses, or only [album],
+/// shows what it found and, on the listener's word, queues them as an album
+/// page would.
+Future<void> showAlbumGapFill(
+  BuildContext context,
+  WidgetRef ref, {
+  AlbumGap? album,
+}) async {
   final title = context.l10n.albumGapsDownload;
-  final tracks = await showAppBottomSheet<List<Track>>(
-    context: context,
-    // Over the tab bar and mini player, like the other sheets of Home.
-    useRootNavigator: true,
-    title: title,
-    dialogSize: AppDialogSize.compact,
-    builder: (_) => const _AlbumGapFillSheet(),
-  );
+  final tracks = materialRefreshedLayout(context)
+      ? await showPromptSheet<List<Track>>(
+          context: context,
+          builder: (_) => _AlbumGapFillSheet(album: album),
+        )
+      : await showAppBottomSheet<List<Track>>(
+          context: context,
+          // Over the tab bar and mini player, like the other sheets of Home.
+          useRootNavigator: true,
+          title: title,
+          dialogSize: AppDialogSize.compact,
+          builder: (_) => _AlbumGapFillSheet(album: album),
+        );
   if (tracks == null || tracks.isEmpty || !context.mounted) return;
   await queueTracksSkippingDownloaded(
     context,
@@ -36,8 +54,104 @@ Future<void> showAlbumGapFill(BuildContext context, WidgetRef ref) async {
   );
 }
 
+/// What [album] misses, for a menu about to open. A slow answer counts as
+/// none, so the menu never waits long.
+Future<AlbumGap?> readLibraryAlbumGap(
+  WidgetRef ref,
+  LibraryAlbumId album,
+) async {
+  final lookup = ref.listenManual(
+    libraryAlbumGapProvider(album).future,
+    (_, _) {},
+  );
+  try {
+    return await lookup.read().timeout(
+      const Duration(milliseconds: 400),
+      onTimeout: () => null,
+    );
+  } finally {
+    lookup.close();
+  }
+}
+
+/// The menu row that fills [gap], for the pages and menus of one album.
+/// Nothing for an album that is complete or whose tags give no song count.
+List<ContextMenuAction> albumGapMenuActions(
+  BuildContext context,
+  WidgetRef ref,
+  AlbumGap? gap,
+) => [
+  if (gap != null)
+    ContextMenuAction(
+      icon: Icons.library_add_outlined,
+      label: context.l10n.albumGapsDownload,
+      onSelected: () => showAlbumGapFill(context, ref, album: gap),
+    ),
+];
+
+/// "Download missing songs" as a text button, for every incomplete album or,
+/// in the size of the line it stands on, for [album].
+class AlbumGapFillButton extends ConsumerWidget {
+  const AlbumGapFillButton({super.key, this.album});
+
+  final AlbumGap? album;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ExpressiveButton(
+    text: true,
+    style: TextButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      textStyle: album == null ? null : Theme.of(context).textTheme.bodyMedium,
+      padding: album == null ? null : const EdgeInsets.symmetric(horizontal: 8),
+    ),
+    onPressed: () => showAlbumGapFill(context, ref, album: album),
+    icon: album == null
+        ? const AppIcon.adaptive(Icons.library_add_outlined, size: 18)
+        : null,
+    child: Text(context.l10n.albumGapsDownload),
+  );
+}
+
+/// The line under an incomplete album's songs: how many are missing, and
+/// the way to download them.
+class AlbumMissingSongsSliver extends StatelessWidget {
+  const AlbumMissingSongsSliver({super.key, required this.gap});
+
+  final AlbumGap? gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final missing = gap?.missing;
+    if (missing == null) return const SliverToBoxAdapter();
+    final theme = Theme.of(context);
+    final inset =
+        wideListInset(context) +
+        (isDesktopPlatform ? TrackTableLayout.albumNoteStart : 20);
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(inset, 8, inset - 8, 0),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              context.l10n.albumMissingSongs(missing),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            AlbumGapFillButton(album: gap),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _AlbumGapFillSheet extends ConsumerStatefulWidget {
-  const _AlbumGapFillSheet();
+  const _AlbumGapFillSheet({this.album});
+
+  final AlbumGap? album;
 
   @override
   ConsumerState<_AlbumGapFillSheet> createState() => _AlbumGapFillSheetState();
@@ -58,7 +172,13 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
 
   Future<void> _search() async {
     try {
-      final fill = await ref.read(albumGapFinderProvider)(
+      final album = widget.album;
+      final find = ref.read(
+        album == null
+            ? albumGapFinderProvider
+            : oneAlbumGapFinderProvider(album),
+      );
+      final fill = await find(
         cancelled: () => !mounted,
         onProgress: (done, total) {
           if (!mounted) return;
@@ -94,6 +214,9 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
     final songs = fill?.tracks ?? const <Track>[];
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(context, fill, total, songs);
+    }
+    if (materialRefreshedLayout(context)) {
+      return _buildPrompt(context, fill, total, songs);
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
@@ -152,6 +275,60 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Material: the prompt sheet, with the search's bar and count until it
+  /// ends, then what it found and Download first.
+  Widget _buildPrompt(
+    BuildContext context,
+    AlbumGapFill? fill,
+    int? total,
+    List<Track> songs,
+  ) {
+    final l10n = context.l10n;
+    final unmatched = _finished && _error == null ? fill?.unmatched ?? 0 : 0;
+    final message = !_finished
+        ? total == null || total == 0
+              ? null
+              : l10n.albumGapsSearching((_done + 1).clamp(1, total), total)
+        : _error != null
+        ? context.friendlyError(_error!)
+        : fill == null
+        ? l10n.albumGapsNoCatalog
+        : [
+            songs.isEmpty
+                ? l10n.albumGapsNone
+                : l10n.albumGapsFound(songs.length, fill.albums),
+            // The editions not found read on as part of the answer.
+            if (unmatched > 0) l10n.albumGapsUnmatched(unmatched),
+          ].join('\n');
+    return PromptSheet(
+      key: const ValueKey('album-gap-fill-prompt'),
+      icon: Icons.library_add_outlined,
+      error: _error != null,
+      title: l10n.albumGapsDownload,
+      message: message,
+      footer: _finished
+          ? null
+          : PromptProgress(
+              value: total == null || total == 0 ? null : _done / total,
+              semanticsLabel: l10n.albumGapsDownload,
+            ),
+      actions: [
+        if (songs.isNotEmpty)
+          AppDialogAction(
+            filled: true,
+            onPressed: () => Navigator.pop(context, songs),
+            child: Text(l10n.albumGapsDownloadCount(songs.length)),
+          ),
+        AppDialogAction(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            _finished && songs.isEmpty ? l10n.dialogDone : l10n.dialogCancel,
+          ),
+        ),
+      ],
     );
   }
 

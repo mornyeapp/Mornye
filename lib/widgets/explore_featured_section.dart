@@ -3,7 +3,11 @@ import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 typedef ExploreItemTap =
     void Function(
@@ -17,20 +21,32 @@ class ExploreFeaturedSection extends StatelessWidget {
   final ExploreSection section;
   final ExploreItemTap onItemTap;
 
+  /// Opens the feed, where the plain heading sits closer to the field.
+  final bool first;
+
   const ExploreFeaturedSection({
     super.key,
     required this.section,
     required this.onItemTap,
+    this.first = false,
   });
+
+  /// Material sets the plain heading of Search's other sections; Mornye and
+  /// TV (directional navigation) keep theirs.
+  static bool _plain(BuildContext context) =>
+      materialRefreshedLayout(context) &&
+      MediaQuery.navigationModeOf(context) != NavigationMode.directional;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final scaler = MediaQuery.textScalerOf(context);
+    final plain = _plain(context);
     // The title and first card start where Home's other shelves do; the
     // cards still scroll edge to edge.
-    final inset = 16 + homeContentInset(context);
+    final inset = searchSectionEdge(context);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = (constraints.maxWidth - 48).clamp(160.0, 560.0);
@@ -47,12 +63,21 @@ class ExploreFeaturedSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(inset, 20, inset, 12),
+              padding: EdgeInsetsDirectional.fromSTEB(
+                inset + (plain ? 8 : 0),
+                plain && !first ? 32 : (plain ? 16 : 20),
+                inset,
+                12,
+              ),
               child: Text(
                 section.title,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: plain
+                    ? theme.textTheme.titleLarge?.copyWith(
+                        color: colors.onSurface,
+                      )
+                    : theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
               ),
             ),
             SizedBox(
@@ -97,88 +122,94 @@ class ExploreFeaturedSection extends StatelessWidget {
                       child: Builder(
                         builder: (itemContext) => Semantics(
                           button: true,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onItemTap(
-                              item,
-                              itemContext,
-                              previewCacheWidth: usesCover ? cacheWidth : null,
-                            ),
-                            child: SizedBox(
-                              width: width,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SizedBox(
-                                    height: headingHeight,
-                                    child: Text(
-                                      item.heading ?? '',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        height: 1.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: colors.primary,
+                          child: PhonePressGive(
+                            child: TvTapTarget(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => onItemTap(
+                                item,
+                                itemContext,
+                                previewCacheWidth: usesCover
+                                    ? cacheWidth
+                                    : null,
+                              ),
+                              child: SizedBox(
+                                width: width,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SizedBox(
+                                      height: headingHeight,
+                                      child: Text(
+                                        item.heading ?? '',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          height: 1.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: colors.primary,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  SizedBox(
-                                    height: titleHeight,
-                                    child: ExplicitTrackTitle(
-                                      title: item.name,
-                                      explicit: item.explicit == true,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 22,
-                                        height: 1.4,
+                                    SizedBox(
+                                      height: titleHeight,
+                                      child: ExplicitTrackTitle(
+                                        title: item.name,
+                                        explicit: item.explicit == true,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 22,
+                                          height: 1.4,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  SizedBox(
-                                    height: artistHeight,
-                                    child: Text(
-                                      item.artists,
-                                      maxLines: 1,
+                                    SizedBox(
+                                      height: artistHeight,
+                                      child: Text(
+                                        item.artists,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          height: 1.5,
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        plain ? 16 : 12,
+                                      ),
+                                      child: SizedBox(
+                                        width: width,
+                                        height: imageHeight,
+                                        child: image == null || image.isEmpty
+                                            ? fallback
+                                            : CachedCoverImage(
+                                                imageUrl: image,
+                                                memCacheWidth: cacheWidth,
+                                                fit: BoxFit.cover,
+                                                placeholder: (_, _) => fallback,
+                                                errorWidget: (_, _, _) =>
+                                                    fallback,
+                                              ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      item.description ?? '',
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 16,
+                                        fontSize: 14,
                                         height: 1.5,
                                         color: colors.onSurfaceVariant,
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: SizedBox(
-                                      width: width,
-                                      height: imageHeight,
-                                      child: image == null || image.isEmpty
-                                          ? fallback
-                                          : CachedCoverImage(
-                                              imageUrl: image,
-                                              memCacheWidth: cacheWidth,
-                                              fit: BoxFit.cover,
-                                              placeholder: (_, _) => fallback,
-                                              errorWidget: (_, _, _) =>
-                                                  fallback,
-                                            ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    item.description ?? '',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      height: 1.5,
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),

@@ -3,6 +3,13 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 
+/// Shares the translation with the row's edge fade during paint. The list
+/// and the stagger use the same clock but finish at different times.
+class LyricScrollTranslation {
+  double _offset = 0;
+  double get offset => _offset;
+}
+
 /// One shared clock adds a small, staggered spring to upcoming visible rows.
 /// Only painting moves: lyric timings and list extents stay fixed.
 class LyricScrollMotion extends StatefulWidget {
@@ -15,6 +22,7 @@ class LyricScrollMotion extends StatefulWidget {
     this.enabled = true,
     this.motionRevision = 0,
     this.previousProgress = 1,
+    this.translation,
   });
 
   final Animation<double> progress;
@@ -22,6 +30,7 @@ class LyricScrollMotion extends StatefulWidget {
   final int rowsAfterFocus;
   final Widget child;
   final bool enabled;
+  final LyricScrollTranslation? translation;
 
   /// A new shared scroll preserves each row's unfinished visual displacement.
   final int motionRevision;
@@ -81,14 +90,17 @@ class _LyricScrollMotionState extends State<LyricScrollMotion> {
         (_initialOffset == 0 &&
             (widget.rowsAfterFocus <= 0 || widget.distance == 0)) ||
         MediaQuery.disableAnimationsOf(context)) {
+      widget.translation?._offset = 0;
       return widget.child;
     }
     return AnimatedBuilder(
       animation: widget.progress,
       child: widget.child,
       builder: (context, child) {
+        final offset = _offset(widget, widget.progress.value);
+        widget.translation?._offset = offset;
         return Transform.translate(
-          offset: Offset(0, _offset(widget, widget.progress.value)),
+          offset: Offset(0, offset),
           transformHitTests: true,
           child: child,
         );

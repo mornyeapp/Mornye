@@ -403,6 +403,35 @@ void main() {
     });
   }
 
+  testWidgets('a Material computer lines the order rows up with the table '
+      'they stand in for', (tester) async {
+    await open(
+      tester,
+      desktop: true,
+      mode: LibraryTracksFolderMode.playlist,
+      editOrder: false,
+    );
+    // Where the table's rows start.
+    final table = tester.getRect(find.byKey(const ValueKey('a')).first).left;
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit order'));
+    await tester.pumpAndSettle();
+    final card = find
+        .descendant(
+          of: find.byType(CollectionReorderSliver),
+          matching: find.byType(TrackCard),
+        )
+        .first;
+    final margin = TrackCardSegment.marginOf(
+      tester.element(find.text('Song a')),
+    );
+    expect(
+      tester.getRect(card).left + margin!.left,
+      moreOrLessEquals(table, epsilon: 0.5),
+    );
+  });
+
   testWidgets('discard keeps the original order', (tester) async {
     final collections = await open(tester);
     await moveFirstToLast(tester);

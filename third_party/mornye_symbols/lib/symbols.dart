@@ -183,7 +183,6 @@ abstract final class Symbols {
   static const IconData qr_code_2_rounded = IconData(0xe00a, fontFamily: _fontFamily, fontPackage: _fontPackage);
   static const IconData queue_music_rounded = IconData(0xe03d, fontFamily: _fontFamily, fontPackage: _fontPackage, matchTextDirection: true);
   static const IconData radio_button_unchecked_rounded = IconData(0xe836, fontFamily: _fontFamily, fontPackage: _fontPackage);
-  static const IconData radio_rounded = IconData(0xe03e, fontFamily: _fontFamily, fontPackage: _fontPackage);
   static const IconData record_voice_over_rounded = IconData(0xe91f, fontFamily: _fontFamily, fontPackage: _fontPackage);
   static const IconData refresh_rounded = IconData(0xe5d5, fontFamily: _fontFamily, fontPackage: _fontPackage);
   static const IconData remove_circle_rounded = IconData(0xf08f, fontFamily: _fontFamily, fontPackage: _fontPackage);
@@ -204,6 +203,7 @@ abstract final class Symbols {
   static const IconData segment_rounded = IconData(0xe94b, fontFamily: _fontFamily, fontPackage: _fontPackage, matchTextDirection: true);
   static const IconData select_all_rounded = IconData(0xe162, fontFamily: _fontFamily, fontPackage: _fontPackage);
   static const IconData sell_rounded = IconData(0xf05b, fontFamily: _fontFamily, fontPackage: _fontPackage);
+  static const IconData sensors_rounded = IconData(0xe51e, fontFamily: _fontFamily, fontPackage: _fontPackage);
   static const IconData settings_backup_restore_rounded = IconData(0xe8ba, fontFamily: _fontFamily, fontPackage: _fontPackage, matchTextDirection: true);
   static const IconData settings_rounded = IconData(0xe8b8, fontFamily: _fontFamily, fontPackage: _fontPackage);
   static const IconData share_rounded = IconData(0xe80d, fontFamily: _fontFamily, fontPackage: _fontPackage);

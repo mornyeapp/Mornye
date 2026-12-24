@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/components/progress_indicators/components/m3e_circular_wavy_progress_painter.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 
 /// Task progress (downloads, scans, updates), determinate or not.
@@ -106,7 +107,11 @@ class AppProgressIndicator extends StatelessWidget {
           : LinearProgressIndicator(
               value: value,
               color: color,
-              backgroundColor: trackColor,
+              // Mornye's own track is the colour of its boxes and sheets; a
+              // veil shows on all of them.
+              backgroundColor:
+                  trackColor ??
+                  (context.isMornye ? MornyeTheme.controlFill(context) : null),
               minHeight: minHeight,
               borderRadius: borderRadius,
               semanticsLabel: semanticsLabel,

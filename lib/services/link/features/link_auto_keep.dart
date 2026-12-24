@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/connectivity_monitor.dart';
+import 'package:mornye/services/download_connectivity_policy.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/link/desktop/link_catalog_index.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
@@ -14,13 +16,14 @@ import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('LinkAutoKeep');
 
-/// The kept collection id of Loved.
 const linkKeptLoved = 'loved';
 
 /// Only this computer's downloads, never a second paired computer's.
@@ -37,7 +40,6 @@ Future<List<LinkOfflineSong>> _missingDownloads(LinkServerRecord server) async {
   return linkSongsNotOnThisPhone(downloads);
 }
 
-/// The kept collection id of the playlist [playlistId].
 String linkKeptPlaylist(String playlistId) => 'playlist:$playlistId';
 
 /// The playlist id of the kept collection [collection], or null for Loved
@@ -109,8 +111,12 @@ class LinkAutoKeeper {
     this.missingDownloads = _missingDownloads,
     required this.saver,
     required this.queue,
+    this.mayFetch = _always,
+    this.networkChanges = Stream.empty,
     this.debounce = const Duration(seconds: 5),
   });
+
+  static Future<bool> _always() async => true;
 
   /// The kept collection ids.
   final Future<Set<String>> Function() kept;
@@ -130,10 +136,17 @@ class LinkAutoKeeper {
   /// Saves the paired computer's songs, or null while none is paired.
   final LinkOfflineSaver? Function() saver;
   final LinkKeepQueue queue;
+
+  /// Whether the download settings allow the present network. A run held
+  /// back by it starts again on one of [networkChanges].
+  final Future<bool> Function() mayFetch;
+  final Stream<void> Function() networkChanges;
   final Duration debounce;
 
+  StreamSubscription<void>? _network;
   LinkClientApi? _client;
   StreamSubscription<LinkConnectionState>? _states;
+  StreamSubscription<void>? _regranted;
   Timer? _timer;
   Future<void>? _running;
   bool _again = false;
@@ -155,7 +168,10 @@ class LinkAutoKeeper {
   void attach(LinkClientApi? client) {
     if (_disposed || identical(client, _client)) return;
     unawaited(_states?.cancel());
+    unawaited(_regranted?.cancel());
     _states = null;
+    _regranted = null;
+    _stopWaiting();
     _timer?.cancel();
     _failed.clear();
     _client = client;
@@ -167,6 +183,10 @@ class LinkAutoKeeper {
         _timer?.cancel();
       }
     });
+    // Songs refused while streaming was off may be saved now.
+    _regranted = linkOnRegranted(client, const {
+      LinkPermission.stream,
+    }, () => _schedule(retry: true));
     if (client.connectionState == LinkConnectionState.connected) {
       _schedule(retry: true);
     }
@@ -182,8 +202,16 @@ class LinkAutoKeeper {
     _disposed = true;
     _timer?.cancel();
     unawaited(_states?.cancel());
+    unawaited(_regranted?.cancel());
     _states = null;
+    _regranted = null;
+    _stopWaiting();
     _client = null;
+  }
+
+  void _stopWaiting() {
+    unawaited(_network?.cancel());
+    _network = null;
   }
 
   void _schedule({required bool retry}) {
@@ -251,6 +279,16 @@ class LinkAutoKeeper {
           client.connectionState != LinkConnectionState.connected) {
         return;
       }
+      if (!await mayFetch()) {
+        if (_disposed || !identical(client, _client)) return;
+        _log.i('Keeping ${songs.length} songs waits for Wi-Fi');
+        _network ??= networkChanges().listen((_) async {
+          if (await mayFetch()) _schedule(retry: false);
+        });
+        return;
+      }
+      if (_disposed || !identical(client, _client)) return;
+      _stopWaiting();
       _log.i('Keeping ${songs.length} songs on this phone');
       final status = await queue(songs);
       if (status == null) return;
@@ -294,6 +332,21 @@ Future<List<Track>?> linkKeptTracks(Ref ref, String collection) async {
 /// Quiet time before a keep run. Tests override it.
 final linkAutoKeepDebounceProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 5),
+);
+
+/// Whether "Wi-Fi only" downloads allow keeping songs on the present
+/// network. A paired computer with a public address is reached over mobile
+/// data too. Tests override it.
+final linkKeepMayFetchProvider = Provider<Future<bool> Function()>(
+  (ref) => () async {
+    if (ref.read(settingsProvider).downloadNetworkMode != 'wifi_only') {
+      return true;
+    }
+    return DownloadConnectivityPolicy.allowsWifiOnly(
+      await ConnectivityMonitor.instance.check(),
+      desktop: isDesktopPlatform,
+    );
+  },
 );
 
 /// The songs among [tracks] that play from [server], matched to the Library
@@ -363,7 +416,14 @@ final linkAutoKeepProvider = Provider<LinkAutoKeeper>((ref) {
           .save(songs, onFinished: finished.complete);
       return transfer == null ? Future.value() : finished.future;
     },
+    mayFetch: () => ref.read(linkKeepMayFetchProvider)(),
+    networkChanges: () => ConnectivityMonitor.instance.changes,
     debounce: ref.watch(linkAutoKeepDebounceProvider),
+  );
+  // Allowing mobile data again lets a held back run start.
+  ref.listen(
+    settingsProvider.select((settings) => settings.downloadNetworkMode),
+    (_, _) => keeper.marked(),
   );
   // Compared per collection kept both times, so keeping or loading one is
   // not a change of its songs.

@@ -247,6 +247,37 @@ final playlistCoverProvider = FutureProvider.autoDispose
       return cover;
     }, retry: (_, _) => null);
 
+/// The cover [playlist] shows on this device: its own picture, else its
+/// first song's. While a changed playlist is looked up it keeps the cover
+/// it had.
+String? watchPlaylistCover(WidgetRef ref, UserPlaylistCollection playlist) {
+  final custom = playlist.coverImagePath;
+  if (custom != null && custom.isNotEmpty) return custom;
+  final cover = playlist.firstSongCover;
+  if (playlist.trackCount == 0 || collectionCoverIsPortable(cover)) {
+    return cover;
+  }
+  return ref
+      .watch(
+        playlistCoverProvider((
+          id: playlist.id,
+          cover: cover,
+          updatedAt: playlist.updatedAt,
+        )),
+      )
+      .maybeWhen(
+        data: (cover) => cover,
+        orElse: () =>
+            ref
+                .read(_playlistCoversProvider)
+                .entries
+                .where((entry) => entry.key.id == playlist.id)
+                .lastOrNull
+                ?.value ??
+            cover,
+      );
+}
+
 Future<String?> _playlistCover(_PlaylistCoverRequest request) async {
   final cover = request.cover;
   if (cover != null && await _coverLoadsHere(cover)) return cover;

@@ -88,6 +88,32 @@ void main() {
       expect(native.resumedSources, hasLength(3));
     });
 
+    test('a media server crash leaves a paused song paused', () async {
+      const died = 'MEDIA_ERROR_SERVER_DIED, MEDIA_ERROR_UNKNOWN {extra:2}';
+      await handler.setQueueAndPlay(_tracks);
+      await handler.seek(const Duration(seconds: 12));
+      await handler.pause();
+
+      await native.error('music-player', details: died);
+      // Longer than the wait before a playing song is loaded again.
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      expect(native.resumedSources, hasLength(1));
+      expect(native.playing, isEmpty);
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(handler.playbackState.value.errorMessage, isNull);
+
+      await handler.play();
+      expect(native.resumedSources, [
+        _tracks.first.source,
+        _tracks.first.source,
+      ]);
+      expect(handler.playbackState.value.playing, isTrue);
+      expect(
+        handler.playbackState.value.position,
+        greaterThanOrEqualTo(const Duration(seconds: 12)),
+      );
+    });
+
     test('source failure is reported and can be retried', () async {
       native.sourceFailures.add(_tracks.first.source);
       await handler.setQueueAndPlay(_tracks);

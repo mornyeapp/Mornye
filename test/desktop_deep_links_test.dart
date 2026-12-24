@@ -7,6 +7,7 @@ import 'package:mornye/services/backend/native_backend_transport.dart';
 import 'package:mornye/services/backend/rust_ffi_backend.dart';
 import 'package:mornye/services/desktop_deep_links.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 class _FakeTransport implements NativeBackendTransport {
@@ -78,6 +79,72 @@ void main() {
   });
 
   setUp(transport.calls.clear);
+
+  test('search links accept one short text query decoded once', () {
+    String? parse(String path) => DesktopDeepLinks.searchQuery(Uri.parse(path));
+    expect(parse('mornye://search?q=Artist%20Title'), 'Artist Title');
+    expect(parse('MORNYE://search/?q=Bj%C3%B6rk+%26+C%2B%2B'), 'Björk & C++');
+    expect(parse('mornye://search?q=100%2525'), '100%25');
+    for (final link in [
+      'https://search?q=Artist',
+      'mornye://artist?q=Artist',
+      'mornye://search/anything?q=Artist',
+      'mornye://search?q=Artist#other',
+      'mornye://search?q=',
+      'mornye://search?q=%20',
+      'mornye://search?q=a&q=b',
+      'mornye://search?q=Artist&play=true',
+      'mornye://search?q=https%3A%2F%2Fexample.org',
+      'mornye://search?q=ab%00cd',
+      'mornye://search?q=${'a' * 513}',
+    ]) {
+      expect(parse(link), isNull, reason: link);
+    }
+  });
+
+  for (final desktop in [true, false]) {
+    testWidgets('launch and warm searches run once (desktop=$desktop)', (
+      tester,
+    ) async {
+      final links = DesktopDeepLinks(handleCallbacks: desktop);
+      final owner = Object();
+      final requests = <String?>[];
+      void receive() =>
+          requests.add(ShellNavigationService.takePendingSearchQuery());
+      ShellNavigationService.searchRequests.addListener(receive);
+      addTearDown(() {
+        ShellNavigationService.searchRequests.removeListener(receive);
+        ShellNavigationService.unregisterTabSelectionHandler(owner);
+      });
+      expect(await links.handle(Uri.parse('mornye://search?q=Cold')), isTrue);
+      expect(requests, isEmpty);
+      ShellNavigationService.registerTabSelectionHandler(
+        owner: owner,
+        handler: (tab) {
+          expect(tab, ShellTab.search);
+          ShellNavigationService.syncState(
+            currentTabIndex: 1,
+            tabs: const [ShellTab.home, ShellTab.search],
+          );
+        },
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(requests, ['Cold']);
+      await links.handle(Uri.parse('mornye://search?q=Warm+search'));
+      await tester.pump();
+      expect(await links.handle(Uri.parse('mornye://search?code=x')), isFalse);
+      if (!desktop) {
+        expect(
+          await links.handle(Uri.parse('mornye://callback?code=x&state=y')),
+          isFalse,
+        );
+      }
+      await tester.pump();
+      expect(requests, ['Cold', 'Warm search']);
+      expect(transport.calls, isEmpty);
+    });
+  }
 
   test('only mornye URLs are app links, logged without the query', () {
     expect(DesktopDeepLinks.isAppLink(Uri.parse('MORNYE://callback')), true);

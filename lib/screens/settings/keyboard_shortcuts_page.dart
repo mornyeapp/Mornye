@@ -13,6 +13,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 class KeyboardShortcutsPage extends ConsumerStatefulWidget {
   const KeyboardShortcutsPage({super.key, this.platform});
@@ -128,10 +129,12 @@ class _KeyboardShortcutsPageState extends ConsumerState<KeyboardShortcutsPage> {
                       row(l10n.nowPlayingTabLyrics, DesktopCommand.lyrics),
                       row(l10n.nowPlayingUpNext, DesktopCommand.upNext),
                     ],
-                    row(
-                      l10n.desktopShortcutToggleSidebar,
-                      DesktopCommand.toggleSidebar,
-                    ),
+                    // The Mornye sidebar always shows.
+                    if (!context.isMornye)
+                      row(
+                        l10n.desktopShortcutToggleSidebar,
+                        DesktopCommand.toggleSidebar,
+                      ),
                     if (player)
                       row(
                         l10n.desktopMenuMiniPlayer,
@@ -154,13 +157,11 @@ class _KeyboardShortcutsPageState extends ConsumerState<KeyboardShortcutsPage> {
               slivers: [
                 AppSliverHeader.page(title: l10n.settingsKeyboardShortcuts),
                 if (player)
-                  SliverLayoutBuilder(
-                    builder: (context, constraints) => SliverPadding(
+                  SliverLayoutInfoBuilder<double>(
+                    select: (constraints) => constraints.crossAxisExtent,
+                    builder: (context, width) => SliverPadding(
                       padding: EdgeInsets.symmetric(
-                        horizontal: settingsHorizontalInset(
-                          context,
-                          constraints.crossAxisExtent,
-                        ),
+                        horizontal: settingsHorizontalInset(context, width),
                         vertical: 8,
                       ),
                       sliver: SliverToBoxAdapter(
@@ -320,6 +321,9 @@ class _ShortcutEditorState extends State<_ShortcutEditor> {
   ShortcutProblem? _problem;
   bool _saving = false;
 
+  /// Tab moved the focus to a button, which then takes Enter and Space.
+  bool _onButton = false;
+
   @override
   void initState() {
     super.initState();
@@ -347,10 +351,23 @@ class _ShortcutEditorState extends State<_ShortcutEditor> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.tab) {
+      _onButton = true;
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (_onButton &&
+        const [
+          LogicalKeyboardKey.enter,
+          LogicalKeyboardKey.numpadEnter,
+          LogicalKeyboardKey.space,
+        ].contains(event.logicalKey) &&
+        !keyboard.isControlPressed &&
+        !keyboard.isMetaPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isShiftPressed) {
       return KeyEventResult.ignored;
     }
     if (event is! KeyDownEvent) return KeyEventResult.handled;
-    final keyboard = HardwareKeyboard.instance;
     final trigger = event.logicalKey;
     if (trigger == LogicalKeyboardKey.enter && _key != null) {
       _save();

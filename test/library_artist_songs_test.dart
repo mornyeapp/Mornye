@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
@@ -143,6 +145,73 @@ void main() {
     });
     await _seed();
   });
+
+  test('artist grouping defaults to album and persists across reloads', () {
+    final old = AppSettings.fromJson({});
+    expect(old.libraryArtistGrouping, LibraryArtistGrouping.album);
+    for (final grouping in LibraryArtistGrouping.values) {
+      final saved = old.copyWith(libraryArtistGrouping: grouping).toJson();
+      expect(AppSettings.fromJson(saved).libraryArtistGrouping, grouping);
+    }
+  });
+
+  test(
+    'compilations stay together and switching credits needs no rescan',
+    () async {
+      const owner = 'Various Artists';
+      await HistoryDatabase.instance.upsertBatch([
+        for (final name in ['Dean Martin', 'Frank Sinatra', 'Mariah Carey'])
+          _download(name, name, albumArtist: owner)
+            ..['albumName'] = 'Best Christmas Hits',
+        _download('collab', 'Duo', albumArtist: 'A & B'),
+      ]);
+      final library = LibraryDatabase.instance;
+      Future<Map<String, int>> counts(LibraryArtistGrouping grouping) async {
+        final rows = await library.getQueueArtistPage(
+          QueueLibraryDbQuery(artistGrouping: grouping),
+        );
+        return {
+          for (final row in rows)
+            row['artist_key'] as String: row['track_count'] as int,
+        };
+      }
+
+      final albums = await counts(LibraryArtistGrouping.album);
+      expect(albums['various artists'], 4);
+      expect(albums['a & b'], 1);
+      expect(albums['ana'], 4);
+      expect(albums, isNot(contains('dean martin')));
+      expect(albums, isNot(contains('dan')));
+      final tracks = await counts(LibraryArtistGrouping.track);
+      expect(tracks['dean martin'], 1);
+      expect(tracks['dan'], 1);
+      expect(tracks, isNot(contains('various artists')));
+      final all = await counts(LibraryArtistGrouping.all);
+      expect(all['various artists'], 4);
+      expect(all['dean martin'], 1);
+      expect(all['a'], 1);
+      expect(await counts(LibraryArtistGrouping.album), albums);
+
+      for (final grouping in LibraryArtistGrouping.values) {
+        final isAlbum = grouping == LibraryArtistGrouping.album;
+        final rows = await library.getQueueAlbumPage(
+          QueueLibraryDbQuery(
+            artistGrouping: grouping,
+            albumArtist: isAlbum ? owner : 'Dean Martin',
+            includeSingleTrackAlbums: true,
+            combineAlbumSources: true,
+          ),
+        );
+        expect(rows, hasLength(isAlbum ? 2 : 1));
+        expect(
+          rows.singleWhere(
+            (row) => row['album_name'] == 'Best Christmas Hits',
+          )['track_count'],
+          3,
+        );
+      }
+    },
+  );
 
   test('an artist has the songs of their albums and the songs that credit '
       'them, from downloads and scanned folders', () async {

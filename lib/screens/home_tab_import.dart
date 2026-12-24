@@ -25,6 +25,27 @@ extension _HomeTabCsvImport on _HomeTabState {
           builder: (dialogCtx, setState) {
             progressDialogContext = dialogCtx;
             setDialogState = setState;
+            // A Material phone: the prompt family's badge, title and bar.
+            if (materialPhoneLayout(dialogCtx)) {
+              return AppAlertDialog(
+                icon: const AppIcon(Icons.playlist_add_rounded),
+                title: Text(context.l10n.dialogImportPlaylistTitle),
+                content: Padding(
+                  padding: EdgeInsets.only(top: dialogCtx.tokens.gapSm),
+                  child: PromptProgress(
+                    value: totalTracks > 0
+                        ? currentProgress / totalTracks
+                        : null,
+                    label: totalTracks > 0
+                        ? context.l10n.progressFetchingMetadata(
+                            currentProgress,
+                            totalTracks,
+                          )
+                        : context.l10n.playlistImportReading,
+                  ),
+                ),
+              );
+            }
             return AppAlertDialog(
               content: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -121,6 +142,9 @@ extension _HomeTabCsvImport on _HomeTabState {
             var skipDownloaded = true;
             return StatefulBuilder(
               builder: (dialogCtx, setDialogState) => AppAlertDialog(
+                icon: materialPhoneLayout(dialogCtx)
+                    ? const AppIcon(Icons.playlist_add_rounded)
+                    : null,
                 title: Text(l10n.dialogImportPlaylistTitle),
                 content: Column(
                   mainAxisSize: MainAxisSize.min,

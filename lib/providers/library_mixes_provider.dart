@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/home_status_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -171,14 +172,9 @@ final libraryMixesProvider = FutureProvider<List<LibraryMixView>>((ref) async {
       LibraryCountsRequest.all(localLibraryEnabled: includeLocal),
     ).future,
   );
+  // New mixes once the day turns while Home stays open.
+  ref.watch(homeTodayProvider);
   final now = DateTime.now();
-  // New mixes at midnight while Home stays open.
-  final midnight = Timer(
-    DateTime(now.year, now.month, now.day + 1).difference(now) +
-        const Duration(seconds: 5),
-    ref.invalidateSelf,
-  );
-  ref.onDispose(midnight.cancel);
   try {
     final mixes = await _LibraryMixes.instance.load(
       includeLocal: includeLocal,

@@ -12,6 +12,26 @@ int coverCacheWidthForViewport(
   return (logicalWidth * dpr).round().clamp(min, max);
 }
 
+/// The pictures a computer's image cache holds: a large window shows more
+/// than a hundred, which the phones' limit forgets after one screen.
+const int desktopImageCacheEntries = 1000;
+
+/// The decoded bytes a computer keeps for a window of [window] physical
+/// pixels: three windows of picture, from the phones' 60 MB to 192 MB, so
+/// scrolling back two pages does not decode the covers again.
+int desktopImageCacheBytes(Size window) =>
+    (window.width * window.height * 4 * 3).round().clamp(60 << 20, 192 << 20);
+
+/// Raises the image cache's limits to what [window] needs. They never drop,
+/// so the mini player does not empty the cache of the window it replaces.
+void growDesktopImageCache(ImageCache cache, Size window) {
+  final bytes = desktopImageCacheBytes(window);
+  if (cache.maximumSize < desktopImageCacheEntries) {
+    cache.maximumSize = desktopImageCacheEntries;
+  }
+  if (cache.maximumSizeBytes < bytes) cache.maximumSizeBytes = bytes;
+}
+
 /// The largest side of the artwork in a desktop detail page's header.
 const double desktopDetailArtworkMaxSize = 300;
 

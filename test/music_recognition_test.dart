@@ -662,6 +662,40 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets('searching reads once and keeps Cancel still ($name)', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        final (mic, recognizer, _) = await open(tester);
+        await tester.tap(find.bySemanticsLabel('Start listening'));
+        await settle(tester);
+        final cancel = tester.getRect(find.text('Cancel'));
+        // Twelve seconds heard with no match closes the microphone.
+        for (var i = 0; i < 2; i++) {
+          mic.feed(4);
+          await settle(tester);
+          recognizer.reply(miss);
+          await settle(tester);
+        }
+        mic.feed(4);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(find.semantics.byLabel('Searching…'), findsOneWidget);
+        expect(find.semantics.byLabel('Listening…'), findsNothing);
+        await settle(tester);
+        expect(find.text('Searching…'), findsOneWidget);
+        expect(
+          find.semantics.byLabel('Keep the music playing near your device.'),
+          findsNothing,
+        );
+        // A phone keeps the message's room; Mornye closes it as before.
+        expect(
+          tester.getRect(find.text('Cancel')) == cancel,
+          style == 'material',
+        );
+        semantics.dispose();
+      });
+
       testWidgets('offers to play a song from the library ($name)', (
         tester,
       ) async {

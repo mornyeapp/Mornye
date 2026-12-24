@@ -1,3 +1,6 @@
+import 'dart:math' show max, min;
+
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -652,5 +655,255 @@ void main() {
     final plain = settingsSectionSlivers(title: 'Section', children: const []);
     final plainGroup = (plain[1] as SliverToBoxAdapter).child! as SettingsGroup;
     expect((plainGroup.connected, plainGroup.glass), (null, false));
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('an action row has no page arrow, a page row keeps one '
+        '(Mornye: $mornye)', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
+          home: Scaffold(
+            body: SettingsGroup(
+              children: [
+                SettingsItem(
+                  key: const ValueKey('page'),
+                  icon: Icons.tune,
+                  title: 'Opens a page',
+                  onTap: () {},
+                ),
+                SettingsItem(
+                  key: const ValueKey('action'),
+                  icon: Icons.copy,
+                  title: 'Acts at once',
+                  showChevron: false,
+                  onTap: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      Finder arrow(String key) => find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is AppIcon &&
+              (widget.icon == Icons.chevron_right ||
+                  widget.icon == CupertinoIcons.forward),
+        ),
+      );
+      expect(arrow('page'), findsOneWidget);
+      expect(arrow('action'), findsNothing);
+    });
+  }
+
+  testWidgets('Material section labels take the accent on a phone and a '
+      'computer alike', (tester) async {
+    for (final desktop in [false, true]) {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(desktop),
+          theme: AppTheme.dark(),
+          home: const Scaffold(body: SettingsSectionHeader(title: 'Section')),
+        ),
+      );
+      final scheme = Theme.of(tester.element(find.text('Section'))).colorScheme;
+      final style = tester.widget<Text>(find.text('Section')).style!;
+      expect(style.color, scheme.primary, reason: 'desktop: $desktop');
+      expect(style.fontWeight, FontWeight.w700);
+    }
+  });
+
+  testWidgets('a phone keeps a segmented row note small, as a row note', (
+    tester,
+  ) async {
+    Future<TextStyle?> note(Size size) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: SettingsSegmentedRow(
+              icon: Icons.tab,
+              title: 'Startup tab',
+              description: 'Opens first',
+              labels: const {'home': 'Home', 'library': 'Library'},
+              selected: 'home',
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<Text>(find.text('Opens first')).style;
+    }
+
+    addTearDown(tester.view.reset);
+    final phone = await note(const Size(400, 800));
+    final textTheme = Theme.of(
+      tester.element(find.text('Opens first')),
+    ).textTheme;
+    expect(phone?.fontSize, textTheme.bodySmall?.fontSize);
+    final wide = await note(const Size(1000, 800));
+    expect(wide?.fontSize, textTheme.bodyMedium?.fontSize);
+  });
+
+  testWidgets('a section label can leave its side inset to the caller', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SettingsSectionHeader(title: 'Inset'),
+              SettingsSectionHeader(title: 'Flush', horizontalInset: false),
+            ],
+          ),
+        ),
+      ),
+    );
+    // A page's label starts on the row text; the flush one at the edge,
+    // with the same space above and below.
+    expect(tester.getTopLeft(find.text('Inset')).dx, 32);
+    expect(tester.getTopLeft(find.text('Flush')).dx, 0);
+    expect(
+      tester.getSize(find.byType(SettingsSectionHeader).last).height,
+      tester.getSize(find.byType(SettingsSectionHeader).first).height,
+    );
+  });
+
+  testWidgets('a dark phone page group sits one quiet step above the page, '
+      'a sheet group one step above the sheet', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late Color page;
+    late Color sheet;
+    late ColorScheme scheme;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Builder(
+          builder: (context) {
+            scheme = Theme.of(context).colorScheme;
+            page = settingsGroupColor(context);
+            return SettingsGroupOnSheet(
+              child: Builder(
+                builder: (context) {
+                  sheet = settingsGroupColor(context);
+                  return const SizedBox();
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    expect(
+      page,
+      Color.alphaBlend(Colors.white.withValues(alpha: 0.05), scheme.surface),
+    );
+    // The sheet is surfaceContainerLow, so its groups take the tier above.
+    expect(sheet, scheme.surfaceContainerHigh);
+  });
+
+  testWidgets('a phone sheet group stands one step off the sheet whatever '
+      'colour the caller passes and whatever scheme is in scope', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    ColorScheme cover(Brightness brightness, {bool amoled = false}) {
+      final scheme = ColorScheme.fromSeed(
+        seedColor: const Color(0xFF808080),
+        brightness: brightness,
+        dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+      );
+      return amoled
+          ? scheme.copyWith(
+              surface: Colors.black,
+              surfaceContainerLowest: Colors.black,
+            )
+          : scheme;
+    }
+
+    final cases = <String, (ThemeData, ColorScheme?)>{
+      'app dark': (AppTheme.dark(), null),
+      'app light': (AppTheme.light(), null),
+      'gray cover dark': (AppTheme.dark(), cover(Brightness.dark)),
+      'gray cover light': (AppTheme.light(), cover(Brightness.light)),
+      'gray cover amoled': (
+        AppTheme.dark(),
+        cover(Brightness.dark, amoled: true),
+      ),
+    };
+    for (final MapEntry(key: name, value: (theme, scheme)) in cases.entries) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Builder(
+            builder: (context) => Theme(
+              data: scheme == null
+                  ? Theme.of(context)
+                  : Theme.of(context).copyWith(colorScheme: scheme),
+              child: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    // The player passes its own tier, as here.
+                    onPressed: () => showAppBottomSheet<void>(
+                      context: context,
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHigh,
+                      builder: (_) => const SettingsGroup(
+                        children: [
+                          SettingsItem(title: 'First'),
+                          SettingsItem(title: 'Second'),
+                        ],
+                      ),
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+      final group = tester
+          .widgetList<Material>(
+            find.descendant(
+              of: find.byType(SettingsGroup),
+              matching: find.byType(Material),
+            ),
+          )
+          .map((material) => material.color)
+          .firstWhere((color) => color != null && color.a > 0)!;
+      final sheetColor = sheet.backgroundColor!;
+      final dark = theme.brightness == Brightness.dark;
+      expect(group, isNot(sheetColor), reason: name);
+      // The group sits away from the page in the same direction every time:
+      // lighter on a dark sheet, darker on a light one, by a visible step.
+      final lighter = group.computeLuminance() > sheetColor.computeLuminance();
+      expect(lighter, dark, reason: name);
+      final high = max(group.computeLuminance(), sheetColor.computeLuminance());
+      final low = min(group.computeLuminance(), sheetColor.computeLuminance());
+      expect((high + 0.05) / (low + 0.05), greaterThan(1.08), reason: name);
+      // A fresh app for the next case, without this one's open sheet.
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

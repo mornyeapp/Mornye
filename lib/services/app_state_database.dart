@@ -12,7 +12,7 @@ import 'package:mornye/utils/logger.dart';
 final _log = AppLogger('AppStateDb');
 
 const _dbFileName = 'app_state.db';
-const _dbVersion = 5;
+const _dbVersion = 6;
 
 const _queueTable = 'download_queue_items';
 const _recentTable = 'recent_access_items';
@@ -126,7 +126,7 @@ class AppStateDatabase {
     if (oldVersion < 4) {
       await _migratePlaybackSessionToV4(db);
     }
-    if (oldVersion < 5) {
+    if (oldVersion < 6) {
       await PlaybackResumeStore.createSchema(db);
     }
   }
@@ -434,6 +434,7 @@ class AppStateDatabase {
     await replacePendingDownloadQueueRows(const []);
     await clearPlaybackSession();
     await clearPlaybackResume();
+    await clearPreviousQueue();
     final prefs = await _prefs;
     await prefs.remove(_legacyQueueKey);
     await prefs.setBool(_queueMigrationKey, true);
@@ -491,13 +492,14 @@ class AppStateDatabase {
     required int positionMs,
     required bool shuffle,
     required String repeatMode,
+    String table = _playbackSessionTable,
   }) async {
     // Bytes cross the platform channel as one copy; SQLite reads them as
     // text in the database encoding. Bind a string unless UTF-8 is confirmed.
     final utf8Text = _utf8Databases[db] ??=
         await sqliteTextEncoding(db) == 'UTF-8';
     await db.rawInsert(
-      'INSERT OR REPLACE INTO $_playbackSessionTable '
+      'INSERT OR REPLACE INTO $table '
       '(id, media_json, current_index, position_ms, shuffle, repeat_mode, '
       'updated_at) '
       'VALUES (1, ${utf8Text ? 'CAST(? AS TEXT)' : '?'}, ?, ?, ?, ?, ?)',
@@ -547,6 +549,33 @@ class AppStateDatabase {
 
   Future<void> clearPlaybackResume() async =>
       PlaybackResumeStore(await database).clear();
+
+  /// Keeps the queue something else played over, in the place of the one
+  /// kept before.
+  Future<void> savePreviousQueue({
+    required Uint8List mediaJson,
+    required int index,
+    required int positionMs,
+    required bool shuffle,
+    required String repeatMode,
+  }) async => writePlaybackSession(
+    await database,
+    mediaJson: mediaJson,
+    index: index,
+    positionMs: positionMs,
+    shuffle: shuffle,
+    repeatMode: repeatMode,
+    table: PlaybackResumeStore.previousTable,
+  );
+
+  Future<Map<String, dynamic>?> getPreviousQueue() async =>
+      PlaybackResumeStore(await database).previousQueue();
+
+  Future<bool> hasPreviousQueue() async =>
+      PlaybackResumeStore(await database).hasPreviousQueue();
+
+  Future<void> clearPreviousQueue() async =>
+      PlaybackResumeStore(await database).clearPreviousQueue();
 
   Future<void> relocatePlaybackSource(
     String previous,

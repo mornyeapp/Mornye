@@ -8,7 +8,7 @@ final class PlayerWidgetBridge {
     static let shared = PlayerWidgetBridge()
     private var channel: FlutterMethodChannel?
     private var ready = false
-    private var pending: [(UUID, String, CheckedContinuation<Bool, Never>)] = []
+    private let requests = FlutterRequests()
     private let writer = DispatchQueue(label: "com.zarz.mornye.player-widget", qos: .utility)
     private var installedWidgetCount: Int?
     private var foregroundObserver: NSObjectProtocol?
@@ -31,7 +31,7 @@ final class PlayerWidgetBridge {
             case "ready":
                 self.ready = true
                 result(nil)
-                self.flush()
+                self.requests.open(channel)
                 self.refreshInstalledWidgetCount()
             case "getInstalledWidgetCount":
                 self.refreshInstalledWidgetCount(result)
@@ -49,9 +49,12 @@ final class PlayerWidgetBridge {
                 let presentation = hasWidgets ? values : values.filter { $0.key != "artwork" }
                 self.writer.async {
                     do {
-                        let changed = try Self.write(presentation)
+                        let (changed, playingChanged) = try Self.write(presentation)
                         if hasWidgets && changed {
                             WidgetCenter.shared.reloadTimelines(ofKind: PlayerWidgetState.kind)
+                        }
+                        if #available(iOS 18.0, *), playingChanged {
+                            ControlCenter.shared.reloadControls(ofKind: PlayerWidgetState.playbackControlKind)
                         }
                         DispatchQueue.main.async { result(nil) }
                     } catch {
@@ -87,37 +90,10 @@ final class PlayerWidgetBridge {
 
     func perform(_ command: String) async -> Bool {
         guard ["play", "pause", "toggle", "previous", "next", "open"].contains(command) else { return false }
-        return await withCheckedContinuation { continuation in
-            let id = UUID()
-            pending.append((id, command, continuation))
-            flush()
-            Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
-                self?.finish(id, success: false)
-            }
-        }
+        return await requests.send("command", command)
     }
 
-    private var sent = Set<UUID>()
-
-    private func flush() {
-        guard ready, let channel else { return }
-        for (id, command, _) in pending where !sent.contains(id) {
-            sent.insert(id)
-            channel.invokeMethod("command", arguments: command) { [weak self] result in
-                self?.finish(id, success: result as? Bool == true)
-            }
-        }
-    }
-
-    private func finish(_ id: UUID, success: Bool) {
-        guard let index = pending.firstIndex(where: { $0.0 == id }) else { return }
-        let entry = pending.remove(at: index)
-        sent.remove(id)
-        entry.2.resume(returning: success)
-    }
-
-    nonisolated private static func write(_ values: [String: Any]) throws -> Bool {
+    nonisolated private static func write(_ values: [String: Any]) throws -> (changed: Bool, playingChanged: Bool) {
         guard let directory = PlayerWidgetState.container else {
             throw NSError(domain: "PlayerWidget", code: 1, userInfo: [NSLocalizedDescriptionKey: "Widget App Group is unavailable"])
         }
@@ -146,12 +122,11 @@ final class PlayerWidgetBridge {
         }
         let encoded = try JSONEncoder().encode(state)
         if !wroteArtwork, let last = cachedEncoded, last == encoded {
-            return false
+            return (false, false)
         }
         try encoded.write(to: directory.appendingPathComponent("player.json"), options: .atomic)
         cachedState = state
         cachedEncoded = encoded
-        // Only sweep old cover images when a new artwork file was actually written.
         if wroteArtwork {
             for url in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
                 if url.lastPathComponent.hasPrefix("cover-"), url.pathExtension == "png",
@@ -160,6 +135,6 @@ final class PlayerWidgetBridge {
                 }
             }
         }
-        return true
+        return (true, state.playing != previous.playing)
     }
 }

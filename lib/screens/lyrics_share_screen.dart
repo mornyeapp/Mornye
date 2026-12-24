@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 
@@ -7,8 +8,6 @@ import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EShapeKind;
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus, XFile;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -17,6 +16,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
@@ -24,6 +24,7 @@ import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/utils/widget_capture.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
@@ -32,8 +33,10 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
     show DesktopSegmentedControl;
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/motion/selected_row_morph.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -224,6 +227,8 @@ Future<void> openLyricsShare(
         selected = row;
         break;
       }
+      // The player can show a romanization in the line's place.
+      if (selected < 0 && line.time == initial.time) selected = row;
       row++;
     }
   }
@@ -283,6 +288,9 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
   /// The lower pane shows the style choices in place of the lines.
   bool _styling = false;
   bool _sharing = false;
+
+  /// Save, not Share, is the work [_sharing] waits on.
+  bool _saving = false;
 
   /// A one-line row: 56dp tall with a 2dp gap below.
   static const _rowExtent = 58.0;
@@ -363,7 +371,7 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
     final name = widget.mediaItem.title
         .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
         .trim();
-    setState(() => _sharing = true);
+    setState(() => _sharing = _saving = true);
     try {
       final file = await _capture();
       if (file == null) return;
@@ -379,7 +387,7 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
         showAppSnackBar(context, content: Text(l10n.lyricsShareError));
       }
     } finally {
-      if (mounted) setState(() => _sharing = false);
+      if (mounted) setState(() => _sharing = _saving = false);
     }
   }
 
@@ -414,23 +422,34 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
   static Rect? _originOf(BuildContext? context) {
     final box = context?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return null;
-    return box.localToGlobal(Offset.zero) & box.size;
+    return AdaptiveUiScale.windowRectOf(context!, box);
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (isDesktopPlatform && context.isMornye) return _desktopPage(context);
+  Widget build(BuildContext context) => DesktopTopRowPage(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: isDesktopPlatform && context.isMornye
+        ? _desktopPage(context)
+        : _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = context.tokens;
     final l10n = context.l10n;
+    // The Material style spins the tapped action's glyph while it works.
+    final busy = materialRefreshedLayout(context) && _sharing;
+    const working = AppLoadingIndicator(size: 18, strokeWidth: 2);
     return Scaffold(
-      appBar: AppBar(
-        leading: AppIconButton(
-          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          icon: const AppIcon(Icons.close),
-          onPressed: () => Navigator.of(context).maybePop(),
+      appBar: DesktopTopRowBar(
+        bar: AppBar(
+          leading: AppIconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            icon: const AppIcon(Icons.close),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          title: Text(l10n.lyricsShareTitle),
         ),
-        title: Text(l10n.lyricsShareTitle),
       ),
       body: SafeArea(
         top: false,
@@ -503,7 +522,9 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
                   Expanded(
                     child: ExpressiveButton(
                       tonal: true,
-                      icon: const AppIcon(Icons.download_outlined),
+                      icon: busy && _saving
+                          ? working
+                          : const AppIcon(Icons.download_outlined),
                       style: _actionStyle(theme),
                       onPressed: _selected.isEmpty || _sharing ? null : _save,
                       child: Text(l10n.lyricsShareSave),
@@ -514,7 +535,9 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
                     Expanded(
                       child: ExpressiveButton(
                         key: _shareButtonKey,
-                        icon: const AppIcon(Icons.ios_share),
+                        icon: busy && !_saving
+                            ? working
+                            : const AppIcon(Icons.ios_share),
                         style: _actionStyle(theme),
                         onPressed: _selected.isEmpty || _sharing
                             ? null
@@ -765,7 +788,7 @@ class _DesktopShareBar extends StatelessWidget {
               bottom: 0,
               start: desktopTitleBarInContentFor(context) && !fullScreen
                   ? controlsInset
-                  : 20,
+                  : math.max(20, DesktopWindowButtonRoom.leadingOf(context)),
               child: Center(child: button),
             ),
             child: DesktopGlyphButton(
@@ -1309,81 +1332,102 @@ class _LineChoice extends StatelessWidget {
       _still,
       mornye: MornyeMotion.fast,
     );
+    Widget content(Color ink) => ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: [
+            AnimatedContainer(
+              duration: check.duration,
+              curve: check.curve,
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: selected ? colors.primary : null,
+                borderRadius: BorderRadius.circular(selected ? 8 : 12),
+                border: selected
+                    ? null
+                    : Border.all(color: colors.outline, width: 2),
+              ),
+              child: selected
+                  ? AppIcon(
+                      Icons.check_rounded,
+                      size: 18,
+                      color: colors.onPrimary,
+                    )
+                  : null,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                line.text,
+                textDirection: strongTextDirection(line.text),
+                style:
+                    (line.background
+                            ? theme.textTheme.bodyMedium
+                            : theme.textTheme.bodyLarge)
+                        ?.copyWith(color: ink),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: last ? 0 : 2),
       child: MergeSemantics(
         child: Semantics(
           checked: selected,
-          // The container clips its own ink, so the press highlight follows
-          // the corners while they animate.
-          child: AnimatedContainer(
-            duration: reshape.duration,
-            curve: reshape.curve,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: selected
-                  ? colors.secondaryContainer
-                  : colors.surfaceContainerLow,
-              borderRadius: radius,
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: onTap,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
+          child: materialRefreshedLayout(context)
+              // The queue's and lyrics editor's row: it gives under a press
+              // and eases its shape, fill and ink.
+              ? SelectedRowMorph(
+                  selected: selected,
+                  restShape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: first ? outer : inner,
+                      bottom: last ? outer : inner,
                     ),
-                    child: Row(
-                      children: [
-                        AnimatedContainer(
-                          duration: check.duration,
-                          curve: check.curve,
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(
-                            color: selected ? colors.primary : null,
-                            borderRadius: BorderRadius.circular(
-                              selected ? 8 : 12,
-                            ),
-                            border: selected
-                                ? null
-                                : Border.all(color: colors.outline, width: 2),
-                          ),
-                          child: selected
-                              ? AppIcon(
-                                  Icons.check_rounded,
-                                  size: 18,
-                                  color: colors.onPrimary,
-                                )
-                              : null,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Text(
-                            line.text,
-                            textDirection: strongTextDirection(line.text),
-                            style:
-                                (line.background
-                                        ? theme.textTheme.bodyMedium
-                                        : theme.textTheme.bodyLarge)
-                                    ?.copyWith(
-                                      color: selected
-                                          ? colors.onSecondaryContainer
-                                          : colors.onSurface,
-                                    ),
-                          ),
-                        ),
-                      ],
+                  ),
+                  selectedShape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(outer),
+                  ),
+                  restColor: colors.surfaceContainerLow,
+                  selectedColor: colors.secondaryContainer,
+                  onTap: onTap,
+                  builder: (context, selection) => content(
+                    Color.lerp(
+                      colors.onSurface,
+                      colors.onSecondaryContainer,
+                      selection,
+                    )!,
+                  ),
+                )
+              // The container clips its own ink, so the press highlight
+              // follows the corners while they animate.
+              : AnimatedContainer(
+                  duration: reshape.duration,
+                  curve: reshape.curve,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? colors.secondaryContainer
+                        : colors.surfaceContainerLow,
+                    borderRadius: radius,
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: onTap,
+                      child: content(
+                        selected
+                            ? colors.onSecondaryContainer
+                            : colors.onSurface,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -1448,7 +1492,6 @@ class LyricsShareCard extends StatelessWidget {
         Directionality.of(context);
     final song = _song(scheme, foreground, secondary);
     final brand = ShareCardBrand(foreground: foreground, light: light);
-    // Centered lines sit in the middle; others at the side they read from.
     final side = align == LyricsCardAlign.center
         ? Alignment.center
         : AlignmentDirectional.centerStart.resolve(cardDirection);
@@ -1560,7 +1603,7 @@ class LyricsShareCard extends StatelessWidget {
     return Row(
       children: [
         AppShapeClip(
-          kind: M3EShapeKind.cookie4Sided,
+          kind: AppShapes.lyrics,
           fallbackRadius: BorderRadius.circular(10),
           child: SizedBox.square(
             dimension: cover,

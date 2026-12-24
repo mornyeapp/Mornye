@@ -371,8 +371,10 @@ class _MusicGapless {
       if (generation == _generation) await cancel();
       return playGeneration != handler._playRequestGeneration;
     }
-    // Another request (Next, a new queue) took over meanwhile.
-    if (generation != _generation) {
+    // Pause or Next can take over while resume is pending, before that
+    // request reaches cancel(). Never promote the stale deck to current.
+    if (!_current(generation)) {
+      if (generation == _generation) await cancel();
       return playGeneration != handler._playRequestGeneration;
     }
     final outgoing = handler._player;

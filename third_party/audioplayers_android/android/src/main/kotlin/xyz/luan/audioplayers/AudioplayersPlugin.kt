@@ -188,8 +188,7 @@ class AudioplayersPlugin : FlutterPlugin {
                     } catch (e: FileNotFoundException) {
                         response.error(
                             "AndroidAudioError",
-                            "Failed to set source. For troubleshooting, see: " +
-                                "https://github.com/bluefireteam/audioplayers/blob/main/troubleshooting.md",
+                            "The audio file was not found.",
                             e.toString(),
                         )
                         return

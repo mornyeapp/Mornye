@@ -30,6 +30,8 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart' show AppDialogAction;
+import 'package:mornye/widgets/prompt_sheet.dart' show PromptProgress;
 
 import 'support/fixed_settings.dart';
 
@@ -80,8 +82,10 @@ Future<void> _pump(
   required void Function(BuildContext, WidgetRef) open,
   List<Object> overrides = const [],
   AppSettings settings = const AppSettings(),
+  Size size = const Size(1200, 800),
+  bool settle = true,
 }) async {
-  tester.view.physicalSize = const Size(1200, 800);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -109,7 +113,14 @@ Future<void> _pump(
     ),
   );
   await tester.tap(find.text('Open'));
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+    return;
+  }
+  // A running task's wave never settles: the sheet's entrance is waited out.
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
 
 /// No filled tonal box may sit behind the sheet's contents. The panel's own
@@ -270,7 +281,8 @@ void main() {
       );
     });
 
-    testWidgets('Material keeps its full-width buttons', (tester) async {
+    testWidgets('a Material tablet says what it found in the prompt sheet, '
+        'Download first', (tester) async {
       await _pump(
         tester,
         mornye: false,
@@ -281,7 +293,43 @@ void main() {
         find.byKey(const ValueKey('album-gap-fill-desktop')),
         findsNothing,
       );
-      expect(find.byType(ExpressiveButton), findsNWidgets(2));
+      final prompt = find.byKey(const ValueKey('album-gap-fill-prompt'));
+      expect(prompt, findsOneWidget);
+      expect(find.text('3 missing songs in 2 albums'), findsOneWidget);
+      expect(find.byType(PromptProgress), findsNothing);
+      final actions = tester
+          .widgetList<AppDialogAction>(find.byType(AppDialogAction))
+          .toList();
+      expect(actions.map((action) => action.filled), [true, false]);
+      expect(find.text('Download 3 songs'), findsOneWidget);
+    });
+
+    testWidgets('a Material phone shows the search under way', (tester) async {
+      final searching = Completer<AlbumGapFill?>();
+      addTearDown(() => searching.complete(null));
+      await _pump(
+        tester,
+        mornye: false,
+        open: (context, ref) => unawaited(showAlbumGapFill(context, ref)),
+        overrides: [
+          albumGapFinderProvider.overrideWithValue(({
+            required onProgress,
+            required cancelled,
+          }) {
+            onProgress(1, 4);
+            return searching.future;
+          }),
+        ],
+        size: const Size(393, 852),
+        settle: false,
+      );
+      expect(find.text('Looking up album 2 of 4'), findsOneWidget);
+      final progress = tester.widget<PromptProgress>(
+        find.byType(PromptProgress),
+      );
+      expect(progress.value, 0.25);
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.byType(AppDialogAction), findsOneWidget);
     });
   });
 

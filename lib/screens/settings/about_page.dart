@@ -59,8 +59,7 @@ class AboutPage extends StatelessWidget {
                 ),
                 _ContributorItem(
                   name: 'Ruubiiiii',
-                  description:
-                      'Provided many APIs and backend resources. A huge help for the project!',
+                  description: context.l10n.aboutBackendContributor,
                   githubUsername: 'Ruubiiiii',
                   showDivider: false,
                 ),
@@ -180,8 +179,11 @@ class AboutPage extends StatelessWidget {
                   icon: Icons.lightbulb_outline,
                   title: context.l10n.aboutFeatureRequest,
                   subtitle: context.l10n.aboutFeatureRequestSubtitle,
-                  onTap: () =>
-                      _launchUrl(context, '${AppInfo.githubUrl}/issues/new'),
+                  onTap: () => _launchUrl(
+                    context,
+                    '${AppInfo.githubUrl}/issues/new'
+                    '?template=feature_request.yml',
+                  ),
                   showDivider: false,
                 ),
               ],
@@ -452,40 +454,45 @@ class _ContributorItem extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        InkWell(
-          onTap: open,
-          splashColor: colorScheme.primary.withValues(alpha: 0.12),
-          highlightColor: colorScheme.primary.withValues(alpha: 0.08),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: edge,
-              vertical: desktop ? 6 : 12,
-            ),
-            child: Row(
-              children: [
-                avatar(desktop ? 28 : 40),
-                SizedBox(width: desktop ? 10 : 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(name, style: Theme.of(context).textTheme.bodyLarge),
-                      const SizedBox(height: 2),
-                      Text(
-                        description,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+        ConnectedRowPress(
+          enabled: true,
+          child: InkWell(
+            onTap: open,
+            splashColor: colorScheme.primary.withValues(alpha: 0.12),
+            highlightColor: colorScheme.primary.withValues(alpha: 0.08),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: edge,
+                vertical: desktop ? 6 : 12,
+              ),
+              child: Row(
+                children: [
+                  avatar(desktop ? 28 : 40),
+                  SizedBox(width: desktop ? 10 : 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: Theme.of(context).textTheme.bodyLarge,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          description,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                AppIcon(
-                  Icons.chevron_right,
-                  size: desktop ? context.tokens.rowChevronSize : null,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ],
+                  AppIcon(
+                    Icons.chevron_right,
+                    size: desktop ? context.tokens.rowChevronSize : null,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -797,55 +804,60 @@ class _AboutSettingsItem extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        InkWell(
-          onTap: onTap,
-          splashColor: colorScheme.primary.withValues(alpha: 0.12),
-          highlightColor: colorScheme.primary.withValues(alpha: 0.08),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: edge,
-              vertical: desktop ? context.tokens.rowPaddingV : 12,
-            ),
-            child: Row(
-              children: [
-                // A computer's rows carry no leading glyph.
-                if (!desktop) ...[
-                  SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: AppIcon(
-                      context.adaptiveIcon(icon),
-                      color: context.isMornye
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
-                      size: 24,
+        ConnectedRowPress(
+          enabled: onTap != null,
+          child: InkWell(
+            onTap: onTap,
+            splashColor: colorScheme.primary.withValues(alpha: 0.12),
+            highlightColor: colorScheme.primary.withValues(alpha: 0.08),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: edge,
+                vertical: desktop ? context.tokens.rowPaddingV : 12,
+              ),
+              child: Row(
+                children: [
+                  if (!desktop) ...[
+                    SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: AppIcon(
+                        context.adaptiveIcon(icon),
+                        color: context.isMornye
+                            ? colorScheme.primary
+                            : colorScheme.onSurfaceVariant,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle!,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  if (onTap != null)
+                    AppIcon(
+                      Icons.chevron_right,
+                      size: desktop ? context.tokens.rowChevronSize : null,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                 ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: Theme.of(context).textTheme.bodyLarge),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle!,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (onTap != null)
-                  AppIcon(
-                    Icons.chevron_right,
-                    size: desktop ? context.tokens.rowChevronSize : null,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-              ],
+              ),
             ),
           ),
         ),

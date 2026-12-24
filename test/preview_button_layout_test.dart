@@ -2,7 +2,6 @@ import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
@@ -62,12 +61,7 @@ void main() {
   }
 
   void expectCenteredHitbox(WidgetTester tester, IconData iconData) {
-    // M3EIconButton builds an IconButton inside; measure the outer button.
-    final button = find
-        .byWidgetPredicate(
-          (widget) => widget is IconButton || widget is M3EIconButton,
-        )
-        .first;
+    final button = find.byType(IconButton).first;
     final icon = findAppIcon(iconData);
     final hitbox = tester.getRect(button);
 
@@ -134,6 +128,42 @@ void main() {
       ),
     );
     expectCenteredHitbox(tester, Icons.play_circle_fill_rounded);
+  });
+
+  testWidgets('a preview that starts trades its glyph on a spring', (
+    tester,
+  ) async {
+    final player = _TestPreviewPlayer();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentMediaItemProvider.overrideWithBuild(
+            (ref, notifier) => Stream.value(null),
+          ),
+          previewPlayerProvider.overrideWith(() => player),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: PreviewButton(track: track)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    player.emit(
+      PreviewPlayerState(
+        activeUrl: track.previewUrl,
+        status: PreviewStatus.playing,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    // Play leaves while pause grows in, so the tap reads as taken.
+    expect(findAppIcon(Icons.play_circle_outline_rounded), findsOneWidget);
+    expect(findAppIcon(Icons.pause_circle_filled_rounded), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(findAppIcon(Icons.play_circle_outline_rounded), findsNothing);
+    expect(findAppIcon(Icons.pause_circle_filled_rounded), findsOneWidget);
   });
 
   testWidgets('preview progress does not rebuild track buttons', (

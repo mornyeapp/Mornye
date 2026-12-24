@@ -8,11 +8,26 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_directory_index.dart';
+import 'package:mornye/services/link/link_source_names.dart';
 import 'package:mornye/services/network_storage_service.dart';
 
 /// Libraries up to this many songs are arranged on the UI isolate, where a
 /// background isolate would cost more than the work itself.
 const _backgroundIndexThreshold = 3000;
+
+/// The names of the Library [sources] that hold all of a network source,
+/// by its id (the host of its `network://` songs).
+Map<String, String> networkRootNames(Iterable<LocalLibrarySource> sources) {
+  final names = <String, String>{};
+  for (final source in sources) {
+    if (!source.path.startsWith('network://')) continue;
+    final uri = Uri.tryParse(source.path);
+    final name = source.displayName.trim();
+    if (uri == null || uri.host.isEmpty || name.isEmpty) continue;
+    if (uri.pathSegments.every((part) => part.isEmpty)) names[uri.host] = name;
+  }
+  return names;
+}
 
 /// The Library's songs by folder. Rebuilt when downloads or the scanned
 /// Library change, or the scanned Library is turned on or off.
@@ -37,14 +52,19 @@ final libraryDirectoryIndexProvider =
           .toList(growable: false);
       final networkNames = <String, String>{};
       if (entries.any((entry) => entry.path.startsWith('network://'))) {
+        networkNames.addAll(
+          networkRootNames(ref.read(localLibraryProvider).sources),
+        );
         try {
           for (final connection
               in await NetworkStorageService.instance.connections()) {
             networkNames[connection.id] = connection.name;
           }
         } catch (_) {
-          // Roots fall back to the connection id.
+          // Roots fall back to the source's name, then to the connection id.
         }
+        // A paired phone's songs come from no saved connection.
+        networkNames.addAll(ref.read(linkSourceNamesProvider));
       }
       if (entries.length <= _backgroundIndexThreshold) {
         return LibraryDirectoryIndex.build(entries, networkNames: networkNames);

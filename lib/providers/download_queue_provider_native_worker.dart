@@ -191,6 +191,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             replayGainMetadataScanVersion:
                 lyricsAvailability.replayGainScanVersion,
           ),
+          requestedTrack: context.item.track,
           preserveTrackVariant: context.item.preserveQualityVariant,
           existingFile: result['already_exists'] == true,
         );
@@ -396,7 +397,9 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     _failedInSession = 0;
     state = state.copyWith(
       isProcessing: snapshot['is_running'] == true,
-      isPaused: snapshot['is_paused'] == true,
+      isPaused:
+          snapshot['is_paused'] == true &&
+          snapshot['verification_only'] != true,
     );
     await _applyAndroidNativeWorkerSnapshot(
       snapshot,
@@ -521,7 +524,11 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
           await Future<void>.delayed(const Duration(seconds: 1));
           continue;
         }
-        state = state.copyWith(isPaused: snapshot['is_paused'] == true);
+        state = state.copyWith(
+          isPaused:
+              snapshot['is_paused'] == true &&
+              snapshot['verification_only'] != true,
+        );
         await _rebuildPendingNativeWorkerContexts(
           contexts,
           pendingContextIds,
@@ -1011,6 +1018,8 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     Set<String> reconciledIds,
     AppSettings settings,
   ) async {
+    final checked = state.withSessionChecks(snapshot['checking_sessions']);
+    if (!identical(checked, state)) state = checked;
     final rawItems = snapshot['items'];
     final rawDelta = snapshot['item_delta'];
     final rawDeltas = snapshot['item_deltas'];
@@ -1036,6 +1045,25 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
       return;
     }
     final workerRunning = snapshot['is_running'] == true;
+    if (snapshot['verification_paused'] == true) {
+      // Reconcile completed siblings before handing pending work to Flutter.
+      // An intermediate snapshot can still contain active native transfers.
+      final verification = <Map<String, dynamic>>[];
+      itemSnapshots.removeWhere((entry) {
+        final result = entry['result'];
+        if (entry['status'] != 'failed' ||
+            result is! Map ||
+            result['error_type'] != 'verification_required') {
+          return false;
+        }
+        verification.add(entry);
+        return true;
+      });
+      if (snapshot['verification_draining'] != true &&
+          snapshot['verification_only'] != false) {
+        itemSnapshots.addAll(verification);
+      }
+    }
     final pendingReplacements = <int, DownloadItem>{};
     final finalizingItems = <DownloadItem>[];
 
@@ -1210,6 +1238,12 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
           } catch (e) {
             _log.e('Could not recover native-worker storage failure: $e');
           }
+          if (errorType == DownloadErrorType.verificationRequired &&
+              (snapshot['verification_draining'] == true ||
+                  (snapshot['verification_paused'] == true &&
+                      snapshot['verification_only'] == false))) {
+            continue;
+          }
           reconciledIds.add(itemId);
           if (errorType == DownloadErrorType.verificationRequired) {
             _log.i(
@@ -1342,6 +1376,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             result: result,
             adopt: (json) => history.adoptNativeHistoryItem(
               DownloadHistoryItem.fromJson(json),
+              requestedTrack: item.track,
               preserveTrackVariant: item.preserveQualityVariant,
               existingFile: result.alreadyExists,
             ),
@@ -1676,6 +1711,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
                 replayGainMetadataScanVersion:
                     lyricsAvailability.replayGainScanVersion,
               ),
+              requestedTrack: item.track,
               preserveTrackVariant: item.preserveQualityVariant,
               existingFile: result.alreadyExists,
             );

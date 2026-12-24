@@ -13,7 +13,43 @@ double _chroma(Color color) => Hct.fromInt(color.toARGB32()).chroma;
 /// Neutral grays still measure a little HCT chroma, so compare channels.
 bool _isGray(Color color) => color.r == color.g && color.g == color.b;
 
+/// One quantized colour as the native worker reports it: ABGR, then pixels.
+List<int> _count(int argb, int pixels) => [
+  (argb & 0xff00ff00) | ((argb & 255) << 16) | ((argb >> 16) & 255),
+  pixels,
+];
+
 void main() {
+  test('gray pixels do not vote for a hue', () {
+    // A black and white photograph with a red splash and a small teal mark.
+    const red = 0xffee0707;
+    const teal = 0xff22a5be;
+    final seed = paletteSeedFromColorCounts([
+      _count(0xff101010, 3000),
+      _count(0xff808080, 3000),
+      _count(0xffe6e6e6, 2400),
+      _count(red, 2900),
+      _count(teal, 150),
+    ]);
+    expect(seed, red);
+    // The teal mark alone still gives its hue when nothing else has one.
+    expect(
+      paletteSeedFromColorCounts([_count(0xff808080, 9000), _count(teal, 400)]),
+      teal,
+    );
+  });
+
+  test('a cover without a hue keeps the fallback seed', () {
+    expect(
+      paletteSeedFromColorCounts([
+        _count(0xff000000, 5000),
+        _count(0xff808080, 4000),
+        _count(0xffffffff, 1000),
+      ]),
+      0xff4285f4,
+    );
+  });
+
   test('only covers that read as gray count as grayscale', () {
     expect(isNearGrayscaleCover(const Color(0xff808080)), isTrue);
     expect(isNearGrayscaleCover(const Color(0xff141414)), isTrue);

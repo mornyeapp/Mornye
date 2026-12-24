@@ -1,7 +1,7 @@
 name: mornye
 description: Mornye, extension-driven music metadata and downloads for mobile devices
 publish_to: "none"
-version: 5.5.5+183
+version: 5.6.0+184
 
 environment:
   sdk: ^3.10.0
@@ -30,13 +30,13 @@ dependencies:
   flutter_secure_storage: 10.3.4
   mornye_discord:
     path: third_party/mornye_discord
-  path_provider: ^2.1.6
+  path_provider: ^2.1.7
   # Windows known-folder lookup for the default desktop Music folder.
-  path_provider_windows: ^2.3.0
+  path_provider_windows: ^2.3.1
   path: ^1.9.1
   # Desktop backend library bindings (lib/services/backend).
   ffi: ^2.2.0
-  sqflite: ^2.4.7
+  sqflite: ^2.4.8
   # Windows and Linux have no sqflite plugin; they use FFI with bundled SQLite.
   sqflite_common_ffi: ^2.4.8
 
@@ -48,14 +48,16 @@ dependencies:
   crypto: ^3.0.8
   # Mornye Link: finds the desktop app on the local network (mDNS).
   bonsoir: ^7.1.6
+  # Mornye Link: the code to scan in the pairing dialog.
+  qr: ^4.0.1
 
   # Streaming backup archives
-  archive: ^4.6.0
+  archive: ^4.8.0
 
   # UI Components
-  cached_network_image: ^4.1.1
+  cached_network_image: ^4.1.2
   flutter_cache_manager: ^3.6.0
-  liquid_glass_widgets: 1.30.0
+  liquid_glass_widgets: 1.32.1
   cupertino_icons: ^2.0.0
   mornye_symbols:
     path: third_party/mornye_symbols
@@ -90,7 +92,7 @@ dependencies:
   logger: ^2.8.0
 
   # FFmpeg for audio conversion
-  ffmpeg_kit_flutter_new_audio: 4.0.0
+  ffmpeg_kit_flutter_new_audio: 4.0.1
   # On-device transcription. The speech model is an optional user download.
   whisper_ggml_plus: 1.5.2
   open_filex: ^5.0.0
@@ -99,7 +101,7 @@ dependencies:
 
   xml: ^7.2.0
   html: ^0.15.8
-  dart_smb2: 0.6.0
+  dart_smb2: 0.7.2
 
   # Notifications
   flutter_local_notifications: ^23.2.0
@@ -168,9 +170,10 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   clock: 1.1.3
+  fake_async: 1.3.3
   analyzer: ^14.8.0
   flutter_lints: ^6.0.0
-  build_runner: ^2.17.1
+  build_runner: ^2.17.2
   riverpod_lint: ^3.2.0
   json_serializable: ^6.15.2
   flutter_launcher_icons: ^0.14.4

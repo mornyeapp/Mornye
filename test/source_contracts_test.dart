@@ -5,8 +5,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/download_request_payload.dart';
 import 'package:mornye/services/history_database.dart';
+import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 
 void main() {
@@ -34,29 +36,50 @@ void main() {
 
     test('acquires background time before starting long-running work', () {
       final beginCase = RegExp(
-        r'case "beginBackgroundDownloadTask":[\s\S]*?result\(nil\)',
+        r'case "beginBackgroundDownloadTask":[\s\S]*?result\(continueDownloads',
       ).firstMatch(appDelegateSource);
       expect(beginCase, isNotNull);
       expect(
         beginCase!.group(0)!.indexOf('beginBackgroundDownloadTask()'),
-        lessThan(beginCase.group(0)!.indexOf('result(nil)')),
+        lessThan(beginCase.group(0)!.indexOf('result(continueDownloads')),
       );
+    });
+
+    test('every method iOS answers itself stays out of the backend', () {
+      Set<String> names(RegExp section, RegExp name) => {
+        for (final match in name.allMatches(
+          section.firstMatch(appDelegateSource)!.group(0)!,
+        ))
+          match.group(1)!,
+      };
+      final kept = names(
+        RegExp(r'let osMethods: Set<String> = \[[\s\S]*?\]'),
+        RegExp(r'"(\w+)"'),
+      );
+      final answered = names(
+        RegExp(
+          r'case "beginBackgroundDownloadTask":[\s\S]*?\n        default:',
+        ),
+        RegExp(r'\n        case "(\w+)":'),
+      );
+      expect(answered, contains('updateBackgroundDownloadTask'));
+      expect(kept, containsAll(answered));
     });
 
     test('expiration safely defers and foreground resumes the queue', () {
       expect(appDelegateSource, contains('iosBackgroundDownloadExpired'));
       final expirationHandler = RegExp(
-        r'if self\?\.downloadsActive == true \{[\s\S]*?\n\s*\}',
+        r'func deferDownloads\(\) \{[\s\S]*?\n    \}',
       ).firstMatch(appDelegateSource);
       expect(expirationHandler, isNotNull);
       expect(
         expirationHandler!.group(0)!,
-        contains('self?.coreBackend.cancelActiveDownloads()'),
+        contains('try? coreBackend.cancelActiveDownloads()'),
       );
       expect(
         expirationHandler
             .group(0)!
-            .indexOf('self?.coreBackend.cancelActiveDownloads()'),
+            .indexOf('try? coreBackend.cancelActiveDownloads()'),
         lessThan(
           expirationHandler.group(0)!.indexOf('iosBackgroundDownloadExpired'),
         ),
@@ -80,6 +103,49 @@ void main() {
         contains('resumePendingDownloadsOnForeground();'),
       );
     });
+  });
+
+  test('the Live Activity has only buttons and names Dart knows', () {
+    final view = File(
+      'ios/PlayerWidget/WorkLiveActivity.swift',
+    ).readAsStringSync();
+    final buttons = RegExp(
+      r'\("(\w+)", "[\w.]+"\)',
+    ).allMatches(view).map((match) => match.group(1)).toSet();
+    expect(buttons, {
+      for (final control in DownloadControl.values) control.name,
+    });
+    final names = RegExp(
+      r'labels\["(\w+)"\]',
+    ).allMatches(view).map((match) => match.group(1)!);
+    expect(
+      NotificationService().activityLabels.keys,
+      containsAll(buttons.followedBy(names)),
+    );
+    expect(
+      File('ios/Runner/Info.plist').readAsStringSync(),
+      matches(r'<key>NSSupportsLiveActivities</key>\s*<true/>'),
+    );
+  });
+
+  test('iOS asks only for app actions Dart knows', () {
+    final source = File('ios/Runner/AppActionsBridge.swift').readAsStringSync();
+    final ids = RegExp(
+      r'\("(\w+)", "[\w.]+"\)',
+    ).allMatches(source).map((match) => match.group(1));
+    expect(ids, unorderedEquals([for (final a in AppAction.values) a.name]));
+    final intents = [
+      for (final path in [
+        'ios/Runner/SiriShortcuts.swift',
+        'ios/PlayerWidget/AppActionIntents.swift',
+      ])
+        File(path).readAsStringSync(),
+    ].join();
+    final asked = RegExp(
+      r'\.run\("(\w+)"\)|case \w+ = "(\w+)"',
+    ).allMatches(intents).map((match) => match.group(1) ?? match.group(2));
+    expect(asked, hasLength(4));
+    expect(asked.map(AppAction.parse), everyElement(isNotNull));
   });
 
   group('native worker contracts', () {

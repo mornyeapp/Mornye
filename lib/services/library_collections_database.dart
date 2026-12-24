@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/services/artwork_repair.dart';
 import 'package:mornye/services/collection_restore_codec.dart';
 import 'package:mornye/services/external_playlist_store.dart';
 import 'package:mornye/services/link/sync/link_collection_sync_schema.dart';
@@ -92,6 +93,90 @@ class LibraryCollectionsDatabase {
   @visibleForTesting
   LibraryCollectionsDatabase.withDatabase(Database database)
     : _databaseOverride = database;
+
+  /// Only change the cover in the original JSON. Re-inserting would change
+  /// the rowid that orders tracks imported together, including repetitions.
+  Future<Map<String, Map<String, String>>> fillPlaylistArtwork(
+    ArtworkIndex artwork, {
+    Set<String>? keys,
+  }) async {
+    if (artwork.isEmpty || (keys != null && keys.isEmpty)) return {};
+    final db = await database;
+    final changed = <String, Map<String, String>>{};
+    var after = 0;
+    while (true) {
+      final rows = await db.query(
+        _tablePlaylistTracks,
+        columns: ['rowid', 'playlist_id', 'track_key', 'track_json'],
+        where: keys == null
+            ? 'rowid > ?'
+            : "rowid > ? AND (track_key IN (${List.filled(keys.length, '?').join(',')}) OR track_key GLOB 'occurrence:*')",
+        whereArgs: [after, ...?keys],
+        orderBy: 'rowid',
+        limit: 200,
+      );
+      if (rows.isEmpty) break;
+      after = rows.last['rowid'] as int;
+      final updates =
+          <({Map<String, Object?> row, String json, String cover})>[];
+      for (final row in rows) {
+        if (keys != null) {
+          final key = row['track_key'] as String;
+          if (key.startsWith('occurrence:') &&
+              !keys.contains(
+                key.substring(key.indexOf(':', 'occurrence:'.length) + 1),
+              )) {
+            continue;
+          }
+        }
+        final raw = row['track_json'] as String;
+        try {
+          final data = jsonDecode(raw);
+          if (data is! Map<String, dynamic> ||
+              (data['coverUrl']?.toString().trim() ?? '').isNotEmpty) {
+            continue;
+          }
+          final cover = artwork.lookup(
+            data['id']?.toString(),
+            data['isrc']?.toString(),
+            data['albumName']?.toString(),
+          );
+          if (cover == null) continue;
+          data['coverUrl'] = cover;
+          updates.add((row: row, json: jsonEncode(data), cover: cover));
+        } on FormatException {
+          continue;
+        }
+      }
+      if (updates.isEmpty) continue;
+      final counts = await sqlite.transactionWithBusyRetry(db, (txn) async {
+        final batch = txn.batch();
+        for (final update in updates) {
+          batch.update(
+            _tablePlaylistTracks,
+            {'track_json': update.json},
+            where:
+                'rowid = ? AND playlist_id = ? AND track_key = ? AND track_json = ?',
+            whereArgs: [
+              update.row['rowid'],
+              update.row['playlist_id'],
+              update.row['track_key'],
+              update.row['track_json'],
+            ],
+          );
+        }
+        return batch.commit();
+      });
+      for (var i = 0; i < counts.length; i++) {
+        if (counts[i] != 1) continue;
+        final update = updates[i];
+        final playlist = update.row['playlist_id'] as String;
+        (changed[playlist] ??= {})[update.row['track_key'] as String] =
+            update.cover;
+      }
+    }
+    return changed;
+  }
 
   /// Keeps saved playlists and likes attached to a scanned track after a move.
   /// Occurrence prefixes and ordering survive; ISRC membership keys stay stable.

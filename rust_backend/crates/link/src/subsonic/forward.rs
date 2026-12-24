@@ -6,6 +6,7 @@
 use super::objects::{self, iso8601, put, put_some};
 use super::{Failure, Payload, code, flag, number, payload, required};
 use crate::catalog::Catalog;
+use crate::permissions;
 use crate::types::{HostError, Shared, SubsonicRequest};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
@@ -293,13 +294,19 @@ pub(super) async fn starred(
     })
 }
 
-/// Forwards `op` for the calling device; app errors map to Subsonic codes.
+/// Forwards `op` for the calling device once its permissions allow `op`
+/// too (the `starred` album list asks for Loved albums); app errors map to
+/// Subsonic codes.
 async fn ask(
     shared: &Shared,
     request: &SubsonicRequest,
     op: &str,
     args: Value,
 ) -> Result<Value, Failure> {
+    request
+        .grant
+        .allows(permissions::for_op(op))
+        .map_err(|refusal| Failure::refused(refusal.permission))?;
     shared
         .host
         .request(op, &request.device.device_id, args)
@@ -311,6 +318,7 @@ pub(super) fn host_failure(error: HostError) -> Failure {
     let code = match error.code.as_str() {
         "not_found" => code::NOT_FOUND,
         "invalid" => code::MISSING_PARAMETER,
+        "forbidden" => code::NOT_AUTHORIZED,
         _ => code::GENERIC,
     };
     let message = if error.message.is_empty() {

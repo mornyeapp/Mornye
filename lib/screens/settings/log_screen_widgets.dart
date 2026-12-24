@@ -28,9 +28,10 @@ class _LogEntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isError = entry.level == 'ERROR' || entry.level == 'FATAL';
-    // The desktop form lists plain rows: the level and the red error line
-    // mark an error, and only a selection is filled.
+    // The desktop form and a Material phone list plain rows: the level and
+    // the red error line mark an error, and only a selection is filled.
     final form = MornyeSettingsForm.of(context);
+    final plain = form || materialPhoneLayout(context);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -53,7 +54,7 @@ class _LogEntryTile extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected
                     ? colorScheme.primaryContainer.withValues(alpha: 0.5)
-                    : isError && !form
+                    : isError && !plain
                     ? colorScheme.errorContainer.withValues(alpha: 0.2)
                     : null,
                 borderRadius: form ? BorderRadius.circular(6) : null,
@@ -125,14 +126,17 @@ class _LogEntryTile extends StatelessWidget {
                       ),
                       if (selectionMode) ...[
                         const SizedBox(width: 8),
-                        AppIcon(
-                          selected
-                              ? Icons.check_circle
-                              : Icons.radio_button_unchecked,
-                          size: 20,
-                          color: selected
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
+                        GlyphSwap(
+                          value: selected,
+                          child: AppIcon(
+                            selected
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
+                            size: 20,
+                            color: selected
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ],
@@ -192,6 +196,7 @@ class _LogSummaryCard extends StatelessWidget {
     }
 
     if (MornyeSettingsForm.of(context)) return _buildForm(context, analysis);
+    if (materialPhoneLayout(context)) return _buildPhone(context, analysis);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -238,6 +243,64 @@ class _LogSummaryCard extends StatelessWidget {
               Text(
                 context.l10n.logTotalErrors(analysis.errorCount),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A Material phone: the same summary on the quiet group fill; the
+  /// coloured glyphs still mark the kind of issue.
+  Widget _buildPhone(BuildContext context, _LogAnalysis analysis) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: settingsGroupColor(context),
+          borderRadius: context.tokens.borderRadiusCard,
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.tokens.rowPaddingH,
+            vertical: context.tokens.rowPaddingV,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  AppIcon(
+                    analysis.hasISPBlocking
+                        ? Icons.block
+                        : Icons.warning_amber_rounded,
+                    size: 24,
+                    color: analysis.hasISPBlocking
+                        ? colorScheme.error
+                        : colorScheme.tertiary,
+                  ),
+                  SizedBox(width: context.tokens.rowIconGap),
+                  Expanded(
+                    child: Text(
+                      context.l10n.logIssueSummary,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              for (final issue in _issues(context, analysis))
+                Padding(padding: const EdgeInsets.only(top: 12), child: issue),
+              const SizedBox(height: 12),
+              Text(
+                context.l10n.logTotalErrors(analysis.errorCount),
+                style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -360,9 +423,7 @@ class _LogSummaryCard extends StatelessWidget {
         }
       }
 
-      if (combined.contains('rate limit') ||
-          combined.contains('429') ||
-          combined.contains('too many requests')) {
+      if (isRateLimitMessage(combined)) {
         hasRateLimit = true;
       }
 

@@ -65,7 +65,11 @@ void main() {
               locale: const Locale('en'),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
-              home: const LyricsSettingsPage(),
+              // A phone keeps these rows in its Downloads part; Mornye
+              // shows every row on one page.
+              home: const LyricsSettingsPage(
+                section: LyricsSettingsSection.downloads,
+              ),
             ),
           ),
         );
@@ -94,7 +98,15 @@ void main() {
           lessThan(tester.getTopLeft(row).dy),
         );
         expect(tester.widget<SettingsSwitchItem>(row).value, isTrue);
-        expect(find.text(l10n.lyricsPreferBestTimingEnabled), findsOneWidget);
+        // A phone says it in short.
+        expect(
+          find.text(
+            mornye
+                ? l10n.lyricsPreferBestTimingEnabled
+                : l10n.lyricsPreferBestTimingEnabledShort,
+          ),
+          findsOneWidget,
+        );
 
         await tester.tap(find.text(l10n.lyricsPreferBestTiming));
         await tester.pumpAndSettle();
@@ -103,7 +115,14 @@ void main() {
           isFalse,
         );
         expect(tester.widget<SettingsSwitchItem>(row).value, isFalse);
-        expect(find.text(l10n.lyricsPreferBestTimingDisabled), findsOneWidget);
+        expect(
+          find.text(
+            mornye
+                ? l10n.lyricsPreferBestTimingDisabled
+                : l10n.lyricsPreferBestTimingDisabledShort,
+          ),
+          findsOneWidget,
+        );
         expect(
           container
               .read(settingsProvider)
@@ -138,7 +157,7 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const LyricsSettingsPage(),
+            home: const LyricsSettingsPage(section: LyricsSettingsSection.line),
           ),
         ),
       );
@@ -155,8 +174,13 @@ void main() {
           l10n.lyricsSettingNeedsSwitch(l10n.lyricsPlayerPreview),
         ),
       );
-      expect(tester.widget<SettingsSwitchItem>(translation).enabled, isFalse);
-      expect(reason, findsOneWidget);
+      if (mornye) {
+        expect(tester.widget<SettingsSwitchItem>(translation).enabled, isFalse);
+        expect(reason, findsOneWidget);
+      } else {
+        // A phone shows the row only once the lyric line is on.
+        expect(translation, findsNothing);
+      }
 
       container.read(settingsProvider.notifier).setPlayerShowLyricSnippet(true);
       await tester.pumpAndSettle();

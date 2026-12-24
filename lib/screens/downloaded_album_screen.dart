@@ -18,9 +18,11 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/widgets/album_track_sort_button.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
+import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/providers/deleted_library_files.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -29,21 +31,27 @@ import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/song_leftovers_provider.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/confirm_and_delete_tracks.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
+import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/services/library_database.dart';
+import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/album_related_shelves.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
@@ -55,6 +63,7 @@ import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
+import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
@@ -64,7 +73,8 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
-class DownloadedAlbumScreen extends ConsumerStatefulWidget {
+class DownloadedAlbumScreen extends ConsumerStatefulWidget
+    implements WideContentPage {
   final String albumName;
   final String artistName;
   final String? coverUrl;
@@ -89,12 +99,11 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   List<DownloadHistoryItem>? _albumTracksSourceCache;
   AlbumTrackOrder<DownloadHistoryItem>? _albumTrackOrderCache;
   Map<String, int>? _albumTrackRanksCache;
-  List<DownloadHistoryItem>? _commonQualitySourceCache;
-  String? _commonQualityCache;
-  String? _commonQualityModeCache;
+  final _quality = AlbumQualityCache(UnifiedLibraryItem.fromDownloadHistory);
   List<DownloadHistoryItem>? _embeddedCoverSourceCache;
   String? _embeddedCoverPathCache;
   bool _embeddedCoverPathResolved = false;
+  final _backdrop = CollectionBackdrop();
 
   /// Whether the header shows the centered cover of a Mornye phone.
   bool _centeredCover = false;
@@ -133,6 +142,15 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   AlbumTrackSortKey get _sortKey =>
       (album: widget.albumName, artist: widget.artistName);
 
+  LibraryAlbumId get _albumId => (
+    key: LibraryDatabase.albumKeyFor(widget.albumName, null, widget.artistName),
+    name: widget.albumName,
+    artist: widget.artistName,
+  );
+
+  /// Read when a menu opens; the page watches it.
+  AlbumGap? get _gap => ref.read(libraryAlbumGapProvider(_albumId)).value;
+
   AlbumTrackOrder<DownloadHistoryItem> _getAlbumOrder(
     List<DownloadHistoryItem> allItems,
     Map<String, int>? ranks,
@@ -161,9 +179,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
 
   void _invalidateDerivedTrackCaches() {
     _albumTrackOrderCache = null;
-    _commonQualitySourceCache = null;
-    _commonQualityCache = null;
-    _commonQualityModeCache = null;
     _embeddedCoverSourceCache = null;
     _embeddedCoverPathCache = null;
     _embeddedCoverPathResolved = false;
@@ -234,13 +249,11 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
             onChanged: _onEmbeddedCoverChanged,
           );
     if (!mounted) return;
-    final artworkSource = embeddedCoverPath ?? item.coverUrl;
-    if (embeddedCoverPath == null && !context.isMornye) {
-      precacheCoverImage(context, item.coverUrl);
-    }
-    final backdropReady = context.isMornye
-        ? Future<void>.value()
-        : precacheMetadataBackdrop(context, artworkSource);
+    final backdropReady = precacheDownloadedTrackDetailsCover(
+      context,
+      embeddedCoverPath: embeddedCoverPath,
+      coverUrl: item.coverUrl,
+    );
     final beforeModTime =
         await DownloadedEmbeddedCoverResolver.readFileModTimeMillis(
           item.filePath,
@@ -286,12 +299,12 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     if (order == null || order.tracks.isEmpty) {
       if (tracksValue.isLoading) {
         return Scaffold(
-          appBar: AppBar(title: Text(widget.albumName)),
+          appBar: DesktopTopRowBar(bar: AppBar(title: Text(widget.albumName))),
           body: const Center(child: AppLoadingIndicator()),
         );
       }
       return Scaffold(
-        appBar: AppBar(title: Text(widget.albumName)),
+        appBar: DesktopTopRowBar(bar: AppBar(title: Text(widget.albumName))),
         body: Center(child: Text(context.l10n.noTracksFoundForAlbum)),
       );
     }
@@ -319,6 +332,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     final qualityLabelMode = ref.watch(
       settingsProvider.select((s) => s.libraryQualityLabelMode),
     );
+    final gap = ref.watch(libraryAlbumGapProvider(_albumId)).value;
     return DesktopListScope(
       onSelectAll: tracks.isEmpty
           ? null
@@ -356,6 +370,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                   UnifiedLibraryItem.fromDownloadHistory(item).toTrack(),
               ];
               return [
+                if (!showsSelectionBar) AlbumMissingSongsSliver(gap: gap),
                 if (context.isMornye)
                   buildTrackListFooter(
                     context,
@@ -428,7 +443,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   ) {
     final expandedHeight = calculateExpandedHeight(context);
     final embeddedCoverPath = _resolveAlbumEmbeddedCoverPath(tracks);
-    final commonQuality = _getCommonQuality(tracks, qualityLabelMode);
+    final quality = _quality.read(tracks, qualityLabelMode);
     // Only a found cover changes the header, not the lookup finishing.
     final motion = context.isMornye && !MediaQuery.disableAnimationsOf(context)
         ? ref.watch(
@@ -449,7 +464,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     final bgCacheWidth = !context.isMornye
         ? metadataBackdropCacheExtent(context)
         : cacheWidth;
-    final Widget background = embeddedCoverPath != null
+    Widget buildBackground() => embeddedCoverPath != null
         ? LocalOrNetworkCoverImage(
             url: embeddedCoverPath,
             localCacheWidth: bgCacheWidth,
@@ -458,6 +473,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         : widget.coverUrl != null
         ? CachedNetworkImage(
             imageUrl: highResCoverUrl(widget.coverUrl) ?? widget.coverUrl!,
+            cacheKey: coverCacheKey(
+              highResCoverUrl(widget.coverUrl) ?? widget.coverUrl!,
+              width: bgCacheWidth,
+            ),
             fit: BoxFit.cover,
             memCacheWidth: bgCacheWidth,
             cacheManager: CoverCacheManager.instance,
@@ -472,6 +491,13 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
               color: colorScheme.onSurfaceVariant,
             ),
           );
+
+    final background = _backdrop.resolve(context, (
+      embeddedCoverPath,
+      embeddedCoverPath == null ? widget.coverUrl : null,
+      bgCacheWidth,
+      colorScheme,
+    ), buildBackground);
 
     // A Mornye album centers its cover; only an animated cover fills the top.
     final immersive = context.isMornye && motion != null;
@@ -505,26 +531,32 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       ),
       // Built inside the header, so desktop reads its artwork scheme.
       subtitle: Builder(
-        builder: (header) => Text(
-          widget.artistName,
-          style: isDesktopPlatform
-              ? desktopDetailSubtitleStyle(header)
-              : TextStyle(
-                  color: context.isMornye
-                      ? colorScheme.primary
-                      : HeaderPalette.of(context).onSurfaceVariant,
-                  fontSize: context.tokens.headerSubtitleSize,
-                  fontWeight: context.isMornye
-                      ? FontWeight.w400
-                      : FontWeight.w600,
-                ),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        builder: (header) => !context.isMornye && !isDesktopPlatform
+            ? ClickableArtistName(
+                artistName: widget.artistName,
+                style: materialHeaderSubtitleStyle(header),
+                textAlign: TextAlign.center,
+              )
+            : Text(
+                widget.artistName,
+                style: isDesktopPlatform
+                    ? desktopDetailSubtitleStyle(header)
+                    : TextStyle(
+                        color: context.isMornye
+                            ? colorScheme.primary
+                            : HeaderPalette.of(context).onSurfaceVariant,
+                        fontSize: context.tokens.headerSubtitleSize,
+                        fontWeight: context.isMornye
+                            ? FontWeight.w400
+                            : FontWeight.w600,
+                      ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
       ),
       meta: tracks.isNotEmpty
-          ? _buildDownloadedHeaderMeta(context, tracks, commonQuality)
+          ? _buildDownloadedHeaderMeta(context, tracks, quality)
           : null,
       appBarActions: [
         if (isDesktopPlatform)
@@ -540,6 +572,14 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
               return [
                 ?networkOfflineItemsAction(context, ref, items),
                 ?networkUploadAction(context, ref, items),
+                ?deviceTransferAction(
+                  context,
+                  items,
+                  album: albumPlaylistName(
+                    album: widget.albumName,
+                    artist: widget.artistName,
+                  ),
+                ),
                 ...linkTransferActions(context, ref, () => items),
               ];
             },
@@ -579,6 +619,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                       ),
                     ),
                     transfers,
+                    albumGapMenuActions(context, this.ref, _gap),
                   ],
                 ),
               );
@@ -608,16 +649,19 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           : null,
       moreMenu: tracks.isEmpty
           ? null
-          : () => libraryTrackMenuGroups(
-              context,
-              ref,
-              items: albumItems(),
-              onPlay: () => _playAll(tracks),
-              playlistName: albumPlaylistName(
-                album: widget.albumName,
-                artist: widget.artistName,
+          : () => [
+              ...libraryTrackMenuGroups(
+                context,
+                ref,
+                items: albumItems(),
+                onPlay: () => _playAll(tracks),
+                playlistName: albumPlaylistName(
+                  album: widget.albumName,
+                  artist: widget.artistName,
+                ),
               ),
-            ),
+              albumGapMenuActions(context, ref, _gap),
+            ],
     );
   }
 
@@ -649,6 +693,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     if (coverUrl != null && coverUrl.isNotEmpty) {
       return CachedNetworkImage(
         imageUrl: highResCoverUrl(coverUrl) ?? coverUrl,
+        cacheKey: coverCacheKey(
+          highResCoverUrl(coverUrl) ?? coverUrl,
+          width: cacheWidth,
+        ),
         fit: BoxFit.cover,
         width: coverSize,
         height: coverSize,
@@ -665,14 +713,14 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   Widget _buildDownloadedHeaderMeta(
     BuildContext context,
     List<DownloadHistoryItem> tracks,
-    String? commonQuality,
+    AlbumQualitySummary? quality,
   ) {
     // Mornye desktop lists the counts under the songs instead.
     if (isDesktopPlatform && context.isMornye) {
       return libraryAlbumDetailsMeta(
         genre: tracks.map((t) => t.genre).nonNulls.firstOrNull,
         releaseDate: tracks.map((t) => t.releaseDate).nonNulls.firstOrNull,
-        quality: commonQuality,
+        quality: quality,
       );
     }
     final totalSeconds = tracks.fold<int>(
@@ -686,9 +734,9 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         HeaderMetaItem(
           context.l10n.downloadedAlbumDownloadedCount(tracks.length),
         ),
-        if (totalMinutes > 0) HeaderMetaItem('$totalMinutes min'),
-        if (commonQuality != null && commonQuality.isNotEmpty)
-          HeaderMetaItem(commonQuality, icon: Icons.graphic_eq),
+        if (totalMinutes > 0)
+          HeaderMetaItem(context.l10n.listeningStatsMinutes(totalMinutes)),
+        if (quality != null) AlbumQualityMeta(quality),
       ],
     );
   }
@@ -706,50 +754,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       tracks[Random().nextInt(tracks.length)],
       queueItems: tracks,
     );
-  }
-
-  String? _getCommonQuality(List<DownloadHistoryItem> tracks, String mode) {
-    if (identical(tracks, _commonQualitySourceCache) &&
-        mode == _commonQualityModeCache) {
-      return _commonQualityCache;
-    }
-
-    if (tracks.isEmpty) {
-      _commonQualitySourceCache = tracks;
-      _commonQualityModeCache = mode;
-      _commonQualityCache = null;
-      return null;
-    }
-    String? label(DownloadHistoryItem track) => buildLibraryAudioQualityLabel(
-      mode: mode,
-      format: track.format,
-      filePath: track.filePath,
-      fileName: track.safFileName,
-      bitrateKbps: track.bitrate,
-      bitDepth: track.bitDepth,
-      sampleRate: track.sampleRate,
-      storedQuality: track.quality,
-    );
-
-    final firstQuality = label(tracks.first);
-    if (firstQuality == null) {
-      _commonQualitySourceCache = tracks;
-      _commonQualityModeCache = mode;
-      _commonQualityCache = null;
-      return null;
-    }
-    for (final track in tracks) {
-      if (label(track) != firstQuality) {
-        _commonQualitySourceCache = tracks;
-        _commonQualityModeCache = mode;
-        _commonQualityCache = null;
-        return null;
-      }
-    }
-    _commonQualitySourceCache = tracks;
-    _commonQualityModeCache = mode;
-    _commonQualityCache = firstQuality;
-    return firstQuality;
   }
 
   /// The desktop song table: a click plays (in Mornye a click marks the row
@@ -847,6 +851,14 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           final index = indexById[id];
           if (index != null) _openFile(tracks[index], queueItems: tracks);
         },
+        songDrag: (id) => SongDrag.row<int>(
+          id,
+          songs: indexById,
+          selectedIds: selectedIds,
+          title: (index) => tracks[index].trackName,
+          track: (index) =>
+              UnifiedLibraryItem.fromDownloadHistory(tracks[index]).toTrack(),
+        ),
         onContextMenu: (id, position) {
           final index = indexById[id];
           if (index == null) return;
@@ -866,7 +878,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                   navigationIndex: index,
                 ),
                 onDone: exitSelectionMode,
-                onReEnrich: () => _reEnrichSelected(tracks),
+                onReEnrich: (task) => _reEnrichSelected(tracks, task),
                 onConvert: () => showBatchConvertSheet(
                   this.context,
                   ref,
@@ -906,8 +918,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           navigationIndex: navigationIndex,
         ),
         onDone: () {},
-        onReEnrich: () =>
-            _actOnSong(track.id, () => _reEnrichSelected(navigationItems)),
+        onReEnrich: (task) => _actOnSong(
+          track.id,
+          () => _reEnrichSelected(navigationItems, task),
+        ),
         onConvert: () => showBatchConvertSheet(
           context,
           ref,
@@ -984,11 +998,15 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     );
   }
 
-  Future<void> _reEnrichSelected(List<DownloadHistoryItem> allTracks) async {
+  Future<void> _reEnrichSelected(
+    List<DownloadHistoryItem> allTracks,
+    ReEnrichTask task,
+  ) async {
     await reEnrichLibraryTracks(
       context,
       ref,
       _selectedUnifiedItems(allTracks),
+      task: task,
       isActive: () => mounted,
       onSelectionHide: () async {
         setState(() => isSelectionMode = false);
@@ -1032,7 +1050,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         items: selectedUnified,
         onClose: exitSelectionMode,
       ),
-      onReEnrich: () => _reEnrichSelected(tracks),
+      onReEnrich: (task) => _reEnrichSelected(tracks, task),
       onConvert: () => showBatchConvertSheet(
         context,
         ref,

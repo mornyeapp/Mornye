@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,7 +11,9 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/mornye_playback_button.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
@@ -238,13 +242,17 @@ class PlayerSpeedChip extends ConsumerWidget {
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
-        child: Material(
-          key: const ValueKey('player-speed-chip'),
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: () => showPlaybackTempoSheet(context),
-            child: PlayerTimelinePillBox(child: pill),
+        // It gives under a press, as the song player's tempo pill.
+        child: PhonePressable(
+          builder: (context, onPress) => Material(
+            key: const ValueKey('player-speed-chip'),
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: () => showPlaybackTempoSheet(context),
+              onHighlightChanged: onPress,
+              child: PlayerTimelinePillBox(child: pill),
+            ),
           ),
         ),
       ),
@@ -284,30 +292,33 @@ class PlayerChapterLine extends ConsumerWidget {
       label: title,
       hint: l10n.playerShowChapters,
       excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap ?? () => showPlayerChaptersSheet(context),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: mornye ? 44 : 48),
-          child: Row(
-            children: [
-              AppIcon.adaptive(
-                Icons.format_list_numbered,
-                size: 18,
-                color: color,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: (style ?? Theme.of(context).textTheme.bodyMedium)
-                      ?.copyWith(color: color),
+      child: PhonePressable(
+        builder: (context, onPress) => InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap ?? () => showPlayerChaptersSheet(context),
+          onHighlightChanged: onPress,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: mornye ? 44 : 48),
+            child: Row(
+              children: [
+                AppIcon.adaptive(
+                  Icons.format_list_numbered,
+                  size: 18,
+                  color: color,
                 ),
-              ),
-              AppIcon.adaptive(Icons.chevron_right, size: 18, color: color),
-            ],
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: (style ?? Theme.of(context).textTheme.bodyMedium)
+                        ?.copyWith(color: color),
+                  ),
+                ),
+                AppIcon.adaptive(Icons.chevron_right, size: 18, color: color),
+              ],
+            ),
           ),
         ),
       ),
@@ -345,15 +356,26 @@ class PlayerKindSubtitle extends ConsumerWidget {
     );
     if (!kind.isSpoken || (item.artist ?? '').trim().isEmpty) return text;
     final l10n = context.l10n;
+    void open() => kind == MediaKind.book
+        ? openPlayerBook(context, ref, item)
+        : unawaited(openPlayerShow(context, ref, item));
     return Semantics(
       button: true,
       hint: kind == MediaKind.book ? l10n.playerGoToBook : l10n.playerGoToShow,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => kind == MediaKind.book
-            ? openPlayerBook(context, ref, item)
-            : openPlayerShow(context, ref, item),
-        child: text,
+      child: FocusableActionDetector(
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              open();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: open,
+          child: text,
+        ),
       ),
     );
   }
@@ -404,6 +426,7 @@ class PlayerStationFavoriteButton extends ConsumerStatefulWidget {
     this.iconSize,
     this.padding = const EdgeInsets.all(8),
     this.width,
+    this.pillScheme,
   });
 
   final MediaItem mediaItem;
@@ -413,6 +436,9 @@ class PlayerStationFavoriteButton extends ConsumerStatefulWidget {
 
   /// The Material button's width, as a footer segment.
   final double? width;
+
+  /// The footer segment's fills and selected icon, in place of the theme's.
+  final ColorScheme? pillScheme;
 
   @override
   ConsumerState<PlayerStationFavoriteButton> createState() =>
@@ -440,6 +466,7 @@ class _PlayerStationFavoriteButtonState
     final l10n = context.l10n;
     final tooltip = saved ? l10n.playerStationRemove : l10n.playerStationAdd;
     final color = widget.color ?? Theme.of(context).colorScheme.onSurface;
+    final pills = widget.pillScheme ?? Theme.of(context).colorScheme;
     return Semantics(
       key: const ValueKey('player-station-favorite'),
       toggled: saved,
@@ -457,15 +484,20 @@ class _PlayerStationFavoriteButtonState
               selected: saved,
               // As a footer segment, a filled pill like its neighbours.
               foregroundColor: widget.width != null && saved
-                  ? Theme.of(context).colorScheme.onPrimaryContainer
+                  ? pills.onPrimaryContainer
                   : color,
               backgroundColor: widget.width == null
                   ? null
                   : saved
-                  ? Theme.of(context).colorScheme.primaryContainer
-                  : Theme.of(context).colorScheme.surfaceContainerHigh,
+                  ? pills.primaryContainer
+                  : pills.surfaceContainerHigh,
               tooltip: tooltip,
-              icon: Icon(saved ? Icons.favorite : Icons.favorite_border),
+              // The heart fills as every other heart in the app does.
+              icon: GlyphSwap(
+                value: saved,
+                kind: saved ? GlyphSwapKind.love : GlyphSwapKind.settle,
+                child: Icon(saved ? Icons.favorite : Icons.favorite_border),
+              ),
               onPressed: _saving ? null : _toggle,
             ),
     );
@@ -517,12 +549,17 @@ class PlayerSleepButton extends ConsumerWidget {
     required this.colorScheme,
     this.width,
     this.mornyeColor = Colors.white,
+    this.pillScheme,
   });
 
   final ColorScheme colorScheme;
 
   /// The Material pill's width, as a footer segment.
   final double? width;
+
+  /// The Material pill's fills and selected icon, in place of
+  /// [colorScheme]'s, which the sheet keeps.
+  final ColorScheme? pillScheme;
 
   /// The Mornye glyph's colour over the player's backdrop.
   final Color mornyeColor;
@@ -531,13 +568,16 @@ class PlayerSleepButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(playerSleepModeProvider) != SleepTimerMode.off;
     final tooltip = context.l10n.nowPlayingSleepTimer;
-    Future<void> open() => showPlayerSleepTimerSheet(
+    // Keeps its place in the footer while it has nothing to stop.
+    final available = ref.watch(sleepTimerAvailableProvider);
+    Future<void> show() => showPlayerSleepTimerSheet(
       context,
       ref.read(musicPlayerControllerProvider),
       colorScheme,
       kind: ref.read(playerMediaKindProvider),
       chapters: ref.read(playerChaptersProvider).isNotEmpty,
     );
+    final open = available ? show : null;
     if (context.isMornye) {
       return IconButton(
         key: const ValueKey('player-sleep-button'),
@@ -553,17 +593,18 @@ class PlayerSleepButton extends ConsumerWidget {
         onPressed: open,
       );
     }
+    final pills = pillScheme ?? colorScheme;
     return ExpressiveIconButton(
       key: const ValueKey('player-sleep-button'),
       tooltip: tooltip,
       selected: active,
       width: width,
       foregroundColor: active
-          ? colorScheme.onPrimaryContainer
+          ? pills.onPrimaryContainer
           : colorScheme.onSurfaceVariant,
       backgroundColor: active
-          ? colorScheme.primaryContainer
-          : colorScheme.surfaceContainerHigh,
+          ? pills.primaryContainer
+          : pills.surfaceContainerHigh,
       icon: const AppIcon(Icons.bedtime_outlined),
       onPressed: open,
     );

@@ -2,9 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/computer_scrollbar.dart';
 
 /// A draggable scroll thumb for long library lists, with a bubble naming the
 /// section under the thumb (a letter or a month).
@@ -14,6 +18,10 @@ import 'package:mornye/theme/mornye_theme.dart';
 /// grabbing the thumb never moves the list by itself. Slow drags scrub with
 /// finer control in large libraries; quick drags still cover the full range.
 /// The thumb shows while scrolling and only for lists several screens long.
+///
+/// A computer draws it as its other pages' scrollbar: as long as the share of
+/// the list in view, following the mouse one to one, with a small label. It
+/// serves shorter lists too, and waits for the pointer to come to the edge.
 class LibraryFastScroller extends StatefulWidget {
   const LibraryFastScroller({
     super.key,
@@ -45,12 +53,14 @@ class LibraryFastScroller extends StatefulWidget {
 }
 
 class _LibraryFastScrollerState extends State<LibraryFastScroller> {
-  static const _thumbHeight = 52.0;
-  static const _hitWidth = 32.0;
+  static const _touchThumb = Size(32, 52);
   static const _minScreens = 4;
 
   ScrollPosition? _position;
   final _fraction = ValueNotifier<double>(0);
+
+  /// The share of the list in view, null for the touch thumb's fixed size.
+  final _share = ValueNotifier<double?>(null);
   bool _long = false;
   bool _visible = false;
   bool _dragging = false;
@@ -61,6 +71,9 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
   double? _dragTarget;
   int? _dragFrame;
   Timer? _hideTimer;
+  // A computer's pointer near the list's end edge, or on the thumb.
+  bool _pointerNear = false;
+  bool _pointerOnThumb = false;
 
   @override
   void dispose() {
@@ -68,6 +81,7 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
     _hideTimer?.cancel();
     _position?.removeListener(_onPositionChanged);
     _fraction.dispose();
+    _share.dispose();
     super.dispose();
   }
 
@@ -91,16 +105,31 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
     final wasLong = _long;
     final wasVisible = _visible;
     final extent = metrics.maxScrollExtent;
-    _long = extent > metrics.viewportDimension * _minScreens;
+    final view = metrics.viewportDimension;
+    _long = extent > (isDesktopPlatform ? 0 : view * _minScreens);
     if (_long) {
       _fraction.value = (metrics.pixels / extent).clamp(0.0, 1.0);
-      if (show) _show();
+      if (isDesktopPlatform) {
+        _share.value = view / (view + extent);
+      } else if (show) {
+        _show();
+      }
     } else {
       _visible = false;
+      _pointerNear = false;
+      _pointerOnThumb = false;
       _hideTimer?.cancel();
     }
     if (wasLong != _long || wasVisible != _visible) {
-      setState(() {});
+      // A list laid out mid-frame reports here; rebuild after that frame.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() {});
+        });
+      } else {
+        setState(() {});
+      }
     }
   }
 
@@ -130,16 +159,21 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
   }
 
   void _scheduleHide() {
-    if (!_long || !_visible || _dragging) return;
+    if (!_long || !_visible || _dragging || _pointerNear) return;
     _hideTimer?.cancel();
     _hideTimer = Timer(const Duration(milliseconds: 1500), () {
       if (mounted && !_dragging) setState(() => _visible = false);
     });
   }
 
+  // The thumb moves under the finger, so its own local position would not
+  // do; the window's is turned into the track's units.
+  double _fingerY(Offset window) =>
+      AdaptiveUiScale.fromWindow(context, window).dy;
+
   void _startDrag(DragStartDetails details) {
     HapticFeedback.selectionClick();
-    _lastDragDy = details.globalPosition.dy;
+    _lastDragDy = _fingerY(details.globalPosition);
     _lastDragTime = details.sourceTimeStamp;
     _dragTravel = 0;
     _dragDirection = 0;
@@ -152,13 +186,19 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
   void _updateDrag(DragUpdateDetails details, double trackHeight) {
     final position = _position;
     if (position == null || !position.hasContentDimensions) return;
-    final travel = math.max(1.0, trackHeight - _thumbHeight);
-    final dy = details.globalPosition.dy - _lastDragDy;
+    final thumb = _ScrollerLayout.thumbHeight(
+      trackHeight,
+      _touchThumb.height,
+      _share.value,
+    );
+    final travel = math.max(1.0, trackHeight - thumb);
+    final fingerY = _fingerY(details.globalPosition);
+    final dy = fingerY - _lastDragDy;
     final timestamp = details.sourceTimeStamp;
     final elapsed = timestamp != null && _lastDragTime != null
         ? (timestamp - _lastDragTime!).inMicroseconds / 1e6
         : 0.0;
-    _lastDragDy = details.globalPosition.dy;
+    _lastDragDy = fingerY;
     _lastDragTime = timestamp;
     if (dy != 0 && dy.sign != _dragDirection) {
       _dragTravel = 0;
@@ -173,7 +213,9 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
     final acceleration =
         Curves.easeIn.transform(((speed - 240) / 720).clamp(0.0, 1.0)) *
         ((_dragTravel - 24) / 96).clamp(0.0, 1.0);
-    final scale = fine + (coarse - fine) * acceleration;
+    final scale = isDesktopPlatform
+        ? coarse
+        : fine + (coarse - fine) * acceleration;
     // Several moves can arrive between frames. Apply speed and bounds to
     // each one so a reversal at either edge still moves the thumb back.
     _dragTarget = ((_dragTarget ?? position.pixels) + dy * scale).clamp(
@@ -217,9 +259,37 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
     _scheduleHide();
   }
 
+  void _setPointerNear(bool near) {
+    if (_pointerNear == near) return;
+    setState(() {
+      _pointerNear = near;
+      if (near) _show();
+    });
+    if (!near) _scheduleHide();
+  }
+
+  void _setPointerOnThumb(bool on) {
+    if (_pointerOnThumb != on) setState(() => _pointerOnThumb = on);
+  }
+
   Widget _buildOverlay(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
+    // A computer shows the thumb when the pointer comes to the edge, in the
+    // look of its scrollbar.
+    final pointer = isDesktopPlatform;
+    final states = {
+      if (_dragging) WidgetState.dragged,
+      if (_pointerOnThumb) WidgetState.hovered,
+    };
+    final thickness = pointer
+        ? computerScrollbarThickness(context, states)
+        : (_dragging ? 10.0 : 6.0);
+    final color = pointer
+        ? computerScrollbarColor(context, states)
+        : _dragging
+        ? colors.primary
+        : colors.onSurfaceVariant.withValues(alpha: mornye ? 0.45 : 0.6);
     final reduced = MediaQuery.disableAnimationsOf(context);
     final motion = AppMotion.spatialFast(
       context,
@@ -264,24 +334,27 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
         key: const ValueKey('library-scroll-bubble'),
         label: label,
         mornye: mornye,
+        small: pointer,
         motion: motion,
       );
       bubble = next;
       return next;
     }
 
-    final overlay = Align(
+    final thumbLayer = Align(
       alignment: AlignmentDirectional.centerEnd,
       child: SizedBox(
         width: 240,
         height: double.infinity,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final track = constraints.maxHeight;
+        // The header resizes the track as it scrolls. Read its height only
+        // during a drag so layout can move the thumb without rebuilding it.
+        child: Builder(
+          builder: (context) {
             return CustomMultiChildLayout(
               delegate: _ScrollerLayout(
                 fraction: _fraction,
-                thumb: const Size(_hitWidth, _thumbHeight),
+                share: _share,
+                thumb: pointer ? Size(16, _touchThumb.height) : _touchThumb,
                 rtl: Directionality.of(context) == TextDirection.rtl,
               ),
               children: [
@@ -297,28 +370,29 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
                         behavior: HitTestBehavior.opaque,
                         onVerticalDragStart: _startDrag,
                         onVerticalDragUpdate: (details) =>
-                            _updateDrag(details, track),
+                            _updateDrag(details, context.size!.height),
                         onVerticalDragEnd: (_) => _endDrag(),
                         onVerticalDragCancel: _endDrag,
-                        child: AnimatedOpacity(
-                          opacity: _visible || _dragging ? 1 : 0,
-                          duration: fade.duration,
-                          curve: fade.curve,
-                          child: Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: AnimatedContainer(
-                              duration: motion.duration,
-                              curve: motion.curve,
-                              margin: const EdgeInsetsDirectional.only(end: 4),
-                              width: _dragging ? 10 : 6,
-                              height: _thumbHeight,
-                              decoration: ShapeDecoration(
-                                color: _dragging
-                                    ? colors.primary
-                                    : colors.onSurfaceVariant.withValues(
-                                        alpha: mornye ? 0.45 : 0.6,
-                                      ),
-                                shape: const StadiumBorder(),
+                        child: _thumbHover(
+                          pointer,
+                          AnimatedOpacity(
+                            opacity: _visible || _dragging ? 1 : 0,
+                            duration: fade.duration,
+                            curve: fade.curve,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: AnimatedContainer(
+                                duration: motion.duration,
+                                curve: motion.curve,
+                                margin: EdgeInsetsDirectional.only(
+                                  end: pointer ? 2 : 4,
+                                ),
+                                width: thickness,
+                                height: double.infinity,
+                                decoration: ShapeDecoration(
+                                  color: color,
+                                  shape: const StadiumBorder(),
+                                ),
                               ),
                             ),
                           ),
@@ -343,10 +417,38 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
         ),
       ),
     );
+    final overlay = pointer
+        ? Stack(
+            children: [
+              Positioned.fill(child: thumbLayer),
+              // Hover only: clicks and the rows' own hover pass through.
+              PositionedDirectional(
+                top: 0,
+                bottom: 0,
+                end: 0,
+                width: computerScrollbarReach,
+                child: MouseRegion(
+                  opaque: false,
+                  hitTestBehavior: HitTestBehavior.translucent,
+                  onEnter: (_) => _setPointerNear(true),
+                  onExit: (_) => _setPointerNear(false),
+                ),
+              ),
+            ],
+          )
+        : thumbLayer;
     return outer == null
         ? inset(context, overlay)
         : ListenableBuilder(listenable: outer, builder: inset, child: overlay);
   }
+
+  Widget _thumbHover(bool pointer, Widget thumb) => pointer
+      ? MouseRegion(
+          onEnter: (_) => _setPointerOnThumb(true),
+          onExit: (_) => _setPointerOnThumb(false),
+          child: thumb,
+        )
+      : thumb;
 
   @override
   Widget build(BuildContext context) {
@@ -359,7 +461,7 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
             ScrollConfiguration(
               behavior: ScrollConfiguration.of(
                 context,
-              ).copyWith(scrollbars: _long ? false : null),
+              ).copyWith(scrollbars: _long || isDesktopPlatform ? false : null),
               child: _ThumbDrag(dragging: _dragging, child: widget.child),
             ),
             if (_long)
@@ -390,20 +492,28 @@ enum _ScrollerPart { thumb, bubble }
 class _ScrollerLayout extends MultiChildLayoutDelegate {
   _ScrollerLayout({
     required this.fraction,
+    required this.share,
     required this.thumb,
     required this.rtl,
-  }) : super(relayout: fraction);
+  }) : super(relayout: Listenable.merge([fraction, share]));
 
   final ValueNotifier<double> fraction;
+  final ValueNotifier<double?> share;
   final Size thumb;
   final bool rtl;
   static const _inset = 8.0;
+
+  static double thumbHeight(double track, double fixed, double? share) =>
+      share == null ? fixed : math.max(48, track * share);
 
   @override
   void performLayout(Size size) {
     final handle = layoutChild(
       _ScrollerPart.thumb,
-      BoxConstraints.tight(thumb).enforce(BoxConstraints.loose(size)),
+      BoxConstraints.tightFor(
+        width: thumb.width,
+        height: thumbHeight(size.height, thumb.height, share.value),
+      ).enforce(BoxConstraints.loose(size)),
     );
     final top = fraction.value * (size.height - handle.height);
     positionChild(
@@ -432,28 +542,50 @@ class _ScrollerLayout extends MultiChildLayoutDelegate {
   @override
   bool shouldRelayout(_ScrollerLayout oldDelegate) =>
       fraction != oldDelegate.fraction ||
+      share != oldDelegate.share ||
       thumb != oldDelegate.thumb ||
       rtl != oldDelegate.rtl;
 }
 
 /// The section bubble beside the thumb. Material uses a container-colored
-/// shape pointing at the thumb; Mornye a plain rounded tile.
+/// shape pointing at the thumb; Mornye a plain rounded tile. [small] is a
+/// computer's, the size of a tooltip.
 class _Bubble extends StatelessWidget {
   const _Bubble({
     super.key,
     required this.label,
     required this.mornye,
+    required this.small,
     required this.motion,
   });
 
   final String label;
   final bool mornye;
+  final bool small;
   final AppMotionSpec motion;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final short = label.characters.length <= 2;
+    if (small) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: kElevationToShadow[1],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+        ),
+      );
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.6, end: 1),
       duration: motion.duration,

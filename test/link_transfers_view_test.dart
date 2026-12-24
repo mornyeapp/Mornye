@@ -2,16 +2,22 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/link/features/link_phone_client.dart';
+import 'package:mornye/services/link/link_protocol.dart'
+    show linkTransferNoSpace;
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+
+import 'support/link_fakes.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 
@@ -119,6 +125,8 @@ Future<ProviderContainer> _pump(
   required bool mornye,
   List<LinkTransfer> transfers = const [],
   List<String>? cancelled,
+  List<(String, List<int>)>? retried,
+  LinkRetryRefusal? retryRefusal,
   Widget home = const LinkTransfersPage(),
   bool reduceMotion = false,
 }) async {
@@ -129,7 +137,16 @@ Future<ProviderContainer> _pump(
   addTearDown(container.dispose);
   final store = container.read(linkTransfersProvider.notifier);
   for (final transfer in transfers) {
-    store.add(transfer, cancel: () => cancelled?.add(transfer.id));
+    store.add(
+      transfer,
+      cancel: () => cancelled?.add(transfer.id),
+      retry: retried == null
+          ? null
+          : (indexes) async {
+              retried.add((transfer.id, indexes));
+              return retryRefusal;
+            },
+    );
   }
   await tester.pumpWidget(
     UncontrolledProviderScope(
@@ -274,6 +291,23 @@ void main() {
       expect(
         linkTransferStatusText(
           _l10n,
+          failedWith('forbidden', LinkTransferDirection.outgoing),
+        ),
+        'Not allowed on Studio · 2 saved',
+      );
+      // The receiving device's own setting refused it.
+      for (final (way, text) in [
+        (LinkTransferDirection.incoming, 'Not allowed on this device'),
+        (LinkTransferDirection.outgoing, 'Not allowed on Studio'),
+      ]) {
+        expect(
+          linkTransferStatusText(_l10n, failedWith('host_forbidden', way)),
+          '$text · 2 saved',
+        );
+      }
+      expect(
+        linkTransferStatusText(
+          _l10n,
           failedWith(null, LinkTransferDirection.outgoing),
         ),
         'Something went wrong · 2 saved',
@@ -283,6 +317,18 @@ void main() {
         _start,
       );
       expect(linkTransferStatusText(_l10n, stoppedAtOnce), 'Stopped');
+      expect(
+        linkTransferStatusText(
+          _l10n,
+          failedWith(linkTransferNoSpace, LinkTransferDirection.incoming),
+        ),
+        'Not enough storage · 2 saved',
+      );
+      final waiting = _running.withStatus(
+        _running.status.copyWith(waiting: true),
+        _start,
+      );
+      expect(linkTransferStatusText(_l10n, waiting), 'Waiting for connection');
     });
 
     test('the summary follows what runs, then what finished', () {
@@ -405,6 +451,44 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('$style: a transfer gives under a press in Material only', (
+      tester,
+    ) async {
+      await _pump(tester, mornye: mornye, transfers: _all);
+      await _settle(tester);
+      final row = _tile('12 songs to Studio');
+      final laid = tester.renderObject<RenderBox>(row).size.width;
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('12 songs to Studio')),
+      );
+      // Frame by frame, as a screen draws.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(tester.getRect(row).width, mornye ? laid : lessThan(laid));
+      await gesture.up();
+      await _settle(tester);
+      expect(tester.getRect(row).width, laid);
+      expect(find.text('Artist · Failed'), findsOneWidget);
+    });
+
+    testWidgets('$style: shows the progress label beside the bar', (
+      tester,
+    ) async {
+      await _pump(tester, mornye: mornye, transfers: [_running]);
+      await _settle(tester);
+      final bar = find.byKey(const ValueKey('link-transfer-progress'));
+      final label = find.text('3 of 12 · 20%');
+      expect(
+        tester.getCenter(label).dy,
+        moreOrLessEquals(tester.getCenter(bar).dy, epsilon: 8),
+      );
+      expect(
+        tester.getRect(label).left,
+        greaterThan(tester.getRect(bar).right),
+      );
+    });
+
     testWidgets('$style: stops an active transfer', (tester) async {
       final cancelled = <String>[];
       await _pump(
@@ -424,6 +508,79 @@ void main() {
       // Stopping does not open the transfer.
       expect(find.text('Song 1'), findsNothing);
     });
+
+    testWidgets('$style: retries the failed songs of a stopped transfer', (
+      tester,
+    ) async {
+      final retried = <(String, List<int>)>[];
+      final container = await _pump(
+        tester,
+        mornye: mornye,
+        transfers: _all,
+        retried: retried,
+      );
+      final retry = find.byKey(const ValueKey('link-transfer-retry'));
+      // The one that ended with a failed song and the one that failed;
+      // none on a running, queued or cancelled transfer.
+      expect(retry, findsNWidgets(2));
+      expect(
+        find.descendant(of: _tile('12 songs from Studio'), matching: retry),
+        findsNothing,
+      );
+
+      // Opened, its one failed song has its own Retry.
+      await tester.tap(find.text('12 songs to Studio'));
+      await _settle(tester);
+      final song = find.byTooltip(_l10n.linkTransfersRetrySong);
+      expect(song, findsOneWidget);
+      await tester.tap(song);
+      await tester.pump();
+      expect(retried.single.$1, _done.id);
+      expect(retried.single.$2, [7]);
+      // All its failed songs went again, so the row gave way.
+      await _settle(tester);
+      expect(find.text('12 songs to Studio'), findsNothing);
+
+      await tester.tap(
+        find.descendant(of: _tile('Only song to Studio'), matching: retry),
+      );
+      await tester.pump();
+      expect(retried.last.$1, _failed.id);
+      expect(retried.last.$2, [0]);
+      expect(container.read(linkTransfersProvider), hasLength(3));
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final (refusal, message, stays) in [
+      (LinkRetryRefusal.disconnected, 'Connect Studio to retry', true),
+      (
+        LinkRetryRefusal.refused,
+        _l10n.linkTransfersRetryRefused('Studio'),
+        true,
+      ),
+      (LinkRetryRefusal.off, _l10n.linkTransfersRetryGone, false),
+    ]) {
+      testWidgets('$style: says why Retry did not start (${refusal.name})', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          mornye: mornye,
+          transfers: [_failed],
+          retried: [],
+          retryRefusal: refusal,
+        );
+        final retry = find.byKey(const ValueKey('link-transfer-retry'));
+        await tester.tap(retry);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text(message), findsOneWidget);
+        expect(find.text('Only song to Studio'), findsOneWidget);
+        // A Retry that can never start is gone.
+        expect(retry, stays ? findsOneWidget : findsNothing);
+        await tester.pump(const Duration(seconds: 4));
+      });
+    }
 
     testWidgets('$style: clears the finished transfers', (tester) async {
       final container = await _pump(tester, mornye: mornye, transfers: _all);
@@ -479,6 +636,110 @@ void main() {
       expect(find.byKey(const ValueKey('link-transfer-stop')), findsNothing);
     });
   }
+
+  for (final mornye in [false, true]) {
+    final style = mornye ? 'Mornye' : 'Material';
+    testWidgets('a narrow $style row keeps its title and a readable bar', (
+      tester,
+    ) async {
+      await _pump(tester, mornye: mornye, transfers: [_running]);
+      final bar = find.byKey(const ValueKey('link-transfer-progress'));
+      final label = find.text('3 of 12 · 20%');
+      final title = find.text('Sending 12 songs to Studio');
+      final stop = find.byKey(const ValueKey('link-transfer-stop'));
+
+      // As a 360 wide phone at the largest interface size.
+      tester.view.physicalSize = const Size(280, 1200);
+      await _settle(tester);
+      // Stop leaves the title's line for the progress line under it.
+      expect(
+        tester.getRect(stop).top,
+        greaterThan(tester.getRect(title).bottom),
+      );
+      expect(tester.getCenter(stop).dy, greaterThan(tester.getRect(bar).top));
+      // The label moves under the bar rather than squeeze it.
+      expect(
+        tester.getRect(label).top,
+        greaterThan(tester.getRect(bar).bottom),
+      );
+      expect(tester.getSize(bar).width, greaterThanOrEqualTo(48));
+      // The title keeps a third line for the device name.
+      expect(tester.widget<Text>(title).maxLines, 3);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a Material row squares its fill onto its open songs', (
+    tester,
+  ) async {
+    await _pump(tester, mornye: false, transfers: [_done]);
+    final row = _tile('12 songs to Studio');
+    final fill = find
+        .descendant(
+          of: find.ancestor(of: row, matching: find.byType(Stack)).first,
+          matching: find.byType(DecoratedBox),
+        )
+        .first;
+    BorderRadius corners() =>
+        (tester.widget<DecoratedBox>(fill).decoration as BoxDecoration)
+            .borderRadius!
+            .resolve(TextDirection.ltr);
+    expect(corners().bottomLeft, isNot(Radius.zero));
+    expect(tester.getRect(fill).bottom, tester.getRect(row).bottom);
+
+    await tester.tap(find.text('12 songs to Studio'));
+    await _settle(tester);
+    // Square, and a point under the songs' own fill, so no seam shows.
+    expect(corners().bottomLeft, Radius.zero);
+    expect(tester.getRect(fill).bottom, tester.getRect(row).bottom + 1);
+
+    await tester.tap(find.text('12 songs to Studio'));
+    await _settle(tester);
+    expect(corners().bottomLeft, isNot(Radius.zero));
+  });
+
+  testWidgets('another phone that shares its music is drawn as a phone', (
+    tester,
+  ) async {
+    Future<List<IconData?>> icons({required String platform}) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(platform),
+          overrides: [
+            linkPhoneClientProvider.overrideWithValue(
+              FakeLinkClient(
+                server: linkTestServer.announced(
+                  platform: platform,
+                  features: [],
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: _theme(false),
+            home: LinkTransferGlyph(
+              transfer: LinkTransfer(
+                direction: LinkTransferDirection.outgoing,
+                peerId: linkTestServer.serverId,
+                peerName: 'Other',
+                entries: _songs(1),
+                status: _done.status,
+                startedAt: _start,
+              ),
+              size: 48,
+            ),
+          ),
+        ),
+      );
+      return [
+        for (final icon in tester.widgetList<AppIcon>(find.byType(AppIcon)))
+          icon.icon,
+      ];
+    }
+
+    expect(await icons(platform: 'android'), isNot(contains(Icons.computer)));
+    expect(await icons(platform: 'macos'), contains(Icons.computer));
+  });
 
   testWidgets('opens at once under reduced motion', (tester) async {
     await _pump(tester, mornye: false, transfers: [_done], reduceMotion: true);
@@ -541,6 +802,30 @@ void main() {
   group('desktop', () {
     setUp(() => debugDesktopPlatformOverride = true);
     tearDown(() => debugDesktopPlatformOverride = null);
+
+    testWidgets('Mornye: Retry is a glyph beside the chevron', (tester) async {
+      final retried = <(String, List<int>)>[];
+      await _pump(tester, mornye: true, transfers: _all, retried: retried);
+      final retry = find.byKey(const ValueKey('link-transfer-retry'));
+      expect(retry, findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: retry,
+          matching: find.byType(DesktopDownloadGlyphButton),
+        ),
+        findsNWidgets(2),
+      );
+      expect(
+        tester.getSize(_tile('12 songs to Studio')).height,
+        DesktopDownloadLayout.rowHeight,
+      );
+      await tester.tap(
+        find.descendant(of: _tile('12 songs to Studio'), matching: retry),
+      );
+      await tester.pump();
+      expect(retried.single.$2, [7]);
+      expect(tester.takeException(), isNull);
+    });
 
     for (final mornye in [false, true]) {
       final style = mornye ? 'Mornye' : 'Material';

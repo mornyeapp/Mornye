@@ -15,7 +15,7 @@ void main() {
   tearDown(() => directory.delete(recursive: true));
 
   test('decodes local file URLs without treating links or flags as files', () {
-    final path = p.join(directory.path, 'Musik 日本語 #1.flac');
+    final path = p.join(directory.path, 'Music 日本語 #1.flac');
     expect(OpenAudioFile.parse(Uri.file(path).toString())?.source, path);
     for (final input in [
       'https://example.com/song.mp3',

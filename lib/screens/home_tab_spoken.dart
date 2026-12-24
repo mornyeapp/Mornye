@@ -46,9 +46,10 @@ String _homeTimeLeft(AppLocalizations l10n, Duration remaining) {
   } else if (minutes < 60) {
     time = l10n.listeningStatsMinutes(minutes);
   } else {
-    final hours = l10n.profileHours('${remaining.inHours}');
-    final rest = minutes % 60;
-    time = rest == 0 ? hours : '$hours ${l10n.listeningStatsMinutes(rest)}';
+    final (hours, rest) = (remaining.inHours, minutes % 60);
+    time = rest == 0
+        ? l10n.profileHours('$hours')
+        : l10n.podcastHoursMinutes(hours, rest);
   }
   return l10n.spokenTimeLeft(time);
 }
@@ -225,10 +226,9 @@ class _HomeStationsShelf extends ConsumerWidget {
         itemCount: stations.length,
         itemBuilder: (context, index) {
           final station = stations[index];
-          // Where it broadcasts from, else what it plays.
           final about = station.country.isNotEmpty
               ? station.country
-              : station.tags.firstOrNull ?? '';
+              : radioStationGenres(station).firstOrNull ?? '';
           final subtitle = about.isEmpty ? label : about;
           return _HomeShelfTile(
             size: coverSize,

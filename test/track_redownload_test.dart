@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +14,8 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/providers/missing_song_files_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
@@ -94,6 +99,42 @@ class _Queue extends DownloadQueueNotifier {
     added.add((track.id, service, keepBoth));
     return 'item-${track.id}';
   }
+
+  final replaced = <(String, String)>[];
+
+  @override
+  void addIndividualTracksToQueue(
+    List<Track> tracks,
+    String service, {
+    String? qualityOverride,
+    List<String> replacesMissingFiles = const [],
+  }) {
+    for (final (index, track) in tracks.indexed) {
+      replaced.add((track.id, replacesMissingFiles[index]));
+    }
+  }
+}
+
+class _RemovedHistory extends DownloadHistoryNotifier {
+  final removed = <String>[];
+
+  @override
+  DownloadHistoryState build() => DownloadHistoryState();
+
+  @override
+  Future<void> removePhysicalFiles(Iterable<String> filePaths) async =>
+      removed.addAll(filePaths);
+}
+
+class _RemovedLibrary extends LocalLibraryNotifier {
+  final removed = <String>[];
+
+  @override
+  LocalLibraryState build() => LocalLibraryState();
+
+  @override
+  Future<void> removePhysicalFiles(Iterable<String> filePaths) async =>
+      removed.addAll(filePaths);
 }
 
 /// The real queue, paused so nothing downloads.
@@ -246,6 +287,9 @@ void main() {
             settingsProvider.overrideWith(_Settings.new),
             extensionProvider.overrideWith(_Extensions.new),
             downloadQueueProvider.overrideWith(() => queue),
+            missingSongFileCheckProvider.overrideWithValue(
+              (paths) async => const {},
+            ),
           ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -290,6 +334,156 @@ void main() {
         find.text('No reliable online match found for this song'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('songs whose file is gone', () {
+    LocalLibraryItem song(String name, {String? isrc}) => LocalLibraryItem(
+      id: name,
+      trackName: name,
+      artistName: 'Artist',
+      albumName: 'Album',
+      filePath: '/gone/$name.flac',
+      scannedAt: DateTime(2026),
+      isrc: isrc,
+      duration: 240,
+    );
+
+    Future<_Queue> run(
+      WidgetTester tester,
+      void Function(BuildContext context, WidgetRef ref) start, {
+      required String asks,
+    }) async {
+      final queue = _Queue();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            extensionProvider.overrideWith(_Extensions.new),
+            downloadQueueProvider.overrideWith(() => queue),
+            missingSongFileCheckProvider.overrideWithValue(
+              (paths) async => paths.toSet(),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) => TextButton(
+                  onPressed: () => start(context, ref),
+                  child: const Text('Start'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Start'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(asks), findsOneWidget);
+      await tester.tap(find.text('Download again').last);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      return queue;
+    }
+
+    testWidgets('queue the reliable matches and count the others', (
+      tester,
+    ) async {
+      results = [_result('catalog:1', 'Song', 'Artist', isrc: 'USAAA2600001')];
+      var queued = 0;
+      final queue = await run(
+        tester,
+        (context, ref) => redownloadMissingSongs(context, [
+          song('Unknown'),
+          song('Song', isrc: 'USAAA2600001'),
+        ], onQueued: () => queued++),
+        asks: 'The files of 2 songs are gone.',
+      );
+      expect(queue.added, isEmpty);
+      expect(queue.replaced, [('catalog:1', '/gone/Song.flac')]);
+      expect(queued, 1);
+      expect(
+        find.text(
+          'Added 1 track to queue. '
+          '1 song without a reliable match stays as it is',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('stay when nothing matches', (tester) async {
+      results = [_result('catalog:3', 'Other Tune', 'Someone Else')];
+      final queue = await run(
+        tester,
+        (context, ref) => redownloadMissingSongs(context, [song('Song')]),
+        asks: 'The file of this song is gone.',
+      );
+      expect(queue.replaced, isEmpty);
+      expect(find.textContaining('The song stays'), findsOneWidget);
+    });
+
+    testWidgets('are replaced by Re-download of one song too', (tester) async {
+      results = [_result('catalog:1', 'Song', 'Artist', isrc: 'USAAA2600001')];
+      final queue = await run(
+        tester,
+        (context, ref) => redownloadTrack(context, ref, _item),
+        asks: 'The file of this song is gone.',
+      );
+      expect(queue.added, isEmpty);
+      expect(queue.replaced, [('catalog:1', _item.filePath)]);
+    });
+
+    test('lose their dead entry once the download is done', () async {
+      final folder = await Directory.systemTemp.createTemp('redownload_');
+      addTearDown(() => folder.delete(recursive: true));
+      final gone = '${folder.path}/gone.flac';
+      final back = File('${folder.path}/back.flac')..writeAsStringSync('song');
+      final history = _RemovedHistory();
+      final library = _RemovedLibrary();
+      final container = ProviderContainer(
+        overrides: [
+          settingsProvider.overrideWith(() => _VariantSettings(true)),
+          extensionProvider.overrideWith(_Extensions.new),
+          downloadQueueProvider.overrideWith(_PausedQueue.new),
+          downloadHistoryProvider.overrideWith(() => history),
+          localLibraryProvider.overrideWith(() => library),
+        ],
+      );
+      addTearDown(container.dispose);
+      const track = Track(
+        id: 'catalog:1',
+        name: 'Song',
+        artistName: 'Artist',
+        albumName: 'Album',
+        duration: 240,
+      );
+      final queue = container.read(downloadQueueProvider.notifier);
+      queue.addIndividualTracksToQueue(
+        [track, track],
+        'example.provider',
+        replacesMissingFiles: [gone, back.path],
+      );
+      final items = container.read(downloadQueueProvider).items;
+      expect(items.map((item) => item.preserveQualityVariant), [false, false]);
+      expect(
+        DownloadItem.fromJson(
+          jsonDecode(jsonEncode(items.first)) as Map<String, dynamic>,
+        ).replacesMissingFile,
+        gone,
+      );
+      queue.updateItemStatus(items.first.id, DownloadStatus.failed);
+      queue.updateItemStatus(items.last.id, DownloadStatus.completed);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // A failed download, and a file that is back, keep their entry.
+      expect(history.removed, isEmpty);
+      queue.updateItemStatus(items.first.id, DownloadStatus.completed);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(history.removed, [gone]);
+      expect(library.removed, [gone]);
     });
   });
 

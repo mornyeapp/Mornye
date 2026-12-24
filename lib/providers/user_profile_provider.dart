@@ -1,8 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/user_profile_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// The already loaded preference cache, scoped to the running app.
+final initialProfilePreferencesProvider = Provider<SharedPreferences?>(
+  (ref) => null,
+);
 
 final userProfileStoreProvider = Provider<UserProfileStore>(
   (ref) => UserProfileStore(),
@@ -13,9 +20,25 @@ final userProfileProvider =
       UserProfileNotifier.new,
     );
 
+/// Home can greet by name while the avatar is still being verified. A
+/// partial profile must never be published to Link or a backup.
+final userProfileNameProvider = Provider<String>((ref) {
+  final name = ref.watch(userProfileProvider.select((p) => p.value?.name));
+  return name ?? ref.read(userProfileProvider.notifier)._storedName;
+});
+
 class UserProfileNotifier extends AsyncNotifier<UserProfile> {
+  String _storedName = '';
+
   @override
-  Future<UserProfile> build() => ref.watch(userProfileStoreProvider).read();
+  FutureOr<UserProfile> build() {
+    final store = ref.watch(userProfileStoreProvider);
+    final preferences = ref.read(initialProfilePreferencesProvider);
+    if (preferences == null) return store.read();
+    final stored = store.readStored(preferences);
+    _storedName = stored.name;
+    return stored.profile;
+  }
 
   Future<void> restoreFromBackup(UserProfile profile) async {
     final path = profile.photoPath;

@@ -25,8 +25,11 @@ import 'package:mornye/widgets/automix_status_badge.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/turn_on_change.dart';
 import 'package:mornye/widgets/mornye_playback_time.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
@@ -35,6 +38,7 @@ import 'package:mornye/widgets/playback_time_builder.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_timeline_pill.dart';
+import 'package:mornye/widgets/slider_hold.dart' show ScrubTime;
 
 const _mornyeTimelinePadding = 28.0;
 
@@ -46,6 +50,36 @@ const _desktopModeIconSize = 24.0;
 /// desktop's plain label.
 Widget _mornyeClock(Widget time, {required bool plain}) =>
     plain ? time : MornyeTimelineText(child: time);
+
+/// The Material phone player's control shapes: a veil of the text colour
+/// keeps the same step from whatever backdrop the cover gives.
+Color playerControlFill(ColorScheme scheme) =>
+    scheme.onSurface.withValues(alpha: 0.16);
+
+/// [scheme] with the phone footer's pill colours: [playerControlFill] at
+/// rest, and a deeper veil of the accent when selected, short of the play
+/// button's solid fill.
+ColorScheme playerControlScheme(ColorScheme scheme) {
+  final selected = scheme.primary.withValues(alpha: 0.4);
+  // A gray cover's white accent turns the veil pale in dark mode; the icon
+  // that reads best on it there is the accent's dark one.
+  final plain = Color.alphaBlend(selected, scheme.surface);
+  return scheme.copyWith(
+    surfaceContainerHigh: playerControlFill(scheme),
+    primaryContainer: selected,
+    onPrimaryContainer:
+        _contrast(scheme.onSurface, plain) >=
+            _contrast(scheme.onPrimaryContainer, plain)
+        ? scheme.onSurface
+        : scheme.onPrimaryContainer,
+  );
+}
+
+double _contrast(Color a, Color b) {
+  final x = a.computeLuminance() + 0.05;
+  final y = b.computeLuminance() + 0.05;
+  return x > y ? x / y : y / x;
+}
 
 class PlayerPlaybackControls extends ConsumerWidget {
   final String mediaId;
@@ -75,8 +109,13 @@ class PlayerPlaybackControls extends ConsumerWidget {
     this.transportTopPadding = 16,
     this.edgeAligned = false,
     this.showPlaybackModes = true,
+    this.phoneLayout = false,
     this.kind = MediaKind.song,
   });
+
+  /// The Material phone player: the transport across the content column and
+  /// pills under the timeline without a solid fill.
+  final bool phoneLayout;
 
   /// What plays. A station shows a Live mark in place of the timeline and
   /// changes station with previous and next; an episode or audiobook file
@@ -103,6 +142,11 @@ class PlayerPlaybackControls extends ConsumerWidget {
     // Mornye's desktop player keeps a compact transport, with shuffle
     // and repeat at the timeline's ends; its phone player has them in the queue.
     final desktopMornye = mornye && edgeAligned;
+    final phone = phoneLayout && !mornye;
+    // Over the artwork the pills take a veil of the text colour, not a
+    // solid fill; the tempo pill reads its fill from the scheme it is given.
+    final quietPill = colorScheme.onSurface.withValues(alpha: 0.08);
+    final controlFill = phone ? playerControlFill(colorScheme) : null;
     final qualityBadges = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -111,9 +155,15 @@ class PlayerPlaybackControls extends ConsumerWidget {
             metadata: metadata,
             colorScheme: colorScheme,
             plain: desktopMornye,
+            fill: phone ? quietPill : null,
+            showsSource: phone,
           ),
         ),
-        PlaybackTempoBadge(colorScheme: colorScheme),
+        PlaybackTempoBadge(
+          colorScheme: phone
+              ? colorScheme.copyWith(surfaceContainerHigh: quietPill)
+              : colorScheme,
+        ),
       ],
     );
     final showModes =
@@ -134,7 +184,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
     // Time runs left to right in every language: the timeline and the
     // transport keep their order in right-to-left layouts, as Material and
     // Apple's guidelines ask for media controls.
-    return Directionality(
+    final controls = Directionality(
       textDirection: TextDirection.ltr,
       child: Column(
         children: [
@@ -244,11 +294,13 @@ class PlayerPlaybackControls extends ConsumerWidget {
                                         ),
                                       )
                                     else
-                                      Text(
+                                      ScrubTime(
                                         spoken
                                             ? formatPlayerClock(elapsedSeconds)
                                             : formatClock(elapsedSeconds),
                                         style: timeStyle,
+                                        scrubbing: preview != null,
+                                        alignment: Alignment.centerLeft,
                                       ),
                                     Expanded(child: Center(child: quality)),
                                     if (mornye)
@@ -268,13 +320,15 @@ class PlayerPlaybackControls extends ConsumerWidget {
                                         ),
                                       )
                                     else
-                                      Text(
+                                      ScrubTime(
                                         spoken
                                             ? formatPlayerClock(
                                                 duration.inSeconds,
                                               )
                                             : formatClock(duration.inSeconds),
                                         style: timeStyle,
+                                        scrubbing: preview != null,
+                                        alignment: Alignment.centerRight,
                                       ),
                                   ],
                                 ),
@@ -391,12 +445,17 @@ class PlayerPlaybackControls extends ConsumerWidget {
             )
           else if (!mornye && materialExpressiveEnabled(context))
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: edgeAligned ? 0 : 16),
+              // A phone's group spans the column of the title, the times
+              // and the footer.
+              padding: EdgeInsets.symmetric(
+                horizontal: edgeAligned ? 0 : (phone ? 28 : 16),
+              ),
               child: ExpressivePlaybackTransport(
                 colorScheme: colorScheme,
                 playing: isPlaying,
                 loading: isLoading,
                 compact: compact,
+                sideFill: controlFill,
                 // Shuffle and repeat line up with the timeline's ends. Without
                 // them, the full-size transport spans the timeline alone.
                 fill:
@@ -426,11 +485,13 @@ class PlayerPlaybackControls extends ConsumerWidget {
                         colorScheme: colorScheme,
                       )
                     : spoken
-                    // Quieter fills than the seconds skips, like the footer's.
+                    // Quieter fills than the seconds skips, like the footer's;
+                    // a phone gives all of them its one veil.
                     ? ExpressiveIconButton(
                         key: const ValueKey('spoken-previous'),
                         foregroundColor: colorScheme.onSurfaceVariant,
-                        backgroundColor: colorScheme.surfaceContainerHigh,
+                        backgroundColor:
+                            controlFill ?? colorScheme.surfaceContainerHigh,
                         tooltip: previousTooltip,
                         icon: const Icon(Icons.skip_previous),
                         onPressed: controller.previous,
@@ -445,7 +506,8 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ? ExpressiveIconButton(
                         key: const ValueKey('spoken-next'),
                         foregroundColor: colorScheme.onSurfaceVariant,
-                        backgroundColor: colorScheme.surfaceContainerHigh,
+                        backgroundColor:
+                            controlFill ?? colorScheme.surfaceContainerHigh,
                         tooltip: nextTooltip,
                         icon: const Icon(Icons.skip_next),
                         onPressed: controller.next,
@@ -621,6 +683,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
         ],
       ),
     );
+    // A phone slides and fades the whole row during a player drag. Keep its
+    // buttons painted while the timeline still updates independently.
+    return phone ? RepaintBoundary(child: controls) : controls;
   }
 }
 
@@ -684,6 +749,22 @@ _watchPlaybackMode(
     icon: icon,
     tooltip: tooltip,
     onPressed: onPressed,
+  );
+}
+
+/// Shuffle and repeat turn once when switched on; repeat's glyph pops when
+/// it changes between all and one. Autoplay keeps its glyph still.
+Widget _modeGlyph(
+  PlayerPlaybackMode mode,
+  bool selected,
+  IconData icon,
+  Widget glyph,
+) {
+  if (mode == PlayerPlaybackMode.autoplay) return glyph;
+  return TurnOnChange(
+    value: selected,
+    when: (_, on) => on == true,
+    child: GlyphSwap(value: icon, child: glyph),
   );
 }
 
@@ -754,7 +835,8 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
       iconSize: iconSize,
       selected: selected,
       tooltip: tooltip,
-      icon: Icon(icon),
+      // Converted here: the button converts only a bare Icon.
+      icon: _modeGlyph(mode, selected, icon, symbolIconWidget(Icon(icon))),
       // Each fill takes its own content role: primary on primaryContainer
       // turns white on light gray with a neutral cover scheme.
       foregroundColor: selected
@@ -772,17 +854,24 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
   }
 }
 
-/// Shuffle and repeat as one connected button group in the Material phone
+/// Shuffle and repeat as one connected button group in the Material
 /// player's footer: round outer ends, small inner corners and a hairline
 /// gap, like the Library toolbar. A selected segment fills its own shape
 /// instead of morphing, and a pressed one widens while the other yields.
 class PlayerPlaybackModeToolbar extends StatefulWidget {
-  const PlayerPlaybackModeToolbar({super.key, required this.colorScheme});
+  const PlayerPlaybackModeToolbar({
+    super.key,
+    required this.colorScheme,
+    this.width = segmentWidth,
+  });
 
   /// Width of each segment at rest; the footer's lone buttons match it.
   static const segmentWidth = 56.0;
 
   final ColorScheme colorScheme;
+
+  /// Width of each segment, narrower than [segmentWidth] on a narrow footer.
+  final double width;
 
   @override
   State<PlayerPlaybackModeToolbar> createState() =>
@@ -791,10 +880,9 @@ class PlayerPlaybackModeToolbar extends StatefulWidget {
 
 class _PlayerPlaybackModeToolbarState extends State<PlayerPlaybackModeToolbar>
     with ExpressivePressSquish {
-  static const _segmentWidth = PlayerPlaybackModeToolbar.segmentWidth;
-
   @override
   Widget build(BuildContext context) {
+    final segmentWidth = widget.width;
     final tokens = context.tokens;
     final height = tokens.minTouchTarget;
     final outer = Radius.circular(height / 2);
@@ -803,8 +891,8 @@ class _PlayerPlaybackModeToolbarState extends State<PlayerPlaybackModeToolbar>
     Widget slot(int index, PlayerPlaybackMode mode, BorderRadiusGeometry ends) {
       final pressed = pressedIndex;
       final width = !expressive || pressed == null
-          ? _segmentWidth
-          : _segmentWidth *
+          ? segmentWidth
+          : segmentWidth *
                 (pressed == index ? 1 + squishRatio : 1 - squishRatio);
       final motion = pressMotion;
       return pressSlot(
@@ -895,13 +983,18 @@ class _PlaybackModeSegment extends ConsumerWidget {
               customBorder: shape,
               onTap: onPressed,
               child: Center(
-                child: AppIcon(
+                child: _modeGlyph(
+                  mode,
+                  selected,
                   icon,
-                  size: 24,
-                  color: Color.lerp(
-                    colorScheme.onSurfaceVariant,
-                    colorScheme.onPrimaryContainer,
-                    fill,
+                  AppIcon(
+                    icon,
+                    size: 24,
+                    color: Color.lerp(
+                      colorScheme.onSurfaceVariant,
+                      colorScheme.onPrimaryContainer,
+                      fill,
+                    ),
                   ),
                 ),
               ),
@@ -920,10 +1013,19 @@ class _QualityBadge extends ConsumerWidget {
   /// The desktop player's plain 10 pt label, with no plate behind it.
   final bool plain;
 
+  /// Material's pill fill in place of `surfaceContainerHigh`.
+  final Color? fill;
+
+  /// The sheet names where a network song comes from, as the phone player
+  /// leaves that line off its face.
+  final bool showsSource;
+
   const _QualityBadge({
     required this.metadata,
     required this.colorScheme,
     this.plain = false,
+    this.fill,
+    this.showsSource = false,
   });
 
   @override
@@ -973,7 +1075,7 @@ class _QualityBadge extends ConsumerWidget {
             ? null
             : mornye
             ? colorScheme.onSurface.withValues(alpha: 0.10)
-            : colorScheme.surfaceContainerHigh,
+            : fill ?? colorScheme.surfaceContainerHigh,
         borderRadius: radius,
       ),
       child: Row(
@@ -1014,20 +1116,26 @@ class _QualityBadge extends ConsumerWidget {
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: () => showAudioInfoSheet(
-              context,
-              metadata: metadata,
-              linkSources: ProviderScope.containerOf(
+        // It gives under a press, as the speed pill beside it.
+        child: PhonePressable(
+          builder: (context, onPress) => Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: () => showAudioInfoSheet(
                 context,
-                listen: false,
-              ).read(linkSourceNamesProvider),
+                metadata: metadata,
+                linkSources: ProviderScope.containerOf(
+                  context,
+                  listen: false,
+                ).read(linkSourceNamesProvider),
+                showsSource: showsSource,
+              ),
+              onHighlightChanged: onPress,
+              // A pointer needs no 44 pt band; the plain label stays on its
+              // line.
+              child: plain ? badge : PlayerTimelinePillBox(child: badge),
             ),
-            // A pointer needs no 44 pt band; the plain label stays on its line.
-            child: plain ? badge : PlayerTimelinePillBox(child: badge),
           ),
         ),
       ),

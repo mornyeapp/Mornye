@@ -5,17 +5,30 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
+import 'package:mornye/providers/collection_track_sort_provider.dart';
+import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/lyrics_output_offset_provider.dart';
+import 'package:mornye/providers/playlist_order_provider.dart';
+import 'package:mornye/providers/podcast_episode_sort_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/learning_backup.dart';
+import 'package:mornye/services/song_tempo_store.dart';
+import 'package:mornye/widgets/desktop/desktop_commands.dart'
+    show DesktopBindings, desktopBindings;
 
 /// Reads a provider, as `WidgetRef.read` and `ProviderContainer.read` do.
 typedef BackupProviderReader = T Function<T>(ProviderListenable<T> provider);
@@ -66,6 +79,137 @@ Future<bool> restoreListeningBackup(
     restored = true;
   }
   return restored;
+}
+
+/// The theme's entry among a backup's choices.
+const themeBackupKey = 'theme_settings';
+
+/// The theme, Home pins, computer shortcuts, equalizer, lyrics timing and
+/// song speeds (with [settings]), the song orders of albums and playlists and
+/// the order of the playlists (with [collections]) and the episode orders of
+/// shows (with [listening]), as they are stored.
+Future<Map<String, dynamic>> exportChoicesBackup({
+  required bool settings,
+  required bool collections,
+  required bool listening,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  return {
+    if (settings) ...{
+      themeBackupKey: ?ThemeNotifier.exportStored(prefs),
+      SongTempoStore.backupKey: ?await SongTempoStore.instance.exportJson(),
+    },
+    for (final key in [
+      if (settings) ...[
+        HomePinsNotifier.prefsKey,
+        DesktopBindings.prefsKey,
+        EqualizerController.storageKey,
+        EqualizerController.outputsStorageKey,
+        kSongLyricsOffsetsKey,
+        kLyricsOutputOffsetsKey,
+      ],
+      if (collections) ...[
+        AlbumTrackChoices.prefsKey,
+        CollectionTrackSorts.prefsKey,
+        PlaylistOrderNotifier.prefsKey,
+      ],
+      if (listening) PodcastEpisodeSorts.prefsKey,
+    ])
+      key: ?prefs.getString(key),
+  };
+}
+
+/// Check each preference before replacing the local copy. An empty list or
+/// map is intentional, while a damaged entry leaves that preference alone.
+bool _validChoice(String key, String saved) {
+  final Object? value;
+  try {
+    value = jsonDecode(saved);
+  } on FormatException {
+    return false;
+  }
+  switch (key) {
+    case HomePinsNotifier.prefsKey:
+      return value is List &&
+          value.every((entry) => HomePin.fromJson(entry) != null);
+    case AlbumTrackChoices.prefsKey:
+      final sorts = AlbumTrackSort.values.asNameMap();
+      return value is Map &&
+          value.values.every((entry) {
+            if (entry is! Map || !sorts.containsKey(entry['sort'])) {
+              return false;
+            }
+            final custom = entry['custom'];
+            return custom == null ||
+                (custom is List && custom.every((song) => song is String));
+          });
+    case CollectionTrackSorts.prefsKey:
+      final sorts = CollectionTrackSort.values.asNameMap();
+      return value is Map && value.values.every(sorts.containsKey);
+    case PlaylistOrderNotifier.prefsKey:
+      if (value is! Map) return false;
+      final sort = value['sort'];
+      final ids = value['ids'];
+      return (sort == null ||
+              PlaylistSort.values.asNameMap().containsKey(sort)) &&
+          ids is List &&
+          ids.every((id) => id is String);
+    default:
+      return false;
+  }
+}
+
+/// Puts back what [exportChoicesBackup] saved, for the running app too. A
+/// choice the backup does not hold stays as it is.
+Future<void> restoreChoicesBackup(
+  BackupProviderReader read,
+  BackupBundle bundle,
+) async {
+  Future<void> restore(
+    String key,
+    Future<void> Function(String saved) apply,
+  ) async {
+    final saved = bundle.choices[key];
+    if (saved is String && _validChoice(key, saved)) await apply(saved);
+  }
+
+  await restore(
+    HomePinsNotifier.prefsKey,
+    read(homePinsProvider.notifier).restoreFromBackup,
+  );
+  // These read their own format and leave a damaged entry out.
+  final ownFormats = <String, Future<void> Function(String saved)>{
+    DesktopBindings.prefsKey: desktopBindings.restoreFromBackup,
+    themeBackupKey: (saved) =>
+        read(themeProvider.notifier).restoreFromBackup(saved),
+    EqualizerController.storageKey: (saved) =>
+        read(equalizerProvider.notifier).restoreFromBackup(saved),
+    EqualizerController.outputsStorageKey: (saved) =>
+        read(equalizerProvider.notifier).restoreOutputsFromBackup(saved),
+    kSongLyricsOffsetsKey: (saved) => read(
+      songLyricsOffsetsProvider.notifier,
+    ).applySynced(decodeSongLyricsOffsets(saved)),
+    kLyricsOutputOffsetsKey: (saved) =>
+        read(lyricsOutputOffsetsProvider.notifier).restoreFromBackup(saved),
+    SongTempoStore.backupKey: SongTempoStore.instance.restoreFromBackup,
+    PodcastEpisodeSorts.prefsKey: (saved) =>
+        read(podcastEpisodeSortsProvider.notifier).restoreFromBackup(saved),
+  };
+  for (final MapEntry(:key, value: apply) in ownFormats.entries) {
+    if (bundle.choices[key] case final String saved) await apply(saved);
+  }
+  await restore(
+    AlbumTrackChoices.prefsKey,
+    read(albumTrackChoicesProvider.notifier).restoreFromBackup,
+  );
+  await restore(
+    CollectionTrackSorts.prefsKey,
+    read(collectionTrackSortsProvider.notifier).restoreFromBackup,
+  );
+  await restore(
+    PlaylistOrderNotifier.prefsKey,
+    read(playlistOrderProvider.notifier).restoreFromBackup,
+  );
 }
 
 /// The categories a backup holds. The defaults are the manual backup's
@@ -130,6 +274,11 @@ Future<File> writeAppBackup(
     radio: listening?.radio ?? const {},
     podcasts: listening?.podcasts ?? const {},
     audiobooks: listening?.audiobooks ?? const {},
+    choices: await exportChoicesBackup(
+      settings: selection.settings,
+      collections: selection.collections,
+      listening: selection.listening,
+    ),
     writeLearning: selection.learning ? writeLearningBackup : null,
     outputDirectory: outputDirectory,
   );

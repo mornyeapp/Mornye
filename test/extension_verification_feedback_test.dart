@@ -89,6 +89,38 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('two different providers open one host-owned verification page', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var launches = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'completeExtensionSessionGrant') return true;
+      expect(call.method, 'getExtensionPendingAuth');
+      return {
+        'auth_url': 'https://example.invalid/verify?state=sample',
+        'verification_owner': 'provider-a',
+      };
+    });
+    messenger.setMockMethodCallHandler(browser, (_) async {
+      launches++;
+      unawaited(
+        PlatformBridge.completeExtensionSessionGrant('provider-a', 'grant'),
+      );
+      return true;
+    });
+    await showApp(tester);
+    final results = await tester.runAsync(
+      () => Future.wait([
+        for (final id in ['provider-a', 'provider-b'])
+          openVerificationAndAwaitGrant(id, browserMode: 'external'),
+      ]).timeout(const Duration(seconds: 3)),
+    );
+    expect(launches, 1);
+    expect(results, [true, true]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final blockedStep in [
     'pending lookup',
     'browser launch',

@@ -50,6 +50,12 @@ class AlbumGap {
   /// How many songs the album has in all, when its tags agree on it.
   final int? expected;
 
+  /// How many songs are missing, when [expected] is known.
+  int? get missing => switch (expected) {
+    final total? when total > slots.length => total - slots.length,
+    _ => null,
+  };
+
   /// The (disc, track number) places the Library holds.
   final Set<(int, int)> slots;
 

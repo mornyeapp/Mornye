@@ -13,6 +13,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 
+import 'support/selection_actions.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.zarz.mornye/backend');
@@ -95,13 +97,16 @@ void main() {
               tester.element(find.byType(SelectionBottomBar)),
             );
             Future<void> openConfirmation() async {
-              final action = find.text(
-                remove
-                    ? l10n.selectionRemoveReplayGainCount(1)
-                    : l10n.selectionReplayGainCount(1),
-              );
-              await tester.ensureVisible(action);
-              await tester.tap(action);
+              // The refreshed bar lists it under More, named as a song's
+              // own action; Mornye's panel shows the count.
+              final label = mornye
+                  ? remove
+                        ? l10n.selectionRemoveReplayGainCount(1)
+                        : l10n.selectionReplayGainCount(1)
+                  : remove
+                  ? l10n.trackRemoveReplayGain
+                  : l10n.trackReplayGain;
+              await tapSelectionAction(tester, label);
               await tester.pumpAndSettle();
               expect(find.byType(SelectionBottomBar), findsNothing);
               expect(find.byType(AppAlertDialog), findsOneWidget);

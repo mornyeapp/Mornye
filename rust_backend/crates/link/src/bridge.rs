@@ -4,11 +4,15 @@
 //! and waits for the app's `linkReply`. The server's other events
 //! (`linkMessage`, `linkClients`, `linkPaired`, `linkPairingEnded`,
 //! `linkPairRequest`, `linkPairRequestEnded`) go to the same [`Emitter`]
-//! unchanged.
+//! unchanged. `linkPairStart`, `linkPairConfirm` and `linkPairVerify`, and
+//! `linkPairCommit` and `linkPairCode`, are the phone's half of pairing with
+//! another device's server.
 //!
 //! Call every method from a plain thread, not from inside an async task:
 //! starting and stopping the server builds and shuts down its own runtime.
 
+use crate::compare;
+use crate::pair_client::PairClient;
 use crate::{Host, HostError, LinkConfig, LinkServer, Tuning};
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
@@ -123,6 +127,7 @@ pub struct AppBridge {
     /// The subnets of "Trust this network", kept across restarts of the
     /// server; empty when off.
     trusted_networks: Mutex<Vec<String>>,
+    pair_client: PairClient,
 }
 
 impl AppBridge {
@@ -135,6 +140,7 @@ impl AppBridge {
             }),
             server: Mutex::new(None),
             trusted_networks: Mutex::default(),
+            pair_client: PairClient::default(),
         }
     }
 
@@ -161,12 +167,18 @@ impl AppBridge {
             }
             "linkDevices" => self.devices(paths),
             "linkRevoke" => self.revoke(paths, args),
+            "linkSetPermissions" => self.set_permissions(paths, args),
             "linkCreateKey" => self.create_key(args),
             "linkReply" => self.reply(args),
             "linkSend" => self.send(args),
             "linkEmbeddedPictures" => self.embedded_pictures(args),
             "linkSetTrustNetwork" => self.set_trust_network(args),
             "linkAnswerPairRequest" => self.answer_pair_request(args),
+            "linkPairStart" => self.pair_start(args),
+            "linkPairConfirm" => self.pair_confirm(args),
+            "linkPairVerify" => self.pair_verify(args),
+            "linkPairCommit" => pair_commit(args),
+            "linkPairCode" => pair_code(args),
             _ => Err(BridgeError::Invalid(format!("Unknown method: {method}"))),
         }
     }
@@ -294,6 +306,22 @@ impl AppBridge {
         revoked.map(|()| Value::Null).map_err(BridgeError::Failure)
     }
 
+    /// `linkSetPermissions {"deviceId", "permissions": [names]}`:
+    /// `{"permissions"}`, what the device may do now, each permission with
+    /// what it needs. Unknown names are skipped. Works while stopped too.
+    pub fn set_permissions(&self, paths: &BridgePaths, args: &Value) -> BridgeResult {
+        let device_id = required(args, "deviceId")?;
+        let names = args.get("permissions").and_then(strings).ok_or_else(|| {
+            BridgeError::Invalid("permissions must be a list of strings".to_owned())
+        })?;
+        let granted = crate::Permissions::from_names(names.iter().map(String::as_str));
+        match self.current() {
+            Some(server) => server.set_permissions(device_id, granted),
+            None => crate::set_permissions_stored(&state_dir(paths)?, device_id, granted),
+        }
+        .map_err(BridgeError::Failure)
+    }
+
     /// `linkCreateKey {"name"}`.
     pub fn create_key(&self, args: &Value) -> BridgeResult {
         self.running()?
@@ -354,7 +382,7 @@ impl AppBridge {
 
     /// `linkSetTrustNetwork {"trust": bool, "subnets"?: [string]}`:
     /// `{"subnets"}`, the networks whose new phones now pair through
-    /// `pair/request` without asking. `trust` without `subnets` takes the
+    /// `pair/reveal` without asking. `trust` without `subnets` takes the
     /// private networks this computer is on now; `subnets` restores saved
     /// ones. Works while stopped; the next start keeps it.
     pub fn set_trust_network(&self, args: &Value) -> BridgeResult {
@@ -397,6 +425,42 @@ impl AppBridge {
         }
     }
 
+    /// `linkPairStart {"method", "secret", "deviceId", "serverId",
+    /// "fingerprint"}`: `{"exchange", "message"}`, the message to send with
+    /// `pair/start`. `fingerprint` is the certificate this phone saw itself.
+    pub fn pair_start(&self, args: &Value) -> BridgeResult {
+        self.pair_client
+            .start(
+                required(args, "method")?,
+                required(args, "secret")?,
+                required(args, "deviceId")?,
+                required(args, "serverId")?,
+                required(args, "fingerprint")?,
+            )
+            .map_err(BridgeError::Failure)?
+            .map(|(exchange, message)| json!({"exchange": exchange, "message": message}))
+            .ok_or_else(|| BridgeError::Invalid("Unknown method".to_owned()))
+    }
+
+    /// `linkPairConfirm {"exchange", "message"}`: `{"confirm"}` for
+    /// `pair/finish`, from the message `pair/start` answered.
+    pub fn pair_confirm(&self, args: &Value) -> BridgeResult {
+        self.pair_client
+            .confirm(required(args, "exchange")?, required(args, "message")?)
+            .map(|confirm| json!({"confirm": confirm}))
+            .ok_or_else(|| BridgeError::Failure("The pairing cannot continue".to_owned()))
+    }
+
+    /// `linkPairVerify {"exchange", "confirm"}`: `{"verified": bool}`,
+    /// whether the confirmation `pair/finish` answered is right.
+    pub fn pair_verify(&self, args: &Value) -> BridgeResult {
+        let verified = self.pair_client.verify(
+            required(args, "exchange")?,
+            text(args, "confirm").unwrap_or(""),
+        );
+        Ok(json!({"verified": verified}))
+    }
+
     /// `linkSend {"deviceId"?, "message"}`: `{"delivered": <int>}`.
     pub fn send(&self, args: &Value) -> BridgeResult {
         let message = args
@@ -414,6 +478,36 @@ impl AppBridge {
 
 /// Stops now when nothing else holds the server, else when the last call
 /// using it returns.
+/// `linkPairCommit {"deviceId", "fingerprint"}`: `{"value", "commitment"}`, a
+/// fresh random value and what to send for it with `pair/request`.
+/// `fingerprint` is the certificate this phone saw itself.
+fn pair_commit(args: &Value) -> BridgeResult {
+    let device_id = required(args, "deviceId")?;
+    let fingerprint = required(args, "fingerprint")?.to_ascii_lowercase();
+    let value = crate::store::random_bytes().map_err(BridgeError::Failure)?;
+    let commitment = compare::commitment(device_id, &fingerprint, &value);
+    Ok(json!({
+        "value": compare::encode(&value),
+        "commitment": compare::encode(&commitment),
+    }))
+}
+
+/// `linkPairCode {"deviceId", "fingerprint", "value", "hostValue"}`:
+/// `{"code"}`, the six digits both screens show.
+fn pair_code(args: &Value) -> BridgeResult {
+    let value = |key: &str| {
+        compare::decode(required(args, key)?)
+            .ok_or_else(|| BridgeError::Invalid(format!("{key} is not a pairing value")))
+    };
+    let code = compare::code(
+        required(args, "deviceId")?,
+        &required(args, "fingerprint")?.to_ascii_lowercase(),
+        &value("value")?,
+        &value("hostValue")?,
+    );
+    Ok(json!({"code": code}))
+}
+
 fn stop(server: Arc<LinkServer>) {
     if let Ok(server) = Arc::try_unwrap(server) {
         server.stop();
@@ -643,6 +737,39 @@ mod tests {
                 "Mornye Link is not running".to_owned()
             ))
         );
+    }
+
+    #[test]
+    fn permissions_are_set_while_stopped() {
+        let (bridge, _) = bridge();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = BridgePaths {
+            app_support_dir: dir.path().to_owned(),
+            ..BridgePaths::default()
+        };
+        let store = crate::store::Store::open(&dir.path().join("link")).unwrap();
+        store.upsert("phone", "Phone", "android", false).unwrap();
+        drop(store);
+        let set = |args: Value| bridge.call(&paths, "linkSetPermissions", &args);
+        assert_eq!(
+            set(json!({"deviceId": "phone", "permissions": ["stream", "catalog", "later"]}))
+                .unwrap(),
+            json!({"permissions": ["catalog", "stream"], "chosen": ["catalog", "stream"]})
+        );
+        // Playing without the Library counts for nothing, but stays chosen.
+        assert_eq!(
+            set(json!({"deviceId": "phone", "permissions": ["stream", "player"]})).unwrap(),
+            json!({"permissions": ["player"], "chosen": ["player", "stream"]})
+        );
+        let entry = &bridge.call(&paths, "linkDevices", &json!({})).unwrap()[0];
+        assert_eq!(entry["permissions"], json!(["player"]));
+        assert_eq!(entry["chosen"], json!(["player", "stream"]));
+        assert!(invalid(set(json!({"deviceId": "phone"}))));
+        assert!(invalid(set(json!({"permissions": []}))));
+        assert!(matches!(
+            set(json!({"deviceId": "nobody", "permissions": []})),
+            Err(BridgeError::Failure(_))
+        ));
     }
 
     #[test]

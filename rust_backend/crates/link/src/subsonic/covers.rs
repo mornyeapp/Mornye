@@ -210,13 +210,14 @@ async fn find_image_lent(
     blocking(move || web.iter().find_map(|path| on_disk(path))).await
 }
 
-/// `path` as the image to serve, when it is a file.
+/// `path` as the image to serve, when it is a picture. The path comes from
+/// library data, so its contents decide, never its name.
 fn on_disk(path: &Path) -> Option<Image> {
     let metadata = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
     Some(Image {
         path: path.to_owned(),
         len: metadata.len(),
-        content_type: sniff(path),
+        content_type: picture_type(path)?,
         stamp: version_stamp(path, &metadata),
     })
 }
@@ -610,27 +611,42 @@ pub(super) fn trim_cache(dir: &Path, keep: usize) -> usize {
     keep
 }
 
-/// The image MIME type from the file's magic bytes, else its extension.
-pub(super) fn sniff(path: &Path) -> &'static str {
+/// The image MIME type from the file's magic bytes.
+fn picture_type(path: &Path) -> Option<&'static str> {
     let mut head = [0u8; 12];
     let read = fs::File::open(path)
         .and_then(|mut file| file.read(&mut head))
         .unwrap_or(0);
     let head = &head[..read];
     if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        return "image/jpeg";
+        return Some("image/jpeg");
     }
     if head.starts_with(b"\x89PNG") {
-        return "image/png";
+        return Some("image/png");
     }
     if head.starts_with(b"GIF8") {
-        return "image/gif";
+        return Some("image/gif");
     }
     if head.len() >= 12 && head.starts_with(b"RIFF") && &head[8..12] == b"WEBP" {
-        return "image/webp";
+        return Some("image/webp");
     }
     if head.starts_with(b"BM") {
-        return "image/bmp";
+        return Some("image/bmp");
+    }
+    if head.len() >= 12 && &head[4..8] == b"ftyp" {
+        return match &head[8..12] {
+            b"avif" | b"avis" => Some("image/avif"),
+            b"heic" | b"heix" | b"mif1" | b"msf1" => Some("image/heic"),
+            _ => None,
+        };
+    }
+    None
+}
+
+/// The MIME type of a cached cover, else its extension's.
+pub(super) fn sniff(path: &Path) -> &'static str {
+    if let Some(found) = picture_type(path) {
+        return found;
     }
     let extension = path
         .extension()

@@ -6,6 +6,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// Room before a form priority row's title for its number.
 const double _formNumberSlot = 28;
@@ -55,9 +56,10 @@ class SliverPriorityPadding extends StatelessWidget {
         sliver: sliver,
       );
     }
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final column = settingsFormColumn(constraints.crossAxisExtent);
+    return SliverLayoutInfoBuilder<double>(
+      select: (constraints) => constraints.crossAxisExtent,
+      builder: (context, width) {
+        final column = settingsFormColumn(width);
         return SliverPadding(
           padding: EdgeInsetsDirectional.only(
             start: column.controls - _formNumberSlot,
@@ -292,7 +294,10 @@ class ReorderablePriorityItem extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final backgroundColor = isDark
+    // Refreshed Material rows take the fill of every other settings group.
+    final backgroundColor = materialRefreshedLayout(context)
+        ? settingsGroupColor(context)
+        : isDark
         ? Color.alphaBlend(
             Colors.white.withValues(alpha: 0.05),
             colorScheme.surface,

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +43,14 @@ class _Player extends MusicPlayerController {
   final queues = <List<PlayableMedia>>[];
   final starts = <int>[];
   final positions = <Duration?>[];
+  final marks = <(Set<String>, bool)>[];
+
+  @override
+  Future<void> followMark(
+    Set<String> ids, {
+    required bool finished,
+    bool pause = false,
+  }) async => marks.add((ids, finished));
 
   @override
   Future<void> playAll(
@@ -369,6 +379,8 @@ void main() {
 
     final actions = container.read(podcastActionsProvider);
     await actions.markPlayed(all.first.episode, true);
+    expect(player.marks.single.$1, {all.first.id});
+    expect(player.marks.single.$2, isTrue);
     await progress.save(
       mediaId: all.last.id,
       kind: MediaKind.episode,
@@ -402,9 +414,11 @@ void main() {
       ['b', 'a'],
     );
 
-    final inProgress = await container
-        .listen(podcastInProgressProvider.future, (_, _) {})
-        .read();
+    final started = container.listen(
+      podcastInProgressProvider.future,
+      (_, _) {},
+    );
+    final inProgress = await started.read();
     expect(inProgress.single.episode.guid, 'b');
     expect(inProgress.single.show.title, 'Example Show');
     final latest = await container
@@ -416,11 +430,13 @@ void main() {
       container.read(podcastDownloadStateProvider(all.last.id)).phase,
       PodcastDownloadPhase.done,
     );
+    expect((await started.read()).single.isDownloaded, isTrue);
     await actions.removeDownload(all.last.episode);
     expect(
       (await episodes(PodcastEpisodesQuery(show.id))).last.isDownloaded,
       isFalse,
     );
+    expect((await started.read()).single.isDownloaded, isFalse);
     expect(
       container.read(podcastDownloadStateProvider(all.last.id)).phase,
       PodcastDownloadPhase.none,
@@ -659,6 +675,47 @@ void main() {
       now = now.add(const Duration(hours: 4));
       await refresher.checkOnResume();
       expect(runs, 2);
+    });
+
+    test('checks again every few hours while the app stays open', () {
+      fakeAsync((async) {
+        var runs = 0;
+        final start = DateTime(2026, 11, 25, 9);
+        final refresher = PodcastRefresher(
+          refreshAll: () async {
+            runs++;
+            return const PodcastRefreshResult();
+          },
+          settings: () => (
+            autoRefresh: true,
+            newEpisodeNotice: false,
+            autoDownload: false,
+            removePlayedDownloads: false,
+          ),
+          notify: (_) async {},
+          download: (_) async {},
+          clock: () => start.add(async.elapsed),
+        );
+
+        async.elapse(const Duration(hours: 7));
+        expect(runs, 0);
+        unawaited(refresher.checkAfterStartup());
+        async.elapse(const Duration(hours: 2, minutes: 59));
+        expect(runs, 1);
+        async.elapse(const Duration(minutes: 1));
+        expect(runs, 2);
+
+        // A check on resume starts the wait anew.
+        async.elapse(const Duration(hours: 2));
+        unawaited(refresher.checkOnResume());
+        async.elapse(const Duration(hours: 1));
+        expect(runs, 3);
+
+        refresher.dispose();
+        expect(async.pendingTimers, isEmpty);
+        async.elapse(const Duration(hours: 9));
+        expect(runs, 3);
+      });
     });
 
     test('newestPerShow keeps the newest of each show', () {

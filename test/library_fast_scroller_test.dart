@@ -1,8 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
 
 void main() {
@@ -10,8 +14,14 @@ void main() {
     required ScrollController controller,
     int itemCount = 400,
     bool mornye = false,
+    double interfaceSize = 1,
   }) => MaterialApp(
     theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+    // The default 800x600 test window would take a tablet's own scale.
+    builder: interfaceSize == 1
+        ? null
+        : (context, child) =>
+              AdaptiveUiScaler(userScale: interfaceSize, child: child!),
     home: Scaffold(
       body: LibraryFastScroller(
         labelAt: (fraction) =>
@@ -37,9 +47,11 @@ void main() {
     TargetPlatform.linux,
   ]) {
     for (final mornye in [false, true]) {
-      testWidgets('one desktop scrollbar on $platform (mornye: $mornye)', (
+      testWidgets('one computer scrollbar on $platform (mornye: $mornye)', (
         tester,
       ) async {
+        debugDesktopPlatformOverride = true;
+        addTearDown(() => debugDesktopPlatformOverride = null);
         final controller = ScrollController();
         addTearDown(controller.dispose);
         final nativeScrollbar = find.byWidgetPredicate(
@@ -51,6 +63,8 @@ void main() {
         await tester.pump();
         expect(thumb(), findsOneWidget);
         expect(nativeScrollbar, findsNothing);
+        final track = tester.getSize(find.byType(LibraryFastScroller)).height;
+        expect(tester.getSize(thumb()).height, 48);
 
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(
@@ -58,12 +72,30 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(controller.position.maxScrollExtent, lessThan(1000));
-        expect(thumb(), findsNothing);
-        expect(nativeScrollbar, findsOneWidget);
-        expect(controller.position.maxScrollExtent, greaterThan(0));
+        // A shorter list has the same bar, as long as the share in view.
+        expect(thumb(), findsOneWidget);
+        expect(nativeScrollbar, findsNothing);
+        final extent = controller.position.maxScrollExtent;
+        expect(extent, greaterThan(0));
+        expect(
+          tester.getSize(thumb()).height,
+          closeTo(track * track / (track + extent), 1),
+        );
         controller.jumpTo(100);
         await tester.pump();
         expect(controller.offset, 100);
+        // Only the pointer brings it out.
+        expect(
+          tester
+              .widget<AnimatedOpacity>(
+                find.descendant(
+                  of: thumb(),
+                  matching: find.byType(AnimatedOpacity),
+                ),
+              )
+              .opacity,
+          0,
+        );
         expect(tester.takeException(), isNull);
       }, variant: TargetPlatformVariant({platform}));
     }
@@ -132,6 +164,41 @@ void main() {
     expect(updates, 3);
     expect(tester.takeException(), isNull);
   });
+
+  for (final size in [0.8, 1.3]) {
+    testWidgets('a quick sweep keeps the thumb with the finger at Interface '
+        'size $size', (tester) async {
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        host(controller: controller, interfaceSize: size),
+      );
+      controller.jumpTo(10);
+      await tester.pump();
+      final gesture = await tester.startGesture(tester.getCenter(thumb()));
+      var time = const Duration(milliseconds: 16);
+      Future<void> sweep() async {
+        time += const Duration(milliseconds: 1);
+        await gesture.moveBy(const Offset(0, 40), timeStamp: time);
+        await tester.pump();
+      }
+
+      // Past the slop and up to full speed, the thumb moves as the finger.
+      for (var i = 0; i < 5; i++) {
+        await sweep();
+      }
+      final from = tester.getCenter(thumb()).dy;
+      for (var i = 0; i < 3; i++) {
+        await sweep();
+      }
+      expect(tester.getCenter(thumb()).dy - from, closeTo(120, 1));
+      await gesture.up();
+      await tester.pump(const Duration(seconds: 2));
+    });
+  }
 
   testWidgets('thumb follows the actual scroll position', (tester) async {
     final controller = ScrollController();
@@ -298,6 +365,104 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  for (final mornye in [false, true]) {
+    testWidgets('a computer\'s pointer at the edge shows the thumb, which '
+        'grows under it (mornye: $mornye)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: mornye
+              ? MornyeTheme.build(Brightness.light)
+              : AppTheme.light(),
+          home: Scaffold(
+            body: LibraryFastScroller(
+              labelAt: (_) => 'November 2026',
+              child: ListView.builder(
+                controller: controller,
+                itemExtent: 56,
+                itemCount: 400,
+                itemBuilder: (context, index) => Text('Row $index'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final (rest, grown) = mornye ? (6.0, 10.0) : (8.0, 12.0);
+      await tester.pumpAndSettle();
+      double shown() => tester
+          .widget<AnimatedOpacity>(
+            find.descendant(
+              of: thumb(),
+              matching: find.byType(AnimatedOpacity),
+            ),
+          )
+          .opacity;
+      double width() => tester
+          .getSize(
+            find.descendant(of: thumb(), matching: find.byType(DecoratedBox)),
+          )
+          .width;
+      expect(shown(), 0);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(400, 300));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(795, 300));
+      await tester.pumpAndSettle();
+      expect(shown(), 1);
+      expect(width(), rest);
+
+      await mouse.moveTo(tester.getCenter(thumb()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(
+        width(),
+        inExclusiveRange(rest, grown),
+        reason: 'it grows, not jumps',
+      );
+      await tester.pumpAndSettle();
+      expect(width(), grown);
+
+      // The thumb stays under the mouse however slowly it is dragged, with a
+      // label no larger than a tooltip.
+      final from = tester.getCenter(thumb());
+      await mouse.down(from);
+      await mouse.moveBy(
+        const Offset(0, 20),
+        timeStamp: const Duration(milliseconds: 16),
+      );
+      await tester.pump();
+      final held = tester.getCenter(thumb()).dy;
+      for (var i = 1; i <= 10; i++) {
+        await mouse.moveBy(
+          const Offset(0, 6),
+          timeStamp: Duration(milliseconds: 16 + i * 100),
+        );
+        await tester.pump();
+      }
+      expect(tester.getCenter(thumb()).dy - held, closeTo(60, 1));
+      final label = find.byKey(const ValueKey('library-scroll-bubble'));
+      expect(tester.getSize(label).height, lessThan(40));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(label, findsNothing);
+
+      // It stays while the pointer is near and goes once it leaves.
+      await mouse.moveTo(const Offset(795, 300));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(width(), rest);
+      expect(shown(), 1);
+      await mouse.moveTo(const Offset(400, 300));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(shown(), 0);
+    });
+  }
+
   testWidgets('short lists show no thumb', (tester) async {
     final controller = ScrollController();
     addTearDown(controller.dispose);
@@ -454,10 +619,19 @@ void main() {
     await gesture.up();
     await tester.pump(const Duration(seconds: 2));
 
-    // An expanded header already puts the body below it; no extra gap is needed.
+    // The expanding header shortens the track without replacing the control.
     inner.jumpTo(0);
-    outer.jumpTo(0);
+    outer.jumpTo(96);
     await tester.pump();
+    final control = tester.widget<GestureDetector>(thumb());
+    final start = tester.getTopLeft(thumb()).dy;
+    for (final offset in [64.0, 32.0, 0.0]) {
+      outer.jumpTo(offset);
+      await tester.pump();
+      expect(tester.widget<GestureDetector>(thumb()), same(control));
+      expect(tester.getTopLeft(thumb()).dy, closeTo(start + 96 - offset, 1));
+    }
+    // An expanded header already puts the body below it; no extra gap is needed.
     final expandedBody = tester.getRect(find.byType(LibraryFastScroller));
     expect(tester.getTopLeft(thumb()).dy, closeTo(expandedBody.top, 1));
     expect(tester.takeException(), isNull);

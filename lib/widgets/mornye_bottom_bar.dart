@@ -188,6 +188,11 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
         _controller.value,
         target,
         _controller.velocity,
+        // Only the 52 pt buttons still stretch at the end of a collapse.
+        // Keep the full-width bar's settling motion when expanding.
+        tolerance: widget.collapsed
+            ? Tolerance(velocity: 0.02 / MotionPace.timeScale)
+            : Tolerance.defaultTolerance,
         snapToEnd: true,
       ),
     );

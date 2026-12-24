@@ -57,6 +57,13 @@ extension _SetupScreenDesktop on _SetupScreenState {
       title: context.l10n.appName,
       titleSize: 26,
       message: context.l10n.setupDownloadInFlac,
+      child: _backupRestored
+          ? _buildRestoredNote(colorScheme, fontSize: 13)
+          : DesktopPushButton(
+              label: context.l10n.setupRestoreBackup,
+              busy: _restoringBackup,
+              onPressed: _isLoading ? null : _restoreBackup,
+            ),
     );
   }
 
@@ -104,6 +111,22 @@ extension _SetupScreenDesktop on _SetupScreenState {
             DesktopPushButton(
               label: context.l10n.setupSelectFolder,
               onPressed: _isLoading ? null : _selectDirectory,
+            ),
+          // Says what else choosing this folder does, once it does.
+          if (_folderIsOwnChoice)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  context.l10n.setupFolderLibraryNote,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    height: 1.3,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             ),
           const ExtensionStorageSetting(panel: true),
         ],

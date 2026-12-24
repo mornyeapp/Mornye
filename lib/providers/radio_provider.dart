@@ -242,12 +242,14 @@ class RadioNotifier extends Notifier<RadioState> {
         final updated = saved.copyWith(
           streamUrl: current.streamUrl,
           artUrl: current.artUrl.isEmpty ? null : current.artUrl,
+          region: current.region.isEmpty ? null : current.region,
           codec: current.codec,
           bitrate: current.bitrate,
           hls: current.hls,
         );
         if (updated.streamUrl != saved.streamUrl ||
             updated.artUrl != saved.artUrl ||
+            updated.region != saved.region ||
             updated.codec != saved.codec ||
             updated.bitrate != saved.bitrate ||
             updated.hls != saved.hls) {

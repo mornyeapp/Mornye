@@ -22,9 +22,10 @@
 //! what a sample cannot show: integrity, the real spacing of the samples
 //! and the trace of a lossy codec.
 //!
-//! Only FLAC and PCM WAV are decoded. Anything else is
+//! Only FLAC, ALAC in an MP4 file and PCM WAV are decoded. Anything else is
 //! [`HiResCheckError::Unsupported`], which callers treat as "check skipped".
 
+mod alac;
 mod evidence;
 pub(crate) mod fft;
 mod inspect;
@@ -540,6 +541,7 @@ impl Read for FlacStream<'_> {
 /// than the extension so Android descriptor paths without a suffix work too.
 enum Source<'a> {
     Flac(Box<claxon::FlacReader<FlacStream<'a>>>),
+    Alac(Box<alac::AlacSource<'a>>),
     Wav(WavSource<'a>),
 }
 
@@ -562,6 +564,9 @@ impl<'a> Source<'a> {
         }
         if read >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WAVE" {
             return WavSource::open(file).map(Source::Wav);
+        }
+        if read >= 8 && &head[4..8] == b"ftyp" {
+            return alac::AlacSource::open(file).map(|source| Source::Alac(Box::new(source)));
         }
         Err(HiResCheckError::Unsupported)
     }
@@ -592,6 +597,7 @@ impl<'a> Source<'a> {
     fn sample_rate(&self) -> u32 {
         match self {
             Source::Flac(reader) => reader.streaminfo().sample_rate,
+            Source::Alac(alac) => alac.sample_rate,
             Source::Wav(wav) => wav.sample_rate,
         }
     }
@@ -599,6 +605,7 @@ impl<'a> Source<'a> {
     fn total_frames(&self) -> u64 {
         match self {
             Source::Flac(reader) => reader.streaminfo().samples.unwrap_or(0),
+            Source::Alac(alac) => alac.total_frames,
             Source::Wav(wav) => wav.data_size / wav.frame_bytes(),
         }
     }
@@ -607,6 +614,7 @@ impl<'a> Source<'a> {
     fn declared_bits(&self) -> u32 {
         match self {
             Source::Flac(reader) => reader.streaminfo().bits_per_sample,
+            Source::Alac(alac) => alac.bits,
             Source::Wav(wav) if wav.is_float => 0,
             Source::Wav(wav) => wav.container_bits,
         }
@@ -615,6 +623,7 @@ impl<'a> Source<'a> {
     fn channel_count(&self) -> u32 {
         match self {
             Source::Flac(reader) => reader.streaminfo().channels,
+            Source::Alac(alac) => alac.channels,
             Source::Wav(wav) => wav.channels,
         }
     }
@@ -718,6 +727,9 @@ impl<'a> Source<'a> {
                     }
                     buffer = block.into_buffer();
                 }
+            }
+            Source::Alac(alac) => {
+                alac.analyze_window(start_frame, frames, &mut analysis, plan, check)?
             }
             Source::Wav(wav) => {
                 wav.analyze_window(start_frame, frames, &mut analysis, plan, check)?

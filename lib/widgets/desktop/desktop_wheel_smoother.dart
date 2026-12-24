@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:mornye/widgets/desktop/sliver_wheel_zoom.dart';
 
 /// Turns desktop mouse wheel smoothing off with
 /// `--dart-define=DESKTOP_WHEEL_SMOOTHING=false`.
@@ -23,6 +24,9 @@ const bool kDesktopWheelSmoothing = bool.fromEnvironment(
 /// Touchpads (pan-zoom events), small deltas from high-resolution wheels,
 /// sideways deltas, Shift-held wheels (sideways scrolling), reduced motion
 /// and wheels over a [DesktopWheelPassThrough] pass through untouched.
+///
+/// Over a [SliverWheelZoom] the zoom key decides whether a piece sizes or
+/// scrolls, so there a run drops what is left once that key goes up or down.
 class DesktopWheelSmoother {
   DesktopWheelSmoother({
     required this.dispatch,
@@ -31,6 +35,8 @@ class DesktopWheelSmoother {
     required this.reducedMotion,
     required this.shiftPressed,
     required this.hitsPassThrough,
+    this.hitsZoom = _missesZoom,
+    this.zoomKeyPressed = _noZoomKey,
   });
 
   /// Wires the smoother to [binding]. [dispatch] must hand events to the
@@ -49,8 +55,13 @@ class DesktopWheelSmoother {
           binding.platformDispatcher.accessibilityFeatures.disableAnimations,
       shiftPressed: () => HardwareKeyboard.instance.isShiftPressed,
       hitsPassThrough: (event) => hitsDesktopWheelPassThrough(binding, event),
+      hitsZoom: (event) => hitsDesktopWheelZoom(binding, event),
+      zoomKeyPressed: desktopWheelZoomKeyHeld,
     );
   }
+
+  static bool _missesZoom(PointerScrollEvent event) => false;
+  static bool _noZoomKey() => false;
 
   /// Smallest wheel step that counts as a notch, in logical pixels.
   static const double minNotch = 30;
@@ -76,10 +87,24 @@ class DesktopWheelSmoother {
   final bool Function() shiftPressed;
   final bool Function(PointerScrollEvent event) hitsPassThrough;
 
+  /// Whether a notch lands on a [SliverWheelZoom].
+  final bool Function(PointerScrollEvent event) hitsZoom;
+
+  /// Whether the key that turns the wheel into a zoom there is down.
+  final bool Function() zoomKeyPressed;
+
   PointerScrollEvent? _notch;
   double _pending = 0;
+
+  // The zoom key's state when the run began.
+  bool _zoomKey = false;
   Duration _lastFrame = Duration.zero;
   bool _frameScheduled = false;
+
+  // Whether the rest of the run would now size what it scrolled, or scroll
+  // what it sized. The hit test runs only once the key has changed.
+  bool _zoomKeyTurned(PointerScrollEvent at) =>
+      zoomKeyPressed() != _zoomKey && hitsZoom(at);
 
   /// Returns true when the smoother takes [event] and will send it on in
   /// pieces; false when the caller should handle it as usual.
@@ -97,13 +122,16 @@ class DesktopWheelSmoother {
       if (last.viewId != event.viewId ||
           (last.position - event.position).distance > _moveTolerance) {
         // Finish the old run where it started before scrolling elsewhere.
-        _send(last, _pending);
+        if (!_zoomKeyTurned(last)) _send(last, _pending);
         _pending = 0;
-      } else if (delta.sign != _pending.sign) {
+      } else if (delta.sign != _pending.sign || _zoomKeyTurned(event)) {
         _pending = 0;
       }
     }
-    if (_pending == 0) _lastFrame = now();
+    if (_pending == 0) {
+      _lastFrame = now();
+      _zoomKey = zoomKeyPressed();
+    }
     _notch = event;
     _pending += delta;
     if (!_frameScheduled) {
@@ -131,6 +159,11 @@ class DesktopWheelSmoother {
     if (shiftPressed()) {
       // Scrollable turns a Shift-held vertical delta sideways, so the rest
       // of a vertical notch would scroll a row instead.
+      _pending = 0;
+      _notch = null;
+      return;
+    }
+    if (_zoomKeyTurned(notch)) {
       _pending = 0;
       _notch = null;
       return;

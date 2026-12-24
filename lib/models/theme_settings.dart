@@ -6,6 +6,7 @@ const String kThemeModeKey = 'theme_mode';
 const String kUseDynamicColorKey = 'use_dynamic_color';
 const String kSeedColorKey = 'seed_color';
 const String kUseAmoledKey = 'use_amoled';
+const String kSoftLightBackgroundKey = 'soft_light_background';
 const String kThemeStyleKey = 'theme_style';
 const String kMornyeAccentKey = 'mornye_accent';
 const String kMornyeAccentMovedToBlueKey = 'mornye_accent_moved_to_blue';
@@ -69,6 +70,7 @@ class ThemeSettings {
   final bool useDynamicColor;
   final int seedColorValue;
   final bool useAmoled;
+  final bool softLightBackground;
   final AppThemeStyle style;
   final MornyeAccent mornyeAccent;
   final bool useSystemFont;
@@ -86,6 +88,7 @@ class ThemeSettings {
     this.useDynamicColor = true,
     this.seedColorValue = kDefaultSeedColor,
     this.useAmoled = false,
+    this.softLightBackground = false,
     this.style = AppThemeStyle.material,
     this.mornyeAccent = MornyeAccent.blue,
     this.useSystemFont = false,
@@ -106,6 +109,7 @@ class ThemeSettings {
     bool? useDynamicColor,
     int? seedColorValue,
     bool? useAmoled,
+    bool? softLightBackground,
     AppThemeStyle? style,
     MornyeAccent? mornyeAccent,
     bool? useSystemFont,
@@ -123,6 +127,7 @@ class ThemeSettings {
       useDynamicColor: useDynamicColor ?? this.useDynamicColor,
       seedColorValue: seedColorValue ?? this.seedColorValue,
       useAmoled: useAmoled ?? this.useAmoled,
+      softLightBackground: softLightBackground ?? this.softLightBackground,
       style: style ?? this.style,
       mornyeAccent: mornyeAccent ?? this.mornyeAccent,
       useSystemFont: useSystemFont ?? this.useSystemFont,
@@ -149,6 +154,7 @@ class ThemeSettings {
     kUseDynamicColorKey: useDynamicColor,
     kSeedColorKey: seedColorValue,
     kUseAmoledKey: useAmoled,
+    kSoftLightBackgroundKey: softLightBackground,
     kThemeStyleKey: style.name,
     kMornyeAccentKey: mornyeAccent.name,
     kUseSystemFontKey: useSystemFont,
@@ -168,6 +174,7 @@ class ThemeSettings {
       useDynamicColor: json[kUseDynamicColorKey] as bool? ?? true,
       seedColorValue: json[kSeedColorKey] as int? ?? kDefaultSeedColor,
       useAmoled: json[kUseAmoledKey] as bool? ?? false,
+      softLightBackground: json[kSoftLightBackgroundKey] as bool? ?? false,
       style: themeStyleFromString(json[kThemeStyleKey] as String?),
       mornyeAccent: mornyeAccentFromString(json[kMornyeAccentKey] as String?),
       useSystemFont: json[kUseSystemFontKey] as bool? ?? false,
@@ -194,6 +201,7 @@ class ThemeSettings {
         other.useDynamicColor == useDynamicColor &&
         other.seedColorValue == seedColorValue &&
         other.useAmoled == useAmoled &&
+        other.softLightBackground == softLightBackground &&
         other.style == style &&
         other.mornyeAccent == mornyeAccent &&
         other.useSystemFont == useSystemFont &&
@@ -213,6 +221,7 @@ class ThemeSettings {
       useDynamicColor.hashCode ^
       seedColorValue.hashCode ^
       useAmoled.hashCode ^
+      softLightBackground.hashCode ^
       style.hashCode ^
       mornyeAccent.hashCode ^
       useSystemFont.hashCode ^

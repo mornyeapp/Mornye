@@ -6,6 +6,7 @@ import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_library_reconcile.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -24,8 +25,14 @@ class LinkLibraryJobsState {
 /// Tracks desktop work independently of the sheet that submitted it. A
 /// reconnect fetches finished jobs as well as those still running.
 class LinkLibraryJobsClient extends Notifier<LinkLibraryJobsState> {
+  LinkLibraryJobsClient(this.serverId);
+
+  final String serverId;
   LinkClientApi? _client;
   Timer? _poll;
+  StreamSubscription<Map<String, dynamic>>? _messages;
+  StreamSubscription<LinkConnectionState>? _connections;
+  StreamSubscription<void>? _regranted;
   int _revision = 0;
   bool _refreshing = false;
   final _reconciled = <String>{};
@@ -33,29 +40,59 @@ class LinkLibraryJobsClient extends Notifier<LinkLibraryJobsState> {
 
   @override
   LinkLibraryJobsState build() {
-    _refreshing = false;
+    ref.onDispose(_detach);
+    final provider = linkPairedClientProvider(serverId);
+    ref.listen(provider, (_, client) => _attach(client));
+    _attach(ref.read(provider), building: true);
+    return const LinkLibraryJobsState();
+  }
+
+  void _detach() {
     _revision++;
-    final client = _client = ref.watch(linkPhoneClientProvider);
-    if (client == null) return const LinkLibraryJobsState();
-    final messages = client.messages.listen((message) {
-      if (message['type'] != 'library.job') return;
+    _poll?.cancel();
+    _poll = null;
+    unawaited(_messages?.cancel());
+    unawaited(_connections?.cancel());
+    unawaited(_regranted?.cancel());
+    _regranted = null;
+    _messages = null;
+    _connections = null;
+    _client = null;
+    _refreshing = false;
+  }
+
+  void _startClient(LinkClientApi client) {
+    _messages = client.messages.listen((message) {
+      if (!identical(client, _client) || message['type'] != 'library.job') {
+        return;
+      }
       try {
         _accept(LinkLibraryJob.fromJson(linkLibraryMap(message['job'])));
       } on Object {
-        /* Ignore malformed messages from an older desktop. */
+        // Ignore malformed messages from an older desktop.
       }
     });
-    final connections = client.connectionStates.listen((connection) {
+    _connections = client.connectionStates.listen((connection) {
       _schedulePoll();
       if (connection == LinkConnectionState.connected) unawaited(refresh());
     });
-    ref.onDispose(() {
-      _poll?.cancel();
-      unawaited(messages.cancel());
-      unawaited(connections.cancel());
+    _regranted = linkOnRegranted(client, const {
+      LinkPermission.files,
+    }, () => unawaited(refresh()));
+    Future<void>.microtask(() {
+      if (ref.mounted && identical(client, _client)) return refresh();
     });
-    Future.microtask(refresh);
-    return const LinkLibraryJobsState();
+  }
+
+  void _attach(LinkClientApi? client, {bool building = false}) {
+    if (identical(client, _client)) return;
+    _detach();
+    _client = client;
+    if (!building) state = const LinkLibraryJobsState();
+    if (client == null) {
+      return;
+    }
+    _startClient(client);
   }
 
   Future<void> refresh() async {
@@ -206,7 +243,15 @@ class LinkLibraryJobsClient extends Notifier<LinkLibraryJobsState> {
   }
 }
 
-final linkLibraryJobsProvider =
-    NotifierProvider<LinkLibraryJobsClient, LinkLibraryJobsState>(
+final linkLibraryJobsForServerProvider = NotifierProvider.autoDispose
+    .family<LinkLibraryJobsClient, LinkLibraryJobsState, String>(
       LinkLibraryJobsClient.new,
     );
+
+/// The Devices sheet follows the selected computer. Operations started
+/// from Library stay subscribed to the source computer until they finish.
+final linkLibraryJobsProvider = Provider<LinkLibraryJobsState>((ref) {
+  final client = ref.watch(linkPhoneClientProvider);
+  if (client == null) return const LinkLibraryJobsState();
+  return ref.watch(linkLibraryJobsForServerProvider(client.server.serverId));
+});

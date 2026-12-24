@@ -275,7 +275,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PlayerTrackSwipe.follow(
-          onRelease: (_, travel) => releases.add(travel),
+          onRelease: (_, travel) {
+            releases.add(travel);
+            return false;
+          },
           child: Scaffold(
             body: Center(
               child: SizedBox(

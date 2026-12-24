@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-/// What a remote resource holds, as far as opening a stream goes.
 enum StreamResourceKind {
   /// Audio bytes to play as they come.
   audio,

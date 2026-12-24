@@ -15,15 +15,27 @@ import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show MediaRowColumns, radioStationSkeletonSliver;
 import 'package:mornye/widgets/track_card.dart';
 
 /// The newest episodes across followed shows.
 class PodcastLatestScreen extends ConsumerWidget {
   const PodcastLatestScreen({super.key});
+
+  Future<void> _refresh(BuildContext context, WidgetRef ref) async {
+    final result = await ref.read(podcastsProvider.notifier).refreshAll();
+    if (!context.mounted || result.failures.isEmpty) return;
+    showPodcastMessage(
+      context,
+      context.l10n.podcastRefreshFailed(result.failures.length),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,27 +43,36 @@ class PodcastLatestScreen extends ConsumerWidget {
     final views = latest.value;
     return Scaffold(
       body: AppRefreshIndicator(
-        onRefresh: () => ref.read(podcastsProvider.notifier).refreshAll(),
+        onRefresh: () => _refresh(context, ref),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             AppSliverHeader.page(title: context.l10n.podcastNewEpisodes),
             AppRefreshIndicator.sliver(),
-            if (views == null)
-              const SliverToBoxAdapter(
-                child: TrackListSkeleton(itemCount: 8, underHeader: false),
-              )
-            else if (views.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: PodcastEmptyNote(
-                  icon: Icons.podcasts,
-                  title: context.l10n.podcastEmptyTitle,
-                  message: context.l10n.podcastEmptyMessage,
-                ),
-              )
-            else
-              PodcastEpisodeSliver(views: views, showShowTitle: true),
+            ...fadeLoadedState(
+              context,
+              loading: views == null,
+              key: const ValueKey('podcast-latest-state'),
+              [
+                if (views == null)
+                  podcastListSkeletonSliver(context, count: 8)
+                else if (views.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: PodcastEmptyNote(
+                      icon: Icons.podcasts,
+                      title: context.l10n.podcastEmptyTitle,
+                      message: context.l10n.podcastEmptyMessage,
+                    ),
+                  )
+                else
+                  PodcastEpisodeSliver(
+                    views: views,
+                    showShowTitle: true,
+                    across: true,
+                  ),
+              ],
+            ),
             const NavBarSliverSpacer(),
           ],
         ),
@@ -60,46 +81,76 @@ class PodcastLatestScreen extends ConsumerWidget {
   }
 }
 
-/// A lazy connected run of episode rows, the run itself as the queue.
+/// A lazy connected run of episode rows, the run itself as the queue. A
+/// refreshed wide pane sets it in two columns, read [across] in a long list.
 class PodcastEpisodeSliver extends StatelessWidget {
   const PodcastEpisodeSliver({
     super.key,
     required this.views,
     this.showShowTitle = false,
+    this.across = false,
   });
 
   final List<PodcastEpisodeView> views;
   final bool showShowTitle;
+  final bool across;
 
   @override
-  Widget build(BuildContext context) => SliverPadding(
-    padding: _podcastListPadding(context),
+  Widget build(BuildContext context) => _podcastRows(
+    context,
+    count: views.length,
+    across: across,
+    itemKey: (index) => ValueKey(views[index].id),
+    itemBuilder: (context, index) => PodcastEpisodeRow(
+      view: views[index],
+      queue: views,
+      index: index,
+      showShowTitle: showShowTitle,
+    ),
+  );
+}
+
+/// A connected run of podcast rows. A Mornye computer keeps the Downloads
+/// page's gutter; elsewhere the Radio tab's columns.
+Widget _podcastRows(
+  BuildContext context, {
+  required int count,
+  required bool across,
+  required Key Function(int index) itemKey,
+  required IndexedWidgetBuilder itemBuilder,
+}) {
+  if (!(context.isMornye && isDesktopPlatform)) {
+    return MediaRowColumns(
+      inset: wideListInset(context),
+      count: count,
+      across: across,
+      itemKey: itemKey,
+      itemBuilder: itemBuilder,
+    );
+  }
+  final inset = desktopMediaListInset(context, detail: false);
+  return SliverPadding(
+    padding: EdgeInsetsDirectional.only(start: inset, end: inset - 8),
     sliver: SliverList.builder(
-      itemCount: views.length,
+      itemCount: count,
       itemBuilder: (context, index) => TrackCardSegment.at(
-        key: ValueKey(views[index].id),
+        key: itemKey(index),
         index: index,
-        count: views.length,
-        child: PodcastEpisodeRow(
-          view: views[index],
-          queue: views,
-          index: index,
-          showShowTitle: showShowTitle,
-        ),
+        count: count,
+        child: itemBuilder(context, index),
       ),
     ),
   );
 }
 
-/// A list's side padding: the wide column, and on a Mornye computer the
-/// Downloads page's gutter as well.
-EdgeInsetsGeometry _podcastListPadding(BuildContext context) =>
-    context.isMornye && isDesktopPlatform
-    ? EdgeInsetsDirectional.only(
-        start: desktopMediaListInset(context, detail: false),
-        end: desktopMediaListInset(context, detail: false) - 8,
-      )
-    : EdgeInsets.symmetric(horizontal: wideListInset(context));
+/// A podcast list's rows while they load: the boxed rows of the Radio tab
+/// on a refreshed wide pane, the song list's elsewhere.
+Widget podcastListSkeletonSliver(BuildContext context, {required int count}) =>
+    materialWideLayout(context)
+    ? radioStationSkeletonSliver(context, count: count, across: true)
+    : SliverToBoxAdapter(
+        child: TrackListSkeleton(itemCount: count, underHeader: false),
+      );
 
 /// A lazy connected run of shows found by a search or the chart. A
 /// [ranked] chart numbers its rows on a Mornye computer.
@@ -114,20 +165,13 @@ class PodcastShowSliver extends StatelessWidget {
   final bool ranked;
 
   @override
-  Widget build(BuildContext context) => SliverPadding(
-    padding: _podcastListPadding(context),
-    sliver: SliverList.builder(
-      itemCount: results.length,
-      itemBuilder: (context, index) => TrackCardSegment.at(
-        key: ValueKey(results[index].feedUrl),
-        index: index,
-        count: results.length,
-        child: PodcastShowRow(
-          result: results[index],
-          rank: ranked ? index + 1 : null,
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => _podcastRows(
+    context,
+    count: results.length,
+    across: true,
+    itemKey: (index) => ValueKey(results[index].feedUrl),
+    itemBuilder: (context, index) =>
+        PodcastShowRow(result: results[index], rank: ranked ? index + 1 : null),
   );
 }
 
@@ -137,10 +181,14 @@ class PodcastDirectoryErrorState extends StatelessWidget {
     super.key,
     required this.error,
     required this.onRetry,
+    this.inSection = false,
   });
 
   final Object? error;
   final VoidCallback onRetry;
+
+  /// A shelf of a longer page, where a phone shows the shared notice.
+  final bool inSection;
 
   @override
   Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
@@ -149,6 +197,33 @@ class PodcastDirectoryErrorState extends StatelessWidget {
           action: NetworkDesktopCapsule(
             label: context.l10n.podcastTryAgain,
             onPressed: onRetry,
+          ),
+        )
+      : inSection && materialRefreshedLayout(context)
+      ? Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.tokens.gapLg + wideListInset(context),
+          ),
+          child: ErrorCard(
+            error: podcastDirectoryErrorText(context, error),
+            title: context.l10n.podcastDirectoryErrorTitle,
+            icon: Icons.cloud_off_outlined,
+            inline: true,
+            colorScheme: Theme.of(context).colorScheme,
+            onRetry: onRetry,
+          ),
+        )
+      // The refreshed look names what failed and puts the reason under it.
+      : materialRefreshedLayout(context)
+      ? EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: context.l10n.podcastDirectoryErrorTitle,
+          message: podcastDirectoryErrorText(context, error),
+          action: ExpressiveButton(
+            tonal: true,
+            onPressed: onRetry,
+            icon: const AppIcon(Icons.refresh),
+            child: Text(context.l10n.podcastTryAgain),
           ),
         )
       : EmptyState(
@@ -197,7 +272,7 @@ class PodcastShowsScreen extends ConsumerWidget {
           SliverPadding(
             padding: EdgeInsets.only(top: context.tokens.gapMd),
             sliver: PodcastShowGrid(
-              inset: podcastPageInset(context),
+              inset: podcastShelfInset(context),
               itemCount: shows.length,
               itemBuilder: (context, index) =>
                   podcastFollowedShowTile(context, shows[index]),
@@ -230,28 +305,34 @@ class PodcastChartScreen extends ConsumerWidget {
           AppSliverHeader.page(
             title: title ?? context.l10n.podcastPopularTitle,
           ),
-          if (results != null && results.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: PodcastEmptyNote(
-                icon: Icons.podcasts,
-                title: context.l10n.podcastEmptyTitle,
-              ),
-            )
-          else if (results != null)
-            PodcastShowSliver(results: results, ranked: true)
-          else if (chart.hasError)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: PodcastDirectoryErrorState(
-                error: chart.error,
-                onRetry: () => ref.invalidate(podcastChartProvider(genreId)),
-              ),
-            )
-          else
-            const SliverToBoxAdapter(
-              child: TrackListSkeleton(itemCount: 10, underHeader: false),
-            ),
+          ...fadeLoadedState(
+            context,
+            loading: results == null && !chart.hasError,
+            key: const ValueKey('podcast-chart-state'),
+            [
+              if (results != null && results.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: PodcastEmptyNote(
+                    icon: Icons.podcasts,
+                    title: context.l10n.podcastEmptyTitle,
+                  ),
+                )
+              else if (results != null)
+                PodcastShowSliver(results: results, ranked: true)
+              else if (chart.hasError)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: PodcastDirectoryErrorState(
+                    error: chart.error,
+                    onRetry: () =>
+                        ref.invalidate(podcastChartProvider(genreId)),
+                  ),
+                )
+              else
+                podcastListSkeletonSliver(context, count: 10),
+            ],
+          ),
           const NavBarSliverSpacer(),
         ],
       ),

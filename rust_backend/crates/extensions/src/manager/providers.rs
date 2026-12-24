@@ -19,6 +19,30 @@ impl Priorities {
     }
 }
 
+// Match the filter IDs used by the app's SearchBehavior.filterIdForKind.
+// The label or icon can identify a collection with a custom filter ID.
+fn collection_filter(manifest: &ExtensionManifest, kind: &str) -> Option<String> {
+    let plural = match kind {
+        "album" => "albums",
+        "artist" => "artists",
+        _ => return None,
+    };
+    let search = manifest.search_behavior.as_ref().filter(|s| s.enabled)?;
+    for filter in &search.filters {
+        let id = filter.id.trim();
+        if !id.is_empty()
+            && [id, &filter.label, &filter.icon].iter().any(|part| {
+                let key: String = part.chars().filter(char::is_ascii_alphanumeric).collect();
+                key.eq_ignore_ascii_case(kind) || key.eq_ignore_ascii_case(plural)
+            })
+        {
+            return Some(id.to_owned());
+        }
+    }
+    // Older manifests supported filtered searches without listing the filters.
+    Some(plural.to_owned())
+}
+
 impl ExtensionManager {
     pub(crate) fn metadata_revision(&self) -> u64 {
         self.metadata_revision.load(Ordering::Acquire)
@@ -27,6 +51,7 @@ impl ExtensionManager {
     pub(crate) fn share_providers(
         &self,
         source_id: &str,
+        kind: &str,
     ) -> Result<Vec<mornye_core::metadata::share::Provider>, ManagerError> {
         self.check()?;
         Ok(self
@@ -45,6 +70,7 @@ impl ExtensionManager {
                 id: entry.manifest.name.clone(),
                 display_name: entry.manifest.display_name.clone(),
                 source_dir: entry.source.to_string_lossy().into_owned(),
+                collection_filter: collection_filter(&entry.manifest, kind),
                 capabilities: json!(entry.manifest.capabilities),
             })
             .collect())

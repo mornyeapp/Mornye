@@ -47,6 +47,7 @@ impl Request {
                     provider.id.trim(),
                     provider.display_name.trim(),
                     provider.source_dir.trim(),
+                    provider.collection_filter.as_deref().unwrap_or_default(),
                 ]
                 .join("\x1f")
             })
@@ -67,6 +68,7 @@ pub struct Provider {
     pub id: String,
     pub display_name: String,
     pub source_dir: String,
+    pub collection_filter: Option<String>,
     pub capabilities: Value,
 }
 
@@ -298,6 +300,16 @@ fn select_track(
     result
 }
 
+// A partial album title may omit edition notes, but never part of a number.
+// For example, "Vol. 1" must not match "Vol. 10".
+fn contains_album_title(title: &str, part: &str) -> bool {
+    title.match_indices(part).any(|(at, _)| {
+        !(part.starts_with(char::is_numeric) && title[..at].ends_with(char::is_numeric))
+            && !(part.ends_with(char::is_numeric)
+                && title[at + part.len()..].starts_with(char::is_numeric))
+    })
+}
+
 pub fn select(provider: &Provider, request: &Request, tracks: &[Value]) -> ShareResult {
     let mut result = ShareResult::new(provider);
     if tracks.is_empty() {
@@ -323,14 +335,23 @@ pub fn select(provider: &Provider, request: &Request, tracks: &[Value]) -> Share
     let mut best_score = 0;
     for track in tracks {
         let candidate = normalize(name(track, kind));
+        if candidate.is_empty() || target.is_empty() {
+            continue;
+        }
         let mut score = if is_collection(track, kind) { 25 } else { 0 };
         if candidate == target {
             score += 100;
-        } else if !candidate.is_empty()
-            && !target.is_empty()
-            && (candidate.contains(&target) || target.contains(&candidate))
-        {
-            score += if kind == "album" { 50 } else { 60 };
+        } else if kind == "album" {
+            if !contains_album_title(&candidate, &target)
+                && !contains_album_title(&target, &candidate)
+            {
+                continue;
+            }
+            score += 50;
+        } else if candidate.contains(&target) || target.contains(&candidate) {
+            score += 60;
+        } else {
+            continue;
         }
         if kind == "album" && !artists.is_empty() {
             let candidate_artists = normalize_loose_artist(&format!(
@@ -338,7 +359,9 @@ pub fn select(provider: &Provider, request: &Request, tracks: &[Value]) -> Share
                 text(track, "artists"),
                 text(track, "album_artist")
             ));
-            if candidate_artists.contains(&artists) || artists.contains(&candidate_artists) {
+            if !candidate_artists.is_empty()
+                && (candidate_artists.contains(&artists) || artists.contains(&candidate_artists))
+            {
                 score += 30;
             }
         }
@@ -347,7 +370,7 @@ pub fn select(provider: &Provider, request: &Request, tracks: &[Value]) -> Share
             best = Some(track);
         }
     }
-    let Some(best) = best.filter(|_| best_score >= if kind == "album" { 50 } else { 60 }) else {
+    let Some(best) = best else {
         result.error = format!("{kind} not found");
         return result;
     };
@@ -374,6 +397,7 @@ mod tests {
             id: "example-provider".into(),
             display_name: "Example Provider".into(),
             source_dir: String::new(),
+            collection_filter: None,
             capabilities,
         }
     }
@@ -381,6 +405,30 @@ mod tests {
     fn request(name: &str, artists: &str) -> Request {
         Request::parse(&json!({"name": name, "artists": artists, "type": "track"}).to_string())
             .unwrap()
+    }
+
+    #[test]
+    fn the_same_artist_does_not_make_another_volume_the_requested_album() {
+        let request = Request {
+            kind: "album".into(),
+            name: r#"Example "Collection" Vol. 1"#.into(),
+            artists: "Example Artist".into(),
+            ..Default::default()
+        };
+        let provider = provider(json!({}));
+        let albums = [
+            json!({"item_type":"album", "name":"Example Collection Vol. 2",
+                   "artists":"Example Artist", "external_urls":"https://example.invalid/album/2"}),
+            json!({"item_type":"album", "name":"Example Collection Vol. 10",
+                   "artists":"Example Artist", "external_urls":"https://example.invalid/album/10"}),
+            json!({"item_type":"album", "name":"Example Collection Vol 1",
+                   "artists":"Example Artist", "external_urls":"https://example.invalid/album/1"}),
+        ];
+        for other in &albums[..2] {
+            assert!(!select(&provider, &request, std::slice::from_ref(other)).found);
+        }
+        let result = select(&provider, &request, &albums);
+        assert_eq!(result.url, "https://example.invalid/album/1");
     }
 
     #[test]

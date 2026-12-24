@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/link/features/link_desktop_remote.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 
 import 'support/link_fakes.dart';
@@ -61,12 +62,15 @@ void main() {
     );
     container = ProviderContainer(
       overrides: [
-        linkPhoneClientProvider.overrideWithValue(client),
+        linkPhoneClientProvider.overrideWith(
+          (ref) => ref.watch(linkActiveClientProvider),
+        ),
         linkDesktopRemoteProvider.overrideWith(
           () => LinkDesktopRemote(nowMs: () => now),
         ),
       ],
     );
+    container.read(linkActiveClientProvider.notifier).set(client);
   });
 
   tearDown(() async {
@@ -150,6 +154,64 @@ void main() {
     client.setConnection(LinkConnectionState.disconnected);
     expect(read().connection, LinkConnectionState.disconnected);
   });
+
+  test(
+    'ignores player and download pushes from hosts that are not the destination',
+    () async {
+      await start();
+      final other = FakeLinkClient(
+        server: const LinkServerRecord(
+          serverId: 'server-2',
+          name: 'Other PC',
+          connectionId: 'conn-2',
+          address: 'https://192.0.2.11:8443',
+          fingerprint: '12:34',
+        ),
+      );
+      addTearDown(other.close);
+
+      container.read(linkActiveClientProvider.notifier).set(other);
+      await pumpEventQueue();
+      expect(read().downloads, isEmpty);
+
+      other.push({
+        'type': LinkMessageTypes.playerState,
+        'state': _desktopState(playing: false, positionMs: 90000),
+      });
+      other.push({
+        'type': LinkMessageTypes.downloadsChanged,
+        'items': [
+          {'id': 'other', 'title': 'Other queue', 'status': 'completed'},
+        ],
+      });
+      await pumpEventQueue();
+      expect(read().player?.playing, isFalse);
+      expect(read().player?.positionMs, 90000);
+      expect(read().downloads.map((download) => download.id), ['other']);
+
+      client.push({
+        'type': LinkMessageTypes.playerState,
+        'state': _desktopState(playing: false, positionMs: 91000),
+      });
+      client.push({
+        'type': LinkMessageTypes.downloadsChanged,
+        'items': [
+          {'id': 'stale', 'title': 'Stale queue', 'status': 'completed'},
+        ],
+      });
+      client.push({
+        'type': LinkMessageTypes.downloadsDelta,
+        'items': [
+          {'id': 'stale-delta', 'title': 'Stale delta', 'status': 'completed'},
+        ],
+        'removed': <String>[],
+        'order': ['stale-delta'],
+      });
+      await pumpEventQueue();
+      expect(read().player?.positionMs, 90000);
+      expect(read().downloads.map((download) => download.id), ['other']);
+    },
+  );
 
   test('maps each control to a POST command', () async {
     final remote = await start();
@@ -307,6 +369,40 @@ void main() {
         LinkOps.downloads,
       ]);
       expect(read().downloads.single.id, 'd1');
+    },
+  );
+
+  test(
+    'reads and subscribes again when the host gives the queue back',
+    () async {
+      client.hostPermissions = {LinkPermission.player, LinkPermission.catalog};
+      await start();
+      client.sent.clear();
+      client.gets.clear();
+
+      // Nothing the remote follows came back.
+      client.setHostPermissions({
+        LinkPermission.player,
+        LinkPermission.catalog,
+        LinkPermission.stream,
+      });
+      await pumpEventQueue();
+      expect(client.gets, isEmpty);
+
+      client.setHostPermissions(LinkPermission.all);
+      await pumpEventQueue();
+      expect(client.gets, [LinkOps.state, LinkOps.downloads]);
+      expect(client.sent, [
+        {'type': LinkMessageTypes.downloadsSubscribe, 'deltas': 1},
+      ]);
+
+      // Not while the session is away; the connection reads it all again.
+      client
+        ..setConnection(LinkConnectionState.disconnected)
+        ..setHostPermissions({LinkPermission.catalog});
+      client.setHostPermissions(LinkPermission.all);
+      await pumpEventQueue();
+      expect(client.gets, hasLength(2));
     },
   );
 

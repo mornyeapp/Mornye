@@ -1,22 +1,19 @@
-import 'dart:math' show Random;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_pin.dart';
-import 'package:mornye/models/track.dart';
-import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
-import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 
-/// Opens the menu of [playlist] in the Mornye sidebar at [position]: play
-/// and shuffle, then open, rename and pin, then delete. [onDeleted] runs
+/// Opens the menu of [playlist] in the sidebar at [position]: play,
+/// shuffle and queue, then open, rename and pin, then delete. [onDeleted] runs
 /// once the playlist is gone.
 void showSidebarPlaylistMenu(
   BuildContext context,
@@ -30,42 +27,9 @@ void showSidebarPlaylistMenu(
   final root = Navigator.of(context, rootNavigator: true).context;
   final collections = ref.read(libraryCollectionsProvider.notifier);
 
-  /// The playlist's songs in the order its page lists them.
-  Future<List<Track>> songs() async {
-    await collections.ensurePlaylistLoaded(playlist.id);
-    final entries =
-        ref
-            .read(libraryCollectionsProvider)
-            .playlistById(playlist.id)
-            ?.tracks ??
-        const <CollectionTrackEntry>[];
-    final sort =
-        ref.read(collectionTrackSortsProvider)[playlistTrackSortKey(
-          playlist.id,
-        )] ??
-        CollectionTrackSort.custom;
-    return [
-      for (final entry in sortCollectionEntries(entries, sort)) entry.track,
-    ];
-  }
-
   Future<void> play({required bool shuffle}) async {
     try {
-      final tracks = await songs();
-      if (tracks.isEmpty) return;
-      final player = ref.read(musicPlayerControllerProvider);
-      final playback = ref.read(playbackProvider.notifier);
-      if (shuffle) {
-        // Shuffle turns on after a song starts, as on the playlist's page.
-        await playback.playTrackList(
-          tracks,
-          startIndex: Random().nextInt(tracks.length),
-        );
-        await player.setShuffle(true);
-      } else {
-        await player.setShuffle(false);
-        await playback.playTrackList(tracks);
-      }
+      await playSavedPlaylist(ref, playlist.id, shuffle: shuffle);
     } catch (error) {
       if (root.mounted) showCannotOpenFileSnackBar(root, error);
     }
@@ -87,6 +51,11 @@ void showSidebarPlaylistMenu(
             label: l10n.actionShuffle,
             onSelected: () => play(shuffle: true),
           ),
+        ...trackListQueueActions(
+          root,
+          ref,
+          () => savedPlaylistTracks(ref, playlist.id),
+        ),
       ],
       [
         ContextMenuAction(

@@ -180,6 +180,14 @@ impl Backend {
         if !paths::is_absolute(value) {
             return Err(failure("Output directories must be absolute"));
         }
+        // Folder names come from song details; a step up would leave the
+        // chosen folder.
+        if Path::new(value)
+            .components()
+            .any(|part| part == std::path::Component::ParentDir)
+        {
+            return Err(failure("Output directories must not contain '..'"));
+        }
         let path = paths::resolve(value);
         if path.parent().is_none()
             || overlaps(&path, Path::new(&identity.sources))
@@ -716,6 +724,20 @@ mod tests {
             .initialize_owner(&Args::decode(arguments.to_string().as_bytes(), None).unwrap())
             .unwrap();
         backend
+    }
+
+    #[test]
+    fn output_directories_cannot_step_out_of_the_chosen_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let identity = Identity {
+            sources: "/example/extensions".into(),
+            data: "/example/data".into(),
+            key_hash: String::new(),
+        };
+        let inside = root.path().join("Music").join("Artist..");
+        assert!(Backend::directory_aliases(inside.to_str().unwrap(), &identity).is_ok());
+        let outside = root.path().join("Music").join("..");
+        assert!(Backend::directory_aliases(outside.to_str().unwrap(), &identity).is_err());
     }
 
     #[test]

@@ -110,4 +110,74 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Material phone keeps Convert in reach and the note quiet', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final theme = ThemeData();
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: theme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: BatchConvertSheet(
+              formats: const ['FLAC', 'MP3'],
+              title: 'Convert tracks',
+              confirmLabel: 'Convert now',
+              sourceBitDepth: 24,
+              sourceSampleRate: 96000,
+              onConvert: (_, _, _, _, _) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The lossless note is a plain line, not a tinted slab.
+    final note = find.byKey(const ValueKey('convert-lossless-note'));
+    expect(note, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('Lossless conversion, no quality loss'),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).color ==
+                  theme.colorScheme.primaryContainer,
+        ),
+      ),
+      findsNothing,
+    );
+
+    // More options push the list, not Convert, past the bottom.
+    await tester.tap(find.text('16-bit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dithering'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('Convert now'),
+        matching: find.byType(Scrollable),
+      ),
+      findsNothing,
+    );
+    final options = tester.state<ScrollableState>(
+      find.byType(Scrollable).first,
+    );
+    expect(options.position.maxScrollExtent, greaterThan(0));
+    expect(
+      tester.getRect(find.text('Convert now')).top,
+      greaterThan(tester.getRect(find.byType(Scrollable).first).bottom),
+    );
+    expect(tester.getRect(find.text('Convert now')).bottom, lessThan(844));
+    expect(tester.takeException(), isNull);
+  });
 }

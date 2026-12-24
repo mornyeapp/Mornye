@@ -41,6 +41,26 @@ class DownloadVerificationRetryGuard {
 class DownloadVerificationWaitCoordinator {
   final Map<String, _ActiveDownloadVerificationFlow> _flowsByService = {};
   final Map<String, Completer<void>> _cancellationsByItem = {};
+  Future<void>? _browserTail;
+
+  // Only the browser is serialized. Each service checks its own server
+  // decision when its turn starts and receives its own grant result.
+  Future<bool> _inBrowserOrder(
+    Completer<void> cancellation,
+    Future<bool> Function(Future<void>) start,
+  ) async {
+    final previous = _browserTail;
+    final done = Completer<void>();
+    _browserTail = done.future;
+    try {
+      if (previous != null) await previous;
+      if (cancellation.isCompleted) return false;
+      return await start(cancellation.future);
+    } finally {
+      done.complete();
+      if (identical(_browserTail, done.future)) _browserTail = null;
+    }
+  }
 
   bool hasActiveFlow(String service) =>
       _flowsByService.containsKey(_serviceKey(service));
@@ -52,6 +72,7 @@ class DownloadVerificationWaitCoordinator {
     required String itemId,
     required String service,
     required Future<bool> Function(Future<void> cancellationSignal) startFlow,
+    bool serializeBrowser = false,
   }) {
     final previousCancellation = _cancellationsByItem[itemId];
     if (previousCancellation != null && !previousCancellation.isCompleted) {
@@ -66,7 +87,9 @@ class DownloadVerificationWaitCoordinator {
     if (activeFlow == null) {
       final flowCancellation = Completer<void>();
       final result = Future<bool>.sync(
-        () => startFlow(flowCancellation.future),
+        () => serializeBrowser
+            ? _inBrowserOrder(flowCancellation, startFlow)
+            : startFlow(flowCancellation.future),
       );
       activeFlow = _ActiveDownloadVerificationFlow(
         result: result,

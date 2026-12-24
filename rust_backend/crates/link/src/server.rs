@@ -5,6 +5,7 @@
 
 use crate::pair_requests::PairRequests;
 use crate::pairing::Pairing;
+use crate::permissions::{self, Surface};
 use crate::store::Store;
 use crate::types::{Host, HostError, Shared};
 use crate::ws::Clients;
@@ -40,9 +41,11 @@ pub struct Tuning {
     pub request_timeout: Duration,
     /// How long a pairing PIN stays valid.
     pub pairing_ttl: Duration,
-    /// Minimum time between pairing requests from one address (429).
+    /// Minimum time between the `pair/start` of one address (429).
     pub pair_interval: Duration,
-    /// How long a `pair/request` waits for an answer.
+    /// How long after `pair/start` its `pair/finish` may come.
+    pub pair_session_ttl: Duration,
+    /// How long a phone that asks to pair waits for an answer.
     pub pair_request_ttl: Duration,
     /// How long one `pair/wait` holds the connection at most.
     pub pair_wait: Duration,
@@ -63,6 +66,7 @@ impl Default for Tuning {
             request_timeout: Duration::from_secs(20),
             pairing_ttl: Duration::from_secs(5 * 60),
             pair_interval: Duration::from_secs(1),
+            pair_session_ttl: Duration::from_secs(30),
             pair_request_ttl: Duration::from_secs(2 * 60),
             pair_wait: Duration::from_secs(25),
             ping_interval: Duration::from_secs(20),
@@ -98,6 +102,16 @@ impl State {
         self.local.port()
     }
 
+    /// Queues `message` for `device_id`, or every client, that may receive
+    /// its `type` now. Returns how many clients it was queued for.
+    pub(crate) fn push(&self, device_id: Option<&str>, message: &Value) -> usize {
+        let need = permissions::for_push(permissions::kind(message));
+        self.clients
+            .send_where(device_id, &message.to_string(), |id| {
+                self.store.check(id, Surface::Mornye, need).is_ok()
+            })
+    }
+
     /// `linkClients` with the current client list.
     pub(crate) fn emit_clients(&self) {
         self.shared
@@ -111,7 +125,7 @@ impl State {
             .config
             .features
             .as_ref()
-            .is_some_and(|features| features.iter().any(|f| f == crate::PAIR_REQUEST_FEATURE))
+            .is_some_and(|features| features.iter().any(|f| f == crate::PAIR_COMPARE_FEATURE))
     }
 
     /// `linkPaired` for a device that just paired.

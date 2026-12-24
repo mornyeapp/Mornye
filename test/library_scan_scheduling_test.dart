@@ -96,6 +96,11 @@ class _Database implements LibraryDatabase {
   }
 
   @override
+  Future<void> upsertSource(LocalLibrarySource source) async {
+    sources.add(source);
+  }
+
+  @override
   Future<int> deleteDownloadedRowsForSource(String sourceId) async => 0;
 
   @override
@@ -314,6 +319,15 @@ void main() {
       expect(database.sources.any((s) => s.id == 'active'), isFalse);
     },
   );
+
+  test('a folder keeps the percent sign of its name', () async {
+    final source = await library.addSource(
+      path: 'content://example.documents/tree/card%3AMusic%2F100%25%20Rock',
+      displayName: '',
+    );
+    expect(source.displayName, '100% Rock');
+    expect(source.isRemovable, isTrue);
+  });
 
   test('removing another connection keeps the active scan running', () async {
     final scan = library.startSourceScan('active');

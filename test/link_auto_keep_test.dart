@@ -194,11 +194,15 @@ void main() {
     late Set<String> kept;
     late LinkAutoKeeper keeper;
     late List<int> queued;
+    late bool onWifi;
+    late StreamController<void> network;
 
     setUp(() {
       collections = {};
       kept = {};
       queued = [];
+      onWifi = true;
+      network = StreamController<void>.broadcast();
       keeper = LinkAutoKeeper(
         kept: () async => kept,
         tracksOf: (collection) async =>
@@ -213,11 +217,41 @@ void main() {
           final transfer = receiver.save(songs, onFinished: finished.complete);
           return transfer == null ? Future.value() : finished.future;
         },
+        mayFetch: () async => onWifi,
+        networkChanges: () => network.stream,
         debounce: Duration.zero,
       );
     });
 
-    tearDown(() => keeper.dispose());
+    tearDown(() async {
+      keeper.dispose();
+      await network.close();
+    });
+
+    test('waits for Wi-Fi and starts when it is back', () async {
+      collections = {
+        linkKeptLoved: ['1'],
+      };
+      kept = {linkKeptLoved};
+      onWifi = false;
+      keeper.attach(client);
+      await keeper.idle;
+      expect(queued, isEmpty);
+      expect(network.hasListener, isTrue);
+
+      // Another network that is not Wi-Fi changes nothing.
+      network.add(null);
+      await pumpEventQueue();
+      await keeper.idle;
+      expect(queued, isEmpty);
+
+      onWifi = true;
+      network.add(null);
+      await pumpEventQueue();
+      await keeper.idle;
+      expect(transport.requested, ['1']);
+      expect(network.hasListener, isFalse);
+    });
 
     test(
       'saves the computer songs of kept collections that the phone lacks',

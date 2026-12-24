@@ -8,6 +8,7 @@ import 'package:mornye/services/link/desktop/link_catalog_index.dart';
 import 'package:mornye/services/link/desktop/link_phone_catalogs.dart';
 import 'package:mornye/services/link/desktop/link_phone_sources.dart';
 import 'package:mornye/services/link/link_host_router.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/features/link_phone_library_sync.dart';
 import 'package:mornye/services/link/features/link_phone_files.dart';
@@ -36,6 +37,15 @@ class _LyricsClient extends FakeLinkClient {
 const _phone = 'phone-1';
 
 String _fileId(int i) => i.toRadixString(16).padLeft(32, '0');
+
+/// Waits until [cond] holds (up to 5 s) with real timers, so file I/O can
+/// finish; a fixed number of event-queue turns is not enough on a slow CI.
+Future<void> waitFor(bool Function() cond) async {
+  final end = DateTime.now().add(const Duration(seconds: 5));
+  while (!cond() && DateTime.now().isBefore(end)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
 
 void main() {
   late Directory root;
@@ -80,8 +90,10 @@ void main() {
 
   LinkPhoneSources sources({
     Duration? answerTimeout,
+    Duration preparingLimit = linkTransferProofTimeout,
     Duration lyricsTimeout = const Duration(milliseconds: 250),
     Duration deleteTimeout = const Duration(seconds: 5),
+    bool Function(String sourceId)? withheld,
   }) => LinkPhoneSources(
     catalogs: catalogs,
     index: () => index,
@@ -89,6 +101,7 @@ void main() {
     connectedDevice: (id) =>
         id == sourceId && connected.contains(_phone) ? _phone : null,
     connectedDevices: () => [...connected],
+    withheld: withheld,
     send: (message, deviceId) async {
       sent.add((message: message, deviceId: deviceId));
       return sendOverride == null
@@ -99,6 +112,7 @@ void main() {
     readTags: (path) async =>
         tags[path] ?? (throw const FileSystemException('unreadable')),
     answerTimeout: answerTimeout ?? const Duration(seconds: 15),
+    preparingLimit: preparingLimit,
     lyricsTimeout: lyricsTimeout,
     deleteTimeout: deleteTimeout,
   );
@@ -328,6 +342,11 @@ void main() {
       final phone = sources();
       final name = '${_fileId(1)}.m4a';
       final resolved = phone.resolve(sourceId, name);
+      await waitFor(() => sent.isNotEmpty);
+      expect(
+        phone.onMessage(_phone, {...sendingMessage(name), 'streamable': false}),
+        isTrue,
+      );
       await until(() => sent.isNotEmpty);
       phone.onMessage(_phone, {...sendingMessage(name), 'streamable': false});
       var done = false;
@@ -336,6 +355,54 @@ void main() {
       expect(done, isFalse);
       File('${received.path}/$name').writeAsBytesSync([1, 2, 3, 4, 5, 6]);
       expect(await resolved, '${received.path}${Platform.pathSeparator}$name');
+    });
+
+    test('a phone that does not allow playing its songs says so', () async {
+      final phone = sources();
+      final name = '${_fileId(1)}.flac';
+      final resolved = phone.resolve(sourceId, name);
+      await until(() => sent.isNotEmpty);
+      phone.onMessage(_phone, {
+        'type': LinkMessageTypes.filesFailed,
+        'name': name,
+        'reason': linkForbiddenCode,
+        'permission': 'stream',
+      });
+      await expectLater(
+        resolved,
+        throwsA(
+          isA<LinkRefused>().having(
+            (error) => error.known,
+            'permission',
+            LinkPermission.stream,
+          ),
+        ),
+      );
+    });
+
+    test('a phone this device does not let send its songs is neither played '
+        'nor asked', () async {
+      var allowed = false;
+      final phone = sources(withheld: (id) => id == sourceId && !allowed);
+      final name = '${_fileId(1)}.flac';
+      await expectLater(
+        phone.receive(_phone, name),
+        throwsA(linkError(linkHostForbiddenCode)),
+      );
+      // Not even a copy received before.
+      File('${received.path}/${_fileId(1)}.m4a').writeAsBytesSync([1, 2, 3]);
+      await expectLater(
+        phone.resolve(sourceId, name),
+        throwsA(linkError(linkHostForbiddenCode)),
+      );
+      expect(sent, isEmpty);
+
+      allowed = true;
+      expect(await phone.resolve(sourceId, name), endsWith('.m4a'));
+      File('${received.path}/${_fileId(1)}.m4a').deleteSync();
+      unawaited(phone.resolve(sourceId, name).catchError((Object _) => ''));
+      await until(() => sent.isNotEmpty);
+      phone.close();
     });
 
     test('fails when the phone cannot send the song', () async {
@@ -371,6 +438,60 @@ void main() {
         phone.resolve(sourceId, '${_fileId(1)}.flac'),
         throwsA(linkError('timeout')),
       );
+    });
+
+    test('waits as long as the phone says it is getting the song '
+        'ready', () async {
+      final phone = sources(answerTimeout: const Duration(milliseconds: 60));
+      final name = '${_fileId(1)}.flac';
+      final whole = phone.receive(_phone, name);
+      await until(() => sent.isNotEmpty);
+      // Hashing a large song, say: well past the answer time in all.
+      for (var i = 0; i < 6; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        phone.onMessage(_phone, {'type': linkFilesPreparing, 'name': name});
+        // Another phone's word gives no time.
+        phone.onMessage('phone-2', {'type': linkFilesPreparing, 'name': name});
+      }
+      phone.onMessage(_phone, sendingMessage(name));
+      File('${received.path}/$name').writeAsBytesSync([1, 2, 3, 4, 5, 6]);
+      expect(await whole, endsWith(name));
+
+      // Once it stops saying so, the answer time runs out as before.
+      final other = '${_fileId(2)}.flac';
+      final late = phone.receive(_phone, other);
+      await until(() => sent.length == 2);
+      phone.onMessage(_phone, {'type': linkFilesPreparing, 'name': name});
+      await expectLater(late, throwsA(linkError('timeout')));
+    });
+
+    test('a phone that is getting a song ready for too long fails that '
+        'song', () async {
+      final phone = sources(
+        answerTimeout: const Duration(milliseconds: 60),
+        preparingLimit: const Duration(milliseconds: 250),
+      );
+      final name = '${_fileId(1)}.flac';
+      final hung = phone.receive(_phone, name);
+      hung.ignore();
+      await until(() => sent.isNotEmpty);
+      final watch = Stopwatch()..start();
+      var gone = false;
+      unawaited(hung.then((_) {}, onError: (Object _) => gone = true));
+      // A copy on the phone that never ends, and says so all along.
+      while (!gone && watch.elapsed < const Duration(seconds: 2)) {
+        phone.onMessage(_phone, {'type': linkFilesPreparing, 'name': name});
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await expectLater(
+        hung,
+        throwsA(
+          isA<LinkException>()
+              .having((error) => error.code, 'code', 'timeout')
+              .having((error) => error.message, 'message', contains('ready')),
+        ),
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
     });
 
     test('fails at once while the phone is not connected', () async {
@@ -481,9 +602,11 @@ void main() {
         onProgress: (received, size) => progress.add((received, size)),
       );
       await until(() => sent.isNotEmpty);
+      // A song to keep: sent as it is, and resumed (contract 13.10).
       expect(sent.single.message, {
         'type': LinkMessageTypes.filesRequest,
         'name': name,
+        'keep': true,
       });
       phone.onMessage(_phone, sendingMessage(name));
       var done = false;
@@ -517,6 +640,7 @@ void main() {
       expect(sent.single.message, {
         'type': LinkMessageTypes.filesRequest,
         'name': name,
+        'keep': true,
       });
       phone.onMessage(_phone, sendingMessage(name));
       File('${received.path}/$name').writeAsBytesSync([1, 2, 3, 4, 5, 6]);
@@ -537,6 +661,7 @@ void main() {
       expect(sent.last.message, {
         'type': LinkMessageTypes.filesRequest,
         'name': name,
+        'keep': true,
       });
       phone.onMessage(_phone, sendingMessage(name));
       File('${received.path}/$name').writeAsBytesSync([1, 2, 3, 4, 5, 6]);
@@ -572,6 +697,47 @@ void main() {
         phone.receive(_phone, '../secret.flac'),
         throwsFormatException,
       );
+    });
+
+    test('a song that broke off after it started ends at once and is asked '
+        'for again', () async {
+      final phone = sources();
+      final name = '${_fileId(1)}.flac';
+      // The part a resumable upload keeps does not go away.
+      final part = File('${received.path}/.$name.r${'a' * 32}.part')
+        ..writeAsBytesSync([1, 2, 3]);
+      for (final (reason, code) in [
+        ('unavailable', 'unavailable'),
+        (linkTransferNoSpace, linkTransferNoSpace),
+      ]) {
+        sent.clear();
+        final whole = phone.receive(_phone, name);
+        var ended = false;
+        unawaited(whole.then((_) {}, onError: (Object _) => ended = true));
+        await until(() => sent.isNotEmpty);
+        // Read from its own part only when the phone says so.
+        phone.onMessage(_phone, {...sendingMessage(name), 'resumable': true});
+        await until(() => arriving.written(name) == 3);
+        Map<String, dynamic> failed() => {
+          'type': LinkMessageTypes.filesFailed,
+          'name': name,
+          'reason': reason,
+        };
+        // Another phone saying so changes nothing.
+        phone.onMessage('phone-2', failed());
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(ended, isFalse);
+        phone.onMessage(_phone, failed());
+        await expectLater(
+          whole,
+          throwsA(
+            isA<LinkUploadBrokeOff>().having((e) => e.code, 'code', code),
+          ),
+        );
+        // The next try is a request of its own.
+        expect(sent, hasLength(1));
+      }
+      expect(part.existsSync(), isTrue);
     });
   });
 
@@ -830,7 +996,7 @@ void main() {
         final phone = sources();
         final name = '${_fileId(1)}.flac';
         final pending = phone.metadata(sourceId, name);
-        await pumpEventQueue();
+        await waitFor(() => sent.isNotEmpty);
         expect(sent, hasLength(1));
         final request = sent.single;
         expect(request.deviceId, _phone);

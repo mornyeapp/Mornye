@@ -8,7 +8,6 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/saf_display_path.dart';
@@ -56,10 +55,7 @@ class AudiobookFoldersScreen extends ConsumerWidget {
                 ),
               )
             else if (loaded)
-              SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: wideListInset(context),
-                ),
+              WideListSliverPadding(
                 sliver: SliverList.list(
                   children: [
                     SettingsGroup(
@@ -187,18 +183,22 @@ class _FolderRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final count = ref.watch(
-      audiobooksProvider.select((s) => s.booksIn(folder.id).length),
+      audiobooksProvider.select((s) => s.bookCountIn(folder.id)),
     );
     final failure = ref.watch(
       audiobooksProvider.select((s) => s.failures[folder.id]),
     );
-    final scan = ref.watch(audiobooksProvider.select((s) => s.scan));
-    final scanning = scan.running && scan.folderId == folder.id;
+    final scan = ref.watch(
+      audiobooksProvider.select(
+        (s) =>
+            s.scan.folderId == folder.id ? s.scan : AudiobookScanProgress.idle,
+      ),
+    );
     final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
     final place = _place(folder);
     final network = folder.kind == AudiobookFolderKind.network;
-    final status = scanning
+    final status = scan.running
         ? (scan.total > 0
               ? l10n.audiobookScanReading(scan.read, scan.total)
               : l10n.audiobookScanLooking)
@@ -217,11 +217,7 @@ class _FolderRow extends ConsumerWidget {
           rule: showDivider,
           footer: failure == null
               ? null
-              : _FolderProblem(
-                  folder: folder,
-                  failure: failure,
-                  busy: scan.running,
-                ),
+              : _FolderProblem(folder: folder, failure: failure),
           trailing: NetworkDesktopGlyphButton(
             tooltip: l10n.dialogRemove,
             icon: CupertinoIcons.trash,
@@ -242,11 +238,7 @@ class _FolderRow extends ConsumerWidget {
       showDivider: showDivider,
       footer: failure == null
           ? null
-          : _FolderProblem(
-              folder: folder,
-              failure: failure,
-              busy: scan.running,
-            ),
+          : _FolderProblem(folder: folder, failure: failure),
       trailing: AppIconButton(
         tooltip: l10n.dialogRemove,
         icon: const AppIcon.adaptive(Icons.delete_outline),
@@ -259,18 +251,14 @@ class _FolderRow extends ConsumerWidget {
 /// Why [folder] cannot be read, with the ways out: try the scan again, and
 /// for a folder of this device, pick it again to give the app access.
 class _FolderProblem extends ConsumerWidget {
-  const _FolderProblem({
-    required this.folder,
-    required this.failure,
-    required this.busy,
-  });
+  const _FolderProblem({required this.folder, required this.failure});
 
   final AudiobookFolder folder;
   final AudiobookScanFailure failure;
-  final bool busy;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final busy = ref.watch(audiobooksProvider.select((s) => s.isScanning));
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final onDevice = folder.kind != AudiobookFolderKind.network;

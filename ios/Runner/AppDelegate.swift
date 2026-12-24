@@ -32,6 +32,7 @@ import UniformTypeIdentifiers
     private var audioOutput: AudioOutputBridge?
     private var castOutput: CastOutputPlugin?
     private var linkHost: LinkHostPlugin?
+    private var codeScanner: CodeScannerPlugin?
     private let coreBackend: CoreBackend = createCoreBackend()
     private var pendingSessionGrantEvents: [[String: Any]] = []
 
@@ -40,6 +41,7 @@ import UniformTypeIdentifiers
 
     private var pendingDirectoryPickerResult: FlutterResult?
     private var audioOpenChannel: FlutterMethodChannel?
+    private var appIconChannel: FlutterMethodChannel?
     private var pendingAudio: [[String]] = []
     private var audioOpenReady = false
     private let audioOpenQueue = DispatchQueue(label: "com.zarz.mornye.open_audio", qos: .userInitiated)
@@ -92,7 +94,8 @@ import UniformTypeIdentifiers
     /// Library scans and similar user-started work, by kind. Separate from
     /// downloads so ending one never drops the other's assertion.
     private var backgroundWorkTasks: [String: UIBackgroundTaskIdentifier] = [:]
-    private var libraryBatches: [String: LibraryBatchTask] = [:]
+    private var libraryBatches: [String: ContinuedWorkTask] = [:]
+    private var continuedDownload: ContinuedWorkTask?
 
     /// Strong reference to the in-flight ASWebAuthenticationSession; the
     /// session is deallocated (and its sheet dismissed) without it.
@@ -110,6 +113,75 @@ import UniformTypeIdentifiers
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
 
+    // Icon ids of lib/models/app_icon.dart to the asset catalog's alternate
+    // icon sets; the brand icon is the primary AppIcon.
+    private static let alternateIcons: [String: String] = [
+        "green": "AppIconGreen",
+        "purple": "AppIconPurple",
+        "blue": "AppIconBlue",
+        "red": "AppIconRed",
+        "orange": "AppIconOrange",
+        "pink": "AppIconPink",
+        "ink": "AppIconInk",
+        "holiday": "AppIconHoliday",
+    ]
+
+    private func appIconState() -> [String: Any] {
+        let name = UIApplication.shared.alternateIconName
+        let id = AppDelegate.alternateIcons.first { $0.value == name }?.key ?? "brand"
+        return ["supported": UIApplication.shared.supportsAlternateIcons, "icon": id, "applied": true]
+    }
+
+    // iOS refuses an icon change until the app is active, as during launch.
+    private func whenActive(_ action: @escaping () -> Void) {
+        guard UIApplication.shared.applicationState != .active else {
+            action()
+            return
+        }
+        var observer: NSObjectProtocol?
+        observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            action()
+        }
+    }
+
+    private func configureAppIconChannel(_ messenger: FlutterBinaryMessenger) {
+        let channel = FlutterMethodChannel(name: "com.zarz.mornye/app_icon", binaryMessenger: messenger)
+        appIconChannel = channel
+        channel.setMethodCallHandler { [weak self] call, result in
+            guard let self else { result(nil); return }
+            switch call.method {
+            case "state":
+                result(self.appIconState())
+            case "choose":
+                let name = AppDelegate.alternateIcons[call.arguments as? String ?? ""]
+                let app = UIApplication.shared
+                guard app.supportsAlternateIcons, app.alternateIconName != name else {
+                    result(self.appIconState())
+                    return
+                }
+                // iOS shows its own notice that the icon changed.
+                self.whenActive {
+                    app.setAlternateIconName(name) { error in
+                        DispatchQueue.main.async {
+                            if let error {
+                                NSLog("Could not change the app icon: %@", error.localizedDescription)
+                            }
+                            result(self.appIconState())
+                        }
+                    }
+                }
+            default:
+                result(FlutterMethodNotImplemented)
+            }
+        }
+    }
+
     private func configureFlutterEngine(_ messenger: FlutterBinaryMessenger, registry: FlutterPluginRegistry) {
         let audioChannel = FlutterMethodChannel(name: "com.zarz.mornye/open_audio", binaryMessenger: messenger)
         audioOpenChannel = audioChannel
@@ -124,6 +196,10 @@ import UniformTypeIdentifiers
             self?.activeWindow?.rootViewController
         }
         PlayerWidgetBridge.shared.attach(messenger)
+        AppActionsBridge.shared.attach(messenger)
+        SpotlightIndex.shared.attach(messenger)
+        if #available(iOS 17.0, *) { WorkActivities.shared.takeOver() }
+        configureAppIconChannel(messenger)
         let channel = FlutterMethodChannel(
             name: CHANNEL,
             binaryMessenger: messenger
@@ -182,6 +258,7 @@ import UniformTypeIdentifiers
         audioOutput = AudioOutputBridge(messenger: messenger) { [weak self] in self?.activeWindow }
         castOutput = CastOutputPlugin(messenger: messenger)
         linkHost = LinkHostPlugin(messenger: messenger)
+        codeScanner = CodeScannerPlugin(messenger: messenger) { [weak self] in self?.activeWindow }
     }
 
     /// The window of the foreground scene. Under the UIScene lifecycle the
@@ -323,7 +400,8 @@ import UniformTypeIdentifiers
     }
 
     private func handleMethodCall(call: FlutterMethodCall, result: @escaping FlutterResult) {
-        let osMethods: Set<String> = ["getBackendImplementations", "startWebAuthSession", "beginBackgroundDownloadTask", "endBackgroundDownloadTask",
+        let osMethods: Set<String> = ["getBackendImplementations", "startWebAuthSession",
+            "beginBackgroundDownloadTask", "updateBackgroundDownloadTask", "endBackgroundDownloadTask", "setBackgroundDownloadCover",
             "startBackgroundWork", "updateBackgroundWork", "stopBackgroundWork",
             "pickIosDirectory", "startAccessingIosBookmark", "stopAccessingIosBookmark", "downloadCoverToFile", "releaseMemory", "releaseMemoryUnderPressure",
             "setLibraryCoverCacheDir", "scanLibraryFolderToNDJSONFile", "scanLibraryFolderIncremental",
@@ -372,20 +450,52 @@ import UniformTypeIdentifiers
             // Waiting for applicationDidEnterBackground is too late: iOS may
             // suspend the process before the assertion is granted.
             beginBackgroundDownloadTask()
-            result(nil)
+            let args = call.arguments as? [String: Any] ?? [:]
+            result(continueDownloads(title: args["title"] as? String ?? "")
+                || startActivity(WorkKind.downloads, args))
+            return
+        case "updateBackgroundDownloadTask":
+            let args = call.arguments as? [String: Any] ?? [:]
+            #if compiler(>=6.2)
+            if let task = continuedDownload {
+                task.update(percent: args["progress"] as? Int ?? 0, subtitle: args["text"] as? String ?? "",
+                            title: args["title"] as? String)
+                result(true)
+                return
+            }
+            #endif
+            result(updateActivity(WorkKind.downloads, args))
+            return
+        case "setBackgroundDownloadCover":
+            let args = call.arguments as? [String: Any]
+            let picture = (args?["picture"] as? FlutterStandardTypedData)?.data
+            if #available(iOS 17.0, *) {
+                result(WorkActivities.shared.setCover(picture))
+            } else {
+                result(false)
+            }
             return
         case "endBackgroundDownloadTask":
             downloadsActive = false
-            endBackgroundDownloadTask()
+            let args = call.arguments as? [String: Any]
+            #if compiler(>=6.2)
+            continuedDownload?.finish(success: args?["success"] as? Bool ?? true)
+            continuedDownload = nil
+            #endif
+            finishActivity(WorkKind.downloads, paused: (args?["paused_songs"] as? Int ?? 0) > 0) { [weak self] in
+                if self?.downloadsActive == false { self?.endBackgroundDownloadTask() }
+            }
             result(nil)
             return
         case "startBackgroundWork":
-            let args = call.arguments as? [String: Any]
-            let kind = args?["kind"] as? String ?? ""
+            let args = call.arguments as? [String: Any] ?? [:]
+            let kind = args["kind"] as? String ?? ""
+            // Work with a Cancel reports its progress, so iOS can show it.
+            let shown = kind.hasPrefix("batch_") || kind.hasPrefix("link_transfer_") && args["cancellable"] as? Bool == true
             #if compiler(>=6.2)
-            if #available(iOS 26.0, *), kind.hasPrefix("batch_"),
-               let title = args?["title"] as? String,
-               let batch = LibraryBatchTask(title: title, onCancel: { [weak self] in
+            if #available(iOS 26.0, *), shown,
+               let title = args["title"] as? String,
+               let batch = ContinuedWorkTask(title: title, onCancel: { [weak self] in
                    self?.libraryBatches.removeValue(forKey: kind)
                    self?.backendChannel?.invokeMethod("iosBatchExpired", arguments: kind)
                }) {
@@ -395,18 +505,22 @@ import UniformTypeIdentifiers
             }
             #endif
             beginBackgroundWorkTask(kind: kind)
-            result(!kind.hasPrefix("batch_"))
+            let started = shown && startActivity(kind, args)
+            result(started || !kind.hasPrefix("batch_"))
             return
         case "updateBackgroundWork":
+            let args = call.arguments as? [String: Any] ?? [:]
+            let kind = args["kind"] as? String ?? ""
             #if compiler(>=6.2)
-            if let args = call.arguments as? [String: Any],
-               let kind = args["kind"] as? String, let batch = libraryBatches[kind] {
-                batch.update(percent: args["progress"] as? Int ?? 0, subtitle: args["text"] as? String ?? "")
+            if let batch = libraryBatches[kind] {
+                let percent = args["progress"] as? Int ?? 0
+                let text = args["text"] as? String ?? ""
+                batch.update(percent: percent, subtitle: text.isEmpty ? "\(percent)%" : text)
                 result(true)
                 return
             }
             #endif
-            result(false)
+            result(updateActivity(kind, args))
             return
         case "stopBackgroundWork":
             let args = call.arguments as? [String: Any]
@@ -414,7 +528,7 @@ import UniformTypeIdentifiers
             #if compiler(>=6.2)
             libraryBatches.removeValue(forKey: kind)?.finish(success: args?["success"] as? Bool ?? true)
             #endif
-            endBackgroundWorkTask(kind: kind)
+            finishActivity(kind) { [weak self] in self?.endBackgroundWorkTask(kind: kind) }
             result(nil)
             return
         case "pickIosDirectory":
@@ -517,19 +631,74 @@ import UniformTypeIdentifiers
         downloadBackgroundTask = UIApplication.shared.beginBackgroundTask(
             withName: "MornyeDownloads"
         ) { [weak self] in
-            if self?.downloadsActive == true {
-                NSLog("Mornye: download background task expired")
-                // Flutter channel delivery is asynchronous and iOS may suspend
-                // us immediately after this callback. Cancel live requests
-                // synchronously first; Dart then persists/requeues the items.
-                let cancelledItemIDs = (try? self?.coreBackend.cancelActiveDownloads()) ?? "[]"
-                self?.backendChannel?.invokeMethod(
-                    "iosBackgroundDownloadExpired",
-                    arguments: cancelledItemIDs
-                )
+            guard let self else { return }
+            guard !self.downloadsContinue else { self.endBackgroundDownloadTask(); return }
+            self.deferDownloads()
+            let expired = self.downloadBackgroundTask
+            self.waitInActivity(WorkKind.downloads) {
+                // The app may have come back and asked for a new one.
+                if self.downloadBackgroundTask == expired { self.endBackgroundDownloadTask() }
             }
-            self?.endBackgroundDownloadTask()
         }
+    }
+
+    // The app's own Live Activity, where iOS shows no progress itself.
+
+    private func startActivity(_ kind: String, _ values: [String: Any]) -> Bool {
+        guard #available(iOS 17.0, *) else { return false }
+        return WorkActivities.shared.start(kind, values)
+    }
+
+    private func updateActivity(_ kind: String, _ values: [String: Any]) -> Bool {
+        guard #available(iOS 17.0, *) else { return false }
+        return WorkActivities.shared.update(kind, values)
+    }
+
+    private func waitInActivity(_ kind: String, then done: @escaping () -> Void) {
+        guard #available(iOS 17.0, *) else { done(); return }
+        WorkActivities.shared.wait(kind, then: done)
+    }
+
+    private func finishActivity(_ kind: String, paused: Bool = false, then done: @escaping () -> Void) {
+        guard #available(iOS 17.0, *) else { done(); return }
+        WorkActivities.shared.finish(kind, paused: paused, then: done)
+    }
+
+    /// Whether iOS itself keeps the downloads running, past the short grace
+    /// period of a background task.
+    private var downloadsContinue: Bool {
+        #if compiler(>=6.2)
+        return continuedDownload?.isRunning == true
+        #else
+        return false
+        #endif
+    }
+
+    /// Asks iOS 26 to keep the downloads running in the background, with
+    /// their progress as a Live Activity. Returns whether it accepted.
+    private func continueDownloads(title: String) -> Bool {
+        #if compiler(>=6.2)
+        guard #available(iOS 26.0, *), !title.isEmpty else { return false }
+        continuedDownload?.finish(success: false)
+        continuedDownload = ContinuedWorkTask(title: title, onCancel: { [weak self] in
+            self?.continuedDownload = nil
+            // In front the downloads need no such task and go on.
+            if UIApplication.shared.applicationState == .background { self?.deferDownloads() }
+        })
+        return continuedDownload != nil
+        #else
+        return false
+        #endif
+    }
+
+    private func deferDownloads() {
+        guard downloadsActive else { return }
+        NSLog("Mornye: background time for downloads expired")
+        // Flutter channel delivery is asynchronous and iOS may suspend
+        // us immediately after this callback. Cancel live requests
+        // synchronously first; Dart then persists/requeues the items.
+        let cancelledItemIDs = (try? coreBackend.cancelActiveDownloads()) ?? "[]"
+        backendChannel?.invokeMethod("iosBackgroundDownloadExpired", arguments: cancelledItemIDs)
     }
 
     private func endBackgroundDownloadTask() {
@@ -551,7 +720,7 @@ import UniformTypeIdentifiers
             if kind == "library_scan" {
                 try? self?.coreBackend.cancelLibraryScan()
             }
-            self?.endBackgroundWorkTask(kind: kind)
+            self?.waitInActivity(kind) { self?.endBackgroundWorkTask(kind: kind) }
         }
     }
 
@@ -940,6 +1109,30 @@ class SceneDelegate: FlutterSceneDelegate {
             if appDelegate?.handleAudioOpen(url: context.url) != true {
                 _ = appDelegate?.handleExtensionOAuthRedirect(url: context.url)
             }
+        }
+        if let item = connectionOptions.shortcutItem {
+            _ = AppActionsBridge.shared.open(item)
+        }
+        if let id = connectionOptions.userActivities.lazy.compactMap(SpotlightIndex.identifier).first {
+            AppActionsBridge.shared.open(id)
+        }
+    }
+
+    override func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        if let id = SpotlightIndex.identifier(userActivity) {
+            AppActionsBridge.shared.open(id)
+        } else {
+            super.scene(scene, continue: userActivity)
+        }
+    }
+
+    override func windowScene(
+        _ windowScene: UIWindowScene,
+        performActionFor shortcutItem: UIApplicationShortcutItem,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        if !AppActionsBridge.shared.open(shortcutItem, done: completionHandler) {
+            super.windowScene(windowScene, performActionFor: shortcutItem, completionHandler: completionHandler)
         }
     }
 

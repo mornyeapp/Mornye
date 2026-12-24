@@ -18,6 +18,10 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
+import 'package:mornye/widgets/link/link_play_together.dart'
+    show LinkTogetherReveal;
+import 'package:mornye/widgets/link/link_rows_skeleton.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
@@ -257,27 +261,95 @@ class _LinkMetadataUpdatePageState
     );
   }
 
+  Widget _failedState(BuildContext context) {
+    final l10n = context.l10n;
+    return EmptyState(
+      icon: context.adaptiveIcon(Icons.sync_problem_outlined),
+      title: l10n.linkMetadataUpdateFailedTitle(_name),
+      message: l10n.linkMetadataUpdateFailedMessage(_name),
+      action: _updater == null
+          ? null
+          : AppActionButton(
+              onPressed: _retry,
+              icon: const AppIcon(Icons.refresh),
+              label: Text(l10n.dialogRetry),
+              tonal: true,
+            ),
+    );
+  }
+
+  Widget _noneState(BuildContext context) => EmptyState(
+    icon: context.adaptiveIcon(Icons.check_circle_outline),
+    title: context.l10n.linkMetadataUpdateNoneTitle,
+    message: context.l10n.linkMetadataUpdateNoneMessage(_name),
+  );
+
+  Widget _note(BuildContext context, String text) {
+    final theme = Theme.of(context);
+    return Text(
+      text,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+
+  // The same edges as the settings groups at any width.
+  Widget _list(BuildContext context, List<LinkMetadataCandidate> candidates) =>
+      SliverLayoutInfoBuilder<double>(
+        select: (constraints) => constraints.crossAxisExtent,
+        builder: (context, width) => SliverSettingsGroup(
+          margin: EdgeInsets.symmetric(
+            horizontal: settingsHorizontalInset(context, width),
+            vertical: 4,
+          ),
+          itemCount: candidates.length,
+          itemBuilder: (context, index) => _row(context, candidates, index),
+        ),
+      );
+
+  /// Refreshed Material: while comparing, the message holds the note's place
+  /// and skeleton rows the list's, and what comes fades in over them.
+  List<Widget> _refreshedBody(BuildContext context) {
+    final l10n = context.l10n;
+    final candidates = _candidates;
+    final loading = !_failed && candidates == null;
+    final listed = !_failed && candidates != null && candidates.isNotEmpty;
+    final note = loading
+        ? l10n.linkMetadataUpdateComparing(_name)
+        : listed
+        ? l10n.linkMetadataUpdateDescription(_name)
+        : null;
+    return [
+      SliverToBoxAdapter(
+        child: LinkTogetherReveal(
+          child: note == null
+              ? null
+              : _Inset(key: ValueKey(note), child: _note(context, note)),
+        ),
+      ),
+      LoadedSliverFadeIn(
+        key: const ValueKey('link-metadata-body'),
+        loading: loading,
+        sliver: loading
+            ? const SliverToBoxAdapter(child: LinkRowsSkeleton())
+            : listed
+            ? _list(context, candidates)
+            : SliverFillRemaining(
+                hasScrollBody: false,
+                child: _failed ? _failedState(context) : _noneState(context),
+              ),
+      ),
+    ];
+  }
+
   List<Widget> _body(BuildContext context) {
+    if (materialRefreshedLayout(context)) return _refreshedBody(context);
     final l10n = context.l10n;
     final candidates = _candidates;
     if (_failed) {
       return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: EmptyState(
-            icon: context.adaptiveIcon(Icons.sync_problem_outlined),
-            title: l10n.linkMetadataUpdateFailedTitle(_name),
-            message: l10n.linkMetadataUpdateFailedMessage(_name),
-            action: _updater == null
-                ? null
-                : AppActionButton(
-                    onPressed: _retry,
-                    icon: const AppIcon(Icons.refresh),
-                    label: Text(l10n.dialogRetry),
-                    tonal: true,
-                  ),
-          ),
-        ),
+        SliverFillRemaining(hasScrollBody: false, child: _failedState(context)),
       ];
     }
     if (candidates == null) {
@@ -306,40 +378,16 @@ class _LinkMetadataUpdatePageState
     }
     if (candidates.isEmpty) {
       return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: EmptyState(
-            icon: context.adaptiveIcon(Icons.check_circle_outline),
-            title: l10n.linkMetadataUpdateNoneTitle,
-            message: l10n.linkMetadataUpdateNoneMessage(_name),
-          ),
-        ),
+        SliverFillRemaining(hasScrollBody: false, child: _noneState(context)),
       ];
     }
-    final theme = Theme.of(context);
     return [
       SliverToBoxAdapter(
         child: _Inset(
-          child: Text(
-            l10n.linkMetadataUpdateDescription(_name),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+          child: _note(context, l10n.linkMetadataUpdateDescription(_name)),
         ),
       ),
-      // The same edges as the settings groups at any width.
-      SliverLayoutInfoBuilder<double>(
-        select: (constraints) => constraints.crossAxisExtent,
-        builder: (context, width) => SliverSettingsGroup(
-          margin: EdgeInsets.symmetric(
-            horizontal: settingsHorizontalInset(context, width),
-            vertical: 4,
-          ),
-          itemCount: candidates.length,
-          itemBuilder: (context, index) => _row(context, candidates, index),
-        ),
-      ),
+      _list(context, candidates),
     ];
   }
 
@@ -374,22 +422,20 @@ class _LinkMetadataUpdatePageState
       final songs = candidates
           .where((candidate) => _selection.chosen(candidate).isNotEmpty)
           .length;
-      // Hidden while nothing is chosen.
       if (songs == 0) return null;
-      content = Row(
-        children: [
-          Expanded(
-            child: AppActionButton(
-              key: const ValueKey('link-metadata-apply'),
-              onPressed: _apply,
-              icon: const AppIcon(Icons.save_outlined),
-              label: Text(l10n.linkMetadataUpdateApply(songs)),
-            ),
-          ),
-        ],
+      final button = AppActionButton(
+        key: const ValueKey('link-metadata-apply'),
+        onPressed: _apply,
+        icon: const AppIcon(Icons.save_outlined),
+        label: Text(l10n.linkMetadataUpdateApply(songs)),
       );
+      // A tablet or a computer keeps the action at the end, its own width.
+      content = materialWideLayout(context)
+          ? Align(alignment: AlignmentDirectional.centerEnd, child: button)
+          : Row(children: [Expanded(child: button)]);
     }
     return SafeArea(
+      key: ValueKey(progress == null ? 'apply' : 'progress'),
       top: false,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -475,20 +521,22 @@ class _LinkMetadataUpdatePageState
           const SliverToBoxAdapter(child: SizedBox(height: 8)),
       ],
     );
+    // One layout with or without the footer, so the list keeps its place as
+    // the footer comes and goes.
     return Scaffold(
-      body: footer == null
-          ? list
-          : Column(
-              children: [
-                Expanded(
-                  child: AbsorbPointer(
-                    absorbing: _progress != null,
-                    child: list,
-                  ),
-                ),
-                footer,
-              ],
-            ),
+      body: Column(
+        children: [
+          Expanded(
+            child: AbsorbPointer(absorbing: _progress != null, child: list),
+          ),
+          if (materialRefreshedLayout(context))
+            // The footer rises and fades in, and eases between the button
+            // and the progress.
+            LinkTogetherReveal(child: footer)
+          else
+            ?footer,
+        ],
+      ),
     );
   }
 }
@@ -570,7 +618,7 @@ class _LinkMetadataSongPage extends StatelessWidget {
 
 /// Lines free content up with the settings groups at any width.
 class _Inset extends StatelessWidget {
-  const _Inset({required this.child});
+  const _Inset({super.key, required this.child});
 
   final Widget child;
 

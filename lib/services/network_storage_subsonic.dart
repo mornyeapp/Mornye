@@ -20,6 +20,14 @@ String _decodeSubsonicId(String encoded) {
   return utf8.decode(base64Url.decode(base64Url.normalize(encoded)));
 }
 
+/// The base64 SHA-256 of the file at [path]; run off the UI isolate.
+Future<String> _sha256OfPath(String path) async =>
+    base64.encode((await sha256.bind(File(path).openRead()).first).bytes);
+
+/// The message of a Subsonic request that got no whole answer, such as a
+/// download whose body broke off.
+const subsonicRequestFailed = 'Subsonic request failed';
+
 /// The library path of the Subsonic song [id]: `subsonic/song/<id>.<format>`.
 String subsonicSongPath(String id, String format) =>
     'subsonic/song/${_subsonicId(id)}.$format';
@@ -225,7 +233,7 @@ extension SubsonicStorage on NetworkStorageService {
     if (connection.protocol != NetworkProtocol.subsonic) {
       throw const FormatException('Expected a Subsonic connection');
     }
-    return SubsonicClient._(this, connection, _client());
+    return SubsonicClient._(this, connection, _client(connection));
   }
 
   Future<List<NetworkEntry>> searchSubsonic(
@@ -266,9 +274,11 @@ class SubsonicClient {
     } on HttpException catch (error) {
       // HttpClient exceptions can carry the credential-bearing request URI.
       throw HttpException(
-        RegExp(r'^Server returned \d{3}$').hasMatch(error.message)
+        RegExp(
+              r'^(Server returned \d{3}|Subsonic media unavailable)$',
+            ).hasMatch(error.message)
             ? error.message
-            : 'Subsonic request failed',
+            : subsonicRequestFailed,
       );
     }
   }
@@ -947,9 +957,182 @@ class SubsonicClient {
             : 'Server returned ${response.statusCode}',
       );
     }
-    final total = response.contentLength >= 0 ? response.contentLength : null;
-    final writer = output.openWrite();
-    var received = 0;
+    await _writeDownload(
+      response,
+      output,
+      from: 0,
+      total: response.contentLength >= 0 ? response.contentLength : null,
+      checkpoint: checkpoint,
+      progress: progress,
+    );
+  }
+
+  /// How long the computer may take to prove a joined file: it reads all of
+  /// it first, from a slow disk perhaps.
+  static const proofTimeout = Duration(minutes: 10);
+
+  /// [download] into [output] that goes on from the bytes [output] holds
+  /// when [validator], the strong `ETag` they came with, still names the
+  /// server's file of [total] bytes (`Range` with `If-Range`, Link contract
+  /// 13.9). Any other answer starts the file over. A joined file is then
+  /// proven in a request of its own, the last byte with the server's
+  /// `Repr-Digest`, within [proofTimeout]; one that is not comes again
+  /// whole, and a held file of [total] bytes only waits for its proof.
+  /// [onStart] hears the `ETag` (null when weak or missing) and size of the
+  /// file before its bytes are written, and after the bytes of another
+  /// version are gone. [onRangeUnanswered] hears when a request for the
+  /// held bytes, asked at the time it gets, went out and got no answer in
+  /// time; a connection that failed or did not open in time is not that.
+  Future<void> downloadResuming(
+    String id,
+    File output, {
+    required String? validator,
+    int? total,
+    required Future<void> Function(String? validator, int? total) onStart,
+    Future<void> Function(DateTime asked)? onRangeUnanswered,
+    void Function()? checkpoint,
+    void Function(int received, int? total)? progress,
+  }) => _protectTransport(
+    () => _downloadResuming(
+      id,
+      output,
+      validator: validator,
+      total: total,
+      onStart: onStart,
+      onRangeUnanswered: onRangeUnanswered,
+      checkpoint: checkpoint,
+      progress: progress,
+    ),
+  );
+
+  Future<void> _downloadResuming(
+    String id,
+    File output, {
+    required String? validator,
+    required int? total,
+    required Future<void> Function(String? validator, int? total) onStart,
+    required Future<void> Function(DateTime asked)? onRangeUnanswered,
+    void Function()? checkpoint,
+    void Function(int received, int? total)? progress,
+  }) async {
+    if (_closed) throw StateError('Subsonic request cancelled');
+    var held = validator != null && await output.exists()
+        ? await output.length()
+        : 0;
+    while (true) {
+      // All there from an earlier try whose proof did not come back.
+      if (held > 0 && held == total) {
+        if (await _proves(id, output, validator!, total!, onRangeUnanswered)) {
+          return;
+        }
+        NetworkStorageService._log.w(
+          'A resumed Subsonic download did not match; fetching it whole',
+        );
+        held = 0;
+        continue;
+      }
+      final HttpClientResponse response;
+      final asked = DateTime.now();
+      try {
+        response = await _storage._request(
+          _http,
+          connection,
+          'GET',
+          _subsonicTarget(connection, 'download', {'id': id}),
+          range: held > 0 ? 'bytes=$held-' : null,
+          headers: {if (held > 0) HttpHeaders.ifRangeHeader: validator!},
+        );
+      } on _UnansweredException {
+        if (held > 0) await onRangeUnanswered?.call(asked);
+        rethrow;
+      }
+      final media = !const {
+        'application/json',
+        'application/xml',
+        'text/xml',
+      }.contains(response.headers.contentType?.mimeType);
+      final etag = response.headers.value(HttpHeaders.etagHeader);
+      final tag = etag != null && etag.startsWith('"') ? etag : null;
+      if (held > 0 && media && response.statusCode == 206) {
+        final range = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(
+          response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
+        );
+        final start = int.tryParse(range?.group(1) ?? '');
+        final end = int.tryParse(range?.group(2) ?? '');
+        final size = int.tryParse(range?.group(3) ?? '');
+        // Only the rest of the same version joins the bytes held.
+        if (tag == validator &&
+            start == held &&
+            size != null &&
+            end == size - 1) {
+          await _writeDownload(
+            response,
+            output,
+            from: held,
+            total: size,
+            validator: tag,
+            onStart: onStart,
+            checkpoint: checkpoint,
+            progress: progress,
+          );
+          // A file joined from two downloads counts once proven whole;
+          // otherwise it comes again in one piece.
+          held = size;
+          total = size;
+          continue;
+        }
+      }
+      if (held > 0 &&
+          (response.statusCode == 206 || response.statusCode == 416)) {
+        await _storage._discardResponse(response);
+        held = 0;
+        continue;
+      }
+      if (response.statusCode != 200 || !media) {
+        await _storage._discardResponse(response);
+        throw HttpException(
+          response.statusCode == 200
+              ? 'Subsonic media unavailable'
+              : 'Server returned ${response.statusCode}',
+        );
+      }
+      return _writeDownload(
+        response,
+        output,
+        from: 0,
+        total: response.contentLength >= 0 ? response.contentLength : null,
+        validator: tag,
+        onStart: onStart,
+        checkpoint: checkpoint,
+        progress: progress,
+      );
+    }
+  }
+
+  /// Writes [response] into [output] after its first [from] bytes, which
+  /// it keeps, and checks that the file came whole.
+  Future<void> _writeDownload(
+    HttpClientResponse response,
+    File output, {
+    required int from,
+    required int? total,
+    String? validator,
+    Future<void> Function(String? validator, int? total)? onStart,
+    void Function()? checkpoint,
+    void Function(int received, int? total)? progress,
+  }) async {
+    // The old bytes go before a record names the new version.
+    if (from == 0 && onStart != null) {
+      await output.writeAsBytes(const [], flush: true);
+    }
+    await onStart?.call(validator, total);
+    final writer = output.openWrite(
+      mode: from > 0 || onStart != null
+          ? FileMode.writeOnlyAppend
+          : FileMode.write,
+    );
+    // Progress comes with the bytes of this answer, not the ones held.
+    var received = from;
     try {
       // Let file writes pause the HTTP stream instead of queueing the entire
       // download in the sink when storage is slower than the connection.
@@ -962,12 +1145,74 @@ class SubsonicClient {
           return chunk;
         }),
       );
-      if (total != null && received != total) {
-        throw const HttpException('Subsonic download ended early');
-      }
-    } finally {
-      await writer.close();
+    } on Object {
+      // The failed stream may have closed the file already; that error must
+      // not hide why the download stopped.
+      await writer.close().catchError((Object _) => null);
+      rethrow;
     }
+    await writer.close();
+    if (total != null && received != total) {
+      throw const HttpException('Subsonic download ended early');
+    }
+  }
+
+  /// The SHA-256 in a `Repr-Digest` value (RFC 9530), base64 as sent.
+  static String? _sha256OfReprDigest(String? header) {
+    for (final item in (header ?? '').split(',')) {
+      final at = item.indexOf('=');
+      if (at < 0 || item.substring(0, at).trim().toLowerCase() != 'sha-256') {
+        continue;
+      }
+      final value = item.substring(at + 1).trim();
+      if (value.length > 2 && value.startsWith(':') && value.endsWith(':')) {
+        return value.substring(1, value.length - 1);
+      }
+    }
+    return null;
+  }
+
+  /// Whether [output], [total] bytes held as [validator], is the server's
+  /// file: asks for its last byte with the digest of all of it, which may
+  /// take the server [proofTimeout], and hashes [output] meanwhile off this
+  /// isolate. [onUnanswered] hears of a request that got no answer in time.
+  Future<bool> _proves(
+    String id,
+    File output,
+    String validator,
+    int total,
+    Future<void> Function(DateTime asked)? onUnanswered,
+  ) async {
+    final local = compute(_sha256OfPath, output.path);
+    local.ignore();
+    final HttpClientResponse response;
+    final asked = DateTime.now();
+    try {
+      response = await _storage._request(
+        _http,
+        connection,
+        'GET',
+        _subsonicTarget(connection, 'download', {'id': id}),
+        range: 'bytes=${total - 1}-',
+        headers: {
+          HttpHeaders.ifRangeHeader: validator,
+          'want-repr-digest': 'sha-256=1',
+        },
+        answerTimeout: proofTimeout,
+      );
+    } on _UnansweredException {
+      await onUnanswered?.call(asked);
+      rethrow;
+    }
+    final digest = _sha256OfReprDigest(response.headers.value('repr-digest'));
+    final same =
+        response.statusCode == 206 &&
+        response.headers.value(HttpHeaders.etagHeader) == validator &&
+        response.headers.value(HttpHeaders.contentRangeHeader) ==
+            'bytes ${total - 1}-${total - 1}/$total';
+    // One byte, or the whole of another version: not read.
+    await _storage._discardResponse(response);
+    return same && digest != null && digest == await local;
   }
 
   /// Saves the artwork of [song] to [output] and returns the ETag the server

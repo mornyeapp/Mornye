@@ -9,8 +9,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
+import 'package:mornye/models/selection_action_id.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/constants/app_info.dart';
@@ -28,7 +30,7 @@ import 'package:mornye/utils/logger.dart';
 const _settingsKey = 'app_settings';
 const _settingsCorruptBackupKey = 'app_settings_corrupt_backup';
 const _migrationVersionKey = 'settings_migration_version';
-const _currentMigrationVersion = 17;
+const _currentMigrationVersion = 18;
 
 /// Set while someone who had the search field on Home has not yet seen the
 /// pointer to the Search tab.
@@ -422,6 +424,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
           state.homeFeedProvider == AppSettings.homeFeedProviderOff) {
         state = state.copyWith(clearHomeFeedProvider: true);
       }
+      // Migration 18: Radio is in the bar by default. Off was the default
+      // and was stored for every install, so it is turned on once.
+      if (lastMigration > 0 && lastMigration < 18 && !state.showRadioTab) {
+        state = state.copyWith(showRadioTab: true);
+      }
       await prefs.setInt(_migrationVersionKey, _currentMigrationVersion);
       await _saveSettings();
     }
@@ -513,6 +520,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
       autoBackupFolder: current.autoBackupFolder,
       autoBackupFolderLabel: current.autoBackupFolderLabel,
       autoBackupFolderBookmark: current.autoBackupFolderBookmark,
+      // A backup restored during setup must not end setup half way.
+      isFirstLaunch: current.isFirstLaunch,
+      hasCompletedTutorial: current.hasCompletedTutorial,
       embeddedCoverMaxDimension: _normalizeEmbeddedCoverMaxDimension(
         restored.embeddedCoverMaxDimension,
       ),
@@ -1136,7 +1146,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setLyricsTranslateDownloads(bool enabled) =>
       _commit(state.copyWith(lyricsTranslateDownloads: enabled));
 
-  Future<void> setFirstLaunchComplete() async {
+  /// Ends setup. [skipTutorial] is for someone who restored a backup: they
+  /// know the app already.
+  Future<void> setFirstLaunchComplete({bool skipTutorial = false}) async {
     // The router leaves setup as soon as this flag changes. Persist the final
     // folder settings first so a restart cannot send the user back to setup.
     await ensureLoaded();
@@ -1149,7 +1161,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
     try {
       do {
         _saveQueued = false;
-        final completed = state.copyWith(isFirstLaunch: false);
+        final completed = state.copyWith(
+          isFirstLaunch: false,
+          hasCompletedTutorial: skipTutorial ? true : null,
+        );
         if (!await prefs.setString(
           _settingsKey,
           jsonEncode(completed.toJson()),
@@ -1219,6 +1234,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setLibraryArtistShowsSongs(bool songs) =>
       _commit(state.copyWith(libraryArtistShowsSongs: songs));
 
+  void setLibraryArtistGrouping(LibraryArtistGrouping grouping) =>
+      _commit(state.copyWith(libraryArtistGrouping: grouping));
+
   void setAskQualityBeforeDownload(bool enabled) =>
       _commit(state.copyWith(askQualityBeforeDownload: enabled));
 
@@ -1249,6 +1267,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setHomeLayout(HomeLayout layout) =>
       _commit(state.copyWith(homeLayout: layout));
+
+  /// The selection bar's buttons in the person's order; empty brings back
+  /// the ones it ships with.
+  void setSelectionBarOrder(List<SelectionActionId> order) => _commit(
+    state.copyWith(selectionBarOrder: [for (final id in order) id.name]),
+  );
 
   /// Shows or hides a Home section, through the switch it had before the
   /// layout when it has one.
@@ -1355,8 +1379,17 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setHideStatusBar(bool hidden) =>
       _commit(state.copyWith(hideStatusBar: hidden));
 
+  void setSeasonalDecoration(bool enabled) =>
+      _commit(state.copyWith(seasonalDecoration: enabled));
+
   void setDesktopSongsTable(bool enabled) =>
       _commit(state.copyWith(desktopSongsTable: enabled));
+
+  void setBorderlessTitleBarAutoHide(BorderlessTitleBarAutoHide value) =>
+      _commit(state.copyWith(borderlessTitleBarAutoHide: value));
+
+  void setDesktopCloseBehavior(DesktopCloseBehavior value) =>
+      _commit(state.copyWith(desktopCloseBehavior: value));
 
   void setInterfaceScale(double scale) =>
       _commit(state.copyWith(interfaceScale: interfaceScaleFromJson(scale)));

@@ -222,7 +222,7 @@ impl ExtensionRepository {
             RegistryLocation::Direct(url) => url,
             RegistryLocation::GitHub { owner, repository } => {
                 let api = format!("https://api.github.com/repos/{owner}/{repository}");
-                let session = self.network.native_session(Duration::from_secs(10));
+                let session = self.network.secure_session(Duration::from_secs(10));
                 let response = session.request(request(&api, BTreeMap::new()), || {
                     self.check().map_err(|e| e.to_string())
                 });
@@ -427,7 +427,7 @@ impl ExtensionRepository {
             self.check_source(url, generation)
                 .map_err(|e| e.to_string())
         };
-        let session = self.network.native_session(REGISTRY_TIMEOUT);
+        let session = self.network.secure_session(REGISTRY_TIMEOUT);
         let mut headers = BTreeMap::new();
         if let Some(cache) = &cached {
             if !cache.etag.is_empty() {
@@ -606,7 +606,7 @@ impl ExtensionRepository {
             self.check_source(url, generation)
                 .map_err(|e| e.to_string())
         };
-        let session = self.network.native_session(DOWNLOAD_TIMEOUT);
+        let session = self.network.secure_session(DOWNLOAD_TIMEOUT);
         let headers = [
             ("Cache-Control".into(), "no-cache".into()),
             ("Pragma".into(), "no-cache".into()),
@@ -629,6 +629,7 @@ impl ExtensionRepository {
         write_verified_package(
             |buffer| stream.read(buffer, check),
             &destination,
+            id,
             extension.raw_sha256(),
             &check,
         )?;
@@ -713,6 +714,31 @@ mod tests {
                 destination_path(Path::new("/extensions"), "example", url).unwrap(),
                 Path::new("/extensions").join(name)
             );
+        }
+    }
+
+    #[test]
+    fn an_entry_cannot_carry_the_package_of_another_extension() {
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("example.one.sflx");
+        let write = |bytes: Vec<u8>| {
+            let checksum = sha256(&bytes);
+            let mut bytes = bytes.as_slice();
+            write_verified_package(
+                |buffer| bytes.read(buffer).map_err(|e| e.to_string()),
+                &destination,
+                "example.one",
+                &checksum,
+                &|| Ok(()),
+            )
+        };
+        let own = package("example.one", "1");
+        write(own.clone()).unwrap();
+        for other in [package("example.two", "9"), b"no archive".to_vec()] {
+            assert!(write(other).is_err());
+            // The verified package stays and no partial download is left.
+            assert_eq!(fs::read(&destination).unwrap(), own);
+            assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
         }
     }
 
@@ -918,6 +944,22 @@ mod tests {
 
     fn sha256(bytes: &[u8]) -> String {
         crate::binary::encode(&Sha256::digest(bytes), "hex").unwrap()
+    }
+
+    fn package(name: &str, version: &str) -> Vec<u8> {
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let manifest = json!({"name": name, "displayName": "Example", "version": version,
+            "description": "Generic package fixture", "type": ["metadata_provider"]});
+        for (file, body) in [
+            ("manifest.json", manifest.to_string()),
+            ("index.js", "registerExtension({});".into()),
+        ] {
+            writer
+                .start_file(file, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(body.as_bytes()).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
     }
 
     fn repository(directory: &Path, network: &Arc<NetworkService>) -> ExtensionRepository {
@@ -1252,7 +1294,14 @@ mod tests {
         let (network, config) = network();
         let base = Arc::new(Mutex::new(String::new()));
         let host = Arc::clone(&base);
+        let packages = [
+            package("one", "1"),
+            package("one", "2"),
+            package("two", "1"),
+        ];
+        let [alpha, beta, two] = packages.clone();
         let server = Server::start(config, move |path| {
+            let [alpha, beta, two] = &packages;
             let base = host.lock().unwrap().clone();
             let entry = |id: &str, package: &str, body: &[u8]| {
                 json!({"id": id, "version": "1.0.0",
@@ -1261,19 +1310,19 @@ mod tests {
             };
             match path {
                 "/a/registry.json" => ok(json!({"extensions": [
-                    entry("one", "a-one", b"alpha"),
+                    entry("one", "a-one", alpha),
                     {"id": "py", "runtime": "python",
                         "download_url": format!("{base}/pkg/py.mornye-ext")},
                 ]})
                 .to_string()),
                 "/b/registry.json" => ok(json!({"extensions": [
-                    entry("one", "b-one", b"beta"),
-                    entry("two", "b-two", b"two"),
+                    entry("one", "b-one", beta),
+                    entry("two", "b-two", two),
                 ]})
                 .to_string()),
-                "/pkg/a-one.mornye-ext" => ok(&b"alpha"[..]),
-                "/pkg/b-one.mornye-ext" => ok(&b"beta"[..]),
-                "/pkg/b-two.mornye-ext" => ok(&b"two"[..]),
+                "/pkg/a-one.mornye-ext" => ok(alpha.clone()),
+                "/pkg/b-one.mornye-ext" => ok(beta.clone()),
+                "/pkg/b-two.mornye-ext" => ok(two.clone()),
                 _ => (404, Vec::new(), Vec::new()),
             }
         });
@@ -1293,10 +1342,10 @@ mod tests {
             Ok(fs::read(path).unwrap())
         };
 
-        assert_eq!(read("one", "").unwrap(), b"alpha");
-        assert_eq!(read("one", &a).unwrap(), b"alpha");
-        assert_eq!(read("one", &format!(" {b} ")).unwrap(), b"beta");
-        assert_eq!(read("two", "").unwrap(), b"two");
+        assert_eq!(read("one", "").unwrap(), alpha);
+        assert_eq!(read("one", &a).unwrap(), alpha);
+        assert_eq!(read("one", &format!(" {b} ")).unwrap(), beta);
+        assert_eq!(read("two", "").unwrap(), two);
         assert_eq!(
             read("two", &a).unwrap_err().0,
             "extension two not found in repo"

@@ -11,6 +11,10 @@ import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('LyricsOutput');
 
+/// Counts the lyrics timings saved, for a reader that times lyrics from the
+/// stored values (the lock screen line).
+final lyricsTimingSaves = ValueNotifier<int>(0);
+
 /// The audio output music plays on, as lyrics timing remembers it: its kind
 /// ([AudioRouteDevice.type]) and its name.
 @immutable

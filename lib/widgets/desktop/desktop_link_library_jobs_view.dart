@@ -11,6 +11,7 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show NetworkDesktopNote;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 Future<void> showDesktopLinkLibraryJobs(BuildContext context) =>
@@ -60,25 +61,23 @@ class DesktopLinkLibraryJobsView extends ConsumerWidget {
                 job: entry.job,
                 deviceName: host.deviceName(entry.deviceId),
                 showDivider: i < jobs.length - 1,
-                onCancel: () =>
-                    host.cancelLibraryJob(entry.deviceId, entry.job.id),
+                onCancel: () async {
+                  host.cancelLibraryJob(entry.deviceId, entry.job.id);
+                  return true;
+                },
               ),
         ],
       );
     }
-    return ListView(
-      controller: scrollController,
-      shrinkWrap: true,
-      padding: EdgeInsets.fromLTRB(tokens.gapMd, 0, tokens.gapMd, tokens.gapLg),
-      children: [
-        if (jobs.isEmpty)
-          EmptyState(
+    final Widget content = jobs.isEmpty
+        ? EmptyState(
+            key: const ValueKey('empty'),
             icon: Icons.history,
             title: context.l10n.linkFileJobsEmpty,
             message: context.l10n.linkDesktopFileJobsEmptyMessage,
           )
-        else
-          SettingsGroup(
+        : SettingsGroup(
+            key: const ValueKey('jobs'),
             children: [
               for (final (i, entry) in jobs.indexed)
                 LinkLibraryJobRow(
@@ -86,11 +85,27 @@ class DesktopLinkLibraryJobsView extends ConsumerWidget {
                   job: entry.job,
                   deviceName: host.deviceName(entry.deviceId),
                   showDivider: i < jobs.length - 1,
-                  onCancel: () =>
-                      host.cancelLibraryJob(entry.deviceId, entry.job.id),
+                  onCancel: () async {
+                    host.cancelLibraryJob(entry.deviceId, entry.job.id);
+                    return true;
+                  },
                 ),
             ],
-          ),
+          );
+    // Refreshed Material: the sheet's own edges, as the Devices sheet has,
+    // and the first job fades in over the empty state.
+    final refreshed = materialRefreshedLayout(context);
+    return ListView(
+      controller: scrollController,
+      shrinkWrap: true,
+      padding: refreshed
+          ? EdgeInsets.only(bottom: tokens.gapLg)
+          : EdgeInsets.fromLTRB(tokens.gapMd, 0, tokens.gapMd, tokens.gapLg),
+      children: [
+        if (refreshed)
+          StepSwap(value: jobs.isEmpty, step: 0, child: content)
+        else
+          content,
       ],
     );
   }

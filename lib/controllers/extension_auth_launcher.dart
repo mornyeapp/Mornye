@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/download_verification_retry_guard.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -23,6 +24,9 @@ export 'package:mornye/utils/extension_session_callback.dart'
 final _log = AppLogger('ExtensionAuthLauncher');
 
 const extensionVerificationGrantTimeout = Duration(minutes: 3);
+
+final _browserWaits = DownloadVerificationWaitCoordinator();
+int _nextBrowserWait = 0;
 
 Future<T> runExtensionOperationWithVerificationRetry<T>({
   required String extensionId,
@@ -83,6 +87,7 @@ Future<bool> openPendingExtensionVerification(
   String browserMode = 'in_app_first',
   void Function(Uri authUri)? onAuthUri,
   Future<void>? cancellationSignal,
+  Map<String, dynamic>? pendingChallenge,
 }) async {
   final normalizedExtensionId = extensionId.trim();
   if (normalizedExtensionId.isEmpty) return false;
@@ -92,11 +97,14 @@ Future<bool> openPendingExtensionVerification(
     unawaited(cancellationSignal.then((_) => cancelled = true));
   }
   try {
-    final pending = await _awaitVerificationStepOrCancellation(
-      PlatformBridge.getExtensionPendingAuth(normalizedExtensionId),
-      cancellationSignal,
-    );
+    final pending =
+        pendingChallenge ??
+        await _awaitVerificationStepOrCancellation<Map<String, dynamic>?>(
+          PlatformBridge.getExtensionPendingAuth(normalizedExtensionId),
+          cancellationSignal,
+        );
     if (cancelled) return false;
+    if (pending?['authenticated'] == true) return true;
     final authUrl = pending?['auth_url']?.toString().trim() ?? '';
     if (authUrl.isEmpty) {
       _log.w('No pending verification challenge for $normalizedExtensionId');
@@ -134,10 +142,8 @@ Future<bool> openPendingExtensionVerification(
       );
     }
     return launched;
-  } catch (e) {
-    _log.w(
-      'Failed to open verification challenge for $normalizedExtensionId: $e',
-    );
+  } catch (_) {
+    _log.w('Failed to open verification challenge for $normalizedExtensionId');
     if (!cancelled) showExtensionVerificationUnavailable(normalizedExtensionId);
     return false;
   }
@@ -227,6 +233,46 @@ Future<bool> openVerificationAndAwaitGrant(
     if (reachedForeground != true) return false;
   }
 
+  var owner = normalizedExtensionId;
+  var shared = false;
+  Map<String, dynamic>? pending;
+  try {
+    pending = await _awaitVerificationStepOrCancellation<Map<String, dynamic>?>(
+      PlatformBridge.getExtensionPendingAuth(
+        owner,
+      ).timeout(extensionVerificationGrantTimeout),
+      cancellationSignal,
+    );
+    if (pending == null) return false;
+    if (pending['authenticated'] == true) return true;
+    final requestedOwner = pending['verification_owner'];
+    if (requestedOwner is String && requestedOwner.trim().isNotEmpty) {
+      owner = requestedOwner;
+      shared = true;
+    }
+  } catch (_) {
+    _log.w('Unable to check verification state');
+    return false;
+  }
+  final waiter = 'browser-${++_nextBrowserWait}';
+  if (cancellationSignal != null) {
+    unawaited(cancellationSignal.then((_) => _browserWaits.cancelItem(waiter)));
+  }
+  return _browserWaits.waitForGrant(
+    itemId: waiter,
+    service: owner,
+    serializeBrowser: shared,
+    startFlow: (stop) =>
+        _awaitProviderGrant(owner, browserMode, stop, shared ? null : pending),
+  );
+}
+
+Future<bool> _awaitProviderGrant(
+  String normalizedExtensionId,
+  String browserMode,
+  Future<void> cancellationSignal,
+  Map<String, dynamic>? pending,
+) async {
   final grantCompleter = Completer<ExtensionSessionGrantEvent>();
   late final StreamSubscription<ExtensionSessionGrantEvent> grantSub;
   grantSub = PlatformBridge.extensionSessionGrantEvents()
@@ -244,9 +290,7 @@ Future<bool> openVerificationAndAwaitGrant(
     if (!stopped.isCompleted) stopped.complete();
   }
 
-  if (cancellationSignal != null) {
-    unawaited(cancellationSignal.then((_) => stop()));
-  }
+  unawaited(cancellationSignal.then((_) => stop()));
   // The browser or manual-help dialog may never return. Bound the complete
   // foreground flow, not only the grant wait reached after opening the page.
   final deadline = Timer(extensionVerificationGrantTimeout, () {
@@ -258,6 +302,7 @@ Future<bool> openVerificationAndAwaitGrant(
     final opened = await _awaitVerificationStepOrCancellation(
       openPendingExtensionVerification(
         normalizedExtensionId,
+        pendingChallenge: pending,
         browserMode: browserMode,
         onAuthUri: (uri) => authUri = uri,
         cancellationSignal: stopped.future,
@@ -265,6 +310,7 @@ Future<bool> openVerificationAndAwaitGrant(
       stopped.future,
     );
     if (opened != true) return false;
+    if (authUri == null) return true;
 
     helpDialogTimer = scheduleExtensionVerificationHelpDialog(
       normalizedExtensionId,
@@ -557,6 +603,12 @@ Future<bool> _launchVerificationUrl(
   String browserMode, {
   Future<void>? cancellationSignal,
 }) async {
+  // The address comes from an extension. Anything but a web page could open
+  // a local file or another app.
+  if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    _log.w('Refused a verification address that is not a secure web page');
+    return false;
+  }
   var cancelled = false;
   if (cancellationSignal != null) {
     unawaited(cancellationSignal.then((_) => cancelled = true));
@@ -585,15 +637,14 @@ Future<bool> _launchVerificationUrl(
   for (final mode in [firstMode, fallbackMode]) {
     if (cancelled) return false;
     if (mode == LaunchMode.inAppBrowserView &&
-        defaultTargetPlatform == TargetPlatform.iOS &&
-        uri.scheme == 'https') {
+        defaultTargetPlatform == TargetPlatform.iOS) {
       try {
         if (await PlatformBridge.startIosWebAuthSession(uri.toString())) {
           return true;
         }
         _log.w('Web auth session did not start, falling back to browser');
       } catch (e) {
-        _log.w('Web auth session failed, falling back to browser: $e');
+        _log.w('Web auth session failed, falling back to browser');
       }
       if (cancelled) return false;
     }

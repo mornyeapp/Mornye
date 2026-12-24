@@ -1,12 +1,12 @@
 [workspace]
 members = ["crates/core", "crates/network", "crates/providers", "crates/extensions", "crates/mobile", "crates/desktop", "crates/link", "crates/cast", "crates/bindgen"]
-exclude = ["vendor/rustix-1.1.6", "vendor/libusb1-sys-0.7.0", "vendor/cap-primitives-4.0.3"]
+exclude = ["vendor/rustix-1.1.7", "vendor/libusb1-sys-0.7.0", "vendor/cap-primitives-4.0.3"]
 resolver = "3"
 
 [patch.crates-io]
 # Android < 30 may kill processes that probe statx directly (SIGSYS).
 # Keep all direct and transitive users on the same compatibility fix.
-rustix = { path = "vendor/rustix-1.1.6" }
+rustix = { path = "vendor/rustix-1.1.7" }
 libusb1-sys = { path = "vendor/libusb1-sys-0.7.0" }
 # Preserve the UNC root when deriving Windows paths from directory handles.
 cap-primitives = { path = "vendor/cap-primitives-4.0.3" }
@@ -32,18 +32,22 @@ sha2 = "0.11"
 sha1 = "0.11"
 md-5 = "0.11"
 hmac = "0.13"
+# Mornye Link pairing. 0.4 is the newest release of spake2 that is not a
+# preview; it brings its own older sha2 and hkdf.
+spake2 = "=0.4.0"
+hkdf = "0.13"
 aes-gcm = "=0.11.1"
 aes = { version = "=0.9.4", features = ["zeroize"] }
 blowfish = { version = "=0.10.0", features = ["zeroize"] }
 zeroize = "1.8"
 getrandom = "0.4"
 tempfile = "3.27"
-zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip", "raw_value"] }
 thiserror = "2.0"
 uniffi = { version = "=0.33.0", default-features = false }
-tokio = { version = "=1.54.2", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros"] }
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros"] }
 hyper-util = { version = "=0.1.22", features = ["client-legacy", "http1", "http2", "tokio"] }
 hyper-rustls = { version = "=0.27.11", default-features = false, features = ["http1", "http2", "ring", "tls12"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -72,23 +76,26 @@ encoding_rs = "=0.8.44"
 time = { version = "=0.3.55", features = ["parsing"] }
 # Pure-Rust FLAC decoder for the Hi-Res authenticity check.
 claxon = "=0.4.3"
+# Pure-Rust Apple Lossless decoder for the same check.
+symphonia-codec-alac = "=0.6.1"
+symphonia-core = "=0.6.1"
 chrono = { version = "=0.4.46", default-features = false, features = ["clock"] }
 tz-rs = "=0.7.3"
 httpdate = "=1.0.4"
 cap-std = "=4.0.3"
-rustix = { version = "=1.1.6", features = ["fs"] }
+rustix = { version = "=1.1.7", features = ["fs"] }
 roxmltree = "=0.21.3"
 rusqlite = { version = "=0.44.0", features = ["bundled", "modern_sqlite"] }
-libc = "=0.2.191"
+libc = "=0.2.192"
 windows-sys = "0.101"
 # Desktop library folder watching (crates/desktop).
-notify = "=9.0.0"
+notify = "=9.0.1"
 # Mornye Link server (crates/link): HTTPS, WebSocket, mDNS, certificates.
 mornye-link = { path = "crates/link" }
 hyper = { version = "=1.13.1", features = ["server", "http1"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
-mdns-sd = "=0.23.0"
+mdns-sd = "=0.23.1"
 rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring", "pem"] }
 # Interface discovery and dual-stack listeners for Cast and Mornye Link.
 if-addrs = "=0.16.0"
@@ -111,6 +118,12 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.claxon]
+opt-level = 3
+
+[profile.release.package.symphonia-codec-alac]
+opt-level = 3
+
+[profile.release.package.symphonia-core]
 opt-level = 3
 
 [profile.release.package.image]

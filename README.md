@@ -321,6 +321,54 @@ in the built-in player. It can also point out duplicates.
 </details>
 
 <details>
+<summary><b>Can I copy music to a portable player or an SD card?</b></summary>
+<br>
+
+On desktop, mount the player or card. On Android, connect it over USB OTG
+or insert the card. Select local songs in Library or open an album or
+playlist, choose **Transfer to device**, then pick a writable folder on the
+player. You can pick its existing `Music` folder directly.
+
+Mornye groups songs by artist and album under `Music`. Keep the original
+format or convert the copies to MP3, AAC or FLAC. The **Player** preset
+controls how Mornye saves playlists and any available artwork.
+
+| Player | Playlist location | Album artwork |
+| --- | --- | --- |
+| Rockbox | M3U8 in `Music` with shorter file and folder names | `cover.jpg` |
+| Sony Walkman NW-A306 | M3U in `Music` | A JPEG named after the album folder |
+| FiiO X5 II | M3U8 in the folder you pick. Choose the card root when available. | `cover.jpg` |
+| Other player | M3U8 in `Music` | No separate image |
+
+For a complete album or playlist, enable the playlist switch to keep the
+playing order. The playlist uses relative paths. Transferring again skips
+identical files at the destination, keeps both copies when contents differ
+and updates the playlist Mornye created for that collection. Songs removed
+from the playlist stay on the player.
+
+</details>
+
+<details>
+<summary><b>Can a DLNA TV browse the music on my phone?</b></summary>
+<br>
+
+Yes. On Android, open **Settings > Mornye on other devices** and turn on
+**DLNA / UPnP media server**. Connect your TV to the same Wi-Fi network,
+open **Local network** in VLC and select **Mornye**. Browse by song, album
+or artist. Mornye sends the original downloads, so the TV needs to support
+their audio format.
+
+Only use this on trusted Wi-Fi. Anyone on the same subnet can browse and
+copy the shared songs without a password. Sharing is off by default and
+stops when you change networks. You can also stop it from the notification
+or the same switch in Settings.
+
+To choose songs from the phone instead, open **Audio output** in the
+player and select **Other TVs and speakers**.
+
+</details>
+
+<details>
 <summary><b>Can I play music from my NAS or home server?</b></summary>
 <br>
 

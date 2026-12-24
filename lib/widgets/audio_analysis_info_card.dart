@@ -114,7 +114,10 @@ class _AudioInfoCard extends StatelessWidget {
         if (data.channelStats.length > 1) ...[
           subheading(l10n.audioAnalysisChannelStats),
           for (final stats in data.channelStats)
-            row('Ch ${stats.channel}', _formatChannelStats(stats)),
+            row(
+              l10n.audioAnalysisChannelNumber(stats.channel),
+              _formatChannelStats(stats),
+            ),
         ],
         if (onCompare != null) ...[
           Padding(
@@ -348,7 +351,9 @@ class _AudioInfoCard extends StatelessWidget {
                 children: data.channelStats.map((stats) {
                   return _MetricChip(
                     icon: Icons.surround_sound,
-                    label: 'Ch ${stats.channel}',
+                    label: context.l10n.audioAnalysisChannelNumber(
+                      stats.channel,
+                    ),
                     value: _formatChannelStats(stats),
                     cs: cs,
                   );

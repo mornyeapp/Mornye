@@ -35,6 +35,13 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
       icon: linkLibraryActionIcon(action),
       label: linkLibraryActionLabel(screenContext, action),
       destructive: action == LinkLibraryAction.delete,
+      group: switch (action) {
+        LinkLibraryAction.delete => _MenuGroup.remove,
+        LinkLibraryAction.saveCover ||
+        LinkLibraryAction.saveLyrics ||
+        LinkLibraryAction.convert => _MenuGroup.files,
+        _ => _MenuGroup.tags,
+      },
       onTap: () =>
           runLinkLibraryAction(screenContext, container, [remoteItem!], action),
     );
@@ -68,6 +75,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.download_for_offline_outlined,
           label: l10n.offlineSave,
+          group: _MenuGroup.play,
           onTap: () => saveNetworkOffline(screenContext, ref, [
             if (localItem != null)
               UnifiedLibraryItem.fromLocalLibrary(localItem)
@@ -79,24 +87,28 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.playlist_play,
           label: l10n.trackPlayNext,
+          group: _MenuGroup.play,
           onTap: () => _enqueueThis(ref, playNext: true),
         ),
       if (_fileExists && showPlayer)
         _MetadataOption(
           icon: Icons.queue_music,
           label: l10n.trackAddToQueue,
+          group: _MenuGroup.play,
           onTap: () => _enqueueThis(ref, playNext: false),
         ),
       if (desktopSongs.isNotEmpty)
         _MetadataOption(
           icon: Icons.phone_android,
           label: l10n.linkSaveToPhone,
+          group: _MenuGroup.send,
           onTap: () => linkSaveSongsToPhone(screenContext, ref, desktopSongs),
         ),
       if (phoneSongs.isNotEmpty && linkClient != null)
         _MetadataOption(
           icon: linkSendToHostIcon(linkClient),
           label: l10n.linkSendToDesktop(linkDesktopName(linkClient)),
+          group: _MenuGroup.send,
           onTap: () => linkSendSongsToDesktop(screenContext, ref, phoneSongs),
         ),
       for (final action in desktopLinkTransferActions(
@@ -105,7 +117,19 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         uploadItems,
       ))
         if (action.onSelected case final send?)
-          _MetadataOption(icon: action.icon, label: action.label, onTap: send),
+          _MetadataOption(
+            icon: action.icon,
+            label: action.label,
+            group: _MenuGroup.send,
+            onTap: send,
+          ),
+      if (deviceTransferAction(screenContext, uploadItems) case final transfer?)
+        _MetadataOption(
+          icon: transfer.icon,
+          label: transfer.label,
+          group: _MenuGroup.send,
+          onTap: transfer.onSelected!,
+        ),
       if (networkUploadOffered(
         ref.read(networkUploadConnectionsProvider).value,
         uploadItems,
@@ -113,12 +137,14 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.cloud_upload_outlined,
           label: l10n.networkUpload,
+          group: _MenuGroup.send,
           onTap: () => uploadToNetworkStorage(screenContext, ref, uploadItems),
         ),
       if (albumName.trim().isNotEmpty)
         _MetadataOption(
           icon: Icons.album_outlined,
           label: l10n.homeGoToAlbum,
+          group: _MenuGroup.go,
           onTap: () => navigateToAlbum(
             screenContext,
             albumName: albumName,
@@ -129,6 +155,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
       _MetadataOption(
         icon: Icons.person_outline,
         label: l10n.mornyeGoToArtist,
+        group: _MenuGroup.go,
         onTap: () =>
             navigateToArtistCredits(screenContext, artistNames: artistName),
       ),
@@ -136,17 +163,20 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         icon: Icons.copy_outlined,
         label: l10n.trackCopyFilePath,
         dividerAbove: _fileExists,
+        group: _MenuGroup.copy,
         onTap: () => _copyToClipboard(screenContext, cleanFilePath),
       ),
       if (_fileExists && canRevealInFileManager(cleanFilePath))
         _MetadataOption(
           icon: revealInFileManagerIcon,
           label: revealInFileManagerLabel(l10n),
+          group: _MenuGroup.go,
           onTap: () => revealWithFeedback(screenContext, cleanFilePath),
         ),
       _MetadataOption(
         icon: Icons.copy_all_rounded,
         label: l10n.trackOptionCopyTrackAndArtist,
+        group: _MenuGroup.copy,
         onTap: () =>
             _copyToClipboard(screenContext, '$trackName - $artistName'),
       ),
@@ -154,6 +184,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.edit_outlined,
           label: l10n.trackEditMetadata,
+          group: _MenuGroup.tags,
           onTap: () => _showEditMetadataSheet(screenContext, ref, colorScheme),
         )
       else if (remoteFile)
@@ -165,6 +196,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.image_outlined,
           label: l10n.trackSaveCoverArt,
+          group: _MenuGroup.files,
           onTap: _saveCoverArt,
         ),
       if (remoteFile)
@@ -173,12 +205,14 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.lyrics_outlined,
           label: l10n.trackSaveLyrics,
+          group: _MenuGroup.files,
           onTap: _saveLyrics,
         ),
       if (canEditFile)
         _MetadataOption(
           icon: Icons.travel_explore,
           label: l10n.trackReEnrich,
+          group: _MenuGroup.tags,
           onTap: _reEnrichMetadata,
         )
       else if (remoteFile)
@@ -189,12 +223,14 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.undo,
           label: l10n.trackReEnrichUndo,
+          group: _MenuGroup.tags,
           onTap: _undoReEnrich,
         ),
       if (canRedownload)
         _MetadataOption(
           icon: Icons.download_outlined,
           label: l10n.trackRedownload,
+          group: _MenuGroup.files,
           onTap: () => redownloadTrack(
             screenContext,
             ref,
@@ -206,6 +242,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.swap_horiz,
           label: l10n.trackConvertFormat,
+          group: _MenuGroup.files,
           onTap: () => _showConvertSheet(screenContext),
         )
       else if (remoteFile)
@@ -214,6 +251,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.graphic_eq,
           label: l10n.trackReplayGain,
+          group: _MenuGroup.tags,
           onTap: () => _updateReplayGain(),
         )
       else if (remoteFile)
@@ -222,6 +260,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.remove_circle_outline,
           label: l10n.trackRemoveReplayGain,
+          group: _MenuGroup.tags,
           onTap: () => _removeReplayGain(),
         )
       else if (remoteFile)
@@ -230,6 +269,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         _MetadataOption(
           icon: Icons.call_split,
           label: l10n.cueSplitTitle,
+          group: _MenuGroup.files,
           onTap: () => _showCueSplitSheet(screenContext),
         ),
       if (_spotifyId != null || (isrc?.isNotEmpty ?? false))
@@ -237,6 +277,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           icon: Icons.open_in_new,
           label: l10n.trackOpenOn,
           dividerAbove: true,
+          group: _MenuGroup.share,
           onTap: () => OpenOnPlatformSheet.show(
             screenContext,
             spotifyId: _spotifyId ?? '',
@@ -248,6 +289,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           icon: Icons.share_outlined,
           label: l10n.trackMetadataShare,
           dividerAbove: _spotifyId == null && !(isrc?.isNotEmpty ?? false),
+          group: _MenuGroup.share,
           onTap: () => _shareFile(screenContext),
         ),
       if (downloadItem?.originFilePath != null)
@@ -255,6 +297,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           icon: Icons.cloud_off_outlined,
           label: l10n.offlineDeleteServer,
           destructive: true,
+          group: _MenuGroup.remove,
           onTap: () => deleteOfflineServerCopies(screenContext, ref, [
             UnifiedLibraryItem.fromDownloadHistory(downloadItem!),
           ]),
@@ -270,6 +313,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
               ? l10n.trackMetadataDelete
               : l10n.trackRemoveFromDevice,
           destructive: true,
+          group: _MenuGroup.remove,
           onTap: () => _confirmDelete(screenContext, ref, colorScheme),
         ),
     ];
@@ -337,8 +381,28 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         );
       }
 
-      // The song stays in place above the rows, which are one connected
-      // group like the other menus.
+      // A phone groups the rows by kind, as the song menu does; elsewhere
+      // they are one connected group.
+      final phone = materialPhoneLayout(sheetContext);
+      final rows = phone
+          ? _phoneMenuGroups(sheetContext, screenContext, options)
+          : [
+              SettingsGroup(
+                connected: true,
+                children: [
+                  for (final option in options)
+                    SettingsItem(
+                      icon: option.icon,
+                      iconColor: option.destructive ? colorScheme.error : null,
+                      title: option.label,
+                      titleColor: option.destructive ? colorScheme.error : null,
+                      onTap: () =>
+                          _closeOptionsMenuAndRun(sheetContext, option.onTap),
+                    ),
+                ],
+              ),
+            ];
+      // The song stays in place above the rows.
       return SafeArea(
         top: false,
         child: Column(
@@ -346,19 +410,22 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           children: [
             const AppSheetHandle(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 connectedRunTitleInset,
-                12,
+                phone ? 8 : 12,
                 connectedRunTitleInset,
-                8,
+                phone ? 12 : 8,
               ),
               child: Row(
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: _buildOptionsHeaderCover(colorScheme),
+                    borderRadius: BorderRadius.circular(phone ? 10 : 8),
+                    child: _buildOptionsHeaderCover(
+                      colorScheme,
+                      size: phone ? 52 : 56,
+                    ),
                   ),
-                  const SizedBox(width: 12),
+                  SizedBox(width: phone ? 14 : 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,7 +435,11 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(sheetContext).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
+                              ?.copyWith(
+                                fontWeight: phone
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -388,22 +459,14 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
               child: SingleChildScrollView(
                 controller: controller,
                 padding: EdgeInsets.only(bottom: sheetContext.tokens.gapLg),
-                child: SettingsGroup(
-                  connected: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final option in options)
-                      SettingsItem(
-                        icon: option.icon,
-                        iconColor: option.destructive
-                            ? colorScheme.error
-                            : null,
-                        title: option.label,
-                        titleColor: option.destructive
-                            ? colorScheme.error
-                            : null,
-                        onTap: () =>
-                            _closeOptionsMenuAndRun(sheetContext, option.onTap),
-                      ),
+                    for (final (index, group) in rows.indexed) ...[
+                      if (index > 0)
+                        SizedBox(height: sheetContext.tokens.gapSm),
+                      group,
+                    ],
                   ],
                 ),
               ),
@@ -496,9 +559,105 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
     format: _storedAudioFormat,
   );
 
-  Widget _buildOptionsHeaderCover(ColorScheme colorScheme) {
-    const size = 56.0;
-    const cacheWidth = 112;
+  /// A phone's More rows as connected groups by kind. Rows act at once and
+  /// carry no arrow; the copy items share one Copy row that opens them.
+  List<Widget> _phoneMenuGroups(
+    BuildContext sheetContext,
+    BuildContext screenContext,
+    List<_MetadataOption> options,
+  ) {
+    final colorScheme = Theme.of(sheetContext).colorScheme;
+    final byGroup = <_MenuGroup, List<_MetadataOption>>{};
+    for (final option in options) {
+      byGroup.putIfAbsent(option.group, () => []).add(option);
+    }
+    return [
+      for (final group in _MenuGroup.values)
+        if (byGroup[group] case final members?)
+          SettingsGroup(
+            connected: true,
+            children: group == _MenuGroup.copy
+                ? [
+                    SettingsItem(
+                      key: const ValueKey('metadata-menu-copy'),
+                      icon: Icons.content_copy_rounded,
+                      title: sheetContext.l10n.trackOptionCopy,
+                      onTap: () => _showCopyChoices(sheetContext, members),
+                    ),
+                  ]
+                : [
+                    for (final option in members)
+                      SettingsItem(
+                        icon: option.icon,
+                        iconColor: option.destructive
+                            ? colorScheme.error
+                            : null,
+                        title: option.label,
+                        titleColor: option.destructive
+                            ? colorScheme.error
+                            : null,
+                        showChevron: false,
+                        onTap: () =>
+                            _closeOptionsMenuAndRun(sheetContext, option.onTap),
+                      ),
+                  ],
+          ),
+    ];
+  }
+
+  /// The copy choices in a sheet over the menu: the song's names first,
+  /// then [members]. A choice closes both sheets and copies.
+  Future<void> _showCopyChoices(
+    BuildContext sheetContext,
+    List<_MetadataOption> members,
+  ) async {
+    final l10n = sheetContext.l10n;
+    final album = albumName.trim();
+    void copy(String text) => _copyToClipboard(context, text);
+    final choices = <(IconData, String, VoidCallback)>[
+      (
+        Icons.title_rounded,
+        l10n.trackOptionCopyTrackName,
+        () => copy(trackName),
+      ),
+      (
+        Icons.person_outline_rounded,
+        l10n.trackOptionCopyArtist,
+        () => copy(artistName),
+      ),
+      if (album.isNotEmpty)
+        (Icons.album_outlined, l10n.trackOptionCopyAlbum, () => copy(album)),
+      // The file's path after the song's names, as the song menu orders them.
+      for (final pathLast in [false, true])
+        for (final option in members)
+          if ((option.label == l10n.trackCopyFilePath) == pathLast)
+            (option.icon, option.label, option.onTap),
+    ];
+    final picked = await showAppBottomSheet<VoidCallback>(
+      context: sheetContext,
+      useRootNavigator: true,
+      title: l10n.trackOptionCopy,
+      subtitle: trackName,
+      builder: (choiceContext) => SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: choiceContext.tokens.gapLg),
+        child: AppSheetOptions(
+          children: [
+            for (final (icon, label, action) in choices)
+              AppSheetOption(
+                leading: AppIcon(icon),
+                title: Text(label),
+                onTap: () => Navigator.pop(choiceContext, action),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !sheetContext.mounted) return;
+    _closeOptionsMenuAndRun(sheetContext, picked);
+  }
+
+  Widget _buildOptionsHeaderCover(ColorScheme colorScheme, {double size = 56}) {
+    final cacheWidth = (size * 2).round();
 
     Widget placeholder() => Container(
       width: size,

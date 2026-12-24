@@ -949,23 +949,17 @@ extension _LocalLibraryScan on LocalLibraryNotifier {
     return decoded;
   }
 
-  /// Lets an incremental scan read again the songs whose cover file is gone,
-  /// and once the songs without a cover, which may have a folder image, so
-  /// neither waits for a full scan.
+  /// Recover missing covers and retry old thumbnails during incremental scans.
   Future<void> _markSongsForCoverReread() async {
     try {
       final appSupportDir = await getApplicationSupportDirectory();
       final libraryDatabase = await _db.database;
-      final missing = await markLibraryRowsWithMissingCovers(
+      final marked = await markLibraryRowsForCoverReread(
         Directory('${appSupportDir.path}/library_covers'),
         libraryDatabase,
       );
-      final coverless = await markCoverlessLibraryRowsOnce(libraryDatabase);
-      if (missing > 0 || coverless > 0) {
-        _log.i(
-          'Rereading $missing songs whose cover file is gone and '
-          '$coverless songs without a cover',
-        );
+      if (marked > 0) {
+        _log.i('Rereading $marked songs to recover library covers');
       }
     } catch (e) {
       _log.w('Could not check library covers: $e');

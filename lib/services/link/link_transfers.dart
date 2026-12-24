@@ -1,10 +1,37 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 
 export 'package:mornye/services/link/link_protocol.dart'
     show LinkTransferState, LinkTransferStatus;
 
-/// Which way a transfer goes for this device.
+enum LinkRetryRefusal {
+  /// The other device is not connected.
+  disconnected,
+
+  /// The other device took none of the songs.
+  refused,
+
+  /// Mornye Link is not running here.
+  off,
+
+  /// A Retry of the same transfer is starting.
+  starting,
+}
+
+/// Starts the songs at [indexes] of a stopped transfer again, as a new
+/// transfer of the same direction; completes with null once it started.
+typedef LinkTransferRetry =
+    Future<LinkRetryRefusal?> Function(List<int> indexes);
+
+bool isLinkNoSpaceError(Object error) {
+  if (error is! FileSystemException) return false;
+  // ENOSPC is 28 on Linux, Android, macOS and iOS; Windows has two codes.
+  final code = error.osError?.errorCode;
+  return code == 28 || (Platform.isWindows && (code == 112 || code == 39));
+}
+
 enum LinkTransferDirection {
   /// The other device's songs are copied here.
   incoming,
@@ -30,7 +57,6 @@ class LinkTransferEntry {
   final String? coverPath;
 }
 
-/// How one song of a transfer stands.
 enum LinkTransferEntryState { pending, running, saved, skipped, failed }
 
 /// A transfer between this device and a linked one (contract section 13):
@@ -77,6 +103,22 @@ class LinkTransfer {
     return LinkTransferEntryState.pending;
   }
 
+  /// The songs a Retry copies again: those that failed and, when the
+  /// transfer failed as a whole, those it did not reach. None while it
+  /// runs or after the owner stopped it.
+  List<int> get retryable {
+    final state = status.state;
+    if (state != LinkTransferState.done && state != LinkTransferState.failed) {
+      return const [];
+    }
+    return [
+      for (var i = 0; i < status.total; i++)
+        if (status.failed.contains(i) ||
+            state == LinkTransferState.failed && i >= status.index)
+          i,
+    ];
+  }
+
   LinkTransfer withStatus(LinkTransferStatus status, DateTime now) =>
       LinkTransfer(
         direction: direction,
@@ -96,6 +138,11 @@ class LinkTransfers extends Notifier<List<LinkTransfer>> {
   LinkTransfers({DateTime Function()? now}) : _now = now ?? DateTime.now;
 
   final _cancels = <String, void Function()>{};
+  final _retries = <String, LinkTransferRetry>{};
+  final _retrying = <String>{};
+
+  /// Songs of a stopped transfer already started again, one at a time.
+  final _retried = <String, Set<int>>{};
   final DateTime Function() _now;
 
   @override
@@ -109,9 +156,15 @@ class LinkTransfers extends Notifier<List<LinkTransfer>> {
   }
 
   /// Adds [transfer] in front; [cancel] stops it (and tells the other
-  /// device) when the listener asks to.
-  void add(LinkTransfer transfer, {void Function()? cancel}) {
+  /// device) when the listener asks to, [retry] starts its failed songs
+  /// again once it stopped.
+  void add(
+    LinkTransfer transfer, {
+    void Function()? cancel,
+    LinkTransferRetry? retry,
+  }) {
     if (cancel != null) _cancels[transfer.id] = cancel;
+    if (retry != null) _retries[transfer.id] = retry;
     state = [
       transfer,
       for (final other in state)
@@ -119,8 +172,78 @@ class LinkTransfers extends Notifier<List<LinkTransfer>> {
     ];
   }
 
+  /// The songs of [id] a Retry can still copy: its
+  /// [LinkTransfer.retryable] ones not already retried. None without a
+  /// retry handler.
+  List<int> retryableOf(String id) {
+    final transfer = byId(id);
+    if (transfer == null || !_retries.containsKey(id)) return const [];
+    final retried = _retried[id] ?? const <int>{};
+    return [
+      for (final index in transfer.retryable)
+        if (!retried.contains(index)) index,
+    ];
+  }
+
+  /// Whether [id] stopped with songs a Retry can copy again.
+  bool canRetry(String id) =>
+      !_retrying.contains(id) && retryableOf(id).isNotEmpty;
+
+  /// Starts the [indexes] of [id] again (all its [retryableOf] songs
+  /// without them) as a new transfer; finished songs never go again. The
+  /// stopped row gives way once all its songs are retried. Completes with
+  /// null once a transfer started, else why not.
+  Future<LinkRetryRefusal?> retry(String id, [List<int>? indexes]) async {
+    final run = _retries[id];
+    if (run == null) return LinkRetryRefusal.off;
+    if (!_retrying.add(id)) return LinkRetryRefusal.starting;
+    // Its Retry buttons go while it starts.
+    state = [...state];
+    try {
+      final retryable = retryableOf(id);
+      final chosen = indexes == null
+          ? retryable
+          : [
+              for (final index in indexes.toSet())
+                if (retryable.contains(index)) index,
+            ];
+      if (chosen.isEmpty) return LinkRetryRefusal.refused;
+      final refusal = await run(chosen);
+      // An engine that stopped never takes it: the button goes.
+      if (refusal == LinkRetryRefusal.off) _retries.remove(id);
+      if (refusal != null) return refusal;
+      if (chosen.length == retryable.length) {
+        remove(id);
+      } else {
+        (_retried[id] ??= {}).addAll(chosen);
+      }
+      return null;
+    } finally {
+      _retrying.remove(id);
+      // The row's Retry buttons follow.
+      state = [...state];
+    }
+  }
+
+  void remove(String id) {
+    _cancels.remove(id);
+    _retries.remove(id);
+    _retried.remove(id);
+    state = [
+      for (final transfer in state)
+        if (transfer.id != id) transfer,
+    ];
+  }
+
   /// Takes [status] for the transfer it names; unknown ids are ignored.
-  void update(LinkTransferStatus status) {
+  /// [cancel] stops it again when a stopped transfer runs once more;
+  /// without [keepRetry] it can no longer be retried.
+  void update(
+    LinkTransferStatus status, {
+    void Function()? cancel,
+    bool keepRetry = true,
+  }) {
+    if (!keepRetry) _retries.remove(status.transferId);
     var found = false;
     final next = [
       for (final transfer in state)
@@ -133,15 +256,24 @@ class LinkTransfers extends Notifier<List<LinkTransfer>> {
           transfer,
     ];
     if (!found) return;
-    if (!status.state.active) _cancels.remove(status.transferId);
+    if (!status.state.active) {
+      _cancels.remove(status.transferId);
+    } else if (cancel != null) {
+      _cancels[status.transferId] = cancel;
+    }
     state = next;
   }
 
   /// Asks the engine running [id] to stop it.
   void cancel(String id) => _cancels[id]?.call();
 
-  /// Removes the transfers that stopped.
   void clearFinished() {
+    for (final transfer in state) {
+      if (!transfer.active) {
+        _retries.remove(transfer.id);
+        _retried.remove(transfer.id);
+      }
+    }
     state = [
       for (final transfer in state)
         if (transfer.active) transfer,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -9,6 +10,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_choice_settle.dart';
 
 /// "End of song", "End of episode" or "End of this part" for [kind].
 String _endOfItem(AppLocalizations l10n, MediaKind kind) => switch (kind) {
@@ -38,9 +40,10 @@ String? playerSleepTimerSubtitle(
   final endsAt = controller.sleepTimerEndsAt;
   if (endsAt == null) return null;
   return l10n.nowPlayingSleepTimerActive(
-    MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(TimeOfDay.fromDateTime(endsAt)),
+    MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(endsAt),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    ),
   );
 }
 
@@ -128,53 +131,18 @@ Future<void> showPlayerSleepTimerSheet(
           ),
         );
       }
-      return SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: SettingsGroup(
-          children: [
-            for (final minutes in durations)
-              SettingsItem(
-                icon: Icons.timer_outlined,
-                title: l10n.nowPlayingSleepTimerMinutes(minutes),
-                trailing: const SettingsChoiceMark(selected: false),
-                showDivider:
-                    offersItemEnd ||
-                    offersChapterEnd ||
-                    active ||
-                    minutes != durations.last,
-                onTap: () => Navigator.of(sheetContext).pop('$minutes'),
-              ),
-            if (offersItemEnd)
-              SettingsItem(
-                icon: kind.isSong
-                    ? Icons.music_note_outlined
-                    : Icons.bedtime_outlined,
-                title: _endOfItem(l10n, kind),
-                selected: endOfItem,
-                trailing: SettingsChoiceMark(selected: endOfItem),
-                showDivider: offersChapterEnd || active,
-                onTap: () => Navigator.of(sheetContext).pop('endOfSong'),
-              ),
-            if (offersChapterEnd)
-              SettingsItem(
-                icon: Icons.format_list_numbered,
-                title: l10n.playerSleepEndOfChapter,
-                selected: endOfChapter,
-                trailing: SettingsChoiceMark(selected: endOfChapter),
-                showDivider: active,
-                onTap: () => Navigator.of(sheetContext).pop('endOfChapter'),
-              ),
-            if (active)
-              SettingsItem(
-                icon: Icons.timer_off_outlined,
-                title: l10n.nowPlayingSleepTimerOff,
-                // An action that closes the sheet, not a page.
-                trailing: const SizedBox.shrink(),
-                showDivider: false,
-                onTap: () => Navigator.of(sheetContext).pop('off'),
-              ),
-          ],
-        ),
+      return _SleepTimerChoices(
+        durations: durations,
+        kind: kind,
+        offersItemEnd: offersItemEnd,
+        offersChapterEnd: offersChapterEnd,
+        active: active,
+        chosen: endOfItem
+            ? 'endOfSong'
+            : endOfChapter
+            ? 'endOfChapter'
+            : null,
+        onChosen: (value) => Navigator.of(sheetContext).pop(value),
       );
     },
   );
@@ -203,5 +171,115 @@ Future<void> showPlayerSleepTimerSheet(
       confirm(
         l10n.nowPlayingSleepTimerSet(l10n.nowPlayingSleepTimerMinutes(minutes)),
       );
+  }
+}
+
+/// The sheet's rows. In the Material style the chosen row takes the check
+/// before the sheet closes, and turning the timer off stands in its own box.
+class _SleepTimerChoices extends StatefulWidget {
+  const _SleepTimerChoices({
+    required this.durations,
+    required this.kind,
+    required this.offersItemEnd,
+    required this.offersChapterEnd,
+    required this.active,
+    required this.chosen,
+    required this.onChosen,
+  });
+
+  final List<int> durations;
+  final MediaKind kind;
+  final bool offersItemEnd;
+  final bool offersChapterEnd;
+  final bool active;
+
+  /// The running choice: 'endOfSong', 'endOfChapter' or null.
+  final String? chosen;
+  final ValueChanged<String> onChosen;
+
+  @override
+  State<_SleepTimerChoices> createState() => _SleepTimerChoicesState();
+}
+
+class _SleepTimerChoicesState extends State<_SleepTimerChoices>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
+  late String? _chosen = widget.chosen;
+
+  void _choose(String value) => settleThen(
+    () => widget.onChosen(value),
+    show: () => _chosen = value == 'off' ? null : value,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final kind = widget.kind;
+    final durations = widget.durations;
+    final offersItemEnd = widget.offersItemEnd;
+    final offersChapterEnd = widget.offersChapterEnd;
+    final active = widget.active;
+    final endOfItem = _chosen == 'endOfSong';
+    final endOfChapter = _chosen == 'endOfChapter';
+    final refreshed = materialRefreshedLayout(context);
+    final off = SettingsItem(
+      icon: Icons.timer_off_outlined,
+      title: l10n.nowPlayingSleepTimerOff,
+      // An action that closes the sheet, not a page.
+      trailing: const SizedBox.shrink(),
+      showDivider: false,
+      onTap: () => _choose('off'),
+    );
+    final choices = SettingsGroup(
+      children: [
+        for (final minutes in durations)
+          SettingsItem(
+            icon: Icons.timer_outlined,
+            title: l10n.nowPlayingSleepTimerMinutes(minutes),
+            selected: refreshed ? _chosen == '$minutes' : null,
+            trailing: SettingsChoiceMark(selected: _chosen == '$minutes'),
+            showDivider:
+                offersItemEnd ||
+                offersChapterEnd ||
+                active ||
+                minutes != durations.last,
+            onTap: () => _choose('$minutes'),
+          ),
+        if (offersItemEnd)
+          SettingsItem(
+            icon: kind.isSong
+                ? Icons.music_note_outlined
+                : Icons.bedtime_outlined,
+            title: _endOfItem(l10n, kind),
+            selected: endOfItem,
+            trailing: SettingsChoiceMark(selected: endOfItem),
+            showDivider: offersChapterEnd || active,
+            onTap: () => _choose('endOfSong'),
+          ),
+        if (offersChapterEnd)
+          SettingsItem(
+            icon: Icons.format_list_numbered,
+            title: l10n.playerSleepEndOfChapter,
+            selected: endOfChapter,
+            trailing: SettingsChoiceMark(selected: endOfChapter),
+            showDivider: active,
+            onTap: () => _choose('endOfChapter'),
+          ),
+        if (active && !refreshed) off,
+      ],
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: !refreshed || !active
+          ? choices
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                choices,
+                SizedBox(height: context.tokens.gapSm),
+                SettingsGroup(children: [off]),
+              ],
+            ),
+    );
   }
 }

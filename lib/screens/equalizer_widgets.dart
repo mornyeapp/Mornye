@@ -237,7 +237,7 @@ class _EqualizerOverview extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            '${settings.parametric ? l10n.equalizerFilterCount(settings.filters.length) : '${settings.gains.length} ${l10n.equalizerBands.toLowerCase()}'} · ${l10n.equalizerPreamp} ${_signed(settings.inputGain)} dB',
+                            '${settings.parametric ? l10n.equalizerFilterCount(settings.filters.length) : l10n.equalizerBandCount(settings.gains.length)} · ${l10n.equalizerPreamp} ${_signed(settings.inputGain)} dB',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
@@ -309,6 +309,95 @@ class _EqualizerOverview extends ConsumerWidget {
               color: colors.onSurfaceVariant,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Every preset, to play one or delete a saved one. A pick plays at once;
+/// in the Material style its check settles before the sheet closes.
+class _PresetSheet extends ConsumerStatefulWidget {
+  const _PresetSheet();
+
+  @override
+  ConsumerState<_PresetSheet> createState() => _PresetSheetState();
+}
+
+class _PresetSheetState extends ConsumerState<_PresetSheet>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
+  Future<void> _delete(EqualizerPreset preset) async {
+    final delete = await showAppConfirmDialog(
+      context,
+      title: context.l10n.equalizerDeletePresetTitle(preset.name),
+      confirmLabel: context.l10n.dialogDelete,
+      destructive: true,
+    );
+    if (!delete) return;
+    ref.read(equalizerProvider.notifier).deletePreset(preset.name);
+  }
+
+  void _apply(EqualizerPreset preset) {
+    if (choiceSettling) return;
+    ref.read(equalizerProvider.notifier).applyPreset(preset);
+    settleThen(() => Navigator.pop(context));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(equalizerProvider);
+    final selected = _matchingPreset(state.settings, state.presets);
+    final mornye = context.isMornye;
+    // The Material check keeps its place at the end and eases in and out,
+    // as in the app's other choice sheets.
+    final refreshed = materialRefreshedLayout(context);
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppSheetOptions(
+            children: [
+              for (final preset in [
+                ...EqualizerPreset.builtIn,
+                ...state.presets,
+              ])
+                AppSheetOption(
+                  title: Text(preset.name),
+                  selected: preset == selected,
+                  // iOS lists mark the choice with a trailing checkmark.
+                  leading: mornye
+                      ? null
+                      : preset == selected && !refreshed
+                      ? const AppIcon(Icons.check)
+                      : const AppIcon(Icons.graphic_eq),
+                  trailing:
+                      refreshed ||
+                          (mornye && preset == selected) ||
+                          state.presets.contains(preset)
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (refreshed)
+                              SettingsChoiceMark(selected: preset == selected)
+                            else if (mornye && preset == selected)
+                              AppIcon(
+                                Icons.check,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            if (state.presets.contains(preset))
+                              AppIconButton(
+                                tooltip: context.l10n.equalizerDeletePreset,
+                                icon: const AppIcon(Icons.delete_outline),
+                                onPressed: () => _delete(preset),
+                              ),
+                          ],
+                        )
+                      : null,
+                  onTap: () => _apply(preset),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
         ],
       ),
     );
@@ -461,52 +550,15 @@ class _BandEditor extends ConsumerWidget {
 
   Widget _countPicker(BuildContext context, WidgetRef ref, int count) {
     const counts = EqualizerSettings.bandCounts;
-    void select(int index) => ref
-        .read(equalizerProvider.notifier)
-        .update(
-          ref.read(equalizerProvider).settings.withBandCount(counts[index]),
-        );
-    if (context.isMornye) {
-      return Semantics(
-        label: context.l10n.equalizerBands,
-        child: MornyeSegmentedControl(
-          labels: [for (final value in counts) '$value'],
-          selectedIndex: counts.indexOf(count),
-          onChanged: select,
-          samplesBackdrop: false,
-        ),
-      );
-    }
-    if (materialExpressiveEnabled(context)) {
-      return MaterialExpressiveScope(
-        skipAutofocus: true,
-        child: M3EButtonGroup(
-          type: M3EButtonGroupType.connected,
-          style: M3EButtonStyle.filled,
-          // Connected segments fill the row, so the 40 dp small button gets
-          // no inflated target; 48 keeps each segment a full touch target.
-          size: M3EButtonSize.sm.copyWith(height: 48),
-          selectedIndex: counts.indexOf(count),
-          selectionRequired: true,
-          onSelectedIndexChanged: (index) {
-            if (index != null) select(index);
-          },
-          semanticLabel: context.l10n.equalizerBands,
-          actions: [
-            for (final value in counts)
-              M3EButtonGroupAction(label: Text('$value')),
-          ],
-        ),
-      );
-    }
-    return SegmentedButton<int>(
-      showSelectedIcon: false,
-      segments: [
-        for (final value in counts)
-          ButtonSegment(value: value, label: Text('$value')),
-      ],
-      selected: {count},
-      onSelectionChanged: (value) => select(counts.indexOf(value.first)),
+    return _Segments(
+      labels: [for (final value in counts) '$value'],
+      selected: counts.indexOf(count),
+      semanticLabel: context.l10n.equalizerBands,
+      onChanged: (index) => ref
+          .read(equalizerProvider.notifier)
+          .update(
+            ref.read(equalizerProvider).settings.withBandCount(counts[index]),
+          ),
     );
   }
 
@@ -728,6 +780,34 @@ class _BandFader extends StatelessWidget {
     );
     final semanticLabel = '$hz Hz';
     String semantics(double v) => '${v.toStringAsFixed(1)} dB';
+    Widget badge(
+      Color fill,
+      TextStyle? style, [
+      ValueChanged<bool>? onHighlightChanged,
+    ]) => Material(
+      color: fill,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      animationDuration: tokens.motionFast,
+      child: InkWell(
+        onTap: active ? () => onChanged(0) : null,
+        onHighlightChanged: onHighlightChanged,
+        child: Container(
+          height: 28,
+          constraints: BoxConstraints(maxWidth: width - 2),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(_signed(gain), style: style),
+          ),
+        ),
+      ),
+    );
+    final motion = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
     return Column(
       children: [
         Tooltip(
@@ -735,28 +815,38 @@ class _BandFader extends StatelessWidget {
           child: SizedBox(
             height: 32,
             child: Center(
-              child: Material(
-                // iOS shows the gain as plain tinted text, Material as a badge.
-                color: active && !mornye
-                    ? colors.secondaryContainer
-                    : Colors.transparent,
-                shape: const StadiumBorder(),
-                clipBehavior: Clip.antiAlias,
-                animationDuration: tokens.motionFast,
-                child: InkWell(
-                  onTap: active ? () => onChanged(0) : null,
-                  child: Container(
-                    height: 28,
-                    constraints: BoxConstraints(maxWidth: width - 2),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    alignment: Alignment.center,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(_signed(gain), style: valueStyle),
+              // A changed band's gain eases into its badge, which gives
+              // under the press that resets it.
+              child: materialRefreshedLayout(context)
+                  ? TweenAnimationBuilder<double>(
+                      tween: Tween(end: active ? 1 : 0),
+                      duration: motion.duration,
+                      curve: motion.curve,
+                      builder: (context, shown, _) {
+                        final style = valueStyle?.copyWith(
+                          color: Color.lerp(
+                            colors.onSurfaceVariant,
+                            colors.onSecondaryContainer,
+                            shown,
+                          ),
+                        );
+                        final fill = colors.secondaryContainer.withValues(
+                          alpha: colors.secondaryContainer.a * shown,
+                        );
+                        return ExpressivePressable.builder(
+                          builder: (context, onHighlightChanged) =>
+                              badge(fill, style, onHighlightChanged),
+                        );
+                      },
+                    )
+                  // iOS shows the gain as plain tinted text, Material as a
+                  // badge.
+                  : badge(
+                      active && !mornye
+                          ? colors.secondaryContainer
+                          : Colors.transparent,
+                      valueStyle,
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
         ),
@@ -1083,13 +1173,14 @@ class _SliderTile extends ConsumerWidget {
         ],
       ),
     );
+    final row = SliderHoldScope(child: content);
     return SettingsSearchTarget(
       label: title,
       child: levelSlider && !last
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                content,
+                row,
                 Divider(
                   height: 1,
                   indent: tokens.rowPaddingH,
@@ -1098,7 +1189,7 @@ class _SliderTile extends ConsumerWidget {
                 ),
               ],
             )
-          : content,
+          : row,
     );
   }
 }

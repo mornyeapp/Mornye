@@ -23,6 +23,22 @@ final linkSourceNamesProvider = Provider<Map<String, String>>((ref) {
   return {for (final server in servers) server.connectionId: server.name};
 });
 
+/// The ids in [linkSourceNamesProvider] that are phones, for their icon.
+final linkPhoneSourcesProvider = Provider<Set<String>>((ref) {
+  // Only phones serve a computer's sources.
+  if (isDesktopPlatform) {
+    return ref.watch(linkSourceNamesProvider).keys.toSet();
+  }
+  if (!ref.watch(linkClientSupportedProvider)) return const {};
+  final servers = ref.watch(
+    linkClientControllerProvider.select((s) => s.servers),
+  );
+  return {
+    for (final server in servers)
+      if (server.isPhone) server.connectionId,
+  };
+});
+
 /// The Mornye Link device that serves the `network://` [source], if any.
 String? linkSourceName(Map<String, String> names, String? source) {
   if (source == null || !source.startsWith('network://')) return null;

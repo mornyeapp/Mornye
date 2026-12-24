@@ -44,7 +44,10 @@ Future<ProviderContainer> _pumpPage(
         locale: Locale(locale),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const PlaybackSettingsPage(),
+        // A phone shows the choice on its own page; the rest show it all.
+        home: const PlaybackSettingsPage(
+          section: PlaybackSettingsSection.controls,
+        ),
       ),
     ),
   );
@@ -121,12 +124,24 @@ void main() {
       await tester.tap(_option('Always'));
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).headphoneResume, 'always');
-      expect(find.textContaining('Disconnecting pauses'), findsOneWidget);
+      // A Material phone gives the one-line description.
+      expect(
+        find.textContaining(
+          mornye ? 'Disconnecting pauses' : 'pause when they go',
+        ),
+        findsOneWidget,
+      );
       final prefs = await SharedPreferences.getInstance();
       final saved = jsonDecode(prefs.getString('app_settings')!) as Map;
       expect(saved['headphoneResume'], 'always');
       expect(saved['playOnHeadphonesConnected'], isTrue);
 
+      // The shorter description moved the buttons up, under the header.
+      await Scrollable.ensureVisible(
+        tester.element(_option('Off')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(_option('Off'));
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).headphoneResume, 'off');
@@ -166,7 +181,7 @@ void main() {
       settings: AppSettings.fromJson(const {'playOnHeadphonesConnected': true}),
     );
     await _scrollToChoice(tester);
-    expect(find.textContaining('Disconnecting pauses'), findsOneWidget);
+    expect(find.textContaining('pause when they go'), findsOneWidget);
   });
 
   for (final (name, backup, expected) in [

@@ -46,6 +46,10 @@ pub fn namespace(value: &str) -> String {
         .to_owned()
 }
 
+pub(crate) fn requests_device(config: &SignedSession) -> bool {
+    config.shared_device_verification && config.platform == "extension"
+}
+
 pub fn filename(config: &SignedSession) -> Result<String, String> {
     let namespace = namespace(&config.namespace);
     if namespace.is_empty() {
@@ -66,18 +70,21 @@ pub fn filename(config: &SignedSession) -> Result<String, String> {
 
 pub fn endpoint(config: &SignedSession, endpoint: &str) -> Result<String, String> {
     let base = UrlParts::parse(&(config.base_url.trim_end_matches('/').to_owned() + "/"))
-        .filter(|base| base.scheme == "https" && !base.hostname.is_empty())
+        .filter(|base| base.scheme == "https" && !base.hostname.is_empty() && !base.has_credentials)
         .ok_or("invalid signed session baseUrl")?;
     let endpoint = endpoint.trim();
     if endpoint.is_empty() {
         return Err("signed session endpoint is empty".into());
     }
-    if endpoint.starts_with("https://") {
-        return Ok(endpoint.to_owned());
-    }
     base.resolve(endpoint.trim_start_matches('/'))
+        .filter(|url| {
+            url.scheme == base.scheme
+                && url.authority().eq_ignore_ascii_case(&base.authority())
+                && !url.has_credentials
+                && url.fragment.is_empty()
+        })
         .map(|url| url.display_url())
-        .ok_or_else(|| "invalid signed session endpoint".into())
+        .ok_or_else(|| "invalid or cross-origin signed session endpoint".into())
 }
 
 pub fn with_query(input: &str, values: &[(&str, &str)]) -> Result<String, String> {
@@ -186,7 +193,24 @@ pub(super) fn object_fields(
     booleans: &[&str],
     integers: &[&str],
 ) -> Result<serde_json::Map<String, Value>, String> {
-    struct Fields<'a>([&'a [&'a str]; 3]);
+    typed_fields(bytes, strings, booleans, integers, &[])
+}
+
+pub(super) fn session_fields(
+    bytes: &[u8],
+    strings: &[&str],
+) -> Result<serde_json::Map<String, Value>, String> {
+    typed_fields(bytes, strings, &[], &[], &["capabilities"])
+}
+
+fn typed_fields(
+    bytes: &[u8],
+    strings: &[&str],
+    booleans: &[&str],
+    integers: &[&str],
+    lists: &[&str],
+) -> Result<serde_json::Map<String, Value>, String> {
+    struct Fields<'a>([&'a [&'a str]; 4]);
     impl<'de> serde::de::Visitor<'de> for Fields<'_> {
         type Value = serde_json::Map<String, Value>;
         fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -217,6 +241,13 @@ pub(super) fn object_fields(
                 let valid = match kind {
                     0 => value.is_string(),
                     1 => value.is_boolean(),
+                    3 => value.as_array().is_some_and(|items| {
+                        items.len() <= 128
+                            && items.iter().all(|item| {
+                                item.as_str()
+                                    .is_some_and(|v| !v.is_empty() && v.len() <= 256)
+                            })
+                    }),
                     _ => value
                         .as_i64()
                         .is_some_and(|value| isize::try_from(value).is_ok()),
@@ -234,9 +265,11 @@ pub(super) fn object_fields(
         }
     }
     let mut decoder = serde_json::Deserializer::from_slice(bytes);
-    let result =
-        serde::Deserializer::deserialize_any(&mut decoder, Fields([strings, booleans, integers]))
-            .map_err(|error| error.to_string())?;
+    let result = serde::Deserializer::deserialize_any(
+        &mut decoder,
+        Fields([strings, booleans, integers, lists]),
+    )
+    .map_err(|error| error.to_string())?;
     decoder.end().map_err(|error| error.to_string())?;
     Ok(result)
 }
@@ -263,6 +296,10 @@ pub struct Record {
         deserialize_with = "string_or_null"
     )]
     pub expires_at: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub refresh_after: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
     #[serde(
         default,
         skip_serializing_if = "String::is_empty",
@@ -297,20 +334,19 @@ impl Drop for Record {
 
 impl Record {
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        serde_json::from_value(Value::Object(object_fields(
+        serde_json::from_value(Value::Object(session_fields(
             bytes,
             &[
                 "install_id",
                 "session_id",
                 "session_secret",
                 "expires_at",
+                "refresh_after",
                 "namespace",
                 "base_url",
                 "app_version",
                 "platform",
             ],
-            &[],
-            &[],
         )?))
         .map_err(|error| error.to_string())
     }
@@ -339,6 +375,8 @@ impl Record {
         self.session_id.clear();
         self.session_secret.zeroize();
         self.expires_at.clear();
+        self.refresh_after.clear();
+        self.capabilities.clear();
     }
 
     pub fn normalize_scope(&mut self, config: &SignedSession) -> bool {
@@ -367,8 +405,13 @@ impl Record {
     pub fn refresh_due(&self, config: &SignedSession, now: i128) -> bool {
         !config.endpoints.refresh.is_empty()
             && self.usable(now)
-            && parse_time(&self.expires_at)
-                .is_some_and(|expires| now < expires && expires - now <= 3_600_000_000_000)
+            && parse_time(&self.refresh_after).map_or_else(
+                || {
+                    parse_time(&self.expires_at)
+                        .is_some_and(|expires| now < expires && expires - now <= 3_600_000_000_000)
+                },
+                |refresh| now >= refresh,
+            )
     }
 }
 
@@ -457,19 +500,26 @@ pub struct ErrorContract {
     #[serde(deserialize_with = "string_or_null")]
     pub retry_mode: String,
     pub retry_after_seconds: isize,
+    #[serde(skip)]
+    retry_denied: bool,
 }
 
 impl ErrorContract {
     pub fn parse(body: &[u8]) -> Self {
-        let mut value: Self = object_fields(
+        let Ok(mut fields) = object_fields(
             body,
             &["error", "code", "origin", "action", "retry_mode"],
             &["retryable"],
-            &["retry_after_seconds"],
-        )
-        .ok()
-        .and_then(|fields| serde_json::from_value(Value::Object(fields)).ok())
-        .unwrap_or_default();
+            &["retry_after_seconds", "retry_after"],
+        ) else {
+            return Self::default();
+        };
+        let denied = fields.get("retryable") == Some(&Value::Bool(false));
+        if let Some(alias) = fields.remove("retry_after") {
+            fields.entry("retry_after_seconds").or_insert(alias);
+        }
+        let mut value: Self = serde_json::from_value(Value::Object(fields)).unwrap_or_default();
+        value.retry_denied = denied;
         value.error = value.error.trim().to_owned();
         value.code = value.code.trim().to_uppercase();
         value.origin = value.origin.trim().to_lowercase();
@@ -500,6 +550,24 @@ impl ErrorContract {
             && self.retry_mode == "same_operation"
     }
 
+    pub fn replace_ticket(&self, status: u16) -> bool {
+        status == 403
+            && self.code == "TICKET_INVALID"
+            && self.retryable
+            && matches!(self.origin.as_str(), "" | "gateway")
+            && matches!(self.retry_mode.as_str(), "" | "same_operation")
+    }
+
+    // The gateway refuses admission before it issues or consumes a ticket.
+    // A generic 429, a quota rejection, or an unknown mode is not this case.
+    pub fn busy(&self, status: u16) -> bool {
+        status == 429
+            && self.code == "V2_BUSY"
+            && matches!(self.origin.as_str(), "" | "gateway")
+            && !self.retry_denied
+            && matches!(self.retry_mode.as_str(), "" | "same_operation")
+    }
+
     pub fn request_auth_invalid(&self, status: u16) -> bool {
         status == 403
             && self.origin == "gateway"
@@ -517,54 +585,43 @@ pub fn retry_after(value: &str, now: i128) -> i64 {
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |time| {
-            ((time.as_nanos() as i128 - now) / 1_000_000_000).max(0) as i64
+            ((time.as_nanos() as i128 - now + 999_999_999) / 1_000_000_000).max(0) as i64
         })
 }
 
 pub fn response_retry_after(response: &HttpResponse, now: i128) -> i64 {
     response
         .headers
-        .get("Retry-After")
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("retry-after"))
+        .map(|(_, values)| values)
         .and_then(|values| values.first())
         .map_or(0, |value| retry_after(value, now))
 }
 
-pub fn provider_delay(response: &HttpResponse, contract: &ErrorContract, now: i128) -> Duration {
-    // Go's retry scheduler preserves the fractional part of an HTTP date and
-    // parses numeric headers without trimming; the response metadata uses a
-    // separate, whole-second parser above.
-    if let Some(value) = response
-        .headers
-        .get("Retry-After")
-        .and_then(|values| values.first())
-    {
-        let nanos = if let Ok(seconds) = value.parse::<isize>() {
-            // time.Duration is an int64 in Go, including multiplication overflow.
-            i128::from((seconds as i64).wrapping_mul(1_000_000_000))
-        } else {
-            httpdate::parse_http_date(value)
-                .ok()
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |time| time.as_nanos() as i128 - now)
-        };
-        if nanos > 0 {
-            return Duration::from_nanos(nanos.min(120_000_000_000) as u64);
-        }
-    }
-    Duration::from_secs(if contract.retry_after_seconds > 0 {
-        contract.retry_after_seconds.min(120) as u64
+pub fn retry_seconds(response: &HttpResponse, contract: &ErrorContract, now: i128) -> i64 {
+    let header = response_retry_after(response, now);
+    if header > 0 {
+        header
     } else {
-        1
-    })
+        contract.retry_after_seconds as i64
+    }
 }
 
-pub fn response_value(response: HttpResponse, now: i128) -> Value {
-    let contract = ErrorContract::parse(&response.body);
-    let retry = response_retry_after(&response, now);
+pub fn provider_delay(seconds: i64, attempt: u32) -> Duration {
+    let backoff = 250 << attempt.min(4);
+    let jitter = u64::from(getrandom::u32().unwrap_or_default()) % (backoff / 4);
+    Duration::from_secs(seconds.max(0) as u64)
+        .max(Duration::from_millis(backoff))
+        .saturating_add(Duration::from_millis(jitter))
+}
+
+pub fn response_value(response: HttpResponse, contract: &ErrorContract, now: i128) -> Value {
+    let retry = retry_seconds(&response, contract, now);
     let mut result = json!({"statusCode":response.status,"status":response.status,"ok":(200..300).contains(&response.status),
         "url":response.url,"body":crate::host::decode_go_utf8(&response.body),"headers":response.headers.into_iter().map(|(key, values)| {
             let value = if values.len() == 1 { json!(values[0]) } else { json!(values) }; (key,value)
-        }).collect::<BTreeMap<_,_>>(),"retryAfterSeconds":if retry>0 {retry} else {contract.retry_after_seconds as i64}});
+        }).collect::<BTreeMap<_,_>>(),"retryAfterSeconds":retry});
     if !contract.code.is_empty() || !contract.origin.is_empty() || !contract.action.is_empty() {
         for (key, value) in [
             ("error", json!(contract.error)),
@@ -573,6 +630,10 @@ pub fn response_value(response: HttpResponse, now: i128) -> Value {
             ("action", json!(contract.action)),
             ("retryable", json!(contract.retryable)),
             ("retryMode", json!(contract.retry_mode)),
+            (
+                "retryHandled",
+                json!(contract.busy(response.status) || contract.provider_retry(response.status)),
+            ),
         ] {
             result[key] = value;
         }

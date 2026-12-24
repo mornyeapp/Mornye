@@ -133,6 +133,69 @@ void main() {
     });
   }
 
+  testWidgets('a Material phone shows errors without tinted slabs', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final enabled = LogBuffer.loggingEnabled;
+    LogBuffer.loggingEnabled = true;
+    addTearDown(() => LogBuffer.loggingEnabled = enabled);
+    LogBuffer().clear();
+    LogBuffer().add(
+      LogEntry(
+        timestamp: DateTime(2026, 1, 1, 12),
+        level: 'ERROR',
+        tag: 'Test',
+        message: 'Request failed',
+      ),
+    );
+    addTearDown(LogBuffer().clear);
+    final theme = AppTheme.dark();
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: theme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const LogScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+
+    final summary = find.text('Issue Summary');
+    expect(summary, findsOneWidget);
+    final fills = tester
+        .widgetList<DecoratedBox>(
+          find.ancestor(of: summary, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => (box.decoration as BoxDecoration?)?.color)
+        .whereType<Color>();
+    expect(fills, contains(settingsGroupColor(tester.element(summary))));
+    final scheme = theme.colorScheme;
+    for (final tint in [scheme.errorContainer, scheme.tertiaryContainer]) {
+      expect(fills.any((color) => color.toARGB32() == tint.toARGB32()), false);
+    }
+    // The error row is marked by its level and red text, not a fill.
+    final row = find.ancestor(
+      of: find.text('Request failed'),
+      matching: find.byType(Container),
+    );
+    expect(row, findsWidgets);
+    for (final box in tester.widgetList<Container>(row)) {
+      final color = (box.decoration as BoxDecoration?)?.color;
+      expect(
+        color?.withValues(alpha: 1).toARGB32() ==
+            scheme.errorContainer.toARGB32(),
+        isFalse,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('no logs is a note in the desktop form', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;

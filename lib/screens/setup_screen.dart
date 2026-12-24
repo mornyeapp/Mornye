@@ -5,7 +5,6 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -16,6 +15,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/backup_restore_flow.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
@@ -23,6 +23,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_step_panel.dart';
 import 'package:mornye/widgets/extension_storage_setting.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
@@ -33,6 +34,7 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/saf_migration_prompt_store.dart';
 import 'package:mornye/services/setup_progress_store.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/constants/language_choices.dart';
@@ -87,8 +89,28 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   String? _selectedDirectory;
   String? _selectedDirectoryBookmark;
   String? _selectedTreeUri;
+
+  /// The folder a computer offers before the person chooses one.
+  String? _desktopDefaultDirectory;
   bool _isLoading = false;
+  bool _restoringBackup = false;
+
+  /// Whether setup restored a backup, which also skips the tutorial.
+  bool _backupRestored = false;
   int _androidSdkVersion = 0;
+
+  /// Whether the person chose the folder themselves. Such a folder also
+  /// becomes a Library folder; the app's own default holds no music yet.
+  bool get _folderIsOwnChoice {
+    final folder = _selectedDirectory;
+    if (folder == null) return false;
+    if (_isDesktop) return folder != _desktopDefaultDirectory;
+    return switch (_platform) {
+      TargetPlatform.android => _selectedTreeUri?.isNotEmpty ?? false,
+      TargetPlatform.iOS => _selectedDirectoryBookmark?.isNotEmpty ?? false,
+      _ => false,
+    };
+  }
 
   int get _totalSteps => _isDesktop || isAndroidTv
       ? 3
@@ -144,9 +166,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
         _selectedTreeUri = draft['treeUri'] as String?;
         _notificationPermissionSkipped = draft['skipNotifications'] == true;
         _nearbyRefused = draft['nearbyRefused'] == true;
+        _backupRestored = draft['backupRestored'] == true;
       }
       if (_isDesktop) {
-        _selectedDirectory ??= await resolveDesktopDefaultOutputDirectory();
+        _desktopDefaultDirectory = await resolveDesktopDefaultOutputDirectory();
+        _selectedDirectory ??= _desktopDefaultDirectory;
       } else if (isAndroidTv) {
         _selectedDirectory ??= await _getDefaultDirectory();
       }
@@ -188,7 +212,29 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       'treeUri': _selectedTreeUri,
       'skipNotifications': _notificationPermissionSkipped,
       'nearbyRefused': _nearbyRefused,
+      'backupRestored': _backupRestored,
     });
+  }
+
+  /// Restores a backup before the rest is set up. The folder and the
+  /// permissions still come from the steps after this one.
+  Future<void> _restoreBackup() async {
+    if (_isLoading) return;
+    final restored = await pickAndRestoreBackup(
+      context,
+      ref,
+      firstSetup: true,
+      onBusy: (busy) {
+        if (mounted) setState(() => _isLoading = _restoringBackup = busy);
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      // The backup's language applies from here on.
+      _selectedLocale = ref.read(settingsProvider).locale;
+      _backupRestored = _backupRestored || restored;
+    });
+    if (restored) await _saveProgress();
   }
 
   Future<void> _restoreSelectedFolder() => _folderRecovery ??=
@@ -590,18 +636,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
                       return;
                     }
 
-                    final validation = validateIosPath(
+                    final problem = validateIosPath(
                       picked.path,
                       bookmark: picked.bookmark,
                     );
-                    if (!validation.isValid) {
+                    if (problem != null) {
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(
-                              validation.errorReason ??
-                                  context.l10n.errorInvalidFolderSelected,
-                            ),
+                            content: Text(problem.message(context.l10n)),
                             backgroundColor: Theme.of(
                               context,
                             ).colorScheme.error,
@@ -690,10 +733,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       if (_platform == TargetPlatform.android) {
         await const SafMigrationPromptStore().markShown();
       }
-      await ref.read(settingsProvider.notifier).setFirstLaunchComplete();
+      await _addChosenFolderToLibrary();
+      await ref
+          .read(settingsProvider.notifier)
+          .setFirstLaunchComplete(skipTutorial: _backupRestored);
       await _progressStore.clear();
 
-      if (mounted) context.go('/tutorial');
+      if (mounted) context.go(_backupRestored ? '/' : '/tutorial');
     } catch (e) {
       if (mounted) {
         showAppSnackBar(
@@ -703,6 +749,33 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  /// Adds a folder the person chose to the Library, so the music already
+  /// in it shows in the app. The scan runs on after setup has closed.
+  Future<void> _addChosenFolderToLibrary() async {
+    if (!_folderIsOwnChoice) return;
+    final folder = _selectedDirectory!;
+    final treeUri = _selectedTreeUri ?? '';
+    try {
+      final library = ref.read(localLibraryProvider.notifier);
+      final source = await library.addSource(
+        path: treeUri.isEmpty ? folder : treeUri,
+        // A tree the picker did not name is named from its address.
+        displayName: folder == treeUri ? '' : folder,
+        bookmark: _selectedDirectoryBookmark,
+      );
+      if (!mounted) return;
+      ref.read(settingsProvider.notifier).setLocalLibraryEnabled(true);
+      unawaited(
+        library.startSourceScan(source.id).catchError((Object e, StackTrace s) {
+          _log.e('The setup folder scan failed', e, s);
+        }),
+      );
+    } catch (e, stack) {
+      // Setup still finishes; the folder can be added in Library settings.
+      _log.e('Could not add the setup folder to the Library', e, stack);
     }
   }
 
@@ -730,8 +803,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       await _saveProgress(step: step);
       if (!mounted) return;
       setState(() => _currentStep = step);
-      // A step moves on the slow spatial spring, which stops at the page
-      // without overshoot; reduced motion shows the step at once.
+      // Match the tutorial's slow spatial spring and reduced motion.
       if (MediaQuery.disableAnimationsOf(context)) {
         _pageController?.jumpToPage(step);
       } else {
@@ -795,100 +867,49 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     if (_isDesktop && context.isMornye) {
       return _buildFrame(colorScheme, _buildDesktopPanel(colorScheme), null);
     }
-
-    final progress = (_currentStep + 1) / _totalSteps;
-    final stepMotion = AppMotion.spatial(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
+    // A Material phone ends each step in one filled action, as the tutorial.
+    if (!_isDesktop && materialPhoneLayout(context)) {
+      return _buildFrame(colorScheme, _buildMaterialPhone(colorScheme), null);
+    }
 
     final isLastStep = _currentStep >= _totalSteps - 1;
-    final nextButton = materialExpressiveEnabled(context)
-        ? _buildExpressiveFab(colorScheme)
-        : !isLastStep
+    final expressive = materialExpressiveEnabled(context);
+    final nextButton = !isLastStep
         ? FloatingActionButton.extended(
             onPressed: !_isLoading && _isStepCompleted(_currentStep)
                 ? _nextPage
                 : null,
-            label: Row(
-              children: [
-                Text(context.l10n.setupNext),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward),
-              ],
-            ),
-            icon: const SizedBox.shrink(), // Custom layout
+            label: expressive
+                ? Text(context.l10n.setupNext)
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(context.l10n.setupNext),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.arrow_forward),
+                    ],
+                  ),
+            icon: expressive ? const AppIcon(Icons.arrow_forward) : null,
           )
         : FloatingActionButton.extended(
-            // Like Next, it waits for this step: no folder, nothing to save.
             onPressed: _isLoading || _selectedDirectory == null
                 ? null
                 : _completeSetup,
-            label: _isLoading
+            label: !expressive && _isLoading
                 ? AppLoadingIndicator(size: 20, color: colorScheme.onPrimary)
                 : Text(context.l10n.setupGetStarted),
-            icon: const Icon(Icons.check),
+            icon: !expressive
+                ? const Icon(Icons.check)
+                : _isLoading
+                ? AppLoadingIndicator(size: 24, color: colorScheme.onPrimary)
+                : const AppIcon(Icons.check),
             backgroundColor: colorScheme.primary,
             foregroundColor: colorScheme.onPrimary,
           );
 
     Widget content = Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          child: Row(
-            children: [
-              if (_currentStep > 0)
-                AppIconButton.filledTonal(
-                  onPressed: _prevPage,
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: const Icon(Icons.arrow_back),
-                  style: IconButton.styleFrom(
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    foregroundColor: colorScheme.onSurfaceVariant,
-                  ),
-                )
-              else
-                const SizedBox(width: 48),
-              const Spacer(),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Expressive steps fill on a spring around a wavy
-                    // ring; the fallback jumps straight to the step.
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(end: progress),
-                      duration: stepMotion.duration,
-                      curve: stepMotion.curve,
-                      builder: (context, value, _) =>
-                          AppProgressIndicator.circular(
-                            wavy: false,
-                            value: value,
-                            strokeWidth: 4,
-                            trackColor: colorScheme.surfaceContainerHighest,
-                            color: colorScheme.primary,
-                            strokeCap: StrokeCap.round,
-                          ),
-                    ),
-                    Center(
-                      child: Text(
-                        '${_currentStep + 1}/$_totalSteps',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        _buildStepHeader(colorScheme),
 
         Expanded(
           child: PageView(

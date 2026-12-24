@@ -11,6 +11,7 @@ import 'package:mornye/services/library_cover_snapshot.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/native_cache_maintenance.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/playback_resume_store.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
@@ -123,6 +124,11 @@ appLibraryCoverReferenceColumns() async {
     (database: appState, table: 'playback_session', column: 'media_json'),
     (database: appState, table: 'playback_resume', column: 'media_json'),
     (database: appState, table: 'playback_resume', column: 'preview_json'),
+    (
+      database: appState,
+      table: PlaybackResumeStore.previousTable,
+      column: 'media_json',
+    ),
     (database: appState, table: 'recent_access_items', column: 'item_json'),
     (database: appState, table: 'download_queue_items', column: 'item_json'),
     (database: history, table: 'history', column: 'cover_url'),
@@ -326,8 +332,9 @@ Future<int> clearLibraryCoverFiles(
 /// it. Returns the number of marked rows.
 Future<int> markLibraryRowsWithMissingCovers(
   Directory directory,
-  Database libraryDatabase,
-) async {
+  Database libraryDatabase, {
+  bool retryLargeThumbnails = false,
+}) async {
   final present = <String>{};
   if (await directory.exists()) {
     await for (final entry in directory.list(
@@ -335,9 +342,17 @@ Future<int> markLibraryRowsWithMissingCovers(
       followLinks: false,
     )) {
       if (entry is! File) continue;
-      present.add(
-        p.relative(entry.path, from: directory.path).replaceAll(r'\', '/'),
-      );
+      final name = p
+          .relative(entry.path, from: directory.path)
+          .replaceAll(r'\', '/');
+      // Older Android scans sometimes cached the full image when the
+      // shared decoder could not produce a thumbnail. Leave the file
+      // intact for playlists and let the scanner publish a smaller copy.
+      if (retryLargeThumbnails && name.startsWith('cover_content_')) {
+        final size = (await entry.stat()).size;
+        if (size > 4 << 20 && size <= 16 << 20) continue;
+      }
+      present.add(name);
     }
   }
   final rows = await libraryDatabase.rawQuery(
@@ -418,9 +433,33 @@ Future<int> markCoverlessLibraryRows(
   });
 }
 
-/// [markCoverlessLibraryRows] once, for the first scan with folder images.
-Future<int> markCoverlessLibraryRowsOnce(Database libraryDatabase) =>
-    markCoverlessLibraryRows(libraryDatabase, onceKey: _coverlessRereadKey);
+/// Check missing files every scan. Retry large Android thumbnails and empty
+/// covers only on the first scan with the new thumbnail decoder.
+Future<int> markLibraryRowsForCoverReread(
+  Directory directory,
+  Database libraryDatabase, {
+  bool? android,
+}) async {
+  final checkAndroid = android ?? Platform.isAndroid;
+  final key = checkAndroid
+      ? 'android_coverless_reread_v2'
+      : _coverlessRereadKey;
+  final marker = await libraryDatabase.query(
+    'library_state',
+    columns: ['value'],
+    where: 'key = ?',
+    whereArgs: [key],
+  );
+  final retry = marker.firstOrNull?['value'] != '1';
+  final missing = await markLibraryRowsWithMissingCovers(
+    directory,
+    libraryDatabase,
+    retryLargeThumbnails: checkAndroid && retry,
+  );
+  if (!retry) return missing;
+  return missing +
+      await markCoverlessLibraryRows(libraryDatabase, onceKey: key);
+}
 
 final _subsonicCover = RegExp(r'^subsonic_([0-9a-fA-F]{64})(?:_.*)?\.image$');
 
@@ -440,6 +479,9 @@ Future<int> cleanupMissingLibraryRows(
   Database db, {
   String? sourceId,
   Future<bool> Function()? canDelete,
+
+  /// Gets the ids of the missing rows, which then stay.
+  void Function(Iterable<String> ids)? onMissing,
   Future<Map<String, bool?>> Function(List<String>) checkPaths =
       fileExistenceByPath,
 }) async {
@@ -490,6 +532,10 @@ Future<int> cleanupMissingLibraryRows(
       } catch (_) {
         break;
       }
+    }
+    if (onMissing != null) {
+      onMissing(missing.map((row) => row['id'] as String));
+      continue;
     }
     // Compare the original path as well: a scan may repair it while I/O runs.
     final conditions = List.filled(

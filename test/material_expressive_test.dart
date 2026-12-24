@@ -200,10 +200,10 @@ void main() {
     expect(calls, 0);
     update(() => enabled = true);
     await tester.pumpAndSettle();
-    final button = tester.widget<M3EButton>(find.byType(M3EButton));
-    expect(button.decoration!.backgroundColor!.resolve({}), Colors.teal);
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(button.style!.backgroundColor!.resolve({}), Colors.teal);
     expect(
-      tester.getSize(find.byType(M3EButton)).height,
+      tester.getSize(find.byType(FilledButton)).height,
       greaterThanOrEqualTo(48),
     );
     await tester.tap(find.text('Play'));
@@ -417,8 +417,17 @@ void main() {
         reduceMotion: true,
       ),
     );
-    expect(find.byType(M3EButton), findsNothing);
-    expect(find.byType(M3EIconButton), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byType(FilledButton))
+          .style!
+          .animationDuration,
+      Duration.zero,
+    );
+    expect(
+      IconButtonTheme.variantOf(tester.element(find.byType(IconButton))),
+      StyleVariant.material3,
+    );
     expect(find.byType(M3ESwitch), findsNothing);
     await tester.tap(find.text('Play'));
     await tester.tap(findByTooltip('Next'));
@@ -574,7 +583,7 @@ void main() {
     await tester.pumpWidget(_host(group()));
     await tester.pumpAndSettle();
     final slot = find.byType(ExpressiveButtonGroupSlot).first;
-    final download = find.byType(M3EButton);
+    final download = find.byType(FilledButton);
     final restingSlot = tester.getSize(slot).width;
     final restingDownload = tester.getSize(download).width;
     expect(restingSlot, 48);

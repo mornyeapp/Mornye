@@ -577,6 +577,16 @@ impl ExtensionRuntime {
         result.recv().unwrap_or(Err(ExtensionError::Closed))
     }
 
+    pub(crate) fn has_device_session(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.device_bound())
+    }
+
+    pub(crate) fn device_challenge(&self) -> Option<crate::auth::PendingAuthRequest> {
+        self.session.as_ref()?.device_challenge()
+    }
+
     /// Session preflight touches thread-safe hosts without occupying the VM.
     pub fn preflight_signed_session(
         &self,
@@ -608,7 +618,9 @@ impl ExtensionRuntime {
         };
         check()?;
         let result = self.session.as_ref().map_or(Ok(false), |session| {
-            session.preflight(|| check().map_err(|error| error.to_string()))
+            session.preflight_with_lease(lease.as_ref(), || {
+                check().map_err(|error| error.to_string())
+            })
         });
         check()?;
         result.map_err(ExtensionError::Script)

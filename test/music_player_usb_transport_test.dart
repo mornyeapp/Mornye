@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/utils/logger.dart';
 
 import 'support/music_player_automix_harness.dart';
 
@@ -33,16 +34,23 @@ void main() {
     Completer<Map<String, dynamic>>? prepareReply;
     var position = 0;
 
-    Future<void> event(String name, {int? withToken, String? reason}) =>
-        native.messenger.handlePlatformMessage(
-          events.name,
-          const StandardMethodCodec().encodeSuccessEnvelope({
-            'event': name,
-            'token': withToken ?? token,
-            'reason': ?reason,
-          }),
-          (_) {},
-        );
+    Future<void> event(
+      String name, {
+      int? withToken,
+      String? reason,
+      int? count,
+      int? queueDrains,
+    }) => native.messenger.handlePlatformMessage(
+      events.name,
+      const StandardMethodCodec().encodeSuccessEnvelope({
+        'event': name,
+        'token': withToken ?? token,
+        'reason': ?reason,
+        'count': ?count,
+        'queueDrains': ?queueDrains,
+      }),
+      (_) {},
+    );
 
     setUp(() {
       usbCalls = [];
@@ -713,12 +721,36 @@ void main() {
       await deck.setFileSource('/one.flac', preferBitPerfect: true);
       await deck.resume();
       final status = usbAudioStatus.value;
-      await event('dropouts');
+      await event('dropouts', count: 1);
       await pumpEventQueue();
       expect(deck.state, PlaybackDeckState.playing);
       expect(deck.needsSourceReload, isFalse);
       expect(usbAudioStatus.value, same(status));
     });
+
+    test(
+      'a late USB refill is logged even if every transfer succeeded',
+      () async {
+        final logging = LogBuffer.loggingEnabled;
+        LogBuffer.loggingEnabled = true;
+        addTearDown(() => LogBuffer.loggingEnabled = logging);
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await deck.resume();
+        await event('dropouts', count: 0, queueDrains: 2);
+        await pumpEventQueue();
+        final entry = LogBuffer().entries.lastWhere(
+          (e) => e.tag == 'AudioOutput',
+        );
+        expect(entry.message, contains('0 USB transfers lost'));
+        expect(entry.message, contains('USB queue drains=2'));
+        expect(deck.state, PlaybackDeckState.playing);
+        expect(directUsbHandover.holds, isTrue);
+      },
+    );
 
     test('unverified route falls back before starting USB audio', () async {
       failResume = true;

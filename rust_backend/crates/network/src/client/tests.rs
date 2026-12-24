@@ -138,6 +138,58 @@ fn request_bytes_sends_a_binary_body_unchanged() {
 }
 
 #[test]
+fn the_compatibility_option_never_moves_a_secure_session_to_http() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("https://{}/list.json", listener.local_addr().unwrap());
+    let plain = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = std::sync::Arc::clone(&plain);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut first = [0];
+            // A TLS handshake starts with 0x16; close it like a filtered network.
+            if stream.read_exact(&mut first).is_err() || first[0] == 0x16 {
+                continue;
+            }
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                let mut byte = [0];
+                stream.read_exact(&mut byte).unwrap();
+                head.push(byte[0]);
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .unwrap();
+        }
+    });
+    let service = NetworkService::new().unwrap();
+    service.set_allow_private_network(true);
+    service.set_network_compatibility_options(true);
+    let request = || HttpRequest {
+        url: url.clone(),
+        method: "GET".into(),
+        body: String::new(),
+        headers: BTreeMap::new(),
+        default_json: false,
+        user_agent: "example".into(),
+    };
+    let timeout = Duration::from_secs(3);
+    let secure = service.secure_session(timeout);
+    assert!(secure.request(request(), || Ok(())).is_err());
+    assert!(secure.direct_media().request(request(), || Ok(())).is_err());
+    assert_eq!(plain.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let compatible = service.native_session(timeout);
+    let response = compatible.request(request(), || Ok(())).unwrap();
+    assert_eq!(response.body, b"ok");
+    assert_eq!(plain.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
 fn read_limited_matches_the_bounded_read_loops_it_replaced() {
     use std::io::{Read, Write};
     const BODY: &[u8] = b"0123456789";

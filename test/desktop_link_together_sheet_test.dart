@@ -177,7 +177,11 @@ void main() {
       expect(status.onTap, isNull);
 
       expect(item(tester, 'link-device-computer').selected, isFalse);
-      expect(item(tester, 'link-device-computer').trailing, isNull);
+      // No check, and no page chevron where a Material row draws one.
+      expect(
+        item(tester, 'link-device-computer').trailing,
+        mornye ? isNull : isA<SizedBox>(),
+      );
       expect(item(tester, 'link-device-phone-p1').selected, isFalse);
       // Another phone waits until the two stop.
       expect(item(tester, 'link-device-phone-p2').onTap, isNull);
