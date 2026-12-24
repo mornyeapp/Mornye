@@ -11,7 +11,7 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
-## [Unreleased]
+## [5.6.1] - Unreleased
 
 ### Added
 
@@ -19,8 +19,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
-- With several computers paired to a phone, each of them gets the covers of the phone's songs and can play them, not only the computer the phone last played on.
 - **App icon**: On Android and iPhone, choosing another app icon in *Settings > Appearance* had no effect in 5.6.0, and the Christmas icon did not appear. Both work again.
+- **Now Playing in CarPlay**: While a song played on the iPhone, the car's Now Playing page could stay empty. It shows the title, artist, cover and controls again, also when you connect to the car in the middle of a song.
+- **Several computers in Mornye Link**: With several computers paired to a phone, each of them gets the covers of the phone's songs and can play them, not only the computer the phone last played on.
 
 ## [5.6.0] - 2026-12-24
 
@@ -42,7 +43,6 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Pause or cancel from the notification**: On Android, the download notification now has *Pause*, *Resume* and *Cancel*, and shows how many songs are done. Cancelled songs stay in the list, where you can try them again. Actions on many songs can be cancelled from their notification too.
 - **Hold the app icon for shortcuts**: On Android, touch and hold the Mornye icon to shuffle your Library, play Loved, identify a song or search.
 - **Identify a song from Quick Settings**: On Android, edit the Quick Settings panel and add *Identify a song*. One tap opens Mornye and starts listening.
-- **Ask your phone to play your music**: On Android, "Play Blue on Mornye" said to the phone's assistant now finds the song, album, artist or playlist in your Library and plays it.
 - **Go on with a song on another Android device**: Android 17 can offer the app you have open on your other devices. Accept it there, and Mornye plays the same song from the same place, if that device has it, or searches for it.
 - **Downloads go on while your iPhone is locked**: On iOS 26 and later, downloads keep running after you leave the app or lock the phone, and a Live Activity shows how far they are. Before, iOS stopped them after about half a minute.
 - **Progress on the Lock Screen and in the Dynamic Island**: On iOS 17 and later, downloads, actions on many songs and copies with Mornye Link show how far they are in a Live Activity, with the number of finished songs, the speed and the time left. Pause, resume or cancel downloads right there. When iOS puts Mornye to sleep, it says so, and opening the app goes on. Where iOS 26 keeps the work running by itself, you see the system's own Live Activity instead.
