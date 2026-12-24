@@ -88,18 +88,6 @@ Future<bool> _canReadAndroidSharedStorage() async {
   return false;
 }
 
-bool historyItemsReferToSameStoredFile(
-  DownloadHistoryItem first,
-  DownloadHistoryItem second,
-) {
-  if (first.id == second.id) return true;
-  final firstKeys = buildPathMatchKeys(first.filePath);
-  if (firstKeys.isEmpty) return false;
-  return buildPathMatchKeys(
-    second.filePath,
-  ).any((key) => firstKeys.contains(key));
-}
-
 bool _differentAlbumEdition(
   DownloadHistoryItem first,
   DownloadHistoryItem second,
@@ -1692,40 +1680,18 @@ bool _historyLookupExistsInMemory(
   return state.findByTrackArtistKey(keys.trackArtist) != null;
 }
 
-Set<String> _mergeVisibleHistoryKeys(
-  DownloadHistoryState state,
-  List<_MemoryLookupKeys> memoryKeys,
-  List<String> lookupKeys,
-  Set<String> persistedKeys,
-) {
-  final keys = <String>{...persistedKeys};
-  for (var i = 0; i < memoryKeys.length; i++) {
-    if (_historyLookupExistsInMemory(state, memoryKeys[i])) {
-      keys.add(lookupKeys[i]);
-    }
-  }
-  return keys;
-}
-
-Set<String> mergeVisibleHistoryLookupKeys({
-  required DownloadHistoryState state,
-  required HistoryBatchLookupRequest request,
-  required Set<String> persistedKeys,
-}) => _mergeVisibleHistoryKeys(
-  state,
-  request.tracks.map(_memoryLookupKeys).toList(growable: false),
-  request.lookupKeys,
-  persistedKeys,
-);
-
 class _VisibleHistoryBatchExistsNotifier extends Notifier<Set<String>> {
-  _VisibleHistoryBatchExistsNotifier(this.request);
+  // Prepare both lists even when the first pass has no matches. A completed
+  // download should never have to derive the whole page's keys.
+  _VisibleHistoryBatchExistsNotifier(this.request)
+    : _lookupKeys = request.lookupKeys,
+      _memoryKeys = request.tracks
+          .map(_memoryLookupKeys)
+          .toList(growable: false);
 
   final HistoryBatchLookupRequest request;
-  late final List<String> _lookupKeys = request.lookupKeys;
-  late final List<_MemoryLookupKeys> _memoryKeys = request.tracks
-      .map(_memoryLookupKeys)
-      .toList(growable: false);
+  final List<String> _lookupKeys;
+  final List<_MemoryLookupKeys> _memoryKeys;
   late final ({
     Map<String, List<String>> bySpotifyId,
     Map<String, List<String>> byIsrc,
@@ -1826,12 +1792,12 @@ class _VisibleHistoryBatchExistsNotifier extends Notifier<Set<String>> {
       _merged = <String>{..._merged, ...matched};
       return _merged;
     }
-    _merged = _mergeVisibleHistoryKeys(
-      history,
-      _memoryKeys,
-      _lookupKeys,
-      persistedKeys,
-    );
+    _merged = {
+      ...persistedKeys,
+      for (var i = 0; i < _memoryKeys.length; i++)
+        if (_historyLookupExistsInMemory(history, _memoryKeys[i]))
+          _lookupKeys[i],
+    };
     _mergedLookupItems = lookupItems;
     _mergedPersistedKeys = persistedKeys;
     return _merged;

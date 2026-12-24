@@ -29,11 +29,7 @@ export 'package:mornye/services/podcasts/podcast_database.dart'
 export 'package:mornye/services/podcasts/podcast_directory.dart'
     show PodcastSearchResult, PodcastDirectoryException, PodcastDirectoryError;
 export 'package:mornye/services/podcasts/podcast_downloads.dart'
-    show
-        PodcastDownloadState,
-        PodcastDownloadPhase,
-        PodcastDownloadFailure,
-        PodcastDownloadsSummary;
+    show PodcastDownloadState, PodcastDownloadPhase, PodcastDownloadFailure;
 export 'package:mornye/services/podcasts/podcast_feed_parser.dart'
     show PodcastFeedException, PodcastFeedError;
 export 'package:mornye/services/podcasts/podcast_models.dart';
@@ -301,12 +297,17 @@ class PodcastsNotifier extends Notifier<PodcastsState> {
       _reloadAgain = false;
       try {
         final shows = await _database.shows();
+        if (!ref.mounted) return;
+        if (shows.isEmpty) {
+          state = state.copyWith(shows: const [], isLoaded: true);
+          continue;
+        }
         final counts = await _database.counts();
-        final finishedByShow = shows.isEmpty
-            ? const <String, int>{}
-            : await _progress.finishedCountsByCollection(
-                kind: MediaKind.episode,
-              );
+        if (!ref.mounted) return;
+        final finishedByShow = await _progress.finishedCountsByCollection(
+          kind: MediaKind.episode,
+        );
+        if (!ref.mounted) return;
         final summaries = <PodcastShowSummary>[];
         for (final show in shows) {
           final count = counts[show.id] ?? const PodcastShowCounts();
@@ -320,7 +321,6 @@ class PodcastsNotifier extends Notifier<PodcastsState> {
             ),
           );
         }
-        if (!ref.mounted) return;
         state = state.copyWith(
           shows: List.unmodifiable(summaries),
           isLoaded: true,
@@ -462,13 +462,6 @@ class PodcastsNotifier extends Notifier<PodcastsState> {
 final podcastsProvider = NotifierProvider<PodcastsNotifier, PodcastsState>(
   PodcastsNotifier.new,
 );
-
-/// One followed show and its counts, or null.
-final podcastShowProvider = Provider.autoDispose
-    .family<PodcastShowSummary?, String>(
-      (ref, showId) =>
-          ref.watch(podcastsProvider.select((state) => state.byId(showId))),
-    );
 
 // Episodes.
 
@@ -760,16 +753,6 @@ final podcastChartProvider = FutureProvider.autoDispose
 final podcastDownloadStateProvider = Provider.autoDispose
     .family<PodcastDownloadState, String>((ref, episodeId) {
       final listenable = ref.watch(podcastDownloadsProvider).stateOf(episodeId);
-      void changed() => ref.invalidateSelf();
-      listenable.addListener(changed);
-      ref.onDispose(() => listenable.removeListener(changed));
-      return listenable.value;
-    });
-
-/// All episode downloads together.
-final podcastDownloadsSummaryProvider =
-    Provider.autoDispose<PodcastDownloadsSummary>((ref) {
-      final listenable = ref.watch(podcastDownloadsProvider).summary;
       void changed() => ref.invalidateSelf();
       listenable.addListener(changed);
       ref.onDispose(() => listenable.removeListener(changed));

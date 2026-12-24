@@ -228,7 +228,6 @@ class _CollectionSuggestionsSliverState
       final table = TrackListTable(
         tracks: tracks,
         ids: ids,
-        isInHistory: List.filled(tracks.length, false),
         selectedIds: _selectedIds,
         onSelect: (id, _, _) => setState(() => _selectedIds = {id}),
         onActivate: (index) => TrackListTile.activate(

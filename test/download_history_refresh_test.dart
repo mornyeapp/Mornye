@@ -134,6 +134,36 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
 
+  for (final converted in [false, true]) {
+    final scenario = converted
+        ? 'equivalent paths still update one stored file record'
+        : 'same track metadata does not merge files from different albums';
+    test(scenario, () async {
+      final original = _item(
+        1,
+      ).copyWith(filePath: '/music/Album/Song.flac', isrc: 'SAMEISRC');
+      final incoming = _item(2).copyWith(
+        trackName: original.trackName,
+        spotifyId: original.spotifyId,
+        isrc: original.isrc,
+        albumName: converted ? original.albumName : 'Other album',
+        filePath: converted
+            ? '/music/Album/Song.opus'
+            : '/music/Other/Song.flac',
+      );
+      final db = _StoredHistory()..rows.add(original);
+      final history = await _loadedHistory(db);
+      await history.notifier.addToHistory(incoming);
+      final state = history.container.read(downloadHistoryProvider);
+      final ids = [if (!converted) incoming.id, original.id];
+      expect(db.rows.map((item) => item.id), ids);
+      expect(state.items.map((item) => item.id), ids);
+      expect(state.getByFilePath(incoming.filePath)?.id, ids.first);
+      expect(db.rows.first.filePath, incoming.filePath);
+      expect(state.totalCount, ids.length);
+    });
+  }
+
   test(
     'reusing an existing file preserves its edition on both completion paths',
     () async {

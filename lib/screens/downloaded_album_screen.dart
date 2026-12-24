@@ -2,36 +2,26 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/theme/cover_palette.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
-import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
-import 'package:mornye/models/album_track_time.dart';
-import 'package:mornye/models/settings.dart';
-import 'package:mornye/widgets/album_track_sort_button.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
-import 'package:mornye/utils/album_quality.dart';
-import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/providers/deleted_library_files.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
-import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/song_leftovers_provider.dart';
-import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/confirm_and_delete_tracks.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
@@ -48,28 +38,17 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
-import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
-import 'package:mornye/widgets/desktop/song_drag.dart';
-import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
-import 'package:mornye/widgets/library_track_selection_bar.dart';
-import 'package:mornye/widgets/library_selection_playback_actions.dart';
-import 'package:mornye/widgets/link/link_actions.dart';
-import 'package:mornye/widgets/network_offline_actions.dart';
-import 'package:mornye/widgets/network_upload_actions.dart';
-import 'package:mornye/widgets/device_transfer_sheet.dart';
+import 'package:mornye/widgets/library_album_rows.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
-import 'package:mornye/widgets/header_toolbar_actions.dart';
-import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
-import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 class DownloadedAlbumScreen extends ConsumerStatefulWidget
@@ -93,12 +72,12 @@ class DownloadedAlbumScreen extends ConsumerStatefulWidget
 class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     with
         SelectionModeMixin<DownloadedAlbumScreen>,
+        LibraryAlbumRows<DownloadedAlbumScreen, DownloadHistoryItem>,
         CollapsingHeaderScrollMixin<DownloadedAlbumScreen> {
   bool _embeddedCoverRefreshScheduled = false;
   List<DownloadHistoryItem>? _albumTracksSourceCache;
   AlbumTrackOrder<DownloadHistoryItem>? _albumTrackOrderCache;
   Map<String, int>? _albumTrackRanksCache;
-  final _quality = AlbumQualityCache(UnifiedLibraryItem.fromDownloadHistory);
   List<DownloadHistoryItem>? _embeddedCoverSourceCache;
   String? _embeddedCoverPathCache;
   bool _embeddedCoverPathResolved = false;
@@ -133,8 +112,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.albumName != widget.albumName ||
         oldWidget.artistName != widget.artistName) {
-      _albumTracksSourceCache = null;
-      _invalidateDerivedTrackCaches();
+      _clearAlbum();
     }
   }
 
@@ -169,23 +147,30 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       ranks: ranks,
     );
 
+    _clearAlbum();
     _albumTracksSourceCache = allItems;
     _albumTrackRanksCache = ranks;
-    _invalidateDerivedTrackCaches();
     _albumTrackOrderCache = order;
     return order;
   }
 
-  void _invalidateDerivedTrackCaches() {
+  void _clearAlbum() {
+    _albumTracksSourceCache = null;
+    _albumTrackRanksCache = null;
     _albumTrackOrderCache = null;
     _embeddedCoverSourceCache = null;
     _embeddedCoverPathCache = null;
     _embeddedCoverPathResolved = false;
   }
 
-  Future<void> _deleteSelected(List<DownloadHistoryItem> currentTracks) async {
+  @override
+  Future<void> deleteAlbumSelection(
+    List<DownloadHistoryItem> currentTracks,
+  ) async {
     final container = ProviderScope.containerOf(context, listen: false);
-    final tracksById = {for (final track in currentTracks) track.id: track};
+    final tracksById = {
+      for (final track in selectedAlbumTracks(currentTracks)) track.id: track,
+    };
 
     await confirmAndDeleteTracks(
       context: context,
@@ -219,8 +204,19 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     }
   }
 
-  /// A row matches the player by its file, whichever queue played it.
-  PlaybackRowKey _playbackKey(DownloadHistoryItem track) =>
+  @override
+  String get albumArtist => widget.artistName;
+
+  @override
+  UnifiedLibraryItem albumItem(DownloadHistoryItem track) =>
+      UnifiedLibraryItem.fromDownloadHistory(track);
+
+  @override
+  Future<void> playAlbumRow(List<DownloadHistoryItem> tracks, int index) =>
+      _openFile(tracks[index], queueItems: tracks);
+
+  @override
+  PlaybackRowKey albumRowKey(DownloadHistoryItem track) =>
       (id: track.id, path: track.filePath);
 
   void _onEmbeddedCoverChanged() {
@@ -235,13 +231,13 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     });
   }
 
-  Future<void> _navigateToMetadataScreen(
-    DownloadHistoryItem item, {
-    required List<DownloadHistoryItem> navigationItems,
-    required int navigationIndex,
-  }) => openDownloadedTrackDetails(
+  @override
+  Future<void> openAlbumRow(
+    List<DownloadHistoryItem> navigationItems,
+    int navigationIndex,
+  ) => openDownloadedTrackDetails(
     context,
-    item,
+    navigationItems[navigationIndex],
     navigationItems: navigationItems,
     navigationIndex: navigationIndex,
     onCoverChanged: _onEmbeddedCoverChanged,
@@ -263,22 +259,23 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       orElse: () => null,
     );
 
-    if (order == null || order.tracks.isEmpty) {
-      if (tracksValue.isLoading) {
-        return Scaffold(
-          appBar: DesktopTopRowBar(bar: AppBar(title: Text(widget.albumName))),
-          body: const Center(child: AppLoadingIndicator()),
-        );
-      }
+    final tracks = order?.tracks ?? const <DownloadHistoryItem>[];
+    // Keep a selection across a pending refresh, but release its rows on
+    // a completed empty read or an error.
+    if (order != null || !tracksValue.isLoading) {
+      if (order == null) _clearAlbum();
+      updateAlbumRows(tracks, _sortKey);
+    }
+    if (order == null || tracks.isEmpty) {
       return Scaffold(
         appBar: DesktopTopRowBar(bar: AppBar(title: Text(widget.albumName))),
-        body: Center(child: Text(context.l10n.noTracksFoundForAlbum)),
+        body: Center(
+          child: tracksValue.isLoading
+              ? const AppLoadingIndicator()
+              : Text(context.l10n.noTracksFoundForAlbum),
+        ),
       );
     }
-
-    final tracks = order.tracks;
-    slideSelectIds = [for (final track in tracks) track.id];
-    pruneSelection(slideSelectIds.toSet());
 
     if (context.isMornye) {
       return MornyeArtistSurface(
@@ -304,11 +301,9 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       libraryAlbumGapProvider(_albumId).select((result) => result.value),
     );
     return DesktopListScope(
-      onSelectAll: tracks.isEmpty
-          ? null
-          : () => selectAll(tracks.map((track) => track.id)),
+      onSelectAll: () => selectAll(slideSelectIds),
       onClearSelection: isSelectionMode ? exitSelectionMode : null,
-      onDelete: isSelectionMode ? () => _deleteSelected(tracks) : null,
+      onDelete: isSelectionMode ? () => deleteAlbumSelection(tracks) : null,
       onActivate: () {
         final anchor = tracks
             .where((track) => track.id == selectionAnchorId)
@@ -322,30 +317,34 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         appBar: _buildAppBar(context, colorScheme, tracks, qualityLabelMode),
         slivers: [
           if (isDesktopPlatform)
-            _buildDesktopTable(context, tracks)
+            buildAlbumTable(context, tracks)
           else
             buildLibraryAlbumTrackList(
               context,
               order: order,
               id: (track) => track.id,
               discNumber: (track) => track.discNumber,
-              itemBuilder: (context, track, index) =>
-                  _buildTrackItem(context, track, tracks, index),
+              itemBuilder: (context, track, index) => buildAlbumTile(
+                tracks,
+                index,
+                title: track.trackName,
+                artist: track.artistName,
+                number: track.trackNumber,
+                format: track.format,
+                duration: track.duration,
+                fileName: track.safFileName,
+              ),
             ),
           CollectionEndSliver(
             key: ValueKey((widget.albumName, widget.artistName)),
             builder: (context) {
-              late final albumTracks = [
-                for (final item in tracks)
-                  UnifiedLibraryItem.fromDownloadHistory(item).toTrack(),
-              ];
               return [
                 if (!showsSelectionBar) AlbumMissingSongsSliver(gap: gap),
                 if (context.isMornye)
                   buildTrackListFooter(
                     context,
                     colorScheme,
-                    albumTracks,
+                    albumActions.tracks,
                     albumLayout: true,
                   ),
                 if (!showsSelectionBar) ...[
@@ -369,7 +368,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                   LibraryAlbumRelatedShelves(
                     albumName: widget.albumName,
                     artistName: widget.artistName,
-                    tracks: albumTracks,
+                    tracks: albumActions.tracks,
                     genres: [for (final item in tracks) item.genre],
                   ),
                 ],
@@ -378,7 +377,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           ),
         ],
         selectionBarBuilder: showsSelectionBar
-            ? _selectionBarBuilder(tracks)
+            ? albumSelectionBar(tracks)
             : null,
       ),
     );
@@ -413,21 +412,29 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   ) {
     final expandedHeight = calculateExpandedHeight(context);
     final embeddedCoverPath = _resolveAlbumEmbeddedCoverPath(tracks);
-    final quality = _quality.read(tracks, qualityLabelMode);
     // Only a found cover changes the header, not the lookup finishing.
     final motion = context.isMornye && !MediaQuery.disableAnimationsOf(context)
         ? ref.watch(
             songMotionArtworkProvider((
               album: widget.albumName,
-              artist: tracks.isEmpty
-                  ? widget.artistName
-                  : tracks.first.artistName,
-              source: tracks.firstOrNull?.filePath ?? '',
+              artist: tracks.first.artistName,
+              source: tracks.first.filePath,
             )).select((lookup) => lookup.value),
           )
         : null;
-    List<UnifiedLibraryItem> albumItems() => [
-      for (final track in tracks) UnifiedLibraryItem.fromDownloadHistory(track),
+    List<List<ContextMenuAction>> menuGroups({
+      bool play = true,
+      List<ContextMenuAction>? transfers,
+    }) => [
+      ...libraryTrackMenuGroups(
+        context,
+        ref,
+        items: albumActions.items,
+        onPlay: play ? () => _playAll(tracks) : null,
+        playlistName: albumActions.playlistName,
+      ),
+      ?transfers,
+      albumGapMenuActions(context, ref, _gap),
     ];
 
     final cacheWidth = detailHeaderCoverCacheWidth(context);
@@ -487,7 +494,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           embeddedCoverPath != null || widget.coverUrl != null,
       coverBuilder: (context, coverSize) => CoverViewerTap(
         cover: embeddedCoverPath ?? widget.coverUrl,
-        songFile: tracks.firstOrNull?.filePath,
+        songFile: tracks.first.filePath,
         title: widget.albumName,
         artist: widget.artistName,
         enabled: embeddedCoverPath != null || widget.coverUrl != null,
@@ -499,139 +506,32 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           cacheWidth,
         ),
       ),
-      // Built inside the header, so desktop reads its artwork scheme.
-      subtitle: Builder(
-        builder: (header) => !context.isMornye && !isDesktopPlatform
-            ? ClickableArtistName(
-                artistName: widget.artistName,
-                style: materialHeaderSubtitleStyle(header),
-                textAlign: TextAlign.center,
-              )
-            : Text(
-                widget.artistName,
-                style: isDesktopPlatform
-                    ? desktopDetailSubtitleStyle(header)
-                    : TextStyle(
-                        color: context.isMornye
-                            ? colorScheme.primary
-                            : HeaderPalette.of(context).onSurfaceVariant,
-                        fontSize: context.tokens.headerSubtitleSize,
-                        fontWeight: context.isMornye
-                            ? FontWeight.w400
-                            : FontWeight.w600,
-                      ),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+      subtitle: libraryAlbumSubtitle(context, widget.artistName),
+      meta: libraryAlbumDetailsMeta(
+        context,
+        albumActions.details(qualityLabelMode),
+        countLabel: context.l10n.downloadedAlbumDownloadedCount(tracks.length),
       ),
-      meta: tracks.isNotEmpty
-          ? _buildDownloadedHeaderMeta(context, tracks, quality)
-          : null,
       appBarActions: [
-        if (isDesktopPlatform)
-          HeaderToolbarActions(
-            sort: tracks.isNotEmpty
-                ? AlbumTrackSortButton(
-                    albumKey: _sortKey,
-                    songs: [for (final track in tracks) track.trackName],
-                  )
-                : null,
-            actions: (context, ref) {
-              final items = albumItems();
-              return [
-                ?networkOfflineItemsAction(context, ref, items),
-                ?networkUploadAction(context, ref, items),
-                ?deviceTransferAction(
-                  context,
-                  items,
-                  album: albumPlaylistName(
-                    album: widget.albumName,
-                    artist: widget.artistName,
-                  ),
-                ),
-                ...linkTransferActions(context, ref, () => items),
-              ];
-            },
-          )
-        else if (tracks.isNotEmpty)
-          // Share stays a button; Sort and the album's other actions share
-          // More.
-          Consumer(
-            builder: (toolbar, ref, _) {
-              final transfers = linkTransferActions(toolbar, ref, albumItems);
-              return HeaderShareMore(
-                onShare: () => showSongShare(
-                  context,
-                  title: widget.albumName,
-                  artist: widget.artistName,
-                  album: true,
-                ),
-                onMore: (button) => showHeaderMenu(
-                  button,
-                  groups: [
-                    [
-                      albumTrackSortAction(
-                        button,
-                        ref,
-                        albumKey: _sortKey,
-                        songs: [for (final track in tracks) track.trackName],
-                      ),
-                    ],
-                    // Play is the header's own button.
-                    ...libraryTrackMenuGroups(
-                      context,
-                      ref,
-                      items: albumItems(),
-                      playlistName: albumPlaylistName(
-                        album: widget.albumName,
-                        artist: widget.artistName,
-                      ),
-                    ),
-                    transfers,
-                    albumGapMenuActions(context, this.ref, _gap),
-                  ],
-                ),
-              );
-            },
-          ),
+        albumActions.toolbar(
+          context,
+          (transfers) => menuGroups(play: false, transfers: transfers),
+        ),
       ],
-      actions: tracks.isNotEmpty
-          ? AlbumPlayActions(
-              playLabel: context.l10n.tooltipPlay,
-              shuffleTooltip: context.l10n.actionShuffle,
-              onPlay: () => _playAll(tracks),
-              onShuffle: () => _shuffleAll(tracks),
-              showShuffle: ref.watch(playerUiEnabledProvider),
-              onAddToPlaylist: () => showAddTracksToPlaylistSheet(
-                Navigator.of(context, rootNavigator: true).context,
-                ref,
-                [
-                  for (final track in tracks)
-                    UnifiedLibraryItem.fromDownloadHistory(track).toTrack(),
-                ],
-                playlistNamePrefill: albumPlaylistName(
-                  album: widget.albumName,
-                  artist: widget.artistName,
-                ),
-              ),
-            )
-          : null,
-      moreMenu: tracks.isEmpty
-          ? null
-          : () => [
-              ...libraryTrackMenuGroups(
-                context,
-                ref,
-                items: albumItems(),
-                onPlay: () => _playAll(tracks),
-                playlistName: albumPlaylistName(
-                  album: widget.albumName,
-                  artist: widget.artistName,
-                ),
-              ),
-              albumGapMenuActions(context, ref, _gap),
-            ],
+      actions: AlbumPlayActions(
+        playLabel: context.l10n.tooltipPlay,
+        shuffleTooltip: context.l10n.actionShuffle,
+        onPlay: () => _playAll(tracks),
+        onShuffle: () => _shuffleAll(tracks),
+        showShuffle: ref.watch(playerUiEnabledProvider),
+        onAddToPlaylist: () => showAddTracksToPlaylistSheet(
+          Navigator.of(context, rootNavigator: true).context,
+          ref,
+          albumActions.tracks,
+          playlistNamePrefill: albumActions.playlistName,
+        ),
+      ),
+      moreMenu: menuGroups,
     );
   }
 
@@ -680,37 +580,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     return placeholder();
   }
 
-  Widget _buildDownloadedHeaderMeta(
-    BuildContext context,
-    List<DownloadHistoryItem> tracks,
-    AlbumQualitySummary? quality,
-  ) {
-    // Mornye desktop lists the counts under the songs instead.
-    if (isDesktopPlatform && context.isMornye) {
-      return libraryAlbumDetailsMeta(
-        genre: tracks.map((t) => t.genre).nonNulls.firstOrNull,
-        releaseDate: tracks.map((t) => t.releaseDate).nonNulls.firstOrNull,
-        quality: quality,
-      );
-    }
-    final totalSeconds = tracks.fold<int>(
-      0,
-      (sum, t) => sum + ((t.duration ?? 0) > 0 ? t.duration! : 0),
-    );
-    final totalMinutes = (totalSeconds / 60).round();
-
-    return HeaderMetaRow(
-      items: [
-        HeaderMetaItem(
-          context.l10n.downloadedAlbumDownloadedCount(tracks.length),
-        ),
-        if (totalMinutes > 0)
-          HeaderMetaItem(context.l10n.listeningStatsMinutes(totalMinutes)),
-        if (quality != null) AlbumQualityMeta(quality),
-      ],
-    );
-  }
-
   Future<void> _playAll(List<DownloadHistoryItem> tracks) async {
     if (tracks.isEmpty) return;
     await ref.read(musicPlayerControllerProvider).setShuffle(false);
@@ -726,256 +595,15 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     );
   }
 
-  /// The desktop song table: a click plays (in Mornye a click marks the row
-  /// and a double click plays it), right-click opens the selection's
-  /// actions.
-  Widget _buildDesktopTable(
-    BuildContext context,
-    List<DownloadHistoryItem> tracks,
-  ) {
-    final (mode, showFormat, time) = ref.watch(
-      settingsProvider.select(
-        (s) => (
-          s.libraryQualityLabelMode,
-          s.showAlbumTrackFormat,
-          s.albumTrackTime,
-        ),
-      ),
-    );
-    final indexById = {
-      for (var index = 0; index < tracks.length; index++)
-        tracks[index].id: index,
-    };
-    return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-      sliver: SliverTrackTable(
-        rows: tracks
-            .map((track) {
-              final format = libraryTrackFileFormat(
-                track.format,
-                track.filePath,
-                fileName: track.safFileName,
-              );
-              final duration = time.label(track.duration);
-              final item = UnifiedLibraryItem.fromDownloadHistory(track);
-              return TrackTableRow(
-                id: track.id,
-                favorite: libraryCollectionsProvider.select(
-                  (state) => state.containsLovedKey(item.collectionKey),
-                ),
-                onToggleFavorite: () => ref
-                    .read(libraryCollectionsProvider.notifier)
-                    .toggleLoved(item.toTrack()),
-                number: track.trackNumber,
-                disc: track.discNumber,
-                title: track.trackName,
-                artist: track.artistName,
-                explicit: track.explicit,
-                fileFormat: showFormat ? format : null,
-                album: track.albumName,
-                quality: albumTrackQuality(
-                  buildLibraryAudioQualityLabel(
-                    mode: mode,
-                    format: track.format,
-                    filePath: track.filePath,
-                    fileName: track.safFileName,
-                    bitrateKbps: track.bitrate,
-                    bitDepth: track.bitDepth,
-                    sampleRate: track.sampleRate,
-                    storedQuality: track.quality,
-                  ),
-                  format,
-                ),
-                duration: duration == null
-                    ? null
-                    : Duration(seconds: track.duration!),
-                durationText: duration,
-                playback: mediaItemPlaybackUiProvider(_playbackKey(track)),
-                trailing: _TrackPlaybackBuilder(
-                  playbackKey: _playbackKey(track),
-                  builder: (context, _, playback, toggle) =>
-                      AlbumTrackPlayButton(
-                        isPlaying: playback.isPlaying,
-                        onPlay: playback.isCurrent
-                            ? toggle
-                            : () => _openFile(track, queueItems: tracks),
-                        dense: true,
-                      ),
-                ),
-              );
-            })
-            .toList(growable: false),
-        columns: [
-          TrackTableColumn.number,
-          TrackTableColumn.title,
-          TrackTableColumn.artist,
-          if (mode != AppSettings.libraryQualityLabelFileFormat)
-            TrackTableColumn.quality,
-          if (time != AlbumTrackTime.hidden) TrackTableColumn.duration,
-        ],
-        selectedIds: selectedIds,
-        albumLayout: context.isMornye,
-        albumArtist: widget.artistName,
-        onSelect: applyDesktopClick,
-        onActivate: (id) {
-          final index = indexById[id];
-          if (index != null) _openFile(tracks[index], queueItems: tracks);
-        },
-        songDrag: (id) => SongDrag.row<int>(
-          id,
-          songs: indexById,
-          selectedIds: selectedIds,
-          title: (index) => tracks[index].trackName,
-          track: (index) =>
-              UnifiedLibraryItem.fromDownloadHistory(tracks[index]).toTrack(),
-        ),
-        onContextMenu: (id, position) {
-          final index = indexById[id];
-          if (index == null) return;
-          showSelectionMenu(id, () {
-            final items = _selectedUnifiedItems(tracks);
-            return showContextMenu(
-              context,
-              position: position,
-              groups: libraryTrackMenuGroups(
-                context,
-                ref,
-                items: items,
-                onPlay: () => _openFile(tracks[index], queueItems: tracks),
-                onOpenDetails: () => _navigateToMetadataScreen(
-                  tracks[index],
-                  navigationItems: tracks,
-                  navigationIndex: index,
-                ),
-                onDone: exitSelectionMode,
-                onReEnrich: (task) => _reEnrichSelected(tracks, task),
-                onConvert: () => showBatchConvertSheet(
-                  this.context,
-                  ref,
-                  items,
-                  onExitSelectionMode: exitSelectionMode,
-                ),
-                onDelete: () => _deleteSelected(tracks),
-              ),
-            );
-          });
-        },
-      ),
-    );
-  }
-
-  /// A Mornye phone row's More menu: that song's actions, without selecting.
-  void _showRowMenu(
-    BuildContext button,
-    DownloadHistoryItem track,
-    List<DownloadHistoryItem> navigationItems,
-    int navigationIndex, {
-    required bool isPlaying,
-    required VoidCallback onPlay,
-  }) {
-    final items = [UnifiedLibraryItem.fromDownloadHistory(track)];
-    showAlbumRowMenu(
-      button,
-      isPlaying: isPlaying,
-      onPlay: onPlay,
-      groups: libraryTrackMenuGroups(
-        context,
-        ref,
-        items: items,
-        onOpenDetails: () => _navigateToMetadataScreen(
-          track,
-          navigationItems: navigationItems,
-          navigationIndex: navigationIndex,
-        ),
-        onDone: () {},
-        onReEnrich: (task) => _actOnSong(
-          track.id,
-          () => _reEnrichSelected(navigationItems, task),
-        ),
-        onConvert: () => showBatchConvertSheet(
-          context,
-          ref,
-          items,
-          onExitSelectionMode: () {},
-        ),
-        onDelete: () =>
-            _actOnSong(track.id, () => _deleteSelected(navigationItems)),
-      ),
-    );
-  }
-
-  /// Runs a selection's action on the song [id] alone.
-  Future<void> _actOnSong(String id, Future<void> Function() action) async {
-    selectedIds
-      ..clear()
-      ..add(id);
-    try {
-      await action();
-    } finally {
-      if (!isSelectionMode) selectedIds.clear();
-    }
-  }
-
-  Widget _buildTrackItem(
-    BuildContext context,
-    DownloadHistoryItem track,
-    List<DownloadHistoryItem> navigationItems,
-    int navigationIndex,
-  ) {
-    return slideSelectRow(
-      track.id,
-      _TrackPlaybackBuilder(
-        playbackKey: _playbackKey(track),
-        builder: (context, rowRef, playback, toggle) => AlbumTrackTile(
-          albumArtist: widget.artistName,
-          onMore: (button) => _showRowMenu(
-            button,
-            track,
-            navigationItems,
-            navigationIndex,
-            isPlaying: playback.isPlaying,
-            onPlay: playback.isCurrent
-                ? toggle
-                : () => _openFile(track, queueItems: navigationItems),
-          ),
-          trackNumber: track.trackNumber,
-          trackName: track.trackName,
-          artist: track.artistName,
-          filePath: track.filePath,
-          fileName: track.safFileName,
-          format: track.format,
-          durationSeconds: track.duration,
-          isSelectionMode: isSelectionMode,
-          isSelected: selectedIds.contains(track.id),
-          isCurrent: playback.isCurrent,
-          isPlaying: playback.isPlaying,
-          onToggleSelection: () => toggleSelection(track.id),
-          onOpen: () => _navigateToMetadataScreen(
-            track,
-            navigationItems: navigationItems,
-            navigationIndex: navigationIndex,
-          ),
-          onEnterSelectionMode: () => holdToSelect(track.id),
-          onPlay: playback.isCurrent
-              ? toggle
-              : () => _openFile(track, queueItems: navigationItems),
-          queueSwipe: resolvedLibraryItemQueueSwipe(
-            rowRef,
-            () async => UnifiedLibraryItem.fromDownloadHistory(track),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _reEnrichSelected(
+  @override
+  Future<void> reEnrichAlbumSelection(
     List<DownloadHistoryItem> allTracks,
     ReEnrichTask task,
   ) async {
     await reEnrichLibraryTracks(
       context,
       ref,
-      _selectedUnifiedItems(allTracks),
+      selectedAlbumItems(allTracks),
       task: task,
       isActive: () => mounted,
       onSelectionHide: () async {
@@ -987,85 +615,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         _onEmbeddedCoverChanged();
         exitSelectionMode();
       },
-    );
-  }
-
-  List<UnifiedLibraryItem> _selectedUnifiedItems(
-    List<DownloadHistoryItem> tracks,
-  ) {
-    final tracksById = {for (final t in tracks) t.id: t};
-    return [
-      for (final t in selectedIds.map((id) => tracksById[id]))
-        if (t != null) UnifiedLibraryItem.fromDownloadHistory(t),
-    ];
-  }
-
-  CollectionSelectionBarBuilder _selectionBarBuilder(
-    List<DownloadHistoryItem> tracks,
-  ) {
-    final allSelected =
-        selectedIds.length == tracks.length && tracks.isNotEmpty;
-    final selectedUnified = _selectedUnifiedItems(tracks);
-
-    return (bottomPadding) => LibraryTrackSelectionBar(
-      selectedCount: selectedIds.length,
-      allSelected: allSelected,
-      onClose: exitSelectionMode,
-      onToggleSelectAll: allSelected
-          ? exitSelectionMode
-          : () => selectAll(tracks.map((e) => e.id)),
-      bottomPadding: bottomPadding,
-      albumDelete: true,
-      playbackActions: LibrarySelectionPlaybackActions(
-        items: selectedUnified,
-        onClose: exitSelectionMode,
-      ),
-      onReEnrich: (task) => _reEnrichSelected(tracks, task),
-      onConvert: () => showBatchConvertSheet(
-        context,
-        ref,
-        _selectedUnifiedItems(tracks),
-        onExitSelectionMode: exitSelectionMode,
-      ),
-      onReplayGain: ({required remove}) => runBatchReplayGain(
-        context,
-        _selectedUnifiedItems(tracks),
-        onExitSelectionMode: exitSelectionMode,
-        remove: remove,
-      ),
-      onDelete: () => _deleteSelected(tracks),
-    );
-  }
-}
-
-/// Builds one track's row from its playback state, so a track change
-/// rebuilds only the rows involved. [builder] gets a callback that pauses or
-/// resumes the current track.
-class _TrackPlaybackBuilder extends ConsumerWidget {
-  const _TrackPlaybackBuilder({
-    required this.playbackKey,
-    required this.builder,
-  });
-
-  final PlaybackRowKey playbackKey;
-  final Widget Function(
-    BuildContext context,
-    WidgetRef ref,
-    MediaPlaybackUi playback,
-    VoidCallback toggle,
-  )
-  builder;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final playback = ref.watch(mediaItemPlaybackUiProvider(playbackKey));
-    return builder(
-      context,
-      ref,
-      playback,
-      () => ref
-          .read(musicPlayerControllerProvider)
-          .togglePlayPause(playback.isPlaying),
     );
   }
 }

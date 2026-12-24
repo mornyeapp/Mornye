@@ -65,38 +65,6 @@ void main() {
       expect(item.toJson()['downloadedAt'], endsWith('Z'));
     });
 
-    test('same track metadata does not merge files from different albums', () {
-      final first = _historyItem(
-        id: 'first',
-        filePath: '/music/First Album/Same Song.flac',
-        downloadedAt: DateTime.utc(2026, 7, 22),
-        albumName: 'First Album',
-      );
-      final second = _historyItem(
-        id: 'second',
-        filePath: '/music/Second Album/Same Song.flac',
-        downloadedAt: DateTime.utc(2026, 7, 23),
-        albumName: 'Second Album',
-      );
-
-      expect(historyItemsReferToSameStoredFile(first, second), isFalse);
-    });
-
-    test('equivalent paths still update one stored file record', () {
-      final original = _historyItem(
-        id: 'original',
-        filePath: '/music/Album/Same Song.flac',
-        downloadedAt: DateTime.utc(2026, 7, 22),
-      );
-      final converted = _historyItem(
-        id: 'converted',
-        filePath: '/music/Album/Same Song.opus',
-        downloadedAt: DateTime.utc(2026, 7, 23),
-      );
-
-      expect(historyItemsReferToSameStoredFile(original, converted), isTrue);
-    });
-
     test('duplicate track identities keep the first lookup item', () {
       final newest = _historyItem(
         id: 'newest',
@@ -133,41 +101,6 @@ void main() {
         same(older),
       );
       expect(state.items, hasLength(2));
-    });
-
-    test('recent in-memory completion is visible during batch reload', () {
-      final completed = _historyItem(
-        id: 'completed',
-        filePath: '/music/Album/Same Song.flac',
-        downloadedAt: DateTime.utc(2026, 8, 27),
-      );
-      final state = DownloadHistoryState(
-        items: [completed],
-        lookupItems: [completed],
-        totalCount: 1,
-      );
-      const completedLookup = HistoryLookupRequest(
-        spotifyId: 'same',
-        isrc: 'SAME-ISRC',
-        trackName: 'Same Song',
-        artistName: 'Same Artist',
-      );
-      const olderLookup = HistoryLookupRequest(
-        spotifyId: 'older',
-        trackName: 'Older Song',
-        artistName: 'Same Artist',
-      );
-
-      final visible = mergeVisibleHistoryLookupKeys(
-        state: state,
-        request: const HistoryBatchLookupRequest([
-          completedLookup,
-          olderLookup,
-        ]),
-        persistedKeys: {olderLookup.lookupKey},
-      );
-
-      expect(visible, {completedLookup.lookupKey, olderLookup.lookupKey});
     });
 
     test('actual audio quality survives history serialization', () {

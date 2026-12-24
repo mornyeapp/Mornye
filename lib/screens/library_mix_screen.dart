@@ -289,7 +289,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
 
   ({String? cover, int minutes})? _headerSummary;
   late final _playbackRows = PlaybackRowIndex(_rowKey);
-  final _quality = AlbumQualityCache<UnifiedLibraryItem>((item) => item);
+  final _details = AlbumDetailsCache();
 
   ({String? cover, int minutes}) get _summary {
     if (_headerSummary case final summary?) return summary;
@@ -616,12 +616,14 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     final (:cover, :minutes) = _summary;
     final quality = widget.album == null
         ? null
-        : _quality.read(
-            _items,
-            ref.watch(
-              settingsProvider.select((s) => s.libraryQualityLabelMode),
-            ),
-          );
+        : _details
+              .read(
+                _items,
+                ref.watch(
+                  settingsProvider.select((s) => s.libraryQualityLabelMode),
+                ),
+              )
+              .quality;
     Widget artwork(double size) => switch (widget.album) {
       final album? => SizedBox.square(
         dimension: size,

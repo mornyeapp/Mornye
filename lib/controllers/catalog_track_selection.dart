@@ -1,19 +1,28 @@
-import 'package:mornye/models/track.dart';
-
-/// Ordered row IDs for a catalog album or playlist. Each page supplies its
-/// own ID format so repeated appearances of a song can be selected separately.
-class CatalogTrackSelection {
+/// Ordered row IDs for an immutable album or playlist snapshot. Each page
+/// supplies its ID format so repeated songs can be selected separately.
+class CatalogTrackSelection<T> {
   CatalogTrackSelection(this.idFor);
 
-  final String Function(Track, int) idFor;
-  List<Track>? _tracks;
+  final String Function(T, int) idFor;
+  List<T>? _tracks;
   List<String> ids = const [];
-  Set<String> validIds = const {};
+  Set<String>? _valid;
+  Map<String, int>? _positions;
 
-  void update(List<Track> tracks) {
+  Set<String> get validIds => _valid ??= ids.toSet();
+
+  /// A Library selection also needs the positions, so its map doubles as
+  /// the membership check. A phone that just browses needs neither index.
+  Map<String, int> positionsFor(List<T> tracks) {
+    update(tracks);
+    return _positions ??= {for (var i = 0; i < ids.length; i++) ids[i]: i};
+  }
+
+  void update(List<T> tracks) {
     if (identical(_tracks, tracks)) return;
     _tracks = tracks;
     ids = [for (var i = 0; i < tracks.length; i++) idFor(tracks[i], i)];
-    validIds = ids.toSet();
+    _valid = null;
+    _positions = null;
   }
 }

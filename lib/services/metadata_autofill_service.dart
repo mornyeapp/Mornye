@@ -22,36 +22,9 @@ class MetadataAutofillResult {
 /// Provider lookup and enrichment without widget state or navigation access.
 class MetadataAutofillService {
   static final _log = AppLogger('MetadataAutofill');
-  static final RegExp _metadataCollapsePattern = RegExp(
-    r'[^\p{L}\p{M}\p{N}]+',
-    unicode: true,
-  );
-  static final RegExp _metadataWhitespacePattern = RegExp(r'\s+');
   static final RegExp _spotifyTrackIdPattern = RegExp(r'^[A-Za-z0-9]{22}$');
   static final RegExp _deezerTrackIdPattern = RegExp(r'^\d+$');
   static final RegExp _isrcPattern = RegExp(r'^[A-Z]{2}[A-Z0-9]{3}\d{7}$');
-
-  Future<List<Map<String, dynamic>>> search(
-    String query, {
-    Extension? provider,
-  }) {
-    if (provider == null) {
-      return PlatformBridge.searchTracksWithMetadataProviders(query, limit: 5);
-    }
-    if (provider.hasCustomSearch) {
-      final filter = provider.searchBehavior?.filterIdForKind('track');
-      return PlatformBridge.customSearchWithExtension(
-        provider.id,
-        query,
-        options: {'limit': 5, 'filter': ?filter},
-      );
-    }
-    return PlatformBridge.searchTracksWithMetadataProvider(
-      provider.id,
-      query,
-      limit: 5,
-    );
-  }
 
   Future<Map<String, dynamic>> resolveDetails(
     Map<String, dynamic> candidate, {
@@ -307,14 +280,6 @@ class MetadataAutofillService {
   List<Extension> orderedProviders(ExtensionState state) =>
       state.metadataProviders();
 
-  String normalizeText(String value) {
-    final collapsed = value
-        .toLowerCase()
-        .replaceAll(_metadataCollapsePattern, ' ')
-        .trim();
-    return collapsed.replaceAll(_metadataWhitespacePattern, ' ');
-  }
-
   bool looksLikeIsrc(String value) {
     return _isrcPattern.hasMatch(value.trim().toUpperCase());
   }
@@ -451,85 +416,6 @@ class MetadataAutofillService {
     put('album_type', track['album_type'] ?? track['albumType']);
     put('explicit', track['explicit'] ?? track['is_explicit']);
     put('upc', track['upc'] ?? track['barcode']);
-  }
-
-  int matchScore(
-    Map<String, dynamic> track, {
-    required String currentTitle,
-    required String currentArtist,
-    required String currentAlbum,
-    required String currentIsrc,
-  }) {
-    int textScore(String current, Object? value, int exact, int partial) {
-      final candidate = normalizeText((value ?? '').toString());
-      if (current.isEmpty || candidate.isEmpty) return 0;
-      if (candidate == current) return exact;
-      return _metadataTextMatches(current, candidate) ? partial : 0;
-    }
-
-    final candidateIsrc = track['isrc']?.toString().trim().toUpperCase() ?? '';
-    return (currentIsrc.isNotEmpty && candidateIsrc == currentIsrc
-            ? 10000
-            : 0) +
-        textScore(currentTitle, track['name'] ?? track['title'], 400, 180) +
-        textScore(
-          currentArtist,
-          track['artists'] ?? track['artist'],
-          320,
-          140,
-        ) +
-        textScore(currentAlbum, track['album_name'] ?? track['album'], 120, 50);
-  }
-
-  bool _metadataTextMatches(String current, String candidate) {
-    if (current.isEmpty || candidate.isEmpty) return false;
-    return current == candidate ||
-        candidate.contains(current) ||
-        current.contains(candidate);
-  }
-
-  bool matchIsConfident(
-    Map<String, dynamic> track, {
-    required String currentTitle,
-    required String currentArtist,
-    required String currentAlbum,
-    required String currentIsrc,
-  }) {
-    final candidateIsrc = (track['isrc']?.toString() ?? '')
-        .trim()
-        .toUpperCase();
-    if (currentIsrc.isNotEmpty && candidateIsrc == currentIsrc) {
-      return true;
-    }
-
-    final candidateTitle = normalizeText(
-      (track['name'] ?? track['title'] ?? '').toString(),
-    );
-    final candidateArtist = normalizeText(
-      (track['artists'] ?? track['artist'] ?? '').toString(),
-    );
-    final candidateAlbum = normalizeText(
-      (track['album_name'] ?? track['album'] ?? '').toString(),
-    );
-
-    final titleMatches = _metadataTextMatches(currentTitle, candidateTitle);
-    final artistMatches = _metadataTextMatches(currentArtist, candidateArtist);
-    final albumMatches = _metadataTextMatches(currentAlbum, candidateAlbum);
-
-    if (currentTitle.isNotEmpty && currentArtist.isNotEmpty) {
-      return titleMatches && artistMatches;
-    }
-    if (currentTitle.isNotEmpty && currentAlbum.isNotEmpty) {
-      return titleMatches && albumMatches;
-    }
-    if (currentTitle.isNotEmpty) {
-      return titleMatches;
-    }
-    if (currentAlbum.isNotEmpty) {
-      return albumMatches;
-    }
-
-    return false;
   }
 
   String? coverUrl(Map<String, dynamic> track) {

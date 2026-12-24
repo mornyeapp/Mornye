@@ -447,7 +447,7 @@ void main() {
 
   void expectNoTouchNavigation() {
     expect(find.byType(NavigationBar), findsNothing);
-    expect(find.byType(ExpressiveNavigationBar), findsNothing);
+    expect(find.byType(FloatingNavigationBar), findsNothing);
     expect(find.byType(MornyeBottomBar), findsNothing);
     expect(find.byType(MiniPlayer), findsNothing);
   }

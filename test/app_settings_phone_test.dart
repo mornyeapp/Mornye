@@ -9,6 +9,7 @@ import 'package:mornye/screens/settings/app_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews_appearance.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,14 +17,38 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fixed_settings.dart';
 
 class _History extends DownloadHistoryNotifier {
+  _History(this.seeded);
+
+  final bool seeded;
+
   @override
-  DownloadHistoryState build() => DownloadHistoryState();
+  DownloadHistoryState build() => DownloadHistoryState(
+    totalCount: seeded ? 1 : 0,
+    items: [
+      if (seeded)
+        DownloadHistoryItem(
+          id: 'sample',
+          trackName: 'Song',
+          artistName: 'Artist',
+          albumName: 'Album',
+          filePath: '/music/sample.flac',
+          service: 'example',
+          downloadedAt: DateTime(2026),
+        ),
+    ],
+  );
+
+  @override
+  Future<void> clearHistory() async {
+    state = DownloadHistoryState();
+  }
 }
 
 Future<ProviderContainer> _open(
   WidgetTester tester, {
   AppSettings settings = const AppSettings(),
   bool mornye = false,
+  bool history = false,
   String? search,
   Size size = const Size(400, 1000),
 }) async {
@@ -39,7 +64,7 @@ Future<ProviderContainer> _open(
     ProviderScope(
       overrides: [
         settingsProvider.overrideWith(() => FixedSettingsNotifier(settings)),
-        downloadHistoryProvider.overrideWith(_History.new),
+        downloadHistoryProvider.overrideWith(() => _History(history)),
       ],
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
@@ -78,6 +103,54 @@ final _advanced = find.byKey(const ValueKey('settings-advanced'));
 Finder _row(String title) => find.text(title, skipOffstage: false);
 
 void main() {
+  for (final mornye in [false, true]) {
+    testWidgets(
+      'clearing history only turns saving off when asked (Mornye=$mornye)',
+      (tester) async {
+        for (final disable in [false, true]) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          final container = await _open(
+            tester,
+            mornye: mornye,
+            history: true,
+            size: const Size(400, 2000),
+          );
+          final l10n = _l10n(tester);
+          final row = find.text(
+            disable
+                ? l10n.settingsSaveDownloadHistory
+                : l10n.optionsClearHistory,
+          );
+          await _tap(tester, row);
+          final dialog = tester.widget<AppAlertDialog>(
+            find.byType(AppAlertDialog),
+          );
+          expect((dialog.actions.first as AppDialogAction).isDefault, isTrue);
+          expect(
+            (dialog.actions.last as AppDialogAction).isDestructive,
+            isTrue,
+          );
+          await tester.tap(find.text(l10n.dialogCancel));
+          await tester.pumpAndSettle();
+          expect(container.read(downloadHistoryProvider).totalCount, 1);
+          expect(container.read(settingsProvider).saveDownloadHistory, isTrue);
+
+          await _tap(tester, row);
+          await tester.tap(
+            find.text(disable ? l10n.dialogDisableAndClear : l10n.dialogClear),
+          );
+          await tester.pumpAndSettle();
+          expect(container.read(downloadHistoryProvider).totalCount, 0);
+          expect(
+            container.read(settingsProvider).saveDownloadHistory,
+            !disable,
+          );
+          expect(find.byType(AppAlertDialog), findsNothing);
+        }
+      },
+    );
+  }
+
   testWidgets('the bar drawing follows Startup tab and Extension Repo', (
     tester,
   ) async {

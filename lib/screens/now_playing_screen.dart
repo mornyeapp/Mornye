@@ -55,6 +55,7 @@ import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/lyrics_screen_awake.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_collection_actions.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -72,7 +73,6 @@ import 'package:mornye/widgets/mornye_player_layout.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
-import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
@@ -1973,29 +1973,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   Future<void> _goToCurrentArtist(MediaItem mediaItem) =>
       openPlayingArtist(context, ref, mediaItem);
 
-  Future<void> _updatePlayerCollection(
-    MediaItem item, {
-    required bool favorite,
-  }) async {
-    try {
-      final provider = playerCollectionTrackProvider(item);
-      if (ref.read(provider).hasError) ref.invalidate(provider);
-      final track = await ref.read(provider.future);
-      if (!mounted) return;
-      if (favorite) {
-        await ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
-      } else {
-        await showAddTrackToPlaylistSheet(context, ref, track);
-      }
-    } catch (error) {
-      if (!mounted) return;
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.snackbarError(context.friendlyError(error))),
-      );
-    }
-  }
-
   Future<void> _showMoreActions({
     required BuildContext context,
     required MediaItem mediaItem,
@@ -2122,10 +2099,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         openPlayerBook(context, ref, mediaItem);
         break;
       case 'favorite':
-        await _updatePlayerCollection(mediaItem, favorite: true);
+        await togglePlayerItemLoved(this.context, ref, mediaItem);
         break;
       case 'playlist':
-        await _updatePlayerCollection(mediaItem, favorite: false);
+        await addPlayerItemToPlaylist(this.context, ref, mediaItem);
         break;
       case 'artist':
         await _goToCurrentArtist(mediaItem);

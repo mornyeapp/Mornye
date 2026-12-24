@@ -13,7 +13,6 @@ import 'package:mornye/controllers/clickable_metadata.dart'
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart'
@@ -48,6 +47,7 @@ import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_collection_actions.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -61,7 +61,6 @@ import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
-import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 
 /// Now Playing covers the desktop window: cover, title and transport on the
@@ -1211,9 +1210,7 @@ Future<void> showDesktopPlayerMoreMenu(
   List<DesktopPlayerMenuExtra> extras = const [],
 }) async {
   final l10n = context.l10n;
-  final track = ref.read(playerCollectionTrackProvider(mediaItem)).value;
-  final loved =
-      track != null && ref.read(libraryCollectionsProvider).isLoved(track);
+  final loved = readPlayerItemLoved(ref, mediaItem);
   BuildContext? menu;
   MornyeMenuAction row(
     BuildContext menuContext,
@@ -1403,13 +1400,10 @@ Future<void> showDesktopPlayerMoreMenu(
       await openPlayerShow(context, ref, mediaItem);
     case 'book':
       openPlayerBook(context, ref, mediaItem);
-    case 'playlist' || 'favorite':
-      await _updatePlayerCollection(
-        context,
-        ref,
-        mediaItem,
-        favorite: action == 'favorite',
-      );
+    case 'playlist':
+      await addPlayerItemToPlaylist(context, ref, mediaItem);
+    case 'favorite':
+      await togglePlayerItemLoved(context, ref, mediaItem);
     case 'details':
       unawaited(
         showPlayerDetailsSheet(
@@ -1459,31 +1453,6 @@ Future<void> showDesktopPlayerMoreMenu(
       if (songFile != null) {
         await deletePlayingSong(context, mediaItem, songFile);
       }
-  }
-}
-
-Future<void> _updatePlayerCollection(
-  BuildContext context,
-  WidgetRef ref,
-  MediaItem mediaItem, {
-  required bool favorite,
-}) async {
-  try {
-    final provider = playerCollectionTrackProvider(mediaItem);
-    if (ref.read(provider).hasError) ref.invalidate(provider);
-    final track = await ref.read(provider.future);
-    if (!context.mounted) return;
-    if (favorite) {
-      await ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
-    } else {
-      await showAddTrackToPlaylistSheet(context, ref, track);
-    }
-  } catch (error) {
-    if (!context.mounted) return;
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.snackbarError(context.friendlyError(error))),
-    );
   }
 }
 

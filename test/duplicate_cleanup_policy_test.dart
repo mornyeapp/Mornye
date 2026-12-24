@@ -2,17 +2,51 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/utils/duplicate_cleanup_policy.dart';
 
-IsrcDuplicateEntry _entry(String id) {
+IsrcDuplicateEntry _entry(String id, {String? path}) {
   return IsrcDuplicateEntry(
     id: id,
     source: 'local',
     trackName: 'Track $id',
     artistName: 'Artist',
-    filePath: '/music/$id.flac',
+    filePath: path ?? '/music/$id.flac',
   );
 }
 
 void main() {
+  test(
+    'cleanup retains a shared SAF file and deletes a separate format',
+    () async {
+      const song = '/storage/emulated/0/Music/Song';
+      final retained = _entry(
+        'retained',
+        path:
+            'content://com.android.externalstorage.documents/'
+            'document/primary%3AMusic%2FSong.flac',
+      );
+      final alias = _entry('alias', path: '$song.flac');
+      final opus = _entry('opus', path: '$song.opus');
+      final deleted = <String>[];
+      final removedFiles = <String>[];
+      final removedRows = <String>[];
+      final result = await deleteReviewedDuplicateCopies(
+        plan: buildKeepBestAllDuplicatePlan([
+          IsrcDuplicateGroup(isrc: 'SONG', entries: [retained, alias, opus]),
+        ]),
+        verifyPair: (_, _, _) async => true,
+        deleteFile: (path, verify) async {
+          deleted.add(path);
+          return verify();
+        },
+        removePhysicalFile: (path) async => removedFiles.add(path),
+        removeIndexEntry: (entry) async => removedRows.add(entry.id),
+      );
+      expect(result, (deleted: 2, skipped: 0));
+      expect(deleted, [opus.filePath]);
+      expect(removedFiles, [opus.filePath]);
+      expect(removedRows, [alias.id]);
+    },
+  );
+
   test(
     'deleting the first copy clears both indexes and retains the chosen copy',
     () async {

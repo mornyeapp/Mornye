@@ -12,7 +12,7 @@ void main() {
       duration: 1,
     );
     var calls = 0;
-    final selection = CatalogTrackSelection((track, index) {
+    final selection = CatalogTrackSelection<Track>((track, index) {
       calls++;
       return '${track.id}#$index';
     });
@@ -31,4 +31,27 @@ void main() {
     expect(selection.ids, isEmpty);
     expect(selection.validIds, isEmpty);
   });
+
+  test(
+    'library positions follow the album order without rereading its rows',
+    () {
+      var reads = 0;
+      final rows = CatalogTrackSelection<int>((track, _) {
+        reads++;
+        return 'row-$track';
+      });
+      final album = List.generate(1000, (i) => i);
+      rows.update(album);
+      final positions = rows.positionsFor(album);
+      for (var i = 0; i < 10; i++) {
+        rows.update(album);
+        expect(rows.positionsFor(album), same(positions));
+      }
+      expect(reads, 1000);
+      expect(positions['row-777'], 777);
+      expect(rows.positionsFor([777, 4]), {'row-777': 0, 'row-4': 1});
+      expect(rows.ids, ['row-777', 'row-4']);
+      expect(rows.positionsFor([]), isEmpty);
+    },
+  );
 }

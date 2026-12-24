@@ -1812,6 +1812,7 @@ void main() {
       tester,
     ) async {
       final desktop = section == 'genres';
+      final artistOffsets = <int>[];
       final entries = [
         for (var i = 0; i < 100; i++)
           LibraryBrowseEntry(
@@ -1833,14 +1834,29 @@ void main() {
         ),
         overrides: [
           libraryGenresProvider.overrideWith((ref) async => entries),
-          libraryBrowsePageLoaderProvider.overrideWithValue(
-            (_) async => LibraryBrowsePage(entries),
-          ),
+          libraryBrowsePageLoaderProvider.overrideWithValue((page) async {
+            if (page.browse.artists) artistOffsets.add(page.offset);
+            return LibraryBrowsePage(
+              entries.skip(page.offset).take(page.browse.limit).toList(),
+            );
+          }),
         ],
       );
       await expectStableTitlesWhileScrolling(tester, {
         for (var i = 2; i <= 6; i++) 'Entry $i',
       });
+      if (section == 'artists') {
+        expect(artistOffsets, [0]);
+        final scroll = Scrollable.of(
+          tester.element(find.text('Entry 4')),
+        ).position;
+        scroll.jumpTo(scroll.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(artistOffsets, [0, 80]);
+        scroll.jumpTo(scroll.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(find.text('Entry 99'), findsOneWidget);
+      }
       if (desktop) {
         double top(int index) =>
             tester.getTopLeft(find.text('Entry $index')).dy;

@@ -400,13 +400,17 @@ void main() {
       Track(id: 'a', name: 'One', artistName: 'A', albumName: 'B', duration: 9),
       Track(id: 'b', name: 'Two', artistName: 'A', albumName: 'B', duration: 9),
     ];
+    final downloaded = Provider((_) => true);
+    final missing = Provider((_) => false);
     Widget table(Set<String> selected, {bool inHistory = false}) => _app(
       CustomScrollView(
         slivers: [
           TrackListTable(
             tracks: [...tracks],
             ids: const ['a', 'b'],
-            isInHistory: [inHistory, false],
+            historyForRow: inHistory
+                ? (i) => i == 0 ? downloaded : missing
+                : null,
             selectedIds: selected,
             onSelect: (_, _, _) {},
             onActivate: (_) {},

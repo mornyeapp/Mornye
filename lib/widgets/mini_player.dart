@@ -68,7 +68,6 @@ class MiniPlayer extends ConsumerStatefulWidget {
     super.key,
     this.compact = false,
     this.bottomPadding = 8,
-    this.paintMaterialSurface = true,
     this.onGlassLiftChanged,
     this.floating = false,
   });
@@ -79,9 +78,6 @@ class MiniPlayer extends ConsumerStatefulWidget {
 
   final bool compact;
   final double bottomPadding;
-
-  /// The phone shell can paint one opaque fill behind both bars.
-  final bool paintMaterialSurface;
 
   /// A Material phone's card floating over the page in the app scheme, with
   /// play-pause and next only; [bottomPadding] is the gap under it.
@@ -182,7 +178,6 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     final body = _MiniPlayerBody(
       compact: widget.compact,
       bottomPadding: widget.bottomPadding,
-      paintMaterialSurface: widget.paintMaterialSurface,
       onGlassLiftChanged: widget.onGlassLiftChanged,
       floating: floating,
     );
@@ -205,14 +200,12 @@ class _MiniPlayerBody extends ConsumerStatefulWidget {
   const _MiniPlayerBody({
     required this.compact,
     required this.bottomPadding,
-    required this.paintMaterialSurface,
     required this.onGlassLiftChanged,
     required this.floating,
   });
 
   final bool compact;
   final double bottomPadding;
-  final bool paintMaterialSurface;
   final ValueChanged<bool>? onGlassLiftChanged;
   final bool floating;
 
@@ -1660,14 +1653,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       ),
                     ),
                   )
-                : widget.paintMaterialSurface
-                ? PlayerArtworkSurface(
+                : PlayerArtworkSurface(
                     surface: colorScheme.surface,
                     overlay: settingsGroupOverlay(context),
                     opacity: 0.72,
                     child: swipeable,
-                  )
-                : swipeable,
+                  ),
           );
   }
 }

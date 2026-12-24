@@ -229,13 +229,14 @@ void main() {
   });
 
   group('TrackListTable', () {
+    final downloaded = Provider((_) => true);
     Widget table() => Scaffold(
       body: CustomScrollView(
         slivers: [
           TrackListTable(
             tracks: _tracks,
             ids: [for (var i = 0; i < _tracks.length; i++) 'row-$i'],
-            isInHistory: const [true, true, true],
+            historyForRow: (_) => downloaded,
             selectedIds: const {},
             onSelect: (_, _, _) {},
             onActivate: (_) {},

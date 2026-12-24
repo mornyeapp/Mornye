@@ -7,6 +7,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
@@ -68,6 +70,13 @@ class _PodcastDatabase extends PodcastDatabase {
   _PodcastDatabase(super.database) : super.withDatabase();
 
   int episodeListReads = 0;
+  int countReads = 0;
+
+  @override
+  Future<Map<String, PodcastShowCounts>> counts() {
+    countReads++;
+    return super.counts();
+  }
 
   @override
   Future<List<PodcastEpisodeRecord>> episodesOf(
@@ -130,10 +139,12 @@ void main() {
       database: database,
       root: () async => root,
       progress: progress,
-      open: (url, {headers = const {}}) async => PodcastByteResponse(
-        status: 200,
-        headers: const {'content-length': '3', 'content-type': 'audio/mpeg'},
-        body: Stream.value(const [1, 2, 3]),
+      client: MockClient(
+        (_) async => http.Response.bytes(
+          const [1, 2, 3],
+          200,
+          headers: const {'content-length': '3', 'content-type': 'audio/mpeg'},
+        ),
       ),
       connectivity: () async => const [],
       beginWork: (_) async {},
@@ -344,8 +355,10 @@ void main() {
     await notifier().reload();
     expect(container.read(podcastsProvider).isLoaded, isTrue);
     expect(container.read(podcastsProvider).shows, isEmpty);
+    expect(database.countReads, 0);
 
     final show = await notifier().follow(feedUrl);
+    expect(database.countReads, 1);
     var summary = container.read(podcastsProvider).byId(show.id)!;
     expect(summary.episodes, 2);
     expect(summary.newEpisodes, 0);

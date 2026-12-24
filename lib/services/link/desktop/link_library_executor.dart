@@ -19,7 +19,6 @@ import 'package:mornye/services/library_row_mapper.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/link/desktop/link_catalog_index.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
-import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/services/metadata_persistence_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/replaygain_service.dart';
@@ -320,23 +319,16 @@ class LinkLibraryExecutor {
             )) {
           return {'error': 'invalid_fields'};
         }
-        final covers = MetadataCoverResources();
-        try {
-          final saved = await MetadataPersistenceService(covers: covers).save(
-            MetadataSaveRequest(
-              filePath: path,
-              metadata: metadata.map(
-                (key, value) => MapEntry(key, value as String),
-              ),
-              artistTagMode: artistTagModeForExistingTags(
-                settings.artistTagMode,
-              ),
+        final saved = await MetadataPersistenceService.saveOnce(
+          MetadataSaveRequest(
+            filePath: path,
+            metadata: metadata.map(
+              (key, value) => MapEntry(key, value as String),
             ),
-          );
-          if (saved.failure != null) return {'error': 'metadata_failed'};
-        } finally {
-          await covers.dispose();
-        }
+            artistTagMode: artistTagModeForExistingTags(settings.artistTagMode),
+          ),
+        );
+        if (saved.failure != null) return {'error': 'metadata_failed'};
         await _refreshMetadata(item);
       case LinkLibraryAction.saveCover:
       case LinkLibraryAction.saveLyrics:

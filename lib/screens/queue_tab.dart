@@ -56,7 +56,6 @@ import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/drag_select.dart';
 import 'package:mornye/widgets/library_playlist_drag_source.dart';
-import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/create_playlist_sheet.dart';
 import 'package:mornye/widgets/tool_button_group.dart';
 import 'package:flutter/rendering.dart'
@@ -150,7 +149,6 @@ import 'package:mornye/widgets/two_finger_pinch_listener.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
-import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
@@ -163,6 +161,8 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
     show DesktopSheetButtons;
+import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart'
+    show showDesktopPlaylistMenu;
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
@@ -1869,276 +1869,113 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             : isPaused
             ? context.l10n.queuePausedCount(queueCount)
             : context.l10n.queueDownloadingCount(queueCount);
-        // The header opens on the default spatial spring and fades on the
-        // effects spring, both on one switcher clock; it leaves in the
-        // fade's shorter time. Reduced motion switches at once.
-        const still = AppMotionSpec(Duration.zero, Curves.linear);
-        final reveal = AppMotion.spatial(
-          context,
-          still,
-          mornye: MornyeMotion.standard,
-        );
-        final fade = AppMotion.effects(
-          context,
-          still,
-          mornye: MornyeMotion.effects,
-        );
-        final length = reveal.duration > fade.duration
-            ? reveal.duration
-            : fade.duration;
-        Curve over(AppMotionSpec spec) => length == Duration.zero
-            ? Curves.linear
-            : Interval(
-                0,
-                spec.duration.inMicroseconds / length.inMicroseconds,
-                curve: spec.curve,
-              );
         return SliverToBoxAdapter(
-          child: AnimatedSwitcher(
-            duration: length,
-            reverseDuration: fade.duration,
-            // Played backwards, the entrance springs would hold the leaving
-            // header open and opaque for most of its exit.
-            transitionBuilder: _QueueHeaderTransition.buildTransition,
-            child: _QueueHeaderSlot(
-              key: ValueKey(queueCount == 0 ? 'dl_header_empty' : 'dl_header'),
-              revealCurve: over(reveal),
-              fadeCurve: over(fade),
-              exitCurve: fade.leaving,
-              child: queueCount == 0
-                  ? const SizedBox(width: double.infinity)
-                  : context.isMornye && isDesktopPlatform
-                  // A section heading, as Home's; the tools sit in the toolbar.
-                  ? Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        DesktopDownloadLayout.gutter + wideListInset(context),
-                        10,
-                        DesktopDownloadLayout.gutter + wideListInset(context),
-                        6,
+          child: DownloadStateSwitcher.header(
+            state: queueCount == 0 ? 'dl_header_empty' : 'dl_header',
+            child: queueCount == 0
+                ? const SizedBox(width: double.infinity)
+                : context.isMornye && isDesktopPlatform
+                // A section heading, as Home's; the tools sit in the toolbar.
+                ? Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      DesktopDownloadLayout.gutter + wideListInset(context),
+                      10,
+                      DesktopDownloadLayout.gutter + wideListInset(context),
+                      6,
+                    ),
+                    // Full width, so the switcher does not center it.
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          key: const ValueKey('downloads-desktop-heading'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface,
+                              ),
+                        ),
                       ),
-                      // Full width, so the switcher does not center it.
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: Semantics(
-                          header: true,
-                          child: Text(
+                    ),
+                  )
+                : Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      16 + wideListInset(context),
+                      4,
+                      4 + wideListInset(context),
+                      4,
+                    ),
+                    child: Row(
+                      children: [
+                        AppIcon(
+                          Icons.downloading_rounded,
+                          size: 16,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: RollingCountText(
                             title,
-                            key: const ValueKey('downloads-desktop-heading'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium
+                            style: Theme.of(context).textTheme.labelLarge
                                 ?.copyWith(
-                                  fontSize: 15,
+                                  color: colorScheme.onSurfaceVariant,
                                   fontWeight: FontWeight.w600,
-                                  color: colorScheme.onSurface,
                                 ),
                           ),
                         ),
-                      ),
-                    )
-                  : Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        16 + wideListInset(context),
-                        4,
-                        4 + wideListInset(context),
-                        4,
-                      ),
-                      child: Row(
-                        children: [
-                          AppIcon(
-                            Icons.downloading_rounded,
-                            size: 16,
-                            color: colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: RollingCountText(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                          ),
-                          if (failedCount > 0 && !isProcessing)
-                            AppIconButton(
-                              onPressed: () => ref
-                                  .read(downloadQueueProvider.notifier)
-                                  .retryAllFailed(),
-                              icon: const Icon(Icons.replay_rounded, size: 20),
-                              tooltip: context.l10n.queueRetryAllFailed(
-                                failedCount,
-                              ),
-                              color: colorScheme.primary,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          if (activeCount > 0 || isPaused)
-                            AppIconButton(
-                              onPressed: () => ref
-                                  .read(downloadQueueProvider.notifier)
-                                  .togglePause(),
-                              icon: GlyphSwap(
-                                value: isPaused,
-                                child: Icon(
-                                  isPaused
-                                      ? Icons.play_arrow_rounded
-                                      : Icons.pause_rounded,
-                                  size: 20,
-                                ),
-                              ),
-                              tooltip: isPaused
-                                  ? context.l10n.actionResume
-                                  : context.l10n.actionPause,
-                              color: colorScheme.onSurfaceVariant,
-                              visualDensity: VisualDensity.compact,
-                            ),
+                        if (failedCount > 0 && !isProcessing)
                           AppIconButton(
-                            onPressed: () =>
-                                _showClearAllDialog(context, ref, colorScheme),
-                            icon: const Icon(Icons.clear_all_rounded, size: 20),
-                            tooltip: context.l10n.queueClearAll,
-                            color: colorScheme.error,
+                            onPressed: () => ref
+                                .read(downloadQueueProvider.notifier)
+                                .retryAllFailed(),
+                            icon: const Icon(Icons.replay_rounded, size: 20),
+                            tooltip: context.l10n.queueRetryAllFailed(
+                              failedCount,
+                            ),
+                            color: colorScheme.primary,
                             visualDensity: VisualDensity.compact,
                           ),
-                        ],
-                      ),
+                        if (activeCount > 0 || isPaused)
+                          AppIconButton(
+                            onPressed: () => ref
+                                .read(downloadQueueProvider.notifier)
+                                .togglePause(),
+                            icon: GlyphSwap(
+                              value: isPaused,
+                              child: Icon(
+                                isPaused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                                size: 20,
+                              ),
+                            ),
+                            tooltip: isPaused
+                                ? context.l10n.actionResume
+                                : context.l10n.actionPause,
+                            color: colorScheme.onSurfaceVariant,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        AppIconButton(
+                          onPressed: () =>
+                              _showClearAllDialog(context, ref, colorScheme),
+                          icon: const Icon(Icons.clear_all_rounded, size: 20),
+                          tooltip: context.l10n.queueClearAll,
+                          color: colorScheme.error,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
                     ),
-            ),
+                  ),
           ),
         );
       },
     );
   }
-}
-
-class _QueueHeaderSlot extends StatelessWidget {
-  const _QueueHeaderSlot({
-    super.key,
-    required this.revealCurve,
-    required this.fadeCurve,
-    required this.exitCurve,
-    required this.child,
-  });
-
-  final Curve revealCurve;
-  final Curve fadeCurve;
-  final Curve exitCurve;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => child;
-}
-
-class _QueueHeaderTransition extends StatefulWidget {
-  const _QueueHeaderTransition({
-    super.key,
-    required this.animation,
-    required this.revealCurve,
-    required this.fadeCurve,
-    required this.exitCurve,
-    required this.child,
-  });
-
-  final Animation<double> animation;
-  final Curve revealCurve;
-  final Curve fadeCurve;
-  final Curve exitCurve;
-  final Widget child;
-
-  static Widget buildTransition(Widget child, Animation<double> animation) {
-    final slot = child as _QueueHeaderSlot;
-    return _QueueHeaderTransition(
-      key: ValueKey(slot.key),
-      animation: animation,
-      revealCurve: slot.revealCurve,
-      fadeCurve: slot.fadeCurve,
-      exitCurve: slot.exitCurve,
-      child: slot,
-    );
-  }
-
-  @override
-  State<_QueueHeaderTransition> createState() => _QueueHeaderTransitionState();
-}
-
-class _QueueHeaderTransitionState extends State<_QueueHeaderTransition> {
-  late CurvedAnimation _size;
-  late CurvedAnimation _opacity;
-  late AnimationStatus _status;
-
-  @override
-  void initState() {
-    super.initState();
-    _initAnimations();
-    _status = widget.animation.status;
-    widget.animation.addStatusListener(_onStatus);
-  }
-
-  // A curve keeps the direction it started in, so an exit that cuts the
-  // entrance short starts new curves to leave on the exit curve.
-  void _onStatus(AnimationStatus status) {
-    final cutShort =
-        _status == AnimationStatus.forward && status == AnimationStatus.reverse;
-    _status = status;
-    if (!cutShort) return;
-    setState(() {
-      _disposeAnimations();
-      _initAnimations();
-    });
-  }
-
-  void _initAnimations() {
-    _size = CurvedAnimation(
-      parent: widget.animation,
-      curve: widget.revealCurve,
-      reverseCurve: widget.exitCurve,
-    );
-    _opacity = CurvedAnimation(
-      parent: widget.animation,
-      curve: widget.fadeCurve,
-      reverseCurve: widget.exitCurve,
-    );
-  }
-
-  void _disposeAnimations() {
-    _size.dispose();
-    _opacity.dispose();
-  }
-
-  @override
-  void didUpdateWidget(_QueueHeaderTransition oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.animation != widget.animation) {
-      oldWidget.animation.removeStatusListener(_onStatus);
-      _disposeAnimations();
-      _initAnimations();
-      _status = widget.animation.status;
-      widget.animation.addStatusListener(_onStatus);
-      return;
-    }
-    // Every build makes new but equal curves; set them in place.
-    _size
-      ..curve = widget.revealCurve
-      ..reverseCurve = widget.exitCurve;
-    _opacity
-      ..curve = widget.fadeCurve
-      ..reverseCurve = widget.exitCurve;
-  }
-
-  @override
-  void dispose() {
-    widget.animation.removeStatusListener(_onStatus);
-    _disposeAnimations();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SizeTransition(
-    sizeFactor: _size,
-    alignment: Alignment.topCenter,
-    child: FadeTransition(opacity: _opacity, child: widget.child),
-  );
 }

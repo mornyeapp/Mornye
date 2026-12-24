@@ -20,9 +20,32 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
+import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _Song extends LocalLibraryItem {
+  _Song(int disc, int number)
+    : super(
+        id: '$disc-$number',
+        trackName: 'Song $disc-$number',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: '/missing/$disc-$number.flac',
+        scannedAt: DateTime(2026),
+        discNumber: disc,
+        trackNumber: number,
+      );
+
+  int coverReads = 0;
+
+  @override
+  String? get coverPath {
+    coverReads++;
+    return null;
+  }
+}
 
 class _Player extends MusicPlayerController {
   final queued = <UnifiedLibraryItem>[];
@@ -48,17 +71,7 @@ void main() {
         addTearDown(tester.view.reset);
         final tracks = [
           for (var disc = 32; disc >= 1; disc--)
-            for (final number in [2, 1])
-              LocalLibraryItem(
-                id: '$disc-$number',
-                trackName: 'Song $disc-$number',
-                artistName: 'Artist',
-                albumName: 'Album',
-                filePath: '/missing/$disc-$number.flac',
-                scannedAt: DateTime(2026),
-                discNumber: disc,
-                trackNumber: number,
-              ),
+            for (final number in [2, 1]) _Song(disc, number),
         ];
         var suggestions = 0;
         var related = 0;
@@ -131,6 +144,14 @@ void main() {
         expect(current.length, mounted.length);
         expect(current.difference(mounted).length, 0);
 
+        if (!downloaded) {
+          int reads() => tracks.fold(0, (sum, song) => sum + song.coverReads);
+          final before = reads();
+          tester.element(find.byType(LocalAlbumScreen)).markNeedsBuild();
+          await tester.pump();
+          expect(reads() - before, 0);
+        }
+
         await tester.scrollUntilVisible(find.text('Song 32-2'), 500);
         await tester.pumpAndSettle();
         expect(
@@ -159,6 +180,12 @@ void main() {
         expect(labels, findsNothing);
         final first = tester.widget<AlbumTrackTile>(tiles.first);
         expect(first.trackName, 'Song 32-2');
+        if (!downloaded) {
+          final artwork = tester.widget<LocalLibraryArtworkBuilder>(
+            find.byType(LocalLibraryArtworkBuilder).first,
+          );
+          expect(artwork.filePath, '/missing/32-2.flac');
+        }
         await first.queueSwipe!.enqueue(playNext: true);
         final queued = player.queued.single;
         expect(

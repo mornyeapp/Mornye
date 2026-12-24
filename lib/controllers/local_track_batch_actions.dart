@@ -785,22 +785,11 @@ class BatchReEnrichRunner {
     this.writeSidecar = writeReEnrichSidecarLrc,
     this.applyFfmpeg = applyFfmpegReEnrichResult,
     this.saveMotionArtwork,
-    this.saveMetadata = _saveWithEditor,
+    this.saveMetadata = MetadataPersistenceService.saveOnce,
     this.hasLyrics = songHasLyrics,
     ReEnrichUndo? undo,
   }) : undo = undo ?? ReEnrichUndo.instance,
        undoBatch = 'reenrich-${DateTime.now().microsecondsSinceEpoch}';
-
-  static Future<MetadataSaveResult> _saveWithEditor(
-    MetadataSaveRequest request,
-  ) async {
-    final covers = MetadataCoverResources();
-    try {
-      return await MetadataPersistenceService(covers: covers).save(request);
-    } finally {
-      await covers.dispose();
-    }
-  }
 
   /// The settings of the last preview, which picks reuse.
   AppSettings? _previewSettings;

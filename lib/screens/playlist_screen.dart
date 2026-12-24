@@ -722,17 +722,13 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         tracks: collectionFindShown(tracks, findRows),
         ids: collectionFindShown(ids, findRows),
         historyForRow: history,
-        historyIndexes: findRows,
+        sourceIndexes: findRows,
         historyAnchorId: selectionAnchorId,
         selectedIds: selectedIds,
         onSelect: applyDesktopClick,
         onActivate: (index) => activate(whole(index)),
         showArtwork: true,
         showAlbum: true,
-        // Found songs keep their numbers and the whole list's columns.
-        numbers: findRows == null
-            ? null
-            : [for (final row in findRows) row + 1],
         showQuality: findRows == null
             ? null
             : tracks.any((track) => track.audioQuality?.isNotEmpty ?? false),

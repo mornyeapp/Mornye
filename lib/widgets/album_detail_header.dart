@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart'
     show PipelineOwner, RenderProxySliver, RenderTransform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -1941,13 +1942,46 @@ class HeaderMetaRow extends StatelessWidget {
   }
 }
 
-/// The details of a Library album on a Mornye desktop header: genre, release
-/// year and quality, whichever are known.
-HeaderMetaRow libraryAlbumDetailsMeta({
-  String? genre,
-  String? releaseDate,
-  AlbumQualitySummary? quality,
+/// Read the desktop artwork palette inside the header.
+Widget libraryAlbumSubtitle(BuildContext context, String artist) => Builder(
+  builder: (header) => !context.isMornye && !isDesktopPlatform
+      ? ClickableArtistName(
+          artistName: artist,
+          style: materialHeaderSubtitleStyle(header),
+          textAlign: TextAlign.center,
+        )
+      : Text(
+          artist,
+          style: isDesktopPlatform
+              ? desktopDetailSubtitleStyle(header)
+              : TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontSize: context.tokens.headerSubtitleSize,
+                  fontWeight: FontWeight.w400,
+                ),
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+);
+
+HeaderMetaRow libraryAlbumDetailsMeta(
+  BuildContext context,
+  AlbumHeaderDetails details, {
+  required String countLabel,
 }) {
+  final (:minutes, :genre, :releaseDate, :quality) = details;
+  // Mornye desktop lists the counts under the songs instead.
+  if (!isDesktopPlatform || !context.isMornye) {
+    return HeaderMetaRow(
+      items: [
+        HeaderMetaItem(countLabel),
+        if (minutes > 0)
+          HeaderMetaItem(context.l10n.listeningStatsMinutes(minutes)),
+        if (quality != null) AlbumQualityMeta(quality),
+      ],
+    );
+  }
   final year = RegExp(r'\d{4}').firstMatch(releaseDate ?? '')?.group(0);
   return HeaderMetaRow(
     items: [

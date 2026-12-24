@@ -125,44 +125,6 @@ void main() {
     ]);
   });
 
-  test('Unicode title/artist and exact ISRC matches retain confidence', () {
-    expect(service.normalizeText(' 春の歌 — 歌手 '), '春の歌 歌手');
-    expect(
-      service.matchIsConfident(
-        {'name': '春の歌', 'artists': '歌手'},
-        currentTitle: '春の歌',
-        currentArtist: '歌手',
-        currentAlbum: '',
-        currentIsrc: '',
-      ),
-      isTrue,
-    );
-    expect(
-      service.matchIsConfident(
-        {
-          'name': 'Other Song',
-          'artists': 'Other Artist',
-          'isrc': 'USABC1234567',
-        },
-        currentTitle: 'song',
-        currentArtist: 'artist',
-        currentAlbum: '',
-        currentIsrc: 'USABC1234567',
-      ),
-      isTrue,
-    );
-    expect(
-      service.matchIsConfident(
-        {'name': 'Song', 'artists': 'Another Performer'},
-        currentTitle: 'song',
-        currentArtist: 'artist',
-        currentAlbum: '',
-        currentIsrc: '',
-      ),
-      isFalse,
-    );
-  });
-
   test(
     'selected-provider enrichment filters unknown counts but keeps explicit zero',
     () async {

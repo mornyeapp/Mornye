@@ -71,6 +71,8 @@ void main() {
     'album details',
     'selected provider album',
     'unicode',
+    'exact recording',
+    'no automatic match',
     'search cover survives detail failure',
     'download failure',
   ]) {
@@ -91,7 +93,7 @@ void main() {
       final candidate = <String, Object>{
         'id': 'song-1',
         'name': title,
-        'artists': artist,
+        'artists': scenario == 'no automatic match' ? 'Other Artist' : artist,
         'album_name': 'Album',
         'album_id': 'album-1',
         'provider_id': 'example-provider',
@@ -109,7 +111,11 @@ void main() {
             expect(request['artist_name'], artist);
             return jsonEncode({
               'candidates': [candidate],
-              'auto_match': 'strong',
+              'auto_match': switch (scenario) {
+                'exact recording' => 'exact',
+                'no automatic match' => 'none',
+                _ => 'strong',
+              },
             });
           case 'getProviderMetadata':
             final args = call.arguments as Map;
@@ -203,6 +209,14 @@ void main() {
         await tester.tap(find.widgetWithText(ListTile, title));
       }
       await _settleFileIo(tester);
+      if (scenario == 'no automatic match') {
+        expect(lookups, isEmpty);
+        expect(downloadedUrls, isEmpty);
+        expect(find.text('No matching metadata found online'), findsOneWidget);
+        expect(find.text('Apply selected data'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+        return;
+      }
       expect(lookups, ['track', 'album']);
       expect(downloadedUrls, contains(coverUrl));
       expect(find.text('No matching metadata found online'), findsNothing);

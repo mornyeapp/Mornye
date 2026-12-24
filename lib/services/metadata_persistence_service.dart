@@ -76,6 +76,18 @@ class MetadataPersistenceService {
     this.networkEditor,
   });
 
+  /// A single edit outside the editor, with its own temporary artwork.
+  static Future<MetadataSaveResult> saveOnce(
+    MetadataSaveRequest request,
+  ) async {
+    final covers = MetadataCoverResources();
+    try {
+      return await MetadataPersistenceService(covers: covers).save(request);
+    } finally {
+      await covers.dispose();
+    }
+  }
+
   Future<MetadataSaveResult> save(MetadataSaveRequest request) async {
     final releaseLease = covers.retain();
     try {

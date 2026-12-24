@@ -59,13 +59,6 @@ bool physicalFilePathsMatch(String? first, String? second) {
   ).any((key) => firstKeys.contains(key));
 }
 
-bool isPhysicalFileRetained(
-  String? candidatePath,
-  Iterable<String?> retainedPaths,
-) => retainedPaths.any(
-  (retainedPath) => physicalFilePathsMatch(candidatePath, retainedPath),
-);
-
 Set<String> _buildPathMatchKeys(
   String? filePath, {
   required bool includeExtensionless,

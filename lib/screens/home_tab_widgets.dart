@@ -301,6 +301,31 @@ class _SearchProviderDropdown extends ConsumerWidget {
   }
 }
 
+({bool isInHistory, bool isQueued, bool isInLocalLibrary}) _watchSearchSong(
+  WidgetRef ref,
+  Track track,
+  ProviderListenable<bool> history,
+  bool showLocalLibraryIndicator,
+) => (
+  isInHistory: ref.watch(history),
+  isQueued: ref.watch(
+    downloadQueueLookupProvider.select(
+      (lookup) => lookup.byTrackId.containsKey(track.id),
+    ),
+  ),
+  isInLocalLibrary:
+      showLocalLibraryIndicator &&
+      ref.watch(
+        localLibraryProvider.select(
+          (state) => state.existsInLibrary(
+            isrc: track.isrc,
+            trackName: track.name,
+            artistName: track.artistName,
+          ),
+        ),
+      ),
+);
+
 class _TrackItemWithStatus extends ConsumerWidget {
   final Track track;
   final bool showDivider;
@@ -333,24 +358,12 @@ class _TrackItemWithStatus extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    final isInHistory = ref.watch(history);
-    final isQueued = ref.watch(
-      downloadQueueLookupProvider.select(
-        (lookup) => lookup.byTrackId.containsKey(track.id),
-      ),
+    final (:isInHistory, :isQueued, :isInLocalLibrary) = _watchSearchSong(
+      ref,
+      track,
+      history,
+      showLocalLibraryIndicator,
     );
-
-    final isInLocalLibrary = showLocalLibraryIndicator
-        ? ref.watch(
-            localLibraryProvider.select(
-              (state) => state.existsInLibrary(
-                isrc: track.isrc,
-                trackName: track.name,
-                artistName: track.artistName,
-              ),
-            ),
-          )
-        : false;
 
     double thumbWidth = 56;
     double thumbHeight = 56;
@@ -1130,13 +1143,7 @@ class _QuickPicksPageView extends StatefulWidget {
 
 class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
   final _currentPage = ValueNotifier(0);
-  late PageController _pageController;
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController();
-  }
+  final _pageController = PageController();
 
   @override
   void dispose() {

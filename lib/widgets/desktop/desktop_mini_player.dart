@@ -362,24 +362,6 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
     super.dispose();
   }
 
-  static bool _shouldRebuildForPlayback(
-    PlaybackState? previous,
-    PlaybackState? next,
-  ) {
-    if (previous == null || next == null) return previous != next;
-    if (previous.playing != next.playing ||
-        previous.processingState != next.processingState ||
-        previous.speed != next.speed ||
-        previous.queueIndex != next.queueIndex) {
-      return true;
-    }
-    if (!next.playing) {
-      return previous.updatePosition != next.updatePosition;
-    }
-    return (next.position - previous.position).abs() >
-        const Duration(milliseconds: 350);
-  }
-
   /// The lead line playing now. Playback reports its position only when its
   /// state changes, so a timer rebuilds the view when the next line starts.
   int _followPlayback(WidgetRef ref, List<LyricLine> lines) {
@@ -389,7 +371,7 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
         previous,
         next,
       ) {
-        if (_shouldRebuildForPlayback(previous?.value, next.value) && mounted) {
+        if (shouldRefreshLyricPreview(previous?.value, next.value) && mounted) {
           setState(() {});
         }
       });

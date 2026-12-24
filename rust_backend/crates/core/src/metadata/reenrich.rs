@@ -825,6 +825,23 @@ mod tests {
     }
 
     #[test]
+    fn automatic_matching_keeps_unicode_titles_and_checks_the_artist() {
+        let mut request = request("");
+        request.track_name = "春の歌".into();
+        request.artist_name = "歌手".into();
+        let mut candidate = track("春の歌", "", 200_000);
+        candidate["artists"] = "歌手".into();
+        let ranked = request.rank(vec![search(candidate.clone(), 0)]);
+        assert!(request.automatic(&ranked).is_some());
+
+        // Keep both credits in the same script. The resolver also accepts
+        // cross-script credits to allow for transliterated artist names.
+        candidate["artists"] = "別人".into();
+        let ranked = request.rank(vec![search(candidate, 0)]);
+        assert!(request.automatic(&ranked).is_none());
+    }
+
+    #[test]
     fn album_and_duration_decide_between_weak_and_other() {
         let request = request("Album (Original Soundtrack)");
         assert_eq!(

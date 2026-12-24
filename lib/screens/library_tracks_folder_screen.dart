@@ -675,7 +675,7 @@ class _LibraryTracksFolderScreenState
             tracks: collectionFindShown(folderTracks, findRows),
             ids: ids,
             historyForRow: rowHistory,
-            historyIndexes: findRows,
+            sourceIndexes: findRows,
             historyAnchorId: selectionAnchorId,
             selectedIds: selectedIds,
             onSelect: applyDesktopClick,
@@ -698,10 +698,6 @@ class _LibraryTracksFolderScreenState
             ),
             showArtwork: true,
             showAlbum: true,
-            // Found songs keep their numbers and the whole list's columns.
-            numbers: findRows == null
-                ? null
-                : [for (final row in findRows) row + 1],
             showQuality: findRows == null
                 ? null
                 : folderTracks.any(

@@ -81,6 +81,19 @@ final _selectedEqualizerPresetProvider = Provider<EqualizerPreset?>((ref) {
   return _matchingPreset(state.settings, state.presets);
 });
 
+// Each slider watches its own value. A drag should leave both page layouts
+// alone unless the visible controls or the storage error change.
+final _pageSettings = equalizerProvider.select(
+  (state) => (
+    enabled: state.settings.enabled,
+    parametric: state.settings.parametric,
+    autoHeadroom: state.settings.autoHeadroom,
+    limiter: state.settings.limiter,
+    compressor: state.settings.compressor,
+    error: state.error,
+  ),
+);
+
 class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   bool _busy = false;
 
@@ -235,7 +248,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
+  Widget build(BuildContext context) => _desktopEqualizer(context)
       ? _buildDesktop(context)
       : MornyeSettingsTheme(
           // Reached from Playback and Now Playing alike, so the page brings
@@ -246,18 +259,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   /// Mornye on a computer: a compact utility layout on the window background,
   /// with an On checkbox, a preset pop-up and thin faders.
   Widget _buildDesktop(BuildContext context) {
-    final settings = ref.watch(
-      equalizerProvider.select(
-        (state) => (
-          enabled: state.settings.enabled,
-          parametric: state.settings.parametric,
-          autoHeadroom: state.settings.autoHeadroom,
-          limiter: state.settings.limiter,
-          compressor: state.settings.compressor,
-          error: state.error,
-        ),
-      ),
-    );
+    final settings = ref.watch(_pageSettings);
     final notifier = ref.read(equalizerProvider.notifier);
     final l10n = context.l10n;
     EqualizerSettings current() => ref.read(equalizerProvider).settings;
@@ -370,43 +372,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                         const _BandEditor(),
                       const _EngineNotice(),
                       _DesktopHeading(title: l10n.equalizerTone),
-                      _SliderTile(
-                        title: l10n.equalizerPreamp,
-                        control: _ToneControl.preamp,
-                        min: -24,
-                        max: 12,
-                        step: 0.5,
-                        unit: 'dB',
-                      ),
-                      if (!settings.parametric) ...[
-                        _SliderTile(
-                          title: l10n.equalizerBass,
-                          control: _ToneControl.bass,
-                          min: -12,
-                          max: 12,
-                          step: 0.5,
-                          unit: 'dB',
-                          centered: true,
-                        ),
-                        _SliderTile(
-                          title: l10n.equalizerTreble,
-                          control: _ToneControl.treble,
-                          min: -12,
-                          max: 12,
-                          step: 0.5,
-                          unit: 'dB',
-                          centered: true,
-                        ),
-                      ],
-                      _SliderTile(
-                        title: l10n.equalizerBalance,
-                        control: _ToneControl.balance,
-                        min: -100,
-                        max: 100,
-                        step: 1,
-                        unit: '%',
-                        centered: true,
-                      ),
+                      ..._toneSliders(l10n, parametric: settings.parametric),
                       _DesktopHeading(title: l10n.equalizerDynamics),
                       toggle(
                         l10n.equalizerHeadroom,
@@ -426,47 +392,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                         settings.compressor,
                         (v) => current().copyWith(compressor: v),
                       ),
-                      if (settings.compressor) ...[
-                        _SliderTile(
-                          title: l10n.equalizerThreshold,
-                          indented: true,
-                          control: _ToneControl.threshold,
-                          min: -60,
-                          max: 0,
-                          step: 0.5,
-                          unit: 'dB',
-                        ),
-                        _SliderTile(
-                          title: l10n.equalizerRatio,
-                          indented: true,
-                          control: _ToneControl.ratio,
-                          min: 1,
-                          max: 20,
-                          step: 0.5,
-                          unit: ':1',
-                          signed: false,
-                        ),
-                        _SliderTile(
-                          title: l10n.equalizerAttack,
-                          indented: true,
-                          control: _ToneControl.attack,
-                          min: 1,
-                          max: 100,
-                          step: 1,
-                          unit: 'ms',
-                          signed: false,
-                        ),
-                        _SliderTile(
-                          title: l10n.equalizerRelease,
-                          indented: true,
-                          control: _ToneControl.release,
-                          min: 20,
-                          max: 1000,
-                          step: 10,
-                          unit: 'ms',
-                          signed: false,
-                        ),
-                      ],
+                      if (settings.compressor) ..._compressorSliders(l10n),
                       const SizedBox(height: 28),
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -488,18 +414,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   }
 
   Widget _buildPage(BuildContext context) {
-    final settings = ref.watch(
-      equalizerProvider.select(
-        (state) => (
-          enabled: state.settings.enabled,
-          parametric: state.settings.parametric,
-          autoHeadroom: state.settings.autoHeadroom,
-          limiter: state.settings.limiter,
-          compressor: state.settings.compressor,
-          error: state.error,
-        ),
-      ),
-    );
+    final settings = ref.watch(_pageSettings);
     final notifier = ref.read(equalizerProvider.notifier);
     final l10n = context.l10n;
     final mornye = context.isMornye;
@@ -648,52 +563,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
           section(
             SettingsGroup(
               connected: true,
-              children: [
-                _SliderTile(
-                  icon: Icons.volume_up_outlined,
-                  title: l10n.equalizerPreamp,
-                  control: _ToneControl.preamp,
-                  min: -24,
-                  max: 12,
-                  step: 0.5,
-                  unit: 'dB',
-                ),
-                // Bass and treble belong to the bands; a shelf filter is
-                // the parametric way to the same.
-                if (!settings.parametric) ...[
-                  _SliderTile(
-                    icon: Icons.speaker_outlined,
-                    title: l10n.equalizerBass,
-                    control: _ToneControl.bass,
-                    min: -12,
-                    max: 12,
-                    step: 0.5,
-                    unit: 'dB',
-                    centered: true,
-                  ),
-                  _SliderTile(
-                    icon: Icons.music_note_outlined,
-                    title: l10n.equalizerTreble,
-                    control: _ToneControl.treble,
-                    min: -12,
-                    max: 12,
-                    step: 0.5,
-                    unit: 'dB',
-                    centered: true,
-                  ),
-                ],
-                _SliderTile(
-                  icon: Icons.surround_sound_outlined,
-                  title: l10n.equalizerBalance,
-                  control: _ToneControl.balance,
-                  min: -100,
-                  max: 100,
-                  step: 1,
-                  unit: '%',
-                  centered: true,
-                  last: true,
-                ),
-              ],
+              children: _toneSliders(l10n, parametric: settings.parametric),
             ),
           ),
           section(SettingsSectionHeader(title: l10n.equalizerDynamics)),
@@ -735,48 +605,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                   ),
                   showDivider: settings.compressor,
                 ),
-                if (settings.compressor) ...[
-                  _SliderTile(
-                    title: l10n.equalizerThreshold,
-                    indented: true,
-                    control: _ToneControl.threshold,
-                    min: -60,
-                    max: 0,
-                    step: 0.5,
-                    unit: 'dB',
-                  ),
-                  _SliderTile(
-                    title: l10n.equalizerRatio,
-                    indented: true,
-                    control: _ToneControl.ratio,
-                    min: 1,
-                    max: 20,
-                    step: 0.5,
-                    unit: ':1',
-                    signed: false,
-                  ),
-                  _SliderTile(
-                    title: l10n.equalizerAttack,
-                    indented: true,
-                    control: _ToneControl.attack,
-                    min: 1,
-                    max: 100,
-                    step: 1,
-                    unit: 'ms',
-                    signed: false,
-                  ),
-                  _SliderTile(
-                    title: l10n.equalizerRelease,
-                    indented: true,
-                    control: _ToneControl.release,
-                    min: 20,
-                    max: 1000,
-                    step: 10,
-                    unit: 'ms',
-                    signed: false,
-                    last: true,
-                  ),
-                ],
+                if (settings.compressor) ..._compressorSliders(l10n),
               ],
             ),
           ),

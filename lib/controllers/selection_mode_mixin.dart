@@ -184,8 +184,12 @@ mixin SelectionModeMixin<T extends StatefulWidget> on State<T> {
 
   /// Drops ids no longer present in [validIds]; call from build() with the
   /// current item ids. Exits selection mode next frame if that empties it.
-  void pruneSelection(Set<String> validIds) {
-    selectedIds.removeWhere((id) => !validIds.contains(id));
+  void pruneSelection(Set<String> validIds) =>
+      pruneSelectionBy(validIds.contains);
+
+  /// Also accepts an existing row index without copying its keys into a set.
+  void pruneSelectionBy(bool Function(String) contains) {
+    selectedIds.removeWhere((id) => !contains(id));
     if (selectedIds.isEmpty && isSelectionMode) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => isSelectionMode = false);

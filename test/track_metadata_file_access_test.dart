@@ -14,6 +14,7 @@ import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/metadata_barcode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/painted_objects.dart';
@@ -57,6 +58,15 @@ void main() {
               'title': title,
               'artist': 'Artist',
               'album': 'Album',
+              if (title == 'Edited title') ...{
+                'album_artist': 'File artist',
+                'genre': '   ',
+                'label': 'File label',
+                'comment': 'File note',
+                'track_number': '37',
+                'disc_number': 0,
+                'barcode': '0012345678905',
+              },
             }),
             _ => null,
           };
@@ -67,6 +77,9 @@ void main() {
           trackName: title,
           artistName: 'Artist',
           albumName: 'Album',
+          genre: 'Stored genre',
+          trackNumber: 29,
+          discNumber: 8,
           filePath: 'content://provider/music/edited.flac',
           service: 'provider-a',
           downloadedAt: DateTime(2026),
@@ -99,6 +112,23 @@ void main() {
         await _settleFileIo(tester);
         expect(find.text(title), findsWidgets);
         expect(find.text('Old title'), findsNothing);
+        // Nonempty tags win over an older record. Empty and zero values
+        // leave the stored genre and disc number visible.
+        for (final value in [
+          'File artist',
+          'File label',
+          'File note',
+          'Stored genre',
+          '37',
+          '8',
+        ]) {
+          expect(find.text(value), findsWidgets, reason: value);
+        }
+        expect(find.text('29'), findsNothing);
+        expect(
+          tester.widget<MetadataBarcode>(find.byType(MetadataBarcode)).value,
+          '0012345678905',
+        );
         await SourceDeletionEvents.instance.publish(item.filePath);
         await tester.pumpAndSettle();
         expect(find.text('File not found'), findsOneWidget);

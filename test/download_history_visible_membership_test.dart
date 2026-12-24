@@ -20,6 +20,7 @@ const _older = HistoryLookupRequest(
 );
 const _completed = HistoryLookupRequest(
   spotifyId: 'completed-track',
+  isrc: 'SAME-ISRC',
   trackName: 'Completed song',
   artistName: 'Example artist',
 );
@@ -156,8 +157,13 @@ void main() {
     },
   );
 
-  for (final refresh in [false, true]) {
-    test('retains database keys while loading (refresh=$refresh)', () async {
+  for (final (refresh, byTitle) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    final mode = byTitle ? 'matching by title' : 'refresh=$refresh';
+    test('retains database keys while loading ($mode)', () async {
       final history = _History();
       final databaseProvider = downloadHistoryBatchExistsProvider(_request);
       final response = Completer<Set<String>>();
@@ -204,10 +210,14 @@ void main() {
       expect(container.read(provider), {_older.lookupKey});
       expect(notifications, hasLength(1));
 
+      // A completion can have different identifiers from the catalog result.
+      final completed = byTitle
+          ? _item(_completed).copyWith(spotifyId: 'other-id', isrc: 'SAMEISRC')
+          : _item(_completed);
       history.publish(
         (s) => s.copyWith(
-          items: [_item(_completed)],
-          lookupItems: [_item(_completed)],
+          items: [completed],
+          lookupItems: [completed],
           totalCount: 1,
         ),
       );

@@ -609,117 +609,6 @@ extension _QueueTabSections on _QueueTabState {
           source: ref.watch(librarySourceProvider),
         );
         final state = ref.watch(libraryBrowseProvider(request));
-        final entries = state.value?.entries ?? const <LibraryBrowseEntry>[];
-        final cached = _artistSectionsCache;
-        final List<_LibrarySection> sections;
-        if (cached != null && identical(cached.$1, entries)) {
-          sections = cached.$2;
-        } else {
-          sections = _initialSections(entries);
-          _artistSectionsCache = (entries, sections);
-        }
-        void openArtist(String artist) =>
-            pushPage<void>(context, (_) => LibraryArtistScreen(artist: artist));
-        final noteInset = 16 + wideListInset(context);
-        final content = CustomScrollView(
-          slivers: [
-            // This page has no Filters button to show a chosen source.
-            SliverToBoxAdapter(
-              child: LibrarySourceNote(
-                padding: EdgeInsets.fromLTRB(noteInset, 4, noteInset - 8, 0),
-              ),
-            ),
-            ...fadeLoadedState(
-              context,
-              loading: state.isLoading && entries.isEmpty,
-              key: const ValueKey('library-artists-state'),
-              delayLoading: true,
-              [
-                if (state.isLoading && entries.isEmpty)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(child: AppLoadingIndicator()),
-                  )
-                else if (state.hasError && entries.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _browseLoadFailed(
-                      context,
-                      title: context.l10n.libraryArtistsLoadFailed,
-                      onRetry: () =>
-                          ref.invalidate(libraryBrowseProvider(request)),
-                    ),
-                  )
-                else if (entries.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: materialPhoneLayout(context)
-                        ? EmptyState(
-                            icon: Icons.person_outline,
-                            title: context.l10n.libraryArtistsEmptyTitle,
-                            message: context.l10n.libraryArtistsEmpty,
-                          )
-                        : Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(32),
-                              child: Text(
-                                context.l10n.libraryArtistsEmpty,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
-                            ),
-                          ),
-                  )
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      wideListInset(context),
-                      8,
-                      wideListInset(context),
-                      0,
-                    ),
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        _browseColumns(
-                          context,
-                          builder: (context, columns) {
-                            return _LibrarySectionList(
-                              sections: sections,
-                              columns: columns,
-                              rowBuilder: (_, index, section) {
-                                final entry = entries[index];
-                                return _BrowseRow(
-                                  key: ValueKey('artist_${entry.key}'),
-                                  entry: entry,
-                                  index: index,
-                                  section: section,
-                                  columns: columns,
-                                  onTap: () => openArtist(entry.artist),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                        if (state.value?.isLoadingMore ?? false)
-                          const SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Center(
-                                child: AppLoadingIndicator(size: 22),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-            const NavBarSliverSpacer(),
-          ],
-        );
         return NotificationListener<ScrollNotification>(
           onNotification: (notification) {
             if (notification.depth == 0 &&
@@ -729,14 +618,14 @@ extension _QueueTabSections on _QueueTabState {
             }
             return false;
           },
-          child: _libraryPageScroller(
-            // Artist totals are unknown; the thumb spans the loaded rows.
-            labelAt: (fraction) => entries.isEmpty
-                ? null
-                : _sectionInitial(
-                    entries[(fraction * (entries.length - 1)).round()].artist,
-                  ),
-            child: content,
+          child: _alphabeticalPage(
+            context,
+            colorScheme,
+            artists: true,
+            entries: state.value?.entries ?? const [],
+            state: state,
+            loadingMore: state.value?.isLoadingMore ?? false,
+            onRetry: () => ref.invalidate(libraryBrowseProvider(request)),
           ),
         );
       },
@@ -749,111 +638,164 @@ extension _QueueTabSections on _QueueTabState {
     return Consumer(
       builder: (context, ref, _) {
         final state = ref.watch(libraryGenresProvider);
-        final entries = state.value ?? const <LibraryBrowseEntry>[];
-        final cached = _genreSectionsCache;
-        final List<_LibrarySection> sections;
-        if (cached != null && identical(cached.$1, entries)) {
-          sections = cached.$2;
-        } else {
-          sections = _initialSections(entries);
-          _genreSectionsCache = (entries, sections);
-        }
-        final content = CustomScrollView(
-          slivers: [
-            ...fadeLoadedState(
-              context,
-              loading: state.isLoading && entries.isEmpty,
-              key: const ValueKey('library-genres-state'),
-              delayLoading: true,
-              [
-                if (state.isLoading && entries.isEmpty)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(child: AppLoadingIndicator()),
-                  )
-                else if (state.hasError && entries.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _browseLoadFailed(
-                      context,
-                      title: context.l10n.libraryGenresLoadFailed,
-                      onRetry: () => ref.invalidate(libraryGenresProvider),
-                    ),
-                  )
-                else if (entries.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: materialPhoneLayout(context)
-                        ? EmptyState(
-                            icon: Icons.sell_outlined,
-                            title: context.l10n.libraryGenresEmptyTitle,
-                            message: context.l10n.libraryGenresEmpty,
-                          )
-                        : Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(32),
-                              child: Text(
-                                context.l10n.libraryGenresEmpty,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
-                            ),
-                          ),
-                  )
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      wideListInset(context),
-                      8,
-                      wideListInset(context),
-                      0,
-                    ),
-                    sliver: _browseColumns(
-                      context,
-                      builder: (context, columns) {
-                        return _LibrarySectionList(
-                          sections: _sparseSectionsAsOneRun(
-                            sections,
-                            columns: columns,
-                            count: entries.length,
-                          ),
-                          columns: columns,
-                          rowBuilder: (_, index, section) {
-                            final entry = entries[index];
-                            return _BrowseRow(
-                              key: ValueKey('genre_${entry.key}'),
-                              entry: entry,
-                              artist: false,
-                              index: index,
-                              section: section,
-                              columns: columns,
-                              onTap: () => pushPage<void>(
-                                context,
-                                (_) => LibraryMixScreen.genre(genre: entry),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-            const NavBarSliverSpacer(),
-          ],
-        );
-        return _libraryPageScroller(
-          labelAt: (fraction) => entries.isEmpty
-              ? null
-              : _sectionInitial(
-                  entries[(fraction * (entries.length - 1)).round()].name,
-                ),
-          child: content,
+        return _alphabeticalPage(
+          context,
+          colorScheme,
+          artists: false,
+          entries: state.value ?? const [],
+          state: state,
+          onRetry: () => ref.invalidate(libraryGenresProvider),
         );
       },
+    );
+  }
+
+  /// Artists load in pages from the chosen source. Genres arrive all at once
+  /// and can drop sparse letter headings when laid out in columns.
+  Widget _alphabeticalPage(
+    BuildContext context,
+    ColorScheme colorScheme, {
+    required bool artists,
+    required List<LibraryBrowseEntry> entries,
+    required AsyncValue<Object> state,
+    required VoidCallback onRetry,
+    bool loadingMore = false,
+  }) {
+    final cached = artists ? _artistSectionsCache : _genreSectionsCache;
+    final List<_LibrarySection> sections;
+    if (cached != null && identical(cached.$1, entries)) {
+      sections = cached.$2;
+    } else {
+      sections = _initialSections(entries);
+      if (artists) {
+        _artistSectionsCache = (entries, sections);
+      } else {
+        _genreSectionsCache = (entries, sections);
+      }
+    }
+    final l10n = context.l10n;
+    final inset = wideListInset(context);
+    final loading = state.isLoading && entries.isEmpty;
+    Widget empty() {
+      if (loading) return const Center(child: AppLoadingIndicator());
+      if (state.hasError) {
+        return _browseLoadFailed(
+          context,
+          title: artists
+              ? l10n.libraryArtistsLoadFailed
+              : l10n.libraryGenresLoadFailed,
+          onRetry: onRetry,
+        );
+      }
+      final message = artists
+          ? l10n.libraryArtistsEmpty
+          : l10n.libraryGenresEmpty;
+      if (materialPhoneLayout(context)) {
+        return EmptyState(
+          icon: artists ? Icons.person_outline : Icons.sell_outlined,
+          title: artists
+              ? l10n.libraryArtistsEmptyTitle
+              : l10n.libraryGenresEmptyTitle,
+          message: message,
+        );
+      }
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget rows() {
+      final list = _browseColumns(
+        context,
+        builder: (context, columns) => _LibrarySectionList(
+          sections: artists
+              ? sections
+              : _sparseSectionsAsOneRun(
+                  sections,
+                  columns: columns,
+                  count: entries.length,
+                ),
+          columns: columns,
+          rowBuilder: (_, index, section) {
+            final entry = entries[index];
+            return _BrowseRow(
+              key: ValueKey(
+                artists ? 'artist_${entry.key}' : 'genre_${entry.key}',
+              ),
+              entry: entry,
+              artist: artists,
+              index: index,
+              section: section,
+              columns: columns,
+              onTap: () => pushPage<void>(
+                context,
+                (_) => artists
+                    ? LibraryArtistScreen(artist: entry.artist)
+                    : LibraryMixScreen.genre(genre: entry),
+              ),
+            );
+          },
+        ),
+      );
+      if (!artists) return list;
+      return SliverMainAxisGroup(
+        slivers: [
+          list,
+          if (loadingMore)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: AppLoadingIndicator(size: 22)),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return _libraryPageScroller(
+      // The thumb spans the loaded rows, even when the total is unknown.
+      labelAt: (fraction) {
+        if (entries.isEmpty) return null;
+        final entry = entries[(fraction * (entries.length - 1)).round()];
+        return _sectionInitial(artists ? entry.artist : entry.name);
+      },
+      child: CustomScrollView(
+        slivers: [
+          if (artists)
+            SliverToBoxAdapter(
+              child: LibrarySourceNote(
+                padding: EdgeInsets.fromLTRB(inset + 16, 4, inset + 8, 0),
+              ),
+            ),
+          ...fadeLoadedState(
+            context,
+            loading: loading,
+            key: ValueKey(
+              artists ? 'library-artists-state' : 'library-genres-state',
+            ),
+            delayLoading: true,
+            [
+              if (entries.isEmpty)
+                SliverFillRemaining(hasScrollBody: false, child: empty())
+              else
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(inset, 8, inset, 0),
+                  sliver: rows(),
+                ),
+            ],
+          ),
+          const NavBarSliverSpacer(),
+        ],
+      ),
     );
   }
 
@@ -1044,8 +986,8 @@ class _BrowseRow extends StatelessWidget {
     required this.index,
     required this.section,
     required this.onTap,
-    this.artist = true,
-    this.columns = 1,
+    required this.artist,
+    required this.columns,
   });
 
   final LibraryBrowseEntry entry;

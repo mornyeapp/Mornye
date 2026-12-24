@@ -67,6 +67,11 @@ void main() {
     ) async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
+      var reads = 0;
+      final titles = _songs.map((title) {
+        reads++;
+        return title;
+      });
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -74,9 +79,9 @@ void main() {
             theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(
+            home: Scaffold(
               body: Center(
-                child: AlbumTrackSortButton(albumKey: _album, songs: _songs),
+                child: AlbumTrackSortButton(albumKey: _album, songs: titles),
               ),
             ),
           ),
@@ -94,6 +99,7 @@ void main() {
       await tester.tap(find.text('Most Played'));
       await tester.pumpAndSettle();
       expect(sort(), AlbumTrackSort.mostPlayed);
+      expect(reads, 0);
 
       await openMenu();
       await tester.tap(find.text('Custom Order'));
@@ -108,6 +114,7 @@ void main() {
       );
       list.onReorderItem?.call(0, 2);
       await tester.pump();
+      expect(reads, _songs.length);
       expect(
         container.read(albumTrackChoicesProvider.notifier).of(_album).custom,
         [

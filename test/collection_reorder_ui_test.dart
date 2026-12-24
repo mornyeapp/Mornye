@@ -14,6 +14,7 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -41,6 +42,10 @@ final _entries = [
 class _Collections extends LibraryCollectionsNotifier {
   int _writes = 0;
   bool _failSave = false;
+
+  List<String> get _playlistOrder => [
+    for (final entry in state.playlistById('mix')!.tracks) entry.key,
+  ];
 
   @override
   LibraryCollectionsState build() => LibraryCollectionsState(
@@ -198,6 +203,64 @@ void main() {
           .map((entry) => entry.key),
       ['b', 'c', 'a'],
     );
+  }
+
+  testWidgets('a phone joins the rows to reorder as the playlist page does', (
+    tester,
+  ) async {
+    await open(tester, mode: LibraryTracksFolderMode.playlist);
+    final sliver = find.byType(CollectionReorderSliver);
+    final segments = tester.widgetList<TrackCardSegment>(
+      find.descendant(of: sliver, matching: find.byType(TrackCardSegment)),
+    );
+    expect(
+      [for (final s in segments) (s.first, s.last)],
+      [(true, false), (false, false), (false, true)],
+    );
+    final cards = find.descendant(of: sliver, matching: find.byType(TrackCard));
+    expect(cards, findsNWidgets(3));
+    for (final card in tester.widgetList<TrackCard>(cards)) {
+      expect(card.style, TrackCardStyle.filled);
+    }
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('dragging a handle reorders and saves (Mornye: $mornye)', (
+      tester,
+    ) async {
+      final collections = await open(
+        tester,
+        mornye: mornye,
+        mode: LibraryTracksFolderMode.playlist,
+      );
+      final save = find.byKey(const ValueKey('collection-order-save'));
+      expect(tester.widget<ExpressiveButton>(save).onPressed, isNull);
+      final handles = find.byWidgetPredicate(
+        (widget) => widget is AppIcon && widget.icon == Icons.drag_handle,
+      );
+      expect(handles, findsNWidgets(3));
+      final rowHeight =
+          tester.getTopLeft(handles.at(1)).dy -
+          tester.getTopLeft(handles.at(0)).dy;
+      final gesture = await tester.startGesture(
+        tester.getCenter(handles.at(2)),
+      );
+      await tester.pump();
+      for (var step = 0; step < 10; step++) {
+        await gesture.moveBy(Offset(0, -rowHeight * 0.25));
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(collections._writes, 0);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(collections._writes, 1);
+      expect(collections._playlistOrder, ['c', 'a', 'b']);
+      expect(find.text('Song order saved'), findsOneWidget);
+      expect(find.byType(CollectionReorderSliver), findsNothing);
+      expect(find.byType(LibraryTracksFolderScreen), findsOneWidget);
+    });
   }
 
   for (final desktop in [false, true]) {

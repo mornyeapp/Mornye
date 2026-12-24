@@ -573,10 +573,8 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           mornye &&
           showPlayer &&
           (reads(HomeSection.recentlyPlayed) || showContinue);
-      final recentlyPlayed = readsRecentlyPlayed
-          ? shelf(loads, homeRecentlyPlayedProvider) ??
-                const <HomeRepeatTrack>[]
-          : const <HomeRepeatTrack>[];
+      final hasRecentlyPlayed =
+          readsRecentlyPlayed && hasItems(homeRecentlyPlayedProvider);
       // The card only stands in once nothing was played: while the shelf
       // loads, it would show and then give way to Recently Played.
       final recentlyPlayedLoading =
@@ -777,7 +775,7 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         if (wideTop && hasShortcuts && layout.shows(HomeSection.shortcuts))
           topSection: _HomeWideTop(inset: inset, showContinue: showContinue)
         else ...{
-          if (recentlyPlayed.isNotEmpty)
+          if (hasRecentlyPlayed)
             HomeSection.recentlyPlayed: _HomeSection(
               title: l10n.homeRecentlyPlayed,
               inset: inset,
@@ -786,10 +784,7 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
                 context,
                 (_) => const ListeningStatisticsScreen(),
               ),
-              child: _HomeRecentlyPlayedShelf(
-                tracks: recentlyPlayed,
-                inset: inset + 8,
-              ),
+              child: _HomePlayedShelf(inset: inset + 8, byAlbum: true),
             )
           else if (showContinue && !recentlyPlayedLoading)
             HomeSection.continueListening: _HomeSection(
@@ -922,7 +917,7 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             title: l10n.homeOnRepeat,
             inset: inset,
             shelf: true,
-            child: _HomeOnRepeatShelf(inset: mornye ? inset + 8 : inset),
+            child: _HomePlayedShelf(inset: mornye ? inset + 8 : inset),
           )
         else if (libraryAlbums.isNotEmpty)
           HomeSection.onRepeat: _HomeSection(
@@ -2609,9 +2604,7 @@ class _HomeRecentlyAddedShelf extends ConsumerWidget {
     return _HomeShelfSize(
       inset: inset,
       builder: (context, coverSize) {
-        final rawCacheWidth =
-            (coverSize * MediaQuery.devicePixelRatioOf(context)).round();
-        final cacheWidth = ((rawCacheWidth + 63) ~/ 64) * 64;
+        final cacheWidth = _homeCacheWidth(context, coverSize);
         return _HomeShelf(
           inset: inset,
           coverSize: coverSize,
@@ -2694,9 +2687,7 @@ class _HomeNewReleasesShelf extends ConsumerWidget {
     return _HomeShelfSize(
       inset: inset,
       builder: (context, coverSize) {
-        final rawCacheWidth =
-            (coverSize * MediaQuery.devicePixelRatioOf(context)).round();
-        final cacheWidth = ((rawCacheWidth + 63) ~/ 64) * 64;
+        final cacheWidth = _homeCacheWidth(context, coverSize);
         return _HomeShelf(
           inset: inset,
           coverSize: coverSize,
@@ -2857,83 +2848,40 @@ class _HomeLibraryTile extends StatelessWidget {
   }
 }
 
-class _HomeOnRepeatShelf extends ConsumerWidget {
-  const _HomeOnRepeatShelf({required this.inset});
+/// On repeat names songs and Recently Played names albums. Both play
+/// from the chosen song.
+class _HomePlayedShelf extends ConsumerWidget {
+  const _HomePlayedShelf({required this.inset, this.byAlbum = false});
 
   final double inset;
+  final bool byAlbum;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final provider = byAlbum
+        ? homeRecentlyPlayedProvider
+        : homeOnRepeatProvider;
     final tracks =
-        ref.watch(homeOnRepeatProvider.select((s) => s.value)) ??
-        const <HomeRepeatTrack>[];
+        ref.watch(provider.select((s) => s.value)) ?? const <HomeRepeatTrack>[];
     final colorScheme = Theme.of(context).colorScheme;
     return _HomeShelfSize(
       inset: inset,
       builder: (context, coverSize) {
-        final rawCacheWidth =
-            (coverSize * MediaQuery.devicePixelRatioOf(context)).round();
-        final cacheWidth = ((rawCacheWidth + 63) ~/ 64) * 64;
+        final cacheWidth = _homeCacheWidth(context, coverSize);
         return _HomeShelf(
           inset: inset,
           coverSize: coverSize,
           itemCount: tracks.length,
           itemBuilder: (context, index) {
             final (:track, :item) = tracks[index];
-            return _HomeShelfTile(
-              size: coverSize,
-              title: track.title,
-              subtitle: track.artist,
-              explicit: _libraryItemExplicit(item),
-              semanticLabel: context.l10n.a11yOpenTrackByArtist(
-                track.title,
-                track.artist,
-              ),
-              cover: item != null
-                  ? _homeLibraryCover(item, colorScheme, coverSize, cacheWidth)
-                  : PlayerArtwork(
-                      artUri: track.artwork,
-                      colorScheme: colorScheme,
-                      cacheWidth: cacheWidth,
-                      iconSize: 32,
-                    ),
-              onTap: () => _homePlayRepeatTracks(ref, tracks, index),
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-/// Recently played tracks displayed as large covers named by album.
-/// Choosing one plays from that song.
-class _HomeRecentlyPlayedShelf extends ConsumerWidget {
-  const _HomeRecentlyPlayedShelf({required this.tracks, required this.inset});
-
-  final List<HomeRepeatTrack> tracks;
-  final double inset;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return _HomeShelfSize(
-      inset: inset,
-      builder: (context, coverSize) {
-        final rawCacheWidth =
-            (coverSize * MediaQuery.devicePixelRatioOf(context)).round();
-        final cacheWidth = ((rawCacheWidth + 63) ~/ 64) * 64;
-        return _HomeShelf(
-          inset: inset,
-          coverSize: coverSize,
-          itemCount: tracks.length,
-          itemBuilder: (context, index) {
-            final (:track, :item) = tracks[index];
-            final title = track.album.isEmpty ? track.title : track.album;
+            final title = byAlbum && track.album.isNotEmpty
+                ? track.album
+                : track.title;
             return _HomeShelfTile(
               size: coverSize,
               title: title,
               subtitle: track.artist,
+              explicit: !byAlbum && _libraryItemExplicit(item),
               semanticLabel: context.l10n.a11yOpenTrackByArtist(
                 title,
                 track.artist,
@@ -2968,9 +2916,7 @@ class _HomeLibraryAlbumsShelf extends StatelessWidget {
     return _HomeShelfSize(
       inset: inset,
       builder: (context, coverSize) {
-        final rawCacheWidth =
-            (coverSize * MediaQuery.devicePixelRatioOf(context)).round();
-        final cacheWidth = ((rawCacheWidth + 63) ~/ 64) * 64;
+        final cacheWidth = _homeCacheWidth(context, coverSize);
         return _HomeShelf(
           inset: inset,
           coverSize: coverSize,

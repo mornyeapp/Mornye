@@ -294,6 +294,7 @@ class DesktopSlider extends StatelessWidget {
     this.semanticLabel,
     this.semanticFormatterCallback,
     this.centered = false,
+    this.controlHeight = height,
   });
 
   static const double height = 20;
@@ -308,12 +309,13 @@ class DesktopSlider extends StatelessWidget {
   final String? semanticLabel;
   final SemanticFormatterCallback? semanticFormatterCallback;
   final bool centered;
+  final double controlHeight;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final slider = SizedBox(
-      height: height,
+      height: controlHeight,
       child: SliderTheme(
         data: SliderTheme.of(context).copyWith(
           trackHeight: 4,

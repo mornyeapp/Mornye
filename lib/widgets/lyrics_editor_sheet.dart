@@ -21,7 +21,6 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
-import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
@@ -33,6 +32,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart'
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
+import 'package:mornye/widgets/lyrics_editor_frame.dart';
 import 'package:mornye/widgets/motion/selected_row_morph.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -355,117 +355,22 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    Widget body = AppScaffoldMessenger(
-      key: _messengerKey,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        resizeToAvoidBottomInset: false,
-        body: Column(
-          children: [
-            _buildHeader(context),
-            Expanded(child: _buildLines(context)),
-            _buildFooter(context),
-          ],
-        ),
-      ),
-    );
-    // On phones the sheet takes most of the screen and rises with the
-    // keyboard; isolate viewInsets so keyboard animation frames do not rebuild
-    // the lyric line list.
-    if (!isDesktopPlatform) {
-      final inner = body;
-      body = SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.92,
-        child: Builder(
-          builder: (context) => Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: inner,
-          ),
-        ),
-      );
-    }
-    return PopScope(
-      canPop: !_dirty && !_saving,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_close());
-      },
-      child: body,
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final subtitle = [
+  Widget build(BuildContext context) => buildLyricsEditorFrame(
+    context,
+    messengerKey: _messengerKey,
+    title: context.l10n.lyricsEditTitle,
+    subtitle: [
       widget.item.title,
       if ((widget.item.artist ?? '').trim().isNotEmpty) widget.item.artist!,
-    ].join(' · ');
-    if (_desktop(context)) {
-      // A panel's title and gray note; Cancel closes it.
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 22, 24, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              context.l10n.lyricsEditTitle,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: 15,
-                height: 19 / 15,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: 12,
-                height: 15 / 12,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(24, 20, 12, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.l10n.lyricsEditTitle,
-                  style: theme.textTheme.titleLarge,
-                ),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          AppIconButton(
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: _saving ? null : _close,
-            icon: const AppIcon.adaptive(Icons.close),
-          ),
-        ],
-      ),
-    );
-  }
+    ].join(' · '),
+    lines: _buildLines(context),
+    footer: (actions) => _buildFooter(context, actions),
+    dirty: _dirty,
+    saving: _saving,
+    onClose: _close,
+    saveKey: const ValueKey('lyrics-editor-save'),
+    onSave: _save,
+  );
 
   Widget _buildLines(BuildContext context) {
     final position = ref.watch(playbackPositionProvider);
@@ -531,7 +436,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     );
   }
 
-  Widget _buildFooter(BuildContext context) {
+  Widget _buildFooter(BuildContext context, List<Widget> actions) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -541,19 +446,41 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     final playing = ref.watch(playbackPlayingProvider) && active;
     final position = ref.watch(playbackPositionProvider);
     final duration = widget.item.duration ?? Duration.zero;
-    final timeStyle = theme.textTheme.labelMedium?.copyWith(
-      color: scheme.onSurfaceVariant,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+    final desktop = _desktop(context);
+    final timeStyle =
+        (desktop ? theme.textTheme.bodyMedium : theme.textTheme.labelMedium)
+            ?.copyWith(
+              fontSize: desktop ? 11 : null,
+              color: scheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            );
     final selectedTimed = _lines[_selected].time != null;
+    final timeline = Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        children: [
+          Text(formatClock(active ? position.inSeconds : 0), style: timeStyle),
+          Expanded(
+            child: _seekInk(
+              context,
+              PlaybackSeekSlider(
+                key: ValueKey(widget.item.id),
+                position: active ? position : Duration.zero,
+                duration: active ? duration : Duration.zero,
+                onSeek: (position) async {
+                  if (_editingCurrentTrack) await controller.seek(position);
+                },
+                playing: playing,
+              ),
+            ),
+          ),
+          Text(formatClock(duration.inSeconds), style: timeStyle),
+        ],
+      ),
+    );
 
-    if (_desktop(context)) {
+    if (desktop) {
       // Small capsules: the timing tools at the left, Cancel and Save right.
-      final small = theme.textTheme.bodyMedium?.copyWith(
-        fontSize: 11,
-        color: scheme.onSurfaceVariant,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      );
       Widget nudge(String label, String tooltip, Duration delta) => Tooltip(
         message: tooltip,
         child: DesktopPushButton(
@@ -566,41 +493,14 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Row(
-                children: [
-                  Text(
-                    formatClock(active ? position.inSeconds : 0),
-                    style: small,
-                  ),
-                  Expanded(
-                    child: _seekInk(
-                      context,
-                      PlaybackSeekSlider(
-                        key: ValueKey(widget.item.id),
-                        position: active ? position : Duration.zero,
-                        duration: active ? duration : Duration.zero,
-                        onSeek: (position) async {
-                          if (_editingCurrentTrack) {
-                            await controller.seek(position);
-                          }
-                        },
-                        playing: playing,
-                      ),
-                    ),
-                  ),
-                  Text(formatClock(duration.inSeconds), style: small),
-                ],
-              ),
-            ),
+            timeline,
             if (!active)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   l10n.lyricsEditNotPlaying,
                   textAlign: TextAlign.center,
-                  style: small?.copyWith(fontSize: 12),
+                  style: timeStyle?.copyWith(fontSize: 12),
                 ),
               ),
             const SizedBox(height: 8),
@@ -638,18 +538,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
                   _nudgeStep,
                 ),
                 const Spacer(),
-                DesktopPushButton(
-                  label: l10n.dialogCancel,
-                  onPressed: _saving ? null : _close,
-                ),
-                const SizedBox(width: 12),
-                DesktopPushButton(
-                  key: const ValueKey('lyrics-editor-save'),
-                  label: l10n.dialogSave,
-                  accent: true,
-                  busy: _saving,
-                  onPressed: _dirty && !_saving ? _save : null,
-                ),
+                ...actions,
               ],
             ),
           ],
@@ -700,34 +589,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Row(
-                children: [
-                  Text(
-                    formatClock(active ? position.inSeconds : 0),
-                    style: timeStyle,
-                  ),
-                  Expanded(
-                    child: _seekInk(
-                      context,
-                      PlaybackSeekSlider(
-                        key: ValueKey(widget.item.id),
-                        position: active ? position : Duration.zero,
-                        duration: active ? duration : Duration.zero,
-                        onSeek: (position) async {
-                          if (_editingCurrentTrack) {
-                            await controller.seek(position);
-                          }
-                        },
-                        playing: playing,
-                      ),
-                    ),
-                  ),
-                  Text(formatClock(duration.inSeconds), style: timeStyle),
-                ],
-              ),
-            ),
+            timeline,
             if (!active)
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
@@ -788,39 +650,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
                 },
               ),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                mornye
-                    ? AppActionButton(
-                        outlined: true,
-                        glass: false,
-                        onPressed: _saving ? null : _close,
-                        icon: const SizedBox.shrink(),
-                        label: Text(l10n.dialogCancel),
-                      )
-                    : ExpressiveButton(
-                        text: true,
-                        onPressed: _saving ? null : _close,
-                        child: Text(l10n.dialogCancel),
-                      ),
-                const SizedBox(width: 8),
-                AppActionButton(
-                  key: const ValueKey('lyrics-editor-save'),
-                  onPressed: _dirty && !_saving ? _save : null,
-                  icon: _saving
-                      ? SizedBox.square(
-                          dimension: 18,
-                          child: AppLoadingIndicator(
-                            size: 18,
-                            color: scheme.onPrimary,
-                          ),
-                        )
-                      : const AppIcon(Icons.check),
-                  label: Text(l10n.dialogSave),
-                ),
-              ],
-            ),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
           ],
         ),
       ),

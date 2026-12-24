@@ -550,90 +550,31 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     BuildContext context,
     UserPlaylistCollection playlist,
     Offset position,
-  ) {
-    final l10n = context.l10n;
-    final root = Navigator.of(context, rootNavigator: true).context;
-    Future<void> play({required bool shuffle}) async {
-      try {
-        await playSavedPlaylist(ref, playlist.id, shuffle: shuffle);
-      } catch (error) {
-        if (root.mounted) showCannotOpenFileSnackBar(root, error);
+  ) => showDesktopPlaylistMenu(
+    context,
+    ref,
+    playlist,
+    position,
+    onOpen: () => _openPlaylistById(playlist.id),
+    onRename: (name) async {
+      if (!mounted) return;
+      await ref
+          .read(libraryCollectionsProvider.notifier)
+          .renamePlaylist(playlist.id, name);
+    },
+    onDelete: () async {
+      final selected = _selectedPlaylistIds.contains(playlist.id);
+      if (!selected) {
+        _exitPlaylistSelectionMode();
+        _enterPlaylistSelectionMode(playlist.id);
       }
-    }
-
-    showContextMenu(
-      context,
-      position: position,
-      groups: [
-        [
-          ContextMenuAction(
-            icon: Icons.play_arrow_rounded,
-            label: l10n.tooltipPlay,
-            onSelected: () => play(shuffle: false),
-          ),
-          if (ref.read(playerUiEnabledProvider))
-            ContextMenuAction(
-              icon: Icons.shuffle,
-              label: l10n.actionShuffle,
-              onSelected: () => play(shuffle: true),
-            ),
-          ...trackListQueueActions(
-            root,
-            ref,
-            () => savedPlaylistTracks(ref, playlist.id),
-          ),
-        ],
-        [
-          ContextMenuAction(
-            icon: Icons.open_in_new,
-            label: l10n.desktopMenuOpen,
-            onSelected: () => _openPlaylistById(playlist.id),
-          ),
-          ContextMenuAction(
-            icon: Icons.edit_outlined,
-            label: l10n.collectionRenamePlaylist,
-            onSelected: () async {
-              final name = await promptPlaylistName(
-                root,
-                title: l10n.collectionRenamePlaylist,
-                confirmLabel: l10n.dialogSave,
-                initialName: playlist.name,
-              );
-              final trimmed = name?.trim() ?? '';
-              if (trimmed.isEmpty || !mounted) return;
-              await ref
-                  .read(libraryCollectionsProvider.notifier)
-                  .renamePlaylist(playlist.id, trimmed);
-            },
-          ),
-          homePinMenuAction(
-            context,
-            ref,
-            HomePin.playlist(id: playlist.id, name: playlist.name),
-          ),
-        ],
-        [
-          ContextMenuAction(
-            icon: Icons.delete_outline,
-            label: l10n.collectionDeletePlaylist,
-            destructive: true,
-            onSelected: () async {
-              final selected = _selectedPlaylistIds.contains(playlist.id);
-              if (!selected) {
-                _exitPlaylistSelectionMode();
-                _enterPlaylistSelectionMode(playlist.id);
-              }
-              await _deleteSelectedPlaylists(this.context);
-              // Cancelled: leave the selection that only this menu started.
-              if (!selected && mounted && _isPlaylistSelectionMode) {
-                _exitPlaylistSelectionMode();
-              }
-            },
-          ),
-        ],
-      ],
-    );
-  }
+      await _deleteSelectedPlaylists(this.context);
+      // Cancelled: leave the selection that only this menu started.
+      if (!selected && mounted && _isPlaylistSelectionMode) {
+        _exitPlaylistSelectionMode();
+      }
+    },
+  );
 
   Widget _buildCollectionGridItem({
     required BuildContext context,

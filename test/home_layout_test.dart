@@ -387,6 +387,45 @@ void main() {
       expect(moving, lessThan(_top(tester, 'Recently added')));
     });
 
+    testWidgets(
+      'Recently Played falls back to the song when its album disappears',
+      (tester) async {
+        var album = 'Recent album';
+        await _open(
+          tester,
+          ProviderScope(
+            overrides: [
+              homeRecentlyPlayedProvider.overrideWith(
+                (ref) async => [
+                  (
+                    track: ListeningTrack(
+                      key: 'recent',
+                      title: 'Recent song',
+                      artist: 'Artist',
+                      album: album,
+                    ),
+                    item: _song,
+                  ),
+                ],
+              ),
+            ],
+            child: _home,
+          ),
+          mornye: true,
+        );
+        expect(find.text('Recent album'), findsOneWidget);
+        expect(find.text('Recent song'), findsNothing);
+        album = '';
+        ProviderScope.containerOf(
+          tester.element(find.byType(HomeTab)),
+          listen: false,
+        ).invalidate(homeRecentlyPlayedProvider);
+        await _settle(tester);
+        expect(find.text('Recent song'), findsOneWidget);
+        expect(find.text('Recent album'), findsNothing);
+      },
+    );
+
     testWidgets('refreshing populated shelves keeps the other Home cards', (
       tester,
     ) async {

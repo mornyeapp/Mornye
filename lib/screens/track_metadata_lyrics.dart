@@ -807,7 +807,6 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     final artistTagMode = artistTagModeForExistingTags(
       ref.read(settingsProvider).artistTagMode,
     );
-    final covers = MetadataCoverResources();
     _setState(() => _isEmbedding = true);
     try {
       final current = await readPlaybackFileMetadataWithRetry(sourcePath);
@@ -817,7 +816,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       fields['disc_total'] = fields.remove('total_discs')!;
       fields['compilation'] =
           fields['album_type']?.toLowerCase() == 'compilation' ? '1' : '0';
-      final saved = await MetadataPersistenceService(covers: covers).save(
+      final saved = await MetadataPersistenceService.saveOnce(
         MetadataSaveRequest(
           filePath: sourcePath,
           metadata: fields,
@@ -854,7 +853,6 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         );
       }
     } finally {
-      await covers.dispose();
       // Also after a swipe: the next song's Embed waits for this flag.
       _setState(() => _isEmbedding = false);
     }

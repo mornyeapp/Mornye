@@ -46,8 +46,6 @@ class PodcastRefresher {
   Timer? _next;
   bool _disposed = false;
 
-  DateTime? get lastCheckAt => _lastCheckAt;
-
   /// Runs the first refresh once startup has settled.
   Future<void> checkAfterStartup() {
     if (_lastCheckAt != null) return _running ?? Future<void>.value();

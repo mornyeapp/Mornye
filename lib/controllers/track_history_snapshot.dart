@@ -9,13 +9,6 @@ typedef TrackHistoryForRow = ProviderListenable<bool> Function(int index);
 /// Retains derived lookups while the immutable source list is unchanged.
 /// Callers replace their list for metadata, order, or filter changes.
 class TrackHistorySnapshot {
-  List<Track>? _source;
-  HistoryBatchLookupRequest request = HistoryBatchLookupRequest.snapshot([]);
-
-  List<HistoryLookupRequest> get lookups => request.tracks;
-
-  List<String> get lookupKeys => request.lookupKeys;
-
   static const _pageSize = 64;
   List<Track>? _pagedSource;
   late TrackHistoryForRow _pagedHistory;
@@ -32,37 +25,16 @@ class TrackHistorySnapshot {
       final start = index - index % _pageSize;
       final history = pages.putIfAbsent(start, () {
         final end = (start + _pageSize).clamp(0, tracks.length);
-        return _rowsFor(
-          HistoryBatchLookupRequest.snapshot(
-            tracks.getRange(start, end).map(historyLookupForTrack),
-          ),
+        final request = HistoryBatchLookupRequest.snapshot(
+          tracks.getRange(start, end).map(historyLookupForTrack),
         );
+        final batch = downloadHistoryVisibleBatchExistsProvider(request);
+        return (offset) {
+          final key = request.lookupKeys[offset];
+          return batch.select((existing) => existing.contains(key));
+        };
       });
       return history(index - start);
     };
-  }
-
-  /// Share one batch lookup while each mounted row watches just its song.
-  /// Keep this order for lazy builders even if a later sort replaces [request].
-  TrackHistoryForRow historyFor(List<Track> tracks) {
-    update(tracks);
-    return _rowsFor(request);
-  }
-
-  static TrackHistoryForRow _rowsFor(HistoryBatchLookupRequest request) {
-    final keys = request.lookupKeys;
-    final batch = downloadHistoryVisibleBatchExistsProvider(request);
-    return (index) {
-      final key = keys[index];
-      return batch.select((existing) => existing.contains(key));
-    };
-  }
-
-  void update(List<Track> tracks) {
-    if (identical(tracks, _source)) return;
-    _source = tracks;
-    request = HistoryBatchLookupRequest.snapshot(
-      tracks.map(historyLookupForTrack),
-    );
   }
 }

@@ -345,6 +345,30 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     return (tracks: sortedTracks, indexes: sortedIndexes);
   }
 
+  /// List and cover layouts use the same order, sorting and destinations.
+  List<(List<Track>, String, String, void Function(Track))> _searchCollections(
+    HomeSearchResultBuckets buckets,
+  ) => [
+    (
+      _sortCollectionResults(buckets.artistItems),
+      'artist',
+      context.l10n.searchArtists,
+      _navigateToExtensionArtist,
+    ),
+    (
+      _sortCollectionResults(buckets.albumItems),
+      'album',
+      context.l10n.searchAlbums,
+      _navigateToExtensionAlbum,
+    ),
+    (
+      _sortCollectionResults(buckets.playlistItems),
+      'playlist',
+      context.l10n.searchPlaylists,
+      _navigateToExtensionPlaylist,
+    ),
+  ];
+
   List<Widget> _buildSearchResults({
     required List<Track> tracks,
     required bool isLoading,
@@ -377,13 +401,11 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     }
 
     final buckets = _getSearchResultBuckets(tracks);
-    final realTracks = buckets.realTracks;
-    final realTrackIndexes = buckets.realTrackIndexes;
-    final albumItems = buckets.albumItems;
-    final playlistItems = buckets.playlistItems;
-    final artistItems = buckets.artistItems;
-
-    final sortedTrackResults = _sortTrackResults(realTracks, realTrackIndexes);
+    final collections = _searchCollections(buckets);
+    final sortedTrackResults = _sortTrackResults(
+      buckets.realTracks,
+      buckets.realTrackIndexes,
+    );
     final sortedTracks = sortedTrackResults.tracks;
     final sortedTrackIndexes = sortedTrackResults.indexes;
 
@@ -397,28 +419,8 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     // A computer sets collections as flat rows under 15 pt headings and the
     // songs as the song table.
     if (searchMornyeDesktop(context)) {
-      for (final (items, kind, title, open) in [
-        (
-          artistItems,
-          'artist',
-          context.l10n.searchArtists,
-          _navigateToExtensionArtist,
-        ),
-        (
-          albumItems,
-          'album',
-          context.l10n.searchAlbums,
-          _navigateToExtensionAlbum,
-        ),
-        (
-          playlistItems,
-          'playlist',
-          context.l10n.searchPlaylists,
-          _navigateToExtensionPlaylist,
-        ),
-      ]) {
-        if (items.isEmpty) continue;
-        final sorted = _sortCollectionResults(items);
+      for (final (sorted, kind, title, open) in collections) {
+        if (sorted.isEmpty) continue;
         slivers
           ..add(SliverToBoxAdapter(child: _SearchDesktopHeading(title: title)))
           ..add(
@@ -456,11 +458,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     // A wide pane sets the collections beside the songs, or one kind of
     // result across its whole width: songs with columns, the rest as tiles.
     final wide = toolsBesideFilters && _plainSearchRows(context);
-    final collectionKinds = [
-      artistItems,
-      albumItems,
-      playlistItems,
-    ].where((items) => items.isNotEmpty).length;
+    final collectionKinds = collections
+        .where((kind) => kind.$1.isNotEmpty)
+        .length;
     final kinds = collectionKinds + (sortedTracks.isNotEmpty ? 1 : 0);
     final split = wide && kinds > 1;
     final alone = wide && kinds == 1;
@@ -470,26 +470,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
         sections.isEmpty ||
         (split && sortedTracks.isEmpty && sections.length == 1);
 
-    for (final (items, kind, title, open) in [
-      (
-        _sortCollectionResults(artistItems),
-        'artist',
-        context.l10n.searchArtists,
-        _navigateToExtensionArtist,
-      ),
-      (
-        _sortCollectionResults(albumItems),
-        'album',
-        context.l10n.searchAlbums,
-        _navigateToExtensionAlbum,
-      ),
-      (
-        _sortCollectionResults(playlistItems),
-        'playlist',
-        context.l10n.searchPlaylists,
-        _navigateToExtensionPlaylist,
-      ),
-    ]) {
+    for (final (items, kind, title, open) in collections) {
       if (items.isEmpty) continue;
       sections.add(
         _buildVirtualizedResultSection(

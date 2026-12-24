@@ -380,7 +380,8 @@ void main() {
             final widget = element.widget;
             if (widget is DesktopShellLayout ||
                 widget is MornyeBottomBar ||
-                widget is ExpressiveNavigationBar) {
+                widget is FloatingNavigationBar ||
+                widget is ExpressiveNavigationRail) {
               barBuilds++;
             }
           };
@@ -1009,7 +1010,7 @@ void main() {
     await pumpShell(tester, desktop: false, mornye: false);
     final bar = find.byType(FloatingNavigationBar);
     expect(bar, findsOneWidget);
-    expect(find.byType(ExpressiveNavigationBar), findsNothing);
+    expect(find.byType(ExpressiveNavigationRail), findsNothing);
     expect(
       find.descendant(of: bar, matching: findByTooltip('Settings')),
       findsNothing,
@@ -1623,7 +1624,10 @@ void main() {
         final bar = find.byType(FloatingNavigationBar);
         final mini = find.byType(MiniPlayer);
         expect(bar, rail ? findsNothing : findsOneWidget);
-        expect(find.byType(ExpressiveNavigationBar), findsNothing);
+        expect(
+          find.byType(ExpressiveNavigationRail),
+          rail ? findsOneWidget : findsNothing,
+        );
         expect(
           find.ancestor(of: mini, matching: find.byType(PlayerArtworkTheme)),
           findsNothing,

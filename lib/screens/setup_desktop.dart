@@ -74,7 +74,7 @@ extension _SetupScreenDesktop on _SetupScreenState {
       leading: const DesktopStepGlyph(Icon(CupertinoIcons.globe)),
       title: context.l10n.setupLanguageTitle,
       message: context.l10n.setupLanguageDescription,
-      child: _DesktopPopUpButton(
+      child: SettingsFormPopUp.outlined(
         semanticLabel: context.l10n.setupLanguageTitle,
         labels: [
           for (final lang in languages)
@@ -172,140 +172,6 @@ class _DesktopPathField extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// A pop-up button with a thin border: the chosen option and the up and
-/// down chevrons, opening the options as a menu on press.
-class _DesktopPopUpButton extends StatefulWidget {
-  const _DesktopPopUpButton({
-    required this.labels,
-    required this.selectedIndex,
-    required this.onChanged,
-    required this.semanticLabel,
-  });
-
-  final List<String> labels;
-  final int selectedIndex;
-  final ValueChanged<int> onChanged;
-  final String semanticLabel;
-
-  @override
-  State<_DesktopPopUpButton> createState() => _DesktopPopUpButtonState();
-}
-
-class _DesktopPopUpButtonState extends State<_DesktopPopUpButton> {
-  static const double _height = 24;
-  static const double _textInset = 10;
-
-  bool _open = false;
-
-  Future<void> _choose(BuildContext button) async {
-    if (_open) return;
-    setState(() => _open = true);
-    // A native pop-up opens with the chosen row over the button's text.
-    final box = button.findRenderObject() as RenderBox?;
-    final row = widget.selectedIndex.clamp(0, widget.labels.length - 1);
-    final anchor = box == null || !box.hasSize
-        ? null
-        : box.localToGlobal(
-                Offset(
-                  _textInset - compactMenuCheckedTextStart,
-                  (box.size.height - compactMenuRowHeight) / 2 -
-                      compactMenuVerticalPadding -
-                      row * compactMenuRowHeight,
-                ),
-              ) &
-              Size.zero;
-    final chosen = await showMornyeContextMenu<int>(
-      context: button,
-      anchor: anchor,
-      builder: (menuContext) => MornyeContextMenu(
-        dense: true,
-        groups: [
-          [
-            for (final (index, label) in widget.labels.indexed)
-              MornyeMenuAction(
-                icon: null,
-                label: label,
-                selected: index == widget.selectedIndex,
-                onPressed: () => Navigator.pop(menuContext, index),
-              ),
-          ],
-        ],
-      ),
-    );
-    if (!mounted) return;
-    setState(() => _open = false);
-    if (chosen != null && chosen != widget.selectedIndex) {
-      widget.onChanged(chosen);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final index = widget.selectedIndex;
-    final label = index >= 0 && index < widget.labels.length
-        ? widget.labels[index]
-        : '';
-    return Semantics(
-      button: true,
-      label: widget.semanticLabel,
-      value: label,
-      excludeSemantics: true,
-      child: Builder(
-        builder: (button) => CompactMenuPress(
-          onOpen: () => _choose(button),
-          builder: (context, onPressed) => GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onPressed,
-            child: Container(
-              constraints: BoxConstraints(
-                minWidth: 200,
-                minHeight: MediaQuery.textScalerOf(context).scale(_height),
-              ),
-              padding: const EdgeInsetsDirectional.only(
-                start: _textInset,
-                end: 8,
-              ),
-              decoration: BoxDecoration(
-                // Darker while its menu is open, as a held native button.
-                color: colors.onSurface.withValues(alpha: _open ? 0.08 : 0),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: colors.onSurface.withValues(alpha: 0.15),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 13,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Icon(
-                    CupertinoIcons.chevron_up_chevron_down,
-                    size: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

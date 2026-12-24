@@ -16,6 +16,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -130,8 +132,15 @@ void main() {
     expect(pushButton('Back'), findsOneWidget);
     // The languages sit behind one pop-up instead of a list of filled rows.
     expect(find.text('English'), findsNothing);
+    final button = tester.getRect(find.byType(SettingsFormPopUp));
+    expect(button.width, greaterThanOrEqualTo(200));
+    expect(button.height, 24);
     await tester.tap(find.text('System Default'));
     await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.byType(CompactMenu)).dx,
+      button.left + 10 - compactMenuCheckedTextStart,
+    );
     await tester.tap(find.text('Deutsch'));
     await tester.pumpAndSettle();
     final container = ProviderScope.containerOf(

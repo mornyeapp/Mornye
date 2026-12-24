@@ -1,5 +1,4 @@
 import 'package:path/path.dart' as p;
-import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/services/metadata_persistence_service.dart';
 import 'package:mornye/services/saf_lyrics_writes.dart';
 import 'package:mornye/utils/artist_utils.dart';
@@ -23,20 +22,15 @@ Future<void> _writePlayerLyrics(String source, String lyrics) async {
       !p.windows.isAbsolute(localPath)) {
     throw UnsupportedError('The playing source is not an editable audio file');
   }
-  final covers = MetadataCoverResources();
-  try {
-    final result = await MetadataPersistenceService(covers: covers).save(
-      MetadataSaveRequest(
-        filePath: localPath,
-        metadata: {'lyrics': lyrics},
-        artistTagMode: artistTagModeJoined,
-        preserveUnspecifiedTags: true,
-      ),
-    );
-    if (result.failure != null) {
-      throw result.error ?? StateError('Could not embed the fetched lyrics');
-    }
-  } finally {
-    await covers.dispose();
+  final result = await MetadataPersistenceService.saveOnce(
+    MetadataSaveRequest(
+      filePath: localPath,
+      metadata: {'lyrics': lyrics},
+      artistTagMode: artistTagModeJoined,
+      preserveUnspecifiedTags: true,
+    ),
+  );
+  if (result.failure != null) {
+    throw result.error ?? StateError('Could not embed the fetched lyrics');
   }
 }

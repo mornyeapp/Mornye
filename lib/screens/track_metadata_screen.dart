@@ -558,18 +558,8 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
           resolvedFormat != normalizeAudioFormatValue(storedFormat);
       final resolvedBitrate = audioMetadataBitrateKbps(metadata);
       final resolvedDuration = readPositiveInt(metadata['duration']);
-      final resolvedAlbum = metadata['album']?.toString();
       final resolvedCover = normalizeOptionalString(
         metadata['cover_path']?.toString(),
-      );
-      final resolvedTitle = metadata['title']?.toString();
-      final resolvedArtist = metadata['artist']?.toString();
-      final resolvedAlbumArtist = metadata['album_artist']?.toString();
-      final resolvedDate = metadata['date']?.toString();
-      final resolvedGenre = metadata['genre']?.toString();
-      final resolvedBpm = readPositiveInt(metadata['bpm']);
-      final resolvedMood = normalizeOptionalString(
-        metadata['mood']?.toString(),
       );
       final resolvedQuality = _displayQualityForValues(
         format: resolvedFormat ?? _storedAudioFormat,
@@ -581,23 +571,14 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
 
       final needsDuration =
           resolvedDuration != null &&
-          resolvedDuration > 0 &&
           resolvedDuration != duration &&
           (metadata['duration_estimated'] != true || (duration ?? 0) == 0);
 
-      // Resolve label/copyright from file when the model doesn't carry them
-      // (e.g. local library items, or download history items without these fields).
       final resolvedTrackNumber = readPositiveInt(metadata['track_number']);
       final resolvedTotalTracks = readPositiveInt(metadata['total_tracks']);
       final resolvedDiscNumber = readPositiveInt(metadata['disc_number']);
       final resolvedTotalDiscs = readPositiveInt(metadata['total_discs']);
       final resolvedComposer = metadata['composer']?.toString();
-      final resolvedLabel = metadata['label']?.toString();
-      final resolvedCopyright = metadata['copyright']?.toString();
-      final resolvedISRC = metadata['isrc']?.toString();
-      final resolvedAlbumType = metadata['album_type']?.toString();
-      final resolvedUPC = (metadata['upc'] ?? metadata['barcode'])?.toString();
-      final resolvedComment = metadata['comment']?.toString();
       final resolvedExplicit = parseExplicitFlag(metadata['explicit']);
       final hasResolvedLyricsValue =
           metadata.containsKey('hasLyrics') || metadata.containsKey('lyrics');
@@ -621,52 +602,50 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
               : resolvedHasReplayGain != _downloadItem?.hasReplayGain ||
                     (_downloadItem?.replayGainMetadataScanVersion ?? 0) < 1);
       final needsTrackNumber =
-          resolvedTrackNumber != null &&
-          resolvedTrackNumber > 0 &&
-          trackNumber == null;
+          resolvedTrackNumber != null && trackNumber == null;
       final needsTotalTracks =
-          resolvedTotalTracks != null &&
-          resolvedTotalTracks > 0 &&
-          totalTracks == null;
-      final needsDiscNumber =
-          resolvedDiscNumber != null &&
-          resolvedDiscNumber > 0 &&
-          discNumber == null;
-      final needsTotalDiscs =
-          resolvedTotalDiscs != null &&
-          resolvedTotalDiscs > 0 &&
-          totalDiscs == null;
+          resolvedTotalTracks != null && totalTracks == null;
+      final needsDiscNumber = resolvedDiscNumber != null && discNumber == null;
+      final needsTotalDiscs = resolvedTotalDiscs != null && totalDiscs == null;
       final needsComposer =
           resolvedComposer != null &&
           resolvedComposer.isNotEmpty &&
           (composer == null || composer!.isEmpty);
-      // The file is the source of truth for edited tags: an edit writes the
-      // new value into the file, but the cached history item may still carry
-      // the old one. Prefer the file value whenever present so re-opening the
-      // screen reflects the latest saved tags instead of the stale model.
-      // (Empty file values never override the model, so nothing is hidden.)
-      bool present(String? v) => v != null && v.trim().isNotEmpty;
-      final fileHasTitle = present(resolvedTitle);
-      final fileHasArtist = present(resolvedArtist);
-      final fileHasAlbumArtist = present(resolvedAlbumArtist);
-      final fileHasAlbum = present(resolvedAlbum);
-      final fileHasDate = present(resolvedDate);
-      final fileHasGenre = present(resolvedGenre);
-      final fileHasComposer = present(resolvedComposer);
-      final fileHasCopyright = present(resolvedCopyright);
-      final fileHasISRC = present(resolvedISRC);
-      final fileHasLabel = present(resolvedLabel);
-      final fileHasAlbumType = present(resolvedAlbumType);
-      final fileHasUPC = present(resolvedUPC);
-      final fileHasComment = present(resolvedComment);
-      final fileHasTrackNumber =
-          resolvedTrackNumber != null && resolvedTrackNumber > 0;
-      final fileHasTotalTracks =
-          resolvedTotalTracks != null && resolvedTotalTracks > 0;
-      final fileHasDiscNumber =
-          resolvedDiscNumber != null && resolvedDiscNumber > 0;
-      final fileHasTotalDiscs =
-          resolvedTotalDiscs != null && resolvedTotalDiscs > 0;
+
+      // File edits can be newer than the cached item. Overlay only present
+      // tags so a blank field never hides the stored value.
+      String? textTag(Object? value) {
+        final text = value?.toString();
+        return text == null || text.trim().isEmpty ? null : text;
+      }
+
+      final displayTags = <String, Object>{
+        'bpm': ?readPositiveInt(metadata['bpm']),
+        'mood': ?normalizeOptionalString(metadata['mood']?.toString()),
+        'bit_depth': ?resolvedBitDepth,
+        'sample_rate': ?resolvedSampleRate,
+        for (final key in const [
+          'title',
+          'artist',
+          'album_artist',
+          'album',
+          'date',
+          'genre',
+          'composer',
+          'isrc',
+          'label',
+          'copyright',
+          'album_type',
+          'comment',
+        ])
+          key: ?textTag(metadata[key]),
+        'upc': ?textTag(metadata['upc'] ?? metadata['barcode']),
+        if (needsDuration) 'duration': resolvedDuration,
+        'track_number': ?resolvedTrackNumber,
+        'total_tracks': ?resolvedTotalTracks,
+        'disc_number': ?resolvedDiscNumber,
+        'total_discs': ?resolvedTotalDiscs,
+      };
 
       final shouldPersistResolvedAudioMetadata =
           !_isLocalItem &&
@@ -700,29 +679,8 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
               formatChanged);
 
       if ((replayGainChanged ||
-              resolvedBpm != null ||
-              resolvedMood != null ||
-              resolvedBitDepth != null ||
-              resolvedSampleRate != null ||
+              displayTags.isNotEmpty ||
               resolvedFormat != null ||
-              fileHasTitle ||
-              fileHasArtist ||
-              fileHasAlbumArtist ||
-              fileHasAlbum ||
-              fileHasDate ||
-              fileHasGenre ||
-              needsDuration ||
-              fileHasTrackNumber ||
-              fileHasTotalTracks ||
-              fileHasDiscNumber ||
-              fileHasTotalDiscs ||
-              fileHasComposer ||
-              fileHasISRC ||
-              fileHasLabel ||
-              fileHasCopyright ||
-              fileHasAlbumType ||
-              fileHasUPC ||
-              fileHasComment ||
               needsExplicit ||
               isPlaceholderQualityLabel(_quality)) &&
           mounted) {
@@ -732,30 +690,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
             ...?_editedMetadata,
             ...replayGainMetadata,
             'cover_path': ?resolvedCover,
-            'bpm': ?resolvedBpm,
-            'mood': ?resolvedMood,
-            // ignore: use_null_aware_elements
-            if (resolvedBitDepth != null) 'bit_depth': resolvedBitDepth,
-            // ignore: use_null_aware_elements
-            if (resolvedSampleRate != null) 'sample_rate': resolvedSampleRate,
-            if (fileHasTitle) 'title': resolvedTitle,
-            if (fileHasArtist) 'artist': resolvedArtist,
-            if (fileHasAlbumArtist) 'album_artist': resolvedAlbumArtist,
-            if (fileHasAlbum) 'album': resolvedAlbum,
-            if (fileHasDate) 'date': resolvedDate,
-            if (fileHasGenre) 'genre': resolvedGenre,
-            if (needsDuration) 'duration': resolvedDuration,
-            if (fileHasTrackNumber) 'track_number': resolvedTrackNumber,
-            if (fileHasTotalTracks) 'total_tracks': resolvedTotalTracks,
-            if (fileHasDiscNumber) 'disc_number': resolvedDiscNumber,
-            if (fileHasTotalDiscs) 'total_discs': resolvedTotalDiscs,
-            if (fileHasComposer) 'composer': resolvedComposer,
-            if (fileHasISRC) 'isrc': resolvedISRC,
-            if (fileHasLabel) 'label': resolvedLabel,
-            if (fileHasCopyright) 'copyright': resolvedCopyright,
-            if (fileHasAlbumType) 'album_type': resolvedAlbumType,
-            if (fileHasUPC) 'upc': resolvedUPC,
-            if (fileHasComment) 'comment': resolvedComment,
+            ...displayTags,
             'explicit': ?resolvedExplicit,
           };
         });

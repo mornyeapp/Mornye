@@ -16,7 +16,7 @@ import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Picks how a Library album orders its songs, for the header. [songs] are
-/// the album's titles as the page shows them.
+/// the album's titles as the page shows them. Only Custom Order reads them.
 class AlbumTrackSortButton extends ConsumerWidget {
   const AlbumTrackSortButton({
     super.key,
@@ -25,7 +25,7 @@ class AlbumTrackSortButton extends ConsumerWidget {
   });
 
   final AlbumTrackSortKey albumKey;
-  final List<String> songs;
+  final Iterable<String> songs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => HeaderCircleButton(
@@ -42,7 +42,7 @@ ContextMenuAction albumTrackSortAction(
   BuildContext button,
   WidgetRef ref, {
   required AlbumTrackSortKey albumKey,
-  required List<String> songs,
+  required Iterable<String> songs,
 }) => ContextMenuAction(
   icon: Icons.sort,
   label: button.l10n.albumSortSongs,
@@ -55,7 +55,7 @@ Future<void> showAlbumTrackSortMenu(
   BuildContext button,
   WidgetRef ref, {
   required AlbumTrackSortKey albumKey,
-  required List<String> songs,
+  required Iterable<String> songs,
 }) async {
   if (!button.mounted) return;
   final l10n = button.l10n;
@@ -114,7 +114,7 @@ class _CustomOrderList extends ConsumerStatefulWidget {
   });
 
   final AlbumTrackSortKey albumKey;
-  final List<String> songs;
+  final Iterable<String> songs;
   final ScrollController controller;
 
   @override

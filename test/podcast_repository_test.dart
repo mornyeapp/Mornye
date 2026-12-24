@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/podcasts/podcast_database.dart';
@@ -89,8 +90,7 @@ void main() {
       database: database,
       root: () async => root,
       progress: progress,
-      open: (url, {headers = const {}}) async =>
-          throw const SocketException('offline'),
+      client: MockClient((_) async => throw const SocketException('offline')),
       beginWork: (_) async {},
       endWork: () async {},
     );

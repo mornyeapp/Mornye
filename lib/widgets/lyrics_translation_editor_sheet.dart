@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
@@ -16,18 +14,12 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/text_direction.dart';
-import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
-import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/widgets/app_icon_button.dart';
-import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
     show desktopPlainRule;
-import 'package:mornye/widgets/desktop/desktop_push_button.dart'
-    show DesktopPushButton;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
-import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/lyrics_editor_frame.dart';
 import 'package:mornye/widgets/motion/selected_row_morph.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -308,124 +300,26 @@ class _LyricsTranslationEditorSheetState
 
   @override
   Widget build(BuildContext context) {
-    Widget body = AppScaffoldMessenger(
-      key: _messengerKey,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        resizeToAvoidBottomInset: false,
-        body: Column(
-          children: [
-            _buildHeader(context),
-            Expanded(child: _buildLines(context)),
-            _buildFooter(context),
-          ],
-        ),
-      ),
-    );
-    // On phones the sheet takes most of the screen and rises with the
-    // keyboard; isolate viewInsets so keyboard animation frames do not rebuild
-    // the translation line list.
-    if (!isDesktopPlatform) {
-      final inner = body;
-      body = SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.92,
-        child: Builder(
-          builder: (context) => Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: inner,
-          ),
-        ),
-      );
-    }
-    return PopScope(
-      canPop: !_dirty && !_saving,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_close());
-      },
-      child: body,
-    );
-  }
-
-  // Header like the lyrics editor's: the title and the track.
-  Widget _buildHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final l10n = context.l10n;
+    final item = widget.metadata.item;
     final subtitle = [
-      widget.metadata.item?.title ?? '',
-      if ((widget.metadata.item?.artist ?? '').trim().isNotEmpty)
-        widget.metadata.item!.artist!,
+      item?.title ?? '',
+      if ((item?.artist ?? '').trim().isNotEmpty) item!.artist!,
     ].join(' · ');
-    if (_desktop(context)) {
-      // A panel's title and gray note, as the lyrics editor; Cancel closes.
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 22, 24, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              _hadTranslation
-                  ? l10n.lyricsTranslationEditTitle
-                  : l10n.lyricsTranslationAddTitle,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: 15,
-                height: 19 / 15,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-              ),
-            ),
-            if (subtitle.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 12,
-                  height: 15 / 12,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(24, 20, 12, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _hadTranslation
-                      ? l10n.lyricsTranslationEditTitle
-                      : l10n.lyricsTranslationAddTitle,
-                  style: theme.textTheme.titleLarge,
-                ),
-                if (subtitle.isNotEmpty)
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          AppIconButton(
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: _saving ? null : _close,
-            icon: const AppIcon.adaptive(Icons.close),
-          ),
-        ],
-      ),
+    return buildLyricsEditorFrame(
+      context,
+      messengerKey: _messengerKey,
+      title: _hadTranslation
+          ? l10n.lyricsTranslationEditTitle
+          : l10n.lyricsTranslationAddTitle,
+      subtitle: subtitle.isEmpty ? null : subtitle,
+      lines: _buildLines(context),
+      footer: (actions) => _buildFooter(context, actions),
+      dirty: _dirty,
+      saving: _saving,
+      onClose: _close,
+      saveKey: const ValueKey('lyrics-translation-editor-save'),
+      onSave: _editingCurrentTrack ? _save : null,
     );
   }
 
@@ -490,108 +384,42 @@ class _LyricsTranslationEditorSheetState
     );
   }
 
-  Widget _buildFooter(BuildContext context) {
+  Widget _buildFooter(BuildContext context, List<Widget> actions) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final mornye = context.isMornye;
-    if (_desktop(context)) {
-      // Cancel and an accent Save as small capsules at the bottom right.
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!_editingCurrentTrack)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Text(
-                  l10n.lyricsTranslationEditNotPlaying,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
+    final desktop = _desktop(context);
+    final footer = Padding(
+      padding: desktop
+          ? const EdgeInsets.fromLTRB(24, 8, 24, 20)
+          : const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_editingCurrentTrack)
+            Padding(
+              padding: desktop
+                  ? const EdgeInsets.only(bottom: 10)
+                  : const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Text(
+                l10n.lyricsTranslationEditNotPlaying,
+                textAlign: TextAlign.center,
+                style: desktop
+                    ? theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      )
+                    : theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
               ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                DesktopPushButton(
-                  label: l10n.dialogCancel,
-                  onPressed: _saving ? null : _close,
-                ),
-                const SizedBox(width: 12),
-                DesktopPushButton(
-                  key: const ValueKey('lyrics-translation-editor-save'),
-                  label: l10n.dialogSave,
-                  accent: true,
-                  busy: _saving,
-                  onPressed: _dirty && !_saving && _editingCurrentTrack
-                      ? _save
-                      : null,
-                ),
-              ],
             ),
-          ],
-        ),
-      );
-    }
-    final buttons = Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        mornye
-            ? AppActionButton(
-                outlined: true,
-                glass: false,
-                onPressed: _saving ? null : _close,
-                icon: const SizedBox.shrink(),
-                label: Text(l10n.dialogCancel),
-              )
-            : ExpressiveButton(
-                text: true,
-                onPressed: _saving ? null : _close,
-                child: Text(l10n.dialogCancel),
-              ),
-        const SizedBox(width: 8),
-        AppActionButton(
-          key: const ValueKey('lyrics-translation-editor-save'),
-          onPressed: _dirty && !_saving && _editingCurrentTrack ? _save : null,
-          icon: _saving
-              ? SizedBox.square(
-                  dimension: 18,
-                  child: AppLoadingIndicator(size: 18, color: scheme.onPrimary),
-                )
-              : const AppIcon(Icons.check),
-          label: Text(l10n.dialogSave),
-        ),
-      ],
-    );
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!_editingCurrentTrack)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: Text(
-                  l10n.lyricsTranslationEditNotPlaying,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            buttons,
-          ],
-        ),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
+        ],
       ),
     );
+    return desktop ? footer : SafeArea(top: false, child: footer);
   }
 
   static bool _desktop(BuildContext context) =>

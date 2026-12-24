@@ -25,7 +25,49 @@ void showSidebarPlaylistMenu(
 }) {
   final l10n = context.l10n;
   final root = Navigator.of(context, rootNavigator: true).context;
+  // The sidebar row can disappear while the dialog is open.
   final collections = ref.read(libraryCollectionsProvider.notifier);
+  showDesktopPlaylistMenu(
+    context,
+    ref,
+    playlist,
+    position,
+    pinContext: root,
+    onOpen: onOpen,
+    onRename: (name) => collections.renamePlaylist(playlist.id, name),
+    onDelete: () async {
+      final confirmed = await showAppConfirmDialog(
+        root,
+        title: l10n.collectionDeletePlaylist,
+        message: l10n.collectionDeletePlaylistsMessage(1),
+        confirmLabel: l10n.dialogDelete,
+        destructive: true,
+        cancelIsDefault: true,
+        errorConfirm: true,
+      );
+      if (!confirmed) return;
+      await collections.deletePlaylists([playlist.id]);
+      onDeleted();
+      if (!root.mounted) return;
+      showAppSnackBar(root, content: Text(l10n.collectionPlaylistsDeleted(1)));
+    },
+  );
+}
+
+/// Shared by the sidebar and Library. Each owns its selection and confirms
+/// deletion of the appropriate playlists.
+void showDesktopPlaylistMenu(
+  BuildContext context,
+  WidgetRef ref,
+  UserPlaylistCollection playlist,
+  Offset position, {
+  BuildContext? pinContext,
+  required VoidCallback onOpen,
+  required Future<void> Function(String name) onRename,
+  required VoidCallback onDelete,
+}) {
+  final l10n = context.l10n;
+  final root = Navigator.of(context, rootNavigator: true).context;
 
   Future<void> play({required bool shuffle}) async {
     try {
@@ -73,13 +115,11 @@ void showSidebarPlaylistMenu(
               confirmLabel: l10n.dialogSave,
               initialName: playlist.name,
             );
-            final trimmed = name?.trim() ?? '';
-            if (trimmed.isEmpty) return;
-            await collections.renamePlaylist(playlist.id, trimmed);
+            if (name != null) await onRename(name);
           },
         ),
         homePinMenuAction(
-          root,
+          pinContext ?? context,
           ref,
           HomePin.playlist(id: playlist.id, name: playlist.name),
         ),
@@ -89,25 +129,7 @@ void showSidebarPlaylistMenu(
           icon: Icons.delete_outline,
           label: l10n.collectionDeletePlaylist,
           destructive: true,
-          onSelected: () async {
-            final confirmed = await showAppConfirmDialog(
-              root,
-              title: l10n.collectionDeletePlaylist,
-              message: l10n.collectionDeletePlaylistsMessage(1),
-              confirmLabel: l10n.dialogDelete,
-              destructive: true,
-              cancelIsDefault: true,
-              errorConfirm: true,
-            );
-            if (!confirmed) return;
-            await collections.deletePlaylists([playlist.id]);
-            onDeleted();
-            if (!root.mounted) return;
-            showAppSnackBar(
-              root,
-              content: Text(l10n.collectionPlaylistsDeleted(1)),
-            );
-          },
+          onSelected: onDelete,
         ),
       ],
     ],

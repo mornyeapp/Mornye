@@ -103,6 +103,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final desktop in [false, true]) {
+    testWidgets(
+      'tone and compressor sliders keep their steps (desktop=$desktop)',
+      (tester) async {
+        final container = await _pump(tester, mornye: true, desktop: desktop);
+        final notifier = container.read(equalizerProvider.notifier);
+        notifier.update(const EqualizerSettings(compressor: true));
+        await tester.pumpAndSettle();
+        final sliders = {
+          for (final slider in tester.widgetList<MornyeLevelSlider>(
+            find.byType(MornyeLevelSlider),
+          ))
+            if (!slider.vertical) slider.semanticLabel: slider,
+        };
+        for (final (title, min, max, step) in [
+          ('Preamp', -24, 12, 0.5),
+          ('Bass', -12, 12, 0.5),
+          ('Treble', -12, 12, 0.5),
+          ('Balance', -100, 100, 1),
+          ('Threshold', -60, 0, 0.5),
+          ('Ratio', 1, 20, 0.5),
+          ('Attack', 1, 100, 1),
+          ('Release', 20, 1000, 10),
+        ]) {
+          final slider = sliders[title]!;
+          expect(
+            (slider.min, slider.max, slider.step),
+            (min, max, step),
+            reason: title,
+          );
+        }
+        sliders['Balance']!.onChanged!(31.6);
+        sliders['Release']!.onChanged!(166);
+        sliders['Ratio']!.onChanged!(2.4);
+        await tester.pumpAndSettle();
+        final settings = container.read(equalizerProvider).settings;
+        expect(settings.balance, 0.32);
+        expect(settings.release, 170);
+        expect(settings.ratio, 2.5);
+        notifier.update(const EqualizerSettings(parametric: true));
+        await tester.pumpAndSettle();
+        expect(find.text('Bass'), findsNothing);
+        expect(find.text('Treble'), findsNothing);
+        expect(find.text('Release'), findsNothing);
+      },
+    );
+  }
+
   testWidgets('a computer saves an exported preset as a file', (tester) async {
     final saver = _Saver();
     final original = FilePickerPlatform.instance;

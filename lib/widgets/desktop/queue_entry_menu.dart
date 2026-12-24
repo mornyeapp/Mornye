@@ -3,13 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/models/track.dart';
-import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
-import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/player_collection_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 
 /// The right-click menu of [item], the entry at [index] of the play queue
@@ -28,9 +26,7 @@ Future<void> showQueueEntryMenu(
   final controller = ref.read(musicPlayerControllerProvider);
   final editable = !fixed && index != current;
   final song = mediaKindOf(item).isSong;
-  final track = ref.read(playerCollectionTrackProvider(item)).value;
-  final loved =
-      track != null && ref.read(libraryCollectionsProvider).isLoved(track);
+  final loved = readPlayerItemLoved(ref, item);
   await showContextMenu(
     context,
     position: position,
@@ -56,26 +52,14 @@ Future<void> showQueueEntryMenu(
           ContextMenuAction(
             icon: Icons.playlist_add,
             label: l10n.collectionAddToPlaylist,
-            onSelected: () => _withTrack(
-              context,
-              ref,
-              item,
-              (track) => showAddTrackToPlaylistSheet(context, ref, track),
-            ),
+            onSelected: () => addPlayerItemToPlaylist(context, ref, item),
           ),
           ContextMenuAction(
             icon: loved ? Icons.star_rounded : Icons.star_outline_rounded,
             label: loved
                 ? l10n.trackOptionRemoveFromLoved
                 : l10n.trackOptionAddToLoved,
-            onSelected: () => _withTrack(
-              context,
-              ref,
-              item,
-              (track) => ref
-                  .read(libraryCollectionsProvider.notifier)
-                  .toggleLoved(track),
-            ),
+            onSelected: () => togglePlayerItemLoved(context, ref, item),
           ),
         ],
         [
@@ -120,26 +104,4 @@ Future<void> showQueueEntryMenu(
         ],
     ],
   );
-}
-
-/// Runs [act] on the Library's own record of [item], as the player does.
-Future<void> _withTrack(
-  BuildContext context,
-  WidgetRef ref,
-  MediaItem item,
-  Future<Object?> Function(Track track) act,
-) async {
-  try {
-    final provider = playerCollectionTrackProvider(item);
-    if (ref.read(provider).hasError) ref.invalidate(provider);
-    final track = await ref.read(provider.future);
-    if (!context.mounted) return;
-    await act(track);
-  } catch (error) {
-    if (!context.mounted) return;
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.snackbarError(context.friendlyError(error))),
-    );
-  }
 }

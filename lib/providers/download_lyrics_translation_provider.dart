@@ -147,7 +147,7 @@ class DownloadLyricsTranslator {
     if (raw.trim().isEmpty) return null;
     final lyrics = await _parseLyrics(raw);
     if (lyrics.isEmpty) return null;
-    final saved = await _readSaved(song.source);
+    final saved = await _sidecar.readSaved(song.source, _parseLyrics);
     if (lyricsHaveTranslation(mergeSavedLyrics(lyrics, saved))) return null;
     final source = LyricsTranslationSource.cached(lyrics);
     if (source.isEmpty) return null;
@@ -249,18 +249,6 @@ class DownloadLyricsTranslator {
     }
     await _metadataEvents.publish(write.source);
     return true;
-  }
-
-  Future<ParsedLyrics?> _readSaved(String source) async {
-    try {
-      final raw = await _sidecar.read(source);
-      if (raw == null || raw.trim().isEmpty) return null;
-      final saved = await readMlrc(raw, _parseLyrics);
-      return saved.isEmpty ? null : saved;
-    } catch (error) {
-      _log.w('Could not read the .mlrc lyrics: $error');
-      return null;
-    }
   }
 
   /// The first language, or the second when the lyrics are already in the

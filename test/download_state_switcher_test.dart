@@ -19,6 +19,7 @@ void main() {
     DownloadStatus status, {
     ThemeData? theme,
     bool reducedMotion = false,
+    bool header = false,
   }) => tester.pumpWidget(
     MaterialApp(
       theme: theme,
@@ -26,7 +27,14 @@ void main() {
         data: MediaQueryData(disableAnimations: reducedMotion),
         child: Align(
           alignment: Alignment.topRight,
-          child: DownloadStateSwitcher(state: status, child: control(status)),
+          child: header
+              ? DownloadStateSwitcher.header(
+                  state: status,
+                  child: status == DownloadStatus.downloading
+                      ? control(status)
+                      : const SizedBox.shrink(),
+                )
+              : DownloadStateSwitcher(state: status, child: control(status)),
         ),
       ),
     ),
@@ -41,6 +49,28 @@ void main() {
   );
 
   for (final mornye in [false, true]) {
+    testWidgets('a header can close while revealing (Mornye: $mornye)', (
+      tester,
+    ) async {
+      final theme = mornye ? MornyeTheme.build(Brightness.light) : null;
+      await pump(tester, DownloadStatus.completed, theme: theme, header: true);
+      await pump(
+        tester,
+        DownloadStatus.downloading,
+        theme: theme,
+        header: true,
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(switcherSize(tester).height, inExclusiveRange(0, 40));
+      expect(inSwitcher(ScaleTransition), findsNothing);
+      expect(inSwitcher(SizeTransition), findsNWidgets(2));
+      await pump(tester, DownloadStatus.completed, theme: theme, header: true);
+      await tester.pumpAndSettle();
+      expect(switcherSize(tester).height, 0);
+      expect(find.byKey(const ValueKey('stop')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('switches state with a short transition (Mornye: $mornye)', (
       tester,
     ) async {
@@ -95,5 +125,20 @@ void main() {
     expect(find.byKey(const ValueKey('done')), findsOneWidget);
     expect(inSwitcher(FadeTransition), findsNothing);
     expect(switcherSize(tester).width, 88);
+    await pump(
+      tester,
+      DownloadStatus.downloading,
+      reducedMotion: true,
+      header: true,
+    );
+    expect(switcherSize(tester).height, 40);
+    await pump(
+      tester,
+      DownloadStatus.completed,
+      reducedMotion: true,
+      header: true,
+    );
+    expect(switcherSize(tester).height, 0);
+    expect(inSwitcher(SizeTransition), findsNothing);
   });
 }

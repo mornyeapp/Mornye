@@ -28,9 +28,8 @@ class TrackListTable extends ConsumerStatefulWidget {
     super.key,
     required this.tracks,
     required this.ids,
-    this.isInHistory,
     this.historyForRow,
-    this.historyIndexes,
+    this.sourceIndexes,
     this.historyAnchorId,
     required this.selectedIds,
     required this.onSelect,
@@ -52,13 +51,8 @@ class TrackListTable extends ConsumerStatefulWidget {
     this.showHeader = true,
     this.numbered = true,
     this.numberColumn = true,
-    this.numbers,
     this.showQuality,
-  }) : assert((isInHistory == null) != (historyForRow == null));
-
-  /// The number of each row with artwork where it is not its place in
-  /// [tracks], such as a found song's place in the whole list.
-  final List<int>? numbers;
+  });
 
   /// Whether the quality column shows. Null shows it when a song names a
   /// quality; a table that continues another passes that table's answer.
@@ -95,13 +89,11 @@ class TrackListTable extends ConsumerStatefulWidget {
   /// Selection id of each track, by index.
   final List<String> ids;
 
-  /// Whether each track, by index, is downloaded. For long lists, pass
-  /// [historyForRow] instead to look up only the pages in view.
-  final List<bool>? isInHistory;
+  /// Suggestions have no downloads to look up.
   final TrackHistoryForRow? historyForRow;
 
-  /// Positions in the full list when Find shows only matching rows.
-  final List<int>? historyIndexes;
+  /// Find keeps each row's original position for numbering and history.
+  final List<int>? sourceIndexes;
 
   /// The selected row Enter activates even after scrolling it out of view.
   final String? historyAnchorId;
@@ -145,20 +137,14 @@ class TrackListTable extends ConsumerStatefulWidget {
 }
 
 class _TrackListTableState extends ConsumerState<TrackListTable> {
-  // Rows depend only on the tracks, ids, history flags and artwork, so a
-  // selection change keeps the same list and the table keeps its order.
+  // Selection changes keep the same rows and the table's sort order.
   late List<TrackTableRow> _rows = _buildRows();
   late Map<String, int> _indexById;
   late bool _hasQuality;
-  final _albumMark = ValueNotifier<String?>(null);
+  late final _albumMark = ValueNotifier<String?>(null)
+    ..addListener(() => setState(() {}));
 
-  @override
-  void initState() {
-    super.initState();
-    _albumMark.addListener(_markChanged);
-  }
-
-  void _markChanged() => setState(() {});
+  int _sourceIndex(int index) => widget.sourceIndexes?[index] ?? index;
 
   @override
   void dispose() {
@@ -176,14 +162,12 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         widget.rowActionPinned != oldWidget.rowActionPinned ||
         widget.showRowMenu != oldWidget.showRowMenu ||
         widget.numbered != oldWidget.numbered ||
-        !listEquals(widget.numbers, oldWidget.numbers) ||
+        !listEquals(widget.sourceIndexes, oldWidget.sourceIndexes) ||
         !listEquals(widget.covers, oldWidget.covers) ||
         !listEquals(widget.artworkSources, oldWidget.artworkSources) ||
         !listEquals(widget.tracks, oldWidget.tracks) ||
         !listEquals(widget.ids, oldWidget.ids) ||
-        widget.historyForRow != oldWidget.historyForRow ||
-        !listEquals(widget.historyIndexes, oldWidget.historyIndexes) ||
-        !listEquals(widget.isInHistory, oldWidget.isInHistory)) {
+        widget.historyForRow != oldWidget.historyForRow) {
       _rows = _buildRows();
     }
   }
@@ -192,7 +176,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
     final TrackListTable(
       :tracks,
       :ids,
-      :isInHistory,
+      :historyForRow,
       :showArtwork,
       :covers,
       :showPreview,
@@ -200,15 +184,8 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
     ) = widget;
     // Sorting moves the rows without changing their source indexes. Resolve
     // badges and menus only when mounted and keep the table's order intact.
-    final history = widget.historyForRow;
-    Widget status(int i, {bool menu = false}) => history == null
-        ? _historyCell(tracks[i], isInHistory![i], menu: menu)
-        : _PagedHistoryCell(
-            tracks[i],
-            history,
-            widget.historyIndexes?[i] ?? i,
-            menu: menu,
-          );
+    Widget status(int i, {bool menu = false}) =>
+        _HistoryCell(tracks[i], historyForRow, _sourceIndex(i), menu: menu);
 
     Widget artwork(int i) {
       final track = tracks[i];
@@ -238,7 +215,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           number: !widget.numbered
               ? null
               : showArtwork
-              ? (widget.numbers?[i] ?? i + 1)
+              ? _sourceIndex(i) + 1
               : tracks[i].trackNumber,
           disc: tracks[i].discNumber,
           title: tracks[i].name,
@@ -284,7 +261,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
     final index = _indexById[anchor];
     final history = widget.historyForRow;
     if (index != null && history != null) {
-      ref.listen(history(widget.historyIndexes?[index] ?? index), (_, _) {});
+      ref.listen(history(_sourceIndex(index)), (_, _) {});
     }
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
@@ -337,10 +314,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
             widget.tracks[index],
             position: position,
             hasLocalPlaybackCandidate:
-                widget.isInHistory?[index] ??
-                ref.read(
-                  widget.historyForRow!(widget.historyIndexes?[index] ?? index),
-                ),
+                history != null && ref.read(history(_sourceIndex(index))),
           );
         },
       ),
@@ -348,16 +322,8 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
   }
 }
 
-Widget _historyCell(Track track, bool downloaded, {required bool menu}) => menu
-    ? TrackCollectionQuickActions(
-        track: track,
-        hasLocalPlaybackCandidate: downloaded,
-        dense: true,
-      )
-    : TrackListTileBadges(track: track, isInHistory: downloaded);
-
-class _PagedHistoryCell extends ConsumerWidget {
-  const _PagedHistoryCell(
+class _HistoryCell extends ConsumerWidget {
+  const _HistoryCell(
     this.track,
     this.history,
     this.index, {
@@ -365,13 +331,22 @@ class _PagedHistoryCell extends ConsumerWidget {
   });
 
   final Track track;
-  final TrackHistoryForRow history;
+  final TrackHistoryForRow? history;
   final int index;
   final bool menu;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      _historyCell(track, ref.watch(history(index)), menu: menu);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lookup = history;
+    final downloaded = lookup != null && ref.watch(lookup(index));
+    return menu
+        ? TrackCollectionQuickActions(
+            track: track,
+            hasLocalPlaybackCandidate: downloaded,
+            dense: true,
+          )
+        : TrackListTileBadges(track: track, isInHistory: downloaded);
+  }
 }
 
 class _Artwork extends StatelessWidget {
