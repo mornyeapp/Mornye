@@ -14,6 +14,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_fitted_pane.dart';
@@ -513,22 +514,25 @@ class MaterialPlayerLayout extends StatelessWidget {
         : null;
     return [
       if (showMetadata) ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // A skip the app started crossfades in place. When the next
-              // title takes another number of lines, the block resizes
-              // on the slow spatial spring as the old title leaves.
-              _resized(
-                titleResize,
-                QueuedTrackCrossfade(
-                  trackKey: mediaItem.id,
-                  alignment: AlignmentDirectional.topStart,
-                  child: Row(
-                    children: [
-                      Expanded(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // A skip the app started crossfades in place. When the next
+            // title takes another number of lines, the block resizes
+            // on the slow spatial spring as the old title leaves.
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: 28,
+                end: kind.isSong ? 16 : 28,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _resized(
+                      titleResize,
+                      QueuedTrackCrossfade(
+                        trackKey: mediaItem.id,
+                        alignment: AlignmentDirectional.topStart,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -582,22 +586,36 @@ class MaterialPlayerLayout extends StatelessWidget {
                           ],
                         ),
                       ),
-                    ],
+                      fontSize: titleSize,
+                    ),
                   ),
-                ),
-                fontSize: titleSize,
+                  if (kind.isSong) ...[
+                    const SizedBox(width: 4),
+                    MornyePlayerFavoriteButton(
+                      key: ValueKey(mediaItem.id),
+                      mediaItem: mediaItem,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ],
               ),
-              if (kind.isSpoken)
-                _band(
+            ),
+            if (kind.isSpoken)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: _band(
                   PlayerSpokenDetails(
                     kind: kind,
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-              // Outside the crossfade: the line keeps its row from one
-              // song to the next, so a skip moves nothing around it.
-              if (kind.isSong && !showLyrics && !compact)
-                _band(
+              ),
+            // Outside the crossfade: the line keeps its row from one
+            // song to the next, so a skip moves nothing around it.
+            if (kind.isSong && !showLyrics && !compact)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: _band(
                   PlayerLyricPreview(
                     metadata: metadata,
                     seekPreview: seekPreview,
@@ -605,8 +623,8 @@ class MaterialPlayerLayout extends StatelessWidget {
                     onTap: onOpenLyrics,
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
         SizedBox(height: compact ? 12 : 24),
       ],

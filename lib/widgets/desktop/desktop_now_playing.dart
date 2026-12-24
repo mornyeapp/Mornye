@@ -45,6 +45,7 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
+import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/player_artwork.dart';
@@ -1054,7 +1055,20 @@ class _PlayerColumn extends StatelessWidget {
                 colorScheme: colorScheme,
               ),
             ),
-          ],
+          ] else if (kind.isSong)
+            // Align the 24dp heart ink inside the 48dp target with the
+            // trailing edge of the edgeAligned controls below.
+            Transform.translate(
+              offset: Offset(
+                Directionality.of(context) == TextDirection.rtl ? -12 : 12,
+                0,
+              ),
+              child: MornyePlayerFavoriteButton(
+                key: ValueKey(mediaItem.id),
+                mediaItem: mediaItem,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
         ],
       ),
       PlayerPlaybackControls(
