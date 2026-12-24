@@ -32,6 +32,7 @@ import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/share_intent_service.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -503,6 +504,28 @@ void main() {
         ShellNavigationService.homeTabNavigatorKey.currentState!.canPop(),
         isTrue,
       );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('shared text without a link is searched for '
+        '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: mornye,
+        settings: _radioOff,
+      );
+      ShareIntentService().handleSharedMedia([
+        SharedMediaFile(path: 'Blue Song', type: SharedMediaType.text),
+      ]);
+      await settle(tester);
+      await settle(tester);
+      final field = tester.widget<EditableText>(
+        find.byType(EditableText).hitTestable(),
+      );
+      expect(field.controller.text, 'Blue Song');
       expect(tester.takeException(), isNull);
     });
   }
