@@ -202,8 +202,10 @@ from the upstream package are not vendored.
   covers it.
 - Android uses unsigned 8-bit PCM for the short track that claims media
   buttons at play and resume. The neutral value is 128. Filling it with
-  zeros caused a pulse before the song started. Keep the same 2,048 frames
-  at 44.1 kHz so media button routing is unchanged.
+  zeros caused a pulse before the song started. The 2,048 frames at
+  44.1 kHz play once per run of playback. Pause, stop and service teardown
+  release the track. Android can still report a static track as playing
+  after the buffer ends and send another player's next Play here (#1231).
 - Android: interpret rapid presses of a headset's single multifunction button
   (`HEADSETHOOK` or the Android-rerouted `MEDIA_PLAY_PAUSE`) as transport
   gestures. One press toggles play/pause after Android's 300 ms multi-click

@@ -813,6 +813,7 @@ MusicPlayerRuntime _runtime({
   SuggestionOutcomes Function()? createSuggestionOutcomes,
   bool isIOS = false,
   bool isAndroid = false,
+  void Function()? onMediaButtonClaim,
   Future<void> Function()? synchronizePlaybackState,
   _Session? session,
   AppStateDatabase? sessionDatabase,
@@ -835,7 +836,12 @@ MusicPlayerRuntime _runtime({
     );
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'androidForceEnableMediaButtons') {
+        onMediaButtonClaim?.call();
+      }
+      return null;
+    });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   }
   final audioSession = session ?? _Session();
@@ -3931,6 +3937,53 @@ void main() {
       expect(deck.state, PlaybackDeckState.paused);
       expect(handler.playbackState.value.playing, isFalse);
     });
+  });
+
+  test('Android claims media buttons only after gaining focus', () async {
+    final session = _Session()..focusGranted = false;
+    final claims = <List<bool>>[];
+    final handler = await _runtime(
+      session: session,
+      isAndroid: true,
+      onMediaButtonClaim: () => claims.add([...session.activations]),
+    ).initialize();
+
+    await handler.setQueueAndPlay([_track], startPaused: true);
+    await handler.setQueueAndPlay([_track]);
+    expect(claims, isEmpty);
+    expect(handler.playbackState.value.playing, isFalse);
+
+    session.focusGranted = true;
+    session.activations.clear();
+    await handler.play();
+    await handler.pause();
+    await handler.play();
+    expect(claims, [
+      [true],
+      [true, true],
+    ]);
+  });
+
+  test('Android Play during a transient loss asks for fresh focus', () async {
+    final session = _Session();
+    final handler = await _runtime(
+      session: session,
+      isAndroid: true,
+    ).initialize();
+    await handler.setQueueAndPlay([_track]);
+    await handler.pause();
+    session.interruptions.add(
+      AudioInterruptionEvent(true, AudioInterruptionType.pause),
+    );
+    await _settle();
+    session.activations.clear();
+    await handler.click();
+    expect(session.activations, [false, true]);
+    expect(handler.playbackState.value.playing, isTrue);
+    await handler.pause();
+    session.activations.clear();
+    await handler.play();
+    expect(session.activations, [true]);
   });
 
   test('denied or failed audio focus cannot resume a paused source', () async {

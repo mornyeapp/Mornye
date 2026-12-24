@@ -999,7 +999,16 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
 
         @Override
         public void onDestroy() {
+            releaseMediaButtonTrack();
             disposeFlutterEngine();
+        }
+
+        // A static track stays "started" in Android's playback monitor after
+        // its last frame. While paused it can steal Play from the last player.
+        private void releaseMediaButtonTrack() {
+            if (silenceAudioTrack == null) return;
+            silenceAudioTrack.release();
+            silenceAudioTrack = null;
         }
 
         @Override
@@ -1050,6 +1059,9 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
                     Map<?, ?> stateMap = (Map<?, ?>)args.get("state");
                     AudioProcessingState processingState = AudioProcessingState.values()[(Integer)stateMap.get("processingState")];
                     boolean playing = (Boolean)stateMap.get("playing");
+                    if (!playing || processingState == AudioProcessingState.idle) {
+                        releaseMediaButtonTrack();
+                    }
                     @SuppressWarnings("unchecked") List<Map<?, ?>> rawControls = (List<Map<?, ?>>)stateMap.get("controls");
                     @SuppressWarnings("unchecked") List<Object> compactActionIndexList = (List<Object>)stateMap.get("androidCompactActionIndices");
                     @SuppressWarnings("unchecked") List<Integer> rawSystemActions = (List<Integer>)stateMap.get("systemActions");
@@ -1145,15 +1157,20 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
                                 MediaButtonSilence.ENCODING,
                                 silence.length,
                                 AudioTrack.MODE_STATIC);
-                        silenceAudioTrack = audioTrack;
-                        silenceAudioTrack.write(silence, 0, silence.length);
+                        try {
+                            audioTrack.write(silence, 0, silence.length);
+                            audioTrack.play();
+                            silenceAudioTrack = audioTrack;
+                        } catch (RuntimeException e) {
+                            audioTrack.release();
+                            throw e;
+                        }
                     }
-                    silenceAudioTrack.reloadStaticData();
-                    silenceAudioTrack.play();
                     result.success(null);
                     break;
                 }
                 case "stopService": {
+                    releaseMediaButtonTrack();
                     if (AudioService.instance != null) {
                         AudioService.instance.stop();
                     }
@@ -1186,8 +1203,7 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
             failPendingBrowses();
             channel.setMethodCallHandler(null);
             mediaWorker.shutdown();
-            if (silenceAudioTrack != null)
-                silenceAudioTrack.release();
+            releaseMediaButtonTrack();
         }
     }
 

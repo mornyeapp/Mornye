@@ -325,6 +325,7 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   bool _pausedByInterruption = false;
   bool _interruptionActive = false;
+  bool _androidFocusSuspended = false;
   int _usbFocusCheck = 0;
   int _usbNoisyCheck = 0;
   int _callWait = 0;
@@ -1142,6 +1143,7 @@ class MusicPlayerHandler extends BaseAudioHandler
             }
 
             _interruptionActive = true;
+            _androidFocusSuspended = _dependencies.isAndroid && !permanent;
             _pausedByInterruption =
                 _player.state == PlaybackDeckState.playing ||
                 playbackState.value.playing;
@@ -1156,6 +1158,7 @@ class MusicPlayerHandler extends BaseAudioHandler
             }
 
             _interruptionActive = false;
+            _androidFocusSuspended = false;
             if (_pausedByInterruption &&
                 event.type == AudioInterruptionType.pause &&
                 !_playbackAutomation.blocksPlayback) {
@@ -1506,6 +1509,13 @@ class MusicPlayerHandler extends BaseAudioHandler
         await session.configure(const AudioSessionConfiguration.music());
       }
       if (generation != _playRequestGeneration || _disposed) return false;
+      // During a transient loss audio_session still holds the old request.
+      // An explicit Play before focus returns must ask Android again.
+      if (_androidFocusSuspended) {
+        await session.setActive(false);
+        _androidFocusSuspended = false;
+        if (generation != _playRequestGeneration || _disposed) return false;
+      }
       final granted = await session.setActive(true);
       if (!granted) {
         _log.w('Audio focus request was not granted');
@@ -3357,8 +3367,6 @@ class MusicPlayerHandler extends BaseAudioHandler
           : PlaybackDeckState.playing,
       loading: true,
     );
-    await _claimHardwareMediaButtons();
-    if (!_isCurrentPlayRequest(generation, media)) return;
     // A CUE track plays its part of the sheet's audio file.
     CuePlayback? cue;
     var audio = media;
@@ -3507,6 +3515,10 @@ class MusicPlayerHandler extends BaseAudioHandler
           _broadcastState(playerState: PlaybackDeckState.paused);
         }
         return;
+      }
+      if (!startPaused) {
+        await _claimHardwareMediaButtons();
+        if (!_isCurrentPlayRequest(generation, media)) return;
       }
       await _player.stop();
       _sourceReady = false;
