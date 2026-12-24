@@ -6,6 +6,17 @@ import org.junit.Test
 
 class ImpellerCompatibilityTest {
     @Test
+    fun playerFreezeFallbackOnlyAppliesToTecnoPova6OnAndroid15() {
+        assertTrue(hasReportedPlayerFreeze(35, "TECNO", "TECNO LI7"))
+        assertTrue(hasReportedPlayerFreeze(35, "tecno", "tecno li7"))
+        assertTrue(hasReportedPlayerFreeze(35, "Tecno", "LI7"))
+        assertFalse(hasReportedPlayerFreeze(34, "TECNO", "TECNO LI7"))
+        assertFalse(hasReportedPlayerFreeze(36, "TECNO", "TECNO LI7"))
+        assertFalse(hasReportedPlayerFreeze(35, "TECNO", "TECNO LI7A"))
+        assertFalse(hasReportedPlayerFreeze(35, "Other", "LI7"))
+    }
+
+    @Test
     fun knownRasterCrashUsesFallbackOnTheReportedDeviceAndAndroidVersion() {
         assertTrue(hasKnownImpellerRasterCrash(35, "Xiaomi", "25053PC47I"))
         assertTrue(hasKnownImpellerRasterCrash(35, "XIAOMI", "25053pc47i"))

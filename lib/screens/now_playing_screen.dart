@@ -222,6 +222,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   ProviderSubscription<(bool, bool)>? _lyricsAutoHideSub;
   ProviderSubscription<bool>? _lyricsLayoutSub;
   ProviderSubscription<String?>? _nextColoursSub;
+  Timer? _nextColoursTimer;
   ProviderSubscription<bool>? _lyricLineSub;
 
   /// Whether to read the song file itself, even an SAF document playback
@@ -376,10 +377,17 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     // The next song's colours are ready when it starts, so they move with
     // its cover instead of rebuilding the player again a moment later.
     RasterSnapshots.readiness.addListener(_warmNextColours);
-    _nextColoursSub = ref.listenManual<String?>(
-      nextQueueArtUriProvider,
-      (_, _) => _warmNextColours(),
-    );
+    _nextColoursSub = ref.listenManual<String?>(nextQueueArtUriProvider, (
+      _,
+      next,
+    ) {
+      _nextColoursTimer?.cancel();
+      if (next == null) return;
+      _nextColoursTimer = Timer(
+        PlayerNextArtworkPrewarmer.settle,
+        _warmNextColours,
+      );
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _warmNextColours();
@@ -481,6 +489,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     _lyricsAutoHideSub?.close();
     _lyricsLayoutSub?.close();
     _nextColoursSub?.close();
+    _nextColoursTimer?.cancel();
     _lyricLineSub?.close();
     _lyricsTranslation.cancel(owner: this);
     _trackMetadata.dispose();
@@ -1408,6 +1417,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   fit: StackFit.expand,
                   children: [
                     MornyeArtworkContrast(
+                      artUri: mediaItem.artUri,
                       enabled:
                           samplesArtwork && !_landscape && _currentPage == 0,
                       targets: {

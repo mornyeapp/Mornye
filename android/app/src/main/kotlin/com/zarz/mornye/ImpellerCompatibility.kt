@@ -88,6 +88,12 @@ internal fun hasReportedImpellerSurfaceAnr(sdk: Int, manufacturer: String, model
         (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
             model.equals("Pixel 10 Pro", ignoreCase = true))
 
+// #1124 and #1235: the Pova 6 stopped drawing mid-fade while the media
+// session kept advancing. The Android 15 recording identifies the LI7.
+internal fun hasReportedPlayerFreeze(sdk: Int, manufacturer: String, model: String): Boolean =
+    sdk == 35 && manufacturer.equals("tecno", ignoreCase = true) &&
+        (model.equals("TECNO LI7", ignoreCase = true) || model.equals("LI7", ignoreCase = true))
+
 internal fun flutterRendererShellArgs(): Array<String> =
     if (shouldDisableImpeller()) arrayOf("--enable-impeller=false") else emptyArray()
 
@@ -100,7 +106,8 @@ internal fun shouldDisableImpeller(): Boolean {
 
     // Keep renderer workarounds scoped to the reported device and Android version.
     if (hasKnownImpellerRasterCrash(Build.VERSION.SDK_INT, manufacturer, model) ||
-        hasReportedImpellerSurfaceAnr(Build.VERSION.SDK_INT, manufacturer, model)
+        hasReportedImpellerSurfaceAnr(Build.VERSION.SDK_INT, manufacturer, model) ||
+        hasReportedPlayerFreeze(Build.VERSION.SDK_INT, manufacturer, model)
     ) {
         android.util.Log.i("Mornye", "Using Skia for a reported renderer issue on $model")
         return true
