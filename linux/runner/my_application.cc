@@ -872,6 +872,9 @@ static void window_method_call_cb(FlMethodChannel* channel,
                   ? fl_value_get_string(mode)
                   : nullptr));
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(accepted));
+  } else if (strcmp(method, "showWindow") == 0) {
+    restore_tray_window(self);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (strcmp(method, "minimizeWindow") == 0) {
     gtk_window_iconify(self->window);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));

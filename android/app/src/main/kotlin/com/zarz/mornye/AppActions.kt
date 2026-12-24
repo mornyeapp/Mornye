@@ -22,6 +22,9 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
     /** Ids of AppAction in Dart, in the order the icon's menu shows them. */
     val ids = listOf("shuffle", "loved", "recognize", "search")
 
+    /** The page download notifications open, a NotificationPage in Dart. */
+    const val PAGE_DOWNLOADS = "downloads"
+
     private val main = Handler(Looper.getMainLooper())
     private var engine: FlutterEngine? = null
     private var channel: MethodChannel? = null
@@ -87,7 +90,11 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
         }
         Handoff.request(intent)?.let { return "continue" to it }
         val id = intent.getStringExtra(EXTRA_ACTION) ?: return null
-        return if (id in ids) "run" to id else null
+        return when (id) {
+            PAGE_DOWNLOADS -> "page" to id
+            in ids -> "run" to id
+            else -> null
+        }
     }
 
     /**

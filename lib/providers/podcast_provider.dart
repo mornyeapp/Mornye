@@ -97,11 +97,13 @@ final podcastDirectoryCountryProvider = Provider<String>((ref) {
 /// Posts the new episode notice.
 final podcastNewEpisodeNoticeProvider =
     Provider<Future<void> Function(List<PodcastNewEpisode> episodes)>(
-      (ref) =>
-          (episodes) => NotificationService().showNewEpisodes([
-            for (final found in episodes)
-              (showTitle: found.show.title, episodeTitle: found.episode.title),
-          ]),
+      (ref) => (episodes) {
+        final feeds = {for (final found in episodes) found.show.feedUrl};
+        return NotificationService().showNewEpisodes([
+          for (final found in episodes)
+            (showTitle: found.show.title, episodeTitle: found.episode.title),
+        ], feedUrl: feeds.length == 1 ? feeds.single : null);
+      },
     );
 
 // Change signals.

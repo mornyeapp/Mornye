@@ -3,11 +3,10 @@ import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/local_album_screen.dart';
-import 'package:mornye/services/app_navigation_service.dart';
+import 'package:mornye/screens/outside_page.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
-import 'package:mornye/theme/page_transitions.dart';
 
 /// The page of an album, artist or playlist found in the Library.
 Widget libraryHitPage(LibrarySearchHit hit) => switch (hit.kind) {
@@ -41,25 +40,8 @@ Widget libraryHitPage(LibrarySearchHit hit) => switch (hit.kind) {
 Future<bool> openLibraryHit(
   LibrarySearchHit hit, {
   Duration patience = const Duration(seconds: 40),
-}) async {
-  const step = Duration(milliseconds: 100);
-  for (var waited = Duration.zero; ; waited += step) {
-    if (ShellNavigationService.requestTab(ShellTab.library)) break;
-    if (waited >= patience) return false;
-    await Future<void>.delayed(step);
-  }
-  // Now Playing or another page over the shell would cover it.
-  AppNavigationService.rootNavigatorKey.currentState?.popUntil(
-    (route) => route.isFirst,
-  );
-  await WidgetsBinding.instance.endOfFrame;
-  final navigator =
-      ShellNavigationService.activeTabNavigator() ??
-      AppNavigationService.rootNavigatorKey.currentState;
-  if (navigator == null) return false;
-  navigator.popUntil((route) => route.isFirst);
-  navigator
-      .push(SteadyPageRoute<void>(builder: (_) => libraryHitPage(hit)))
-      .ignore();
-  return true;
-}
+}) => openPageOverTab(
+  ShellTab.library,
+  (_) => libraryHitPage(hit),
+  patience: patience,
+);

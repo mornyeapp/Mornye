@@ -121,7 +121,7 @@ class DownloadService : Service() {
                     },
                 )
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentIntent(context.mainActivityContentIntent())
+                .setContentIntent(context.downloadsContentIntent())
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
             if (songs > 0) builder.addDownloadControls(context, paused = true)
@@ -1833,7 +1833,7 @@ class DownloadService : Service() {
     private fun isQueuePausedByUser(): Boolean = nativeWorkerRunActive && isNativeWorkerUserPaused()
 
     private fun buildNotification(progress: Long, total: Long): Notification {
-        val pendingIntent = mainActivityContentIntent()
+        val pendingIntent = downloadsContentIntent()
         val run = currentRun(progress, total)
         val several = run.total > 1
         val paused = isQueuePausedByUser()
@@ -1898,7 +1898,7 @@ class DownloadService : Service() {
     }
 
     private fun showNativeQueueComplete(counts: NativeWorkerCounts) {
-        val pendingIntent = mainActivityContentIntent()
+        val pendingIntent = downloadsContentIntent()
         val title = getString(R.string.download_notification_finished)
         val body = if (counts.failed > 0) {
             getString(R.string.download_notification_failed, counts.completed, counts.failed)

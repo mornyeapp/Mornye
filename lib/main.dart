@@ -61,6 +61,7 @@ import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/screens/library_hit_page.dart';
+import 'package:mornye/screens/outside_page.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -367,8 +368,11 @@ void main() {
           },
           onSearch: (query) => _openSearch(query: query),
           onOpen: _openSearchResult,
+          onPage: openNotificationLink,
         ),
       );
+      NotificationService().onOpen = (link) =>
+          unawaited(openNotificationLink(link));
       if (Platform.isAndroid || Platform.isIOS) {
         unawaited(
           PlayerWidgetService.instance.initialize((command) async {

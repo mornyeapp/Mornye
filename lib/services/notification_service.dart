@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/notification_link.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/services/verification_notification.dart';
@@ -27,6 +28,8 @@ class NotificationService {
   bool _isInitialized = false;
   Future<void>? _initialization;
   final verificationNotifications = VerificationNotificationRouter();
+  NotificationLink? _pendingLink;
+  void Function(NotificationLink link)? _onOpen;
   bool _notificationPermissionRequested = false;
   AppLocalizations? _l10n;
 
@@ -301,6 +304,31 @@ class NotificationService {
   bool get _showsProgressNotifications => !isDesktopPlatform;
   bool? _macOSPermissionGranted;
 
+  /// Notifications that always lead to the same page, by id.
+  static final _pagePayloads = {
+    downloadProgressId: const NotificationLink(
+      NotificationPage.downloads,
+    ).encode(),
+  };
+
+  /// Opens the page of a tapped notification; one tapped before this is set
+  /// waits for it.
+  set onOpen(void Function(NotificationLink link)? open) {
+    _onOpen = open;
+    final link = _pendingLink;
+    if (open == null || link == null) return;
+    _pendingLink = null;
+    open(link);
+  }
+
+  void _receiveTap(String? payload) {
+    verificationNotifications.receive(payload);
+    final link = NotificationLink.parse(payload);
+    if (link == null) return;
+    final open = _onOpen;
+    open == null ? _pendingLink = link : open(link);
+  }
+
   Future<void> initialize() {
     if (_isInitialized) return Future.value();
     return _initialization ??= _initialize().whenComplete(() {
@@ -337,18 +365,15 @@ class NotificationService {
 
     await _notifications.initialize(
       settings: initSettings,
-      onDidReceiveNotificationResponse: (response) {
-        verificationNotifications.receive(response.payload);
-      },
+      onDidReceiveNotificationResponse: (response) =>
+          _receiveTap(response.payload),
     );
     // Linux delivers launch responses through initialize's callback and does
     // not implement the separate launch-details query.
     if (defaultTargetPlatform != TargetPlatform.linux) {
       final launch = await _notifications.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp == true) {
-        verificationNotifications.receive(
-          launch?.notificationResponse?.payload,
-        );
+        _receiveTap(launch?.notificationResponse?.payload);
       }
     }
 
@@ -445,7 +470,7 @@ class NotificationService {
         title: title,
         body: body,
         notificationDetails: details,
-        payload: payload,
+        payload: payload ?? _pagePayloads[id],
       );
     } on PlatformException catch (e) {
       final isNotificationsNotAllowed =
@@ -977,9 +1002,11 @@ class NotificationService {
 
   /// Tells that followed shows have new [episodes]. One episode names its
   /// show and title; several collapse into one notice with their count.
+  /// [feedUrl] is the show they belong to, when it is only one.
   Future<void> showNewEpisodes(
-    List<({String showTitle, String episodeTitle})> episodes,
-  ) async {
+    List<({String showTitle, String episodeTitle})> episodes, {
+    String? feedUrl,
+  }) async {
     if (episodes.isEmpty) return;
     if (!_isInitialized) await initialize();
     final content = newEpisodesContent(
@@ -992,6 +1019,10 @@ class NotificationService {
       id: newEpisodesId,
       title: content.title,
       body: content.body,
+      payload: NotificationLink(
+        NotificationPage.episodes,
+        feedUrl: feedUrl,
+      ).encode(),
       details: const NotificationDetails(
         android: AndroidNotificationDetails(
           newEpisodesChannelId,

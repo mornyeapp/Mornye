@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations_en.dart';
 import 'package:mornye/services/app_actions.dart';
+import 'package:mornye/services/notification_link.dart';
 import 'package:mornye/services/platform_bridge.dart';
 
 void main() {
@@ -45,6 +46,21 @@ void main() {
     expect(opened, ['song-1']);
     await start(null);
     expect(await ask('open', 'song-1'), isFalse);
+  });
+
+  test('opens the page a system notification is about', () async {
+    final opened = <NotificationPage>[];
+    await AppActionService().initialize(
+      onAction: (_) async => true,
+      onPlay: (_, _) async => true,
+      onPage: (link) async {
+        opened.add(link.page);
+        return true;
+      },
+    );
+    expect(await ask('page', 'downloads'), isTrue);
+    expect(await ask('page', 'elsewhere'), isFalse);
+    expect(opened, [NotificationPage.downloads]);
   });
 
   test('runs known actions and refuses the rest', () async {

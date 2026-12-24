@@ -855,6 +855,9 @@ void FlutterWindow::HandleWindowCall(
   } else if (method == "setWindowMode") {
     result->Success(flutter::EncodableValue(
         SetWindowMode(StringArgument(call.arguments(), "mode"))));
+  } else if (method == "showWindow") {
+    RestoreTrayWindow(GetHandle());
+    result->Success();
   } else if (method == "minimizeWindow") {
     ShowWindow(GetHandle(), SW_MINIMIZE);
     result->Success();

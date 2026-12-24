@@ -416,6 +416,8 @@ Future<bool> leaveDesktopWindowMode() => setDesktopWindowMode(
       : DesktopWindowMode.windowed,
 );
 
+/// Brings the window back from the tray, the Dock or behind another app.
+Future<void> showDesktopWindow() => _invokeWindow('showWindow');
 Future<void> minimizeDesktopWindow() => _invokeWindow('minimizeWindow');
 Future<void> zoomDesktopWindow() => _invokeWindow('zoomWindow');
 Future<void> closeDesktopWindow() => _invokeWindow('closeWindow');

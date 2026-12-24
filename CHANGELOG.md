@@ -86,6 +86,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Spanish** now covers 30 more messages in Home, Search, setup, playlist imports and Mornye Link. Thanks @odlanyer666.
 - **The window opens where you left it**: On a computer, Mornye remembers the size of its window and whether it was maximized, and also its place on the screen where the system allows it. If that screen is gone, the window opens at its usual size.
 - **Backups hold more of your app**: They now also keep the theme, the equalizer with your own presets, lyrics timing, songs with their own speed, how far you are in podcasts and audiobooks, and audiobook bookmarks. Restoring never moves an episode or book back from a later place. Custom font files are not included.
+- **Notifications open what they are about**: Tapping a download notification now opens your downloads, and tapping one about new episodes opens the show, or the list of new episodes when several shows have them.
 
 ### Fixed
 

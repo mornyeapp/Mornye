@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/notification_link.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -62,7 +63,8 @@ class AppActionService {
   /// what a spoken request names, or goes on playing when it names nothing,
   /// and answers whether it found music; [onSearch] looks for the words;
   /// [onContinue] goes on with a song another device played; [onOpen] plays
-  /// or shows what a result of the system's search names by its id.
+  /// or shows what a result of the system's search names by its id;
+  /// [onPage] opens the page a system notification is about.
   Future<void> initialize({
     required Future<bool> Function(AppAction action) onAction,
     required Future<bool> Function(String query, Map<String, dynamic> extras)
@@ -71,6 +73,7 @@ class AppActionService {
     Future<void> Function(String title, String artist, Duration position)?
     onContinue,
     Future<bool> Function(String id)? onOpen,
+    Future<bool> Function(NotificationLink link)? onPage,
   }) async {
     _channel.setMethodCallHandler((call) async {
       try {
@@ -93,6 +96,10 @@ class AppActionService {
             return onSearch != null;
           case 'open':
             return await onOpen?.call('${call.arguments}') ?? false;
+          case 'page':
+            final page = NotificationPage.parse(call.arguments);
+            if (page == null) return false;
+            return await onPage?.call(NotificationLink(page)) ?? false;
           case 'continue':
             final song = call.arguments;
             if (song is! Map || onContinue == null) return false;

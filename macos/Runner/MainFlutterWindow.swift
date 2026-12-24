@@ -520,6 +520,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       case "setWindowMode":
         let args = call.arguments as? [String: Any]
         result(self.setWindowMode(args?["mode"] as? String ?? ""))
+      case "showWindow":
+        self.restoreFromMenuBar()
+        result(nil)
       case "minimizeWindow":
         self.miniaturize(nil)
         result(nil)
