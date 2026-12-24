@@ -66,7 +66,24 @@ class _Settings extends SettingsNotifier {
   void setPlayerMode(String mode) => state = state.copyWith(playerMode: mode);
 }
 
-class _Handler extends Fake implements MusicPlayerHandler {}
+/// Starts the song on its own, then queues its neighbours, as the player
+/// does. The call ends with the queue, so a test can read it at once.
+class _Handler extends Fake implements MusicPlayerHandler {
+  _Handler(this.player);
+
+  final _Player player;
+
+  @override
+  Future<void> playWithQueue(
+    PlayableMedia song,
+    PlaybackQueueLoader load,
+  ) async {
+    await player.playAll([song]);
+    final queue = await load(Completer<void>().future);
+    if (queue == null || !identical(player.queue.single, song)) return;
+    await player.playAll(queue.items, initialIndex: queue.index);
+  }
+}
 
 class _Player extends MusicPlayerController {
   int initializations = 0;
@@ -87,7 +104,7 @@ class _Player extends MusicPlayerController {
   @override
   Future<MusicPlayerHandler?> ensureInitialized() async {
     initializations++;
-    return _Handler();
+    return _Handler(this);
   }
 
   @override
@@ -108,6 +125,9 @@ class _Playback extends PlaybackController {
   _Playback({super.openExternal});
 
   final List<List<String>> resolvedRequests = [];
+
+  /// Holds back the lookups of the tracks named in it.
+  final Map<String, Completer<void>> held = {};
   final Map<String, String?> paths = {
     'First': 'content://library/first',
     'Selected': 'content://library/selected',
@@ -116,7 +136,9 @@ class _Playback extends PlaybackController {
 
   @override
   Future<List<String?>> resolveTrackFilePaths(List<Track> tracks) async {
-    resolvedRequests.add(tracks.map((track) => track.id).toList());
+    final names = tracks.map((track) => track.id).toList();
+    resolvedRequests.add(names);
+    await held[names.join(' ')]?.future;
     return [for (final track in tracks) paths[track.id]];
   }
 }
@@ -1582,6 +1604,48 @@ void main() {
         .read(playbackProvider.notifier)
         .playTrackList(_tracks, startIndex: 1);
     expect(player.queue[player.index!].title, 'Selected');
+  });
+
+  test('a list ending in songs without files starts at its top', () async {
+    playback.paths
+      ..remove('Selected')
+      ..remove('Last');
+    await container
+        .read(playbackProvider.notifier)
+        .playTrackList(_tracks, startIndex: 2);
+    expect(player.queue.map((item) => item.title), ['First']);
+    expect(player.index, 0);
+  });
+
+  test('the chosen song plays before the rest of its list is found', () async {
+    final rest = playback.held['First Unavailable Selected Last'] =
+        Completer<void>();
+    final played = container
+        .read(playbackProvider.notifier)
+        .playTrackList(_tracks, startIndex: 2);
+    await pumpEventQueue();
+    expect(player.queue.map((item) => item.title), ['Selected']);
+    expect(player.index, 0);
+
+    rest.complete();
+    await played;
+    expect(player.queue.map((item) => item.title), [
+      'First',
+      'Selected',
+      'Last',
+    ]);
+    expect(player.index, 1);
+  });
+
+  test('a slow first tap does not play over a later one', () async {
+    final slow = playback.held['First'] = Completer<void>();
+    final controller = container.read(playbackProvider.notifier);
+    final first = controller.playTrackList(_tracks);
+    await pumpEventQueue();
+    await controller.playTrackList(_tracks, startIndex: 3);
+    slow.complete();
+    await first;
+    expect(player.queue[player.index!].title, 'Last');
   });
 
   test('empty playlist leaves existing playback alone', () async {

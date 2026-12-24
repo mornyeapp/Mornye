@@ -95,6 +95,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Searching albums in a large Library**: Finding an album by name in the Library now reads only the albums that match, not every album you have.
 - **Songs on a NAS show up sooner**: Reading the tags and cover of a song on a network folder now takes about half as many requests or fewer, which you notice most with large covers and a slow connection.
 - **Long lists from extensions**: A long playlist or album from an extension now takes much less work to open, which helps most on slower phones.
+- **Long playlists start at once**: A song you tap in a playlist, Loved or an album now starts right away, however long the list is, and the other songs join the queue behind it. Mornye used to look for the file of every song first.
 - **Simplified Chinese**: The translation now also covers smart playlists, podcast transcripts, automatic backup and the other features added in 5.5.5. Thanks @sige1991.
 - **Spanish** now covers 30 more messages in Home, Search, setup, playlist imports and Mornye Link. Thanks @odlanyer666.
 - **The window opens where you left it**: On a computer, Mornye remembers the size of its window and whether it was maximized, and also its place on the screen where the system allows it. If that screen is gone, the window opens at its usual size.

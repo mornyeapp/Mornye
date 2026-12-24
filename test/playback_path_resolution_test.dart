@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -6,10 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/track_file_resolver.dart';
 
 import 'support/fixed_settings.dart';
@@ -87,6 +90,30 @@ class _History extends DownloadHistoryNotifier {
   }
 }
 
+/// Keeps the song it was asked to start and the loader of its queue.
+class _Handler extends Fake implements MusicPlayerHandler {
+  String? started;
+  PlaybackQueueLoader? load;
+
+  @override
+  Future<void> playWithQueue(
+    PlayableMedia song,
+    PlaybackQueueLoader load,
+  ) async {
+    started = song.source;
+    this.load = load;
+  }
+}
+
+class _Player extends MusicPlayerController {
+  _Player(this.handler);
+
+  final MusicPlayerHandler handler;
+
+  @override
+  Future<MusicPlayerHandler?> ensureInitialized() async => handler;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.zarz.mornye/backend');
@@ -153,6 +180,7 @@ void main() {
     _HistoryDatabase history, {
     _Library? library,
     bool localLibrary = false,
+    MusicPlayerHandler? handler,
   }) {
     final container = ProviderContainer(
       overrides: [
@@ -162,6 +190,8 @@ void main() {
             history: history,
           ),
         ),
+        if (handler != null)
+          musicPlayerControllerProvider.overrideWithValue(_Player(handler)),
         downloadHistoryProvider.overrideWith(() => _History(history)),
         settingsProvider.overrideWith(
           () => FixedSettingsNotifier(
@@ -194,6 +224,32 @@ void main() {
         'content://downloads/1',
       ]);
     }
+  });
+
+  test('a long list checks one file before its first song', () async {
+    final database = _HistoryDatabase();
+    for (var index = 0; index < 2000; index++) {
+      database.paths['$index'] = 'content://music/$index';
+    }
+    final batches = <int>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final uris = List<String>.from(
+        jsonDecode((call.arguments as Map)['uris_json'] as String) as List,
+      );
+      batches.add(uris.length);
+      return jsonEncode({for (final uri in uris) uri: 'found'});
+    });
+    final handler = _Handler();
+    final container = containerFor(database, handler: handler);
+    await container
+        .read(playbackProvider.notifier)
+        .playTrackList(tracks(2000), startIndex: 1500);
+    expect(handler.started, 'content://music/1500');
+    expect(batches, [1]);
+
+    final queue = (await handler.load!(Completer<void>().future))!;
+    expect(queue.items, hasLength(2000));
+    expect(queue.items[queue.index].source, handler.started);
   });
 
   test('large SAF queues use bounded batches and deduplicate paths', () async {
