@@ -10900,7 +10900,10 @@
     "description": "Recommended page: header of the day's recommended songs, which start from songs the user plays, adds and loves; genre shelves follow"
   },
   "homeUnfinishedTitle": "Lengkapi koleksimu",
-  "homeUnfinishedWishlist": "{count, plural, other{{count} lagu di wishlist}}",
+  "homeUnfinishedWishlist": "{count, plural, other{{count} lagu wishlist yang belum kamu punya}}",
+  "wishlistRemoveOwned": "Hapus lagu yang sudah kamu punya ({count})",
+  "wishlistRemoveOwnedTitle": "Hapus lagu yang sudah kamu punya?",
+  "wishlistRemoveOwnedMessage": "{count, plural, other{{count} lagu di Wishlist sudah ada di Koleksi.}} Hanya Wishlist yang berubah. File lagumu tetap ada.",
   "homeUnfinishedAlbums": "{count, plural, other{{count} album belum lengkap}}",
   "homeUnfinishedRecognized": "{count, plural, other{{count} lagu yang dikenali belum ada di Koleksi}}",
   "homeUnfinishedFailed": "{count, plural, other{{count} download gagal}}",

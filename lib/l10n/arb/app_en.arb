@@ -13462,9 +13462,31 @@
   "@homeUnfinishedTitle": {
     "description": "Home section header for loose ends of the collection: Wishlist, incomplete albums, recognized songs and failed downloads"
   },
-  "homeUnfinishedWishlist": "{count, plural, =1{1 song on your wishlist} other{{count} songs on your wishlist}}",
+  "homeUnfinishedWishlist": "{count, plural, =1{1 wishlist song you do not have yet} other{{count} wishlist songs you do not have yet}}",
   "@homeUnfinishedWishlist": {
-    "description": "Home row that opens the Wishlist, with the number of songs on it",
+    "description": "Home row that opens the Wishlist, with the number of songs on it that are not in the Library",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "wishlistRemoveOwned": "Remove songs you have ({count})",
+  "@wishlistRemoveOwned": {
+    "description": "Row in the Wishlist's More menu: takes the songs that are already in the Library off the Wishlist, with their number",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "wishlistRemoveOwnedTitle": "Remove songs you have?",
+  "@wishlistRemoveOwnedTitle": {
+    "description": "Title of the confirmation before songs already in the Library leave the Wishlist"
+  },
+  "wishlistRemoveOwnedMessage": "{count, plural, =1{1 song on your Wishlist is already in your Library.} other{{count} songs on your Wishlist are already in your Library.}} Only the Wishlist changes. Your files stay.",
+  "@wishlistRemoveOwnedMessage": {
+    "description": "Message of the confirmation before songs already in the Library leave the Wishlist",
     "placeholders": {
       "count": {
         "type": "int"

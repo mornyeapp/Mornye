@@ -23,6 +23,7 @@ import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/services/file_export.dart';
 import 'package:mornye/utils/logger.dart';
@@ -55,6 +56,7 @@ import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/wishlist_owned_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
@@ -401,6 +403,27 @@ class _LibraryTracksFolderScreenState
     );
   }
 
+  /// Takes the Wishlist songs that are in the Library off the list, on the
+  /// person's word.
+  Future<void> _removeOwned(Set<String> keys) async {
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: context.l10n.wishlistRemoveOwnedTitle,
+      message: context.l10n.wishlistRemoveOwnedMessage(keys.length),
+      confirmLabel: context.l10n.dialogRemove,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    final removed = await ref
+        .read(libraryCollectionsProvider.notifier)
+        .removeWishlistTracks(keys);
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.collectionRemovedTracks(removed)),
+    );
+  }
+
   void _downloadSelected(List<CollectionTrackEntry> entries) {
     _downloadAll(
       entries
@@ -432,6 +455,8 @@ class _LibraryTracksFolderScreenState
         entries = ref.watch(
           libraryCollectionsProvider.select((state) => state.wishlist),
         );
+        // More reads it when it opens; nothing on the page shows it.
+        ref.listen(wishlistOwnedKeysProvider, (_, _) {});
         break;
       case LibraryTracksFolderMode.loved:
         playlist = null;
@@ -1614,6 +1639,9 @@ class _LibraryTracksFolderScreenState
     final isPlaylistMode = widget.mode == LibraryTracksFolderMode.playlist;
     final hasCustomCover = playlist?.coverImagePath?.isNotEmpty ?? false;
     final tracks = [for (final entry in entries) entry.track];
+    final owned = widget.mode == LibraryTracksFolderMode.wishlist
+        ? ref.read(wishlistOwnedKeysProvider).value ?? const <String>{}
+        : const <String>{};
     return [
       [
         if (entries.isNotEmpty) ...[
@@ -1665,6 +1693,15 @@ class _LibraryTracksFolderScreenState
         if (_homePin(title, playlist) case final pin?)
           homePinMenuAction(context, ref, pin),
       ],
+      if (owned.isNotEmpty)
+        [
+          ContextMenuAction(
+            icon: Icons.playlist_remove,
+            label: context.l10n.wishlistRemoveOwned(owned.length),
+            destructive: true,
+            onSelected: () => _removeOwned(owned),
+          ),
+        ],
       if (isPlaylistMode && hasCustomCover)
         [
           ContextMenuAction(
