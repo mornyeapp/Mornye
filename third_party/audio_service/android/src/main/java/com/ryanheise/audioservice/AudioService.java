@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.text.TextUtils;
@@ -110,6 +111,7 @@ public class AudioService extends MediaBrowserServiceCompat {
             | PlaybackStateCompat.ACTION_SET_CAPTIONING_ENABLED;
 
     static volatile AudioService instance;
+    private static boolean directUsbActive;
     private volatile boolean destroyed;
     private boolean channelCreated;
     private PendingIntent cachedDeleteIntent;
@@ -829,8 +831,33 @@ public class AudioService extends MediaBrowserServiceCompat {
         releaseWakeLock();
     }
 
+    // The USB worker can start before or after the media session enters
+    // foreground. Update the existing notification only while foreground.
+    public static void setDirectUsbActive(boolean active) {
+        if (directUsbActive == active) return;
+        directUsbActive = active;
+        AudioService service = instance;
+        if (Build.VERSION.SDK_INT >= 29 && service != null && !service.destroyed
+                && service.getForegroundServiceType() != ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE) {
+            try {
+                service.internalStartForeground();
+            } catch (RuntimeException e) {
+                Log.w("AudioService", "Could not update USB service type", e);
+            }
+        }
+    }
+
     private void internalStartForeground() {
-        startForeground(NOTIFICATION_ID, buildNotification());
+        Notification notification = buildNotification();
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification,
+                    PlaybackServiceType.forDirectUsb(directUsbActive));
+        } catch (SecurityException e) {
+            if (!directUsbActive) throw e;
+            Log.w("AudioService", "USB service type unavailable, keeping media playback", e);
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification,
+                    PlaybackServiceType.forDirectUsb(false));
+        }
         notificationCreated = true;
     }
 

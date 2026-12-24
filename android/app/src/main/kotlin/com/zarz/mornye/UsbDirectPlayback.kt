@@ -19,6 +19,7 @@ import com.mornye.backend.UsbDirectOutput
 import com.mornye.backend.UsbOutputFormat
 import com.mornye.backend.UsbHardwareVolume
 import com.mornye.backend.UsbResampler
+import com.ryanheise.audioservice.AudioService
 import io.flutter.plugin.common.MethodCall
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -46,6 +47,11 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     private var pending: ByteBuffer? = null
     private var writeBuffer = ByteArray(0)
     private var playing = false
+        set(value) {
+            if (field == value) return
+            field = value
+            main.post { AudioService.setDirectUsbActive(value) }
+        }
     private var ended = false
     private var failed = false
     private var token = 0
@@ -562,24 +568,27 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
 
     private fun fail(message: String, reason: String = "route_changed") {
         android.util.Log.w("UsbDirect", "$reason: $message")
-        runCatching { pause() }
+        releaseOutput()
         failed = true
-        output?.shutdown()
-        output?.destroy()
-        output = null
-        connection?.close()
-        connection = null
         emit(mapOf("token" to token, "event" to "paused", "reason" to reason, "detail" to message))
     }
 
-    private fun closeSource() {
-        runCatching { pause() }
-        output?.shutdown()
-        output?.destroy()
-        if (output != null) deviceId?.let { deviceReleases[it] = android.os.SystemClock.elapsedRealtime() }
+    private fun releaseOutput() {
+        runCatching { pause() }.onFailure { android.util.Log.w("UsbDirect", "USB flush failed", it) }
+        // Stop the libusb worker before Android closes its file descriptor.
+        // A failed transfer must still release both owners of the device.
+        output?.let { audio ->
+            runCatching { audio.shutdown() }.onFailure { android.util.Log.w("UsbDirect", "USB shutdown failed", it) }
+            runCatching { audio.destroy() }.onFailure { android.util.Log.w("UsbDirect", "USB destroy failed", it) }
+            deviceId?.let { deviceReleases[it] = SystemClock.elapsedRealtime() }
+        }
         output = null
-        connection?.close()
+        runCatching { connection?.close() }.onFailure { android.util.Log.w("UsbDirect", "USB close failed", it) }
         connection = null
+    }
+
+    private fun closeSource() {
+        releaseOutput()
         deviceId = null
         pcm?.close()
         pcm = null

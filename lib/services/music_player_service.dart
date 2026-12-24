@@ -279,6 +279,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   bool _reloadingAfterServerDied = false;
   Future<void>? _activePlayOperation;
   Future<void> _sourceChangeTail = Future<void>.value();
+  Future<void>? _usbRelease;
   Timer? _sleepTimer;
   Timer? _listeningTimer;
   DateTime? _sleepTimerEndsAt;
@@ -445,14 +446,17 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.playbackPitch != settings.playbackPitch) {
       _dropMismatchedTransitions();
     }
-    // Turning the Direct USB driver on asks for USB access again after the
-    // user declined it.
-    if (settings.usbBitPerfect &&
-        settings.usbDirect &&
-        !(previous.usbBitPerfect && previous.usbDirect)) {
+    final wasDirect = previous.usbBitPerfect && previous.usbDirect;
+    final direct = settings.usbBitPerfect && settings.usbDirect;
+    if (direct && !wasDirect) {
       unawaited(AudioplayersPlaybackDeck.forgetUsbPermissionDenial());
+    } else if (wasDirect &&
+        !direct &&
+        _dependencies.isAndroid &&
+        directUsbHandover.holds &&
+        _usbRelease == null) {
+      _usbRelease = _releaseDirectUsb();
     }
-    // USB changes apply at the next source boundary, without raising volume.
     if ((previous.playerMode == 'internal') !=
             (settings.playerMode == 'internal') ||
         previous.pauseOnMute != settings.pauseOnMute ||
@@ -471,6 +475,43 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.autoplayRandomness != settings.autoplayRandomness ||
         previous.localLibraryEnabled != settings.localLibraryEnabled) {
       _autoplay.updateMode();
+    }
+  }
+
+  // The DAC can return to a higher volume or Android can route to the
+  // speaker. Keep the queue paused until Play opens the new output.
+  Future<void> _releaseDirectUsb() async {
+    final generation = ++_playRequestGeneration;
+    final player = _player;
+    _switchingGeneration = generation;
+    _userPaused = true;
+    _pausedByInterruption = false;
+    _playbackAutomation.cancelPendingActions();
+    final position = _currentPositionForPersist();
+    _sourceReady = false;
+    // The native worker reads position, drains playback and restores gain
+    // in order. endSession also cancels an outstanding permission prompt.
+    final release = AudioplayersPlaybackDeck.endUsbSession();
+    try {
+      await _serializeSourceChange(() async {
+        await release;
+        final at = await position;
+        if (_disposed || !identical(player, _player)) return;
+        await player.stop();
+        safPlayerLyrics.release(player);
+        if (_disposed || generation != _playRequestGeneration) return;
+        _pendingRestorePosition = at;
+        _broadcastState(playerState: PlaybackDeckState.paused);
+        _broadcastPosition(at, force: true);
+        await _persistSession(position: at);
+      });
+    } catch (error, stack) {
+      if (generation == _playRequestGeneration) {
+        _reportPlaybackError(player, error, stack);
+      }
+    } finally {
+      if (_switchingGeneration == generation) _switchingGeneration = 0;
+      _usbRelease = null;
     }
   }
 
@@ -3912,6 +3953,12 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<void> _playInternal({required bool spoken}) async {
+    final release = _usbRelease;
+    if (release != null) {
+      final generation = _playRequestGeneration;
+      await release;
+      if (_disposed || generation != _playRequestGeneration) return;
+    }
     final afterInterruption = _pausedByInterruption;
     _pausedByInterruption = false;
     _interruptionActive = false;

@@ -394,7 +394,7 @@
 
         <service
             android:name="com.ryanheise.audioservice.AudioService"
-            android:foregroundServiceType="mediaPlayback"
+            android:foregroundServiceType="mediaPlayback|connectedDevice"
             android:exported="true"
             android:enabled="true">
             <intent-filter>

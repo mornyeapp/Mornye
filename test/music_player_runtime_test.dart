@@ -184,6 +184,26 @@ class _Deck implements PlaybackDeck {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _UsbDeck extends _Deck {
+  final _states = StreamController<PlaybackDeckState>.broadcast();
+
+  @override
+  Stream<PlaybackDeckState> get onPlayerStateChanged => _states.stream;
+
+  @override
+  Future<void> stop() async {
+    await super.stop();
+    position = Duration.zero;
+    if (!isDirect) return;
+    isDirect = false;
+    directUsbHandover.release(this);
+    _states.add(state);
+  }
+
+  @override
+  Future<void> dispose() => _states.close();
+}
+
 class _CastDeck extends _Deck {
   @override
   PlaybackTempoSupport get tempoSupport => PlaybackTempoSupport.none;
@@ -3984,6 +4004,122 @@ void main() {
       expect(decks.single.state, PlaybackDeckState.playing);
     },
   );
+
+  group('Direct USB handback', () {
+    const settings = AppSettings(
+      pauseOnMute: false,
+      usbBitPerfect: true,
+      usbDirect: true,
+    );
+    const usb = MethodChannel('com.zarz.mornye/usb_pcm');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    setUp(() {
+      calls.clear();
+      messenger.setMockMethodCallHandler(usb, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+    });
+    tearDown(() {
+      messenger.setMockMethodCallHandler(usb, null);
+      directUsbHandover.reset();
+    });
+
+    test('immediate resume reopens the song at its paused position', () async {
+      final deck = _UsbDeck();
+      final runtime = _runtime(
+        settings: settings,
+        isAndroid: true,
+        createDeck: (_) => deck,
+      );
+      final handler = await runtime.initialize();
+      await handler.setQueueAndPlay([_track]);
+      expect(deck.outputOptions?['direct'], isTrue);
+      deck.isDirect = true;
+      directUsbHandover.claim(deck);
+      await handler.pause();
+      deck.position = const Duration(seconds: 17);
+      final ended = Completer<void>();
+      messenger.setMockMethodCallHandler(usb, (call) async {
+        calls.add(call.method);
+        if (call.method == 'endSession') await ended.future;
+        return null;
+      });
+      runtime.configure(settings.copyWith(usbDirect: false));
+      final resume = handler.play();
+      await _settle();
+      expect(deck.sources, hasLength(1));
+      expect(deck.state, PlaybackDeckState.paused);
+      ended.complete();
+      await resume;
+
+      expect(calls.where((call) => call == 'endSession'), hasLength(1));
+      expect(directUsbHandover.holds, isFalse);
+      expect(deck.sources, hasLength(2));
+      expect(deck.outputOptions?['direct'], isFalse);
+      expect(deck.outputOptions?['bitPerfect'], isTrue);
+      expect(deck.position, const Duration(seconds: 17));
+      expect(deck.state, PlaybackDeckState.playing);
+      await handler.stop();
+    });
+
+    test(
+      'screen lock keeps playing, disabling bit-perfect waits for Play',
+      () async {
+        final deck = _UsbDeck();
+        final runtime = _runtime(
+          settings: settings,
+          isAndroid: true,
+          createDeck: (_) => deck,
+        );
+        final handler = await runtime.initialize();
+        await handler.setQueueAndPlay([_track]);
+        deck.isDirect = true;
+        directUsbHandover.claim(deck);
+        handler.didChangeAppLifecycleState(AppLifecycleState.inactive);
+        handler.didChangeAppLifecycleState(AppLifecycleState.hidden);
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await _settle();
+        expect(deck.state, PlaybackDeckState.playing);
+        expect(calls, isNot(contains('endSession')));
+
+        handler.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        final states = <AudioProcessingState>[];
+        final subscription = handler.playbackState.listen(
+          (state) => states.add(state.processingState),
+        );
+        runtime.configure(settings.copyWith(usbBitPerfect: false));
+        await _settle();
+        await subscription.cancel();
+        expect(states, isNot(contains(AudioProcessingState.idle)));
+        expect(calls, contains('endSession'));
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(deck.sources, hasLength(1));
+        await handler.play();
+        expect(deck.outputOptions?['bitPerfect'], isFalse);
+        expect(deck.state, PlaybackDeckState.playing);
+        await handler.stop();
+      },
+    );
+
+    test('leaves a song already playing through Android alone', () async {
+      final decks = <_Deck>[];
+      final runtime = _runtime(
+        settings: settings,
+        isAndroid: true,
+        decks: decks,
+      );
+      final handler = await runtime.initialize();
+      await handler.setQueueAndPlay([_track]);
+      runtime.configure(settings.copyWith(usbDirect: false));
+      await _settle();
+      expect(decks.single.state, PlaybackDeckState.playing);
+      expect(calls, isNot(contains('endSession')));
+      await handler.stop();
+    });
+  });
 
   group('another app taking focus while Direct USB plays', () {
     const active = UsbAudioStatus(reason: 'active', driver: 'usb_direct');

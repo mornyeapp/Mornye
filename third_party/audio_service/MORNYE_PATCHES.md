@@ -12,6 +12,11 @@ from the upstream package are not vendored.
 
 ## Patches
 
+- On Android 10 and later the playback service also declares an active
+  connected device while Direct USB streams to a DAC. The native player
+  updates the existing foreground notification on the main thread. Ordinary
+  playback asks for the media playback service type alone.
+
 - Android: accept renderer shell arguments via
   `AudioServicePlugin.setFlutterEngineArguments` before shared engine creation.
   The app supplies its device compatibility flags in `Application.onCreate`;

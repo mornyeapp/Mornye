@@ -589,7 +589,12 @@ impl Session {
             tv_sec: 0,
             tv_usec: 1000,
         };
-        check(unsafe { usb::libusb_handle_events_timeout(self.context, &timeout) })
+        // A signal can interrupt poll while the DAC is still connected.
+        // Let the loop check shutdown and flush before polling again.
+        match unsafe { usb::libusb_handle_events_timeout(self.context, &timeout) } {
+            usb::constants::LIBUSB_ERROR_INTERRUPTED => Ok(()),
+            code => check(code),
+        }
     }
     /// Cancels every pending transfer. False when libusb did not confirm them
     /// all within [`settle::LIMIT`]; those transfers are then leaked.
