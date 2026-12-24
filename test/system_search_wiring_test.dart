@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/download_queue_provider.dart'
+    show DownloadQueueNotifier, DownloadQueueState, downloadQueueProvider;
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -101,6 +103,14 @@ class _Scan extends LocalLibraryNotifier {
   void scanning(bool value) => state = state.copyWith(isScanning: value);
 }
 
+class _Queue extends DownloadQueueNotifier {
+  @override
+  DownloadQueueState build() => const DownloadQueueState();
+
+  void run({required bool processing, bool paused = false}) =>
+      state = state.copyWith(isProcessing: processing, isPaused: paused);
+}
+
 class _Index extends SystemSearchIndex {
   final did = <String>[];
 
@@ -164,6 +174,52 @@ class _Covers implements CoverStore {
 }
 
 void main() {
+  testWidgets('reads the Library once for a run of downloads', (tester) async {
+    final index = _Index();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          downloadQueueProvider.overrideWith(_Queue.new),
+          localLibraryProvider.overrideWith(_Scan.new),
+          libraryCollectionsProvider.overrideWithBuild(
+            (_, _) => LibraryCollectionsState(isLoaded: true),
+          ),
+        ],
+        child: _Host(index),
+      ),
+    );
+    final scope = ProviderScope.containerOf(tester.element(find.byType(_Host)));
+    final history = scope.read(downloadHistoryProvider.notifier) as _History;
+    final queue = scope.read(downloadQueueProvider.notifier) as _Queue;
+    int reads() => index.did.where((step) => step == 'update').length;
+
+    await tester.pump(const Duration(seconds: 15));
+    history.load();
+    await tester.pump(const Duration(seconds: 6));
+    expect(reads(), 1);
+
+    queue.run(processing: true);
+    for (var song = 0; song < 5; song++) {
+      history.load();
+      await tester.pump(const Duration(seconds: 30));
+    }
+    expect(reads(), 1);
+    // A paused run may stay so for hours.
+    queue.run(processing: true, paused: true);
+    await tester.pump(const Duration(seconds: 6));
+    expect(reads(), 2);
+
+    queue.run(processing: true);
+    history.load();
+    await tester.pump(const Duration(seconds: 30));
+    queue.run(processing: false);
+    await tester.pump(const Duration(seconds: 6));
+    expect(reads(), 3);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('waits for the start and for a scan, and notes real changes', (
     tester,
   ) async {
@@ -173,6 +229,7 @@ void main() {
         overrides: [
           settingsProvider.overrideWith(_Settings.new),
           downloadHistoryProvider.overrideWith(_History.new),
+          downloadQueueProvider.overrideWith(_Queue.new),
           localLibraryProvider.overrideWith(_Scan.new),
           libraryCollectionsProvider.overrideWithBuild(
             (_, _) => LibraryCollectionsState(isLoaded: true),

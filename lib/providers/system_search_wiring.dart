@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/download_queue_provider.dart'
+    show downloadQueueProvider;
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -164,7 +166,7 @@ Stream<List<SystemSearchEntry>> readSystemSearchEntries({
 
 /// Keeps the Library in the device's own search while the app runs: a look
 /// some time after the start, which reads the songs only if they changed
-/// since, then after each scan, download or edit has settled.
+/// since, then after each scan, run of downloads or edit has settled.
 class SystemSearchSync {
   SystemSearchSync(
     this._ref, {
@@ -277,9 +279,13 @@ class SystemSearchSync {
     if (_disposed) return;
     final includeLocal = _ref.read(settingsProvider).localLibraryEnabled;
     final collections = _ref.read(libraryCollectionsProvider);
-    // A scan ends with a change of its own; the rest is a matter of moments.
+    // A scan ends with a change of its own, and a run of downloads would
+    // have the whole Library read for each song; the rest is a matter of
+    // moments.
+    final queue = _ref.read(downloadQueueProvider);
     if (_running ||
         !collections.isLoaded ||
+        queue.isProcessing && !queue.isPaused ||
         includeLocal && _ref.read(localLibraryProvider).isScanning) {
       _schedule();
       return;
