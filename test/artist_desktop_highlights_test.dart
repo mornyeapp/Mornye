@@ -58,6 +58,7 @@ void main() {
     WidgetTester tester, {
     required bool desktop,
     bool mornye = true,
+    int songCount = 7,
     List<Override> overrides = const [],
   }) async {
     debugDesktopPlatformOverride = desktop;
@@ -91,7 +92,7 @@ void main() {
                 ),
             ],
             topTracks: [
-              for (var i = 0; i < 7; i++)
+              for (var i = 0; i < songCount; i++)
                 Track(
                   id: 'song-$i',
                   name: 'Song $i',
@@ -180,6 +181,44 @@ void main() {
         await tester.tap(find.text('Song 1'));
         await tester.pumpAndSettle();
         expect(played, ['network://nas/song.flac']);
+        await dispose(tester);
+      },
+    );
+  }
+
+  for (final desktop in [false, true]) {
+    testWidgets(
+      'long popular lists load history near the page (desktop=$desktop)',
+      (tester) async {
+        final batches = <int>[];
+        await pumpArtist(
+          tester,
+          desktop: desktop,
+          songCount: 512,
+          overrides: [
+            downloadHistoryBatchExistsProvider.overrideWith((
+              ref,
+              request,
+            ) async {
+              batches.add(request.tracks.length);
+              return const <String>{};
+            }),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Song 0'), findsOneWidget);
+        expect(batches, [64]);
+        final shelf = desktop
+            ? find.byKey(const ValueKey('artist-highlights'))
+            : find.byType(PageView).first;
+        final scroll = tester.state<ScrollableState>(
+          find.descendant(of: shelf, matching: find.byType(Scrollable)).first,
+        );
+        scroll.position.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(find.text('Song 511'), findsOneWidget);
+        expect(batches, [64, 64]);
+        expect(tester.takeException(), isNull);
         await dispose(tester);
       },
     );

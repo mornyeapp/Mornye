@@ -141,9 +141,12 @@ void main() {
       await tester.pump();
       expect(chosen, isNull);
 
+      final first = find.byType(SettingsItem).first;
+      final answered = tester.widget<SettingsItem>(first);
       slow.complete({'lyrics': 'Plain words', 'sync_type': 'UNSYNCED'});
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.textContaining('Plain text'), findsOneWidget);
+      expect(tester.widget<SettingsItem>(first), same(answered));
 
       await tester.tap(find.text('From LRCLIB'));
       await tester.pumpAndSettle();

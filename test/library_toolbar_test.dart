@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
@@ -21,8 +22,10 @@ import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/folder_playlists_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
@@ -34,6 +37,7 @@ import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/playlist_order_page.dart';
 import 'package:mornye/screens/queue_tab.dart';
+import 'package:mornye/services/folder_playlists.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_directory_index.dart';
@@ -3148,6 +3152,123 @@ void main() {
     listeningStatisticsEnabled: false,
     localLibraryEnabled: true,
   );
+  const morning = FolderPlaylist(
+    LocalLibrarySource(id: 'music', path: '/music', displayName: 'Music'),
+    'Morning.m3u',
+    '/music/Morning.m3u',
+    {},
+  );
+
+  testWidgets('folder discovery updates the pill without rebuilding Songs', (
+    tester,
+  ) async {
+    final folders = Completer<List<FolderPlaylist>>();
+    await pumpLibrary(
+      tester,
+      settings: localLibrarySettings,
+      size: const Size(412, 915),
+      dates: List.filled(90, DateTime(2026, 1, 12)),
+      overrides: [
+        folderPlaylistsProvider.overrideWith((ref) => folders.future),
+      ],
+    );
+    final rows = find.byType(TrackCard).evaluate().toSet();
+    expect(rows, isNotEmpty);
+    var rebuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (rows.contains(element)) rebuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+
+    final playlists = find.byKey(const ValueKey('library-page-pill-4'));
+    expect(tester.widget<LibraryPill>(playlists).count, 0);
+    folders.complete(const [morning]);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<LibraryPill>(playlists).count, 1);
+    expect(rebuilds, 0);
+    await tester.ensureVisible(playlists);
+    await tester.tap(playlists);
+    await tester.pumpAndSettle();
+    expect(find.text('Morning'), findsOneWidget);
+  });
+
+  testWidgets('Playlists receives late files without rebuilding the pager', (
+    tester,
+  ) async {
+    final folders = Completer<List<FolderPlaylist>>();
+    await pumpLibrary(
+      tester,
+      settings: localLibrarySettings.copyWith(
+        defaultLibraryView: 'last',
+        historyFilterMode: 'playlists',
+      ),
+      dates: [DateTime(2026, 1, 12)],
+      withQueueItem: false,
+      size: const Size(412, 915),
+      overrides: [
+        folderPlaylistsProvider.overrideWith((ref) => folders.future),
+      ],
+    );
+    expect(find.text('Morning'), findsNothing);
+    final pager = tester.widget<PageView>(find.byType(PageView).first);
+    folders.complete(const [morning]);
+    await tester.pumpAndSettle();
+    expect(find.text('Morning'), findsOneWidget);
+    expect(tester.widget<PageView>(find.byType(PageView).first), same(pager));
+  });
+
+  testWidgets('the first folder playlist reveals search and its card', (
+    tester,
+  ) async {
+    final folders = Completer<List<FolderPlaylist>>();
+    await pumpLibrary(
+      tester,
+      settings: localLibrarySettings.copyWith(
+        defaultLibraryView: 'last',
+        historyFilterMode: 'playlists',
+      ),
+      dates: const [],
+      withQueueItem: false,
+      size: const Size(412, 915),
+      overrides: [
+        folderPlaylistsProvider.overrideWith((ref) => folders.future),
+      ],
+    );
+    expect(find.byType(AppSearchField), findsNothing);
+    folders.complete(const [morning]);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSearchField), findsOneWidget);
+    expect(find.text('Morning'), findsOneWidget);
+  });
+
+  testWidgets('the phone search field survives the first Library counts', (
+    tester,
+  ) async {
+    final counts = Completer<QueueLibraryCounts>();
+    await pumpLibrary(
+      tester,
+      size: const Size(412, 915),
+      overrides: [
+        libraryCountsProvider.overrideWith((ref, request) => counts.future),
+      ],
+    );
+    final field = tester.widget(find.byType(AppSearchField));
+    counts.complete(
+      const QueueLibraryCounts(
+        allTrackCount: 80,
+        albumCount: 12,
+        singleTrackCount: 1,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final songs = find.byKey(const ValueKey('library-page-pill-0'));
+    expect(tester.widget<LibraryPill>(songs).count, 80);
+    expect(tester.widget(find.byType(AppSearchField)), same(field));
+  });
 
   for (final mornye in [false, true]) {
     testWidgets('an empty Library shows a running first scan '

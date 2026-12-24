@@ -150,89 +150,26 @@ extension _QueueTabNavigation on _QueueTabState {
           ),
         );
 
-    final navigator = Navigator.of(context);
-    final embeddedCoverPath = context.isMornye
-        ? await trackDetailsEmbeddedCover(historyItem.filePath)
-        : await DownloadedEmbeddedCoverResolver.resolveOrExtract(
-            historyItem.filePath,
-            onChanged: _onEmbeddedCoverChanged,
-          );
-    if (!mounted) return;
-    final backdropReady = precacheDownloadedTrackDetailsCover(
-      context,
-      embeddedCoverPath: embeddedCoverPath,
-      coverUrl: historyItem.coverUrl,
-    );
-    _searchFocusNode.unfocus();
-    final beforeModTime = await _readFileModTimeMillis(historyItem.filePath);
-    await backdropReady;
-    if (!mounted) return;
-    final route = slidePageRoute<bool>(
-      page: TrackMetadataScreen(item: historyItem),
-    );
-    final result = await navigator.push(route);
-    if (route is TransitionRoute<bool>) await route.completed;
-    if (!mounted) return;
-    _searchFocusNode.unfocus();
-    if (result == true) {
-      await _scheduleDownloadedEmbeddedCoverRefreshForPath(
-        historyItem.filePath,
-        beforeModTime: beforeModTime,
-        force: true,
-      );
-      return;
-    }
-    await _scheduleDownloadedEmbeddedCoverRefreshForPath(
-      historyItem.filePath,
-      beforeModTime: beforeModTime,
-    );
+    await _navigateToHistoryMetadataScreen(historyItem, libraryRow: false);
   }
 
   Future<void> _navigateToHistoryMetadataScreen(
     DownloadHistoryItem item, {
     List<DownloadHistoryItem>? navigationItems,
     int? navigationIndex,
+    bool libraryRow = true,
   }) async {
-    final navigator = Navigator.of(context);
-    final embeddedCoverPath = context.isMornye
-        ? await trackDetailsEmbeddedCover(item.filePath)
-        : await DownloadedEmbeddedCoverResolver.resolveOrExtract(
-            item.filePath,
-            onChanged: _onEmbeddedCoverChanged,
-          );
-    if (!mounted) return;
-    final backdropReady = precacheDownloadedTrackDetailsCover(
+    _searchFocusNode.unfocus();
+    final query = _searchController.text;
+    await openDownloadedTrackDetails(
       context,
-      embeddedCoverPath: embeddedCoverPath,
-      coverUrl: item.coverUrl,
-    );
-    _searchFocusNode.unfocus();
-    final beforeModTime = await _readFileModTimeMillis(item.filePath);
-    await backdropReady;
-    if (!mounted) return;
-    final route = slidePageRoute<bool>(
-      page: TrackMetadataScreen(
-        item: item,
-        historyNavigationItems: navigationItems,
-        navigationIndex: navigationIndex,
-        coverHeroTag: 'cover_lib_dl_${item.id}',
-      ),
-    );
-    final result = await navigator.push(route);
-    if (route is TransitionRoute<bool>) await route.completed;
-    if (!mounted) return;
-    _searchFocusNode.unfocus();
-    if (result == true) {
-      await _scheduleDownloadedEmbeddedCoverRefreshForPath(
-        item.filePath,
-        beforeModTime: beforeModTime,
-        force: true,
-      );
-      return;
-    }
-    await _scheduleDownloadedEmbeddedCoverRefreshForPath(
-      item.filePath,
-      beforeModTime: beforeModTime,
+      item,
+      navigationItems: navigationItems,
+      navigationIndex: navigationIndex,
+      coverHeroTag: libraryRow ? 'cover_lib_dl_${item.id}' : null,
+      onCoverChanged: _embeddedCoverChangedCallback(item.filePath),
+      canOpen: () =>
+          !_searchFocusNode.hasFocus && _searchController.text == query,
     );
   }
 
@@ -242,12 +179,18 @@ extension _QueueTabNavigation on _QueueTabState {
     int? navigationIndex,
   }) async {
     _searchFocusNode.unfocus();
+    final query = _searchController.text;
     await prepareTrackDetailsCover(
       context,
       item.filePath,
       fallback: item.coverPath,
     );
-    if (!mounted) return;
+    if (!mounted ||
+        !(widget.tabActive?.value ?? true) ||
+        _searchFocusNode.hasFocus ||
+        _searchController.text != query) {
+      return;
+    }
     await Navigator.push(
       context,
       slidePageRoute<void>(
@@ -259,7 +202,6 @@ extension _QueueTabNavigation on _QueueTabState {
         ),
       ),
     );
-    if (mounted) _searchFocusNode.unfocus();
   }
 
   void _navigateWithUnfocus(Route<dynamic> route) {

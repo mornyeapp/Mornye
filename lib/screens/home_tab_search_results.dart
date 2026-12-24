@@ -440,13 +440,10 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
             ),
           )
           ..add(
-            Consumer(
-              builder: (context, ref, _) => _buildSearchDesktopSongTable(
-                resultsRef: ref,
-                tracks: sortedTracks,
-                indexes: sortedTrackIndexes,
-                showLocalLibraryIndicator: showLocalLibraryIndicator,
-              ),
+            _buildSearchDesktopSongTable(
+              tracks: sortedTracks,
+              indexes: sortedTrackIndexes,
+              showLocalLibraryIndicator: showLocalLibraryIndicator,
             ),
           );
       }
@@ -617,7 +614,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     bool inColumn = false,
     bool columns = false,
   }) {
-    final history = _historySnapshot.historyFor(tracks);
+    final history = _historySnapshot.pagedHistoryFor(tracks);
     return _buildVirtualizedResultSection(
       title: context.l10n.searchSongs,
       itemCount: itemCount ?? tracks.length,

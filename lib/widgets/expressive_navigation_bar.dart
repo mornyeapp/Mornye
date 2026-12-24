@@ -258,6 +258,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   TextScaler? _measuredScaler;
   TextDirection? _measuredDirection;
   List<double> _labelWidths = const [];
+  List<_FloatingDestination> _buttons = const [];
 
   List<double> _oneHot(int index) => [
     for (var i = 0; i < widget.destinations.length; i++) i == index ? 1.0 : 0.0,
@@ -374,9 +375,13 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       blur: widget.blur,
       child: SizedBox(
         height: FloatingNavigationBar.height,
-        child: LayoutBuilder(
-          builder: (context, constraints) =>
-              _buildRow(context, constraints.maxWidth),
+        // The moving pill need not repaint the fill or the mini player
+        // sharing the shell's outer repaint boundary.
+        child: RepaintBoundary(
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                _buildRow(context, constraints.maxWidth),
+          ),
         ),
       ),
     );
@@ -420,6 +425,33 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
           ),
     ];
     final chosen = navigationPillColors(scheme);
+    // A tab change moves every slot, but the buttons outside the move
+    // can keep their gestures, focus and semantics untouched.
+    _FloatingDestination button(int i) {
+      final previous = _buttons.elementAtOrNull(i);
+      if (previous != null &&
+          previous.destination == widget.destinations[i] &&
+          previous.selected == (i == selected) &&
+          previous.progress == weights[i] &&
+          previous.labelRoom == room[i] &&
+          previous.labelStyle == style &&
+          previous.restColor == scheme.onSurfaceVariant &&
+          previous.chosenColor == chosen.content) {
+        return previous;
+      }
+      return _FloatingDestination(
+        destination: widget.destinations[i],
+        selected: i == selected,
+        progress: weights[i],
+        labelRoom: room[i],
+        labelStyle: style,
+        restColor: scheme.onSurfaceVariant,
+        chosenColor: chosen.content,
+        onTap: () => widget.onDestinationSelected(i),
+      );
+    }
+
+    _buttons = [for (var i = 0; i < count; i++) button(i)];
     return CustomMultiChildLayout(
       delegate: _FloatingBarLayout(
         motion: _motion,
@@ -438,20 +470,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
             ),
           ),
         ),
-        for (var i = 0; i < count; i++)
-          LayoutId(
-            id: i,
-            child: _FloatingDestination(
-              destination: widget.destinations[i],
-              selected: i == selected,
-              progress: weights[i],
-              labelRoom: room[i],
-              labelStyle: style,
-              restColor: scheme.onSurfaceVariant,
-              chosenColor: chosen.content,
-              onTap: () => widget.onDestinationSelected(i),
-            ),
-          ),
+        for (var i = 0; i < count; i++) LayoutId(id: i, child: _buttons[i]),
       ],
     );
   }
@@ -543,7 +562,12 @@ class _FloatingDestination extends StatelessWidget {
   /// A small target gives more than a card for the same feel.
   static const _pressedScale = 0.9;
 
-  Widget _content(double weight, Color color) {
+  double get _weight => progress.value.clamp(0.0, 1.0);
+
+  Color _color(double weight) => Color.lerp(restColor, chosenColor, weight)!;
+
+  Widget _content(double weight) {
+    final color = _color(weight);
     final icon = selected
         ? destination.selectedIcon ?? destination.icon
         : destination.icon;
@@ -613,29 +637,27 @@ class _FloatingDestination extends StatelessWidget {
               // The icon and label give under a press; the pill stays.
               child: ExpressivePressable.builder(
                 pressedScale: _pressedScale,
-                builder: (context, onHighlightChanged) => AnimatedBuilder(
-                  animation: progress,
-                  builder: (context, _) {
-                    final weight = progress.value.clamp(0.0, 1.0);
-                    final color = Color.lerp(restColor, chosenColor, weight)!;
-                    return InkWell(
-                      onTap: onTap,
-                      onHighlightChanged: onHighlightChanged,
-                      customBorder: const StadiumBorder(),
-                      overlayColor: WidgetStateProperty.resolveWith(
-                        (states) => color.withValues(
-                          alpha: states.contains(WidgetState.pressed)
-                              ? 0.10
-                              : states.contains(WidgetState.hovered)
-                              ? 0.08
-                              : states.contains(WidgetState.focused)
-                              ? 0.10
-                              : 0,
-                        ),
-                      ),
-                      child: Center(child: _content(weight, color)),
-                    );
-                  },
+                builder: (context, onHighlightChanged) => InkWell(
+                  onTap: onTap,
+                  onHighlightChanged: onHighlightChanged,
+                  customBorder: const StadiumBorder(),
+                  overlayColor: WidgetStateProperty.resolveWith(
+                    (states) => _color(_weight).withValues(
+                      alpha: states.contains(WidgetState.pressed)
+                          ? 0.10
+                          : states.contains(WidgetState.hovered)
+                          ? 0.08
+                          : states.contains(WidgetState.focused)
+                          ? 0.10
+                          : 0,
+                    ),
+                  ),
+                  child: Center(
+                    child: AnimatedBuilder(
+                      animation: progress,
+                      builder: (context, _) => _content(_weight),
+                    ),
+                  ),
                 ),
               ),
             ),

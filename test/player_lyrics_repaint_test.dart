@@ -68,6 +68,88 @@ Future<List<int>> _pixels(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a hidden translation stops extending a completed word sweep', (
+    tester,
+  ) async {
+    const lyrics = ParsedLyrics(
+      synced: true,
+      wordSynced: true,
+      plainText: _text,
+      lines: [
+        LyricLine(
+          time: Duration.zero,
+          end: Duration(seconds: 10),
+          text: _text,
+          words: [
+            LyricWord(
+              time: Duration.zero,
+              end: Duration(seconds: 1),
+              text: _text,
+            ),
+          ],
+          translation: 'Translated',
+          translationWords: [
+            LyricWord(
+              time: Duration.zero,
+              end: Duration(seconds: 10),
+              text: 'Translated',
+            ),
+          ],
+        ),
+      ],
+    );
+    final show = ValueNotifier(false);
+    final preview = ValueNotifier<Duration?>(null);
+    addTearDown(show.dispose);
+    addTearDown(preview.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackStateProvider.overrideWith(
+            (ref) => Stream.value(
+              PlaybackState(
+                playing: true,
+                processingState: AudioProcessingState.ready,
+                updatePosition: const Duration(seconds: 2),
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: show,
+              builder: (context, visible, _) => SyncedLyricsView(
+                lyrics: lyrics,
+                seekPreview: preview,
+                colorScheme: Theme.of(context).colorScheme,
+                isActive: true,
+                showPronunciation: false,
+                showTranslation: visible,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final visible in [false, true, false]) {
+      show.value = visible;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      final painter = tester.widget<CustomPaint>(_paint).painter!;
+      var ticks = 0;
+      void count() => ticks++;
+      painter.addListener(count);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      painter.removeListener(count);
+      expect(ticks, visible ? greaterThan(0) : 0);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final mornye in [false, true]) {
     for (final reducedMotion in [false, true]) {
       for (final milliseconds in [200, 650]) {

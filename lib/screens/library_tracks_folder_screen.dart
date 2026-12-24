@@ -41,7 +41,6 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_pin.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/services/m3u_playlist_service.dart';
-import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/track_file_resolver.dart';
@@ -538,26 +537,14 @@ class _LibraryTracksFolderScreenState
         ),
     };
     final folderTracks = _folderData.tracks;
-    // The desktop table and its keyboard actions share all the flags.
-    // Phone rows subscribe individually in the displayed order.
-    final inHistory = isDesktopPlatform && !_editingOrder
-        ? _folderData.inHistory(
-            ref.watch(
-              downloadHistoryVisibleBatchExistsProvider(
-                _folderData.historyRequest,
-              ),
-            ),
-          )
-        : null;
-    final rowHistory = !isDesktopPlatform && !_editingOrder
-        ? _folderData.historyForRows
-        : null;
+    final rowHistory = _editingOrder ? null : _folderData.historyForRows;
     // New words lay out their rows at once; a song removed while they stay
     // still closes up.
     final rowSlots = _leavingRows.slots(
       ids,
       membership: findRows == null ? _folderData.keys : null,
       animate:
+          !isDesktopPlatform &&
           rowHistory != null &&
           materialRefreshedLayout(context) &&
           !MediaQuery.disableAnimationsOf(context),
@@ -683,22 +670,28 @@ class _LibraryTracksFolderScreenState
               });
             },
           )
-        else if (inHistory != null)
+        else if (isDesktopPlatform && rowHistory != null)
           TrackListTable(
             tracks: collectionFindShown(folderTracks, findRows),
             ids: ids,
-            isInHistory: collectionFindShown(inHistory, findRows),
+            historyForRow: rowHistory,
+            historyIndexes: findRows,
+            historyAnchorId: selectionAnchorId,
             selectedIds: selectedIds,
             onSelect: applyDesktopClick,
-            onActivate: (index) =>
-                _activateEntry(entries, folderTracks, inHistory, whole(index)),
+            onActivate: (index) => _activateEntry(
+              entries,
+              folderTracks,
+              ref.read(rowHistory(whole(index))),
+              whole(index),
+            ),
             onContextMenu: (index, position) => showSelectionMenu(
               entries[whole(index)].key,
               () => _showEntryMenu(
                 context,
                 entries,
                 folderTracks,
-                inHistory,
+                ref.read(rowHistory(whole(index))),
                 whole(index),
                 position,
               ),
@@ -828,12 +821,17 @@ class _LibraryTracksFolderScreenState
             : null,
         onDelete: isSelectionMode ? () => _removeSelected(entries) : null,
         onActivate: () {
-          if (inHistory == null) return;
+          if (!isDesktopPlatform || rowHistory == null) return;
           final index = entries.indexWhere(
             (entry) => entry.key == selectionAnchorId,
           );
           if (index >= 0) {
-            _activateEntry(entries, folderTracks, inHistory, index);
+            _activateEntry(
+              entries,
+              folderTracks,
+              ref.read(rowHistory(index)),
+              index,
+            );
           }
         },
         child: scaffold,
@@ -847,11 +845,11 @@ class _LibraryTracksFolderScreenState
   Future<void> _activateEntry(
     List<CollectionTrackEntry> entries,
     List<Track> tracks,
-    List<bool> inHistory,
+    bool inHistory,
     int index,
   ) async {
     final track = entries[index].track;
-    if (inHistory[index]) {
+    if (inHistory) {
       await _playFrom(tracks, index);
     } else if (widget.mode == LibraryTracksFolderMode.wishlist) {
       downloadSingleTrack(context, ref, track);
@@ -963,7 +961,7 @@ class _LibraryTracksFolderScreenState
     BuildContext context,
     List<CollectionTrackEntry> entries,
     List<Track> tracks,
-    List<bool> inHistory,
+    bool inHistory,
     int index,
     Offset position,
   ) async {
@@ -977,7 +975,7 @@ class _LibraryTracksFolderScreenState
         .read(collectionTrackFilesProvider(request).future)
         .catchError((Object _) => <PlayableMedia>[]);
     final flacEligible = await flacCandidates;
-    final canPlay = inHistory[index] || await _hasFile(tracks[index]);
+    final canPlay = inHistory || await _hasFile(tracks[index]);
     if (!mounted ||
         !context.mounted ||
         request != _selectedTrackFiles(entries)) {
@@ -2060,19 +2058,7 @@ Future<void> _openCollectionTrack(
   if (!context.mounted) return;
 
   if (historyItem != null) {
-    final embeddedCoverPath =
-        await DownloadedEmbeddedCoverResolver.resolveOrExtract(
-          historyItem.filePath,
-        );
-    if (!context.mounted) return;
-    await precacheMetadataBackdrop(
-      context,
-      embeddedCoverPath ?? historyItem.coverUrl,
-    );
-    if (!context.mounted) return;
-    await Navigator.of(
-      context,
-    ).push(slidePageRoute<void>(page: TrackMetadataScreen(item: historyItem)));
+    await openDownloadedTrackDetails(context, historyItem);
     return;
   }
 

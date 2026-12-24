@@ -11,12 +11,33 @@ import 'package:mornye/services/full_size_cover.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart'
+    show HeaderCircleButton;
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
+import 'support/painted_objects.dart';
 import 'support/tooltip_finder.dart';
 
 const _cover = ValueKey('cover');
+
+class _Frames extends ImageStreamCompleter {
+  int listeners = 0;
+
+  @override
+  void addListener(ImageStreamListener listener) {
+    super.addListener(listener);
+    listeners++;
+  }
+
+  @override
+  void removeListener(ImageStreamListener listener) {
+    super.removeListener(listener);
+    listeners--;
+  }
+
+  void show(ImageInfo frame) => setImage(frame);
+}
 
 /// A page whose cover opens the viewer, as a collection header's does.
 Future<void> _pumpPage(WidgetTester tester, {required bool mornye}) async {
@@ -62,6 +83,68 @@ AppLocalizations _l10n(WidgetTester tester) =>
     AppLocalizations.of(tester.element(find.byType(Scaffold).first));
 
 void main() {
+  testWidgets('a late preview cannot resize the loaded full cover', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preview = FileImage(File('/viewer-preview.png'));
+    const path = '/viewer-full.png';
+    final full = ResizeImage(
+      FileImage(File(path)),
+      width: 4096,
+      height: 4096,
+      policy: ResizeImagePolicy.fit,
+    );
+    final cache = PaintingBinding.instance.imageCache;
+    final key = await full.obtainKey(ImageConfiguration.empty);
+    final small = _Frames();
+    final large = _Frames();
+    cache.putIfAbsent(preview, () => small);
+    cache.putIfAbsent(key, () => large);
+    addTearDown(() {
+      cache.evict(preview);
+      cache.evict(key);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: CoverViewer(
+            title: 'Album',
+            preview: preview,
+            resolve: ({cover, songFile}) async => path,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final picture = find
+        .descendant(
+          of: find.byType(InteractiveViewer),
+          matching: find.byType(Positioned),
+        )
+        .first;
+    large.show(
+      ImageInfo(
+        image: (await tester.runAsync(() => createTestImage(width: 2)))!,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(picture);
+    expect(rect.size.aspectRatio, closeTo(2, 0.001));
+    small.show(
+      ImageInfo(image: (await tester.runAsync(() => createTestImage()))!),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(picture), rect);
+    // Only the display widgets need subsequent frames.
+    expect((small.listeners, large.listeners), (1, 1));
+    await tester.pumpWidget(const SizedBox());
+    expect((small.listeners, large.listeners), (0, 0));
+  });
+
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
 
@@ -215,6 +298,60 @@ void main() {
       expect(frost(), 1);
     });
   }
+
+  testWidgets('a pending preview stays behind when leaving its page', (
+    tester,
+  ) async {
+    await _pumpPage(tester, mornye: false);
+    final navigator = Navigator.of(tester.element(find.byKey(_cover)));
+    await tester.tap(find.byKey(_cover));
+    expect(find.byType(CoverViewer), findsNothing);
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Next page')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.byType(CoverViewer), findsNothing);
+    expect(find.text('Next page'), findsOneWidget);
+  });
+
+  testWidgets('the full cover moves without rebuilding its toolbar', (
+    tester,
+  ) async {
+    await _pumpPage(tester, mornye: false);
+    await tester.tap(find.byKey(_cover));
+    await tester.pump(const Duration(milliseconds: 300));
+    Future<void> checkFlight() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final viewer = find.byType(InteractiveViewer);
+      final before = tester.getRect(viewer);
+      final picture = tester.renderObject(
+        find.descendant(of: viewer, matching: find.byType(Image)).first,
+      );
+      final painted = await paintedObjects(() async {
+        final built = await builtWidgets(() async {
+          for (var i = 0; i < 5; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        });
+        expect(built.where((type) => type == HeaderCircleButton).length, 0);
+      });
+      expect(tester.getRect(viewer), isNot(before));
+      expect(painted, isNotEmpty);
+      expect(painted.where((object) => object == picture).length, 0);
+    }
+
+    await checkFlight();
+    await tester.pumpAndSettle();
+    await tester.tap(findByTooltip('Close'));
+    await checkFlight();
+    await tester.pumpAndSettle();
+    expect(find.byType(CoverViewer), findsNothing);
+  });
 
   for (final reduced in [false, true]) {
     testWidgets(

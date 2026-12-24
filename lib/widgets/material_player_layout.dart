@@ -150,25 +150,41 @@ class MaterialPlayerLayout extends StatelessWidget {
                         final resting =
                             !ref.watch(playbackPlayingProvider) &&
                             !ref.watch(playbackLoadingProvider);
-                        // Flying to or from a floating card, the cover takes
-                        // its resting size on the way, so it fills the slot.
-                        final flight = PlayerCoverFlight.toPlayerOf(context);
+                        final restingScale = resting ? 0.9 : 1.0;
+                        // The small cover of a short window keeps a
+                        // corner in proportion.
+                        final radius = artSize < 96
+                            ? (resting ? 16.0 : 12.0)
+                            : (resting ? 40.0 : 20.0);
+                        // Both the upright player's moving parts and a Hero
+                        // can move the cover without repainting its contents.
+                        final image = RepaintBoundary(child: artwork);
+                        if (PlayerCoverFlight.active(context)) {
+                          // Only a paused cover changes scale inside the slot.
+                          final cover = ClipRRect(
+                            borderRadius: BorderRadius.circular(radius),
+                            child: image,
+                          );
+                          return Builder(
+                            builder: (context) {
+                              final progress = resting
+                                  ? PlayerCoverFlight.toPlayerOf(context)!
+                                  : 0.0;
+                              return Transform.scale(
+                                scale: 1 + (restingScale - 1) * progress,
+                                child: cover,
+                              );
+                            },
+                          );
+                        }
                         // Outside a flight the panel-sized cover follows
                         // the slow spatial spring.
-                        final motion = flight != null
-                            ? const AppMotionSpec(Duration.zero, Curves.linear)
-                            : AppMotion.spatialSlow(
-                                context,
-                                const AppMotionSpec(
-                                  Duration.zero,
-                                  Curves.linear,
-                                ),
-                              );
-                        final restingScale = resting ? 0.9 : 1.0;
+                        final motion = AppMotion.spatialSlow(
+                          context,
+                          const AppMotionSpec(Duration.zero, Curves.linear),
+                        );
                         return AnimatedScale(
-                          scale: flight == null
-                              ? restingScale
-                              : 1 + (restingScale - 1) * flight,
+                          scale: restingScale,
                           duration: motion.duration,
                           curve: motion.curve,
                           // A phone's cover grows out of the mini player's
@@ -176,20 +192,14 @@ class MaterialPlayerLayout extends StatelessWidget {
                           child: PlayerMorphPart(
                             role: PlayerMorphRole.cover,
                             child: TweenAnimationBuilder<double>(
-                              // The small cover of a short window keeps a
-                              // corner in proportion.
-                              tween: Tween(
-                                end: artSize < 96
-                                    ? (resting ? 16 : 12)
-                                    : (resting ? 40 : 20),
-                              ),
+                              tween: Tween(end: radius),
                               duration: motion.duration,
                               curve: motion.curve,
                               builder: (context, radius, artwork) => ClipRRect(
                                 borderRadius: BorderRadius.circular(radius),
                                 child: artwork,
                               ),
-                              child: artwork,
+                              child: image,
                             ),
                           ),
                         );

@@ -29,25 +29,19 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
     final initialDurationSeconds =
         readPositiveInt(fileMetadata?['duration']) ?? duration ?? 0;
 
-    final saved = await showAppModalBottomSheet<bool>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      dialogSize: AppDialogSize.wide,
-      builder: (sheetContext) => EditMetadataSheet(
-        colorScheme: colorScheme,
-        initialValues: initialValues,
-        filePath: sourcePath,
-        sourceTrackId: _spotifyId,
-        durationMs: initialDurationSeconds > 0
-            ? initialDurationSeconds * 1000
-            : 0,
-        // Typed artist names are saved as entered, even in primary mode.
-        artistTagMode: artistTagModeForExistingTags(
-          ref.read(settingsProvider).artistTagMode,
-        ),
+    final saved = await EditMetadataSheet(
+      colorScheme: colorScheme,
+      initialValues: initialValues,
+      filePath: sourcePath,
+      sourceTrackId: _spotifyId,
+      durationMs: initialDurationSeconds > 0
+          ? initialDurationSeconds * 1000
+          : 0,
+      // Typed artist names are saved as entered, even in primary mode.
+      artistTagMode: artistTagModeForExistingTags(
+        ref.read(settingsProvider).artistTagMode,
       ),
-    );
+    ).show(context);
 
     if (saved == true && mounted && sourcePath == cleanFilePath) {
       showAppSnackBar(

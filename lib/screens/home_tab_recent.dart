@@ -612,6 +612,7 @@ extension _HomeTabRecentUI on _HomeTabState {
     RecentAccessItem item, {
     String? filePath,
   }) async {
+    final request = ++_recentOpenGeneration;
     _searchFocusNode.unfocus();
 
     switch (item.type) {
@@ -669,6 +670,10 @@ extension _HomeTabRecentUI on _HomeTabState {
         }
         return;
       case RecentAccessType.track:
+        bool stillRequested() =>
+            request == _recentOpenGeneration &&
+            TickerMode.getValuesNotifier(context).value.enabled;
+
         // The file first: songs sent over Link have no source id.
         final history = ref.read(downloadHistoryProvider.notifier);
         final historyItem =
@@ -676,9 +681,14 @@ extension _HomeTabRecentUI on _HomeTabState {
                 ? null
                 : await history.getByFilePathAsync(filePath)) ??
             await history.getBySpotifyIdAsync(item.id);
-        if (!mounted) return;
+        if (!mounted || !stillRequested()) return;
         if (historyItem != null) {
-          _navigateToMetadataScreen(historyItem);
+          await openDownloadedTrackDetails(
+            context,
+            historyItem,
+            canOpen: stillRequested,
+            onCoverChanged: _onEmbeddedCoverChanged,
+          );
         } else {
           showAppSnackBar(
             context,
@@ -719,45 +729,5 @@ extension _HomeTabRecentUI on _HomeTabState {
         }
         return;
     }
-  }
-
-  Future<void> _navigateToMetadataScreen(
-    DownloadHistoryItem item, {
-    List<DownloadHistoryItem>? navigationItems,
-    int? navigationIndex,
-  }) async {
-    final navigator = Navigator.of(context);
-    final embeddedCoverPath =
-        await DownloadedEmbeddedCoverResolver.resolveOrExtract(
-          item.filePath,
-          onChanged: _onEmbeddedCoverChanged,
-        );
-    if (!mounted) return;
-    final artworkSource = embeddedCoverPath ?? item.coverUrl;
-    if (embeddedCoverPath == null) {
-      precacheCoverImage(context, item.coverUrl);
-    }
-    final backdropReady = precacheMetadataBackdrop(context, artworkSource);
-    final beforeModTime =
-        await DownloadedEmbeddedCoverResolver.readFileModTimeMillis(
-          item.filePath,
-        );
-    await backdropReady;
-    if (!mounted) return;
-    final result = await navigator.push(
-      slidePageRoute<bool>(
-        page: TrackMetadataScreen(
-          item: item,
-          historyNavigationItems: navigationItems,
-          navigationIndex: navigationIndex,
-        ),
-      ),
-    );
-    await DownloadedEmbeddedCoverResolver.scheduleRefreshForPath(
-      item.filePath,
-      beforeModTime: beforeModTime,
-      force: result == true,
-      onChanged: _onEmbeddedCoverChanged,
-    );
   }
 }

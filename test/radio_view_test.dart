@@ -327,6 +327,30 @@ Finder _inColumn(String label) =>
     find.descendant(of: _column, matching: find.text(label));
 
 void main() {
+  testWidgets('a Material phone builds unchanged Radio filters once', (
+    tester,
+  ) async {
+    var builds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (element.widget is ChoiceChipRow) builds++;
+    };
+    // Two stations leave the default genre list intact. The country
+    // changes from its code to its name while the stations load.
+    await _pump(
+      tester,
+      mornye: false,
+      radio: _Radio(),
+      directory: _Directory(stations: [_a, _b]),
+      showHeader: false,
+      motion: true,
+    );
+    expect(find.text('Germany'), findsWidgets);
+    expect(find.byType(RadioTuner), findsOneWidget);
+    expect(builds, 1);
+  });
+
   for (final mornye in [false, true]) {
     group(mornye ? 'Mornye' : 'Material', () {
       testWidgets('starts with the popular stations until one is saved', (

@@ -36,6 +36,7 @@ import 'package:mornye/widgets/track_card.dart';
 import 'support/empty_library_lyrics.dart';
 import 'support/app_icon_finder.dart';
 import 'support/fixed_settings.dart';
+import 'support/hero_search.dart';
 import 'support/library_playback_recorder.dart';
 import 'support/tooltip_finder.dart';
 
@@ -802,6 +803,7 @@ void main() {
     );
     expect(segment('Found songs 0').first, isTrue);
     expect(segment('Found songs 0').last, isFalse);
+    expectHeroSearchSkipsList(tester, find.byType(LibrarySearchResults));
     // The overview's last song row closes the run although more exist.
     final last = find.byWidgetPredicate(
       (widget) => widget is TrackCardSegment && widget.last,
@@ -828,12 +830,19 @@ void main() {
 
   testWidgets('an older query cannot replace newer results', (tester) async {
     final old = Completer<List<LibrarySearchHit>>();
+    final pendingSong = Completer<UnifiedLibraryItem>();
+    var songRequests = 0;
     late StateSetter update;
     var query = 'old';
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           ...emptyLibraryLyrics,
+          librarySongTapPlaysProvider.overrideWithValue(false),
+          librarySearchTrackProvider.overrideWith((ref, key) {
+            songRequests++;
+            return pendingSong.future;
+          }),
           librarySearchProvider.overrideWith((ref, request) {
             if (request.kind != LibrarySearchKind.songs) {
               return Future.value([]);
@@ -868,6 +877,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('new songs 0'), findsOneWidget);
     expect(find.text('old songs 0'), findsNothing);
+
+    // A lookup for a tapped row can also outlive the query that showed it.
+    await tester.tap(find.text('new songs 0'));
+    await tester.pump();
+    expect(songRequests, 1);
+    update(() => query = 'next');
+    await tester.pumpAndSettle();
+    pendingSong.complete(
+      UnifiedLibraryItem.fromLocalLibrary(
+        LocalLibraryItem(
+          id: '0',
+          trackName: 'Song',
+          artistName: 'Artist',
+          albumName: 'Album',
+          filePath: 'content://library/document/previous.flac',
+          scannedAt: DateTime(2026),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.byType(TrackMetadataScreen), findsNothing);
+    expect(find.text('next songs 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

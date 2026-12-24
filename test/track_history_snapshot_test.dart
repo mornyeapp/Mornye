@@ -25,6 +25,42 @@ class _CountingTracks extends ListBase<Track> {
 }
 
 void main() {
+  test('paged history keeps lazy rows in order across a list change', () {
+    final tracks = _CountingTracks([
+      for (var i = 0; i < 130; i++)
+        Track(
+          id: 'id-$i',
+          name: 'Song $i',
+          artistName: 'Artist',
+          albumName: 'Album',
+          duration: 1,
+        ),
+    ]);
+    final container = ProviderContainer.test(
+      overrides: [
+        downloadHistoryVisibleBatchExistsProvider.overrideWith((_, request) {
+          return {
+            for (final (i, song) in request.tracks.indexed)
+              if (song.spotifyId == 'id-129') request.lookupKeys[i],
+          };
+        }),
+      ],
+    );
+    final snapshot = TrackHistorySnapshot();
+    final original = snapshot.pagedHistoryFor(tracks);
+    expect(tracks.reads, 0);
+    expect(container.read(original(129)), isTrue);
+    expect(tracks.reads, 2);
+    expect(container.read(snapshot.pagedHistoryFor(tracks)(128)), isFalse);
+    expect(tracks.reads, 2);
+
+    final reordered = snapshot.pagedHistoryFor(tracks.reversed.toList());
+    expect(container.read(reordered(0)), isTrue);
+    expect(container.read(original(0)), isFalse);
+    expect(container.read(original(129)), isTrue);
+    expect(container.read(reordered(129)), isFalse);
+  });
+
   test('lazy rows keep their batch and order after filtering', () {
     final tracks = [
       for (final id in ['a', 'b'])

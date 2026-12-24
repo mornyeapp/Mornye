@@ -155,6 +155,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
 
   Widget _buildFilterContent({
     required BuildContext context,
+    required WidgetRef pageRef,
     required ColorScheme colorScheme,
     required String filterMode,
     required String historyViewMode,
@@ -162,7 +163,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     required List<String> notCompletedItemIds,
     required bool listeningStatisticsEnabled,
     required _FilterContentData filterData,
-    required List<FolderPlaylist> folderPlaylists,
+    required bool localLibraryEnabled,
     required LibraryCollectionsState collectionState,
     required bool hasMoreLibrary,
     required bool isPageLoading,
@@ -335,14 +336,16 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         context.isMornye && isDesktopPlatform && !rootLibrary;
     final collectionEntries =
         filterMode == 'all' && !rootLibrary && !desktopSections
-        ? _getVisibleCollectionEntries(collectionState)
+        ? [
+            ..._specialCollectionEntries(collectionState),
+            for (var i = 0; i < collectionState.playlistCount; i++)
+              _CollectionEntry.playlist(i),
+          ]
         : const <_CollectionEntry>[];
     final collectionCount = collectionEntries.length;
     final specialEntries =
         filterMode == 'playlists' && (rootLibrary || desktopSections)
-        ? _getVisibleCollectionEntries(collectionState)
-              .where((entry) => entry.type != _CollectionEntryType.playlist)
-              .toList(growable: false)
+        ? _specialCollectionEntries(collectionState)
         : const <_CollectionEntry>[];
     // Material lists group rows under pinned sections.
     final sectioned = rootLibrary && !context.isMornye;
@@ -360,8 +363,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     if (filterMode == 'playlists') {
       final query = _searchQuery.trim().toLowerCase();
       final sort = (
-        ref.watch(playlistSortProvider),
-        ref.watch(playlistOrderProvider),
+        pageRef.watch(playlistSortProvider),
+        pageRef.watch(playlistOrderProvider),
       );
       if (identical(_playlistIndexesSource, collectionState.playlists) &&
           _playlistIndexesQuery == query &&
@@ -389,6 +392,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
 
     // A computer sets playlists in the album grid's columns and margin.
     final desktopPlaylistGrid = desktopSections;
+    final folderPlaylists = filterMode == 'playlists' && localLibraryEnabled
+        ? pageRef.watch(folderPlaylistsProvider).value ??
+              const <FolderPlaylist>[]
+        : const <FolderPlaylist>[];
     final filePlaylists = filterMode == 'playlists' && !_isPlaylistSelectionMode
         ? folderPlaylists
               .where(
@@ -614,7 +621,9 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     // Songs, not Singles, offer Shuffle while the tools show. Another app
     // takes one song at a time, so there is nothing to shuffle there.
     final showShuffle =
-        filterMode == 'all' && toolsUp && ref.watch(playerUiEnabledProvider);
+        filterMode == 'all' &&
+        toolsUp &&
+        pageRef.watch(playerUiEnabledProvider);
     void shuffleSongs() => _shuffleLibrarySongs(
       allFilteredUnifiedItems,
       complete: allFilteredUnifiedItems.length >= totalTrackCount,

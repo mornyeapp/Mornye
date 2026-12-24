@@ -22,7 +22,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
-import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
@@ -364,7 +363,11 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
             LoadedSliverFadeIn(
               loading: _isLoading,
               enabled: isDesktopPlatform,
-              sliver: _buildTrackList(context, colorScheme),
+              // Playlist rows have no flying covers for the route to find.
+              sliver: HeroMode(
+                enabled: false,
+                child: _buildTrackList(context, colorScheme),
+              ),
             ),
             if (!_isLoading && _tracks.isNotEmpty && !_find.active)
               CollectionEndSliver(
@@ -698,20 +701,13 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     }
     final shown = findRows?.length ?? tracks.length;
     int whole(int index) => findRows?[index] ?? index;
+    final history = _historySnapshot.pagedHistoryFor(tracks);
     if (isDesktopPlatform) {
-      _historySnapshot.update(tracks);
-      final existingHistoryKeys = ref.watch(
-        downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
-      );
-      final inHistory = [
-        for (final key in _historySnapshot.lookupKeys)
-          existingHistoryKeys.contains(key),
-      ];
       void activate(int index) => TrackListTile.activate(
         context,
         ref,
         tracks[index],
-        isInHistory: inHistory[index],
+        isInHistory: ref.read(history(index)),
         queue: tracks,
         queueIndex: index,
         onDownload: ({bool forceQualityPicker = false}) => _downloadTrack(
@@ -725,7 +721,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       return TrackListTable(
         tracks: collectionFindShown(tracks, findRows),
         ids: collectionFindShown(ids, findRows),
-        isInHistory: collectionFindShown(inHistory, findRows),
+        historyForRow: history,
+        historyIndexes: findRows,
+        historyAnchorId: selectionAnchorId,
         selectedIds: selectedIds,
         onSelect: applyDesktopClick,
         onActivate: (index) => activate(whole(index)),
@@ -740,7 +738,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
             : tracks.any((track) => track.audioQuality?.isNotEmpty ?? false),
       );
     }
-    final history = _historySnapshot.historyFor(tracks);
     return SliverPadding(
       padding: EdgeInsets.symmetric(
         horizontal: wideListInset(context),

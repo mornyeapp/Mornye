@@ -63,18 +63,23 @@ final _entries = [
 ];
 
 class _Collections extends LibraryCollectionsNotifier {
+  _Collections({List<CollectionTrackEntry>? entries})
+    : entries = entries ?? _entries;
+
+  final List<CollectionTrackEntry> entries;
+
   @override
   LibraryCollectionsState build() => LibraryCollectionsState(
     isLoaded: true,
-    loved: _entries,
-    wishlist: _entries,
+    loved: entries,
+    wishlist: entries,
     playlists: [
       UserPlaylistCollection(
         id: 'mix',
         name: 'My mix',
         createdAt: DateTime(2026),
         updatedAt: DateTime(2026),
-        tracks: _entries,
+        tracks: entries,
       ),
     ],
   );
@@ -164,6 +169,8 @@ Future<_Playback> _openSaved(
   bool desktop = false,
   bool mornye = false,
   LibraryTracksFolderMode mode = LibraryTracksFolderMode.loved,
+  List<CollectionTrackEntry>? entries,
+  List<int>? batches,
 }) async {
   _setSize(tester, desktop: desktop);
   final playback = _Playback();
@@ -173,16 +180,20 @@ Future<_Playback> _openSaved(
         settingsProvider.overrideWith(FixedSettingsNotifier.new),
         librarySongTapPlaysProvider.overrideWithValue(true),
         playbackProvider.overrideWith(() => playback),
-        libraryCollectionsProvider.overrideWith(_Collections.new),
+        libraryCollectionsProvider.overrideWith(
+          () => _Collections(entries: entries),
+        ),
         linkDesktopHostProvider.overrideWith(_Host.new),
         localLibraryProvider.overrideWith(_Library.new),
         downloadHistoryProvider.overrideWith(_History.new),
-        // Every song has a file, so a tap on its row plays it.
-        downloadHistoryVisibleBatchExistsProvider.overrideWith(
-          (ref, request) => {
-            for (final track in request.tracks) track.lookupKey,
-          },
-        ),
+        downloadHistoryVisibleBatchExistsProvider.overrideWith((ref, request) {
+          batches?.add(request.tracks.length);
+          return {
+            for (final track in request.tracks)
+              if (entries == null || track.trackName == entries.last.track.name)
+                track.lookupKey,
+          };
+        }),
         localLibraryCoverProvider.overrideWith((ref, request) async => null),
         localLibraryFirstCoverProvider.overrideWith(
           (ref, request) async => null,
@@ -339,6 +350,57 @@ void main() {
     expect(_more, findsNothing);
     expect(find.text('Find in this list'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop saved tracks keep history for Find and Enter', (
+    tester,
+  ) async {
+    final batches = <int>[];
+    final playback = await _openSaved(
+      tester,
+      desktop: true,
+      batches: batches,
+      entries: [
+        for (var i = 0; i < 4000; i++)
+          CollectionTrackEntry(
+            key: 'entry-$i',
+            track: _tracks.first.copyWith(
+              id: 'track-$i',
+              name: 'Song $i',
+              albumName: i >= 3998 ? 'Final pair' : 'Early songs',
+            ),
+            addedAt: DateTime(2026),
+          ),
+      ],
+    );
+    expect(batches, [64]);
+    await tester.enterText(_field, 'Final pair');
+    await tester.pumpAndSettle();
+    expect(batches, [64, 32]);
+    final badges = tester.widgetList<TrackListTileBadges>(
+      find.byType(TrackListTileBadges),
+    );
+    expect(
+      [
+        for (final badge in badges)
+          if (badge.isInHistory) badge.track.name,
+      ],
+      ['Song 3999'],
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.text('Song 3999'), kind: PointerDeviceKind.mouse);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    _editable(tester).controller.clear();
+    await tester.pumpAndSettle();
+    expect(find.text('Song 3999'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(batches.where((size) => size == 32), hasLength(1));
+    final (ids, start) = playback.started.single;
+    expect(ids.length, 4000);
+    expect(start, 3999);
+    expect(ids[start], 'track-3999');
   });
 
   for (final mornye in [false, true]) {

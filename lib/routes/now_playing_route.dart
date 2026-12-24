@@ -29,6 +29,11 @@ class PlayerCoverFlight extends InheritedWidget {
 
   final double toPlayer;
 
+  /// The shuttle keeps the same cover for its whole flight. Only the part
+  /// changing size inside it needs to follow [toPlayerOf] frame by frame.
+  static bool active(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PlayerCoverFlight>() != null;
+
   /// Null outside a flight.
   static double? toPlayerOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PlayerCoverFlight>()?.toPlayer;
@@ -1695,31 +1700,41 @@ class _CardCoverShuttle extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final width = constraints.biggest.width;
-      final span = playerSize.width - miniSize.width;
-      final toPlayer = span.abs() < 1
-          ? 1.0
-          : ((width - miniSize.width) / span).clamp(0.0, 1.0);
-      final square = (playerSize.width - playerSize.height).abs() < 1;
-      return PlayerCoverFlight(
-        toPlayer: toPlayer,
-        child: ClipRRect(
-          key: const ValueKey('player-cover-flight'),
-          borderRadius: BorderRadius.circular(
-            square ? radius : radius * (1 - toPlayer),
-          ),
-          child: square
-              ? FittedBox(
-                  fit: BoxFit.fill,
-                  child: SizedBox.fromSize(size: playerSize, child: child),
-                )
-              : child,
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    const key = ValueKey('player-cover-flight');
+    final span = playerSize.width - miniSize.width;
+    final square = (playerSize.width - playerSize.height).abs() < 1;
+    // A square slot keeps its corner and the same full-size artwork while
+    // the Hero changes its bounds. Only a full-bleed clip changes shape.
+    final slot = square
+        ? ClipRRect(
+            key: key,
+            borderRadius: BorderRadius.circular(radius),
+            child: FittedBox(
+              fit: BoxFit.fill,
+              child: SizedBox.fromSize(size: playerSize, child: child),
+            ),
+          )
+        : null;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.biggest.width;
+        final toPlayer = span.abs() < 1
+            ? 1.0
+            : ((width - miniSize.width) / span).clamp(0.0, 1.0);
+        return PlayerCoverFlight(
+          toPlayer: toPlayer,
+          child:
+              slot ??
+              ClipRRect(
+                key: key,
+                borderRadius: BorderRadius.circular(radius * (1 - toPlayer)),
+                child: child,
+              ),
+        );
+      },
+    );
+  }
 }
 
 /// The surface and its artwork can follow the spring past the bounds of

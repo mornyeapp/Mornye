@@ -8,6 +8,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/player_underlay.dart' show PageRecede;
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 
 // Every map avoids Flutter's Android default,
 // PredictiveBackPageTransitionsBuilder: its gesture detector mis-routes the
@@ -344,11 +345,6 @@ class MaterialPhonePageTransitionsBuilder extends PageTransitionsBuilder {
 
   static final Animatable<double> _move = CurveTween(curve: Easing.standard);
 
-  static final Animatable<Offset> _slideIn = Tween<Offset>(
-    begin: const Offset(_enterShift, 0),
-    end: Offset.zero,
-  ).chain(_move);
-
   /// How much of its way in the arriving page has made when it is solid.
   static const double _solidAt = 0.75;
 
@@ -441,25 +437,32 @@ class _PhonePageTransition extends StatefulWidget {
   State<_PhonePageTransition> createState() => _PhonePageTransitionState();
 }
 
+// Navigator supplies a fresh focus and pointer wrapper on every tick.
+// Deliver it to the leaf without rebuilding the transitions around it.
+class _RouteContent extends InheritedWidget {
+  const _RouteContent({required this.page, required super.child});
+
+  final Widget page;
+
+  static Widget read(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RouteContent>()!.page;
+
+  @override
+  bool updateShouldNotify(_RouteContent oldWidget) =>
+      !identical(page, oldWidget.page);
+}
+
 class _PhonePageTransitionState extends State<_PhonePageTransition> {
   final ProxyAnimation _enter = ProxyAnimation();
   final ProxyAnimation _leave = ProxyAnimation();
   final ProxyAnimation _covered = ProxyAnimation();
-  final ProxyAnimation _veil = ProxyAnimation();
-  final ProxyAnimation _scrim = ProxyAnimation();
-  late final Listenable _coverTicks = Listenable.merge([
-    _covered,
-    _veil,
-    _scrim,
-  ]);
+  final _shade = ValueNotifier<double>(0);
   final ProxyAnimation _landing = ProxyAnimation();
   late final Listenable _cardTicks = Listenable.merge([_leave, _landing]);
   late final Animation<double> _opacity = isAndroidTv
       ? MaterialPhonePageTransitionsBuilder._solid.animate(_enter)
       : MaterialPhonePageTransitionsBuilder._arrive.animate(_enter);
-  late final Animation<Offset> _position = MaterialPhonePageTransitionsBuilder
-      ._slideIn
-      .animate(_enter);
+  late final Widget _surface = Builder(builder: _buildSurface);
 
   late AnimationStatus _pageStatus = widget.animation.status;
   late AnimationStatus _coverStatus = widget.secondaryAnimation.status;
@@ -471,6 +474,7 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
     super.initState();
     widget.animation.addStatusListener(_pageChanged);
     widget.secondaryAnimation.addStatusListener(_coverChanged);
+    _covered.addListener(_updateShade);
     _connect();
   }
 
@@ -508,6 +512,8 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
   void dispose() {
     widget.animation.removeStatusListener(_pageChanged);
     widget.secondaryAnimation.removeStatusListener(_coverChanged);
+    _covered.removeListener(_updateShade);
+    _shade.dispose();
     super.dispose();
   }
 
@@ -564,53 +570,60 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
             ReverseAnimation(cover),
           )
         : MaterialPhonePageTransitionsBuilder._move.animate(cover);
-    // A push hides the page below in the page colour before the new page is
-    // solid, and a pop clears it as the card leaves; TV keeps the scrim.
-    _veil.parent = isAndroidTv
-        ? kAlwaysDismissedAnimation
-        : _uncovering
-        ? MaterialPhonePageTransitionsBuilder._reveal.animate(
-            ReverseAnimation(cover),
-          )
-        : MaterialPhonePageTransitionsBuilder._hide.animate(cover);
-    _scrim.parent = isAndroidTv ? _covered : kAlwaysDismissedAnimation;
+    _updateShade();
   }
 
-  /// The way in on a wide screen, which starts no further than [_enterReach].
-  Animation<Offset>? _widePosition;
-  double? _wideShift;
-
-  Animation<Offset> _positionFor(double width) {
-    const third = MaterialPhonePageTransitionsBuilder._enterShift;
-    final reach = MaterialPhonePageTransitionsBuilder._enterReach / width;
-    if (width <= 0 || reach >= third || isAndroidTv) return _position;
-    if (_wideShift != reach) {
-      _wideShift = reach;
-      _widePosition = Tween<Offset>(
-        begin: Offset(reach, 0),
-        end: Offset.zero,
-      ).chain(MaterialPhonePageTransitionsBuilder._move).animate(_enter);
-    }
-    return _widePosition!;
+  // The veil stops changing early in a push. Keep moving the page for
+  // Hero coordinates without updating visibility or tickers again.
+  void _updateShade() {
+    final progress = widget.secondaryAnimation.value;
+    _shade.value = isAndroidTv
+        ? _covered.value
+        : _uncovering
+        ? MaterialPhonePageTransitionsBuilder._reveal.transform(1 - progress)
+        : MaterialPhonePageTransitionsBuilder._hide.transform(progress);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _RouteContent(page: widget.child, child: _surface);
+
+  Widget _buildSurface(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    double shift(double fraction, double limit) =>
+        direction *
+        (width > 0 && !isAndroidTv
+            ? math.min(fraction, limit / width)
+            : fraction);
+    final enter = shift(
+      MaterialPhonePageTransitionsBuilder._enterShift,
+      MaterialPhonePageTransitionsBuilder._enterReach,
+    );
+    final covered = shift(
+      MaterialPhonePageTransitionsBuilder._coveredShift,
+      MaterialPhonePageTransitionsBuilder._coveredReach,
+    );
     return FadeTransition(
       opacity: _opacity,
-      child: SlideTransition(
-        position: _positionFor(MediaQuery.sizeOf(context).width),
-        textDirection: Directionality.of(context),
+      child: RepaintingSlideTransition(
+        position: Tween<Offset>(
+          begin: Offset(enter, 0),
+          end: Offset.zero,
+        ).chain(MaterialPhonePageTransitionsBuilder._move).animate(_enter),
         child: _LeavingCard(
           ticks: _cardTicks,
           progress: _leave,
           landing: _landing,
           child: _CoveredPage(
-            ticks: _coverTicks,
-            amount: _covered,
-            veil: _veil,
-            scrim: _scrim,
-            child: widget.child,
+            shade: _shade,
+            child: RepaintingSlideTransition(
+              position: Tween<Offset>(
+                begin: Offset.zero,
+                end: Offset(-covered, 0),
+              ).animate(_covered),
+              child: const Builder(builder: _RouteContent.read),
+            ),
           ),
         ),
       ),
@@ -770,54 +783,34 @@ class _LeavingCard extends AnimatedWidget {
   }
 }
 
-/// A page under the one above it: moved toward the leading side by [amount],
-/// over the app's surface so no gap opens beside it, and faded to the page
-/// colour by [veil] or dimmed by [scrim].
+/// The moving page fades to the app surface, or dims under a scrim on TV.
 class _CoveredPage extends AnimatedWidget {
-  const _CoveredPage({
-    required Listenable ticks,
-    required this.amount,
-    required this.veil,
-    required this.scrim,
-    required this.child,
-  }) : super(listenable: ticks);
+  const _CoveredPage({required this.shade, required this.child})
+    : super(listenable: shade);
 
-  final Animation<double> amount;
-  final Animation<double> veil;
-  final Animation<double> scrim;
-  final Widget? child;
+  final ValueNotifier<double> shade;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final amount = this.amount.value;
-    final veil = this.veil.value;
-    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-    final width = MediaQuery.sizeOf(context).width;
-    final reach = width > 0 && !isAndroidTv
-        ? MaterialPhonePageTransitionsBuilder._coveredReach / width
-        : 1.0;
-    final shift = reach < MaterialPhonePageTransitionsBuilder._coveredShift
-        ? reach
-        : MaterialPhonePageTransitionsBuilder._coveredShift;
+    final amount = shade.value;
     final page = Theme.of(context).scaffoldBackgroundColor;
-    final tint = veil > 0
-        ? page.withValues(alpha: page.a * veil)
-        : Colors.black.withValues(
-            alpha: MaterialPhonePageTransitionsBuilder._scrim * scrim.value,
-          );
+    final tint = isAndroidTv
+        ? Colors.black.withValues(
+            alpha: MaterialPhonePageTransitionsBuilder._scrim * amount,
+          )
+        : page.withValues(alpha: page.a * amount);
+    final visible = tint.a < 1;
     return DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(color: tint),
-      // Once the veil is solid, leave the page and its backdrop filters
-      // out of the scene. Keep its layout, semantics and Hero positions.
+      // The veil can be solid long before Navigator mutes the route.
+      // Skip its paint and tickers together, keeping layout and Hero positions.
       child: Visibility.maintain(
-        visible: tint.a < 1,
+        visible: visible,
         child: ColoredBox(
-          color: amount > 0 || veil > 0 ? page : Colors.transparent,
-          child: FractionalTranslation(
-            translation: Offset(-shift * amount * direction, 0),
-            child: child,
-          ),
+          color: amount > 0 ? page : Colors.transparent,
+          child: TickerMode(enabled: visible, child: child),
         ),
       ),
     );

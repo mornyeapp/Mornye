@@ -95,7 +95,7 @@ enum _Page {
 }
 
 class _Destination {
-  const _Destination({
+  _Destination({
     required this.id,
     required this.icon,
     required this.iconColor,
@@ -104,7 +104,7 @@ class _Destination {
     required this.pageBuilder,
     this.hint,
     this.keywords = const [],
-    this.searchEntries = const [],
+    this.searchEntries,
     this.beta = false,
   });
 
@@ -126,11 +126,15 @@ class _Destination {
   /// Extra search terms for things the title does not spell out (e.g. "SAF"
   /// for the Files page), so a user can find a page by what it does.
   final List<String> keywords;
-  final List<SettingsSearchEntry> searchEntries;
+  final List<SettingsSearchEntry> Function()? searchEntries;
 
-  bool matches(SettingsSearchQuery query) {
-    return query.matches([title, subtitle, ...keywords]);
-  }
+  late final _searchText = SettingsSearchQuery.normalize([
+    title,
+    subtitle,
+    ...keywords,
+  ]);
+
+  bool matches(SettingsSearchQuery query) => query.matches(_searchText);
 }
 
 class _SearchResult {
@@ -138,6 +142,18 @@ class _SearchResult {
 
   final _Destination destination;
   final SettingsSearchEntry? entry;
+
+  static List<_SearchResult> find(
+    Iterable<_Destination> destinations,
+    SettingsSearchQuery query,
+  ) => [
+    for (final destination in destinations) ...[
+      if (destination.matches(query)) _SearchResult(destination),
+      if (destination.searchEntries case final entries?)
+        for (final entry in entries())
+          if (entry.matches(query)) _SearchResult(destination, entry),
+    ],
+  ];
 }
 
 /// Destinations that stay visually connected inside one settings card.
@@ -183,7 +199,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   bool? _cachedMornye;
   bool? _cachedHolidaySeason;
   List<_Group>? _cachedGroups;
-  String _query = '';
+  final _query = ValueNotifier('');
   late final AppRemoteConfigService _remoteConfigService =
       widget.remoteConfigService ?? AppRemoteConfigService();
 
@@ -242,6 +258,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     ShellNavigationService.unregisterSettingsDetailNavigator(this);
     _searchController.dispose();
     _searchFocusNode.dispose();
+    _query.dispose();
     super.dispose();
   }
 
@@ -269,7 +286,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       return _cachedGroups!;
     }
 
-    final searchCatalog = SettingsSearchCatalog(
+    // Opening Settings needs only the categories. Build the localized index
+    // on the first search and keep it for the lifetime of these groups.
+    late final searchCatalog = SettingsSearchCatalog(
       l10n,
       androidAudio: Platform.isAndroid,
       builtInPlayer: builtInPlayer,
@@ -304,7 +323,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         'layout',
         'grid',
       ],
-      searchEntries: searchCatalog.appearance,
+      searchEntries: () => searchCatalog.appearance,
       pageBuilder: () => const AppearanceSettingsPage(),
     );
     final playback = _Destination(
@@ -317,7 +336,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           : l10n.settingsPlaybackExternalSubtitle,
       hint: builtInPlayer ? l10n.settingsPlaybackHint : null,
       keywords: const ['player', 'audio', 'playback'],
-      searchEntries: searchCatalog.playback,
+      searchEntries: () => searchCatalog.playback,
       pageBuilder: () => const PlaybackSettingsPage(),
     );
     final lyrics = _Destination(
@@ -328,7 +347,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       subtitle: l10n.settingsLyricsSubtitle,
       hint: l10n.settingsLyricsHint,
       keywords: const ['lrc', 'synced', 'provider'],
-      searchEntries: searchCatalog.lyrics,
+      searchEntries: () => searchCatalog.lyrics,
       pageBuilder: () => const LyricsSettingsPage(),
     );
     final spoken = _Destination(
@@ -338,7 +357,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       title: l10n.settingsSpokenSection,
       subtitle: l10n.settingsSpokenSubtitle,
       keywords: const ['podcast', 'audiobook', 'episode', 'radio'],
-      searchEntries: searchCatalog.spoken,
+      searchEntries: () => searchCatalog.spoken,
       pageBuilder: () => const PodcastsSettingsPage(),
     );
     final library = _Destination(
@@ -349,7 +368,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       subtitle: l10n.settingsLocalLibrarySubtitle,
       hint: l10n.settingsLocalLibraryHint,
       keywords: const ['scan', 'local', 'duplicate'],
-      searchEntries: searchCatalog.library,
+      searchEntries: () => searchCatalog.library,
       pageBuilder: () => const LibrarySettingsPage(),
     );
     final networkStorage = _Destination(
@@ -426,7 +445,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         'service',
         'region',
       ],
-      searchEntries: searchCatalog.download,
+      searchEntries: () => searchCatalog.download,
       pageBuilder: () => const DownloadSettingsPage(),
     );
     final extensions = _Destination(
@@ -437,7 +456,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       subtitle: l10n.settingsExtensionsSubtitle,
       hint: l10n.settingsExtensionsHint,
       keywords: const ['plugin', 'provider', 'priority', 'store'],
-      searchEntries: searchCatalog.extensions,
+      searchEntries: () => searchCatalog.extensions,
       pageBuilder: () => const ExtensionsPage(),
     );
     final files = _Destination(
@@ -455,7 +474,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         'path',
         'permission',
       ],
-      searchEntries: searchCatalog.files,
+      searchEntries: () => searchCatalog.files,
       pageBuilder: () => const FilesSettingsPage(),
     );
     final metadata = _Destination(
@@ -466,7 +485,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       subtitle: l10n.settingsMetadataSubtitle,
       hint: l10n.settingsMetadataHint,
       keywords: const ['tag', 'cover', 'artwork', 'isrc', 'provider'],
-      searchEntries: searchCatalog.metadata,
+      searchEntries: () => searchCatalog.metadata,
       pageBuilder: () => const MetadataSettingsPage(),
     );
     final app = _Destination(
@@ -477,7 +496,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       subtitle: l10n.settingsAppSubtitle,
       hint: l10n.settingsAppHint,
       keywords: const ['update', 'channel', 'debug', 'logging'],
-      searchEntries: searchCatalog.app,
+      searchEntries: () => searchCatalog.app,
       pageBuilder: () => const AppSettingsPage(),
     );
     final keyboard = isDesktopPlatform
@@ -499,7 +518,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       subtitle: l10n.settingsCacheSubtitle,
       hint: l10n.settingsCacheHint,
       keywords: const ['clear', 'space', 'image', 'temp'],
-      searchEntries: searchCatalog.cache,
+      searchEntries: () => searchCatalog.cache,
       pageBuilder: () => const CacheManagementPage(),
     );
     final backup = _Destination(
@@ -509,7 +528,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       title: l10n.settingsBackup,
       subtitle: l10n.settingsBackupSubtitle,
       keywords: const ['export', 'import', 'restore', 'json'],
-      searchEntries: searchCatalog.backup,
+      searchEntries: () => searchCatalog.backup,
       pageBuilder: () => const BackupRestorePage(),
     );
     final logs = _Destination(
@@ -520,7 +539,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       subtitle: l10n.settingsLogsSubtitle,
       hint: l10n.settingsLogsHint,
       keywords: const ['debug', 'error', 'report'],
-      searchEntries: searchCatalog.logs,
+      searchEntries: () => searchCatalog.logs,
       pageBuilder: () => const LogScreen(),
     );
     final about = _Destination(
@@ -530,7 +549,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       title: l10n.settingsAbout,
       subtitle: '${l10n.aboutVersion} ${AppInfo.displayVersion}',
       keywords: const ['version', 'license', 'contributor'],
-      searchEntries: searchCatalog.about,
+      searchEntries: () => searchCatalog.about,
       pageBuilder: () => const AboutPage(),
     );
     final sources = _Group(
@@ -759,6 +778,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       settingsProvider.select((s) => s.usesBuiltInPlayer),
     );
     ref.watch(settingsProvider.select((s) => s.showsRadioTab));
+    ref.watch(holidaySeasonProvider);
     if (!Platform.isAndroid && !builtInPlayer) {
       ref.watch(settingsLinkInUseProvider);
     }
@@ -879,7 +899,11 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                   // One colour with the page beside it, never a strip.
                   child: Material(
                     color: theme.scaffoldBackgroundColor,
-                    child: Builder(builder: _buildCategoryList),
+                    child: ValueListenableBuilder(
+                      valueListenable: _query,
+                      builder: (context, value, _) =>
+                          _buildCategoryList(context, value),
+                    ),
                   ),
                 ),
               ),
@@ -980,10 +1004,10 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     );
   }
 
-  Widget _buildCategoryList(BuildContext context) {
+  Widget _buildCategoryList(BuildContext context, String value) {
     final mornye = context.isMornye;
     final theme = Theme.of(context);
-    final query = SettingsSearchQuery(_query);
+    final query = SettingsSearchQuery(value);
     final groups = _groups(context);
     final destinations = [for (final group in groups) ...group.destinations];
 
@@ -1034,8 +1058,8 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           clearTooltip: context.l10n.dialogClear,
           samplesBackdrop: false,
           compact: MornyeSettingsTheme.desktopList(context),
-          onChanged: (value) => setState(() => _query = value),
-          onClear: () => setState(() => _query = ''),
+          onChanged: (value) => _query.value = value,
+          onClear: () => _query.value = '',
         ),
       ),
       _RouteSettled(
@@ -1090,20 +1114,14 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         }
       }
     } else {
-      final matches = <_SearchResult>[
-        for (final destination in destinations) ...[
-          if (destination.matches(query)) _SearchResult(destination),
-          for (final entry in destination.searchEntries)
-            if (entry.matches(query)) _SearchResult(destination, entry),
-        ],
-      ];
+      final matches = _SearchResult.find(destinations, query);
       children.add(const SizedBox(height: 12));
       if (matches.isEmpty) {
         children.add(
           Padding(
             padding: const EdgeInsets.all(12),
             child: Text(
-              context.l10n.settingsSearchNoResults(_query.trim()),
+              context.l10n.settingsSearchNoResults(value.trim()),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -1149,20 +1167,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     );
   }
 
-  Widget _buildList(BuildContext context) {
-    final tokens = context.tokens;
-    final wideInset = wideListInset(context);
-    final query = SettingsSearchQuery(_query);
-    final groups = _groups(context);
-
-    final margin = EdgeInsets.fromLTRB(
-      tokens.gapLg + wideInset,
-      context.isMornye ? 12 : tokens.gapSm,
-      tokens.gapLg + wideInset,
-      context.isMornye ? 12 : tokens.gapSm,
-    );
-
-    final List<Widget> body;
+  Widget _listBody(
+    BuildContext context,
+    List<_Group> groups,
+    EdgeInsets margin,
+    String value,
+  ) {
+    final query = SettingsSearchQuery(value);
     if (query.isEmpty) {
       // Every Material size names its groups; a tablet in portrait and a
       // narrow window keep the phone's one column.
@@ -1201,51 +1212,58 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       // Material's taller rows leave whole groups beyond the viewport.
       // The shorter Mornye rows often fit in the viewport and its cache.
       // Building those cards up front keeps the sheet's opening frame light.
-      body = [
-        if (context.isMornye)
-          for (final group in groups) SliverToBoxAdapter(child: card(group))
-        else
-          SliverList.builder(
-            itemCount: groups.length,
-            addSemanticIndexes: false,
-            itemBuilder: (_, index) => card(groups[index]),
-          ),
-      ];
-    } else {
-      final matches = <_SearchResult>[
-        for (final group in groups)
-          for (final destination in group.destinations) ...[
-            if (destination.matches(query)) _SearchResult(destination),
-            for (final entry in destination.searchEntries)
-              if (entry.matches(query)) _SearchResult(destination, entry),
+      if (context.isMornye) {
+        return SliverMainAxisGroup(
+          slivers: [
+            for (final group in groups) SliverToBoxAdapter(child: card(group)),
           ],
-      ];
-      body = matches.isEmpty
-          ? [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(tokens.gapXl),
-                  child: Text(
-                    context.l10n.settingsSearchNoResults(_query.trim()),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            ]
-          : [
-              SliverSettingsGroup(
-                margin: margin,
-                itemCount: matches.length,
-                itemBuilder: (context, index) => _searchItemFor(
-                  matches[index],
-                  showDivider: index != matches.length - 1,
-                ),
-              ),
-            ];
+        );
+      }
+      return SliverList.builder(
+        itemCount: groups.length,
+        addSemanticIndexes: false,
+        itemBuilder: (_, index) => card(groups[index]),
+      );
     }
+
+    final matches = _SearchResult.find(
+      groups.expand((group) => group.destinations),
+      query,
+    );
+    if (matches.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.all(context.tokens.gapXl),
+          child: Text(
+            context.l10n.settingsSearchNoResults(value.trim()),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+    return SliverSettingsGroup(
+      margin: margin,
+      itemCount: matches.length,
+      itemBuilder: (context, index) => _searchItemFor(
+        matches[index],
+        showDivider: index != matches.length - 1,
+      ),
+    );
+  }
+
+  Widget _buildList(BuildContext context) {
+    final tokens = context.tokens;
+    final wideInset = wideListInset(context);
+    final groups = _groups(context);
+    final margin = EdgeInsets.fromLTRB(
+      tokens.gapLg + wideInset,
+      context.isMornye ? 12 : tokens.gapSm,
+      tokens.gapLg + wideInset,
+      context.isMornye ? 12 : tokens.gapSm,
+    );
 
     return MornyeSettingsTheme(
       child: CustomScrollView(
@@ -1271,8 +1289,8 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                 hintText: context.l10n.settingsSearchHint,
                 clearTooltip: context.l10n.dialogClear,
                 samplesBackdrop: false,
-                onChanged: (value) => setState(() => _query = value),
-                onClear: () => setState(() => _query = ''),
+                onChanged: (value) => _query.value = value,
+                onClear: () => _query.value = '',
               ),
             ),
           ),
@@ -1349,7 +1367,11 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
               ),
             ),
           ),
-          ...body,
+          ValueListenableBuilder(
+            valueListenable: _query,
+            builder: (context, value, _) =>
+                _listBody(context, groups, margin, value),
+          ),
           const NavBarSliverSpacer(),
           const SliverFillRemaining(hasScrollBody: false, child: SizedBox()),
         ],

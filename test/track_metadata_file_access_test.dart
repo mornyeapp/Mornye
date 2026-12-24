@@ -16,6 +16,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/painted_objects.dart';
+
 Future<void> _settleFileIo(WidgetTester tester) async {
   await tester.runAsync(() async {
     var idleFrames = 0;
@@ -280,11 +282,33 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
-      // The row gave its picture to the flight, which shows it until the
-      // page's own cover is decoded.
+      // The flight takes the row picture and scales it at paint time.
       expect(inRow(), findsNothing);
       expect(find.byKey(rowCover), findsOneWidget);
       expect(tester.getSize(find.byKey(rowCover)).width, greaterThan(56));
+
+      final corners = find
+          .ancestor(of: find.byKey(rowCover), matching: find.byType(ClipRRect))
+          .first;
+      final clip = tester.widget<ClipRRect>(corners);
+      final width = tester.getSize(corners).width;
+      final initialRadius = clip.clipper!
+          .getClip(tester.getSize(corners))
+          .tlRadiusX;
+      final artwork = tester.renderObject(find.byKey(rowCover));
+      final painted = await paintedObjects(() async {
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.widget<ClipRRect>(corners), same(clip));
+        }
+      });
+      expect(painted, isNotEmpty);
+      expect(painted, isNot(contains(artwork)));
+      expect(tester.getSize(corners).width, greaterThan(width));
+      expect(
+        clip.clipper!.getClip(tester.getSize(corners)).tlRadiusX,
+        isNot(initialRadius),
+      );
 
       await tester.pumpAndSettle();
       expect(find.byKey(rowCover), findsNothing);
@@ -358,6 +382,9 @@ void main() {
       );
 
       await tester.tap(find.byKey(row));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(find.byKey(rowCover), findsOneWidget);
       await tester.pumpAndSettle();
       // Landed with no picture of its own yet, the cover keeps the row's
       // instead of going empty.
@@ -368,6 +395,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(inRow(), findsOneWidget);
       expect(find.byKey(rowCover), findsOneWidget);
+
+      // Reverse a second flight before the larger cover can land.
+      await tester.tap(find.byKey(row));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 64));
+      expect(inRow(), findsNothing);
+      Navigator.of(tester.element(find.byType(TrackMetadataScreen))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byKey(rowCover), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(inRow(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

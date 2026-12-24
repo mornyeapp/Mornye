@@ -112,11 +112,13 @@ class PlayerCompactBar extends ConsumerWidget {
         builder: (context, preview, _) => Consumer(
           builder: (context, ref, _) {
             final visible = TickerMode.valuesOf(context).enabled;
-            final position = visible
-                ? ref.watch(playbackPositionProvider)
-                : ref.read(playbackPositionProvider);
+            final seconds = preview != null
+                ? preview.inSeconds
+                : visible
+                ? ref.watch(playbackPositionProvider.select((p) => p.inSeconds))
+                : ref.read(playbackPositionProvider).inSeconds;
             return ScrubTime(
-              formatClock((preview ?? position).inSeconds),
+              formatClock(seconds),
               style: timeStyle,
               scrubbing: preview != null,
               alignment: Alignment.centerLeft,

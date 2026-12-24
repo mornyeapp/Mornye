@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_history.dart';
+import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_directory_provider.dart';
@@ -15,6 +16,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
+import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_directory_index.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -25,11 +27,15 @@ import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
+import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/counting_list.dart';
 import 'support/fixed_settings.dart';
+import 'support/hero_search.dart';
+import 'support/scroll_rebuilds.dart';
 import 'support/tooltip_finder.dart';
 
 class _Playback extends PlaybackController {
@@ -64,7 +70,7 @@ UnifiedLibraryItem _item(String id) => UnifiedLibraryItem.fromDownloadHistory(
     trackName: 'Song $id',
     artistName: 'Artist',
     albumName: 'Album',
-    filePath: _paths[id]!,
+    filePath: _paths[id] ?? '$_root/$id.flac',
     service: 'example-provider',
     downloadedAt: DateTime(2026, 10, 24),
   ),
@@ -79,10 +85,12 @@ LibraryDirectoryIndex _index([Map<String, String>? paths]) =>
 Future<_Playback> _pump(
   WidgetTester tester, {
   LibraryDirectoryIndex? index,
+  List<UnifiedLibraryItem>? songs,
   UnifiedLibraryItem Function(String id) song = _item,
   Widget? home,
   bool mornye = false,
   bool desktop = false,
+  bool openDetails = false,
 }) async {
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
@@ -93,17 +101,21 @@ Future<_Playback> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        // These tests play songs with a tap on the row.
         settingsProvider.overrideWith(
           () => FixedSettingsNotifier(
-            const AppSettings(librarySongTap: AppSettings.librarySongTapPlay),
+            openDetails
+                ? const AppSettings()
+                : const AppSettings(
+                    librarySongTap: AppSettings.librarySongTapPlay,
+                  ),
           ),
         ),
         libraryDirectoryIndexProvider.overrideWith(
           (ref) async => index ?? _index(),
         ),
         libraryDirectoryItemsLoaderProvider.overrideWithValue(
-          (tracks) async => [for (final track in tracks) song(track.id)],
+          (tracks) async =>
+              songs ?? [for (final track in tracks) song(track.id)],
         ),
         currentMediaItemProvider.overrideWithBuild(
           (ref, notifier) => Stream.value(null),
@@ -212,6 +224,103 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LibraryTrackSelectionBar), findsNothing);
     expect(find.byType(LibraryDirectoryView), findsOneWidget);
+  });
+
+  testWidgets('scroll and selection leave distant folder songs alone', (
+    tester,
+  ) async {
+    const count = 3000;
+    final songs = CountingList([for (var i = 0; i < count; i++) _item('$i')]);
+    await _pump(
+      tester,
+      songs: songs,
+      index: _index({for (var i = 0; i < count; i++) '$i': '$_root/$i.flac'}),
+    );
+    final openingReads = songs.reads;
+    await expectStableTitlesWhileScrolling(tester, {'Song 3', 'Song 4'});
+    await tester.longPress(find.widgetWithText(TrackCard, 'Song 4'));
+    await tester.pumpAndSettle();
+    songs.reads = 0;
+    await tester.tap(find.widgetWithText(TrackCard, 'Song 3'));
+    await tester.pumpAndSettle();
+    final bar = tester.widget<LibraryTrackSelectionBar>(
+      find.byType(LibraryTrackSelectionBar),
+    );
+    final actions = bar.playbackActions! as LibrarySelectionPlaybackActions;
+    expect(actions.items.map((item) => item.trackName), ['Song 3', 'Song 4']);
+    expect([openingReads, songs.reads], everyElement(lessThan(200)));
+    expectHeroSearchSkipsList(tester, find.byType(LibraryDirectoryView));
+  });
+
+  testWidgets('folder details reuse their swipe list on the next tap', (
+    tester,
+  ) async {
+    const count = 3000;
+    final songs = CountingList([for (var i = 0; i < count; i++) _item('$i')]);
+    await _pump(
+      tester,
+      openDetails: true,
+      songs: songs,
+      index: _index({for (var i = 0; i < count; i++) '$i': '$_root/$i.flac'}),
+    );
+    Future<int> visit(int index) async {
+      songs.reads = 0;
+      await tester.tap(find.text('Song $index'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 96));
+      await tester.pumpAndSettle();
+      final details = find.byType(TrackMetadataScreen);
+      final page = tester.widget<TrackMetadataScreen>(details);
+      expect(page.navigationIndex, index);
+      expect(page.historyNavigationItems, hasLength(count));
+      expect(page.historyNavigationItems![index].id, '$index');
+      Navigator.of(tester.element(details)).pop();
+      await tester.pumpAndSettle();
+      expect(details, findsNothing);
+      return songs.reads;
+    }
+
+    final first = await visit(2);
+    final second = await visit(4);
+    expect(first, lessThanOrEqualTo(count));
+    expect(second, 0);
+  });
+
+  testWidgets('two fast taps in a mixed folder open only the last song', (
+    tester,
+  ) async {
+    final local = UnifiedLibraryItem.fromLocalLibrary(
+      LocalLibraryItem(
+        id: 'local',
+        trackName: 'Local song',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: '$_root/local.flac',
+        scannedAt: DateTime(2026),
+      ),
+    );
+    await _pump(
+      tester,
+      openDetails: true,
+      songs: [_item('loose'), local],
+      index: _index({'loose': _paths['loose']!, 'local': local.filePath}),
+    );
+    await tester.tap(find.text('Song loose'));
+    await tester.tap(find.text('Local song'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 96));
+    await tester.pumpAndSettle();
+    final details = find.byType(TrackMetadataScreen, skipOffstage: false);
+    expect(details, findsOneWidget);
+    final page = tester.widget<TrackMetadataScreen>(details);
+    expect(page.localItem?.id, 'local');
+    expect(page.localNavigationItems, isNull);
+    expect(page.historyNavigationItems, isNull);
+    expect(page.navigationIndex, isNull);
+    Navigator.of(tester.element(details)).pop();
+    await tester.pumpAndSettle();
+    expect(details, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a held finger slides over songs to select them', (tester) async {
@@ -404,6 +513,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(rebuilt(relabeled), count);
     expect(find.text('Song 0'), findsOneWidget);
+    expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), 'Song 2999');
+    await tester.pumpAndSettle();
+    expect(rows().single.title, 'Song 2999');
+    expect(find.byType(LibraryTrackSelectionBar), findsNothing);
   });
 
   testWidgets('desktop browses a cover grid into album-style folder pages', (

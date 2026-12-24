@@ -435,18 +435,6 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
     final inset = widget.inset;
     final l10n = context.l10n;
     final showPlayer = ref.watch(playerUiEnabledProvider);
-    // The music card is for songs; spoken items have their own shelf.
-    final hasMediaItem =
-        showPlayer &&
-        ref.watch(
-          currentMediaItemProvider.select(
-            (s) => s.value != null && mediaKindOf(s.value).isSong,
-          ),
-        );
-    // Only values: a reload's loading state shows the previous one.
-    final hasResume =
-        showPlayer &&
-        ref.watch(playbackResumeProvider.select((s) => s.value != null));
     final mornye = context.isMornye;
     // Without a listening record the day's albums take On repeat's place.
     // Mornye's Top Picks offer the first of them either way.
@@ -472,15 +460,27 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
     final refreshed = _homeRefreshed(context);
     final covers = _homeDesktop(context);
     final playerShows = materialPhone || covers;
-    final playerLoaded =
-        playerShows &&
+    final offersContinue =
         showPlayer &&
-        ref.watch(currentMediaItemProvider.select((s) => s.value != null));
-    final showContinue =
-        (playerShows
-            ? hasResume && !playerLoaded
-            : hasMediaItem || hasResume) &&
         ref.watch(settingsProvider.select((s) => s.homeContinueListening));
+    final hasResume =
+        offersContinue &&
+        ref.watch(playbackResumeProvider.select((s) => s.value != null));
+    // Without a session to offer, loading or closing the phone's player
+    // changes no shelf. Elsewhere only a song can supply the music card.
+    final showContinue =
+        offersContinue &&
+        (playerShows
+            ? hasResume &&
+                  !ref.watch(
+                    currentMediaItemProvider.select((s) => s.value != null),
+                  )
+            : hasResume ||
+                  ref.watch(
+                    currentMediaItemProvider.select(
+                      (s) => s.value != null && mediaKindOf(s.value).isSong,
+                    ),
+                  ));
 
     // From 840dp a tablet sets the player beside the Shortcuts, its pins
     // shown apart.
@@ -529,6 +529,9 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         return ref.watch(provider.select((s) => hasContent(s.value)));
       }
 
+      bool hasItems<T>(ProviderListenable<AsyncValue<List<T>>> provider) =>
+          populated(provider, (items) => items?.isNotEmpty ?? false);
+
       final hasRecentlyAdded =
           reads(HomeSection.recentlyAdded) &&
           populated(
@@ -537,9 +540,7 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           );
       // What was heard and the mixes built from it belong to the built-in
       // player; with another app playing, Home keeps to the Library.
-      final onRepeat = showPlayer && reads(HomeSection.onRepeat)
-          ? shelf(loads, homeOnRepeatProvider) ?? const <HomeRepeatTrack>[]
-          : const <HomeRepeatTrack>[];
+      final readsRepeat = showPlayer && reads(HomeSection.onRepeat);
       // A computer's Top Picks are its mixes section.
       final picks = covers ? HomeSection.mixes : HomeSection.topPicks;
       final takesPicks = mornye || covers && showPlayer;
@@ -559,22 +560,13 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
       final libraryAlbums = recordsListening
           ? const <LibraryBrowseEntry>[]
           : dayAlbums.skip(pickedAlbums.length).toList();
-      final mixes = showPlayer && !mornye && reads(HomeSection.mixes)
-          ? shelf(loads, libraryMixesProvider)
-          : null;
+      final readsMixes = showPlayer && !mornye && reads(HomeSection.mixes);
       final readsReleases =
           reads(HomeSection.newReleases) ||
           mornye && reads(HomeSection.topPicks);
       final hasReleases =
-          readsReleases &&
-          populated(
-            homeNewReleasesProvider,
-            (releases) => releases?.isNotEmpty ?? false,
-          ) &&
-          !offline;
-      final recommended = reads(HomeSection.recommended)
-          ? shelf(loads, homeRecommendationsProvider) ?? const <Track>[]
-          : const <Track>[];
+          readsReleases && hasItems(homeNewReleasesProvider) && !offline;
+      final readsRecommendations = reads(HomeSection.recommended);
 
       // Shown or not, played albums keep the Continue listening card away.
       final readsRecentlyPlayed =
@@ -626,6 +618,15 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         ]);
       }
       if (covers) {
+        // Desktop lays out the covers here. Other layouts only need to
+        // know whether to mount a shelf, which watches its own items.
+        final mixes = readsMixes ? shelf(loads, libraryMixesProvider) : null;
+        final recommended = readsRecommendations
+            ? shelf(loads, homeRecommendationsProvider) ?? const <Track>[]
+            : const <Track>[];
+        final onRepeat = readsRepeat
+            ? shelf(loads, homeOnRepeatProvider) ?? const <HomeRepeatTrack>[]
+            : const <HomeRepeatTrack>[];
         // The first read of a shown section holds its place.
         bool holds(
           HomeSection section,
@@ -845,12 +846,12 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           HomeSection.hiRes: _HomeHiResSection(inset: inset),
         // Built after startup settles when nothing is cached: the sections'
         // size animation opens its space rather than letting it jump in.
-        if (!mornye && mixes != null && mixes.isNotEmpty)
+        if (readsMixes && hasItems(libraryMixesProvider))
           HomeSection.mixes: _HomeSection(
             title: l10n.homeMixesForYou,
             inset: inset,
             shelf: true,
-            child: _HomeMixesShelf(mixes: mixes, inset: inset),
+            child: _HomeMixesShelf(inset: inset),
           ),
         if (hasRecentlyAdded)
           HomeSection.recentlyAdded: _HomeSection(
@@ -885,16 +886,24 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           ),
         if (readsUnfinished && _HomeUnfinishedSection.hasContent(ref))
           HomeSection.unfinished: _HomeUnfinishedSection(inset: inset),
-        if (recommended.isNotEmpty && !offline)
+        if (readsRecommendations &&
+            hasItems(homeRecommendationsProvider) &&
+            !offline)
           HomeSection.recommended: _HomeSection(
             title: l10n.homeRecommendedForYou,
             inset: inset,
             shelf: true,
             onShowAll: () =>
                 pushPage<void>(context, (_) => const _HomeRecommendedPage()),
-            child: _HomeRecommendationsShelf(
-              tracks: recommended,
-              inset: mornye ? inset + 8 : inset,
+            child: Consumer(
+              builder: (context, ref, _) => _HomeRecommendationsShelf(
+                tracks:
+                    ref.watch(
+                      homeRecommendationsProvider.select((s) => s.value),
+                    ) ??
+                    const <Track>[],
+                inset: mornye ? inset + 8 : inset,
+              ),
             ),
           ),
         if (hasReleases)
@@ -908,15 +917,12 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             ),
             child: _HomeNewReleasesShelf(inset: mornye ? inset + 8 : inset),
           ),
-        if (onRepeat.isNotEmpty)
+        if (readsRepeat && hasItems(homeOnRepeatProvider))
           HomeSection.onRepeat: _HomeSection(
             title: l10n.homeOnRepeat,
             inset: inset,
             shelf: true,
-            child: _HomeOnRepeatShelf(
-              tracks: onRepeat,
-              inset: mornye ? inset + 8 : inset,
-            ),
+            child: _HomeOnRepeatShelf(inset: mornye ? inset + 8 : inset),
           )
         else if (libraryAlbums.isNotEmpty)
           HomeSection.onRepeat: _HomeSection(
@@ -2852,13 +2858,15 @@ class _HomeLibraryTile extends StatelessWidget {
 }
 
 class _HomeOnRepeatShelf extends ConsumerWidget {
-  const _HomeOnRepeatShelf({required this.tracks, required this.inset});
+  const _HomeOnRepeatShelf({required this.inset});
 
-  final List<HomeRepeatTrack> tracks;
   final double inset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tracks =
+        ref.watch(homeOnRepeatProvider.select((s) => s.value)) ??
+        const <HomeRepeatTrack>[];
     final colorScheme = Theme.of(context).colorScheme;
     return _HomeShelfSize(
       inset: inset,
@@ -3051,14 +3059,16 @@ void _homePlayRepeatTracks(
 
 /// The day's mixes of the Library's own songs, larger than the other
 /// shelves' covers so the four-album collages stay legible.
-class _HomeMixesShelf extends StatelessWidget {
-  const _HomeMixesShelf({required this.mixes, required this.inset});
+class _HomeMixesShelf extends ConsumerWidget {
+  const _HomeMixesShelf({required this.inset});
 
-  final List<LibraryMixView> mixes;
   final double inset;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mixes =
+        ref.watch(libraryMixesProvider.select((s) => s.value)) ??
+        const <LibraryMixView>[];
     // A Mornye computer's shelves are as large as the reference app's.
     final coverSize = _homeCompactText(context)
         ? _homeMornyeDesktopCoverSize

@@ -54,6 +54,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/music_player_service.dart'
     show readPlaybackFileMetadataWithRetry;
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/ffmpeg_conversion.dart';
 import 'package:mornye/services/ffmpeg_metadata.dart';
 import 'package:mornye/services/ffmpeg_models.dart';
@@ -119,6 +120,7 @@ import 'package:mornye/widgets/audio_analysis_widget.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitBadge;
 import 'package:mornye/widgets/hires_check_card.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
+import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/open_on_platform_sheet.dart';
@@ -177,6 +179,58 @@ class _EmbeddedCoverPreviewCacheEntry {
     this.sourceValidationToken,
     this.dimensions,
   });
+}
+
+/// The file timestamp only matters on return. Start it beside the cover
+/// lookup so a slow document provider cannot hold up the opening animation.
+Future<void> openDownloadedTrackDetails(
+  BuildContext context,
+  DownloadHistoryItem item, {
+  List<DownloadHistoryItem>? navigationItems,
+  int? navigationIndex,
+  String? coverHeroTag,
+  VoidCallback? onCoverChanged,
+  bool Function()? canOpen,
+}) async {
+  final navigator = Navigator.of(context);
+  final tabPage = ShellNavigationService.visibleTabPage(navigator);
+  final origin = tabPage ?? ModalRoute.of(context);
+  final before = DownloadedEmbeddedCoverResolver.readFileModTimeMillis(
+    item.filePath,
+  );
+  await prepareTrackDetailsCover(
+    context,
+    item.filePath,
+    fallback: item.coverUrl,
+    downloaded: true,
+  );
+  if (!context.mounted ||
+      !(canOpen?.call() ?? true) ||
+      (tabPage != null &&
+          navigator != ShellNavigationService.activeTabNavigator()) ||
+      !TickerMode.getValuesNotifier(context).value.enabled ||
+      origin?.isCurrent == false) {
+    return;
+  }
+  final route = slidePageRoute<bool>(
+    page: TrackMetadataScreen(
+      item: item,
+      historyNavigationItems: navigationItems,
+      navigationIndex: navigationIndex,
+      coverHeroTag: coverHeroTag,
+    ),
+  );
+  final edited = await navigator.push(route);
+  if (route is TransitionRoute<bool>) await route.completed;
+  if (!context.mounted) return;
+  final previousTime = edited == true ? null : await before;
+  if (!context.mounted) return;
+  await DownloadedEmbeddedCoverResolver.scheduleRefreshForPath(
+    item.filePath,
+    beforeModTime: previousTime,
+    force: edited == true,
+    onChanged: onCoverChanged,
+  );
 }
 
 class TrackMetadataScreen extends ConsumerStatefulWidget {
@@ -343,15 +397,12 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
         _fileAccess = const FileAccessMissing();
       });
     });
-    // Read after the first frame: Hero lays the page out offstage in it,
-    // where the route reports its entrance as already done.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _watchEntrance());
     unawaited(_checkFile());
   }
 
-  void _watchEntrance() {
-    if (!mounted) return;
-    final entrance = ModalRoute.of(context)?.animation;
+  void _watchEntrance(ModalRoute<Object?>? route) {
+    if (!mounted || _entrance != null || _entered.isCompleted) return;
+    final entrance = route?.animation;
     if (entrance == null || !entrance.isAnimating) {
       _endEntrance();
       return;
@@ -884,7 +935,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       child: _buildAnimatedTrackContent(context, ref, colorScheme),
     );
 
-    return GestureDetector(
+    final page = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragEnd: _handleHorizontalDragEnd,
       child: Scaffold(
@@ -919,6 +970,21 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
           ],
         ),
       ),
+    );
+    // Only this builder needs the route. Opening a menu or an editor
+    // changes isCurrent and must not rebuild the whole song underneath.
+    return Builder(
+      builder: (context) {
+        if (!_entered.isCompleted && _entrance == null) {
+          final route = ModalRoute.of(context);
+          // Hero first lays the page out offstage, where the entrance
+          // appears complete. Check the animation after that frame.
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _watchEntrance(route),
+          );
+        }
+        return page;
+      },
     );
   }
 

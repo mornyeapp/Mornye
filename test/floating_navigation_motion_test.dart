@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderClipRRect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -87,7 +88,9 @@ void main() {
     final previous = debugOnRebuildDirtyWidget;
     debugOnRebuildDirtyWidget = (element, builtOnce) {
       previous?.call(element, builtOnce);
-      if (element.widget is Tooltip || element.widget is ExpressivePressable) {
+      if (element.widget is Tooltip ||
+          element.widget is ExpressivePressable ||
+          element.widget is InkWell) {
         builds++;
       }
     };
@@ -99,6 +102,60 @@ void main() {
     expect(builds, 0);
     await tester.pumpAndSettle();
     expect(find.text('Search'), findsOneWidget);
+  });
+
+  testWidgets('switching tabs keeps the other destinations intact', (
+    tester,
+  ) async {
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(_bar(index));
+    await tester.pumpAndSettle();
+    final radio = find.ancestor(
+      of: find.byIcon(Icons.radio),
+      matching: find.byType(InkWell),
+    );
+    final ink = tester.widget<InkWell>(radio);
+    for (final icon in [Icons.library_music, Icons.home]) {
+      await tester.tap(find.byIcon(icon));
+      await tester.pumpAndSettle();
+      expect(tester.widget<InkWell>(radio), same(ink));
+    }
+    // A retained button still calls the latest selection handler.
+    final replacement = ValueNotifier(0);
+    addTearDown(replacement.dispose);
+    await tester.pumpWidget(_bar(replacement));
+    await tester.tap(radio);
+    await tester.pumpAndSettle();
+    expect(replacement.value, 2);
+    expect(index.value, 0);
+    expect(find.text('Radio'), findsOneWidget);
+  });
+
+  testWidgets('the moving pill leaves the bar surface painted', (tester) async {
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(_bar(index));
+    await tester.pumpAndSettle();
+    final clip = tester.renderObject<RenderClipRRect>(
+      find.descendant(
+        of: find.byType(FloatingChromeSurface),
+        matching: find.byType(ClipRRect),
+      ),
+    );
+    for (final icon in [Icons.library_music, Icons.home]) {
+      await tester.tap(find.byIcon(icon));
+      await tester.pump();
+      final start = tester.getRect(_pill());
+      final fill = clip.debugLayer!.firstChild;
+      expect(fill, isNotNull);
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(clip.debugLayer!.firstChild, same(fill));
+      }
+      expect(tester.getRect(_pill()), isNot(start));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('settled labels stay still as the back of the pill lands', (

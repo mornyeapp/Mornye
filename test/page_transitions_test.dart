@@ -8,6 +8,9 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
+import 'package:mornye/utils/android_tv.dart' show debugAndroidTvOverride;
+
+import 'support/painted_objects.dart';
 
 final _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -275,6 +278,7 @@ void main() {
       const key = Key('covered page');
       final title = ValueNotifier('home');
       addTearDown(title.dispose);
+      var ticks = 0;
       await _pumpApp(
         tester,
         material.copyWith(
@@ -285,9 +289,17 @@ void main() {
         home: RepaintBoundary(
           key: key,
           child: Scaffold(
-            body: ValueListenableBuilder(
-              valueListenable: title,
-              builder: (_, value, _) => Text(value),
+            body: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(seconds: 1),
+              builder: (_, value, child) {
+                ticks++;
+                return child!;
+              },
+              child: ValueListenableBuilder(
+                valueListenable: title,
+                builder: (_, value, _) => Text(value),
+              ),
             ),
           ),
         ),
@@ -304,24 +316,100 @@ void main() {
       await _frames(tester, 2);
       expect(_shownBelow(tester, 'home'), opaque ? 0 : greaterThan(0));
       var framesInScene = 0;
-      for (var frame = 0; frame < 32; frame++) {
-        await tester.pump(const Duration(microseconds: 8333));
-        if (page.debugLayer!.attached) framesInScene++;
-      }
+      ticks = 0;
+      final before = tester.getTopLeft(find.text('home'));
+      final built = await builtWidgets(() async {
+        for (var frame = 0; frame < 32; frame++) {
+          await tester.pump(const Duration(microseconds: 8333));
+          if (page.debugLayer!.attached) framesInScene++;
+        }
+      });
+      // Geometry still moves for Hero lookups, even under a solid veil.
+      expect(tester.getTopLeft(find.text('home')).dx, lessThan(before.dx));
+      expect(
+        (
+          built.where((type) => type == Visibility).length,
+          built.where((type) => type == SlideTransition).length,
+        ),
+        (0, 0),
+      );
       expect(find.text('home'), findsOneWidget);
       expect(framesInScene, opaque ? 0 : 32);
+      expect(ticks, opaque ? 0 : 32);
 
       title.value = 'updated';
       await tester.pumpAndSettle();
       _navigatorKey.currentState!.pop();
+      ticks = 0;
       await tester.pump();
       await _frames(tester, 1);
       expect(page.debugLayer!.attached, isTrue);
+      expect(ticks, greaterThan(0));
       expect(find.text('updated'), findsOneWidget);
       expect(tester.state(find.byType(Scaffold).first), same(home));
       await tester.pumpAndSettle();
     });
   }
+
+  for (final tv in [false, true]) {
+    testWidgets('Material Android slides from the left in RTL (TV: $tv)', (
+      tester,
+    ) async {
+      debugAndroidTvOverride = tv;
+      addTearDown(() => debugAndroidTvOverride = null);
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: _navigatorKey,
+          theme: material.copyWith(platform: TargetPlatform.android),
+          builder: (_, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child!),
+          home: const Scaffold(body: Text('home')),
+        ),
+      );
+      final pages = find.byType(Scaffold);
+      final center = tester.getCenter(pages).dx;
+      _push('page');
+      await tester.pump();
+      await _frames(tester, 5);
+      expect(tester.getCenter(pages.last).dx, lessThan(center));
+      expect(tester.getCenter(pages.first).dx, greaterThan(center));
+      expect(_shownBelow(tester, 'home'), tv ? greaterThan(0) : 0);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(pages).dx, center);
+      _navigatorKey.currentState!.pop();
+      await tester.pump();
+      await _frames(tester, 7);
+      expect(tester.getCenter(pages.last).dx, lessThan(center));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(pages).dx, center);
+    });
+  }
+
+  testWidgets('interrupting a Material phone push resumes the covered page', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
+    final home = tester.element(find.text('home'));
+    for (var i = 0; i < 2; i++) {
+      _push('page');
+      await tester.pump();
+      await _frames(tester, 6);
+      expect(_shownBelow(tester, 'home'), 0);
+      expect(TickerMode.getValuesNotifier(home).value.enabled, isFalse);
+
+      _navigatorKey.currentState!.pop();
+      await tester.pump();
+      await _frames(tester, 4);
+      expect(_shownBelow(tester, 'home'), greaterThan(0));
+      expect(TickerMode.getValuesNotifier(home).value.enabled, isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('page'), findsNothing);
+    }
+  });
 
   testWidgets('a Material phone push lands as the card a pop leaves as', (
     tester,

@@ -288,6 +288,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   }
 
   ({String? cover, int minutes})? _headerSummary;
+  late final _playbackRows = PlaybackRowIndex(_rowKey);
   final _quality = AlbumQualityCache<UnifiedLibraryItem>((item) => item);
 
   ({String? cover, int minutes}) get _summary {
@@ -493,7 +494,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
               else if (isDesktopPlatform)
                 _buildDesktopTable(context, ids)
               else
-                _buildTrackList(context),
+                // Song rows have no flying covers to find on a route change.
+                HeroMode(enabled: false, child: _buildTrackList(context)),
             ],
           ),
         ],
@@ -684,13 +686,9 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
           : Consumer(
               builder: (context, ref, _) {
                 final isCurrent = ref.watch(
-                  currentMediaItemProvider.select((state) {
-                    final current = state.value;
-                    return current != null &&
-                        _items.any(
-                          (item) => mediaItemPlaysRow(current, _rowKey(item)),
-                        );
-                  }),
+                  currentMediaItemProvider.select(
+                    (state) => _playbackRows.contains(_items, state.value),
+                  ),
                 );
                 final isPlaying =
                     isCurrent && ref.watch(playbackPlayingProvider);

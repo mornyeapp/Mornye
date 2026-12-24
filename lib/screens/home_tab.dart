@@ -253,7 +253,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
     with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
   bool get _showsSearch => widget.mode == HomeTabMode.search;
   bool get _showsHome => widget.mode == HomeTabMode.browse;
-  final _historySnapshot = TrackHistorySnapshot();
+  var _historySnapshot = TrackHistorySnapshot();
   final _urlController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final _homeScrollController = ScrollController();
@@ -288,6 +288,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
   bool get _compactSearchField => context.isMornye && isDesktopPlatform;
 
   bool _embeddedCoverRefreshScheduled = false;
+  int _recentOpenGeneration = 0;
   List<Extension>? _thumbnailSizesExtensionsCache;
   bool _isCsvImporting = false;
   final Set<String> _activeCoverDownloads = <String>{};
@@ -387,7 +388,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
     if (oldWidget.mode == widget.mode) return;
     if (_showsSearch) {
       _listenForSearch();
-      if (ShellNavigationService.hasPendingSearchQuery) _focusSearchFromShell();
     } else {
       _stopListeningForSearch();
     }
@@ -599,10 +599,20 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   void _onSearchFocusChanged() {
+    if (_searchFocusNode.hasFocus) _recentOpenGeneration++;
     // The Mornye desktop Search page shows recent items independently of
     // focus. Let TextField handle its cursor/keyboard without rebuilding the
     // entire results page each time navigation focuses or unfocuses it.
     if (_offersLibraryScope) return;
+    // With the submitted results still in view, focus changes only the
+    // cursor. Leave the results and the field's Clear action in place.
+    if (_activeSearchInput == _lastSearchText &&
+        ref.read(trackProvider).tracks.isNotEmpty) {
+      if (!_searchFocusNode.hasFocus) {
+        ref.read(trackProvider.notifier).setShowingRecentAccess(false);
+      }
+      return;
+    }
     if (mounted) {
       setState(() {});
     }
@@ -612,18 +622,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   bool _searchFocusScheduled = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Material may still be fading out the previous tab when the request
-    // arrives. Pick it up when Search mounts or becomes visible again.
-    if (_showsSearch &&
-        TickerMode.valuesOf(context).enabled &&
-        ShellNavigationService.hasPendingSearchQuery) {
-      _focusSearchFromShell();
-    }
-  }
 
   void _focusSearchFromShell() {
     if (!_showsSearch || _searchFocusScheduled) return;
@@ -674,7 +672,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       _searchBucketsSourceTracks = null;
       _searchBucketsCache = null;
       _invalidateSearchSortCaches();
-      _historySnapshot.update(const []);
+      _historySnapshot = TrackHistorySnapshot();
     }
     if (previous != null &&
         !next.hasContent &&
@@ -708,6 +706,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
     final text = _urlController.text.trim();
     // A selection change alone should keep the current results.
     if (text == _lastSearchText) return;
+    _recentOpenGeneration++;
     final wasEmpty = _lastSearchText.isEmpty;
     _lastSearchText = text;
 
@@ -802,9 +801,12 @@ class _HomeTabState extends ConsumerState<HomeTab>
     final searchKey =
         '${searchProvider ?? 'default'}:$query:${selectedFilter ?? 'all'}';
     if (_lastSearchQuery == searchKey) {
-      _activeSearchInput = query;
       ref.read(trackProvider.notifier).setSearchText(query.trim().isNotEmpty);
-      if (mounted) setState(() {});
+      // Enter can confirm a live search whose results are already showing.
+      // Only a query edited away and back needs to become active again.
+      if (_activeSearchInput != query) {
+        setState(() => _activeSearchInput = query);
+      }
       return;
     }
     _lastSearchQuery = searchKey;
@@ -1066,27 +1068,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
           )
         : (isInitialized: true, error: null);
 
-    // The feed belongs to Search: Home is the person's own page.
-    final hasExploreContent =
-        _showsSearch &&
-        ref.watch(exploreProvider.select((s) => s.sections.isNotEmpty));
-    final explorePending =
-        _showsSearch &&
-        ref.watch(
-          exploreProvider.select(
-            (s) => s.isLoading || (s.lastFetched == null && s.error == null),
-          ),
-        );
-    final hasHomeFeedExtension =
-        _showsSearch && ref.watch(homeFeedExtensionProvider) != null;
-    final homeFeedDisabled =
-        _showsSearch &&
-        ref.watch(
-          settingsProvider.select(
-            (s) => s.homeFeedProvider == AppSettings.homeFeedProviderOff,
-          ),
-        );
-
     final colorScheme = Theme.of(context).colorScheme;
     final isSearchFocused = _showsSearch && _searchFocusNode.hasFocus;
     // A short query already searched with Enter shows its results.
@@ -1106,9 +1087,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
         !hasActualResults &&
         !isLoading &&
         searchError == null;
-    final isShowingRecentAccess =
-        _showsSearch &&
-        ref.watch(trackProvider.select((s) => s.isShowingRecentAccess));
     final screenHeight = MediaQuery.heightOf(context);
 
     final isSearchProviderLoading =
@@ -1118,6 +1096,31 @@ class _HomeTabState extends ConsumerState<HomeTab>
       extensions,
     );
     final searchToolbar = _offersLibraryScope;
+    final canShowRecentAccess =
+        _showsSearch &&
+        !isLoading &&
+        (hasShortSearchInput || !hasActiveSearchSurface);
+    // A late feed changes the empty page or recents, never a submitted result.
+    final followFeed = _showsSearch && (!hasSearchInput || canShowRecentAccess);
+    final hasExploreContent =
+        followFeed &&
+        ref.watch(exploreProvider.select((s) => s.sections.isNotEmpty));
+    final explorePending =
+        followFeed &&
+        ref.watch(
+          exploreProvider.select(
+            (s) => s.isLoading || (s.lastFetched == null && s.error == null),
+          ),
+        );
+    final hasHomeFeedExtension =
+        followFeed && ref.watch(homeFeedExtensionProvider) != null;
+    final homeFeedDisabled =
+        followFeed &&
+        ref.watch(
+          settingsProvider.select(
+            (s) => s.homeFeedProvider == AppSettings.homeFeedProviderOff,
+          ),
+        );
     // Search opens on the feed when one shows or may still arrive. The
     // Mornye desktop page turns it into Browse tiles instead.
     final feedExpected =
@@ -1137,19 +1140,14 @@ class _HomeTabState extends ConsumerState<HomeTab>
         !hasExploreContent;
     // Recent searches wait for the field while a feed fills the page; without
     // one, and on the Mornye desktop page, they are what Search opens on.
-    final recentModeRequested =
-        searchToolbar ||
-        isShowingRecentAccess ||
-        isSearchFocused ||
-        (_showsSearch && !feedExpected && !nothingToSearch);
+    // Only follow the flag for Back while recent items can appear. Clearing
+    // it as the keyboard closes must leave an answered search in place.
     final showRecentAccess =
-        recentModeRequested &&
-        (!hasSearchInput ||
-            hasShortSearchInput ||
-            (!hasActualResults &&
-                !hasSearchError &&
-                !hasActiveSearchSurface)) &&
-        !isLoading;
+        canShowRecentAccess &&
+        (searchToolbar ||
+            isSearchFocused ||
+            (!feedExpected && !nothingToSearch) ||
+            ref.watch(trackProvider.select((s) => s.isShowingRecentAccess)));
     final hasResults =
         hasSearchInput || hasActualResults || isLoading || showRecentAccess;
     final showExplore =
@@ -1202,9 +1200,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
         : null;
 
     if (hasActualResults &&
-        isShowingRecentAccess &&
         hasSearchInput &&
-        !isSearchFocused) {
+        !isSearchFocused &&
+        ref.read(trackProvider).isShowingRecentAccess) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           ref.read(trackProvider.notifier).setShowingRecentAccess(false);
@@ -1212,7 +1210,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       });
     }
 
-    return GestureDetector(
+    final page = GestureDetector(
       onTap: () {
         if (_searchFocusNode.hasFocus) {
           _searchFocusNode.unfocus();
@@ -1296,6 +1294,19 @@ class _HomeTabState extends ConsumerState<HomeTab>
           ),
         ),
       ),
+    );
+    // A search request may arrive while another page still covers Search.
+    // Check again when it appears, without rebuilding the results on
+    // every tab change or route transition.
+    return Builder(
+      builder: (context) {
+        if (_showsSearch &&
+            TickerMode.valuesOf(context).enabled &&
+            ShellNavigationService.hasPendingSearchQuery) {
+          _focusSearchFromShell();
+        }
+        return page;
+      },
     );
   }
 

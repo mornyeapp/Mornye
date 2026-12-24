@@ -22,6 +22,7 @@ import 'package:mornye/services/library_directory_index.dart';
 import 'package:mornye/services/library_search.dart' show LibrarySearchQuery;
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -96,6 +97,48 @@ class LibraryDirectoryView extends ConsumerStatefulWidget {
       _LibraryDirectoryViewState();
 }
 
+/// Keep the same display order while the folder and Find results stay put.
+/// Browsing a large folder only reads the songs needed by visible rows.
+class _FolderSongs {
+  _FolderSongs(this.items, this.rows);
+
+  final List<UnifiedLibraryItem> items;
+  final List<int>? rows;
+  late final shown = collectionFindShown(items, rows);
+  late final ids = [for (final item in shown) item.id];
+  late final _positions = {for (final (i, id) in ids.indexed) id: i};
+
+  // Details pages through one kind of record, in the full folder order.
+  // Build that list on the first tap and stop at the first mixed row.
+  late final local = _records((item) => item.localItem);
+  late final downloads = _records((item) => item.historyItem);
+
+  List<T>? _records<T extends Object>(T? Function(UnifiedLibraryItem) read) {
+    final records = <T>[];
+    for (final item in items) {
+      final record = read(item);
+      if (record == null) return null;
+      records.add(record);
+    }
+    return records;
+  }
+
+  List<UnifiedLibraryItem> selected(Set<String> selectedIds) {
+    if (selectedIds.isEmpty) return const [];
+    // A small selection follows folder order even when tapped in reverse.
+    // Keep the linear walk for bulk selections and any repeated ids.
+    if (selectedIds.length * 2 >= shown.length ||
+        _positions.length != shown.length) {
+      return [
+        for (final item in shown)
+          if (selectedIds.contains(item.id)) item,
+      ];
+    }
+    final indices = [for (final id in selectedIds) ?_positions[id]]..sort();
+    return [for (final i in indices) shown[i]];
+  }
+}
+
 class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     with SelectionModeMixin<LibraryDirectoryView> {
   final SelectionOverlayController _selectionOverlay =
@@ -105,10 +148,9 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   bool _suppressSelectionBar = false;
 
   /// The folder's own songs as last built, for the selection and the bar.
-  List<UnifiedLibraryItem> _items = const [];
-
-  /// The songs of [_items] that Find shows, which selection works on.
-  List<UnifiedLibraryItem> _shownItems = const [];
+  _FolderSongs _songs = _FolderSongs(const [], null);
+  int _detailsRequest = 0;
+  List<UnifiedLibraryItem> get _items => _songs.items;
 
   /// Find narrows the folders by name and the songs by title, artists and
   /// album; Play and the counts keep everything.
@@ -125,10 +167,8 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   /// The desktop table's rows Find shows, kept while its words stay.
   (List<TrackTableRow>, List<int>, List<TrackTableRow>)? _shownTable;
 
-  /// The ids and the desktop table rows of the last song list, kept while
-  /// the list (and for the rows the quality label mode) stays the same, so
-  /// a click does not walk every song again.
-  (List<UnifiedLibraryItem>, Set<String>)? _itemIds;
+  /// Keep the desktop table rows while the list and quality label mode stay
+  /// the same, so a click does not walk every song again.
   (
     List<UnifiedLibraryItem>,
     String,
@@ -197,10 +237,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     return titles;
   }
 
-  List<UnifiedLibraryItem> get _selectedItems => [
-    for (final item in _items)
-      if (selectedIds.contains(item.id)) item,
-  ];
+  List<UnifiedLibraryItem> get _selectedItems => _songs.selected(selectedIds);
 
   void _finishSelectionAction() {
     if (!mounted) return;
@@ -233,7 +270,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   Widget _buildSelectionBar(BuildContext _) {
     final items = _selectedItems;
     // Select all takes the songs Find shows.
-    final shown = _shownItems;
+    final shown = _songs.shown;
     final allSelected = shown.isNotEmpty && items.length == shown.length;
     final flacEligible = items.every((item) => item.localItem != null)
         ? items
@@ -413,28 +450,35 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     );
   }
 
-  Future<void> _openDetails(UnifiedLibraryItem item) async {
-    final local = [for (final item in _items) ?item.localItem];
-    final downloads = [for (final item in _items) ?item.historyItem];
-    // The details pager steps through one kind of record.
-    final localOnly = local.length == _items.length;
-    final downloadsOnly = downloads.length == _items.length;
+  Future<void> _openDetails(UnifiedLibraryItem item, {int? index}) async {
+    final songs = _songs;
+    final request = ++_detailsRequest;
+    final page = ShellNavigationService.visibleTabPage(Navigator.of(context));
     await prepareTrackDetailsCover(
       context,
       item.filePath,
       fallback: item.localCoverPath ?? item.coverUrl,
     );
-    if (!mounted) return;
+    if (!mounted ||
+        request != _detailsRequest ||
+        !identical(songs, _songs) ||
+        !TickerMode.getValuesNotifier(context).value.enabled ||
+        page?.isCurrent == false) {
+      return;
+    }
+    final local = item.localItem == null ? null : songs.local;
+    final downloads = item.historyItem == null ? null : songs.downloads;
+    final position = local == null && downloads == null
+        ? null
+        : index ?? songs.items.indexWhere((entry) => entry.id == item.id);
     await pushPage<void>(
       context,
       (_) => TrackMetadataScreen(
         item: item.historyItem,
         localItem: item.localItem,
-        localNavigationItems: localOnly ? local : null,
-        historyNavigationItems: downloadsOnly ? downloads : null,
-        navigationIndex: localOnly || downloadsOnly
-            ? _items.indexWhere((entry) => entry.id == item.id)
-            : null,
+        localNavigationItems: local,
+        historyNavigationItems: downloads,
+        navigationIndex: position != null && position >= 0 ? position : null,
       ),
     );
   }
@@ -533,8 +577,11 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         ? context.l10n.libraryFolders
         : folder.name;
     // A folder that lost its songs keeps no selectable rows.
-    _items = _shownItems = const [];
-    if (folder == null || folder.trackCount == 0) pruneSelection(const {});
+    if (folder == null || folder.trackCount == 0) {
+      _songs = _FolderSongs(const [], null);
+      slideSelectIds = const [];
+      pruneSelection(const {});
+    }
     final fileList = context.isMornye && isDesktopPlatform;
     // A folder opened on desktop takes the album pages' header; Mornye on a
     // computer gives every folder, the top one too, its compact form.
@@ -683,7 +730,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       ],
     );
     final items = _items;
-    final shown = _shownItems;
+    final shown = _songs.shown;
     return PopScope(
       canPop: !isSelectionMode && !findOpen,
       onPopInvokedWithResult: (didPop, _) {
@@ -707,12 +754,17 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
               .firstOrNull;
           if (anchor != null) _play(items, start: anchor);
         },
-        child: AppRefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(libraryDirectoryIndexProvider);
-            await ref.read(libraryDirectoryIndexProvider.future);
-          },
-          child: scrollView,
+        // Folder and song rows have no flying covers. A route change can
+        // skip the folder tree when looking for a Hero.
+        child: HeroMode(
+          enabled: false,
+          child: AppRefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(libraryDirectoryIndexProvider);
+              await ref.read(libraryDirectoryIndexProvider.future);
+            },
+            child: scrollView,
+          ),
         ),
       ),
     );
@@ -827,22 +879,23 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         : ref.watch(libraryDirectoryTracksProvider(folder.key));
     final items = songsValue?.value ?? const <UnifiedLibraryItem>[];
     // Where the shown folders and songs stand in their whole lists.
-    final folderRows = query == null
+    final folderRows = query == null || query.terms.isEmpty
         ? null
         : _folderFinder.rows(_folderTitlesOf(folder), query);
     final songRows = query == null ? null : _songFinder.rows(items, query);
     final folders = collectionFindShown(folder.folders, folderRows);
-    final shownItems = collectionFindShown(items, songRows);
-    if (songsValue == null || songsValue.hasValue) {
-      _items = items;
-      _shownItems = shownItems;
-      slideSelectIds = [for (final item in shownItems) item.id];
-      pruneSelection(
-        songRows == null
-            ? _idsOf(items)
-            : {for (final item in shownItems) item.id},
-      );
+    if (items.isEmpty ||
+        !identical(items, _items) ||
+        !identical(songRows, _songs.rows)) {
+      _songs = _FolderSongs(items, songRows);
+      slideSelectIds = const [];
+      if ((songsValue == null || songsValue.hasValue) &&
+          (isSelectionMode || selectedIds.isNotEmpty)) {
+        slideSelectIds = _songs.ids;
+        pruneSelection(slideSelectIds.toSet());
+      }
     }
+    final shownItems = _songs.shown;
     final filtering = folderRows != null;
     final songsShown = filtering
         ? shownItems.isNotEmpty
@@ -1038,16 +1091,19 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
               padding: EdgeInsets.symmetric(horizontal: inset),
               sliver: SliverList.builder(
                 itemCount: shownItems.length,
-                itemBuilder: (context, index) => TrackCardSegment.at(
-                  key: ValueKey(shownItems[index].id),
-                  index: index,
-                  count: shownItems.length,
-                  child: slideSelectRow(
-                    shownItems[index].id,
-                    // A found song plays on through every song here.
-                    _songRow(context, items, shownItems[index]),
-                  ),
-                ),
+                itemBuilder: (context, index) {
+                  final item = shownItems[index];
+                  return TrackCardSegment.at(
+                    key: ValueKey(item.id),
+                    index: index,
+                    count: shownItems.length,
+                    child: slideSelectRow(
+                      item.id,
+                      // A found song plays on through every song here.
+                      _songRow(context, items, item, songRows?[index] ?? index),
+                    ),
+                  );
+                },
               ),
             ),
         ],
@@ -1224,6 +1280,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     BuildContext context,
     List<UnifiedLibraryItem> items,
     UnifiedLibraryItem item,
+    int index,
   ) {
     return Consumer(
       builder: (context, ref, _) {
@@ -1239,7 +1296,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
                   .read(musicPlayerControllerProvider)
                   .togglePlayPause(playback.isPlaying)
             : () => _play(items, start: item);
-        void openDetails() => _openDetails(item);
+        void openDetails() => _openDetails(item, index: index);
         final plain = materialPhoneLayout(context);
         return TrackCard(
           style: collectionTrackCardStyle(context),
@@ -1285,21 +1342,16 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           onTap: isSelectionMode
               ? () => toggleSelection(item.id)
               : songRowTap(ref, openDetails: openDetails, play: play),
-          onLongPress: () => holdToSelect(item.id),
+          onLongPress: () {
+            slideSelectIds = _songs.ids;
+            holdToSelect(item.id);
+          },
           onContextMenu: (position) =>
               showSelectionMenu(item.id, () => _showSongMenu(item, position)),
           queueSwipe: libraryItemQueueSwipe(ref, item),
         );
       },
     );
-  }
-
-  Set<String> _idsOf(List<UnifiedLibraryItem> items) {
-    final cached = _itemIds;
-    if (cached != null && identical(cached.$1, items)) return cached.$2;
-    final ids = {for (final item in items) item.id};
-    _itemIds = (items, ids);
-    return ids;
   }
 
   (List<TrackTableRow>, Map<String, UnifiedLibraryItem>) _tableRows(

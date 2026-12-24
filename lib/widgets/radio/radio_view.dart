@@ -73,6 +73,11 @@ class _RadioViewState extends ConsumerState<RadioView> {
   /// The genre chip chosen for the popular list, or empty for all.
   String _tag = '';
 
+  // The station lists and country name arrive separately. Neither should
+  // rebuild every genre chip while the choices and selection stay the same.
+  late final _country = Consumer(builder: _countryButton);
+  Widget? _genreFilters;
+
   /// A Material phone's search field, opened by the header's button.
   bool _searchOpen = false;
 
@@ -632,7 +637,6 @@ class _RadioViewState extends ConsumerState<RadioView> {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final code = ref.watch(radioPopularCountryCodeProvider);
-    final countryLabel = radioCountryLabel(context, ref);
     final title = radioPopularTitle(context, ref);
     // A genre chip narrows the list in place.
     final tag = _tag;
@@ -675,11 +679,70 @@ class _RadioViewState extends ConsumerState<RadioView> {
           ? _logoSliver(null)
           : radioStationSkeletonSliver(context, count: _popularCount);
     }
-    // The country's own genres; the chosen one stays while they change.
-    final own = wall ? ref.watch(radioPopularGenresProvider) : radioGenreTags;
-    final genres = [if (tag.isNotEmpty && !own.contains(tag)) tag, ...own];
+    return [
+      SliverToBoxAdapter(
+        child: MediaSectionHeading(
+          title: title,
+          // Mornye ends the heading's line with the country, as a pull-down;
+          // Material leads the chip row with it.
+          trailing: mornye ? _country : null,
+          onShowAll: stations == null || stations.isEmpty
+              ? null
+              : () => pushPage<void>(
+                  context,
+                  (_) => RadioStationListScreen(
+                    title: tag.isEmpty ? title : radioTagLabel(tag),
+                    query: RadioStationQuery(countryCode: code, tag: tag),
+                  ),
+                ),
+        ),
+      ),
+      SliverToBoxAdapter(
+        key: const ValueKey('radio-genre-filters'),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: wall ? tokens.gapMd : tokens.gapSm),
+          child: _genreFilters ??= Consumer(
+            builder: (context, ref, _) {
+              // The country's own genres; the chosen one stays while they change.
+              final own = wall
+                  ? ref.watch(radioPopularGenresProvider)
+                  : radioGenreTags;
+              final genres = [
+                if (tag.isNotEmpty && !own.contains(tag)) tag,
+                ...own,
+              ];
+              return ChoiceChipRow(
+                inset: browseTileInset(context) + radioPageInset(context),
+                leading: context.isMornye ? null : _country,
+                labels: [
+                  context.l10n.historyFilterAll,
+                  for (final genre in genres) radioTagLabel(genre),
+                ],
+                selected: genres.indexOf(tag) + 1,
+                onSelected: (index) => setState(() {
+                  _tag = index == 0 ? '' : genres[index - 1];
+                  _genreFilters = null;
+                }),
+              );
+            },
+          ),
+        ),
+      ),
+      ...fadeLoadedState(
+        context,
+        [body],
+        loading: stations == null && !(top.hasError && !top.isLoading),
+        key: const ValueKey('radio-popular-state'),
+      ),
+    ];
+  }
+
+  Widget _countryButton(BuildContext context, WidgetRef ref, Widget? child) {
+    final l10n = context.l10n;
+    final mornye = context.isMornye;
+    final countryLabel = radioCountryLabel(context, ref);
     void choose() => unawaited(chooseRadioCountry(context, ref));
-    final country = Semantics(
+    return Semantics(
       hint: l10n.radioChangeCountry,
       // Material sets it as a quiet pill before the genre pills.
       child: materialRefreshedLayout(context)
@@ -712,48 +775,6 @@ class _RadioViewState extends ConsumerState<RadioView> {
               ),
             ),
     );
-    return [
-      SliverToBoxAdapter(
-        child: MediaSectionHeading(
-          title: title,
-          // Mornye ends the heading's line with the country, as a pull-down;
-          // Material leads the chip row with it.
-          trailing: mornye ? country : null,
-          onShowAll: stations == null || stations.isEmpty
-              ? null
-              : () => pushPage<void>(
-                  context,
-                  (_) => RadioStationListScreen(
-                    title: tag.isEmpty ? title : radioTagLabel(tag),
-                    query: RadioStationQuery(countryCode: code, tag: tag),
-                  ),
-                ),
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: wall ? tokens.gapMd : tokens.gapSm),
-          child: ChoiceChipRow(
-            inset: browseTileInset(context) + radioPageInset(context),
-            // The country comes first, then All and the genres.
-            leading: mornye ? null : country,
-            labels: [
-              l10n.historyFilterAll,
-              for (final genre in genres) radioTagLabel(genre),
-            ],
-            selected: genres.indexOf(tag) + 1,
-            onSelected: (index) =>
-                setState(() => _tag = index == 0 ? '' : genres[index - 1]),
-          ),
-        ),
-      ),
-      ...fadeLoadedState(
-        context,
-        [body],
-        loading: stations == null && !(top.hasError && !top.isLoading),
-        key: const ValueKey('radio-popular-state'),
-      ),
-    ];
   }
 
   /// The first rows of [stations] as named logos, three across on a phone.

@@ -127,6 +127,7 @@ class _MainShellState extends ConsumerState<MainShell>
   // Lets a message measure how far a selection bar rises above this bar.
   final GlobalKey _bottomBarKey = GlobalKey();
   late PageController _pageController;
+  final _prepareLibrary = ValueNotifier(false);
   late final AnimationController _tabJumpTransitionController;
   // Material fade through between destinations: [_fadeThroughToCurrentTab]
   // fades the page shown out on [_tabExitController], then
@@ -381,6 +382,9 @@ class _MainShellState extends ConsumerState<MainShell>
       currentTabIndex: _currentIndex,
       tabs: tabs,
     );
+    if (startupTab == ShellTab.home && !isDesktopPlatform && !isAndroidTv) {
+      WidgetsBinding.instance.addPostFrameCallback(_prepareLibraryWhenIdle);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Null when the startup check gave no answer: it is then asked again.
       final safLost = await ref.read(initialSafValidationProvider);
@@ -419,6 +423,36 @@ class _MainShellState extends ConsumerState<MainShell>
       if (!updateDialogShown) {
         await _checkAppAnnouncement();
       }
+    });
+  }
+
+  // Lay out just the adjacent navigator on an idle frame. The Library's
+  // database and folder reads still wait for the user to open it.
+  void _prepareLibraryWhenIdle(Duration start) {
+    final binding = WidgetsBinding.instance;
+    if (!mounted ||
+        context.isMornye ||
+        _currentIndex != 0 ||
+        _tabLeaving ||
+        !_pageController.hasClients ||
+        _libraryTabNavigatorKey.currentState != null) {
+      return;
+    }
+    if (binding.transientCallbackCount > 0) {
+      // Don't keep checking a continuously animating Home or request frames.
+      if (binding.currentFrameTimeStamp - start < const Duration(seconds: 2)) {
+        binding.addPostFrameCallback((_) => _prepareLibraryWhenIdle(start));
+      }
+      return;
+    }
+    if (_pageController.page != 0 || ref.read(lowEndDeviceProvider)) {
+      return;
+    }
+    _prepareLibrary.value = true;
+    // KeepAlive retains the navigator. Restore the normal cache immediately
+    // so no other destination builds before its first visit.
+    binding.addPostFrameCallback((_) {
+      if (mounted) _prepareLibrary.value = false;
     });
   }
 
@@ -626,6 +660,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _shareTextSubscription?.cancel();
     _audioOpenSubscription?.cancel();
     _pageController.dispose();
+    _prepareLibrary.dispose();
     _selection.dispose();
     _settingsSlide.dispose();
     _tabJumpOpacity.dispose();
@@ -1392,42 +1427,29 @@ class _MainShellState extends ConsumerState<MainShell>
           : MaterialTabTransition(
               opacity: _tabOpacity,
               scale: _tabJumpScale,
-              child: PageView.builder(
-                controller: _pageController,
-                itemCount: tabs.length,
-                onPageChanged: _onPageChanged,
-                physics: const NeverScrollableScrollPhysics(),
-                // A page keeps its state when a destination before it is
-                // shown or hidden.
-                findChildIndexCallback: (key) {
-                  final index = order.indexOf(
-                    (key as ValueKey<ShellTab>).value,
-                  );
-                  return index < 0 ? null : index;
-                },
-                // TickerMode mutes animations and lets visibility-aware widgets
-                // (e.g. MotionHeaderBanner) pause when their tab is hidden;
-                // kept-alive pages otherwise keep running offscreen.
-                itemBuilder: (context, index) => _KeepAliveTabPage(
-                  key: ValueKey(order[index]),
-                  child: _withSelection((selected) {
-                    final page = TickerMode(
-                      enabled: index == selected,
-                      // Kept-alive hidden pages keep their last size, so
-                      // resizes and rail motion rebuild only the page shown.
-                      child: HiddenTabMediaQuery(
-                        hidden: index != selected,
-                        child: pages[index],
-                      ),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _prepareLibrary,
+                builder: (_, prepare, _) => PageView.builder(
+                  // PageView caches one neighbour for this frame only.
+                  allowImplicitScrolling: prepare && _currentIndex == 0,
+                  controller: _pageController,
+                  itemCount: tabs.length,
+                  onPageChanged: _onPageChanged,
+                  physics: const NeverScrollableScrollPhysics(),
+                  // A page keeps its state when a destination before it is
+                  // shown or hidden.
+                  findChildIndexCallback: (key) {
+                    final index = order.indexOf(
+                      (key as ValueKey<ShellTab>).value,
                     );
-                    // A computer's Tab passes over the tabs not shown.
-                    return isDesktopPlatform
-                        ? ExcludeFocus(
-                            excluding: index != selected,
-                            child: page,
-                          )
-                        : page;
-                  }),
+                    return index < 0 ? null : index;
+                  },
+                  itemBuilder: (context, index) => _KeepAliveTabPage(
+                    key: ValueKey(order[index]),
+                    index: index,
+                    selection: _selection,
+                    child: pages[index],
+                  ),
                 ),
               ),
             ),
@@ -2107,12 +2129,27 @@ class _LibraryTabRoot extends StatefulWidget {
 
 class _LibraryTabRootState extends State<_LibraryTabRoot> {
   final _shown = ValueNotifier(false);
-  late final _tab = QueueTab(tabActive: _shown);
+  QueueTab? _tab;
+  bool _defer = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _shown.value = _TabShown.of(context);
+    if (_tab != null) return;
+    if (!_shown.value) {
+      _defer = true;
+      return;
+    }
+    // Give the tap its feedback frame first, while Home is still fading.
+    // A cold visit or a reduced-motion jump needs the page immediately.
+    if (!_defer || !materialExpressiveEnabled(context)) {
+      _defer = false;
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _shown.value && _defer) setState(() => _defer = false);
+    });
   }
 
   @override
@@ -2122,13 +2159,23 @@ class _LibraryTabRootState extends State<_LibraryTabRoot> {
   }
 
   @override
-  Widget build(BuildContext context) => _tab;
+  Widget build(BuildContext context) {
+    if (_shown.value && !_defer) _tab ??= QueueTab(tabActive: _shown);
+    return _tab ?? const SizedBox.shrink();
+  }
 }
 
 class _KeepAliveTabPage extends StatefulWidget {
+  final int index;
+  final ValueNotifier<int> selection;
   final Widget child;
 
-  const _KeepAliveTabPage({super.key, required this.child});
+  const _KeepAliveTabPage({
+    super.key,
+    required this.index,
+    required this.selection,
+    required this.child,
+  });
 
   @override
   State<_KeepAliveTabPage> createState() => _KeepAliveTabPageState();
@@ -2136,12 +2183,55 @@ class _KeepAliveTabPage extends StatefulWidget {
 
 class _KeepAliveTabPageState extends State<_KeepAliveTabPage>
     with AutomaticKeepAliveClientMixin<_KeepAliveTabPage> {
+  late bool _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = widget.selection.value == widget.index;
+    widget.selection.addListener(_selectionChanged);
+  }
+
+  @override
+  void didUpdateWidget(_KeepAliveTabPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selection != widget.selection) {
+      oldWidget.selection.removeListener(_selectionChanged);
+      widget.selection.addListener(_selectionChanged);
+    }
+    _shown = widget.selection.value == widget.index;
+  }
+
+  // A switch only affects the two pages changing visibility. Other parked
+  // pages keep their focus, ticker and media wrappers untouched.
+  void _selectionChanged() {
+    final shown = widget.selection.value == widget.index;
+    if (shown != _shown) setState(() => _shown = shown);
+  }
+
+  @override
+  void dispose() {
+    widget.selection.removeListener(_selectionChanged);
+    super.dispose();
+  }
+
   @override
   bool get wantKeepAlive => true;
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return widget.child;
+    return ExcludeFocus(
+      excluding: !_shown,
+      child: TickerMode(
+        enabled: _shown,
+        // A root flight only needs the visible tab. Its nested navigator
+        // still searches inside its own routes when it pushes or pops.
+        child: HeroMode(
+          enabled: _shown,
+          child: HiddenTabMediaQuery(hidden: !_shown, child: widget.child),
+        ),
+      ),
+    );
   }
 }

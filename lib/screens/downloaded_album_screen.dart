@@ -57,7 +57,6 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
-import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
@@ -240,45 +239,13 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     DownloadHistoryItem item, {
     required List<DownloadHistoryItem> navigationItems,
     required int navigationIndex,
-  }) async {
-    final navigator = Navigator.of(context);
-    final embeddedCoverPath = context.isMornye
-        ? DownloadedEmbeddedCoverResolver.resolve(item.filePath)
-        : await DownloadedEmbeddedCoverResolver.resolveOrExtract(
-            item.filePath,
-            onChanged: _onEmbeddedCoverChanged,
-          );
-    if (!mounted) return;
-    final backdropReady = precacheDownloadedTrackDetailsCover(
-      context,
-      embeddedCoverPath: embeddedCoverPath,
-      coverUrl: item.coverUrl,
-    );
-    final beforeModTime =
-        await DownloadedEmbeddedCoverResolver.readFileModTimeMillis(
-          item.filePath,
-        );
-    await backdropReady;
-    if (!mounted) return;
-
-    final route = slidePageRoute<bool>(
-      page: TrackMetadataScreen(
-        item: item,
-        historyNavigationItems: navigationItems,
-        navigationIndex: navigationIndex,
-      ),
-    );
-    final result = await navigator.push(route);
-    // Refresh the album after the return animation, not while both pages paint.
-    if (route is TransitionRoute<bool>) await route.completed;
-    if (!mounted) return;
-    await DownloadedEmbeddedCoverResolver.scheduleRefreshForPath(
-      item.filePath,
-      beforeModTime: beforeModTime,
-      force: result == true,
-      onChanged: _onEmbeddedCoverChanged,
-    );
-  }
+  }) => openDownloadedTrackDetails(
+    context,
+    item,
+    navigationItems: navigationItems,
+    navigationIndex: navigationIndex,
+    onCoverChanged: _onEmbeddedCoverChanged,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -332,7 +299,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     final qualityLabelMode = ref.watch(
       settingsProvider.select((s) => s.libraryQualityLabelMode),
     );
-    final gap = ref.watch(libraryAlbumGapProvider(_albumId)).value;
+    // A complete album keeps its rows when the tag check returns null.
+    final gap = ref.watch(
+      libraryAlbumGapProvider(_albumId).select((result) => result.value),
+    );
     return DesktopListScope(
       onSelectAll: tracks.isEmpty
           ? null

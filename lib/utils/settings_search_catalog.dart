@@ -13,7 +13,7 @@ import 'package:mornye/utils/exclusive_output_labels.dart';
 /// The catalog contains only presentation metadata. The owning settings page
 /// remains responsible for reading and changing the actual setting value.
 class SettingsSearchEntry {
-  const SettingsSearchEntry({
+  SettingsSearchEntry({
     required this.icon,
     required this.title,
     this.subtitle,
@@ -30,8 +30,14 @@ class SettingsSearchEntry {
   /// hidden or toolbar-only action may point at its nearest visible section.
   final String targetLabel;
 
-  bool matches(SettingsSearchQuery query) =>
-      query.matches([title, ?subtitle, ...keywords]);
+  // The same localized entry is searched once per keystroke.
+  late final _searchText = SettingsSearchQuery.normalize([
+    title,
+    ?subtitle,
+    ...keywords,
+  ]);
+
+  bool matches(SettingsSearchQuery query) => query.matches(_searchText);
 }
 
 /// Normalizes the query once per keystroke, rather than once for every entry.
@@ -48,11 +54,10 @@ class SettingsSearchQuery {
 
   bool get isEmpty => terms.isEmpty;
 
-  bool matches(Iterable<String> values) {
-    if (isEmpty) return true;
-    final haystack = values.join(' ').toLowerCase();
-    return terms.every(haystack.contains);
-  }
+  static String normalize(Iterable<String> values) =>
+      values.join(' ').toLowerCase();
+
+  bool matches(String normalizedText) => terms.every(normalizedText.contains);
 }
 
 /// Localized index of controls found inside every first-level settings page.

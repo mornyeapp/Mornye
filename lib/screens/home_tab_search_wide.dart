@@ -93,7 +93,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
     // A compact preview of result types precedes the full shelves. The
     // provider does not supply a relevance ranking across different types.
     final topResults = overview && context.isMornye;
-    final history = _historySnapshot.historyFor(songs);
+    final history = _historySnapshot.pagedHistoryFor(songs);
     // A Material first heading sits close under the filters.
     var firstHeading = true;
 

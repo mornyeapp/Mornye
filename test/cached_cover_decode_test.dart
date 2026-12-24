@@ -884,6 +884,47 @@ void main() {
 }
 
 void _desktopDecodeTests() {
+  testWidgets('desktop metadata warms the header size across window widths', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    final cache = PaintingBinding.instance.imageCache;
+    final directory = (await tester.runAsync(() async {
+      final dir = await Directory.systemTemp.createTemp('desktop-header-');
+      await _writeCover(dir, const Size(64, 64));
+      return dir;
+    }))!;
+    final path = '${directory.path}/cover.png';
+    try {
+      for (final width in [1440.0, 1024.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+        final context = tester.element(find.byType(ScaffoldMessenger));
+        final header = ResizeImage(
+          FileImage(File(path)),
+          width: detailHeaderCoverCacheWidth(context),
+        );
+        final window = ResizeImage(
+          FileImage(File(path)),
+          width: coverCacheWidthForViewport(context),
+        );
+        await tester.runAsync(() => precacheMetadataBackdrop(context, path));
+        final headerKey = await header.obtainKey(ImageConfiguration.empty);
+        final windowKey = await window.obtainKey(ImageConfiguration.empty);
+        expect(cache.statusForKey(headerKey).tracked, isTrue);
+        expect(cache.statusForKey(windowKey).tracked, isFalse);
+      }
+    } finally {
+      tester.view.reset();
+      await tester.pumpWidget(const SizedBox());
+      cache.clear();
+      cache.clearLiveImages();
+      await tester.runAsync(() => directory.delete(recursive: true));
+    }
+  });
+
   for (final network in [false, true]) {
     final kind = network ? 'network' : 'local';
     testWidgets('a desktop $kind cover decodes once its cell settles', (

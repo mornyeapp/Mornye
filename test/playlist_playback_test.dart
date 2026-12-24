@@ -859,6 +859,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final requests = <CollectionSuggestionsRequest>[];
+      final historyBatches = <int>[];
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -873,9 +874,13 @@ void main() {
             }),
             localLibraryProvider.overrideWith(_Library.new),
             downloadHistoryProvider.overrideWith(_History.new),
-            downloadHistoryVisibleBatchExistsProvider.overrideWith(
-              (ref, request) => const {},
-            ),
+            downloadHistoryVisibleBatchExistsProvider.overrideWith((
+              ref,
+              request,
+            ) {
+              historyBatches.add(request.tracks.length);
+              return const {};
+            }),
             localLibraryCoverProvider.overrideWith(
               (ref, request) async => null,
             ),
@@ -899,6 +904,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('620 tracks'), findsOneWidget);
       expect(find.text('Local song 0'), findsOneWidget);
+      expect(historyBatches, [64]);
       expect(requests, isEmpty);
       await tester.scrollUntilVisible(
         find.text('Local song 619'),
@@ -906,6 +912,8 @@ void main() {
         maxScrolls: 100,
       );
       expect(find.text('Local song 619'), findsOneWidget);
+      expect(historyBatches, everyElement(lessThanOrEqualTo(64)));
+      expect(historyBatches, contains(44));
       await tester.pumpAndSettle();
       expect(requests.single.tracks.first.name, 'Local song 619');
       await tester.scrollUntilVisible(find.text('First'), 200);

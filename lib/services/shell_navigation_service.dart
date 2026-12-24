@@ -145,7 +145,9 @@ class ShellNavigationService {
         return;
       }
       searchTabNavigatorKey.currentState?.popUntil((route) => route.isFirst);
-      _pendingSearchQuery = query?.trim();
+      // An empty query still asks for focus. Keep it pending until the
+      // field mounts or becomes visible after a page transition.
+      _pendingSearchQuery = query?.trim() ?? '';
       _pendingIdentify = identify;
       searchRequests.value++;
       // Search scrolls to its field and requests focus after layout.
@@ -293,6 +295,13 @@ class ShellNavigationService {
 
   static NavigatorState? activeTabNavigator() =>
       _activeTabNavigatorKey()?.currentState;
+
+  /// A snapshot for asynchronous openers. Looking up the modal route on
+  /// the whole tab would subscribe it to every push and pop.
+  static Route<dynamic>? visibleTabPage(NavigatorState navigator) {
+    final key = navigator.widget.key;
+    return key is GlobalKey<NavigatorState> ? _visiblePages[key] : null;
+  }
 
   /// The navigator whose pages Back closes in the active destination.
   /// Settings has no tab navigator; on desktop its detail pane stands in.

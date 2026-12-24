@@ -241,6 +241,9 @@ typedef PlaybackRowKey = ({String id, String path});
 String _cleanMediaPath(String path) =>
     path.startsWith('EXISTS:') ? path.substring(7) : path;
 
+String _mediaSource(MediaItem item) =>
+    _cleanMediaPath(item.extras?['source']?.toString() ?? '');
+
 /// Whether [item] plays the row [row].
 ///
 /// Every queued item carries its file in `extras['source']`, but its id
@@ -251,11 +254,48 @@ String _cleanMediaPath(String path) =>
 /// back to the media id.
 bool mediaItemPlaysRow(MediaItem? item, PlaybackRowKey row) {
   if (item == null) return false;
-  final source = _cleanMediaPath(item.extras?['source']?.toString() ?? '');
+  final source = _mediaSource(item);
   final path = _cleanMediaPath(row.path);
   if (source.isNotEmpty && path.isNotEmpty) return source == path;
   return (row.id.isNotEmpty && item.id == row.id) ||
       (path.isNotEmpty && item.id == path);
+}
+
+/// Whether any row plays the current item, for a collection's Play button.
+/// Like [mediaItemPlaysRow], a shared id cannot override two different files.
+/// Index each immutable song list once, only when something is playing.
+class PlaybackRowIndex<T> {
+  PlaybackRowIndex(this._key);
+
+  final PlaybackRowKey Function(T) _key;
+  List<T>? _source;
+  final _paths = <String>{};
+  final _idsWithPath = <String>{};
+  final _idsWithoutPath = <String>{};
+
+  bool contains(List<T> tracks, MediaItem? item) {
+    if (!identical(tracks, _source)) {
+      _paths.clear();
+      _idsWithPath.clear();
+      _idsWithoutPath.clear();
+      _source = null;
+      if (item == null) return false;
+      for (final track in tracks) {
+        final row = _key(track);
+        final path = _cleanMediaPath(row.path);
+        if (path.isNotEmpty) _paths.add(path);
+        if (row.id.isNotEmpty) {
+          (path.isEmpty ? _idsWithoutPath : _idsWithPath).add(row.id);
+        }
+      }
+      _source = tracks;
+    }
+    if (item == null) return false;
+    if (_idsWithoutPath.contains(item.id)) return true;
+    final source = _mediaSource(item);
+    if (source.isNotEmpty) return _paths.contains(source);
+    return _paths.contains(item.id) || _idsWithPath.contains(item.id);
+  }
 }
 
 /// Transport state for one list row. Non-current Library cells only watch

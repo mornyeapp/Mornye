@@ -777,7 +777,13 @@ Future<void> precacheDownloadedTrackDetailsCover(
   if (context.isMornye) return Future<void>.value();
   final source =
       embeddedCoverPath ?? metadataRemoteCoverUrl(coverUrl) ?? coverUrl;
-  if (isHttpCoverUrl(source)) precacheCoverImage(context, source);
+  if (isHttpCoverUrl(source)) {
+    precacheCoverImage(
+      context,
+      source,
+      cacheWidth: detailHeaderCoverCacheWidth(context),
+    );
+  }
   return precacheMetadataBackdrop(context, source);
 }
 
@@ -786,33 +792,42 @@ Future<void> precacheDownloadedTrackDetailsCover(
 /// prevents a cold network request from delaying the route for too long.
 Future<void> precacheMetadataBackdrop(
   BuildContext context,
-  String? source,
-) async {
+  String? source, {
+  bool waitForLocalCover = false,
+}) async {
   final normalized = source?.trim();
   if (normalized == null || normalized.isEmpty) return;
 
-  // A cover in a file starts decoding at the header's size now instead of
-  // when the page is built. Not waited for: the row's picture flies in until
-  // it is there. Openers warm a web cover themselves.
-  if (!isHttpCoverUrl(normalized)) precacheCoverImage(context, normalized);
+  // The row flies in while the file decodes. Only an already visible
+  // header waits for the new picture before replacing its old one.
+  final network = isHttpCoverUrl(normalized);
+  final header = network
+      ? null
+      : coverImageProvider(
+          normalized,
+          cacheWidth: detailHeaderCoverCacheWidth(context),
+        );
+  final ready = header == null
+      ? null
+      : precacheImage(header, context, onError: (_, _) {});
   final extent = metadataBackdropCacheExtent(context);
   final provider = coverImageProvider(
     normalized,
     cacheWidth: extent,
-    cacheHeight: isHttpCoverUrl(normalized) ? null : extent,
+    cacheHeight: network ? null : extent,
   );
   if (provider == null) return;
   // The header takes its colours from the cover as well. Worked out before
   // the page shows, it opens in them; left to the page, it opens in the
   // app's colours and changes to the cover's a moment later, the first time
   // a cover is seen.
-  final paletteSource = isHttpCoverUrl(normalized)
-      ? normalized
-      : coverFilePath(normalized);
+  final paletteSource = network ? normalized : coverFilePath(normalized);
   final brightness = Theme.of(context).brightness;
   final neutral = !context.isMornye;
   try {
     await Future.wait([
+      if (waitForLocalCover && ready != null)
+        ready.timeout(const Duration(milliseconds: 400), onTimeout: () {}),
       precacheImage(
         provider,
         context,
@@ -828,38 +843,49 @@ Future<void> precacheMetadataBackdrop(
   } catch (_) {}
 }
 
-/// Readies the cover Track details shows for a song in a file, before the
-/// page is pushed. The page prefers the file's own picture over [fallback]
-/// (the Library's cover) as soon as it knows it; read here first, the page
-/// opens on that picture instead of changing to it a moment later, the
-/// first time a song is opened. A slow read gives up after a short wait and
-/// the page changes cover once it has it.
+/// Give the file, the backdrop and its colours a single short head start.
+/// On a slow read the page uses the row's cover and joins the extraction
+/// already in progress. Never start another warmup after the deadline.
 Future<void> prepareTrackDetailsCover(
   BuildContext context,
   String filePath, {
   String? fallback,
+  bool downloaded = false,
 }) async {
-  final embedded = await trackDetailsEmbeddedCover(filePath);
-  if (!context.mounted) return;
-  // Only Material's header has the blurred backdrop.
-  if (context.isMornye) {
-    precacheCoverImage(context, embedded ?? fallback);
-    return;
+  var expired = false;
+  Future<void> warm() async {
+    String? embedded;
+    if (!filePath.startsWith('network://')) {
+      try {
+        embedded = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
+          filePath,
+        );
+      } catch (_) {
+        // A failed read still leaves the row's picture available.
+      }
+    }
+    if (expired || !context.mounted) return;
+    if (downloaded) {
+      await precacheDownloadedTrackDetailsCover(
+        context,
+        embeddedCoverPath: embedded,
+        coverUrl: fallback,
+      );
+    } else if (context.isMornye) {
+      precacheCoverImage(
+        context,
+        embedded ?? fallback,
+        cacheWidth: detailHeaderCoverCacheWidth(context),
+      );
+    } else {
+      await precacheMetadataBackdrop(context, embedded ?? fallback);
+    }
   }
-  await precacheMetadataBackdrop(context, embedded ?? fallback);
-}
 
-/// The picture inside the song's file, waiting a short while for a first
-/// read. Null when the file has none, or the read is not done in time.
-Future<String?> trackDetailsEmbeddedCover(String filePath) async {
-  if (filePath.startsWith('network://')) return null;
-  try {
-    return await DownloadedEmbeddedCoverResolver.resolveOrExtract(
-      filePath,
-    ).timeout(const Duration(milliseconds: 300));
-  } catch (_) {
-    return null;
-  }
+  await warm().timeout(
+    const Duration(milliseconds: 80),
+    onTimeout: () => expired = true,
+  );
 }
 
 /// Pre-warms the cover cache at the metadata-screen display size so the hero

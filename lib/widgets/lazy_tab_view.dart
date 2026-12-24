@@ -193,9 +193,14 @@ class _LazyTabViewState extends State<LazyTabView>
         excluding: !shown,
         child: TickerMode(
           enabled: shown,
-          child: HiddenTabMediaQuery(
-            hidden: !shown,
-            child: widget.children[index],
+          // A root push must not fly covers out of a parked or fading tab.
+          // Each tab's own navigator searches below this point.
+          child: HeroMode(
+            enabled: shown,
+            child: HiddenTabMediaQuery(
+              hidden: !shown,
+              child: widget.children[index],
+            ),
           ),
         ),
       ),

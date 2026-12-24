@@ -212,13 +212,20 @@ class _WordHighlightedLyricLineState
     }
     if (oldWidget.line != widget.line) {
       _anchorAt(widget.initialPosition);
-      _updateVisualEnd();
-      _syncAnimationClock();
     } else if (oldWidget.initialPosition != widget.initialPosition &&
         widget.seekPreview.value == null) {
       // A parent rebuilding passes the position again, like a playback
       // report.
       _follow(widget.initialPosition);
+    }
+    final before = oldWidget.supplementVisibility;
+    final after = widget.supplementVisibility;
+    final timingChanged =
+        oldWidget.line != widget.line ||
+        (before.dx > 0) != (after.dx > 0) ||
+        (before.dy > 0) != (after.dy > 0);
+    if (timingChanged) _updateVisualEnd();
+    if (timingChanged || oldWidget.initialPosition != widget.initialPosition) {
       _syncAnimationClock();
     }
     if (oldWidget.animate != widget.animate) {
@@ -312,17 +319,32 @@ class _WordHighlightedLyricLineState
         !ref.read(lowEndDeviceProvider);
     final glow = context.isMornye && ref.read(mornyeLiquidGlassProvider);
     var end = Duration.zero;
+    // A hidden pronunciation or translation can have longer timings than
+    // the sung line. Only visible words need to keep the frame clock alive.
+    final visibility = widget.supplementVisibility;
     for (final words in [
       widget.line.words,
-      widget.line.romanizationWords,
-      widget.line.translationWords,
+      if (visibility.dx > 0 &&
+          widget.line.romanization?.trim().isNotEmpty == true)
+        widget.line.romanizationWords,
+      if (visibility.dy > 0 &&
+          widget.line.translation?.trim().isNotEmpty == true)
+        widget.line.translationWords,
     ]) {
       for (var index = 0; index < words.length; index++) {
         var wordEnd = _segmentEnd(words, index);
         if (decorativeMotion && identical(words, widget.line.words)) {
           // Glow fades for 500ms after a held word; short-word lift may finish
           // later than the color sweep (start + 540ms).
-          if (glow) wordEnd += const Duration(milliseconds: 500);
+          if (glow &&
+              syncedLyricSegmentGlow(
+                    position: wordEnd,
+                    start: words[index].time,
+                    end: wordEnd,
+                  ) >
+                  0) {
+            wordEnd += const Duration(milliseconds: 500);
+          }
           final liftEnd = words[index].time + const Duration(milliseconds: 540);
           if (liftEnd > wordEnd) wordEnd = liftEnd;
         }

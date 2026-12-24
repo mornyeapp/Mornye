@@ -26,6 +26,8 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
+import 'package:mornye/services/library_mixes.dart';
+import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -383,6 +385,88 @@ void main() {
       await _settle(tester);
       expect(moving, greaterThan(before));
       expect(moving, lessThan(_top(tester, 'Recently added')));
+    });
+
+    testWidgets('refreshing populated shelves keeps the other Home cards', (
+      tester,
+    ) async {
+      var version = 1;
+      await _open(
+        tester,
+        ProviderScope(
+          overrides: [
+            libraryMixesProvider.overrideWith(
+              (ref) async => [
+                LibraryMixView(
+                  mix: LibraryMix(
+                    kind: LibraryMixKind.genre,
+                    key: 'genre-$version',
+                    label: 'Genre $version',
+                    artists: const ['Artist'],
+                    songIds: const [],
+                  ),
+                  items: const [],
+                ),
+              ],
+            ),
+            homeOnRepeatProvider.overrideWith(
+              (ref) async => [
+                (
+                  track: ListeningTrack(
+                    key: 'repeat-$version',
+                    title: 'Repeated $version',
+                    artist: 'Artist',
+                    album: 'Album',
+                  ),
+                  item: _song,
+                ),
+              ],
+            ),
+            homeRecommendationsProvider.overrideWith(
+              (ref) async => [
+                Track(
+                  id: 'suggestion-$version',
+                  name: 'Suggested $version',
+                  artistName: 'Artist',
+                  albumName: 'Album',
+                  duration: 100,
+                ),
+              ],
+            ),
+          ],
+          child: _home,
+        ),
+        settings: AppSettings(
+          homeLayout: const HomeLayout().withVisible(
+            HomeSection.onRepeat,
+            true,
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeTab)),
+        listen: false,
+      );
+      var builds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        if (element.widget case Text(data: 'Example song')) builds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      expect(find.text('Example song'), findsOneWidget);
+      version++;
+      for (final (provider, title) in [
+        (libraryMixesProvider, 'Genre'),
+        (homeOnRepeatProvider, 'Repeated'),
+        (homeRecommendationsProvider, 'Suggested'),
+      ]) {
+        expect(find.textContaining('$title 1'), findsOneWidget);
+        container.invalidate(provider);
+        await _settle(tester);
+        expect(find.textContaining('$title 2'), findsOneWidget);
+      }
+      expect(builds, 0);
     });
 
     testWidgets('a phone shows Edit Home once the Library shelves are in, '

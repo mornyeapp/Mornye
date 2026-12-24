@@ -665,6 +665,32 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     },
   );
 
+  // Counts and page rows arrive separately. Keep the field across both
+  // updates, while still following the locale and the width of the pane.
+  late final _scrollingSearch = SliverToBoxAdapter(
+    key: _searchFieldKey,
+    child: Builder(
+      builder: (context) {
+        final edge = 16 + wideListInset(context);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(edge, 8, edge, 0),
+          child: GestureDetector(
+            onTap: () {},
+            child: AppSearchField(
+              controller: _searchController,
+              focusNode: _searchFocusNode,
+              hintText: context.l10n.librarySearchHint,
+              clearTooltip: context.l10n.dialogClear,
+              samplesBackdrop: false,
+              onChanged: _onSearchChanged,
+              onClear: _clearSearch,
+            ),
+          ),
+        );
+      },
+    ),
+  );
+
   /// Mornye on a computer lists Songs in a desktop music library app's
   /// striped table, with the page's tools in the toolbar, unless the
   /// earlier list was chosen in Appearance.
@@ -929,19 +955,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         DownloadedEmbeddedCoverResolver.cleanFilePath(filePath),
         _onEmbeddedCoverChanged,
       );
-
-  Future<void> _scheduleDownloadedEmbeddedCoverRefreshForPath(
-    String? filePath, {
-    int? beforeModTime,
-    bool force = false,
-  }) async {
-    await DownloadedEmbeddedCoverResolver.scheduleRefreshForPath(
-      filePath,
-      beforeModTime: beforeModTime,
-      force: force,
-      onChanged: _embeddedCoverChangedCallback(filePath),
-    );
-  }
 
   String? _resolveDownloadedEmbeddedCoverPath(String? filePath) {
     return DownloadedEmbeddedCoverResolver.resolve(
@@ -1368,24 +1381,26 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         (localLibraryEnabled && localLibraryTotalCount > 0);
     final hasActiveSearch =
         _searchQuery.isNotEmpty || _searchController.text.trim().isNotEmpty;
-    final folderCatalog =
-        (widget.librarySection == null || historyFilterMode == 'playlists') &&
-            localLibraryEnabled
-        ? ref.watch(folderPlaylistsProvider)
-        : const AsyncData(<FolderPlaylist>[]);
-    final folderPlaylists = folderCatalog.value ?? const <FolderPlaylist>[];
-    final hasCollections =
-        folderPlaylists.isNotEmpty ||
-        collectionState.playlistCount > 0 ||
-        collectionState.wishlistCount > 0 ||
-        collectionState.lovedCount > 0 ||
-        collectionState.favoriteArtistCount > 0;
-    final shouldShowLibraryControls =
+    // The pill counts playlists without building a tile entry for each one.
+    final collectionCount =
+        collectionState.playlistCount +
+        _specialCollectionEntries(collectionState).length;
+    // Folder discovery can finish after Songs is on screen. Only an
+    // otherwise empty Library needs its result to reveal the search field.
+    final showSearchField =
+        hasQueueItems ||
         hasLibraryContent ||
         hasAnyLibraryItems ||
-        hasCollections ||
-        hasActiveSearch;
-    final showSearchField = shouldShowLibraryControls || hasQueueItems;
+        hasActiveSearch ||
+        collectionCount > 0 ||
+        (localLibraryEnabled &&
+            (widget.librarySection == null ||
+                historyFilterMode == 'playlists') &&
+            ref.watch(
+              folderPlaylistsProvider.select(
+                (files) => files.value?.isNotEmpty ?? false,
+              ),
+            ));
     final songsTable = _songsTableLayout(context, historyFilterMode);
     // A computer's other section pages keep the search in the toolbar too.
     final toolbarSearch =
@@ -1549,29 +1564,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     !songsTable &&
                     !toolbarSearch &&
                     !rootToolbarSearch)
-                  SliverToBoxAdapter(
-                    key: _searchFieldKey,
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16 + listInset,
-                        8,
-                        16 + listInset,
-                        0,
-                      ),
-                      child: GestureDetector(
-                        onTap: () {},
-                        child: AppSearchField(
-                          controller: _searchController,
-                          focusNode: _searchFocusNode,
-                          hintText: context.l10n.librarySearchHint,
-                          clearTooltip: context.l10n.dialogClear,
-                          samplesBackdrop: false,
-                          onChanged: _onSearchChanged,
-                          onClear: _clearSearch,
-                        ),
-                      ),
-                    ),
-                  ),
+                  _scrollingSearch,
 
                 // Playlists can contain online tracks or be empty. Navigation
                 // must stay reachable before any songs are downloaded or scanned.
@@ -1587,31 +1580,42 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                               16 + listInset,
                               4,
                             ),
-                      child: _LibraryPageTabs(
-                        pills: pagePills,
-                        pager: _filterPageController,
-                        pillInset: 16 + listInset,
-                        selectedIndex: _pageIndexFor(historyFilterMode),
-                        onSelected: _animateToFilterPage,
-                        tabs: [
-                          (context.l10n.searchSongs, queueCounts.allTrackCount),
-                          (
-                            context.l10n.historyFilterAlbums,
-                            queueCounts.albumCount,
-                          ),
-                          // Artist totals need a full scan; the tab shows
-                          // none rather than a guess.
-                          (context.l10n.searchArtists, null),
-                          (context.l10n.libraryGenres, null),
-                          (
-                            context.l10n.searchPlaylists,
-                            _getVisibleCollectionEntries(
-                                  collectionState,
-                                ).length +
-                                folderPlaylists.length,
-                          ),
-                          (context.l10n.libraryFolders, null),
-                        ],
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final folderCount = localLibraryEnabled
+                              ? ref.watch(
+                                  folderPlaylistsProvider.select(
+                                    (files) => files.value?.length ?? 0,
+                                  ),
+                                )
+                              : 0;
+                          return _LibraryPageTabs(
+                            pills: pagePills,
+                            pager: _filterPageController,
+                            pillInset: 16 + listInset,
+                            selectedIndex: _pageIndexFor(historyFilterMode),
+                            onSelected: _animateToFilterPage,
+                            tabs: [
+                              (
+                                context.l10n.searchSongs,
+                                queueCounts.allTrackCount,
+                              ),
+                              (
+                                context.l10n.historyFilterAlbums,
+                                queueCounts.albumCount,
+                              ),
+                              // Artist totals need a full scan; the tab shows
+                              // none rather than a guess.
+                              (context.l10n.searchArtists, null),
+                              (context.l10n.libraryGenres, null),
+                              (
+                                context.l10n.searchPlaylists,
+                                collectionCount + folderCount,
+                              ),
+                              (context.l10n.libraryFolders, null),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -1635,12 +1639,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                   : widget.librarySection != null
                   ? _buildFilterContent(
                       context: context,
+                      pageRef: ref,
                       colorScheme: colorScheme,
                       filterMode: historyFilterMode,
                       historyViewMode: 'list',
                       hasQueueItems: false,
                       filterData: getFilterData(historyFilterMode),
-                      folderPlaylists: folderPlaylists,
+                      localLibraryEnabled: localLibraryEnabled,
                       collectionState: collectionState,
                       hasMoreLibrary: hasMoreLibrary,
                       isPageLoading: isLibraryPageLoading,
@@ -1693,23 +1698,30 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                             }
                             final filterMode = _modeForPage(index);
                             final filterData = getFilterData(filterMode);
-                            return _buildFilterContent(
-                              context: context,
-                              colorScheme: colorScheme,
-                              filterMode: filterMode,
-                              historyViewMode: historyViewMode,
-                              hasQueueItems: hasQueueItems,
-                              notCompletedItemIds: notCompletedItemIds,
-                              listeningStatisticsEnabled:
-                                  listeningStatisticsEnabled,
-                              filterData: filterData,
-                              folderPlaylists: folderPlaylists,
-                              collectionState: collectionState,
-                              hasMoreLibrary: filterMode == historyFilterMode
-                                  ? hasMoreLibrary
-                                  : false,
-                              isPageLoading: isLibraryPageLoading,
-                              inMemoryHistoryItems: inMemoryHistoryItems,
+                            // A lazily built page owns its subscriptions. In
+                            // particular, playlist changes stay on Playlists.
+                            return Consumer(
+                              builder: (context, pageRef, _) =>
+                                  _buildFilterContent(
+                                    context: context,
+                                    pageRef: pageRef,
+                                    colorScheme: colorScheme,
+                                    filterMode: filterMode,
+                                    historyViewMode: historyViewMode,
+                                    hasQueueItems: hasQueueItems,
+                                    notCompletedItemIds: notCompletedItemIds,
+                                    listeningStatisticsEnabled:
+                                        listeningStatisticsEnabled,
+                                    filterData: filterData,
+                                    localLibraryEnabled: localLibraryEnabled,
+                                    collectionState: collectionState,
+                                    hasMoreLibrary:
+                                        filterMode == historyFilterMode
+                                        ? hasMoreLibrary
+                                        : false,
+                                    isPageLoading: isLibraryPageLoading,
+                                    inMemoryHistoryItems: inMemoryHistoryItems,
+                                  ),
                             );
                           },
                         ),

@@ -177,8 +177,15 @@ void main() {
     tester,
   ) async {
     await _pump(tester, const Size(393, 852));
+    var detailsBuilds = 0;
+    final saved = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (element.widget is TrackMetadataScreen) detailsBuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = saved);
     await tester.tap(findByTooltip('Show menu').first);
     await tester.pumpAndSettle();
+    expect(detailsBuilds, 0);
 
     // The rows sit in several groups, and those that act at once carry no
     // arrow; the copy items wait behind one Copy row.

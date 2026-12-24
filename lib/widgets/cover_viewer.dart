@@ -78,6 +78,14 @@ Future<void> openCoverViewer(
     }
   }
   if (!navigator.mounted) return;
+  // The tapped cover can leave the screen while its preview decodes.
+  // A player menu may itself close as it hands off to the viewer.
+  if (origin != null &&
+      (!context.mounted ||
+          ModalRoute.isCurrentOf(context) == false ||
+          !TickerMode.getValuesNotifier(context).value.enabled)) {
+    return;
+  }
   await navigator.push(
     _CoverViewerRoute(
       label: label,
@@ -272,7 +280,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
   final _drag = ValueNotifier<Offset>(Offset.zero);
   final _shareButton = GlobalKey();
   Animation<Matrix4>? _zoomTween;
-  Animation<double>? _progress;
+  CurvedAnimation? _progress;
   Animation<double>? _route;
   Offset _settleFrom = Offset.zero;
   Offset? _doubleTapAt;
@@ -290,6 +298,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
   Rect _imageRect = Rect.zero;
   Size _viewport = Size.zero;
   final _aspectStreams = <ImageStream, ImageStreamListener>{};
+  ImageConfiguration? _previewConfiguration;
 
   bool get _dragDismisses => !isDesktopPlatform;
 
@@ -313,6 +322,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
     final route = ModalRoute.of(context)?.animation;
     if (route != null && !identical(route, _route)) {
       _route = route;
+      _progress?.dispose();
       _progress = CurvedAnimation(
         parent: route,
         curve: widget.enter.curve,
@@ -320,7 +330,14 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
       );
     }
     final preview = widget.preview;
-    if (preview != null && _fullImage == null) _watchAspect(preview);
+    if (preview != null && _fullImage == null) {
+      final config = createLocalImageConfiguration(context);
+      if (config != _previewConfiguration) {
+        _previewConfiguration = config;
+        _stopWatchingSizes();
+        _watchAspect(preview.resolve(config));
+      }
+    }
   }
 
   Future<void> _resolve() async {
@@ -344,20 +361,39 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
       _full = full;
       _fullImage = capped;
     });
-    _watchAspect(capped);
+    _watchAspect(
+      capped.resolve(createLocalImageConfiguration(context)),
+      full: true,
+    );
   }
 
-  void _watchAspect(ImageProvider image) {
-    final stream = image.resolve(createLocalImageConfiguration(context));
-    if (_aspectStreams.containsKey(stream)) return;
+  void _stopWatchingSizes() {
+    for (final entry in _aspectStreams.entries) {
+      entry.key.removeListener(entry.value);
+    }
+    _aspectStreams.clear();
+  }
+
+  void _watchAspect(ImageStream stream, {bool full = false}) {
     late final ImageStreamListener listener;
+    void stop() {
+      if (_aspectStreams.remove(stream) != null) {
+        stream.removeListener(listener);
+      }
+    }
+
     listener = ImageStreamListener((info, _) {
       final ratio = info.image.width / math.max(1, info.image.height);
       info.dispose();
+      if (!_aspectStreams.containsKey(stream)) return;
+      // Only the display needs subsequent frames. Once the full image
+      // arrives, a slower thumbnail must not change the flight geometry.
+      stop();
+      if (full) _stopWatchingSizes();
       if (mounted && ratio.isFinite && ratio > 0 && ratio != _aspect) {
         setState(() => _aspect = ratio);
       }
-    }, onError: (_, _) {});
+    }, onError: (_, _) => stop());
     _aspectStreams[stream] = listener;
     stream.addListener(listener);
   }
@@ -369,9 +405,8 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
 
   @override
   void dispose() {
-    for (final entry in _aspectStreams.entries) {
-      entry.key.removeListener(entry.value);
-    }
+    _stopWatchingSizes();
+    _progress?.dispose();
     _transform.dispose();
     _zoom.dispose();
     _settle.dispose();
@@ -851,7 +886,13 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
                               child: Semantics(
                                 image: true,
                                 label: _baseName,
-                                child: _rounded(_picture(theme.colorScheme)),
+                                // Move and round the picture without painting
+                                // it again until a decoded frame changes.
+                                child: _rounded(
+                                  RepaintBoundary(
+                                    child: _picture(theme.colorScheme),
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -861,7 +902,15 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
                   );
                   return AnimatedBuilder(
                     animation: Listenable.merge([progress, _drag]),
-                    builder: (context, _) {
+                    child: AnimatedOpacity(
+                      opacity: _chrome ? 1 : 0,
+                      duration: AppMotion.effectsFast(
+                        context,
+                        const AppMotionSpec(Duration.zero, Curves.linear),
+                      ).duration,
+                      child: _chromeBar(context),
+                    ),
+                    builder: (context, toolbar) {
                       final t = progress.value;
                       final shown = t.clamp(0.0, 1.0);
                       final closing = route.status == AnimationStatus.reverse;
@@ -893,17 +942,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
                               ignoring: !_chrome || closing,
                               child: Opacity(
                                 opacity: shown * dragged,
-                                child: AnimatedOpacity(
-                                  opacity: _chrome ? 1 : 0,
-                                  duration: AppMotion.effectsFast(
-                                    context,
-                                    const AppMotionSpec(
-                                      Duration.zero,
-                                      Curves.linear,
-                                    ),
-                                  ).duration,
-                                  child: _chromeBar(context),
-                                ),
+                                child: toolbar,
                               ),
                             ),
                           ),

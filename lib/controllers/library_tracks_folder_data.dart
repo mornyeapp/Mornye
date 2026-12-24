@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:mornye/models/track.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -27,10 +26,15 @@ class LibraryTracksFolderData {
       tracks.isEmpty ? null : LocalLibraryCoverRequest.of(tracks.first).cover;
 
   final _history = TrackHistorySnapshot();
-  HistoryBatchLookupRequest get historyRequest => _history.request;
-  List<String> get historyLookupKeys => _history.lookupKeys;
-  ProviderListenable<bool> Function(int index) get historyForRows =>
-      _history.historyFor(tracks);
+
+  // Whole-list flags are independent of the paged lookups used by rows.
+  HistoryBatchLookupRequest get historyRequest {
+    _history.update(tracks);
+    return _history.request;
+  }
+
+  List<String> get historyLookupKeys => historyRequest.lookupKeys;
+  TrackHistoryForRow get historyForRows => _history.pagedHistoryFor(tracks);
   List<Track>? _newestFirstTracks;
   List<String>? _resolvedIds;
   List<String?>? _resolvedCovers;
@@ -83,7 +87,6 @@ class LibraryTracksFolderData {
     _coverRequest = null;
     _needsDesktopCoverLookup = null;
     _pendingCovers = null;
-    _history.update(tracks);
     _newestFirstTracks = null;
     _inHistoryKeys = null;
   }

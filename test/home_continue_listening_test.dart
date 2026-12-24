@@ -407,6 +407,35 @@ void main() {
     });
   }
 
+  testWidgets('without a saved session the phone keeps its shortcuts '
+      'when playback starts and stops', (tester) async {
+    final items = StreamController<MediaItem?>.broadcast();
+    addTearDown(items.close);
+    await _open(
+      tester,
+      desktop: false,
+      width: 400,
+      saved: false,
+      items: items.stream,
+    );
+    // Keep the player stream active as the mini player does.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomeTab)),
+      listen: false,
+    );
+    final subscription = container.listen(currentMediaItemProvider, (_, _) {});
+    addTearDown(subscription.close);
+    final row = find.byKey(const ValueKey('home-shortcut-pills'));
+    final shortcuts = tester.widget<SingleChildScrollView>(row);
+    for (final item in [const MediaItem(id: 'song', title: 'Song'), null]) {
+      items.add(item);
+      await _settle(tester);
+      expect(container.read(currentMediaItemProvider).value, item);
+      expect(find.text('Continue listening'), findsNothing);
+      expect(tester.widget<SingleChildScrollView>(row), same(shortcuts));
+    }
+  });
+
   testWidgets('a phone leaves a loaded song to the mini player', (
     tester,
   ) async {

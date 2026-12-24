@@ -15,6 +15,7 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/empty_lyrics_sidecar.dart';
+import 'support/painted_objects.dart';
 
 // A phone on its side: held upright, the cover grows in place instead
 // (player_parts_morph_test.dart).
@@ -214,6 +215,46 @@ void main() {
     expect(navigator.currentState!.canPop(), isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  for (final playing in [true, false]) {
+    testWidgets('a moving square cover keeps its artwork and corners '
+        '(playing: $playing)', (tester) async {
+      final (navigator, player) = await pumpPlayer(tester, playing: playing);
+      Future<void> checkFlight() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 16));
+        final slot = find.byKey(_flight);
+        final image = find.descendant(
+          of: slot,
+          matching: find.byType(PlayerArtwork),
+        );
+        final artwork = tester.renderObject(image);
+        final corners = find
+            .descendant(of: slot, matching: find.byType(ClipRRect))
+            .first;
+        final clip = tester.widget(corners);
+        final frame = tester.widget(slot);
+        final before = tester.getRect(image);
+        final painted = await paintedObjects(() async {
+          for (var i = 0; i < 5; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(tester.widget(corners), same(clip));
+            expect(tester.widget(slot), same(frame));
+          }
+        });
+        expect(tester.getRect(image), isNot(before));
+        expect(painted, isNotEmpty);
+        expect(painted, isNot(contains(artwork)));
+        await tester.pumpAndSettle();
+      }
+
+      navigator.currentState!.push(player);
+      await checkFlight();
+      navigator.currentState!.pop();
+      await checkFlight();
+    });
+  }
 
   testWidgets('a playing cover fills its box all the way', (tester) async {
     final (navigator, player) = await pumpPlayer(tester, playing: true);

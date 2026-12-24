@@ -8,7 +8,6 @@ import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
-import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/utils/album_track_metadata.dart';
 import 'package:mornye/providers/collection_track_files_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
@@ -537,17 +536,21 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             key: const ValueKey('album-tracks'),
             loading: _isLoading,
             enabled: isDesktopPlatform,
-            sliver: _isLoading
-                // The skeleton rows carry the list's own inset.
-                ? const SliverToBoxAdapter(
-                    child: AlbumTrackListSkeleton(itemCount: 10),
-                  )
-                : _buildTrackList(
-                    context,
-                    colorScheme,
-                    tracks,
-                    commonQualityTrack,
-                  ),
+            // Numbered rows never fly. Keep the header outside this boundary.
+            sliver: HeroMode(
+              enabled: false,
+              child: _isLoading
+                  // The skeleton rows carry the list's own inset.
+                  ? const SliverToBoxAdapter(
+                      child: AlbumTrackListSkeleton(itemCount: 10),
+                    )
+                  : _buildTrackList(
+                      context,
+                      colorScheme,
+                      tracks,
+                      commonQualityTrack,
+                    ),
+            ),
           ),
         if (_error != null)
           SliverToBoxAdapter(
@@ -837,20 +840,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     Track? commonQualityTrack,
   ) {
     final ids = _selection.ids;
+    final history = _historySnapshot.pagedHistoryFor(tracks);
     if (isDesktopPlatform) {
-      _historySnapshot.update(tracks);
-      final existingHistoryKeys = ref.watch(
-        downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
-      );
-      final inHistory = [
-        for (final key in _historySnapshot.lookupKeys)
-          existingHistoryKeys.contains(key),
-      ];
       void activate(int index) => TrackListTile.activate(
         context,
         ref,
         tracks[index],
-        isInHistory: inHistory[index],
+        isInHistory: ref.read(history(index)),
         queue: tracks,
         queueIndex: index,
         onDownload: ({bool forceQualityPicker = false}) => _downloadTrack(
@@ -863,7 +859,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       return TrackListTable(
         tracks: tracks,
         ids: ids,
-        isInHistory: inHistory,
+        historyForRow: history,
+        historyAnchorId: selectionAnchorId,
         selectedIds: selectedIds,
         onSelect: applyDesktopClick,
         onActivate: activate,
@@ -875,7 +872,6 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 : (tracks.first.albumArtist ?? tracks.first.artistName)),
       );
     }
-    final history = _historySnapshot.historyFor(tracks);
     int discNumber(Track track) {
       final number = track.discNumber ?? 1;
       return number > 0 ? number : 1;

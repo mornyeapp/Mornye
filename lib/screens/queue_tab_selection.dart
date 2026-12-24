@@ -640,8 +640,4 @@ extension _QueueTabSelectionActions on _QueueTabState {
   String _cleanFilePath(String? filePath) {
     return DownloadedEmbeddedCoverResolver.cleanFilePath(filePath);
   }
-
-  Future<int?> _readFileModTimeMillis(String? filePath) async {
-    return DownloadedEmbeddedCoverResolver.readFileModTimeMillis(filePath);
-  }
 }

@@ -117,6 +117,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   List<UnifiedLibraryItem>? _albumItemsCache;
   List<Track>? _albumTracksCache;
   final _backdrop = CollectionBackdrop();
+  late final _playbackRows = PlaybackRowIndex(_playbackKey);
 
   LibraryAlbumId? get _albumId {
     final song = _sortedTracksCache.firstOrNull;
@@ -417,8 +418,11 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     slideSelectIds = [for (final track in tracks) track.id];
     pruneSelection(slideSelectIds.toSet());
     final showRelated = !_loadingTracks && !showsSelectionBar;
+    // A complete album keeps its rows when the tag check returns null.
     final gap = switch (_albumId) {
-      final album? => ref.watch(libraryAlbumGapProvider(album)).value,
+      final album? => ref.watch(
+        libraryAlbumGapProvider(album).select((result) => result.value),
+      ),
       _ => null,
     };
 
@@ -736,13 +740,10 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       actions: Consumer(
         builder: (context, ref, _) {
           final isCurrent = ref.watch(
-            currentMediaItemProvider.select((state) {
-              final item = state.value;
-              return item != null &&
-                  _sortedTracksCache.any(
-                    (track) => _isCurrentTrack(item, track),
-                  );
-            }),
+            currentMediaItemProvider.select(
+              (state) =>
+                  _playbackRows.contains(_sortedTracksCache, state.value),
+            ),
           );
           final isPlaying = isCurrent && ref.watch(playbackPlayingProvider);
           return AlbumPlayActions(

@@ -75,6 +75,16 @@ class EditMetadataSheet extends StatefulWidget {
     this.saveTags,
   });
 
+  // The route asks for its content again as the keyboard moves. Keep the
+  // same editor and let only the bottom padding follow the inset.
+  Future<bool?> show(BuildContext context) => showAppModalBottomSheet<bool>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    dialogSize: AppDialogSize.wide,
+    builder: (_) => this,
+  );
+
   @override
   State<EditMetadataSheet> createState() => _EditMetadataSheetState();
 }
@@ -106,7 +116,11 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
 
   /// setState is @protected, so the extension part files route rebuilds
   /// through this forwarder.
-  void _setState(VoidCallback fn) => setState(fn);
+  void _setState(VoidCallback fn) {
+    setState(fn);
+    // Auto-fill and the explicit switch also edit the form without typing.
+    _syncFormChanges();
+  }
 
   Future<T?> _showEditorOptionPicker<T>({
     required String Function(BuildContext sheetContext) title,
@@ -227,7 +241,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
 
   late final MetadataEditorController _form;
   late final Listenable _textChanges;
-  bool _textChanged = false;
+  final _formChanged = ValueNotifier(false);
   bool _fetchingMusicBrainz = false;
 
   bool get _hasChanges =>
@@ -236,10 +250,9 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
       _selectedMotionArtworkUrl != null ||
       _coverMaxDimension != null;
 
-  // Rebuilds only when typing first changes a field or undoes the last edit.
-  void _onTextChanged() {
-    final changed = _form.hasChanges;
-    if (changed != _textChanged) setState(() => _textChanged = changed);
+  // Only the back and swipe guards need to follow an edit or its undo.
+  void _syncFormChanges() {
+    _formChanged.value = _form.hasChanges;
   }
 
   Future<void> _close() async {
@@ -275,7 +288,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
       durationMs: widget.durationMs,
     );
     if (!mounted || lyrics == null) return;
-    setState(() => _form['lyrics']!.text = lyrics);
+    _form['lyrics']!.text = lyrics;
   }
 
   bool _hasValue(String? value) => value != null && value.trim().isNotEmpty;
@@ -311,13 +324,14 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   void initState() {
     super.initState();
     _form = MetadataEditorController(widget.initialValues);
-    _textChanges = _form.textChanges..addListener(_onTextChanged);
+    _textChanges = _form.textChanges..addListener(_syncFormChanges);
     if (widget.saveTags == null) unawaited(_loadCurrentCoverPreview());
   }
 
   @override
   void dispose() {
-    _textChanges.removeListener(_onTextChanged);
+    _textChanges.removeListener(_syncFormChanges);
+    _formChanged.dispose();
     unawaited(_covers.dispose());
     _form.dispose();
     super.dispose();
@@ -394,21 +408,25 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   @override
   Widget build(BuildContext context) {
     final cs = widget.colorScheme;
-    // A swipe down on the header would close the sheet without asking, so
-    // while there are unsaved edits it asks instead.
-    final guardSwipe = _hasChanges && !_saving;
     final info = desktopInfoLayout(context);
     // A phone keeps Save at the bottom, in reach of the thumb.
     final phone = materialPhoneLayout(context);
     final onSave = _fetching || _fetchingMusicBrainz ? null : _save;
-    Widget swipeGuard(Widget child) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onVerticalDragStart: guardSwipe ? (_) {} : null,
-      onVerticalDragEnd: guardSwipe
-          ? (details) {
-              if ((details.primaryVelocity ?? 0) > 0) unawaited(_close());
-            }
-          : null,
+    Widget swipeGuard(Widget child) => ListenableBuilder(
+      listenable: _formChanged,
+      builder: (context, child) {
+        final guardSwipe = _hasChanges && !_saving;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onVerticalDragStart: guardSwipe ? (_) {} : null,
+          onVerticalDragEnd: guardSwipe
+              ? (details) {
+                  if ((details.primaryVelocity ?? 0) > 0) unawaited(_close());
+                }
+              : null,
+          child: child,
+        );
+      },
       child: child,
     );
     final sheet = DraggableScrollableSheet(
@@ -705,7 +723,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                                 context.l10n.editMetadataFieldExplicitHint,
                             value: _form.explicit,
                             onChanged: (value) =>
-                                setState(() => _form.explicit = value),
+                                _setState(() => _form.explicit = value),
                           ),
                           MetadataTextField(
                             cs,
@@ -762,11 +780,15 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
     );
     // Unsaved edits ask before back or a tap outside closes the sheet, as
     // the lyrics editor does; a save in progress closes as before.
-    return PopScope(
-      canPop: _saving || !_hasChanges,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_close());
-      },
+    return ListenableBuilder(
+      listenable: _formChanged,
+      builder: (context, child) => PopScope(
+        canPop: _saving || !_hasChanges,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) unawaited(_close());
+        },
+        child: child!,
+      ),
       child: Builder(
         builder: (context) => Padding(
           padding: EdgeInsets.only(

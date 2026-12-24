@@ -2013,43 +2013,83 @@ class _PlayPauseGlyph extends StatelessWidget {
 
 /// The floating card's 2 dp progress line along its bottom edge, filling
 /// left to right in right-to-left layouts too.
-class _FloatingProgress extends ConsumerWidget {
+class _FloatingProgress extends ConsumerStatefulWidget {
   const _FloatingProgress({required this.duration});
 
   final Duration duration;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FloatingProgress> createState() => _FloatingProgressState();
+}
+
+class _FloatingProgressState extends ConsumerState<_FloatingProgress> {
+  final _fill = ValueNotifier(0.0);
+  final _percent = ValueNotifier(0);
+
+  void _show(Duration position) {
+    _fill.value = _MiniPlayerProgress._progressFor(position, widget.duration);
+    _percent.value = (_fill.value * 100).round();
+  }
+
+  @override
+  void dispose() {
+    _fill.dispose();
+    _percent.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final position = TickerMode.valuesOf(context).enabled
-        ? ref.watch(playbackPositionProvider)
-        : ref.read(playbackPositionProvider);
-    final progress = _MiniPlayerProgress._progressFor(position, duration);
-    return Semantics(
-      role: SemanticsRole.progressBar,
-      minValue: '0',
-      maxValue: '100',
-      value: '${(progress * 100).round()}%',
-      // A position report repaints the line, not the whole card.
+    _show(ref.read(playbackPositionProvider));
+    if (TickerMode.valuesOf(context).enabled &&
+        widget.duration > Duration.zero) {
+      ref.listen(playbackPositionProvider, (_, next) => _show(next));
+    }
+    // Report whole percentages to accessibility. Between them the fill
+    // advances by paint alone, without laying out the card or its line.
+    return ValueListenableBuilder(
+      valueListenable: _percent,
+      builder: (context, percent, child) => Semantics(
+        role: SemanticsRole.progressBar,
+        minValue: '0',
+        maxValue: '100',
+        value: '$percent%',
+        child: child,
+      ),
       child: RepaintBoundary(
         child: SizedBox(
           key: const ValueKey('mini-player-progress-line'),
           height: 2,
           child: ColoredBox(
             color: scheme.onSurface.withValues(alpha: 0.08),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: progress,
-                heightFactor: 1,
-                child: ColoredBox(color: scheme.primary),
-              ),
-            ),
+            child: CustomPaint(painter: _ProgressFill(_fill, scheme.primary)),
           ),
         ),
       ),
     );
   }
+}
+
+class _ProgressFill extends CustomPainter {
+  _ProgressFill(this.fill, Color color)
+    : _paint = Paint()..color = color,
+      super(repaint: fill);
+
+  final ValueNotifier<double> fill;
+  final Paint _paint;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width * fill.value, size.height),
+      _paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ProgressFill oldDelegate) =>
+      oldDelegate.fill != fill || oldDelegate._paint.color != _paint.color;
 }
 
 class _MiniPlayerProgress extends StatelessWidget {
@@ -2188,13 +2228,21 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
     _sync();
   }
 
+  // Taper toward both ends and stop the clock once the wave is flat.
+  double get _amplitude {
+    final progress = widget.progress;
+    return (widget.amplitude *
+            (math.min(progress, 1 - progress) / 0.05).clamp(0.0, 1.0))
+        .clamp(0.0, 1.0);
+  }
+
   void _sync() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     final active =
         lifecycle == null ||
         lifecycle == AppLifecycleState.resumed ||
         lifecycle == AppLifecycleState.inactive;
-    if (_visible && active && widget.amplitude > 0) {
+    if (_visible && active && _amplitude > 0) {
       _phase.start();
     } else {
       _phase.stop();
@@ -2214,11 +2262,7 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
     final linear = theme.progressIndicatorTheme.linear;
     final layout = linear.resolveFlat(M3EProgressIndicatorSize.s);
     final progress = widget.progress;
-    // Taper toward both ends instead of the theme's hard cutoff.
-    final amplitude =
-        (widget.amplitude *
-                (math.min(progress, 1 - progress) / 0.05).clamp(0.0, 1.0))
-            .clamp(0.0, 1.0);
+    final amplitude = _amplitude;
     return Semantics(
       role: SemanticsRole.progressBar,
       minValue: '0',

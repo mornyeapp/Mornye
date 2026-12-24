@@ -175,19 +175,11 @@ extension _TrackMetadataCover on _TrackMetadataScreenState {
     // picture is there in the frame the cover lands or changes; otherwise
     // the cover blinks empty for a frame.
     if (newPreviewPath != null && newPreviewPath != oldPreviewPath) {
-      final cover = coverImageProvider(
+      await precacheMetadataBackdrop(
+        context,
         newPreviewPath,
-        cacheWidth: coverCacheWidthForViewport(context),
+        waitForLocalCover: true,
       );
-      await Future.wait([
-        if (cover != null)
-          precacheImage(
-            cover,
-            context,
-            onError: (_, _) {},
-          ).timeout(const Duration(milliseconds: 400), onTimeout: () {}),
-        precacheMetadataBackdrop(context, newPreviewPath),
-      ]);
       if (!mounted ||
           generation != _metadataLoadGeneration ||
           sourcePath != cleanFilePath) {

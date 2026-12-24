@@ -874,7 +874,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
   }
 
-  List<_CollectionEntry> _getVisibleCollectionEntries(
+  List<_CollectionEntry> _specialCollectionEntries(
     LibraryCollectionsState collectionState,
   ) {
     final entries = <_CollectionEntry>[];
@@ -886,9 +886,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     }
     if (collectionState.favoriteArtistCount > 0) {
       entries.add(_CollectionEntry.favoriteArtists);
-    }
-    for (var i = 0; i < collectionState.playlists.length; i++) {
-      entries.add(_CollectionEntry.playlist(i));
     }
     return entries;
   }

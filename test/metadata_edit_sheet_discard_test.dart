@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/theme/app_theme.dart';
-import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/metadata_text_field.dart';
 
 Future<void> _openSheet(
   WidgetTester tester,
@@ -27,21 +27,17 @@ Future<void> _openSheet(
             body: TextButton(
               onPressed: () async {
                 results.add(
-                  await showAppModalBottomSheet<bool>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => EditMetadataSheet(
-                      colorScheme: Theme.of(context).colorScheme,
-                      initialValues: const {'title': 'Song'},
-                      filePath: '/music/song.flac',
-                      durationMs: 0,
-                      artistTagMode: 'all',
-                      saveTags: (metadata) async {
-                        saved.add(metadata);
-                        return null;
-                      },
-                    ),
-                  ),
+                  await EditMetadataSheet(
+                    colorScheme: Theme.of(context).colorScheme,
+                    initialValues: const {'title': 'Song'},
+                    filePath: '/music/song.flac',
+                    durationMs: 0,
+                    artistTagMode: 'all',
+                    saveTags: (metadata) async {
+                      saved.add(metadata);
+                      return null;
+                    },
+                  ).show(context),
                 );
               },
               child: const Text('Open editor'),
@@ -66,6 +62,33 @@ Future<void> _pressBack(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('opening the keyboard, editing and undoing keep the other '
+      'metadata fields intact', (tester) async {
+    await _openSheet(tester, [], []);
+    await tester.tap(_titleField);
+    await tester.pumpAndSettle();
+    var builds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (element.widget is MetadataTextField) builds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    for (final bottom in [100.0, 200.0, 300.0]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: bottom);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(builds, 0);
+    for (final text in ['Edit', 'Edited', 'Song']) {
+      tester.testTextInput.enterText(text);
+      await tester.pump();
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(builds, 0);
+    await _pressBack(tester);
+    expect(find.byType(EditMetadataSheet), findsNothing);
+  });
+
   testWidgets('back without edits closes the tag editor', (tester) async {
     final results = <bool?>[];
     await _openSheet(tester, [], results);

@@ -2,6 +2,22 @@ part of 'track_metadata_screen.dart';
 
 const double _desktopInfoCoverSize = 136;
 
+/// Round the flying cover at paint time. Its picture has a fixed layout
+/// while the Hero supplies the changing bounds.
+class _TrackFlightClipper extends CustomClipper<RRect> {
+  _TrackFlightClipper(this.corners) : super(reclip: corners);
+
+  final Animation<BorderRadius?> corners;
+
+  @override
+  RRect getClip(Size size) =>
+      (corners.value ?? BorderRadius.zero).toRRect(Offset.zero & size);
+
+  @override
+  bool shouldReclip(_TrackFlightClipper oldClipper) =>
+      corners != oldClipper.corners;
+}
+
 extension _TrackMetadataHeader on _TrackMetadataScreenState {
   List<Widget> _headerMetadataItems(BuildContext context) => [
     if (_displayAudioQuality case final quality? when quality.isNotEmpty)
@@ -32,6 +48,8 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     HeroFlightDirection direction,
     BuildContext from,
     BuildContext to,
+    double coverSize,
+    bool hasArtwork,
   ) {
     final push = direction == HeroFlightDirection.push;
     final header = push ? to : from;
@@ -53,20 +71,18 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       _flownCover = rowPicture;
       _flownCoverItem = _itemId;
     }
-    final cover = AnimatedBuilder(
-      animation: corners,
-      builder: (context, cover) => ClipRRect(
-        borderRadius: corners.value ?? BorderRadius.zero,
-        child: cover,
+    // The header already shows the row picture until its own image decodes.
+    // Stacking it underneath would mount the same thumbnail twice. A song
+    // without artwork keeps its row picture for the trip to the placeholder.
+    final picture = push && !hasArtwork
+        ? SizedBox.square(dimension: coverSize, child: rowPicture)
+        : (header.widget as Hero).child;
+    final cover = ClipRRect(
+      clipper: _TrackFlightClipper(corners),
+      child: FittedBox(
+        fit: BoxFit.fill,
+        child: RepaintBoundary(child: picture),
       ),
-      // Opening, this page's cover may still be decoding and would fly as
-      // nothing: the row's own picture flies under it until it is there.
-      child: push
-          ? Stack(
-              fit: StackFit.expand,
-              children: [rowPicture, (header.widget as Hero).child],
-            )
-          : (header.widget as Hero).child,
     );
     if (marked == null) return cover;
     // The mark fades over the flight's row end, out on the way to the header
@@ -95,12 +111,11 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
   /// The slivers go straight into the page's scroll view, so the toolbar
   /// stays pinned once the cover and details have scrolled away.
   List<Widget> _buildHeader(BuildContext context, ColorScheme colorScheme) {
-    final coverCacheWidth = coverCacheWidthForViewport(context);
+    final coverCacheWidth = detailHeaderCoverCacheWidth(context);
     final backdropCacheWidth = metadataBackdropCacheExtent(context);
-    // Downloaded-item entry points must await resolveOrExtract before pushing
-    // this route. That precondition keeps the Hero, foreground, and backdrop
-    // on one source from the first frame; this synchronous lookup also covers
-    // cached rebuilds and in-screen swipe navigation.
+    // Downloaded-item entry points must await resolveOrExtract within the
+    // opening budget. This lookup shares its cache or pending read so the
+    // Hero and backdrop always agree, including on an in-page swipe.
     final sharedEmbeddedCoverPath = _hasPath(_embeddedCoverPreviewPath)
         ? _embeddedCoverPreviewPath
         : DownloadedEmbeddedCoverResolver.resolve(_filePath);
@@ -224,7 +239,16 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         child: Hero(
           tag: _coverHeroTag,
           transitionOnUserGestures: heroFollowsBackSwipe(context),
-          flightShuttleBuilder: _coverFlight,
+          flightShuttleBuilder: (flight, animation, direction, from, to) =>
+              _coverFlight(
+                flight,
+                animation,
+                direction,
+                from,
+                to,
+                coverSize,
+                artworkSource != null,
+              ),
           child: SizedBox.square(
             dimension: coverSize,
             child: artworkImage(

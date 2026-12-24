@@ -60,6 +60,7 @@ Widget _player({
   bool playing = true,
   bool visible = true,
   bool reduceMotion = false,
+  Duration position = const Duration(minutes: 1),
 }) => ProviderScope(
   overrides: [
     currentMediaItemProvider.overrideWithBuild(
@@ -74,7 +75,7 @@ Widget _player({
     ),
     playbackStateProvider.overrideWith((ref) => const Stream.empty()),
     playbackPlayingProvider.overrideWithValue(playing),
-    playbackPositionProvider.overrideWithValue(const Duration(minutes: 1)),
+    playbackPositionProvider.overrideWithValue(position),
     mornyeLiquidGlassProvider.overrideWithValue(false),
     backdropBlurEnabledProvider.overrideWithValue(false),
   ],
@@ -105,6 +106,20 @@ void main() {
       final before = await _pixels(tester);
       expect(await _framesInOneSecond(tester), inInclusiveRange(29, 30));
       expect(await _pixels(tester), isNot(orderedEquals(before)));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a flat wave at either end requests no frames', (tester) async {
+      for (final position in [Duration.zero, const Duration(minutes: 2)]) {
+        await tester.pumpWidget(_player(position: position));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(DecorativePhase.debugClockRunning, isFalse);
+        await tester.pumpAndSettle();
+        expect(await _framesInOneSecond(tester), 0);
+        await tester.pumpWidget(_player());
+        await tester.pump();
+        expect(DecorativePhase.debugClockRunning, isTrue);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

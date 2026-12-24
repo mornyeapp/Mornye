@@ -220,7 +220,8 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
   static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
   List<String>? _providers;
-  final _results = <String, LyricsProviderResult>{};
+  // A reply updates one row. Completed rows keep their preview and count.
+  final _results = <ValueNotifier<LyricsProviderResult?>>[];
 
   /// The provider picked in the Material style, checked until the sheet
   /// closes.
@@ -243,6 +244,14 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
     unawaited(_load());
   }
 
+  @override
+  void dispose() {
+    for (final result in _results) {
+      result.dispose();
+    }
+    super.dispose();
+  }
+
   Future<void> _load() async {
     List<String> providers;
     try {
@@ -251,21 +260,26 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
       providers = const [];
     }
     if (!mounted) return;
-    setState(() => _providers = providers);
+    setState(() {
+      _providers = providers;
+      for (final _ in providers) {
+        _results.add(ValueNotifier(null));
+      }
+    });
     var next = 0;
     Future<void> worker() async {
       while (mounted && next < providers.length) {
-        final provider = providers[next++];
+        final index = next++;
         LyricsProviderResult result;
         try {
           result = LyricsProviderResult.fromBridge(
-            await widget.fetch(provider),
+            await widget.fetch(providers[index]),
           );
         } catch (_) {
           result = LyricsProviderResult.none;
         }
         if (!mounted) return;
-        setState(() => _results[provider] = result);
+        _results[index].value = result;
       }
     }
 
@@ -327,12 +341,15 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
           connected: materialRefreshedLayout(context) ? true : null,
           children: [
             for (var index = 0; index < providers.length; index++)
-              _tile(
-                providers[index],
-                _results[providers[index]],
-                extensionNames: extensionNames,
-                previewStyle: previewStyle,
-                last: index == providers.length - 1,
+              ValueListenableBuilder(
+                valueListenable: _results[index],
+                builder: (context, result, _) => _tile(
+                  providers[index],
+                  result,
+                  extensionNames: extensionNames,
+                  previewStyle: previewStyle,
+                  last: index == providers.length - 1,
+                ),
               ),
           ],
         ),
@@ -375,12 +392,15 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
           padding: EdgeInsets.zero,
           children: [
             for (var index = 0; index < providers.length; index++)
-              _desktopRow(
-                context,
-                providers[index],
-                _results[providers[index]],
-                extensionNames: extensionNames,
-                last: index == providers.length - 1,
+              ValueListenableBuilder(
+                valueListenable: _results[index],
+                builder: (context, result, _) => _desktopRow(
+                  context,
+                  providers[index],
+                  result,
+                  extensionNames: extensionNames,
+                  last: index == providers.length - 1,
+                ),
               ),
           ],
         ),

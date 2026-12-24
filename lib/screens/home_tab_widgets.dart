@@ -1129,7 +1129,7 @@ class _QuickPicksPageView extends StatefulWidget {
 }
 
 class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
-  int _currentPage = 0;
+  final _currentPage = ValueNotifier(0);
   late PageController _pageController;
 
   @override
@@ -1140,6 +1140,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
 
   @override
   void dispose() {
+    _currentPage.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -1163,8 +1164,8 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
     final totalPages = (widget.totalPages / columns).ceil();
 
     // A pane grown past the breakpoint holds fewer pages.
-    if (totalPages > 0 && _currentPage >= totalPages) {
-      _currentPage = totalPages - 1;
+    if (totalPages > 0 && _currentPage.value >= totalPages) {
+      _currentPage.value = totalPages - 1;
     }
     // A phone page is one connected run: boxed rows 2 dp apart, 4 above.
     final rowHeight = MediaQuery.textScalerOf(context).scale(plain ? 68 : 64);
@@ -1195,54 +1196,12 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                         ),
                 ),
               ),
-              if (isDesktopPlatform && totalPages > 1) ...[
-                AppIconButton(
-                  tooltip: MaterialLocalizations.of(
-                    context,
-                  ).previousPageTooltip,
-                  icon: const AppIcon.adaptive(Icons.chevron_left),
-                  onPressed: _currentPage > 0
-                      ? () => _pageController.previousPage(
-                          duration: AppMotion.spatial(
-                            context,
-                            const AppMotionSpec(
-                              Duration(milliseconds: 250),
-                              Curves.easeOut,
-                            ),
-                          ).duration,
-                          curve: AppMotion.spatial(
-                            context,
-                            const AppMotionSpec(
-                              Duration(milliseconds: 250),
-                              Curves.easeOut,
-                            ),
-                          ).curve,
-                        )
-                      : null,
+              if (isDesktopPlatform && totalPages > 1)
+                ValueListenableBuilder(
+                  valueListenable: _currentPage,
+                  builder: (context, page, _) =>
+                      _pageButtons(context, page, totalPages),
                 ),
-                AppIconButton(
-                  tooltip: MaterialLocalizations.of(context).nextPageTooltip,
-                  icon: const AppIcon.adaptive(Icons.chevron_right),
-                  onPressed: _currentPage < totalPages - 1
-                      ? () => _pageController.nextPage(
-                          duration: AppMotion.spatial(
-                            context,
-                            const AppMotionSpec(
-                              Duration(milliseconds: 250),
-                              Curves.easeOut,
-                            ),
-                          ).duration,
-                          curve: AppMotion.spatial(
-                            context,
-                            const AppMotionSpec(
-                              Duration(milliseconds: 250),
-                              Curves.easeOut,
-                            ),
-                          ).curve,
-                        )
-                      : null,
-                ),
-              ],
             ],
           ),
         ),
@@ -1251,9 +1210,8 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
           child: PageView.builder(
             controller: _pageController,
             itemCount: totalPages,
-            onPageChanged: (page) {
-              setState(() => _currentPage = page);
-            },
+            // Only the controls change as the drag crosses the midpoint.
+            onPageChanged: (page) => _currentPage.value = page,
             itemBuilder: (context, pageIndex) {
               Widget run(int runIndex) {
                 final startIndex = runIndex * widget.itemsPerPage;
@@ -1304,10 +1262,9 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
         if (totalPages > 1)
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(totalPages, (index) {
-                final isActive = index == _currentPage;
+            child: ValueListenableBuilder(
+              valueListenable: _currentPage,
+              builder: (context, page, _) {
                 final dot = AppMotion.spatialFast(
                   context,
                   const AppMotionSpec(Duration.zero, Curves.linear),
@@ -1315,24 +1272,63 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                 );
                 // Plain dots stay small; the page is marked by the accent.
                 final activeSize = plain ? 6.0 : 8.0;
-                return AnimatedContainer(
-                  duration: dot.duration,
-                  curve: dot.curve,
-                  width: isActive ? activeSize : 6,
-                  height: isActive ? activeSize : 6,
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isActive
-                        ? widget.colorScheme.primary
-                        : widget.colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.3,
-                          ),
-                  ),
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(totalPages, (index) {
+                    final isActive = index == page;
+                    return AnimatedContainer(
+                      duration: dot.duration,
+                      curve: dot.curve,
+                      width: isActive ? activeSize : 6,
+                      height: isActive ? activeSize : 6,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isActive
+                            ? widget.colorScheme.primary
+                            : widget.colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.3,
+                              ),
+                      ),
+                    );
+                  }),
                 );
-              }),
+              },
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _pageButtons(BuildContext context, int page, int totalPages) {
+    final strings = MaterialLocalizations.of(context);
+    final motion = AppMotion.spatial(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 250), Curves.easeOut),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppIconButton(
+          tooltip: strings.previousPageTooltip,
+          icon: const AppIcon.adaptive(Icons.chevron_left),
+          onPressed: page > 0
+              ? () => _pageController.previousPage(
+                  duration: motion.duration,
+                  curve: motion.curve,
+                )
+              : null,
+        ),
+        AppIconButton(
+          tooltip: strings.nextPageTooltip,
+          icon: const AppIcon.adaptive(Icons.chevron_right),
+          onPressed: page < totalPages - 1
+              ? () => _pageController.nextPage(
+                  duration: motion.duration,
+                  curve: motion.curve,
+                )
+              : null,
+        ),
       ],
     );
   }

@@ -90,6 +90,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   LibrarySearchKind? _kind;
   int _pages = 1;
   int _playRequest = 0;
+  int _detailsRequest = 0;
 
   // Long-pressed songs, keyed by UnifiedLibraryItem.id in selection order.
   // Only resolved records are kept, so every bar action sees real files.
@@ -110,6 +111,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   void didUpdateWidget(covariant LibrarySearchResults oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.query != widget.query || oldWidget.source != widget.source) {
+      _detailsRequest++;
       _pages = 1;
       // A selection belongs to the results it was made in.
       _selected.clear();
@@ -378,28 +380,34 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   }
 
   void _select(LibrarySearchKind? kind) => setState(() {
+    _detailsRequest++;
     _kind = kind;
     _pages = 1;
   });
 
   Future<void> _open(LibrarySearchHit hit, {bool play = false}) async {
-    FocusScope.of(context).unfocus();
+    FocusScope.of(context, createDependency: false).unfocus();
+    // A later action or a new query supersedes the pending page, even
+    // if the first file or cover is still loading. Playback is independent.
+    final details = ++_detailsRequest;
+    bool stillRequested() =>
+        details == _detailsRequest &&
+        TickerMode.getValuesNotifier(context).value.enabled;
     try {
       switch (hit.kind) {
         case LibrarySearchKind.songs:
           final request = play ? ++_playRequest : null;
-          final item = await ref.read(
-            librarySearchTrackProvider((source: hit.source, id: hit.id)).future,
-          );
+          final item = await _resolve(hit);
           if (!mounted || item == null) return;
           if (play && request != _playRequest) return;
           if (!play) {
+            if (!stillRequested()) return;
             await prepareTrackDetailsCover(
               context,
               item.filePath,
               fallback: item.localCoverPath ?? item.coverUrl,
             );
-            if (!mounted) return;
+            if (!mounted || !stillRequested()) return;
             await pushPage<void>(
               context,
               (_) => TrackMetadataScreen(
@@ -418,7 +426,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           await pushPage<void>(context, (_) => libraryHitPage(hit));
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || (!play && !stillRequested())) return;
       showCannotOpenFileSnackBar(context, error);
     }
   }
@@ -990,16 +998,20 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _selecting) _exitSelection();
       },
-      // Rebuilds only when the pane crosses the breakpoint, not on every
-      // scroll frame.
-      child: SliverLayoutInfoBuilder<bool>(
-        select: (constraints) =>
-            coverAllowed &&
-            constraints.crossAxisExtent - 2 * inset >=
-                searchCoverLayoutMinWidth,
-        builder: (context, wide) => Consumer(
-          builder: (context, ref, _) =>
-              SliverMainAxisGroup(slivers: _buildSlivers(ref, wide: wide)),
+      // Search hits open without flying covers. Skip the whole result list
+      // when the route looks for Heroes on push and pop.
+      child: HeroMode(
+        enabled: false,
+        // Rebuild only when the pane crosses the breakpoint.
+        child: SliverLayoutInfoBuilder<bool>(
+          select: (constraints) =>
+              coverAllowed &&
+              constraints.crossAxisExtent - 2 * inset >=
+                  searchCoverLayoutMinWidth,
+          builder: (context, wide) => Consumer(
+            builder: (context, ref, _) =>
+                SliverMainAxisGroup(slivers: _buildSlivers(ref, wide: wide)),
+          ),
         ),
       ),
     );

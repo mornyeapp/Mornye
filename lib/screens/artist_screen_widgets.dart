@@ -689,7 +689,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     const contentExtent = rowsPerColumn * rowExtent;
     const headingExtent = 44.0;
     final tracks = _topTracks ?? const <Track>[];
-    final history = _historySnapshot.historyFor(tracks);
+    final history = _historySnapshot.pagedHistoryFor(tracks);
     final titleStyle = Theme.of(
       context,
     ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold);
@@ -705,60 +705,63 @@ extension _ArtistScreenSections on _ArtistScreenState {
         SizedBox(height: contentExtent, child: child),
       ],
     );
-    final columns = [
-      if (latest != null)
-        column(
+    final releaseColumns = latest == null ? 0 : 1;
+    Widget buildColumn(BuildContext context, int slot) {
+      if (slot == 0 && latest != null) {
+        return column(
           heading: context.l10n.artistLatestRelease,
           child: _buildMornyeLatestRelease(context, latest, contentExtent),
-        ),
-      for (var start = 0; start < tracks.length; start += rowsPerColumn)
-        column(
-          heading: start == 0 ? context.l10n.artistTopSongs : null,
-          child: Column(
-            children: [
-              for (
-                var index = start;
-                index < math.min(start + rowsPerColumn, tracks.length);
-                index++
-              )
-                SizedBox(
-                  height: rowExtent,
-                  child: _buildPopularTrackItem(
-                    index + 1,
-                    tracks[index],
-                    colorScheme,
-                    history(index),
-                    compact: true,
-                    separated:
-                        index <
-                        math.min(start + rowsPerColumn, tracks.length) - 1,
-                  ),
+        );
+      }
+      final start = (slot - releaseColumns) * rowsPerColumn;
+      final end = math.min(start + rowsPerColumn, tracks.length);
+      return column(
+        heading: start == 0 ? context.l10n.artistTopSongs : null,
+        child: Column(
+          children: [
+            for (var index = start; index < end; index++)
+              SizedBox(
+                height: rowExtent,
+                child: _buildPopularTrackItem(
+                  index + 1,
+                  tracks[index],
+                  colorScheme,
+                  history(index),
+                  compact: true,
+                  separated: index < end - 1,
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
-    ];
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 28),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = _mornyeHighlightColumn(constraints.maxWidth);
+          final step = width + _mornyeHighlightGap;
+          const gutter = _mornyeHighlightGap / 2;
           return SizedBox(
             height: headingExtent + contentExtent,
             child: DesktopScrollArrows(
-              builder: (context, controller) => ListView.separated(
+              builder: (context, controller) => ListView.builder(
                 key: const ValueKey('artist-highlights'),
                 controller: controller,
                 scrollDirection: Axis.horizontal,
-                physics: _ColumnSnapPhysics(
-                  extent: width + _mornyeHighlightGap,
+                physics: _ColumnSnapPhysics(extent: step),
+                // A jump to the far end can skip the intervening columns.
+                itemExtent: step,
+                padding: EdgeInsets.symmetric(
+                  horizontal: _mornyeSectionInset - gutter,
                 ),
-                padding: EdgeInsets.symmetric(horizontal: _mornyeSectionInset),
-                itemCount: columns.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(width: _mornyeHighlightGap),
-                itemBuilder: (context, index) =>
-                    SizedBox(width: width, child: columns[index]),
+                itemCount:
+                    releaseColumns + (tracks.length / rowsPerColumn).ceil(),
+                itemBuilder: (context, index) => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: gutter),
+                  child: buildColumn(context, index),
+                ),
               ),
             ),
           );
@@ -845,7 +848,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     }
 
     final tracks = _topTracks!;
-    final history = _historySnapshot.historyFor(tracks);
+    final history = _historySnapshot.pagedHistoryFor(tracks);
     const rowsPerPage = 5;
     // The Material style joins a page's rows into one connected list, 2dp
     // apart; Mornye lists plain rows.
@@ -862,6 +865,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
             : 1;
         final tracksPerPage = rowsPerPage * columns;
         final pageCount = (tracks.length / tracksPerPage).ceil();
+        // Each dot occupies 12 dp and the active dot needs 2 more.
+        // For a long list, show progress across the dots that fit.
+        final dotCount = math.min(pageCount, ((width - 2) / 12).floor());
         final heading = Text(
           context.l10n.artistPopular,
           style: Theme.of(
@@ -928,31 +934,35 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 },
               ),
             ),
-            if (pageCount > 1)
+            if (dotCount > 1)
               Center(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: ValueListenableBuilder<int>(
                     valueListenable: _popularPage,
-                    builder: (context, page, _) => Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: List.generate(pageCount, (index) {
-                        final isActive = page == index;
-                        return Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 3),
-                          width: isActive ? 8 : 6,
-                          height: isActive ? 8 : 6,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isActive
-                                ? colorScheme.primary
-                                : colorScheme.onSurfaceVariant.withValues(
-                                    alpha: 0.3,
-                                  ),
-                          ),
-                        );
-                      }),
-                    ),
+                    builder: (context, page, _) {
+                      final active = (page * (dotCount - 1) / (pageCount - 1))
+                          .round();
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List.generate(dotCount, (index) {
+                          final isActive = active == index;
+                          return Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            width: isActive ? 8 : 6,
+                            height: isActive ? 8 : 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isActive
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant.withValues(
+                                      alpha: 0.3,
+                                    ),
+                            ),
+                          );
+                        }),
+                      );
+                    },
                   ),
                 ),
               ),

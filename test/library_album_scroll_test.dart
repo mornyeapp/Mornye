@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/providers/collection_suggestions_provider.dart';
 import 'package:mornye/providers/download_history_provider.dart';
@@ -10,6 +13,7 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/local_album_screen.dart';
+import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -58,11 +62,13 @@ void main() {
         ];
         var suggestions = 0;
         var related = 0;
+        final gap = Completer<AlbumGap?>();
         final player = _Player();
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               musicPlayerControllerProvider.overrideWithValue(player),
+              libraryAlbumGapProvider.overrideWith((_, _) => gap.future),
               queueSwipeEnabledProvider.overrideWithValue(true),
               downloadedAlbumTracksProvider.overrideWith(
                 (_, _) async => [
@@ -115,6 +121,15 @@ void main() {
         expect(tiles.evaluate().length, lessThan(20));
         expect((suggestions, related), (0, 0));
         expect(find.text('Song 1-1'), findsOneWidget);
+
+        // A complete album has no new controls when its tag check finishes.
+        final mounted = tester.widgetList<AlbumTrackTile>(tiles).toSet();
+        gap.complete(null);
+        await tester.pump();
+        await tester.pump();
+        final current = tester.widgetList<AlbumTrackTile>(tiles).toSet();
+        expect(current.length, mounted.length);
+        expect(current.difference(mounted).length, 0);
 
         await tester.scrollUntilVisible(find.text('Song 32-2'), 500);
         await tester.pumpAndSettle();

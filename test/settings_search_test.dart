@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart'
-    show debugDefaultTargetPlatformOverride;
+    show SynchronousFuture, debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/l10n/app_localizations_en.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/about_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
@@ -18,10 +19,36 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/page_back.dart';
+
+class _SearchStrings extends AppLocalizationsEn {
+  int reads = 0;
+
+  @override
+  String get gaplessPlaybackDescription {
+    reads++;
+    return super.gaplessPlaybackDescription;
+  }
+}
+
+class _SearchDelegate extends LocalizationsDelegate<AppLocalizations> {
+  final strings = _SearchStrings();
+
+  @override
+  bool isSupported(Locale locale) => locale.languageCode == 'en';
+
+  @override
+  Future<AppLocalizations> load(Locale locale) =>
+      SynchronousFuture<AppLocalizations>(strings);
+
+  @override
+  bool shouldReload(_SearchDelegate old) => false;
+}
 
 void main() {
   setUp(() {
@@ -32,12 +59,16 @@ void main() {
     WidgetTester tester, {
     AppRemoteConfigService? service,
     ThemeData? theme,
+    _SearchDelegate? delegate,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
           theme: theme ?? AppTheme.light(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: [
+            ?delegate,
+            ...AppLocalizations.localizationsDelegates,
+          ],
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: SettingsTab(
@@ -143,6 +174,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Settings reads the search catalog only on first use', (
+    tester,
+  ) async {
+    final delegate = _SearchDelegate();
+    await pumpSettings(tester, delegate: delegate);
+    expect(delegate.strings.reads, 0);
+    for (final text in ['gap', 'gapless', '', 'gapless']) {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+      expect(delegate.strings.reads, 1);
+    }
+    expect(find.text(delegate.strings.gaplessPlayback), findsOneWidget);
+  });
+
+  testWidgets('typing in Settings keeps the header and profile in place', (
+    tester,
+  ) async {
+    await pumpSettings(tester);
+    final header = tester.widget(find.byType(AppSliverHeader));
+    final avatar = tester.widget(find.byType(ProfileAvatar));
+    for (final text in ['gap', 'gapless', 'no such setting', '']) {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+      expect(tester.widget(find.byType(AppSliverHeader)), same(header));
+      expect(tester.widget(find.byType(ProfileAvatar)), same(avatar));
+    }
+    expect(find.byType(SettingsCategoryRow), findsWidgets);
+  });
 
   testWidgets('comment finds the download tag settings', (tester) async {
     await pumpSettings(tester);

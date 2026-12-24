@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,11 +21,14 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/track_card.dart';
 
+import 'support/counting_list.dart';
 import 'support/fixed_settings.dart';
+import 'support/hero_search.dart';
 
 const _album = LibraryBrowseEntry(
   source: 'local',
@@ -81,6 +87,8 @@ Future<(_Player, ProviderContainer)> _pump(
   WidgetTester tester, {
   required bool mornye,
   bool songs = false,
+  List<UnifiedLibraryItem>? tracks,
+  Stream<MediaItem?>? current,
   Size size = const Size(390, 844),
 }) async {
   tester.view.physicalSize = size;
@@ -100,13 +108,17 @@ Future<(_Player, ProviderContainer)> _pump(
           ),
         ),
         downloadHistoryProvider.overrideWith(_History.new),
+        if (current != null) ...[
+          currentMediaItemProvider.overrideWithBuild((_, _) => current),
+          playbackPlayingProvider.overrideWithValue(true),
+        ],
         libraryBrowsePageLoaderProvider.overrideWithValue((request) async {
           artists.add(request.browse.artist ?? '');
           return const LibraryBrowsePage([_album]);
         }),
         libraryArtistSongsProvider.overrideWith(
           (ref, artist) async =>
-              artist == 'Ana' ? [_song('a1'), _song('a2')] : const [],
+              artist == 'Ana' ? tracks ?? [_song('a1'), _song('a2')] : const [],
         ),
         musicPlayerControllerProvider.overrideWithValue(player),
       ],
@@ -133,6 +145,44 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('playback changes do not rescan the artist song list', (
+    tester,
+  ) async {
+    final songs = CountingList([for (var i = 0; i < 4000; i++) _song('$i')]);
+    final media = StreamController<MediaItem?>();
+    addTearDown(media.close);
+    await _pump(
+      tester,
+      mornye: false,
+      songs: true,
+      tracks: songs,
+      current: media.stream,
+    );
+    Future<void> play(String id) async {
+      media.add(
+        MediaItem(
+          id: id,
+          title: 'Song $id',
+          extras: {'source': 'network://example/$id.flac'},
+        ),
+      );
+      await _settle(tester);
+    }
+
+    await play('other');
+    songs.reads = 0;
+    final actions = find.byType(AlbumPlayActions);
+    await play('3999');
+    expect(tester.widget<AlbumPlayActions>(actions).isPlaying, isTrue);
+    await play('outside');
+    expect(tester.widget<AlbumPlayActions>(actions).isPlaying, isFalse);
+    expect(songs.reads, 0);
+    expectHeroSearchSkipsList(
+      tester,
+      find.byKey(const ValueKey('library-mix-state')),
+    );
+  });
+
   for (final (mornye, edge) in [(false, 16.0), (true, 20.0)]) {
     testWidgets('an artist\'s albums start on the page edge '
         '(Mornye: $mornye)', (tester) async {

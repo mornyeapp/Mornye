@@ -13,6 +13,38 @@ MediaItem _item(String id, String source) =>
 
 void main() {
   group('mediaItemPlaysRow', () {
+    test('collection index follows row matching and list replacement', () {
+      var reads = 0;
+      final index = PlaybackRowIndex<PlaybackRowKey>((row) {
+        reads++;
+        return row;
+      });
+      final rows = [
+        _row('a', 'EXISTS:/a.flac'),
+        _row('b'),
+        _row('', '/c.flac'),
+        _row(''),
+      ];
+      expect(index.contains(rows, null), isFalse);
+      expect(reads, 0);
+      for (final id in ['', 'a', 'b', '/a.flac', '/c.flac', 'other']) {
+        for (final path in ['', '/a.flac', 'EXISTS:/c.flac', '/other']) {
+          final item = _item(id, path);
+          expect(
+            index.contains(rows, item),
+            rows.any((row) => mediaItemPlaysRow(item, row)),
+            reason: 'id=$id, path=$path',
+          );
+        }
+      }
+      expect(reads, rows.length);
+      final changed = [_row('a', '/new.flac')];
+      expect(index.contains(changed, _item('a', '/a.flac')), isFalse);
+      expect(index.contains(changed, _item('b', '')), isFalse);
+      expect(index.contains(changed, _item('a', '/new.flac')), isTrue);
+      expect(reads, rows.length + 1);
+    });
+
     test('compares files when both sides know one', () {
       // A playlist queues the file under its path rather than a row id.
       final fromPlaylist = _item('/music/a.flac', '/music/a.flac');
