@@ -33,6 +33,22 @@ class NativeWorkerPolicyTest {
     }
 
     @Test
+    fun downloadNotificationIsSentAgainOnlyForWhatItShows() {
+        val mb = 1024L * 1024L
+        val total = 30 * mb
+        // One update a second at 200 KB/s, for the third of 25 songs.
+        val steps = (0..150).map { it * total / 150 }
+        fun sent(songs: Int, showsSize: Boolean) = steps.map { bytes ->
+            val song = (bytes * 100 / total).toInt()
+            val run = if (songs > 1) RunProgress(2, songs, (200 + song) / songs) else RunProgress(0, 1, song)
+            NativeWorkerPolicy.visibleProgress(run, showsSize, bytes, total)
+        }.distinct().size
+        assertEquals(5, sent(songs = 25, showsSize = true))
+        assertEquals(101, sent(songs = 1, showsSize = false))
+        assertEquals(151, sent(songs = 1, showsSize = true))
+    }
+
+    @Test
     fun rateLimitRetriesExactlyOnce() {
         assertTrue(
             NativeWorkerPolicy.shouldRetryRateLimit(

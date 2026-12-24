@@ -1755,29 +1755,23 @@ class DownloadService : Service() {
         // unchanged and therefore deduplicated below.
         refreshNativeWorkerWakeLock()
 
-        val visibleProgress = when {
-            total <= 0L -> "indeterminate"
-            isPercentOnlyNotificationTotal(total) ->
-                "percent:${(progress * 100 / total).toInt()}"
-            else -> {
-                // buildNotification renders one decimal place for MB and an
-                // integer percentage. Suppress byte-level updates that would
-                // produce the same visible notification.
-                val progressTenthsMb = progress / (1024L * 1024L / 10L)
-                val totalTenthsMb = total / (1024L * 1024L / 10L)
-                val percent = (progress * 100 / total).toInt()
-                "mb:${progressTenthsMb}:${totalTenthsMb}:$percent"
-            }
-        }
+        // The widget follows each song, the notification a run of several.
+        pushWidgetState(progress, total)
+
+        val visibleProgress = NativeWorkerPolicy.visibleProgress(
+            run = currentRun(progress, total),
+            showsSize = currentArtistName.isEmpty() && total > 0 && !isPercentOnlyNotificationTotal(total),
+            progress = progress,
+            total = total,
+        )
         val signature = "$currentTrackName|$currentArtistName|$currentStatus|$queueCount|$visibleProgress|" +
-            "${currentRun(progress, total)}|${isQueuePausedByUser()}"
+            "${isQueuePausedByUser()}"
         if (signature == lastNotificationSignature) return
         lastNotificationSignature = signature
 
         val notification = buildNotification(progress, total)
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, notification)
-        pushWidgetState(progress, total)
     }
 
     private fun pushWidgetState(progress: Long, total: Long) {

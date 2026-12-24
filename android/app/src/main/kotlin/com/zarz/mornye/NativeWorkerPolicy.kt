@@ -85,6 +85,17 @@ internal object NativeWorkerPolicy {
         failed: Int,
     ): Boolean = !cancelRequested && completed + failed > 0
 
+    /**
+     * What a download notification shows of the progress; it is sent again only
+     * when this changes. Only a song alone and without an artist shows its size.
+     */
+    fun visibleProgress(run: RunProgress, showsSize: Boolean, progress: Long, total: Long): String {
+        val visible = "${run.done}/${run.total}:${run.percent}"
+        if (run.total > 1 || !showsSize) return visible
+        val tenthOfMb = 1024L * 1024L / 10L
+        return "$visible:${progress / tenthOfMb}:${total / tenthOfMb}"
+    }
+
     fun isTerminalStatus(status: String): Boolean =
         status == "completed" || status == "failed" || status == "skipped"
 
