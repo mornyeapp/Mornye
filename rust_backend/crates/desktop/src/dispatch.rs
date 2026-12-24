@@ -577,7 +577,11 @@ pub(crate) static METHODS: &[Entry] = &[
         null(c.owner()?.release_memory(false).or_fail())
     }),
     pool("releaseMemoryUnderPressure", |c, _| {
-        c.owner()?.release_memory(true).or_fail()?;
+        // Reading jobs can run before the extension system is initialized.
+        mornye_mobile::release_japanese_reader();
+        if let Some(manager) = c.rt.backend.manager_snapshot() {
+            manager.release_memory(true).or_fail()?;
+        }
         runtime::log("info", "Backend memory pressure release completed");
         Ok(Reply::null())
     }),

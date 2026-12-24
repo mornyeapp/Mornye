@@ -167,6 +167,38 @@ fn unknown_method_is_unimplemented() {
 }
 
 #[test]
+fn japanese_readings_round_trip_through_the_desktop_bridge() {
+    // A new cache directory must be populated after releasing the first one.
+    for _ in 0..2 {
+        let cache = tempfile::tempdir().unwrap();
+        let request = json!({
+            "operation": "japanese_readings",
+            "lines": ["君と Hello！"],
+            "cache_directory": cache.path(),
+        });
+        let result = call(
+            "runNativeDataJob",
+            json!({
+                "request_id": "japanese-readings",
+                "operation": "japanese_readings",
+                "request_json": request.to_string(),
+            }),
+        )
+        .unwrap();
+        let rows: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
+        assert_eq!(
+            rows["君と Hello！"],
+            json!([
+                "君", "キミ", "と", " ト", " ", " ", "Hello", "Hello", "！", "！"
+            ])
+        );
+        assert!(cache.path().join("mornye-ipadic").is_dir());
+        call("releaseMemoryUnderPressure", json!({})).unwrap();
+        cache.close().unwrap();
+    }
+}
+
+#[test]
 fn binary_argument_is_restored_under_its_key() {
     let args = json!({
         "request_id": "palette-job",

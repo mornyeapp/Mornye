@@ -3428,9 +3428,9 @@
   "@lyricsRomanize": {
     "description": "Lyrics setting that shows lyrics written in other alphabets in Latin letters, worked out offline on the device"
   },
-  "lyricsRomanizeSubtitle": "Show how Korean, Cyrillic, Hindi, Punjabi, Chinese and Japanese kana lyrics are sung, worked out on this device. AI translation can romanize the rest.",
+  "lyricsRomanizeSubtitle": "Show how Korean, Cyrillic, Hindi, Punjabi, Chinese and Japanese lyrics are sung, worked out on this device. AI translation can romanize the rest.",
   "@lyricsRomanizeSubtitle": {
-    "description": "Subtitle of the Romanize lyrics switch. Japanese kanji are not covered offline, hence 'kana'"
+    "description": "Subtitle of the Romanize lyrics switch. Offline Japanese pronunciation covers kana and kanji."
   },
   "lyricsRomanizedMainLine": "Romanization as main line",
   "@lyricsRomanizedMainLine": {
@@ -11232,7 +11232,7 @@
   "@lyricsAiRomanize": {
     "description": "AI translation switch that also asks for romanized lyrics"
   },
-  "lyricsAiRomanizeSubtitle": "Also romanizes the lines this device can't, such as Japanese kanji, Thai or Arabic",
+  "lyricsAiRomanizeSubtitle": "Also romanizes the lines this device can't, such as Thai or Arabic",
   "@lyricsAiRomanizeSubtitle": {
     "description": "Subtitle of the AI romanization switch"
   },

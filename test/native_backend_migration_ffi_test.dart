@@ -8,9 +8,12 @@ import 'package:mornye/services/backend/rust_ffi_backend.dart';
 import 'package:mornye/services/ffmpeg_decryption.dart';
 import 'package:mornye/services/ffmpeg_models.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
+import 'package:mornye/services/lyrics_romanization.dart';
 import 'package:mornye/services/native_file_hash.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/romanization/japanese.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/lyrics_parser.dart';
 
 import 'support/native_media_worker_fixture.dart';
 
@@ -114,6 +117,32 @@ void main() {
         expect(hapticFields(actual!), expected);
       },
     );
+
+    test('supplementary readings retain word timing and skip AI', () async {
+      // Windows cannot delete IPADIC files while the backend has them mapped.
+      addTearDown(
+        () => PlatformBridge.releaseNativeMemory(underPressure: true),
+      );
+      final lyrics = LyricsParser.parse(
+        '[00:01.000]<00:01.000>胸が<00:02.000>騒めく<00:03.000>よ<00:04.000>',
+      );
+      final parts = await loadJapaneseReadings(
+        JapaneseReadingLoader(cacheDirectory: root),
+        lyrics,
+        const {},
+      );
+      final line = lyricsWithOfflineRomanization(
+        lyrics,
+        japanese: parts!,
+      ).lines.single;
+      expect(Directory('${root.path}/mornye-ipadic').existsSync(), isTrue);
+      expect(line.romanizationWords[1].text.trim(), 'zawameku');
+      expect(
+        line.romanizationWords.map((word) => (word.time, word.end)),
+        lyrics.lines.single.words.map((word) => (word.time, word.end)),
+      );
+      expect(segmentsNeedingAiRomanization(lyrics, japanese: parts), isEmpty);
+    });
 
     test('font validation and SHA-256 match the Dart font ID', () async {
       final bytes = await File('assets/fonts/InterVariable.ttf').readAsBytes();
