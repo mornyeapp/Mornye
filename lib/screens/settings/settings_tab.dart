@@ -661,8 +661,15 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     final destination = targetLabel == null
         ? page
         : SettingsSearchHighlightScope(targetLabel: targetLabel, child: page);
+    // A category covers the bar at the bottom; beside a rail it stays in
+    // the pane.
+    final coversBar =
+        !widget.asPage &&
+        !isDesktopPlatform &&
+        !useMaterialNavigationRailForWidth(MediaQuery.sizeOf(context).width);
     await Navigator.of(
       context,
+      rootNavigator: coversBar,
     ).push(slidePageRoute<void>(page: MornyeSettingsTheme(child: destination)));
     if (!mounted) return;
 
