@@ -1083,7 +1083,7 @@ class AppSliverHeader extends StatelessWidget {
                     alignment: titleTrailingWidth == null
                         ? Alignment.center
                         : AlignmentDirectional.centerEnd,
-                    child: trailing,
+                    child: RepaintBoundary(child: trailing),
                   ),
                 ),
               ),

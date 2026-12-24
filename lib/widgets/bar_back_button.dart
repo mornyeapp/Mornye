@@ -22,6 +22,7 @@ ButtonStyle barControlStyle(ColorScheme scheme) => ButtonStyle(
 /// A bar's [actions] in its back button's tonal circle, so an enabled action
 /// never reads as a disabled grey glyph. Plain [AppIconButton]s, [IconButton]s
 /// and header circle buttons take it; [scheme] defaults to the theme's.
+/// Each has its own layer, as a bar repaints on every scrolled frame.
 List<Widget>? barActions(
   BuildContext context,
   List<Widget>? actions, {
@@ -32,9 +33,11 @@ List<Widget>? barActions(
   final data = IconButtonThemeData(style: style);
   return [
     for (final action in actions)
-      AppIconButtonTone(
-        style: style,
-        child: IconButtonTheme(data: data, child: action),
+      RepaintBoundary(
+        child: AppIconButtonTone(
+          style: style,
+          child: IconButtonTheme(data: data, child: action),
+        ),
       ),
   ];
 }
@@ -67,11 +70,14 @@ class BarBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsetsDirectional.only(start: detailHeaderEdgeInset(context)),
-    child: AppIconButton.filledTonal(
-      tooltip: _tooltip(context),
-      icon: const AppIcon(Icons.arrow_back),
-      style: barControlStyle(scheme ?? Theme.of(context).colorScheme),
-      onPressed: onPressed ?? () => Navigator.maybePop(context),
+    // Its own layer, as the bar's actions have.
+    child: RepaintBoundary(
+      child: AppIconButton.filledTonal(
+        tooltip: _tooltip(context),
+        icon: const AppIcon(Icons.arrow_back),
+        style: barControlStyle(scheme ?? Theme.of(context).colorScheme),
+        onPressed: onPressed ?? () => Navigator.maybePop(context),
+      ),
     ),
   );
 

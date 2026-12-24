@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,8 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+
+import 'support/painted_objects.dart';
 
 const _band = 32.0;
 
@@ -172,6 +175,30 @@ void main() {
     expect(share, findsNWidgets(2));
     for (final element in share.evaluate()) {
       expect(AppIconButtonTone.maybeOf(element), isNotNull);
+    }
+  });
+
+  testWidgets('a scrolled collection bar keeps its buttons painted', (
+    tester,
+  ) async {
+    _window(tester, const Size(392, 872));
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await _pump(tester, _album(), controller: controller);
+    controller.jumpTo(40);
+    await tester.pump();
+    final painted = await paintedObjects(() async {
+      controller.jumpTo(60);
+      await tester.pump();
+    });
+    expect(painted.whereType<RenderSliver>(), isNotEmpty);
+    final glyphs = find.descendant(
+      of: find.byType(AppIconButton),
+      matching: find.byType(RichText),
+    );
+    expect(glyphs, findsNWidgets(3));
+    for (final glyph in glyphs.evaluate()) {
+      expect(painted, isNot(contains(glyph.renderObject)));
     }
   });
 
