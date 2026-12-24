@@ -1117,6 +1117,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
           TrackTableColumn.album,
           TrackTableColumn.duration,
         ],
+        // Every row has the same cover and one line of text.
+        uniformRowHeight: true,
         selectedIds: selectedIds,
         onSelect: applyDesktopClick,
         onActivate: (id) => _play(ids.indexOf(id)),

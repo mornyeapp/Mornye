@@ -141,7 +141,12 @@ void main() {
         expect(find.textContaining('Made from your Library'), findsOneWidget);
         expect(find.text('Song 0'), findsOneWidget);
         if (desktop) {
-          expect(find.byType(SliverTrackTable), findsOneWidget);
+          // A genre can hold thousands of songs: a jump through them must
+          // not lay out every row on the way.
+          final table = tester.widget<SliverTrackTable>(
+            find.byType(SliverTrackTable),
+          );
+          expect(table.uniformRowHeight, isTrue);
         } else {
           expect(find.byType(TrackCard), findsWidgets);
           expect(findByTooltip('Save as playlist'), findsOneWidget);
