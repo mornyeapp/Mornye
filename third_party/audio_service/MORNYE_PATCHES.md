@@ -200,6 +200,10 @@ from the upstream package are not vendored.
   forgets the last window, so the next change goes out at once. In-app
   listeners and other platforms are unaffected. The queue-platform test
   covers it.
+- Android uses unsigned 8-bit PCM for the short track that claims media
+  buttons at play and resume. The neutral value is 128. Filling it with
+  zeros caused a pulse before the song started. Keep the same 2,048 frames
+  at 44.1 kHz so media button routing is unchanged.
 - Android: interpret rapid presses of a headset's single multifunction button
   (`HEADSETHOOK` or the Android-rerouted `MEDIA_PLAY_PAUSE`) as transport
   gestures. One press toggles play/pause after Android's 300 ms multi-click
@@ -223,6 +227,7 @@ Compared against the pub.dev 0.18.19 package in the local pub cache:
 - `android/src/main/java/com/ryanheise/audioservice/MediaArtwork.java` (new)
 - `android/src/main/java/com/ryanheise/audioservice/MediaButtonReceiver.java`
 - `android/src/main/java/com/ryanheise/audioservice/HeadsetClickTracker.java` (new)
+- `android/src/main/java/com/ryanheise/audioservice/MediaButtonSilence.java` (new)
 - `android/src/main/java/com/ryanheise/audioservice/PinnedMetadataCache.java` (new)
 - `android/src/main/java/com/ryanheise/audioservice/RecentArtCache.java` (new)
 - `android/src/main/java/com/ryanheise/audioservice/QueueItemIndex.java` (new)
@@ -231,6 +236,7 @@ Compared against the pub.dev 0.18.19 package in the local pub cache:
 - `android/src/test/java/com/ryanheise/audioservice/RecentArtCacheTest.java` (new)
 - `android/src/test/java/com/ryanheise/audioservice/QueueItemIndexTest.java` (new)
 - `android/src/test/java/com/ryanheise/audioservice/HeadsetClickTrackerTest.java`
+- `android/src/test/java/com/ryanheise/audioservice/MediaButtonSilenceTest.java` (new)
 - `darwin/audio_service/Sources/audio_service/AudioServicePlugin.m`
 - `lib/audio_service.dart`
 - `lib/src/android_queue_window.dart` (new)
