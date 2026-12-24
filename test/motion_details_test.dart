@@ -23,6 +23,8 @@ import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
+import 'support/painted_objects.dart';
+
 enum _Look { phone, reducedMotion, mornye, tablet, tv }
 
 class _RowKey {
@@ -223,6 +225,26 @@ void main() {
       expect(clip(), isNot(same(first)));
       await _settle(tester);
       expect(find.text('11 of 38'), findsOneWidget);
+    });
+
+    testWidgets('the rolling digits leave what is around them painted', (
+      tester,
+    ) async {
+      final flag = await _pump(
+        tester,
+        (on) => Row(children: [const Text('Beside'), count(on)]),
+      );
+      flag.value = true;
+      await tester.pump();
+      final painted = await paintedObjects(
+        () => tester.pump(const Duration(milliseconds: 32)),
+      );
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(
+        painted,
+        isNot(contains(tester.renderObject(find.text('Beside')))),
+      );
+      await _settle(tester);
     });
 
     testWidgets('a count changed off screen is current on return', (

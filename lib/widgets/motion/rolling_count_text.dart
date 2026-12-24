@@ -211,6 +211,10 @@ class _RenderRollingDigits extends RenderProxyBox {
   final _columns = <({Rect from, Rect to, Offset shift})>[];
   Path? _rest;
 
+  // The digits roll without repainting the bar or header around them.
+  @override
+  bool get isRepaintBoundary => true;
+
   void update(
     String from,
     List<({TextRange from, TextRange to})> changes,
