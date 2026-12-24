@@ -191,6 +191,7 @@ void main() {
       await _roundTrip(const {
         themeBackupKey: '{"mornye_accent":7,"use_amoled":"yes"}',
         EqualizerController.storageKey: '{"settings":{"gains":[1]}}',
+        EqualizerController.outputsStorageKey: '{"speaker":7}',
         kSongLyricsOffsetsKey: 'not json',
         kLyricsOutputOffsetsKey: '[]',
         SongTempoStore.backupKey: '[]',
@@ -199,6 +200,7 @@ void main() {
     expect(container.read(themeProvider).mornyeAccent, MornyeAccent.pink);
     expect(container.read(themeProvider).useAmoled, isFalse);
     expect(container.read(equalizerProvider).settings.bass, 4);
+    expect(container.read(equalizerProvider).outputs, isEmpty);
     expect(container.read(songLyricsOffsetsProvider), isEmpty);
     expect(container.read(lyricsOutputOffsetsProvider), isEmpty);
   });

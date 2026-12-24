@@ -98,14 +98,14 @@ String lyricsOffsetLabel(AppLocalizations l10n, num value) {
       : l10n.lyricsOffsetEarlier(seconds);
 }
 
-/// What lyrics timing calls [output]: its own name, or its kind for the
-/// phone's speaker and an output without a name.
+/// What lyrics timing and the equalizer call [output]: its own name, or its
+/// kind for the phone's speaker and an output without a name.
 String lyricsOutputLabel(AppLocalizations l10n, LyricsOutput output) =>
     output.builtIn || output.name.trim().isEmpty
     ? l10n.audioInfoDeviceType(output.type)
     : output.name.trim();
 
-IconData _lyricsOutputIcon(String type) => switch (type) {
+IconData lyricsOutputIcon(String type) => switch (type) {
   'bluetooth' || 'bluetooth_le' => Icons.bluetooth,
   'wired_headphones' ||
   'wired_headset' ||
@@ -169,7 +169,7 @@ class LyricsOutputOffsetItem extends ConsumerWidget {
     final output = entry.output;
     return SettingsItem(
       key: ValueKey('lyrics-output-${output.key}'),
-      icon: _lyricsOutputIcon(output.type),
+      icon: lyricsOutputIcon(output.type),
       title: lyricsOutputLabel(l10n, output),
       subtitle: lyricsOffsetLabel(l10n, entry.offsetMs),
       trailing: AppIconButton(

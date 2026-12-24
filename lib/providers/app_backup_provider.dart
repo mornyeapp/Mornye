@@ -103,6 +103,7 @@ Future<Map<String, dynamic>> exportChoicesBackup({
         HomePinsNotifier.prefsKey,
         DesktopBindings.prefsKey,
         EqualizerController.storageKey,
+        EqualizerController.outputsStorageKey,
         kSongLyricsOffsetsKey,
         kLyricsOutputOffsetsKey,
       ],
@@ -173,6 +174,8 @@ Future<void> restoreChoicesBackup(
         read(themeProvider.notifier).restoreFromBackup(saved),
     EqualizerController.storageKey: (saved) =>
         read(equalizerProvider.notifier).restoreFromBackup(saved),
+    EqualizerController.outputsStorageKey: (saved) =>
+        read(equalizerProvider.notifier).restoreOutputsFromBackup(saved),
     kSongLyricsOffsetsKey: (saved) => read(
       songLyricsOffsetsProvider.notifier,
     ).applySynced(decodeSongLyricsOffsets(saved)),

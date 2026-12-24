@@ -346,7 +346,7 @@ class _PresetSheetState extends ConsumerState<_PresetSheet>
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(equalizerProvider);
-    final selected = _matchingPreset(state);
+    final selected = _matchingPreset(state.settings, state.presets);
     final mornye = context.isMornye;
     // The Material check keeps its place at the end and eases in and out,
     // as in the app's other choice sheets.

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -12,6 +13,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/equalizer_settings.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -40,6 +42,8 @@ import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/lyrics_size_setting.dart'
+    show lyricsOutputIcon, lyricsOutputLabel;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
@@ -54,6 +58,7 @@ part 'equalizer_widgets.dart';
 part 'equalizer_curve.dart';
 part 'equalizer_filters.dart';
 part 'equalizer_desktop.dart';
+part 'equalizer_outputs.dart';
 
 class EqualizerScreen extends ConsumerStatefulWidget {
   const EqualizerScreen({super.key});
@@ -71,12 +76,20 @@ String? _storageError(AppLocalizations l10n, EqualizerStorageError? error) =>
       EqualizerStorageError.save => l10n.equalizerSaveFailed,
     };
 
-final _selectedEqualizerPresetProvider = Provider<EqualizerPreset?>(
-  (ref) => _matchingPreset(ref.watch(equalizerProvider)),
-);
+final _selectedEqualizerPresetProvider = Provider<EqualizerPreset?>((ref) {
+  final state = ref.watch(equalizerProvider);
+  return _matchingPreset(state.settings, state.presets);
+});
 
 class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The output may have changed without a device coming or going.
+    unawaited(LyricsOutputWatcher.instance.refresh());
+  }
 
   void _message(String message) =>
       showAppSnackBar(context, content: Text(message));
@@ -536,6 +549,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
             section(_Footnote(l10n.equalizerBypass)),
             error,
             section(SettingsGroup(children: [const _EqualizerOverview()])),
+            section(_OutputScope(gap: groupGap)),
             // The value cell names the group, so it needs no header.
             SliverToBoxAdapter(child: SizedBox(height: groupGap)),
             section(
@@ -583,6 +597,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
               ),
             ),
             error,
+            section(_OutputScope(gap: groupGap)),
             section(
               SettingsInfoCard(
                 message: l10n.equalizerBypass,
@@ -765,6 +780,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
               ],
             ),
           ),
+          section(const _OutputList()),
           if (mornye) ...[
             // iOS keeps a destructive command in its own group at the end.
             SliverToBoxAdapter(child: SizedBox(height: groupGap)),
@@ -791,11 +807,14 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   }
 }
 
-EqualizerPreset? _matchingPreset(EqualizerState state) {
+/// The built-in or [saved] preset [current] sounds like, if any.
+EqualizerPreset? _matchingPreset(
+  EqualizerSettings current,
+  List<EqualizerPreset> saved,
+) {
   bool same(double left, double right) =>
       left == right && (left != 0 || left.isNegative == right.isNegative);
-  final current = state.settings;
-  for (final preset in [...EqualizerPreset.builtIn, ...state.presets]) {
+  for (final preset in [...EqualizerPreset.builtIn, ...saved]) {
     final tone = preset.settings;
     if (current.parametric != tone.parametric) continue;
     if (current.parametric) {

@@ -11343,6 +11343,13 @@
   "equalizerFilterTypeValue": "Ketik nilainya",
   "equalizerNeedsEngine": "Filter parametrik diputar lewat mesin pemutar baru. Aktifkan untuk mendengarnya. Berlaku mulai lagu berikutnya.",
   "equalizerNeedsEngineAction": "Aktifkan",
+  "equalizerOutputUse": "Pakai ini untuk {output}",
+  "equalizerOutputUseHint": "{output} memakai setelan umum. Kamu bisa memberinya setelan sendiri, dan output lain tetap seperti sekarang.",
+  "equalizerOutputOnly": "Hanya untuk {output}",
+  "equalizerOutputOnlyHint": "Yang kamu ubah di sini hanya berlaku di output ini. Output lain tidak ikut berubah.",
+  "equalizerOutputs": "Equalizer per output",
+  "equalizerOutputForgetTitle": "Hapus setelan untuk {output}?",
+  "equalizerOutputForgetMessage": "Output ini lalu memakai setelan equalizer umum lagi.",
   "equalizerExportFilters": "Bagikan daftar filter",
   "equalizerImportSkipped": "{count, plural, other{Diimpor. {count} filter dari jenis yang tidak didukung dilewati.}}",
   "@equalizerImportSkipped": {

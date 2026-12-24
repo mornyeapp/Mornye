@@ -567,6 +567,7 @@ class SettingsSearchCatalog {
                'preamp',
                'compressor',
                'limiter',
+               'per output',
              ],
            ),
            SettingsSearchEntry(

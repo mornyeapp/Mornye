@@ -14626,6 +14626,58 @@
   "equalizerFilterTypeValue": "Type the value",
   "equalizerNeedsEngine": "Parametric filters play through the new playback engine. Turn it on to hear them. Applies from the next song.",
   "equalizerNeedsEngineAction": "Turn on",
+  "equalizerOutputUse": "Use this for {output}",
+  "@equalizerOutputUse": {
+    "description": "Equalizer page on a phone: button that gives the audio output playing now (headphones, a car, the phone speaker) its own equalizer setting, starting with the current one",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "equalizerOutputUseHint": "{output} uses the general setting. You can give it its own, and other outputs stay as they are.",
+  "@equalizerOutputUseHint": {
+    "description": "Equalizer page on a phone: explanation of the button that gives the audio output playing now its own equalizer setting",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "equalizerOutputOnly": "Only for {output}",
+  "@equalizerOutputOnly": {
+    "description": "Equalizer page on a phone: says that the page now changes the own setting of the audio output playing now",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "equalizerOutputOnlyHint": "What you change here stays with this output. Other outputs are not affected.",
+  "@equalizerOutputOnlyHint": {
+    "description": "Equalizer page on a phone: explanation below Only for {output}"
+  },
+  "equalizerOutputs": "Equalizer per output",
+  "@equalizerOutputs": {
+    "description": "Equalizer page on a phone: heading of the list of audio outputs that have their own equalizer setting"
+  },
+  "equalizerOutputForgetTitle": "Remove the setting for {output}?",
+  "@equalizerOutputForgetTitle": {
+    "description": "Question before an audio output's own equalizer setting is removed",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "equalizerOutputForgetMessage": "This output then uses the general equalizer setting again.",
+  "@equalizerOutputForgetMessage": {
+    "description": "Explanation in the question before an audio output's own equalizer setting is removed"
+  },
   "equalizerExportFilters": "Share filter list",
   "equalizerImportSkipped": "{count, plural, =1{Imported. 1 filter of an unsupported kind was left out.} other{Imported. {count} filters of an unsupported kind were left out.}}",
   "@equalizerImportSkipped": {
