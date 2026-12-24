@@ -287,6 +287,46 @@ fn compiled_source_reuses_bytecode_but_isolates_state_settings_and_new_source() 
 }
 
 #[test]
+fn provider_numbers_and_wrapped_values_keep_their_meaning() {
+    let source = r#"registerExtension({customSearch(kind) {
+        if (kind === "patched") Array.prototype.toJSON = () => "patched";
+        return [
+            {id: Object("one"), name: "A & <B>", duration_ms: -0.5, track_number: 7.9,
+                external_links: {toJSON: "kept", 1: Object("wrapped")}},
+            {id: 5, name: "\ud800", duration_ms: 4294967296.5, track_number: "12", explicit: "yes"},
+            {id: "three", duration_ms: NaN, disc_number: 0, total_tracks: 2147483648}
+        ];
+    }});"#;
+    let runtime = ExtensionRuntime::load(source, "{}", RuntimeLimits::default()).unwrap();
+    for kind in ["plain", "patched"] {
+        let result = runtime
+            .call_provider_operation(
+                "customSearch",
+                &format!("[\"{kind}\"]"),
+                None,
+                1000,
+                String::new(),
+            )
+            .unwrap();
+        let mut result: serde_json::Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(
+            result["value"].take(),
+            serde_json::json!([
+                {"id": "", "name": "A & <B>", "artists": "", "album_name": "",
+                    "duration_ms": 0, "track_number": 7, "provider_id": "",
+                    "external_links": {"toJSON": "kept", "1": "wrapped"}},
+                {"id": "", "name": "\u{fffd}", "artists": "", "album_name": "",
+                    "duration_ms": 4_294_967_296_i64, "track_number": 12,
+                    "explicit": true, "provider_id": ""},
+                {"id": "three", "name": "", "artists": "", "album_name": "",
+                    "duration_ms": 0, "total_tracks": 2_147_483_648_i64, "provider_id": ""}
+            ]),
+            "{kind}"
+        );
+    }
+}
+
+#[test]
 fn ffmpeg_waits_for_completion_cancellation_or_deadline_without_polling() {
     use mornye_core::cancellation::{CancellationDomain, CancellationRegistry};
     for mode in [

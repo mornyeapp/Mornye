@@ -60,25 +60,36 @@
         return result;
     }
     function first(value, names) {
-        for (const name of names) {
-            const field = value[name];
+        for (let index = 0; index < names.length; index++) {
+            const field = value[names[index]];
             if (!empty(field)) return field;
         }
     }
     function text(value, names) {
-        for (const name of names) {
-            const field = exported(value[name]);
+        for (let index = 0; index < names.length; index++) {
+            const field = value[names[index]];
             if (typeof field === "string") return field.toWellFormed();
+            if (empty(field)) continue;
+            const string = exported(field);
+            if (typeof string === "string") return string.toWellFormed();
         }
         return "";
     }
+    // Set once a result holds a number that JSON.stringify would not write as
+    // encode does: a wide integer, or whatever an opaque map contains.
+    let exact = false;
     function int(value, names, wide = false) {
         const field = first(value, names);
-        return empty(field) ? 0n : BigInt(host.providerInteger(+field, wide));
+        if (empty(field)) return 0;
+        // Below 32 bits the native conversion only cuts off the fraction.
+        if (typeof field === "number" && field > -2147483648 && field < 2147483648) return field | 0;
+        exact = true;
+        return BigInt(host.providerInteger(+field, wide));
     }
     function map(value, names) {
         const field = exported(first(value, names));
         if (empty(field) || !helpers.isMap(field) || host.logOpaqueType(field) !== "") return null;
+        exact = true;
         const result = exportValue(field, []);
         return result !== null && typeof result === "object" && keys(result).length ? result : null;
     }
@@ -102,13 +113,16 @@
         }
         return result;
     }
-    function fields(value, schema, required) {
+    const prepare = (schema, required) => schema.map(([name, kind, ...aliases]) =>
+        ({name, kind, names: [name, ...aliases], required: required.includes(name)}));
+    const fields = (value, schema, required) => read(value, prepare(schema, required));
+    function read(value, rows) {
         value = object(value);
         const result = object.create(null);
-        for (const [name, kind, ...aliases] of schema) {
-            const names = [name, ...aliases];
+        for (let index = 0; index < rows.length; index++) {
+            const row = rows[index], names = row.names;
             let field;
-            switch (kind) {
+            switch (row.kind) {
                 case "s": field = text(value, names); break;
                 case "i": field = int(value, names); break;
                 case "l": field = int(value, names, true); break;
@@ -118,7 +132,7 @@
                 case "a": field = strings(value, names); break;
                 default: throw Error("unknown provider field kind");
             }
-            if (required.includes(name) || (field !== "" && field !== 0n && field !== false && field !== null && (!isArray(field) || field.length))) result[name] = field;
+            if (row.required || (field !== "" && field !== 0 && field !== 0n && field !== false && field !== null && (!isArray(field) || field.length))) result[row.name] = field;
         }
         return result;
     }
@@ -152,7 +166,9 @@
         ["copyright","s"],["genre","s"],["composer","s"],["comment","s","comments"],
         ["audio_quality","s","audioQuality"],["audio_modes","s","audioModes"]
     ];
-    const track = value => fields(value, trackSchema, ["id","name","artists","album_name","duration_ms","provider_id"]);
+    // A long list reads the same rows for every song, so they are split once.
+    let trackRows;
+    const track = value => read(value, trackRows ??= prepare(trackSchema, ["id","name","artists","album_name","duration_ms","provider_id"]));
     function album(value) {
         const tracks = array(first(object(value), ["tracks"]), track);
         const result = fields(value, [
@@ -277,8 +293,8 @@
     function search(value) {
         const raw = first(object(value), ["tracks"]);
         const tracks = array(empty(raw) ? value : raw, track);
-        const total = empty(raw) ? BigInt(tracks.length) : int(object(value), ["total"]);
-        return {tracks, total: total || BigInt(tracks.length)};
+        const total = empty(raw) ? tracks.length : int(object(value), ["total"]);
+        return {tracks, total: total || tracks.length};
     }
     function encode(value) {
         // BigInts here are native integer fields created by this parser. Opaque
@@ -373,7 +389,11 @@
                 try { return "{\"value\":" + (stringify(value) || "null") + "}"; }
                 catch (error) { return serialize({parseError: error.message || goString(error)}); }
             }
-            try { return "{\"value\":" + encode(parsers[method](value)) + "}"; }
+            exact = false;
+            try {
+                const result = parsers[method](value);
+                return "{\"value\":" + (exact || [].toJSON !== undefined ? encode(result) : stringify(result)) + "}";
+            }
             catch (error) { return serialize({parseError: error.message || goString(error)}); }
         }
     };
