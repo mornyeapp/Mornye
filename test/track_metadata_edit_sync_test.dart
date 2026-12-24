@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -28,12 +29,14 @@ class _Extensions extends ExtensionNotifier {
 }
 
 class _History extends DownloadHistoryNotifier {
-  _History(this.item);
+  _History(this.item, {this.holdAudio});
 
   final DownloadHistoryItem item;
   final genres = <String?>[];
   final labels = <String?>[];
   final numbers = <int?>[];
+  final audioWrites = <String>[];
+  final Completer<void>? holdAudio;
 
   @override
   DownloadHistoryState build() => DownloadHistoryState(items: [item]);
@@ -66,8 +69,9 @@ class _History extends DownloadHistoryNotifier {
   }
 
   @override
-  Future<void> updateAudioMetadataForItem({
+  Future<DownloadHistoryItem?> updateAudioMetadataForItem({
     required String id,
+    DownloadHistoryItem? inspectedItem,
     String? quality,
     int? bitDepth,
     int? sampleRate,
@@ -84,7 +88,15 @@ class _History extends DownloadHistoryNotifier {
     int? lyricsMetadataScanVersion,
     bool? hasReplayGain,
     int? replayGainMetadataScanVersion,
-  }) async {}
+  }) async {
+    audioWrites.add(id);
+    await holdAudio?.future;
+    return item.copyWith(
+      quality: quality,
+      bitDepth: bitDepth,
+      sampleRate: sampleRate,
+    );
+  }
 }
 
 Future<void> _settleFileIo(WidgetTester tester) async {
@@ -152,10 +164,9 @@ void main() {
     });
   });
 
-  Future<void> edit(
+  Future<void> showSong(
     WidgetTester tester,
-    Widget page,
-    Map<String, Object> edited, {
+    Widget page, {
     _History? history,
   }) async {
     tester.view.physicalSize = const Size(1200, 1600);
@@ -177,6 +188,15 @@ void main() {
       ),
     );
     await _settleFileIo(tester);
+  }
+
+  Future<void> edit(
+    WidgetTester tester,
+    Widget page,
+    Map<String, Object> edited, {
+    _History? history,
+  }) async {
+    await showSong(tester, page, history: history);
     await tester.tap(findAppIcon(Icons.more_vert));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Edit Metadata'));
@@ -186,6 +206,58 @@ void main() {
     Navigator.of(tester.element(find.byType(EditMetadataSheet))).pop(true);
     await _settleFileIo(tester);
   }
+
+  testWidgets('a delayed audio save stays on the download before a swipe', (
+    tester,
+  ) async {
+    final songs = [
+      for (final name in ['First', 'Second'])
+        DownloadHistoryItem(
+          id: name,
+          trackName: name,
+          artistName: 'Artist',
+          albumName: 'Album',
+          filePath: 'content://library/document/$name.flac',
+          service: 'example',
+          downloadedAt: DateTime(2026),
+          format: 'flac',
+          bitDepth: 16,
+          sampleRate: 44100,
+          quality: 'Original',
+        ),
+    ];
+    final save = Completer<void>();
+    final history = _History(songs.first, holdAudio: save);
+    tags = {'bit_depth': 24, 'sample_rate': 96000};
+    await showSong(
+      tester,
+      TrackMetadataScreen(
+        item: songs.first,
+        historyNavigationItems: songs,
+        navigationIndex: 0,
+      ),
+      history: history,
+    );
+    expect(history.audioWrites, ['First']);
+    expect(find.textContaining('24-bit/96kHz'), findsWidgets);
+
+    // With no audio measurements the second song keeps its saved label.
+    tags = {'title': 'Second'};
+    await tester.fling(
+      find.byType(TrackMetadataScreen),
+      const Offset(-400, 0),
+      1500,
+    );
+    await _settleFileIo(tester);
+    expect(find.text('Second'), findsWidgets);
+    expect(history.audioWrites, ['First']);
+    expect(find.textContaining('16-bit/44.1kHz'), findsWidgets);
+    save.complete();
+    await _settleFileIo(tester);
+    expect(find.textContaining('24-bit/96kHz'), findsNothing);
+    expect(find.textContaining('16-bit/44.1kHz'), findsWidgets);
+    expect(history.audioWrites, ['First']);
+  });
 
   testWidgets('an edited song has its new tags in the Library', (tester) async {
     final item = LocalLibraryItem(
@@ -198,6 +270,7 @@ void main() {
       trackNumber: 3,
       filePath: path,
       fileModTime: 1234,
+      duration: 125,
       scannedAt: DateTime.utc(2026, 10),
       format: 'flac',
     );
@@ -213,6 +286,11 @@ void main() {
       await db.insert('library', LibraryRowMapper.encode(item.toJson()));
     });
 
+    tags.addAll({
+      'duration': 120,
+      'duration_estimated': true,
+      'sample_rate': 44100,
+    });
     await edit(tester, TrackMetadataScreen(localItem: item), {
       'title': 'New title',
       'album': 'New album',
@@ -233,6 +311,8 @@ void main() {
     // The next scan still reads the file again, for its cover.
     expect(row.fileModTime, 1234);
     expect(row.format, 'flac');
+    expect(row.duration, 125);
+    expect(row.sampleRate, 44100);
   });
 
   testWidgets('a tag removed from a download is removed from its history', (

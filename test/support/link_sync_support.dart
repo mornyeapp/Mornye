@@ -50,15 +50,22 @@ class CountingSyncDatabase implements Database {
 
   final Database _db;
   int reads = 0;
+  int rowsRead = 0;
+
+  Future<List<Map<String, Object?>>> _count(
+    Future<List<Map<String, Object?>>> query,
+  ) async {
+    reads++;
+    final rows = await query;
+    rowsRead += rows.length;
+    return rows;
+  }
 
   @override
   Future<List<Map<String, Object?>>> rawQuery(
     String sql, [
     List<Object?>? arguments,
-  ]) {
-    reads++;
-    return _db.rawQuery(sql, arguments);
-  }
+  ]) => _count(_db.rawQuery(sql, arguments));
 
   @override
   Future<T> transaction<T>(
@@ -85,8 +92,7 @@ class _CountingTransaction implements Transaction {
     List<Object?>? arguments,
   ]) {
     expect(arguments?.length ?? 0, lessThanOrEqualTo(999));
-    _database.reads++;
-    return _txn.rawQuery(sql, arguments);
+    return _database._count(_txn.rawQuery(sql, arguments));
   }
 
   @override

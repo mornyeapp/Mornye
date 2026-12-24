@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/models/track.dart';
@@ -13,7 +11,7 @@ class LibraryTracksFolderData {
     (entry, _) => entry.key,
   );
   List<CollectionTrackEntry> _entries = const [];
-  List<String> ids = const [];
+  List<String> get ids => _rows.ids;
   List<Track> tracks = const [];
 
   int? indexOf(String? key) =>
@@ -71,7 +69,6 @@ class LibraryTracksFolderData {
   void update(List<CollectionTrackEntry> entries) {
     if (!_rows.update(entries)) return;
     _entries = entries;
-    ids = UnmodifiableListView(_rows.ids);
     tracks = List.unmodifiable(entries.map((entry) => entry.track));
     _coverRequest = null;
     _needsDesktopCoverLookup = null;

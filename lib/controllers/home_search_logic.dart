@@ -1,5 +1,5 @@
+import 'package:mornye/models/extension.dart';
 import 'package:mornye/models/track.dart';
-import 'package:mornye/providers/extension_provider.dart';
 
 bool looksLikeUrlOrSpotifyUri(String text) =>
     text.startsWith('http') || text.startsWith('spotify:');
@@ -182,97 +182,46 @@ List<T> sortHomeSearchItems<T>({
   }
 }
 
-/// Provider and filter selection rules shared by the home search surface and
-/// its provider dropdown.
+/// Filter selection for a search request and its visible controls.
 class HomeSearchProviderPolicy {
   const HomeSearchProviderPolicy._();
 
-  static String? resolveProvider(
-    String? explicitSearchProvider,
-    List<Extension> extensions,
-  ) {
-    return resolveSearchExtension(extensions, explicitSearchProvider)?.id;
-  }
+  static const _kinds = {'track', 'artist', 'album', 'playlist'};
 
-  static bool hasProvider(
-    String? explicitSearchProvider,
-    List<Extension> extensions,
-  ) {
-    return resolveProvider(explicitSearchProvider, extensions) != null;
-  }
-
-  static String? sanitizeFilter(
-    String? filter,
-    String? currentSearchProvider,
-    List<Extension> extensions,
-  ) {
+  static String? sanitizeFilter(String? filter, Extension? extension) {
     if (filter == null || filter.isEmpty) {
       return null;
     }
 
-    final canonicalFilter = canonicalFilterId(filter);
-    if (currentSearchProvider == null || currentSearchProvider.isEmpty) {
-      return switch (canonicalFilter) {
-        'track' || 'artist' || 'album' || 'playlist' => canonicalFilter,
-        _ => null,
-      };
+    if (extension == null || extension.id.isEmpty) {
+      final kind = canonicalExtensionSearchFilterId(filter);
+      return _kinds.contains(kind) ? kind : null;
     }
 
-    final extension = extensions
-        .where(
-          (candidate) =>
-              candidate.id == currentSearchProvider && candidate.enabled,
-        )
-        .firstOrNull;
-    final filters = extension?.searchBehavior?.filters;
-    if (filters == null || filters.isEmpty) {
-      return null;
-    }
-
-    return extension?.searchBehavior?.filterIdForKind(canonicalFilter);
+    return extension.searchBehavior?.filterIdForKind(filter);
   }
 
-  static String canonicalFilterId(String value) =>
-      canonicalExtensionSearchFilterId(value);
-
-  static String? preferredFilter(
+  static String? requestFilter(
+    String? selected,
     String preferredSearchTab,
-    String? currentSearchProvider,
-    List<Extension> extensions,
+    Extension? extension,
   ) {
-    final preferred = switch (preferredSearchTab) {
-      'track' => 'track',
-      'artist' => 'artist',
-      'album' => 'album',
-      'playlist' => 'playlist',
-      _ => null,
-    };
-
-    return sanitizeFilter(preferred, currentSearchProvider, extensions);
+    if (selected == 'all') return null;
+    final filter =
+        selected ??
+        (_kinds.contains(preferredSearchTab) ? preferredSearchTab : null);
+    return sanitizeFilter(filter, extension);
   }
 
   static String displayFilterSelection(
     String? selectedSearchFilter,
     String preferredSearchTab,
-    String? currentSearchProvider,
-    List<Extension> extensions,
-  ) {
-    if (selectedSearchFilter == 'all') {
-      return 'all';
-    }
-    if (selectedSearchFilter != null && selectedSearchFilter.isNotEmpty) {
-      return sanitizeFilter(
-            selectedSearchFilter,
-            currentSearchProvider,
-            extensions,
-          ) ??
-          'all';
-    }
-    return preferredFilter(
-          preferredSearchTab,
-          currentSearchProvider,
-          extensions,
-        ) ??
-        'all';
-  }
+    Extension? extension,
+  ) =>
+      requestFilter(
+        selectedSearchFilter?.isEmpty == true ? null : selectedSearchFilter,
+        preferredSearchTab,
+        extension,
+      ) ??
+      'all';
 }

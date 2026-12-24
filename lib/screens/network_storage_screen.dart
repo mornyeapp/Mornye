@@ -68,11 +68,48 @@ class NetworkStorageScreen extends ConsumerStatefulWidget {
       _NetworkStorageScreenState();
 }
 
+/// One result from the server. Playback and rebuilds share the same file
+/// classification and order until another folder or search replaces it.
+class _NetworkListing {
+  _NetworkListing(List<NetworkEntry> entries) {
+    for (final entry in entries) {
+      if (entry.directory) {
+        folders.add(entry);
+      } else if (!entry.audio) {
+        if (cover == null &&
+            const {
+              'cover.jpg',
+              'folder.jpg',
+              'front.jpg',
+              'cover.png',
+              'folder.png',
+            }.contains(entry.name.toLowerCase())) {
+          cover = entry;
+        }
+        continue;
+      }
+      visible.add(entry);
+    }
+  }
+
+  final visible = <NetworkEntry>[];
+  final folders = <NetworkEntry>[];
+  NetworkEntry? cover;
+  late final tracks = folders.isEmpty
+      ? visible
+      : [
+          for (final entry in visible)
+            if (!entry.directory) entry,
+        ];
+  late final withArtist = visible.any((e) => e.song != null);
+  late final withSize = visible.any((e) => e.size != null);
+}
+
 class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
   NetworkStorageService get service =>
       widget.service ?? NetworkStorageService.instance;
   List<NetworkConnection> _connections = [];
-  List<NetworkEntry> _entries = [];
+  var _listing = _NetworkListing(const []);
   bool _loading = true;
   bool _failed = false;
   NetworkStorageError _failure = NetworkStorageError.unknown;
@@ -83,7 +120,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
   int _loadGeneration = 0;
   final _search = TextEditingController();
 
-  /// Whether [_entries] are search results rather than a folder.
+  /// Whether [_listing] contains search results.
   bool _searched = false;
   bool get _subsonic => widget.connection?.protocol == NetworkProtocol.subsonic;
 
@@ -231,7 +268,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
             ? await service.searchSubsonic(connection, _search.text)
             : await service.list(connection, widget.path);
         if (isCurrent()) {
-          _entries = entries;
+          _listing = _NetworkListing(entries);
           _searched = searching;
         }
       }
@@ -292,62 +329,45 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
     setState(() => _starting = true);
     try {
       final connection = widget.connection!;
-      final tracks = _entries.where((e) => e.audio).toList();
-      final cover = _entries
-          .where(
-            (e) =>
-                !e.directory &&
-                const {
-                  'cover.jpg',
-                  'folder.jpg',
-                  'front.jpg',
-                  'cover.png',
-                  'folder.png',
-                }.contains(e.name.toLowerCase()),
-          )
-          .firstOrNull;
+      final tracks = _listing.tracks;
+      final cover = _listing.cover;
+      final folder = widget.path;
+      late final album =
+          folder.split('/').where((p) => p.isNotEmpty).lastOrNull ?? '';
+      late final artwork = cover == null
+          ? null
+          : NetworkStorageService.source(connection.id, cover.path);
+      late final extension = RegExp(r'\.[^.]+$');
+
+      PlayableMedia media(NetworkEntry entry) {
+        final source = NetworkStorageService.source(connection.id, entry.path);
+        final song = entry.song;
+        final metadata = song?.metadata;
+        final duration = metadata?['duration'];
+        final image = song?.coverPath;
+        return PlayableMedia(
+          id: source,
+          source: source,
+          title: song?.title ?? entry.name.replaceFirst(extension, ''),
+          artist: song?.artist ?? connection.name,
+          album: song?.album ?? album,
+          networkArtworkSource: image == null
+              ? artwork
+              : NetworkStorageService.source(connection.id, image),
+          format: entry.extension,
+          duration: duration is int ? Duration(seconds: duration) : null,
+          bitDepth: metadata?['bit_depth'] as int?,
+          sampleRate: metadata?['sample_rate'] as int?,
+          bitrate: metadata?['bitrate'] as int?,
+          explicit: metadata?['explicit'] == true,
+        );
+      }
+
       await ref
           .read(playbackProvider.notifier)
-          .playMediaQueue(
-            [
-              for (final entry in tracks)
-                PlayableMedia(
-                  id: NetworkStorageService.source(connection.id, entry.path),
-                  source: NetworkStorageService.source(
-                    connection.id,
-                    entry.path,
-                  ),
-                  title:
-                      entry.song?.title ??
-                      entry.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-                  artist: entry.song?.artist ?? connection.name,
-                  album:
-                      entry.song?.album ??
-                      widget.path
-                          .split('/')
-                          .where((p) => p.isNotEmpty)
-                          .lastOrNull ??
-                      '',
-                  networkArtworkSource: entry.song?.coverPath != null
-                      ? NetworkStorageService.source(
-                          connection.id,
-                          entry.song!.coverPath!,
-                        )
-                      : cover == null
-                      ? null
-                      : NetworkStorageService.source(connection.id, cover.path),
-                  format: entry.extension,
-                  duration: entry.song?.metadata['duration'] is int
-                      ? Duration(
-                          seconds: entry.song!.metadata['duration'] as int,
-                        )
-                      : null,
-                  bitDepth: entry.song?.metadata['bit_depth'] as int?,
-                  sampleRate: entry.song?.metadata['sample_rate'] as int?,
-                  bitrate: entry.song?.metadata['bitrate'] as int?,
-                  explicit: entry.song?.metadata['explicit'] == true,
-                ),
-            ],
+          .playMappedQueue(
+            tracks,
+            media,
             startIndex: tracks.indexOf(selected),
             externalPath: NetworkStorageService.source(
               connection.id,
@@ -375,24 +395,21 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
   @override
   Widget build(BuildContext context) {
     final connection = widget.connection;
+    final folder = connection == null
+        ? null
+        : NetworkStorageService.source(connection.id, widget.path);
     final isDownloadDestination =
-        connection != null &&
+        folder != null &&
         ref.watch(settingsProvider.select((s) => s.networkDownloadFolder)) ==
-            NetworkStorageService.source(connection.id, widget.path);
+            folder;
     // A folder added before, on an earlier visit, reads as added too.
     final added =
         _added ||
-        connection != null &&
+        folder != null &&
             ref.watch(
               localLibraryProvider.select(
                 (s) => s.sources.any(
-                  (source) =>
-                      source.enabled &&
-                      source.path ==
-                          NetworkStorageService.source(
-                            connection.id,
-                            widget.path,
-                          ),
+                  (source) => source.enabled && source.path == folder,
                 ),
               ),
             );
@@ -405,9 +422,9 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
     // Paired computers are served over Subsonic but are Mornye Link, which
     // manages them: they show as that, and only their quality is edited here.
     final links = ref.watch(linkSourceNamesProvider);
-    final visible = _entries
-        .where((e) => e.directory || (e.audio && !widget.pickUploadFolder))
-        .toList();
+    final visible = widget.pickUploadFolder
+        ? _listing.folders
+        : _listing.visible;
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(
         context,
@@ -1031,8 +1048,12 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
         color: scheme.onSurfaceVariant,
       ),
     );
-    final withArtist = visible.any((e) => e.song != null);
-    final withSize = visible.any((e) => e.size != null);
+    final withArtist = widget.pickUploadFolder
+        ? visible.any((e) => e.song != null)
+        : _listing.withArtist;
+    final withSize = widget.pickUploadFolder
+        ? visible.any((e) => e.size != null)
+        : _listing.withSize;
     List<NetworkDesktopColumn> fileColumns(NetworkEntry entry) => [
       if (withArtist)
         NetworkDesktopColumn(

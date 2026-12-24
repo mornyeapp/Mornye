@@ -55,6 +55,23 @@ void main() {
     },
   );
 
+  test('indexed ranges keep the first match and starting offset', () {
+    for (final ids in [
+      <String>[],
+      ['a', 'b', 'c'],
+      ['a', 'b', 'a', 'c'],
+    ]) {
+      final order = CatalogTrackOrder(ids);
+      expect(CatalogTrackOrder(order), same(order));
+      expect(() => order.clear(), throwsUnsupportedError);
+      for (final id in ['a', 'c', 'gone']) {
+        for (var start = -1; start <= ids.length + 1; start++) {
+          expect(order.indexOf(id, start), ids.indexOf(id, start));
+        }
+      }
+    }
+  });
+
   test('selection follows display order across a refresh and repeated IDs', () {
     final rows = CatalogTrackSelection<int>((value, _) => '$value');
     final items = List.generate(1000, (i) => i);

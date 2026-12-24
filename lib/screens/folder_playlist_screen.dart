@@ -134,10 +134,12 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
       final player = ref.read(musicPlayerControllerProvider);
       try {
         if (shuffle == false) await player.setShuffle(false);
+        if (!mounted) return;
         await ref
             .read(playbackProvider.notifier)
-            .playMediaQueue(
-              media(),
+            .playMappedQueue(
+              tracks,
+              playableFromLibrary,
               startIndex: index,
               externalPath: tracks[index].filePath,
             );

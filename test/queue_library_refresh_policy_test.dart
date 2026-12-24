@@ -459,24 +459,31 @@ void main() {
 
   test('completion probe can refresh a cached missing destination', () async {
     var exists = false;
+    final checks = <String>[];
     final probe = CompletionBridgePlayableProbeCache(
-      pathExists: (_) async => exists,
+      pathExists: (path) async {
+        checks.add(path);
+        return exists && path == '/music/reused.flac';
+      },
       retryDelays: const [],
     );
     addTearDown(probe.dispose);
 
     final result = probe.listenable(
+      historyFilePath: '/music/old.flac',
       completedItemFilePath: '/music/reused.flac',
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(result.value.status, CompletionBridgePlayableStatus.missing);
 
     exists = true;
-    probe.refreshForPath('/music/reused.flac');
+    checks.clear();
+    probe.refreshForPaths({'/music/old.flac', '/music/reused.flac'});
     expect(result.value.status, CompletionBridgePlayableStatus.checking);
     await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(result.value.status, CompletionBridgePlayableStatus.playable);
     expect(result.value.path, '/music/reused.flac');
+    expect(checks, ['/music/old.flac', '/music/reused.flac']);
   });
 
   test(

@@ -90,12 +90,12 @@ class LinkHistoryArtwork {
         AND details.day = totals.last_day
       LEFT JOIN listening AS covered ON covered.track_key = totals.track_key
         AND covered.day = totals.cover_day
-      ORDER BY details.track_key
     ''');
     _files.clear();
     _exports.clear();
     _storedBytes = null;
     _readAt = DateTime.now();
+    // Both peers compare cursors as Dart strings, including non-BMP keys.
     return _tracks = [
       for (final row in rows)
         _ArtworkTrack(
@@ -124,7 +124,7 @@ class LinkHistoryArtwork {
             await _file(artwork) != null);
   }
 
-  List<_ArtworkTrack> _matches(_ArtworkTrack wanted, List<_ArtworkTrack> rows) {
+  List<_ArtworkTrack> _songs(_ArtworkTrack wanted, List<_ArtworkTrack> rows) {
     if (!identical(_indexedRows, rows)) {
       _bySong.clear();
       for (final row in rows) {
@@ -132,19 +132,20 @@ class LinkHistoryArtwork {
       }
       _indexedRows = rows;
     }
-    final songs = _bySong[(wanted.titleKey, wanted.artistKey)] ?? const [];
-    final exact = songs
-        .where((row) => row.albumKey == wanted.albumKey)
-        .toList();
-    if (exact.isNotEmpty) return exact;
-    // Missing album tags may match only one release, never an ambiguous one.
-    final candidates = songs.toList();
-    if (candidates.map((row) => row.albumKey).toSet().length == 1 &&
-        (wanted.albumKey.isEmpty ||
-            candidates.every((row) => row.albumKey.isEmpty))) {
-      return candidates;
+    return _bySong[(wanted.titleKey, wanted.artistKey)] ?? const [];
+  }
+
+  List<_ArtworkTrack> _matches(_ArtworkTrack wanted, List<_ArtworkTrack> rows) {
+    final songs = _songs(wanted, rows);
+    if (songs.isEmpty) return songs;
+    final album = songs.first.albumKey;
+    // Only exact matches are safe when there are multiple releases.
+    if (songs.length > 1 && songs.any((song) => song.albumKey != album)) {
+      return songs.where((song) => song.albumKey == wanted.albumKey).toList();
     }
-    return const [];
+    return album == wanted.albumKey || album.isEmpty || wanted.albumKey.isEmpty
+        ? songs
+        : const [];
   }
 
   Future<Map<String, dynamic>?> _cover(
@@ -269,21 +270,29 @@ class LinkHistoryArtwork {
     if (request.method == 'GET') {
       final after = args['after'] as String? ?? '';
       final rows = await _snapshot(refresh: after.isEmpty);
-      final page = rows
-          .where((row) => row.key.compareTo(after) > 0)
-          .take(pageSize)
-          .toList();
+      // Resume strictly after the cursor, even if its song was removed.
+      var start = 0;
+      var end = rows.length;
+      while (start < end) {
+        final mid = (start + end) ~/ 2;
+        if (rows[mid].key.compareTo(after) <= 0) {
+          start = mid + 1;
+        } else {
+          end = mid;
+        }
+      }
+      end = (start + pageSize).clamp(start, rows.length);
       final missing = <Map<String, dynamic>>[];
       final available = <String>{};
-      for (final track in page) {
-        if (!await _available(track)) {
+      for (var i = start; i < end; i++) {
+        final track = rows[i];
+        if (track.artwork == null || !await _available(track)) {
           missing.add(track.toJson());
         } else {
           available.add(track.identity);
           // An album-less tag can use a cover only for an unambiguous release.
-          _matches(track, rows);
-          final songs = _bySong[(track.titleKey, track.artistKey)]!;
-          if (songs.map((song) => song.albumKey).toSet().length == 1) {
+          final songs = _songs(track, rows);
+          if (songs.every((song) => song.albumKey == track.albumKey)) {
             available.add(track.withoutAlbum);
           }
         }
@@ -291,8 +300,8 @@ class LinkHistoryArtwork {
       return {
         'tracks': missing,
         'available': available.toList(),
-        'cursor': page.lastOrNull?.key ?? after,
-        'more': page.length == pageSize,
+        'cursor': start < end ? rows[end - 1].key : after,
+        'more': end < rows.length,
       };
     }
     final want = args['want'];
@@ -315,12 +324,15 @@ class LinkHistoryArtwork {
 
   /// Repairs both directions, including entries whose time never changed
   /// since the original history sync. Old peers simply lack this endpoint.
-  Future<int> sync(LinkClientApi client) async {
+  Future<int> sync(LinkClientApi client, {void Function()? checkActive}) async {
     final rows = await _snapshot(refresh: true);
+    if (rows.isEmpty) return 0;
     final available = <String>{};
     var after = '';
     while (true) {
+      checkActive?.call();
       final reply = await client.get(LinkOps.historyArtwork, {'after': after});
+      checkActive?.call();
       if (reply is! Map || reply['tracks'] is! List) {
         throw const LinkException('invalid', 'Malformed history artwork page');
       }
@@ -347,6 +359,7 @@ class LinkHistoryArtwork {
           if (cover != null) covers.add(cover);
         }
         if (covers.isNotEmpty) {
+          checkActive?.call();
           await client.post(LinkOps.historyArtwork, {'covers': covers});
         }
       }
@@ -360,6 +373,7 @@ class LinkHistoryArtwork {
       }
       after = next;
     }
+    if (available.isEmpty) return 0;
     final missing = <_ArtworkTrack>[];
     for (final track in rows) {
       if ((available.contains(track.identity) ||
@@ -370,12 +384,14 @@ class LinkHistoryArtwork {
     }
     var changed = 0;
     for (var start = 0; start < missing.length; start += batchSize) {
+      checkActive?.call();
       final reply = await client.post(LinkOps.historyArtwork, {
         'want': [
           for (final track in missing.skip(start).take(batchSize))
             track.toJson(),
         ],
       });
+      checkActive?.call();
       if (reply is! Map ||
           reply['covers'] is! List ||
           (reply['covers'] as List).length > batchSize) {

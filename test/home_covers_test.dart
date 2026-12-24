@@ -52,6 +52,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/library_playback_recorder.dart';
 import 'support/tooltip_finder.dart';
 
 UnifiedLibraryItem _song(String name, {int seconds = 200}) =>
@@ -226,21 +227,6 @@ class _Player extends MusicPlayerController {
   }
 }
 
-class _Playback extends PlaybackController {
-  final starts = <String>[];
-  final queued = <int>[];
-
-  @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    starts.add(externalPath);
-    queued.add(queue.length);
-  }
-}
-
 /// What Home has to show. Nothing by default.
 class _Content {
   const _Content({
@@ -285,7 +271,7 @@ class _Home {
   _Home(this.player, this.playback, this.playing);
 
   final _Player player;
-  final _Playback playback;
+  final LibraryPlaybackRecorder playback;
 
   /// What the player has loaded.
   final StreamController<MediaItem?> playing;
@@ -327,7 +313,7 @@ Future<_Home> _open(
   addTearDown(tester.view.reset);
   final home = _Home(
     _Player(),
-    _Playback(),
+    LibraryPlaybackRecorder(),
     StreamController<MediaItem?>.broadcast(),
   );
   addTearDown(home.playing.close);
@@ -1046,12 +1032,12 @@ void main() {
       final home = await _open(tester);
       await tester.tap(find.text('Quick 5'));
       await _settle(tester);
-      expect(home.playback.starts, ['/music/Quick 5.flac']);
-      expect(home.playback.queued, [12]);
+      expect(home.playback.paths, ['/music/Quick 5.flac']);
+      expect(home.playback.queues.single, hasLength(12));
       await tester.tap(find.text('New 2'));
       await _settle(tester);
-      expect(home.playback.starts.last, '/music/New 2.flac');
-      expect(home.playback.queued, [12, 20]);
+      expect(home.playback.paths.last, '/music/New 2.flac');
+      expect(home.playback.queues.map((songs) => songs.length), [12, 20]);
     });
 
     testWidgets('brings up Play on a cover', (tester) async {
@@ -1064,7 +1050,7 @@ void main() {
       expect(tester.getSize(play), const Size.square(44));
       await tester.tap(play);
       await _settle(tester);
-      expect(home.playback.starts, ['/music/New 2.flac']);
+      expect(home.playback.paths, ['/music/New 2.flac']);
     });
 
     testWidgets('swaps a song\'s length for More, which opens its menu', (
@@ -1143,7 +1129,7 @@ void main() {
       await tester.tapAt(tester.getRect(row).centerLeft + const Offset(24, 0));
       await _settle(tester);
       expect(home.player.calls, ['pause']);
-      expect(home.playback.starts, isEmpty);
+      expect(home.playback.paths, isEmpty);
     });
   });
 
@@ -1183,7 +1169,7 @@ void main() {
       expect(focused(), 'home-quick-play-local_Quick 6');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await _settle(tester);
-      expect(home.playback.starts, ['/music/Quick 6.flac']);
+      expect(home.playback.paths, ['/music/Quick 6.flac']);
     });
 
     testWidgets('passes a shelf with one Tab', (tester) async {

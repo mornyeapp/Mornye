@@ -857,19 +857,16 @@ class _IslandTime extends ConsumerWidget {
     final kind = mediaKindOf(item);
     if (kind.isLive) return PlayerLiveMark(color: scheme.onSurfaceVariant);
     final clock = kind.isSpoken ? formatPlayerClock : formatClock;
-    final duration = item.duration ?? Duration.zero;
+    final duration = item.duration?.inSeconds ?? 0;
     final position = live
-        ? ref.watch(playbackPositionProvider)
-        : ref.read(playbackPositionProvider);
+        ? ref.watch(playbackPositionProvider.select((p) => p.inSeconds))
+        : ref.read(playbackPositionProvider).inSeconds;
     return ValueListenableBuilder<Duration?>(
       valueListenable: preview,
       builder: (context, held, _) {
-        final elapsed = (held ?? position).inSeconds.clamp(
-          0,
-          duration.inSeconds,
-        );
+        final elapsed = (held?.inSeconds ?? position).clamp(0, duration);
         return Text(
-          '${clock(elapsed)} / ${clock(duration.inSeconds)}',
+          '${clock(elapsed)} / ${clock(duration)}',
           // Time runs left to right in right-to-left layouts too.
           textDirection: TextDirection.ltr,
           maxLines: 1,
@@ -885,7 +882,7 @@ class _IslandTime extends ConsumerWidget {
 
 /// The progress along the card's bottom edge. It grows as the island opens,
 /// and then takes a click or a drag.
-class _IslandSeekLine extends ConsumerWidget {
+class _IslandSeekLine extends StatelessWidget {
   const _IslandSeekLine({
     required this.mediaItem,
     required this.expanded,
@@ -903,15 +900,9 @@ class _IslandSeekLine extends ConsumerWidget {
   static const double _grown = 6;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final item = mediaItem;
     final scheme = Theme.of(context).colorScheme;
-    // A hidden window reads the position without following it.
-    final position = item == null
-        ? Duration.zero
-        : TickerMode.valuesOf(context).enabled
-        ? ref.watch(playbackPositionProvider)
-        : ref.read(playbackPositionProvider);
     final motion = AppMotion.effects(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
@@ -935,13 +926,11 @@ class _IslandSeekLine extends ConsumerWidget {
             ),
             child: child!,
           ),
-          child: PlaybackSeekSlider(
-            key: ValueKey(item?.id),
-            position: position,
+          child: playerSeekSlider(
+            mediaId: item?.id,
             duration: item?.duration ?? Duration.zero,
             preview: preview,
             bare: true,
-            onSeek: ref.read(musicPlayerControllerProvider).seek,
           ),
         ),
       ),

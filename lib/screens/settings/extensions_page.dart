@@ -85,15 +85,15 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
           title: context.l10n.extensionsProviderPrioritySection,
         ),
       ),
-      SliverToBoxAdapter(
+      const SliverToBoxAdapter(
         child: SettingsGroup(
           connected: true,
           children: [
             _ExtensionPriorityLink(_PriorityLink.download),
             _ExtensionPriorityLink(_PriorityLink.fallback),
             _ExtensionPriorityLink(_PriorityLink.metadata),
-            _SearchProviderSelector(),
-            _HomeFeedProviderSelector(),
+            _ExtensionSelector.search(),
+            _ExtensionSelector.feed(),
             HomeFeedRegionSetting(),
           ],
         ),

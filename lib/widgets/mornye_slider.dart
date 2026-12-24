@@ -449,37 +449,26 @@ class _TrackPainter extends CustomPainter {
   final bool vertical;
   final int? divisions;
   final _SliderColors colors;
+  final _ink = Paint();
 
   static const _stopRadius = MornyeSlider.trackThickness / 4;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const thickness = MornyeSlider.trackThickness;
+    const half = MornyeSlider.trackThickness / 2;
+    const radius = Radius.circular(half);
     final across = (vertical ? size.width : size.height) / 2;
-    Rect span(double a, double b) {
-      final low = a < b ? a : b;
-      final high = a < b ? b : a;
-      return vertical
-          ? Rect.fromLTRB(
-              across - thickness / 2,
-              low,
-              across + thickness / 2,
-              high,
-            )
-          : Rect.fromLTRB(
-              low,
-              across - thickness / 2,
-              high,
-              across + thickness / 2,
-            );
-    }
-
-    const radius = Radius.circular(thickness / 2);
-    final extent = geometry.extent;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(span(0, extent), radius),
-      Paint()..color = colors.inactive,
+    final near = across - half;
+    final far = across + half;
+    void span(double low, double high, Color color) => canvas.drawRRect(
+      vertical
+          ? RRect.fromLTRBR(near, low, far, high, radius)
+          : RRect.fromLTRBR(low, near, high, far, radius),
+      _ink..color = color,
     );
+
+    final extent = geometry.extent;
+    span(0, extent, colors.inactive);
     final thumb = geometry.center(position.value.clamp(0.0, 1.0));
     // The active part runs from the minimum's end of the track, or from its
     // middle, to the thumb.
@@ -488,30 +477,25 @@ class _TrackPainter extends CustomPainter {
         : geometry.reversed
         ? extent
         : 0.0;
-    if (from != thumb) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(span(from, thumb), radius),
-        Paint()..color = colors.active,
-      );
-    }
+    final low = from < thumb ? from : thumb;
+    final high = from < thumb ? thumb : from;
+    if (low != high) span(low, high, colors.active);
+
     final divisions = this.divisions;
     if (divisions == null) return;
     final first = geometry.center(0);
     final last = geometry.center(1);
     // Stops closer than three dots apart would read as a dotted line.
     if ((last - first).abs() / divisions < 6 * _stopRadius) return;
-    final low = from < thumb ? from : thumb;
-    final high = from < thumb ? thumb : from;
-    final paint = Paint();
     for (var i = 0; i <= divisions; i++) {
       final at = geometry.center(i / divisions);
-      paint.color = at >= low && at <= high
+      _ink.color = at >= low && at <= high
           ? colors.activeStop
           : colors.inactiveStop;
       canvas.drawCircle(
         vertical ? Offset(across, at) : Offset(at, across),
         _stopRadius,
-        paint,
+        _ink,
       );
     }
   }

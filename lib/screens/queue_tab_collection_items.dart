@@ -7,11 +7,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     ColorScheme colorScheme,
   ) {
     final radius = context.tokens.borderRadiusThumb;
-    final isDownloading = item.status == DownloadStatus.downloading;
-    final isFinalizing = item.status == DownloadStatus.finalizing;
-    final isQueued = item.status == DownloadStatus.queued;
-    final isFailed = item.status == DownloadStatus.failed;
-    final progress = item.progress.clamp(0.0, 1.0);
 
     final cover = LocalOrNetworkCoverImage(
       url: item.track.coverUrl ?? '',
@@ -19,115 +14,96 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       placeholder: (_) => const TrackCoverPlaceholder(),
     );
 
-    final onTap = isFailed || item.status == DownloadStatus.skipped
-        ? () => _showDownloadErrorDialog(context, item)
-        : () => _confirmCancelDownload(context, item);
-
-    return SmoothedProgressScope(
-      value: item.progress,
-      animate: _shouldAnimateDownloadProgress(context, item),
-      child: TrackGridCard(
-        onTap: onTap,
-        onLongPress: () => _showDownloadItemMenu(context, item),
-        onContextMenu: (position) =>
-            _showDownloadItemMenu(context, item, position: position),
-        semanticLabel: context.l10n.a11yTrackByArtist(
-          item.track.name,
-          item.track.artistName,
-        ),
-        cover: cover,
-        overlays: materialRefreshedLayout(context)
-            ? _downloadGridOverlays(item, radius, colorScheme)
-            : [
-                if (isDownloading || isFinalizing || isQueued)
-                  ClipRRect(
-                    borderRadius: radius,
-                    child: ColoredBox(
-                      color: Colors.black.withValues(alpha: 0.45),
-                    ),
-                  ),
-                if (isDownloading || isFinalizing || isQueued)
-                  Center(
-                    child: _DownloadCoverProgress(
-                      size: 34,
-                      grid: true,
-                      determinate: isDownloading && progress > 0,
-                    ),
-                  ),
-                if (isFailed)
-                  PositionedDirectional(
-                    end: 4,
-                    top: 4,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: colorScheme.errorContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      child: AppIcon(
-                        Icons.error_outline,
-                        color: colorScheme.error,
-                        size: 14,
-                      ),
-                    ),
-                  ),
-              ],
-        title: item.track.name,
-        subtitle: Text(item.track.artistName),
+    return TrackGridCard(
+      onTap:
+          item.status == DownloadStatus.failed ||
+              item.status == DownloadStatus.skipped
+          ? () => _showDownloadErrorDialog(context, item)
+          : () async {
+              // Keep a cancelled grid item available for retry.
+              if (await _confirmCancelDownload(context, item) == true &&
+                  mounted) {
+                ref.read(downloadQueueProvider.notifier).cancelItem(item.id);
+              }
+            },
+      onLongPress: () => _showDownloadItemMenu(context, item),
+      onContextMenu: (position) =>
+          _showDownloadItemMenu(context, item, position: position),
+      semanticLabel: context.l10n.a11yTrackByArtist(
+        item.track.name,
+        item.track.artistName,
       ),
+      cover: cover,
+      overlays: _downloadOverlays(context, item, radius, 34, grid: true),
+      title: item.track.name,
+      subtitle: Text(item.track.artistName),
     );
   }
 
-  /// A Material grid cell's scrim, ring and failure badge, which come and
-  /// go through the download switcher as a row's control does.
-  List<Widget> _downloadGridOverlays(
+  /// Only a grid shows a ring while queued and a badge after failure.
+  /// Material keeps the switchers mounted to animate both transitions.
+  List<Widget> _downloadOverlays(
+    BuildContext context,
     DownloadItem item,
     BorderRadius radius,
-    ColorScheme colorScheme,
-  ) {
+    double size, {
+    bool grid = false,
+  }) {
+    final material = materialRefreshedLayout(context);
+    final colorScheme = Theme.of(context).colorScheme;
     final running =
         item.status == DownloadStatus.downloading ||
         item.status == DownloadStatus.finalizing ||
-        item.status == DownloadStatus.queued;
+        (grid && item.status == DownloadStatus.queued);
     final failed = item.status == DownloadStatus.failed;
+    Widget switcher(Object state, Widget child) =>
+        material ? DownloadStateSwitcher(state: state, child: child) : child;
     return [
-      _DownloadCoverScrim(shown: running, radius: radius),
-      Center(
-        child: DownloadStateSwitcher(
-          state: running ? item.status : 'idle',
-          child: running
-              ? _DownloadCoverProgress(
-                  size: 34,
-                  grid: true,
-                  determinate:
-                      item.status == DownloadStatus.downloading &&
-                      item.progress.clamp(0.0, 1.0) > 0,
-                )
-              : const SizedBox.square(dimension: 34),
+      if (material)
+        _DownloadCoverScrim(shown: running, radius: radius)
+      else if (running)
+        ClipRRect(
+          borderRadius: radius,
+          child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
         ),
-      ),
-      PositionedDirectional(
-        end: 4,
-        top: 4,
-        child: DownloadStateSwitcher(
-          state: failed,
-          child: failed
-              ? Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: colorScheme.errorContainer,
-                    shape: BoxShape.circle,
-                  ),
-                  child: AppIcon(
-                    Icons.error_outline,
-                    color: colorScheme.error,
-                    size: 14,
-                  ),
-                )
-              // The badge's own size, so its corner does not move.
-              : const SizedBox.square(dimension: 22),
+      if (material || running)
+        Center(
+          child: switcher(
+            running ? item.status : 'idle',
+            running
+                ? _DownloadCoverProgress(
+                    size: size,
+                    grid: grid,
+                    determinate:
+                        item.status == DownloadStatus.downloading &&
+                        item.progress.clamp(0.0, 1.0) > 0,
+                  )
+                : SizedBox.square(dimension: size),
+          ),
         ),
-      ),
+      if (grid && (material || failed))
+        PositionedDirectional(
+          end: 4,
+          top: 4,
+          child: switcher(
+            failed,
+            failed
+                ? Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: colorScheme.errorContainer,
+                      shape: BoxShape.circle,
+                    ),
+                    child: AppIcon(
+                      Icons.error_outline,
+                      color: colorScheme.error,
+                      size: 14,
+                    ),
+                  )
+                // The badge's own size, so its corner does not move.
+                : const SizedBox.square(dimension: 22),
+          ),
+        ),
     ];
   }
 
@@ -138,7 +114,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     ColorScheme colorScheme,
     DownloadHistoryItem? historyItem, {
     required bool grid,
-    List<DownloadHistoryItem>? navigationItems,
+    required LibraryMetadataNavigation navigation,
     int? navigationIndex,
   }) {
     final track = item.track;
@@ -178,7 +154,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     void openDetails() => historyItem != null
         ? _navigateToHistoryMetadataScreen(
             historyItem,
-            navigationItems: navigationItems,
+            navigationItems: navigation.downloaded.items,
             navigationIndex: navigationIndex,
           )
         : _navigateToMetadataScreen(item);

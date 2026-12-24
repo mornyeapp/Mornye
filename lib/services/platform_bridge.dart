@@ -1673,17 +1673,19 @@ class PlatformBridge {
   /// through /proc/self/fd, avoiding the full-file cache copy required by tag
   /// editing. Keep the complete reader as a compatibility fallback for
   /// malformed or incorrectly named files that the lightweight scanner could
-  /// only identify from their filename.
+  /// only identify from their filename. A caller reading other tags from
+  /// the same file can share that work through a lazy [fallback].
   static Future<Map<String, dynamic>> readDisplayAudioMetadata(
-    String filePath,
-  ) async {
+    String filePath, {
+    Future<Map<String, dynamic>> Function()? fallback,
+  }) async {
     final scanned = await readAudioMetadata(filePath);
     if (scanned != null &&
         scanned['error'] == null &&
         scanned['metadataFromFilename'] != true) {
       return normalizeScannedAudioMetadata(scanned);
     }
-    return readFileMetadata(filePath);
+    return fallback?.call() ?? readFileMetadata(filePath);
   }
 
   static Future<Map<String, dynamic>> editFileMetadata(

@@ -97,8 +97,15 @@ Map<String, dynamic>? _map(Object? value) =>
 /// Reads an int from a JSON value or a query string.
 int? linkSyncInt(Object? value) => _int(value);
 
+abstract interface class LinkSyncItem {
+  Map<String, dynamic> toJson();
+}
+
+typedef LinkSyncDecoder<T> =
+    T? Function(Object? json, {String? fallbackOrigin});
+
 /// One author's change to one collection key.
-class LinkSyncChange {
+class LinkSyncChange implements LinkSyncItem {
   const LinkSyncChange({
     required this.kind,
     required this.key,
@@ -125,6 +132,7 @@ class LinkSyncChange {
       this.updatedMs > updatedMs ||
       (this.updatedMs == updatedMs && this.origin.compareTo(origin) > 0);
 
+  @override
   Map<String, dynamic> toJson() => {
     'kind': kind,
     if (kind == LinkSyncKinds.playlistTrack) 'playlistId': playlistId,
@@ -170,7 +178,7 @@ class LinkSyncChange {
 }
 
 /// One author's running listening total for one song on one day.
-class LinkHistoryEvent {
+class LinkHistoryEvent implements LinkSyncItem {
   const LinkHistoryEvent({
     required this.origin,
     required this.day,
@@ -193,6 +201,7 @@ class LinkHistoryEvent {
   final int milliseconds;
   final int plays;
 
+  @override
   Map<String, dynamic> toJson() => {
     'origin': origin,
     'day': day,
@@ -261,7 +270,7 @@ Map<String, dynamic> linkSyncTrack(Map<String, dynamic> track) {
 }
 
 /// A page of changes or events (`GET collections`, `GET history`).
-class LinkSyncPage<T> {
+class LinkSyncPage<T extends LinkSyncItem> {
   const LinkSyncPage({
     required this.device,
     required this.cursor,
@@ -277,21 +286,18 @@ class LinkSyncPage<T> {
   final bool more;
   final List<T> items;
 
-  Map<String, dynamic> toJson(
-    String listName,
-    Map<String, dynamic> Function(T item) encode,
-  ) => {
+  Map<String, dynamic> toJson(String listName) => {
     'device': device,
     'cursor': cursor,
     'latest': latest,
     'more': more,
-    listName: [for (final item in items) encode(item)],
+    listName: [for (final item in items) item.toJson()],
   };
 
-  static LinkSyncPage<T>? fromJson<T>(
+  static LinkSyncPage<T>? fromJson<T extends LinkSyncItem>(
     Object? json,
     String listName,
-    T? Function(Object? item, String origin) decode,
+    LinkSyncDecoder<T> decode,
   ) {
     if (json is! Map) return null;
     final device = _string(json['device']);
@@ -303,7 +309,7 @@ class LinkSyncPage<T> {
       cursor: cursor,
       latest: _int(json['latest']) ?? cursor,
       more: json['more'] == true,
-      items: [for (final item in list) ?decode(item, device)],
+      items: [for (final item in list) ?decode(item, fallbackOrigin: device)],
     );
   }
 }

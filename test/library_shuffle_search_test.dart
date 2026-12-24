@@ -1,24 +1,16 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
-import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
-import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
-import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/queue_tab.dart';
-import 'package:mornye/services/history_database.dart';
-import 'package:mornye/services/library_database.dart';
-import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -29,9 +21,10 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/tool_button_group.dart';
 import 'package:mornye/widgets/track_card.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
 
+import 'support/library_playback_recorder.dart';
+import 'support/library_widget.dart';
+import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
 class _Settings extends SettingsNotifier {
@@ -73,36 +66,6 @@ class _History extends DownloadHistoryNotifier {
   );
 }
 
-class _Local extends LocalLibraryNotifier {
-  @override
-  LocalLibraryState build() => LocalLibraryState();
-}
-
-class _Collections extends LibraryCollectionsNotifier {
-  @override
-  LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
-}
-
-class _Queue extends DownloadQueueNotifier {
-  @override
-  DownloadQueueState build() => DownloadQueueState();
-}
-
-class _Playback extends PlaybackController {
-  final queues = <List<String>>[];
-  final starts = <int>[];
-
-  @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    queues.add([for (final media in queue) media.source]);
-    starts.add(startIndex);
-  }
-}
-
 class _Player extends MusicPlayerController {
   final shuffles = <bool>[];
 
@@ -111,56 +74,8 @@ class _Player extends MusicPlayerController {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-    final previousFactory = databaseFactoryOrNull;
-    databaseFactory = databaseFactorySqflitePlugin;
-    addTearDown(() => databaseFactory = previousFactory);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    const paths = MethodChannel('plugins.flutter.io/path_provider');
-    messenger.setMockMethodCallHandler(paths, (_) async => '/test/documents');
-    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
-    // An empty database: the Library shows the in-memory History snapshot.
-    const sqlite = MethodChannel('com.tekartik.sqflite');
-    final versions = <int, int>{};
-    messenger.setMockMethodCallHandler(sqlite, (call) async {
-      final args = (call.arguments as Map?) ?? {};
-      if (call.method == 'openDatabase') {
-        final id = versions.length + 1;
-        versions[id] = (args['path'] as String).endsWith('history.db')
-            ? HistoryDatabase.schemaVersion
-            : LibraryDatabase.schemaVersion;
-        return {'id': id};
-      }
-      final sql = args['sql'] as String? ?? '';
-      if (call.method == 'execute' && sql.contains('CREATE VIRTUAL TABLE')) {
-        throw PlatformException(code: 'sqlite_error', message: 'no fts5');
-      }
-      if (call.method != 'query') return null;
-      if (sql.toLowerCase().contains('pragma user_version')) {
-        return {
-          'columns': ['user_version'],
-          'rows': [
-            [versions[args['id']]],
-          ],
-        };
-      }
-      return {'columns': <String>[], 'rows': <List<Object?>>[]};
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(sqlite, null));
-  });
-  tearDown(() => debugDesktopPlatformOverride = null);
-
-  Future<void> settle(WidgetTester tester, [int frames = 20]) async {
-    // A loading indicator spins while the database page is pending, so the
-    // page never settles; pump for a bounded time instead.
-    for (var i = 0; i < frames; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-  }
+  setUpLibraryWidget();
+  const settle = pumpFrames;
 
   Future<void> pumpLibrary(
     WidgetTester tester, {
@@ -178,20 +93,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final queue = DownloadQueueLookup.fromItems([
-      if (songCount > 0)
-        DownloadItem(
-          id: 'completed',
-          track: const Track(
-            id: 'song',
-            name: 'Song',
-            artistName: 'Artist',
-            albumName: 'Album',
-            duration: 1000,
-          ),
-          service: 'example-provider',
-          status: DownloadStatus.completed,
-          createdAt: DateTime(2026),
-        ),
+      if (songCount > 0) completedLibraryDownload(),
     ]);
     await tester.pumpWidget(
       ProviderScope(
@@ -200,9 +102,7 @@ void main() {
           downloadHistoryProvider.overrideWith(
             () => _History(songCount, totalCount ?? songCount),
           ),
-          localLibraryProvider.overrideWith(_Local.new),
-          libraryCollectionsProvider.overrideWith(_Collections.new),
-          downloadQueueProvider.overrideWith(_Queue.new),
+          ...librarySources(),
           downloadQueueLookupProvider.overrideWithValue(queue),
           ...overrides,
         ],
@@ -354,7 +254,7 @@ void main() {
       testWidgets('Shuffle queues the listed songs with shuffle on '
           '(desktop: $desktop, Mornye: $mornye)', (tester) async {
         final lists = <LibrarySongListRequest>[];
-        final playback = _Playback();
+        final playback = LibraryPlaybackRecorder();
         final player = _Player();
         await pumpLibrary(
           tester,
@@ -386,6 +286,39 @@ void main() {
     }
   }
 
+  testWidgets('Shuffle starts one song before preparing a long Library queue', (
+    tester,
+  ) async {
+    final playback = LibraryPlaybackRecorder();
+    final player = _Player();
+    await pumpLibrary(
+      tester,
+      songCount: 1200,
+      overrides: [
+        playbackProvider.overrideWith(() => playback),
+        musicPlayerControllerProvider.overrideWithValue(player),
+        librarySongListProvider.overrideWith(
+          (ref, request) async => [
+            for (final item in ref.read(downloadHistoryProvider).items)
+              libraryPlaybackSong(UnifiedLibraryItem.fromDownloadHistory(item)),
+          ],
+        ),
+      ],
+    );
+    await tester.tap(
+      await revealShuffle(tester, desktop: false, mornye: false),
+    );
+    await settle(tester, 10);
+
+    expect(player.shuffles, [true]);
+    expect(playback.deferredStarts, hasLength(1));
+    expect(playback.queues.single, hasLength(1200));
+    expect(
+      playback.paths.single,
+      playback.queues.single[playback.starts.single],
+    );
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('Shuffle reads the whole filtered list the page shows in '
         'part (Mornye: $mornye)', (tester) async {
@@ -402,7 +335,7 @@ void main() {
             ),
           );
       final lists = <LibrarySongListRequest>[];
-      final playback = _Playback();
+      final playback = LibraryPlaybackRecorder();
       final player = _Player();
       await pumpLibrary(
         tester,

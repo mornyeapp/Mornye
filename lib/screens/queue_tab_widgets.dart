@@ -21,6 +21,8 @@ class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
   /// What the row last showed, which a Material row removed from the queue
   /// keeps while it closes up.
   DownloadItem? _shown;
+  (_QueueItemSliverRow, Object, bool)? _transfer;
+  late Widget _row;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +48,24 @@ class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
             (queue) => queue.isCheckingSession(item),
           ),
         );
-    final child = widget.itemBuilder(context, item, widget.colorScheme);
+    // The title, cover, menu and stop button stay put through progress ticks.
+    // Keep the builder below the scope so theme and locale changes still
+    // reach it, and renew it when the ring switches to a known percentage.
+    final transfer = item.status == DownloadStatus.downloading
+        ? (widget, item.track, item.progress > 0)
+        : null;
+    if (transfer == null || _transfer != transfer) {
+      _transfer = transfer;
+      _row = Builder(
+        builder: (context) =>
+            widget.itemBuilder(context, item, widget.colorScheme),
+      );
+    }
+    final child = SmoothedProgressScope(
+      value: item.progress,
+      animate: _shouldAnimateDownloadProgress(context, item),
+      child: _DownloadStatusData(item: item, child: _row),
+    );
     if (!checking) return RepaintBoundary(child: child);
     return RepaintBoundary(
       child: Stack(
@@ -65,6 +84,23 @@ class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
         ],
       ),
     );
+  }
+}
+
+/// Speed and preparation can change without moving the progress ring.
+class _DownloadStatusData extends InheritedWidget {
+  const _DownloadStatusData({required this.item, required super.child});
+
+  final DownloadItem item;
+
+  @override
+  bool updateShouldNotify(_DownloadStatusData oldWidget) {
+    final old = oldWidget.item;
+    return old.speedMBps != item.speedMBps ||
+        old.bytesTotal != item.bytesTotal ||
+        (item.bytesTotal <= 0 && old.bytesReceived != item.bytesReceived) ||
+        old.preparationStage != item.preparationStage ||
+        old.error != item.error;
   }
 }
 

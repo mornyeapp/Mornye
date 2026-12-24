@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart'
@@ -33,6 +34,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
@@ -1162,29 +1164,8 @@ void main() {
   testWidgets(
     'Home stays personal while Search keeps its feed, query and results',
     (tester) async {
-      tester.view.physicalSize = const Size(430, 932);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
       final search = _Search();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            settingsProvider.overrideWith(_Settings.new),
-            extensionProvider.overrideWith(_Extensions.new),
-            exploreProvider.overrideWith(_Explore.new),
-            downloadHistoryProvider.overrideWith(_History.new),
-            recentAccessProvider.overrideWith(_Recent.new),
-            trackProvider.overrideWith(() => search),
-          ],
-          child: MaterialApp(
-            theme: MornyeTheme.build(Brightness.dark),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const _Tabs(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpSearchTabs(tester, search, mornye: true);
       expect(find.text('Featured albums'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Recently visited artist'), findsNothing);
@@ -1237,29 +1218,8 @@ void main() {
   testWidgets('failed verification search can retry the same query', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(430, 932);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     final search = _Search(failFirst: true);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsProvider.overrideWith(_Settings.new),
-          extensionProvider.overrideWith(_Extensions.new),
-          exploreProvider.overrideWith(_Explore.new),
-          downloadHistoryProvider.overrideWith(_History.new),
-          recentAccessProvider.overrideWith(_Recent.new),
-          trackProvider.overrideWith(() => search),
-        ],
-        child: MaterialApp(
-          theme: MornyeTheme.build(Brightness.dark),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const _Tabs(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSearchTabs(tester, search, mornye: true);
     await tester.tap(find.text('Open Search'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Example');
@@ -1285,9 +1245,6 @@ void main() {
   testWidgets('a search link waits for the field and submits text once', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(430, 932);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     final search = _Search();
     final links = DesktopDeepLinks(
       queueCallback: (_) => fail('Unexpected auth callback'),
@@ -1305,25 +1262,7 @@ void main() {
     addTearDown(
       () => ShellNavigationService.unregisterTabSelectionHandler(search),
     );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsProvider.overrideWith(_Settings.new),
-          extensionProvider.overrideWith(_Extensions.new),
-          exploreProvider.overrideWith(_Explore.new),
-          downloadHistoryProvider.overrideWith(_History.new),
-          recentAccessProvider.overrideWith(_Recent.new),
-          trackProvider.overrideWith(() => search),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.dark(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const _Tabs(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSearchTabs(tester, search);
     await links.handle(Uri.parse('mornye://search?q=Artist%20%26%20Title'));
     await tester.pumpAndSettle();
     expect(search._requests, 0);
@@ -1380,6 +1319,84 @@ void main() {
     expect(search._requests, 3);
     expect(search._lastQuery, 'Next');
     expect(ShellNavigationService.hasPendingSearchQuery, isFalse);
+  });
+
+  for (final choice in <String?>[null, 'missing', 'example']) {
+    testWidgets('filter aliases follow the active extension ($choice)', (
+      tester,
+    ) async {
+      final results = SearchFixtureResults();
+      await pumpSearchFixture(
+        tester,
+        size: const Size(430, 932),
+        mornye: false,
+        settings: AppSettings(
+          hasSearchedBefore: true,
+          searchProvider: choice,
+          defaultSearchTab: 'track',
+        ),
+        filters: const [
+          SearchFilter(id: 'songs', label: 'Audio'),
+          SearchFilter(id: 'records', label: 'LPs', icon: 'album'),
+        ],
+        results: results,
+      );
+      Finder selectedChip(String label) => find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is AppChoiceChip && widget.selected,
+        ),
+        matching: find.text(label),
+      );
+      expect(results.requestedFilters.single, 'songs');
+      expect(selectedChip('Audio'), findsOneWidget);
+
+      await tester.tap(find.text('LPs'));
+      await tester.pumpAndSettle();
+      expect(results.requestedFilters.last, 'records');
+      expect(selectedChip('LPs'), findsOneWidget);
+    });
+  }
+
+  testWidgets('typing reuses the search extension until the list changes', (
+    tester,
+  ) async {
+    final extensions = _StartupExtensions();
+    await _pumpStartupHome(
+      tester,
+      extensions,
+      _StartupExplore(),
+      mornye: false,
+      mode: HomeTabMode.search,
+      feedDisabled: true,
+    );
+    final available = _CountingExtensions([
+      for (var i = 0; i < 15; i++) _feedExtension.copyWith(id: 'example.$i'),
+      _feedExtension,
+    ]);
+    extensions.update(
+      ExtensionState(isInitialized: true, extensions: available),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'E');
+    await tester.pumpAndSettle();
+    available.reads = 0;
+    for (final text in ['Ex', 'Exa', 'Exam', 'Examp', 'Exampl', 'Example']) {
+      tester.testTextInput.enterText(text);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(available.reads, 0);
+    // The chosen extension disappears while the debounce is still pending.
+    extensions.update(
+      ExtensionState(isInitialized: true, extensions: [available.first]),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomeTab)),
+      listen: false,
+    );
+    expect(container.read(trackProvider).searchExtensionId, 'example.0');
+    expect(find.text('Found artist'), findsOneWidget);
   });
 
   testWidgets('submitting a live search keeps the results through keyboard '
@@ -1479,29 +1496,8 @@ void main() {
   testWidgets('a two-letter search runs again from a filter chip', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(430, 932);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     final search = _Search();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsProvider.overrideWith(_Settings.new),
-          extensionProvider.overrideWith(_Extensions.new),
-          exploreProvider.overrideWith(_Explore.new),
-          downloadHistoryProvider.overrideWith(_History.new),
-          recentAccessProvider.overrideWith(_Recent.new),
-          trackProvider.overrideWith(() => search),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.dark(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const _Tabs(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpSearchTabs(tester, search);
     await tester.tap(find.text('Open Search'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Ab');
@@ -1522,9 +1518,6 @@ void main() {
     testWidgets('Paste with an empty clipboard says so (Mornye: $mornye)', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(430, 932);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
         (call) async => null,
@@ -1536,27 +1529,7 @@ void main() {
         ),
       );
       final search = _Search();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            settingsProvider.overrideWith(_Settings.new),
-            extensionProvider.overrideWith(_Extensions.new),
-            exploreProvider.overrideWith(_Explore.new),
-            downloadHistoryProvider.overrideWith(_History.new),
-            recentAccessProvider.overrideWith(_Recent.new),
-            trackProvider.overrideWith(() => search),
-          ],
-          child: MaterialApp(
-            theme: mornye
-                ? MornyeTheme.build(Brightness.dark)
-                : AppTheme.dark(),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const _Tabs(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpSearchTabs(tester, search, mornye: mornye);
       await tester.tap(find.text('Open Search'));
       await tester.pumpAndSettle();
       // Material shows Paste once the field has focus.
@@ -1576,30 +1549,11 @@ void main() {
   for (final withSearchExtension in [true, false]) {
     testWidgets('an empty search names its cause '
         '(search extension: $withSearchExtension)', (tester) async {
-      tester.view.physicalSize = const Size(430, 932);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            settingsProvider.overrideWith(_Settings.new),
-            extensionProvider.overrideWith(
-              withSearchExtension ? _Extensions.new : _NoExtensions.new,
-            ),
-            exploreProvider.overrideWith(_Explore.new),
-            downloadHistoryProvider.overrideWith(_History.new),
-            recentAccessProvider.overrideWith(_Recent.new),
-            trackProvider.overrideWith(_EmptySearch.new),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.dark(),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const _Tabs(),
-          ),
-        ),
+      await _pumpSearchTabs(
+        tester,
+        _EmptySearch(),
+        withSearchExtension: withSearchExtension,
       );
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Open Search'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Example');
@@ -2421,6 +2375,38 @@ const _feedExtension = Extension(
   searchBehavior: SearchBehavior(enabled: true),
 );
 
+Future<void> _pumpSearchTabs(
+  WidgetTester tester,
+  TrackNotifier search, {
+  bool mornye = false,
+  bool withSearchExtension = true,
+}) async {
+  tester.view.physicalSize = const Size(430, 932);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(_Settings.new),
+        extensionProvider.overrideWith(
+          withSearchExtension ? _Extensions.new : _NoExtensions.new,
+        ),
+        exploreProvider.overrideWith(_Explore.new),
+        downloadHistoryProvider.overrideWith(_History.new),
+        recentAccessProvider.overrideWith(_Recent.new),
+        trackProvider.overrideWith(() => search),
+      ],
+      child: MaterialApp(
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const _Tabs(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _pumpStartupHome(
   WidgetTester tester,
   _StartupExtensions extensions,
@@ -2509,6 +2495,26 @@ class _ResumeController extends MusicPlayerController {
     resumes++;
     return true;
   }
+}
+
+class _CountingExtensions extends ListBase<Extension> {
+  _CountingExtensions(this.items);
+  final List<Extension> items;
+  int reads = 0;
+
+  @override
+  int get length => items.length;
+  @override
+  Extension operator [](int index) {
+    reads++;
+    return items[index];
+  }
+
+  @override
+  set length(int value) => throw UnsupportedError('read only');
+  @override
+  void operator []=(int index, Extension value) =>
+      throw UnsupportedError('read only');
 }
 
 class _StartupExtensions extends ExtensionNotifier {
@@ -2718,7 +2724,7 @@ class _Search extends TrackNotifier {
     state = TrackState(
       hasSearchText: true,
       isShowingRecentAccess: state.isShowingRecentAccess,
-      searchExtensionId: 'example',
+      searchExtensionId: extensionId,
       tracks: List.generate(
         resultCount,
         (index) => Track(

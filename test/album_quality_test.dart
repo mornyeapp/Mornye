@@ -12,6 +12,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/album_related_shelves.dart';
+import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/library_album_rows.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
@@ -117,6 +119,65 @@ void main() {
     expect(album.tracks, hasLength(_tracks.length));
     expect(album.details(depth).quality!.label(en), 'Up to 24-bit');
     expect(reads, _tracks.length);
+  });
+
+  testWidgets('album footer reuses seeds in source order until a reload', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light(), home: const Scaffold()),
+    );
+    final context = tester.element(find.byType(Scaffold));
+    const key = (album: 'Album', artist: 'Artist');
+    final local = LibraryAlbumActions(key, [_local(16, 44100, genre: 'Jazz')]);
+    final localFooter = local.footer(
+      LibraryItemSource.local,
+      null,
+      showRelated: true,
+    );
+    final slivers = localFooter.builder(context);
+    final seeds = slivers.whereType<CollectionSuggestionsSliver>().single;
+    expect(seeds.collectionKey, 'local-album:Artist:Album');
+    expect(seeds.tracks.single.id, 'local');
+    expect(slivers.whereType<LibraryAlbumRelatedShelves>().single.genres, [
+      'Jazz',
+    ]);
+    final hidden = local.footer(
+      LibraryItemSource.local,
+      null,
+      showRelated: false,
+    );
+    expect(hidden.builder(context), isEmpty);
+    expect(
+      localFooter
+          .builder(context)
+          .whereType<CollectionSuggestionsSliver>()
+          .single
+          .tracks,
+      same(seeds.tracks),
+    );
+
+    final song = _tracks.last.historyItem!;
+    final downloaded = LibraryAlbumActions(key, [
+      _tracks.last,
+      UnifiedLibraryItem.fromDownloadHistory(
+        song.copyWith(spotifyId: 'catalog'),
+      ),
+    ]);
+    final footer = downloaded.footer(
+      LibraryItemSource.downloaded,
+      null,
+      showRelated: true,
+    );
+    final replacement = footer
+        .builder(context)
+        .whereType<CollectionSuggestionsSliver>()
+        .single;
+    expect(replacement.collectionKey, 'downloaded-album:Artist:Album');
+    expect(replacement.tracks.map((track) => track.id), [
+      'download',
+      'catalog',
+    ]);
   });
 
   test(

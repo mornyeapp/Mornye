@@ -20,8 +20,9 @@ class _History extends DownloadHistoryNotifier {
   DownloadHistoryState build() => DownloadHistoryState(items: [_item]);
 
   @override
-  Future<void> updateAudioMetadataForItem({
+  Future<DownloadHistoryItem?> updateAudioMetadataForItem({
     required String id,
+    DownloadHistoryItem? inspectedItem,
     String? quality,
     int? bitDepth,
     int? sampleRate,
@@ -47,6 +48,7 @@ class _History extends DownloadHistoryNotifier {
         ),
       ],
     );
+    return state.items.single;
   }
 }
 

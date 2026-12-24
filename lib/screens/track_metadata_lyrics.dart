@@ -413,9 +413,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
   /// The lyrics reader can miss files outside the extension file grants.
   /// Fall back to the same local tag reader used by Now Playing before
   /// reporting that a file has no lyrics. Neither call fetches online lyrics.
-  Future<Map<String, dynamic>> _readLocalLyrics(String sourcePath) async {
+  Future<Map<String, dynamic>> _readLocalLyrics(
+    String sourcePath, [
+    _ReadFullTags? readTags,
+  ]) async {
+    Future<Map<String, dynamic>> fullTags() =>
+        readTags?.call() ?? readPlaybackFileMetadataWithRetry(sourcePath);
     if (sourcePath.startsWith('network://')) {
-      final metadata = await readPlaybackFileMetadataWithRetry(sourcePath);
+      final metadata = await fullTags();
       return {'lyrics': metadata['lyrics']?.toString() ?? '', 'source': ''};
     }
     try {
@@ -431,9 +436,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     } catch (e) {
       _log.d('Local lyrics reader failed; trying playback metadata: $e');
     }
-    final metadata = await readPlaybackFileMetadataWithRetry(
-      sourcePath,
-    ).timeout(const Duration(seconds: 5));
+    final metadata = await fullTags().timeout(const Duration(seconds: 5));
     final lyrics = metadata['lyrics']?.toString() ?? '';
     if (hasUsableLyricsContent(lyrics)) return {'lyrics': lyrics, 'source': ''};
     // An Android document's .lrc file is out of the lyrics reader's reach.
@@ -453,7 +456,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
 
   /// Check for lyrics embedded in the audio file only (no network requests).
   /// Called automatically when the screen opens.
-  Future<void> _checkEmbeddedLyrics() async {
+  Future<void> _checkEmbeddedLyrics([_ReadFullTags? readTags]) async {
     if (_lyricsLoading || !_fileExists) return;
     final generation = _metadataLoadGeneration;
     final sourcePath = cleanFilePath;
@@ -467,43 +470,31 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     });
 
     try {
-      final embeddedResult = await _readLocalLyrics(sourcePath);
+      final embeddedResult = await _readLocalLyrics(sourcePath, readTags);
 
       final embeddedLyrics = embeddedResult['lyrics']?.toString() ?? '';
       final embeddedSource = embeddedResult['source']?.toString() ?? '';
 
-      if (mounted &&
-          generation == _metadataLoadGeneration &&
-          sourcePath == cleanFilePath) {
-        final instrumental = isInstrumentalLyricsMarker(embeddedLyrics);
-        final cleanLyrics = cleanLyricsForDisplay(embeddedLyrics);
-        if (instrumental || cleanLyrics.isNotEmpty) {
-          _setState(() {
-            _lyrics = instrumental ? null : cleanLyrics;
-            _rawLyrics = instrumental ? null : embeddedLyrics;
-            _lyricsSource = embeddedSource.isNotEmpty
-                ? embeddedSource
-                : context.l10n.trackLyricsEmbeddedSource;
-            _lyricsEmbedded = true;
-            _isInstrumental = instrumental;
-            _lyricsLoading = false;
-            _embeddedLyricsChecked = true;
-          });
-        } else {
-          _setState(() {
-            _lyrics = null;
-            _rawLyrics = null;
-            _lyricsSource = null;
-            _lyricsEmbedded = false;
-            _lyricsLoading = false;
-            _embeddedLyricsChecked = true;
-          });
-        }
-      }
+      if (!_isCurrentSource(generation, sourcePath)) return;
+      final instrumental = isInstrumentalLyricsMarker(embeddedLyrics);
+      final cleanLyrics = instrumental
+          ? ''
+          : cleanLyricsForDisplay(embeddedLyrics);
+      _setState(() {
+        _lyrics = cleanLyrics.isEmpty ? null : cleanLyrics;
+        _rawLyrics = cleanLyrics.isEmpty ? null : embeddedLyrics;
+        _lyricsEmbedded = instrumental || cleanLyrics.isNotEmpty;
+        _lyricsSource = !_lyricsEmbedded
+            ? null
+            : embeddedSource.isNotEmpty
+            ? embeddedSource
+            : context.l10n.trackLyricsEmbeddedSource;
+        _isInstrumental = instrumental;
+        _lyricsLoading = false;
+        _embeddedLyricsChecked = true;
+      });
     } catch (e) {
-      if (mounted &&
-          generation == _metadataLoadGeneration &&
-          sourcePath == cleanFilePath) {
+      if (_isCurrentSource(generation, sourcePath)) {
         _setState(() {
           _lyricsLoading = false;
           _embeddedLyricsChecked = true;
@@ -1445,10 +1436,12 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     bool? hasLyrics,
     Map<String, dynamic>? previous,
   }) async {
+    final generation = _metadataLoadGeneration;
+    if (!_isCurrentSource(generation, sourcePath)) return;
     Map<String, dynamic>? tags;
     try {
       final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
-      if (!mounted || sourcePath != cleanFilePath) return;
+      if (!_isCurrentSource(generation, sourcePath)) return;
       if (refreshed['error'] == null) {
         tags = refreshed;
         _setState(() => _editedMetadata = refreshed);
@@ -1457,17 +1450,18 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     } catch (error) {
       _log.w('Could not read the song after re-enrich: $error');
     }
-    if (!mounted || sourcePath != cleanFilePath) return;
+    if (!_isCurrentSource(generation, sourcePath)) return;
     if (!_isNetworkItem) await _refreshEmbeddedCoverPreview(force: true);
-    if (!mounted || sourcePath != cleanFilePath) return;
+    if (!_isCurrentSource(generation, sourcePath)) return;
     _markMetadataChanged();
-    await _checkEmbeddedLyrics();
+    await _checkEmbeddedLyrics(tags == null ? null : () async => tags!);
+    if (!_isCurrentSource(generation, sourcePath)) return;
     await _syncDownloadHistoryMetadata(
       tags: tags,
       previous: previous,
       hasLyrics: hasLyrics,
     );
-    await _refreshReEnrichUndo();
+    if (_isCurrentSource(generation, sourcePath)) await _refreshReEnrichUndo();
   }
 
   /// Whether this song has a state saved before its last re-enrich.
@@ -1532,41 +1526,43 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
   }) async {
     final resolvedHasLyrics =
         hasLyrics ?? (_embeddedLyricsChecked ? _lyricsEmbedded : null);
-    if (_isLocalItem) {
-      final item = _localLibraryItem;
-      if (item == null) return;
+    if (_localLibraryItem case final item?) {
+      final generation = _metadataLoadGeneration;
+      final path = cleanFilePath;
+      final library = ref.read(localLibraryProvider.notifier);
       try {
-        if (tags != null && !_isNetworkItem && !_isCueVirtualTrack) {
-          final edited = item
-              .withFileTags(
-                tags,
-                fileName: _extractFileNameFromPathOrUri(item.filePath),
-              )
-              .withAudioMetadata(
-                explicit: isExplicit,
-                hasLyrics: resolvedHasLyrics,
-              );
+        final hasTags = tags != null && !_isNetworkItem && !_isCueVirtualTrack;
+        final edited =
+            (hasTags
+                    ? item.withFileTags(
+                        tags,
+                        fileName: _extractFileNameFromPathOrUri(item.filePath),
+                      )
+                    : item)
+                .withAudioMetadata(
+                  explicit: isExplicit,
+                  hasLyrics: resolvedHasLyrics,
+                );
+        if (hasTags) {
           await LibraryDatabase.instance.upsertBatchExcludingHistory([
             edited.toJson(),
           ], sourceId: item.sourceId);
+        } else {
+          await LibraryDatabase.instance.updateAudioMetadata(
+            item.id,
+            explicit: edited.explicit,
+            hasLyrics: resolvedHasLyrics,
+          );
+        }
+        if (_isCurrentSource(generation, path) &&
+            identical(item, _localLibraryItem)) {
           _setState(() => _currentLocalLibraryItem = edited);
-          await ref.read(localLibraryProvider.notifier).reloadFromStorage();
-          return;
         }
-        await LibraryDatabase.instance.updateAudioMetadata(
-          item.id,
-          explicit: isExplicit,
-          hasLyrics: resolvedHasLyrics,
-        );
-        if (mounted) {
-          _setState(() {
-            _currentLocalLibraryItem = item.withAudioMetadata(
-              explicit: isExplicit,
-              hasLyrics: resolvedHasLyrics,
-            );
-          });
+        if (hasTags) {
+          await library.reloadFromStorage();
+        } else {
+          library.notifyTrackMetadataChanged();
         }
-        ref.read(localLibraryProvider.notifier).notifyTrackMetadataChanged();
       } catch (e) {
         _log.w('Failed to sync local library metadata: $e');
       }

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -9,6 +10,8 @@ import 'package:mornye/widgets/desktop/desktop_grid_keys.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/selection_bar_room.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+
+import 'support/counting_list.dart';
 
 /// A cover grid with two cells that do not select ahead of [count] that do,
 /// four columns wide at 800 dp, as the Library leads its songs with others.
@@ -39,7 +42,25 @@ class _GridHostState extends State<_GridHost>
     with SelectionModeMixin<_GridHost> {
   final _bar = SelectionOverlayController();
 
-  List<String> get ids => [for (var i = 0; i < widget.count; i++) 'g$i'];
+  late CountingList<String> ids;
+  late CatalogTrackOrder order;
+
+  void _load() {
+    ids = CountingList(List.generate(widget.count, (index) => 'g$index'));
+    order = CatalogTrackOrder(ids);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_GridHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.count != oldWidget.count) _load();
+  }
 
   @override
   void dispose() {
@@ -77,10 +98,10 @@ class _GridHostState extends State<_GridHost>
       slivers: [
         if (widget.controls) _button('Before'),
         DesktopGridKeys(
-          orderedIds: () => ids,
+          order: () => order,
           selectedIds: selectedIds,
           onSelect: applyDesktopClick,
-          isCurrent: (id) => id == widget.playing,
+          isCurrent: (index) => 'g$index' == widget.playing,
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 200,
@@ -216,6 +237,61 @@ void main() {
     expect(state.selectedIds, {'g0'});
     // Focus never left the grid for another control.
     expect(FocusManager.instance.primaryFocus, isA<FocusScopeNode>());
+  });
+
+  testWidgets('moving near the end reuses positions until the grid changes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const _GridHost(count: 4000)));
+    final state = tester.state<_GridHostState>(find.byType(_GridHost));
+    _parkFocus(tester);
+    await tester.pump();
+    await _key(tester, LogicalKeyboardKey.end);
+    expect(state.selectedIds, {'g3999'});
+    state.ids.reads = 0;
+    for (var i = 0; i < 5; i++) {
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+    }
+    expect(state.selectedIds, {'g3994'});
+    expect(state.ids.reads, 5);
+    state.ids.reads = 0;
+    for (var i = 0; i < 5; i++) {
+      await _key(tester, LogicalKeyboardKey.arrowLeft, shift: true);
+    }
+    expect(state.selectedIds.toList(), [
+      'g3994',
+      'g3993',
+      'g3992',
+      'g3991',
+      'g3990',
+      'g3989',
+    ]);
+    // Five destinations plus only the selected rows in each range.
+    expect(state.ids.reads, 5 + 2 + 3 + 4 + 5 + 6);
+    await tester.pumpWidget(_app(const _GridHost(count: 41)));
+    await tester.pumpAndSettle();
+    await _key(tester, LogicalKeyboardKey.end);
+    expect(state.selectedIds, {'g40'});
+  });
+
+  testWidgets('horizontal grid keys follow RTL reading order', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const Directionality(
+          textDirection: TextDirection.rtl,
+          child: _GridHost(),
+        ),
+      ),
+    );
+    final state = tester.state<_GridHostState>(find.byType(_GridHost));
+    _parkFocus(tester);
+    await tester.pump();
+    await _key(tester, LogicalKeyboardKey.home);
+    expect(state.selectedIds, {'g0'});
+    await _key(tester, LogicalKeyboardKey.arrowLeft);
+    expect(state.selectedIds, {'g1'});
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    expect(state.selectedIds, {'g0'});
   });
 
   testWidgets('the columns follow the grid at its width', (tester) async {

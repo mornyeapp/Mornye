@@ -516,7 +516,7 @@ class _LibraryTracksFolderScreenState
         ? ids
         : _leavingRows.slots(
             ids,
-            membership: _find.keys,
+            immutable: true,
             animate:
                 rowHistory != null &&
                 materialRefreshedLayout(context) &&
@@ -528,10 +528,6 @@ class _LibraryTracksFolderScreenState
               findRows == null ? null : _find.query.terms.join(' '),
             ),
           );
-    // Only while a row closes up do slots and songs differ.
-    final rowIndex = identical(rowSlots, ids)
-        ? null
-        : {for (var i = 0; i < ids.length; i++) ids[i]: i};
     // A found song's place in the whole list, which it plays from.
     int whole(int index) => findRows?[index] ?? index;
     final needsSongFiles =
@@ -540,8 +536,7 @@ class _LibraryTracksFolderScreenState
     final artworkSources = needsSongFiles && folderTracks.isNotEmpty
         ? ref.watch(collectionArtworkSourcesProvider(folderTracks)).value
         : null;
-    // The desktop table builds every row at once, so one lookup answers the
-    // covers the rows cannot load from their own stored path.
+    // A single lookup supplies covers missing from a desktop playlist.
     List<String?>? resolvedCovers;
     if (isDesktopPlatform &&
         !_editingOrder &&
@@ -680,7 +675,7 @@ class _LibraryTracksFolderScreenState
                 (context, slot) {
                   final key = rowSlots[slot];
                   // A song just removed closes up where it stood.
-                  final index = rowIndex == null ? slot : rowIndex[key];
+                  final index = _leavingRows.liveIndex(slot);
                   if (index == null) {
                     return LeavingRow.gone(
                       _leavingRows,

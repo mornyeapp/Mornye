@@ -123,6 +123,7 @@ import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/completion_bridge_tracker.dart';
 import 'package:mornye/controllers/embedded_cover_versions.dart';
@@ -187,7 +188,18 @@ part 'queue_tab_download_labels.dart';
 part 'queue_tab_download_dialogs.dart';
 part 'queue_tab_filter_sheet.dart';
 
-const _historyItemForCompletionBridge = CompletionBridgeTracker.historyItemFor;
+typedef _QueueSummary = ({int failed, bool active, bool paused, bool retry});
+
+_QueueSummary _watchQueueSummary(WidgetRef ref) => ref.watch(
+  downloadQueueProvider.select(
+    (state) => (
+      failed: state.failedCount,
+      active: state.queuedCount > 0,
+      paused: state.isPaused,
+      retry: state.failedCount > 0 && !state.isProcessing,
+    ),
+  ),
+);
 
 class QueueTab extends ConsumerStatefulWidget implements WideContentPage {
   final String? librarySection;
@@ -241,7 +253,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     onEnd: () {
       _slideSelectBase = null;
       _slideSelectFilter = null;
-      _slideSelectItems = const [];
       _slideSelectItemIds = const [];
     },
   );
@@ -249,7 +260,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   /// The filter page and song order a slide runs over, and the selection it
   /// began with.
   String? _slideSelectFilter;
-  List<UnifiedLibraryItem> _slideSelectItems = const [];
   List<String> _slideSelectItemIds = const [];
   Set<String>? _slideSelectBase;
   final SelectionOverlayController _selectionOverlay =
@@ -376,21 +386,11 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   final Map<(String, int), _QueueLibraryPageData> _historySnapshots = {};
   final Map<int, QueueLibraryCounts> _historySnapshotCountsByTotal = {};
 
-  /// Filter data per mode with the page and totals it came
-  /// from, so an unchanged page keeps its filtered rows across rebuilds.
-  final Map<String, (_QueueLibraryPageData, int?, int?, _FilterContentData)>
-  _filterDataByMode = {};
-
   /// Per mode, what the page derives from its loaded songs: their ids, the
   /// songs without the pinned download rows, their navigation lists and the
   /// desktop table rows. Each is kept while its inputs stay the same, so a
   /// click or a resize does not walk every loaded song.
   final Map<String, _LoadedSongs> _loadedSongsByMode = {};
-  final Map<
-    String,
-    (List<UnifiedLibraryItem>, List<DownloadHistoryItem>, _LibraryNavigation)
-  >
-  _navigationByMode = {};
   final Map<String, _LibrarySongTableRows> _songTableByMode = {};
 
   final QueueLibraryPager<
@@ -967,9 +967,11 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     return _fileExistsCache.listenable(filePath);
   }
 
-  void _refreshCompletionBridgePath(String? filePath) {
-    _fileExistsCache.refreshForPath(filePath);
-    _completionBridgePlayableProbe.refreshForPath(filePath);
+  void _refreshCompletionBridgePaths(Set<String> paths) {
+    for (final path in paths) {
+      _fileExistsCache.refreshForPath(path);
+    }
+    _completionBridgePlayableProbe.refreshForPaths(paths);
   }
 
   int get _activeFilterCount {
@@ -1035,17 +1037,17 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         previous,
         next,
         setState: setState,
-        refreshPath: _refreshCompletionBridgePath,
+        refreshPaths: _refreshCompletionBridgePaths,
       );
     });
     ref.listen<int>(
       downloadHistoryProvider.select((state) => state.loadedIndexVersion),
       (previous, next) {
         if (previous == null || previous == next) return;
-        final historyItems = ref.read(downloadHistoryProvider).items;
-        _completionBridgeTracker.refreshPaths(
-          historyItems,
-          refreshPath: _refreshCompletionBridgePath,
+        _refreshCompletionBridgePaths(
+          _completionBridgeTracker.pathsToRefresh(
+            ref.read(downloadHistoryProvider),
+          ),
         );
         // The family provider already reruns for the new revision. Retain its
         // last successful page while SQLite is loading so metadata backfills
@@ -1073,6 +1075,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       final desktopList = context.isMornye && isDesktopPlatform;
       final slots = _leavingDownloads.slots(
         ids,
+        immutable: true,
         animate:
             materialRefreshedLayout(context) &&
             !MediaQuery.disableAnimationsOf(context),
@@ -1082,7 +1085,20 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           AppSliverHeader.page(
             title: context.l10n.libraryDownloads,
             actions: desktopList && ids.isNotEmpty
-                ? _buildDesktopQueueToolbar(context)
+                ? [
+                    Consumer(
+                      builder: (context, ref, _) => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 9,
+                        children: _queueActions(
+                          context,
+                          ref,
+                          _watchQueueSummary(ref),
+                          toolbar: true,
+                        ),
+                      ),
+                    ),
+                  ]
                 : null,
           ),
           const SliverToBoxAdapter(child: MinimizedBatchList()),
@@ -1326,40 +1342,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           );
         });
 
-    _FilterContentData getFilterData(String filterMode) {
-      final page = pageData(filterMode);
-      final totalTrackCount = switch (filterMode) {
-        'singles' => queueCounts.singleTrackCount,
-        'albums' || 'playlists' => 0,
-        _ => queueCounts.allTrackCount,
-      };
-      final totalAlbumCount = filterMode == 'albums'
-          ? queueCounts.albumCount
-          : null;
-      final cached = _filterDataByMode[filterMode];
-      if (cached != null &&
-          identical(cached.$1, page) &&
-          cached.$2 == totalTrackCount &&
-          cached.$3 == totalAlbumCount) {
-        return cached.$4;
-      }
-      final data = page.toFilterContentData(
-        totalTrackCount: totalTrackCount,
-        totalAlbumCount: totalAlbumCount,
-      );
-      _filterDataByMode[filterMode] = (
-        page,
-        totalTrackCount,
-        totalAlbumCount,
-        data,
-      );
-      return data;
-    }
-
     final currentPageData = pageData(historyFilterMode);
     final currentLoadedCount = historyFilterMode == 'albums'
-        ? currentPageData.groupedAlbums.length +
-              currentPageData.groupedLocalAlbums.length
+        ? currentPageData.orderedAlbums.length
         : currentPageData.items.length;
     final currentTotalCount = switch (historyFilterMode) {
       'albums' => queueCounts.albumCount,
@@ -1423,9 +1408,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       );
     }
 
-    final selectionItems = getFilterData(
-      historyFilterMode,
-    ).filteredUnifiedItems;
+    final selectionItems = currentPageData.items;
 
     // Song rows take the queue swipe. A grid of songs and the collection
     // pages have none. Folders (null) needs its own subscription while
@@ -1523,9 +1506,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     actions: _buildSongsTableToolbar(
                       context,
                       songs: selectionItems,
-                      totalTrackCount: getFilterData(
-                        historyFilterMode,
-                      ).totalTrackCount,
+                      totalTrackCount: currentTotalCount,
                       showSearchField: showSearchField,
                     ),
                   )
@@ -1644,12 +1625,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       filterMode: historyFilterMode,
                       historyViewMode: 'list',
                       hasQueueItems: false,
-                      filterData: getFilterData(historyFilterMode),
+                      page: currentPageData,
+                      counts: queueCounts,
                       localLibraryEnabled: localLibraryEnabled,
                       collectionState: collectionState,
                       hasMoreLibrary: hasMoreLibrary,
                       isPageLoading: isLibraryPageLoading,
-                      inMemoryHistoryItems: inMemoryHistoryItems,
                       notCompletedItemIds: notCompletedItemIds,
                       listeningStatisticsEnabled: listeningStatisticsEnabled,
                     )
@@ -1697,7 +1678,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                               );
                             }
                             final filterMode = _modeForPage(index);
-                            final filterData = getFilterData(filterMode);
+                            final page = pageData(filterMode);
                             // A lazily built page owns its subscriptions. In
                             // particular, playlist changes stay on Playlists.
                             return Consumer(
@@ -1712,7 +1693,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                                     notCompletedItemIds: notCompletedItemIds,
                                     listeningStatisticsEnabled:
                                         listeningStatisticsEnabled,
-                                    filterData: filterData,
+                                    page: page,
+                                    counts: queueCounts,
                                     localLibraryEnabled: localLibraryEnabled,
                                     collectionState: collectionState,
                                     hasMoreLibrary:
@@ -1720,7 +1702,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                                         ? hasMoreLibrary
                                         : false,
                                     isPageLoading: isLibraryPageLoading,
-                                    inMemoryHistoryItems: inMemoryHistoryItems,
                                   ),
                             );
                           },
@@ -1784,59 +1765,71 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     );
   }
 
-  /// The Mornye desktop Downloads toolbar: Retry all while failed downloads
-  /// wait, Pause or Resume, then Clear All, as round toolbar buttons.
-  List<Widget> _buildDesktopQueueToolbar(BuildContext context) => [
-    Consumer(
-      builder: (context, ref, _) {
-        final l10n = context.l10n;
-        final failedCount = ref.watch(
-          downloadQueueProvider.select((state) => state.failedCount),
-        );
-        final isProcessing = ref.watch(
-          downloadQueueProvider.select((state) => state.isProcessing),
-        );
-        final isPaused = ref.watch(
-          downloadQueueProvider.select((state) => state.isPaused),
-        );
-        final activeCount = ref.watch(
-          downloadQueueProvider.select((state) => state.queuedCount),
-        );
-        final notifier = ref.read(downloadQueueProvider.notifier);
-        final colorScheme = Theme.of(context).colorScheme;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 9,
-          children: [
-            if (failedCount > 0 && !isProcessing)
-              IconButton(
-                key: const ValueKey('downloads-retry-all'),
-                tooltip: l10n.queueRetryAllFailed(failedCount),
-                icon: const Icon(CupertinoIcons.arrow_clockwise),
-                onPressed: notifier.retryAllFailed,
-              ),
-            if (activeCount > 0 || isPaused)
-              IconButton(
-                key: const ValueKey('downloads-pause'),
-                tooltip: isPaused ? l10n.actionResume : l10n.actionPause,
-                icon: Icon(
-                  isPaused
-                      ? CupertinoIcons.play_fill
-                      : CupertinoIcons.pause_fill,
-                ),
-                onPressed: notifier.togglePause,
-              ),
-            IconButton(
-              key: const ValueKey('downloads-clear-all'),
-              tooltip: l10n.queueClearAll,
-              icon: const Icon(CupertinoIcons.trash),
-              onPressed: () => _showClearAllDialog(context, ref, colorScheme),
+  /// The same actions sit in the desktop toolbar or beside the heading.
+  List<Widget> _queueActions(
+    BuildContext context,
+    WidgetRef ref,
+    _QueueSummary queue, {
+    bool toolbar = false,
+  }) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    Widget action(
+      String key,
+      String tooltip,
+      VoidCallback onPressed,
+      IconData desktopIcon,
+      Widget icon,
+      Color color,
+    ) => toolbar
+        ? IconButton(
+            key: ValueKey('downloads-$key'),
+            tooltip: tooltip,
+            icon: Icon(desktopIcon),
+            onPressed: onPressed,
+          )
+        : AppIconButton(
+            tooltip: tooltip,
+            icon: icon,
+            color: color,
+            onPressed: onPressed,
+            visualDensity: VisualDensity.compact,
+          );
+    return [
+      if (queue.retry)
+        action(
+          'retry-all',
+          l10n.queueRetryAllFailed(queue.failed),
+          () => ref.read(downloadQueueProvider.notifier).retryAllFailed(),
+          CupertinoIcons.arrow_clockwise,
+          const Icon(Icons.replay_rounded, size: 20),
+          colors.primary,
+        ),
+      if (queue.active || queue.paused)
+        action(
+          'pause',
+          queue.paused ? l10n.actionResume : l10n.actionPause,
+          () => ref.read(downloadQueueProvider.notifier).togglePause(),
+          queue.paused ? CupertinoIcons.play_fill : CupertinoIcons.pause_fill,
+          GlyphSwap(
+            value: queue.paused,
+            child: Icon(
+              queue.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+              size: 20,
             ),
-          ],
-        );
-      },
-    ),
-  ];
+          ),
+          colors.onSurfaceVariant,
+        ),
+      action(
+        'clear-all',
+        l10n.queueClearAll,
+        () => _showClearAllDialog(context, ref, colors),
+        CupertinoIcons.trash,
+        const Icon(Icons.clear_all_rounded, size: 20),
+        colors.error,
+      ),
+    ];
+  }
 
   Widget _buildQueueHeaderSliver(
     BuildContext context,
@@ -1844,29 +1837,18 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   ) {
     return Consumer(
       builder: (context, ref, child) {
+        final queue = _watchQueueSummary(ref);
         final queueCount = ref.watch(
           downloadQueueLookupProvider.select(
             (lookup) => lookup.notCompletedItemIds.length,
           ),
         );
-        final failedCount = ref.watch(
-          downloadQueueProvider.select((state) => state.failedCount),
-        );
-        final isProcessing = ref.watch(
-          downloadQueueProvider.select((state) => state.isProcessing),
-        );
-        final isPaused = ref.watch(
-          downloadQueueProvider.select((state) => state.isPaused),
-        );
-        final activeCount = ref.watch(
-          downloadQueueProvider.select((state) => state.queuedCount),
-        );
         // Says what the unfinished items are doing, not always Downloading.
-        final title = activeCount == 0
-            ? failedCount == queueCount
+        final title = !queue.active
+            ? queue.failed == queueCount
                   ? context.l10n.queueFailedCount(queueCount)
                   : context.l10n.queueStoppedCount(queueCount)
-            : isPaused
+            : queue.paused
             ? context.l10n.queuePausedCount(queueCount)
             : context.l10n.queueDownloadingCount(queueCount);
         return SliverToBoxAdapter(
@@ -1930,46 +1912,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                                 ),
                           ),
                         ),
-                        if (failedCount > 0 && !isProcessing)
-                          AppIconButton(
-                            onPressed: () => ref
-                                .read(downloadQueueProvider.notifier)
-                                .retryAllFailed(),
-                            icon: const Icon(Icons.replay_rounded, size: 20),
-                            tooltip: context.l10n.queueRetryAllFailed(
-                              failedCount,
-                            ),
-                            color: colorScheme.primary,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        if (activeCount > 0 || isPaused)
-                          AppIconButton(
-                            onPressed: () => ref
-                                .read(downloadQueueProvider.notifier)
-                                .togglePause(),
-                            icon: GlyphSwap(
-                              value: isPaused,
-                              child: Icon(
-                                isPaused
-                                    ? Icons.play_arrow_rounded
-                                    : Icons.pause_rounded,
-                                size: 20,
-                              ),
-                            ),
-                            tooltip: isPaused
-                                ? context.l10n.actionResume
-                                : context.l10n.actionPause,
-                            color: colorScheme.onSurfaceVariant,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        AppIconButton(
-                          onPressed: () =>
-                              _showClearAllDialog(context, ref, colorScheme),
-                          icon: const Icon(Icons.clear_all_rounded, size: 20),
-                          tooltip: context.l10n.queueClearAll,
-                          color: colorScheme.error,
-                          visualDensity: VisualDensity.compact,
-                        ),
+                        ..._queueActions(context, ref, queue),
                       ],
                     ),
                   ),

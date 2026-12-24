@@ -267,48 +267,55 @@ bool isSameContentUri(String? first, String? second) {
 /// Pattern matching CUE virtual path suffixes like #track01, #track12, etc.
 final _cueTrackSuffix = RegExp(r'#track(\d+)$');
 
+RegExpMatch? _cueSuffix(String path) =>
+    path.contains('#') ? _cueTrackSuffix.firstMatch(path) : null;
+
 const cueVirtualTrackRequiresSplitMessage =
     'This CUE track is virtual. Use Split into Tracks first.';
 
-bool isCueVirtualPath(String? path) {
-  return path != null && _cueTrackSuffix.hasMatch(path);
-}
+bool isCueVirtualPath(String? path) => path != null && _cueSuffix(path) != null;
 
 /// Strip the #trackNN suffix from a CUE virtual path to get the base .cue path.
 /// Returns the path unchanged if it's not a CUE virtual path.
 String stripCueTrackSuffix(String path) {
-  return path.replaceFirst(_cueTrackSuffix, '');
+  final match = _cueSuffix(path);
+  return match == null ? path : path.substring(0, match.start);
 }
 
 /// The track number of a CUE virtual path, or null for any other path.
 int? cueTrackNumber(String path) {
-  final digits = _cueTrackSuffix.firstMatch(path)?.group(1);
+  final digits = _cueSuffix(path)?.group(1);
   return digits == null ? null : int.tryParse(digits);
 }
 
-Future<bool> fileExists(String? path) async {
-  if (path == null || path.isEmpty) return false;
+Future<bool> fileExists(String? path) =>
+    backingFileExists(stripCueTrackSuffix(path ?? ''));
+
+/// Playback check for an already resolved path. Removing a second suffix
+/// could change the name of the actual document during a batch fallback.
+Future<bool> backingFileExists(String path) async {
+  if (path.isEmpty) return false;
   // Network identities are resolved by the built-in player, not File.exists.
   if (path.startsWith('network://')) return true;
-  final realPath = isCueVirtualPath(path) ? stripCueTrackSuffix(path) : path;
-  if (isContentUri(realPath)) {
+  if (isContentUri(path)) {
     // A phone's content URI can arrive with synced statistics; a computer has
     // no way to open one.
     if (isDesktopPlatform) return false;
-    return PlatformBridge.safExists(realPath);
+    return PlatformBridge.safExists(path);
   }
-  return File(realPath).exists();
+  return File(path).exists();
 }
 
-/// Bounded, tri-state checks for destructive library cleanup. Unknown results
-/// retain their database rows. CUE tracks are checked against the backing file.
-Future<Map<String, bool?>> fileExistenceByPath(List<String> paths) async {
-  final realPaths = {for (final path in paths) path: stripCueTrackSuffix(path)};
+/// Probe distinct document URIs. A missing answer is inconclusive, including
+/// when a new playback request has superseded the remaining batches.
+Future<Map<String, bool?>> safFileStates(
+  List<String> saf, {
+  bool Function()? isCancelled,
+}) async {
   final results = <String, bool?>{};
-  final unique = realPaths.values.toSet();
-  final saf = unique.where(isContentUri).toList(growable: false);
   const batchSize = 64;
   for (var start = 0; start < saf.length; start += batchSize) {
+    if (isCancelled?.call() == true) break;
     final end = start + batchSize < saf.length ? start + batchSize : saf.length;
     final batch = saf.sublist(start, end);
     try {
@@ -317,6 +324,16 @@ Future<Map<String, bool?>> fileExistenceByPath(List<String> paths) async {
       // Missing native method on an older build is also inconclusive.
     }
   }
+  return results;
+}
+
+/// Bounded, tri-state checks for destructive library cleanup. Unknown results
+/// retain their database rows. CUE tracks are checked against the backing file.
+Future<Map<String, bool?>> fileExistenceByPath(List<String> paths) async {
+  final realPaths = {for (final path in paths) path: stripCueTrackSuffix(path)};
+  final unique = realPaths.values.toSet();
+  final saf = unique.where(isContentUri).toList(growable: false);
+  final results = saf.isEmpty ? <String, bool?>{} : await safFileStates(saf);
   // Offline network paths remain inconclusive during destructive cleanup.
   final local = unique
       .where((path) => !isContentUri(path) && !path.startsWith('network://'))
@@ -515,7 +532,7 @@ Future<bool> deleteFile(
 Future<FileAccessStat?> fileStat(String? path) async {
   if (path == null || path.isEmpty) return null;
   if (path.startsWith('network://')) return const FileAccessStat();
-  final realPath = isCueVirtualPath(path) ? stripCueTrackSuffix(path) : path;
+  final realPath = stripCueTrackSuffix(path);
   if (isContentUri(realPath)) {
     final stat = await PlatformBridge.safStat(realPath);
     final exists = stat['exists'] as bool? ?? true;

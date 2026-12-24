@@ -103,7 +103,7 @@ class _FolderSongs {
   late final selection = CatalogTrackSelection<UnifiedLibraryItem>(
     (item, _) => item.id,
   )..update(shown);
-  List<String> get ids => selection.ids;
+  CatalogTrackOrder get ids => selection.ids;
 
   // Details pages through one kind of record, in the full folder order.
   // Build that list on the first tap and stop at the first mixed row.
@@ -119,6 +119,16 @@ class _FolderSongs {
     }
     return records;
   }
+}
+
+class _FolderSongRow extends LibraryTrackTableRow {
+  _FolderSongRow(super.item, super.mode, int number)
+    : super(id: item.id, number: number);
+
+  late final _artwork = _SongArtwork(item: item, size: 32);
+
+  @override
+  Widget get leading => _artwork;
 }
 
 class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
@@ -142,18 +152,10 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   /// The shown titles of the last folder list, so Find lowers them once.
   (List<LibraryDirectory>, bool, List<String>)? _folderTitles;
 
-  /// The desktop table's rows Find shows, kept while its words stay.
-  (List<TrackTableRow>, List<int>, List<TrackTableRow>)? _shownTable;
-
-  /// Keep the desktop table rows while the list and quality label mode stay
-  /// the same, so a click does not walk every song again.
-  (
-    List<UnifiedLibraryItem>,
-    String,
-    List<TrackTableRow>,
-    Map<String, UnifiedLibraryItem>,
-  )?
-  _table;
+  (List<UnifiedLibraryItem>, String)? _tableInputs;
+  late TrackTableRows _allRows;
+  List<int>? _filter;
+  late List<TrackTableRow> _tableRows;
 
   bool _starting = false;
 
@@ -230,15 +232,6 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   void refreshAfterTrackChanges() =>
       ref.invalidate(libraryDirectoryIndexProvider);
 
-  PlaybackRowKey _playbackKey(UnifiedLibraryItem item) => (
-    id: item.historyItem?.id ?? item.localItem?.id ?? item.id,
-    path: item.filePath,
-  );
-
-  PlayableMedia _media(UnifiedLibraryItem item) => item.localItem != null
-      ? playableFromLocal(item.localItem!)
-      : playableFromHistory(item.historyItem!);
-
   /// Plays [items] from [start], or from the top, or shuffled. Another app
   /// would play a CUE track's whole audio file, so the external player
   /// leaves CUE tracks out until they are split.
@@ -285,8 +278,9 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       }
       await ref
           .read(playbackProvider.notifier)
-          .playMediaQueue(
-            playable.map(_media),
+          .playMappedQueue(
+            playable,
+            playableFromLibrary,
             startIndex: index,
             externalPath: playable[index].filePath,
           );
@@ -956,7 +950,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           else if (filtering && shownItems.isEmpty)
             const SliverToBoxAdapter(child: SizedBox.shrink())
           else if (isDesktopPlatform)
-            _songTable(context, items, songRows, numbered: fileList)
+            _songTable(context, numbered: fileList)
           else
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: inset),
@@ -1160,7 +1154,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         );
         final quality = item.qualityForMode(qualityMode);
         final playback = ref.watch(
-          mediaItemPlaybackUiProvider(_playbackKey(item)),
+          mediaItemPlaybackUiProvider(libraryPlaybackKey(item)),
         );
         final VoidCallback play = playback.isCurrent
             ? () => ref
@@ -1225,66 +1219,43 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     );
   }
 
-  (List<TrackTableRow>, Map<String, UnifiedLibraryItem>) _tableRows(
-    List<UnifiedLibraryItem> items,
-    String qualityMode,
-  ) {
-    final cached = _table;
-    if (cached != null &&
-        identical(cached.$1, items) &&
-        cached.$2 == qualityMode) {
-      return (cached.$3, cached.$4);
-    }
-    final rows = [
-      for (final (index, item) in items.indexed)
-        TrackTableRow(
-          id: item.id,
-          number: index + 1,
-          title: item.trackName,
-          artist: item.artistName,
-          album: item.albumName,
-          quality: item.qualityForMode(qualityMode),
-          duration: switch (item.historyItem?.duration ??
-              item.localItem?.duration) {
-            final seconds? when seconds > 0 => Duration(seconds: seconds),
-            _ => null,
-          },
-          leading: _SongArtwork(item: item, size: 32),
-          playback: mediaItemPlaybackUiProvider(_playbackKey(item)),
-        ),
-    ];
-    final byId = {for (final item in items) item.id: item};
-    _table = (items, qualityMode, rows, byId);
-    return (rows, byId);
-  }
-
   /// The song table; [numbered] leads with the playlists' row numbers.
-  /// [shown] are the rows Find shows, which keep their numbers.
-  Widget _songTable(
-    BuildContext context,
-    List<UnifiedLibraryItem> items,
-    List<int>? shown, {
-    bool numbered = false,
-  }) {
+  Widget _songTable(BuildContext context, {required bool numbered}) {
     final qualityMode = ref.watch(
       settingsProvider.select((s) => s.libraryQualityLabelMode),
     );
-    final (allRows, byId) = _tableRows(items, qualityMode);
-    var rows = allRows;
-    if (shown != null) {
-      final cached = _shownTable;
-      rows =
-          cached != null &&
-              identical(cached.$1, allRows) &&
-              identical(cached.$2, shown)
-          ? cached.$3
-          : collectionFindShown(allRows, shown);
-      _shownTable = (allRows, shown, rows);
+    final items = _songs.items;
+    final inputs = (items, qualityMode);
+    final changed = _tableInputs != inputs;
+    if (changed) {
+      final order = identical(_tableInputs?.$1, items)
+          ? _allRows.order
+          : _songs.rows == null
+          ? _songs.ids
+          : CatalogTrackOrder([for (final item in items) item.id]);
+      _allRows = TrackTableRows(
+        order,
+        (index) => _FolderSongRow(items[index], qualityMode, index + 1),
+        hasTrailing: false,
+      );
+      _tableInputs = inputs;
     }
+    if (changed || !identical(_filter, _songs.rows)) {
+      final filter = _filter = _songs.rows;
+      final rows = _allRows;
+      _tableRows = filter == null
+          ? rows
+          : TrackTableRows(
+              _songs.ids,
+              (index) => rows[filter[index]],
+              hasTrailing: false,
+            );
+    }
+    final byId = _allRows.order.positions;
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: SliverTrackTable(
-        rows: rows,
+        rows: _tableRows,
         uniformRowHeight: true,
         columns: [
           if (numbered) TrackTableColumn.number,
@@ -1297,15 +1268,20 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         selectedIds: selectedIds,
         onSelect: applyDesktopClick,
         onActivate: (id) {
-          final item = byId[id];
-          if (item != null) _play(items, start: item);
+          final index = byId[id];
+          if (index != null) _play(items, start: items[index]);
         },
-        songDrag: (id) =>
-            SongDrag.libraryRow(id, songs: byId, selectedIds: selectedIds),
+        songDrag: (id) => SongDrag.row<int>(
+          id,
+          songs: byId,
+          selectedIds: selectedIds,
+          title: (index) => items[index].trackName,
+          track: (index) => items[index].toTrack(),
+        ),
         onContextMenu: (id, position) {
-          final item = byId[id];
-          if (item == null) return;
-          showSelectionMenu(id, () => _showSongMenu(item, position));
+          final index = byId[id];
+          if (index == null) return;
+          showSelectionMenu(id, () => _showSongMenu(items[index], position));
         },
       ),
     );

@@ -162,6 +162,34 @@ void main() {
     },
   );
 
+  test('an empty history skips the artwork inventory', () async {
+    final phone = await _side('phone');
+    final desk = await _side('desk');
+    await _heard(desk.db, 'desk:a', 'Song');
+    final peer = _Peer(desk.artwork);
+    expect(await phone.artwork.sync(peer), 0);
+    expect(peer.gets, 0);
+  });
+
+  test('a full last artwork page needs no empty follow-up request', () async {
+    final desk = await _side('desk');
+    for (var i = 0; i < 200; i++) {
+      await _heard(desk.db, 'row:${100 + i}', 'Song $i');
+    }
+    final peer = _Peer(desk.artwork);
+    final first =
+        await peer.get(LinkOps.historyArtwork) as Map<String, dynamic>;
+    expect(first['cursor'], 'row:199');
+    expect(first['more'], isTrue);
+    // An earlier cursor may no longer exist in the refreshed inventory.
+    final last =
+        await peer.get(LinkOps.historyArtwork, {'after': 'row:199a'})
+            as Map<String, dynamic>;
+    expect(last['tracks'], hasLength(100));
+    expect(last['cursor'], 'row:299');
+    expect(last['more'], isFalse);
+  });
+
   test('pagination does not skip songs as earlier pages gain covers', () async {
     final phone = await _side('phone');
     final desk = await _side('desk');

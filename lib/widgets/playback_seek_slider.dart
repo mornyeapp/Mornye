@@ -1,9 +1,42 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/expressive_seek_track.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
+
+/// Keep position reports inside the slider, below the bar's layout, theme
+/// and any opening animation. A hidden player reads once until it returns.
+Widget playerSeekSlider({
+  required String? mediaId,
+  required Duration duration,
+  PlaybackSeekPreview? preview,
+  bool hairline = false,
+  bool edgeAligned = false,
+  bool bare = false,
+}) => Consumer(
+  builder: (context, ref, _) {
+    final follow = TickerMode.valuesOf(context).enabled ? ref.watch : ref.read;
+    return PlaybackSeekSlider(
+      key: ValueKey(mediaId),
+      position: mediaId == null
+          ? Duration.zero
+          : follow(playbackPositionProvider),
+      duration: duration,
+      playing:
+          !bare &&
+          follow(playbackPlayingProvider) &&
+          !follow(playbackLoadingProvider),
+      onSeek: ref.read(musicPlayerControllerProvider).seek,
+      preview: preview,
+      hairline: hairline,
+      edgeAligned: edgeAligned,
+      bare: bare,
+    );
+  },
+);
 
 /// Previews scrubbing locally and seeks once when the gesture ends.
 class PlaybackSeekSlider extends StatefulWidget {

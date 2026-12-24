@@ -87,7 +87,10 @@ class _Playback extends PlaybackController {
   final files = <String>{};
 
   @override
-  Future<List<String?>> resolveTrackFilePaths(List<Track> tracks) async => [
+  Future<List<String?>> resolveTrackFilePaths(
+    List<Track> tracks, {
+    bool Function()? isCancelled,
+  }) async => [
     for (final track in tracks)
       files.contains(track.name) ? '/music/${track.name}.flac' : null,
   ];

@@ -143,6 +143,25 @@ const _labels = {
   TrackTableColumn.duration: 'Duration',
 };
 
+class _PlaylistSong extends Track {
+  _PlaylistSong(String id)
+    : super(
+        id: id,
+        name: 'Song $id',
+        artistName: 'A',
+        albumName: 'B',
+        duration: 9,
+      );
+
+  int rowReads = 0;
+
+  @override
+  int get duration {
+    rowReads++;
+    return super.duration;
+  }
+}
+
 /// A row that counts reads of the value the quality sort uses.
 class _CountingRow extends TrackTableRow {
   _CountingRow(TrackTableRow row)
@@ -395,58 +414,63 @@ void main() {
     expect(identical(tester.widget<Text>(title), text), isTrue);
   });
 
-  testWidgets('a large playlist builds controls only for nearby songs', (
-    tester,
-  ) async {
-    final ids = List.generate(4000, (i) => i.toString().padLeft(4, '0'));
-    final built = <int>[];
-    Widget table(List<String> ids) => _app(
-      CustomScrollView(
-        slivers: [
-          TrackListTable(
-            tracks: [
-              for (final id in ids)
-                Track(
-                  id: id,
-                  name: 'Song $id',
-                  artistName: 'A',
-                  albumName: 'B',
-                  duration: 9,
-                ),
-            ],
-            ids: ids,
-            selectedIds: const {},
-            onSelect: (_, _, _) {},
-            onActivate: (_) {},
-            rowAction: (index) {
-              built.add(index);
-              return const SizedBox.square(dimension: 20);
-            },
-          ),
-        ],
-      ),
-    );
-    await tester.pumpWidget(table(ids));
-    await tester.pumpAndSettle();
-    expect(find.text('Song 0000'), findsOneWidget);
-    expect(built.length, inInclusiveRange(1, 40));
-    for (var i = 0; i < 2; i++) {
-      await tester.tap(find.text('Title'));
+  for (final album in [false, true]) {
+    final kind = album ? 'album' : 'playlist';
+    testWidgets('a large $kind builds controls only for nearby songs', (
+      tester,
+    ) async {
+      final built = <int>[];
+      final songs = List.generate(
+        4000,
+        (i) => _PlaylistSong(i.toString().padLeft(4, '0')),
+      );
+      Widget table(List<_PlaylistSong> tracks) => _app(
+        CustomScrollView(
+          slivers: [
+            TrackListTable(
+              tracks: tracks,
+              ids: [for (final track in tracks) track.id],
+              albumLayout: album,
+              selectedIds: const {},
+              onSelect: (_, _, _) {},
+              onActivate: (_) {},
+              rowAction: (index) {
+                built.add(index);
+                return const SizedBox.square(dimension: 20);
+              },
+            ),
+          ],
+        ),
+        mornye: album,
+      );
+      await tester.pumpWidget(table(songs));
       await tester.pumpAndSettle();
-    }
-    expect(find.text('Song 3999'), findsOneWidget);
-    expect(built.length, lessThan(80));
-    expect(built.toSet(), hasLength(built.length));
-    // A departing list can finish laying out an unseen row after replacement.
-    final outgoing = tester
-        .widget<SliverTrackTable>(find.byType(SliverTrackTable))
-        .rows;
-    await tester.pumpWidget(table(['new']));
-    await tester.pumpAndSettle();
-    expect(find.text('Song new'), findsOneWidget);
-    expect(outgoing[2000].trailing, isNotNull);
-    expect(built.last, 2000);
-  });
+      expect(find.text('Song 0000'), findsOneWidget);
+      expect(built.length, inInclusiveRange(1, 40));
+      final opened = songs.where((song) => song.rowReads != 0).length;
+      expect(opened, inInclusiveRange(1, 40));
+      if (album) {
+        expect(find.text('Disc 1'), findsNothing);
+        return;
+      }
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text('Title'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Song 3999'), findsOneWidget);
+      expect(built.length, lessThan(80));
+      expect(built.toSet(), hasLength(built.length));
+      // A departing list can finish laying out an unseen row after replacement.
+      final outgoing = tester
+          .widget<SliverTrackTable>(find.byType(SliverTrackTable))
+          .rows;
+      await tester.pumpWidget(table([_PlaylistSong('new')]));
+      await tester.pumpAndSettle();
+      expect(find.text('Song new'), findsOneWidget);
+      expect(outgoing[2000].trailing, isNotNull);
+      expect(built.last, 2000);
+    });
+  }
 
   testWidgets('filtered playlist artwork follows the original song index', (
     tester,
@@ -516,8 +540,9 @@ void main() {
       ),
       mornye: true,
     );
-    List<TrackTableRow> rows() =>
-        tester.widget<SliverTrackTable>(find.byType(SliverTrackTable)).rows;
+    TrackTableRows rows() =>
+        tester.widget<SliverTrackTable>(find.byType(SliverTrackTable)).rows
+            as TrackTableRows;
 
     await tester.pumpWidget(table(const {}));
     final first = rows();
@@ -525,6 +550,7 @@ void main() {
     expect(identical(rows(), first), isTrue);
     await tester.pumpWidget(table(const {'a'}, inHistory: true));
     expect(identical(rows(), first), isFalse);
+    expect(rows().order.positions, same(first.order.positions));
     expect(tester.takeException(), isNull);
   });
 }

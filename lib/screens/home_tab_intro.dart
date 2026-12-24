@@ -2646,26 +2646,25 @@ Future<void> _homePlayLibraryItems(
   List<UnifiedLibraryItem> items,
   int index,
 ) async {
-  final media = <PlayableMedia>[];
-  final paths = <String>[];
+  final songs = <UnifiedLibraryItem>[];
   var initialIndex = 0;
   for (final (i, item) in items.indexed) {
-    final playable = _homePlayableFromLibrary(item);
-    if (playable == null || playable.source.trim().isEmpty) continue;
-    if (i == index) initialIndex = media.length;
-    media.add(playable);
-    paths.add(item.filePath);
+    final path = item.historyItem?.filePath ?? item.localItem?.filePath;
+    if (path == null || path.trim().isEmpty) continue;
+    if (i == index) initialIndex = songs.length;
+    songs.add(item);
   }
-  if (media.isEmpty) return;
+  if (songs.isEmpty) return;
   // A failed request can outlive the shelf that started playback.
   final page = Scaffold.of(context).context;
   try {
     await ref
         .read(playbackProvider.notifier)
-        .playMediaQueue(
-          media,
+        .playMappedQueue(
+          songs,
+          playableFromLibrary,
           startIndex: initialIndex,
-          externalPath: paths[initialIndex],
+          externalPath: songs[initialIndex].filePath,
         );
   } catch (e) {
     if (page.mounted) showCannotOpenFileSnackBar(page, e);
@@ -2752,13 +2751,9 @@ Widget _homeLibraryCover(
 }
 
 PlayableMedia? _homePlayableFromLibrary(UnifiedLibraryItem item) =>
-    switch (item) {
-      UnifiedLibraryItem(:final historyItem?) => playableFromHistory(
-        historyItem,
-      ),
-      UnifiedLibraryItem(:final localItem?) => playableFromLocal(localItem),
-      _ => null,
-    };
+    item.historyItem == null && item.localItem == null
+    ? null
+    : playableFromLibrary(item);
 
 /// Ends the Recently added shelf with a way into the whole Library.
 class _HomeLibraryTile extends StatelessWidget {

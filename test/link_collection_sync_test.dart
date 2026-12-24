@@ -573,7 +573,7 @@ void main() {
     () async {
       final directory = await linkSyncTempDirectory();
       final db = await openLinkCollectionsDatabase(directory, 'desk');
-      final ids = List.generate(420, (i) => 'list-$i');
+      final ids = List.generate(linkSyncPageSize, (i) => 'list-$i');
       final parents = await LinkCollectionSyncStore(
         () async => db,
       ).apply([for (final id in ids) _playlist(id, 1000, 'peer')]);
@@ -592,6 +592,8 @@ void main() {
       final store = LinkCollectionSyncStore(() async => counted);
       final page = await store.changesSince(parents.latest);
       final pageReads = counted.reads;
+      expect(page.more, isFalse);
+      expect(page.cursor, page.latest);
       expect(
         page.items.take(ids.length).map((c) => c.key),
         unorderedEquals(ids),
@@ -619,7 +621,8 @@ void main() {
         ),
         [for (final id in ids) '/local/$id.jpg'],
       );
-      expect((pageReads, applyReads), (8, 7));
+      // 500 pairs exceed 999 bindings, so both lookups use two statements.
+      expect((pageReads, applyReads), (6, 6));
     },
   );
 
@@ -673,11 +676,11 @@ void main() {
     final peer = await openLinkCollectionsDatabase(directory, 'phone');
     final peerStore = LinkCollectionSyncStore(() async => peer);
     for (final page in [first, second, last]) {
-      final wire = linkJsonRoundTrip(page.toJson('changes', (c) => c.toJson()));
+      final wire = linkJsonRoundTrip(page.toJson('changes'));
       final decoded = LinkSyncPage.fromJson<LinkSyncChange>(
         wire,
         'changes',
-        (item, origin) => LinkSyncChange.fromJson(item, fallbackOrigin: origin),
+        LinkSyncChange.fromJson,
       );
       await peerStore.apply(decoded!.items);
     }
@@ -819,13 +822,12 @@ void main() {
         0,
         excludeOrigin: await to.deviceId(),
       );
-      final wire = linkJsonRoundTrip(page.toJson('changes', (c) => c.toJson()));
+      final wire = linkJsonRoundTrip(page.toJson('changes'));
       await to.apply(
         LinkSyncPage.fromJson<LinkSyncChange>(
           wire,
           'changes',
-          (item, origin) =>
-              LinkSyncChange.fromJson(item, fallbackOrigin: origin),
+          LinkSyncChange.fromJson,
         )!.items,
       );
     }

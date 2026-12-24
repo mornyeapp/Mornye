@@ -145,26 +145,18 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     );
   }
 
-  Widget _buildEmptySearchResultWidget(ColorScheme colorScheme) {
-    final settings = ref.read(settingsProvider);
-    final extensions = ref.read(extensionProvider).extensions;
+  Widget _buildEmptySearchResultWidget(WidgetRef ref, ColorScheme colorScheme) {
     // Nothing could have searched: the cause is a missing extension, not
     // the keyword.
     final canSearch =
-        HomeSearchProviderPolicy.hasProvider(
-          settings.searchProvider,
-          extensions,
-        ) ||
-        (settings.useExtensionProviders &&
-            extensions.any((e) => e.enabled && e.hasMetadataProvider));
+        ref.watch(_searchExtensionProvider) != null ||
+        ref.watch(settingsProvider.select((s) => s.useExtensionProviders)) &&
+            ref
+                .watch(extensionProvider.select((s) => s.extensions))
+                .any((e) => e.enabled && e.hasMetadataProvider);
     if (!canSearch) return _buildNoSearchProviderMessage(colorScheme);
-    final filter = HomeSearchProviderPolicy.canonicalFilterId(
-      HomeSearchProviderPolicy.displayFilterSelection(
-        ref.read(trackProvider).selectedSearchFilter,
-        settings.defaultSearchTab,
-        settings.searchProvider,
-        extensions,
-      ),
+    final filter = canonicalExtensionSearchFilterId(
+      ref.watch(_searchFiltersProvider.select((s) => s.selected)),
     );
     final emptyTitle = filter == 'track'
         ? context.l10n.errorNoTracksFound
@@ -526,15 +518,17 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
           child: Center(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
-              child: _buildEmptySearchResultWidget(colorScheme),
+              child: Consumer(
+                builder: (_, ref, _) =>
+                    _buildEmptySearchResultWidget(ref, colorScheme),
+              ),
             ),
           ),
         ),
     ];
   }
 
-  /// The Songs section as phone rows, limited to the first [itemCount] of
-  /// [tracks] when given.
+  /// The Songs section as phone rows.
   List<Widget> _buildSearchSongRows({
     required List<Track> tracks,
     required List<int> indexes,
@@ -543,7 +537,6 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     required String? searchExtensionId,
     required bool showLocalLibraryIndicator,
     required Map<String, (double, double)> thumbnailSizesByExtensionId,
-    int? itemCount,
     bool first = false,
     bool inColumn = false,
     bool columns = false,
@@ -551,7 +544,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     final history = _historySnapshot.pagedHistoryFor(tracks);
     return _buildVirtualizedResultSection(
       title: context.l10n.searchSongs,
-      itemCount: itemCount ?? tracks.length,
+      itemCount: tracks.length,
       colorScheme: colorScheme,
       showSortButton: showSortButton,
       first: first,
@@ -1066,29 +1059,14 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   }
 
   String _getSearchHint() {
-    final settings = ref.read(settingsProvider);
-    final extState = ref.read(extensionProvider);
-    final searchProvider = HomeSearchProviderPolicy.resolveProvider(
-      settings.searchProvider,
-      extState.extensions,
-    );
-
-    if (!extState.isInitialized) {
+    final extension = ref.read(_searchExtensionProvider);
+    if (!ref.read(extensionProvider).isInitialized ||
+        extension == null ||
+        extension.id.isEmpty) {
       return context.l10n.homeSearchHintDefault;
     }
-
-    if (searchProvider != null && searchProvider.isNotEmpty) {
-      final ext = extState.extensions
-          .where((e) => e.id == searchProvider)
-          .firstOrNull;
-      if (ext != null && ext.enabled) {
-        if (ext.searchBehavior?.placeholder != null) {
-          return ext.searchBehavior!.placeholder!;
-        }
-        return context.l10n.homeSearchHintProvider(ext.displayName);
-      }
-    }
-    return context.l10n.homeSearchHintDefault;
+    return extension.searchBehavior?.placeholder ??
+        context.l10n.homeSearchHintProvider(extension.displayName);
   }
 
   /// The common categories in the app's language, whatever language the

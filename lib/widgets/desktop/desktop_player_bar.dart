@@ -220,7 +220,7 @@ class _MornyePlayerBar extends StatelessWidget {
                   next: false,
                   enabled: loaded,
                   song: _MornyeModeButton(
-                    mode: _MornyeMode.shuffle,
+                    mode: PlayerPlaybackMode.shuffle,
                     enabled: loaded,
                   ),
                 ),
@@ -229,7 +229,7 @@ class _MornyePlayerBar extends StatelessWidget {
                   next: true,
                   enabled: loaded,
                   song: _MornyeModeButton(
-                    mode: _MornyeMode.repeat,
+                    mode: PlayerPlaybackMode.repeat,
                     enabled: loaded,
                   ),
                 ),
@@ -247,58 +247,22 @@ class _MornyePlayerBar extends StatelessWidget {
   }
 }
 
-enum _MornyeMode { shuffle, repeat }
-
 /// Shuffle or repeat in the capsule: small secondary glyphs, accent while
 /// on, and dimmed while nothing is loaded.
 class _MornyeModeButton extends ConsumerWidget {
   const _MornyeModeButton({required this.mode, required this.enabled});
 
-  final _MornyeMode mode;
+  final PlayerPlaybackMode mode;
   final bool enabled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.read(musicPlayerControllerProvider);
-    final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
-    late final bool selected;
-    late final IconData icon;
-    late final String tooltip;
-    late final VoidCallback onPressed;
-    switch (mode) {
-      case _MornyeMode.shuffle:
-        selected = ref.watch(
-          playbackStateProvider.select(
-            (state) => state.value?.shuffleMode == AudioServiceShuffleMode.all,
-          ),
-        );
-        icon = CupertinoIcons.shuffle;
-        tooltip = selected
-            ? l10n.nowPlayingShuffleOn
-            : l10n.nowPlayingPlayInOrder;
-        onPressed = () => controller.setShuffle(!selected);
-      case _MornyeMode.repeat:
-        final repeatMode = ref.watch(
-          playbackStateProvider.select(
-            (state) => state.value?.repeatMode ?? AudioServiceRepeatMode.none,
-          ),
-        );
-        selected = repeatMode != AudioServiceRepeatMode.none;
-        icon = repeatMode == AudioServiceRepeatMode.one
-            ? CupertinoIcons.repeat_1
-            : CupertinoIcons.repeat;
-        tooltip = switch (repeatMode) {
-          AudioServiceRepeatMode.one => l10n.nowPlayingRepeatOne,
-          AudioServiceRepeatMode.none => l10n.nowPlayingRepeatOff,
-          _ => l10n.nowPlayingRepeatAll,
-        };
-        onPressed = () => controller.setRepeatMode(switch (repeatMode) {
-          AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
-          AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
-          _ => AudioServiceRepeatMode.none,
-        });
-    }
+    final (:selected, :icon, :tooltip, :onPressed) = watchPlaybackMode(
+      context,
+      ref,
+      mode,
+    );
     // Narrow 24pt targets, as the reference app's: an accent disc of 24pt
     // marks the active mode, and a press darkens a 30pt one.
     return MergeSemantics(
@@ -327,7 +291,7 @@ class _MornyeModeButton extends ConsumerWidget {
                 ),
               MornyePlaybackButton(
                 key: ValueKey('desktop-player-${mode.name}'),
-                icon: icon,
+                icon: mornyeIconFor(icon),
                 tooltip: tooltip,
                 color: selected
                     ? colorScheme.primary
@@ -721,23 +685,22 @@ class _KindStepButton extends ConsumerWidget {
   }
 }
 
-/// The thin seek bar of the Mornye LCD and the mini player. Watches the
-/// playback position on its own so the rest does not rebuild every tick.
-class _SeekRow extends ConsumerWidget {
+/// The thin seek bar of the Mornye LCD and the mini player.
+class _SeekRow extends StatelessWidget {
   const _SeekRow({required this.mediaItem});
 
   final MediaItem? mediaItem;
 
   // Time runs left to right in right-to-left layouts too.
   @override
-  Widget build(BuildContext context, WidgetRef ref) => RepaintBoundary(
+  Widget build(BuildContext context) => RepaintBoundary(
     child: Directionality(
       textDirection: TextDirection.ltr,
-      child: _buildRow(context, ref),
+      child: _buildRow(context),
     ),
   );
 
-  Widget _buildRow(BuildContext context, WidgetRef ref) {
+  Widget _buildRow(BuildContext context) {
     final item = mediaItem;
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
@@ -745,20 +708,6 @@ class _SeekRow extends ConsumerWidget {
     // A station has no length to seek in.
     // The LCD keeps its on-air line alone.
     if (kind.isLive) return const SizedBox.shrink();
-    final duration = item?.duration ?? Duration.zero;
-    final visible = TickerMode.valuesOf(context).enabled;
-    final position = item == null
-        ? Duration.zero
-        : (visible
-              ? ref.watch(playbackPositionProvider)
-              : ref.read(playbackPositionProvider));
-    final playing =
-        (visible
-            ? ref.watch(playbackPlayingProvider)
-            : ref.read(playbackPlayingProvider)) &&
-        !(visible
-            ? ref.watch(playbackLoadingProvider)
-            : ref.read(playbackLoadingProvider));
     // Room for the bar alone; Now Playing shows the times.
     return SliderTheme(
       data: SliderTheme.of(context).copyWith(
@@ -773,13 +722,10 @@ class _SeekRow extends ConsumerWidget {
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
       ),
-      child: PlaybackSeekSlider(
-        key: ValueKey(item?.id),
-        position: position,
-        duration: duration,
-        playing: playing,
+      child: playerSeekSlider(
+        mediaId: item?.id,
+        duration: item?.duration ?? Duration.zero,
         hairline: true,
-        onSeek: ref.read(musicPlayerControllerProvider).seek,
       ),
     );
   }

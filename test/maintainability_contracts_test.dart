@@ -248,22 +248,15 @@ void main() {
       final disabled = _searchExtension(id: 'disabled', enabled: false);
       final extensions = [secondary, primary, disabled];
 
-      expect(
-        HomeSearchProviderPolicy.resolveProvider(null, extensions),
-        'primary',
-      );
-      expect(
-        HomeSearchProviderPolicy.resolveProvider('secondary', extensions),
-        'secondary',
-      );
-      expect(
-        HomeSearchProviderPolicy.resolveProvider('disabled', extensions),
-        'primary',
-      );
-      expect(
-        HomeSearchProviderPolicy.hasProvider('missing', extensions),
-        isTrue,
-      );
+      expect(resolveSearchExtension(extensions), same(primary));
+      expect(resolveSearchExtension(extensions, 'secondary'), same(secondary));
+      expect(resolveSearchExtension(extensions, 'disabled'), same(primary));
+      expect(resolveSearchExtension(extensions, 'missing'), same(primary));
+      expect(resolveSearchExtension(extensions, ''), same(primary));
+      expect(resolveSearchExtension(const []), isNull);
+      expect(resolveSearchExtension([disabled]), isNull);
+      expect(primary.searchBehavior?.filterIdForKind('track'), isNull);
+      expect(HomeSearchProviderPolicy.sanitizeFilter('track', primary), isNull);
     });
 
     test('canonicalizes built-in and extension search filters', () {
@@ -275,14 +268,9 @@ void main() {
         ],
       );
 
+      expect(HomeSearchProviderPolicy.sanitizeFilter('Music', null), 'track');
       expect(
-        HomeSearchProviderPolicy.sanitizeFilter('Music', null, const []),
-        'track',
-      );
-      expect(
-        HomeSearchProviderPolicy.sanitizeFilter('track', 'provider', [
-          extension,
-        ]),
+        HomeSearchProviderPolicy.sanitizeFilter('track', extension),
         'songs',
       );
       expect(extension.searchBehavior?.filterIdForKind('track'), 'songs');
@@ -291,17 +279,46 @@ void main() {
         HomeSearchProviderPolicy.displayFilterSelection(
           null,
           'album',
-          'provider',
-          [extension],
+          extension,
         ),
         'records',
       );
       expect(
-        HomeSearchProviderPolicy.sanitizeFilter('podcast', 'provider', [
-          extension,
-        ]),
+        HomeSearchProviderPolicy.sanitizeFilter('podcast', extension),
         isNull,
       );
+    });
+
+    test('the active extension supplies its own album alias', () {
+      final extensions = [
+        _searchExtension(
+          id: 'secondary',
+          filters: const [SearchFilter(id: 'releases', icon: 'album')],
+        ),
+        _searchExtension(
+          id: 'primary',
+          primary: true,
+          filters: const [SearchFilter(id: 'records', label: 'Albums')],
+        ),
+      ];
+      for (final (choice, alias) in [
+        (null, 'records'),
+        ('secondary', 'releases'),
+      ]) {
+        final active = resolveSearchExtension(extensions, choice);
+        expect(
+          HomeSearchProviderPolicy.requestFilter(null, 'album', active),
+          alias,
+        );
+        expect(
+          HomeSearchProviderPolicy.displayFilterSelection(
+            alias,
+            'album',
+            active,
+          ),
+          alias,
+        );
+      }
     });
   });
 

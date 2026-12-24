@@ -42,8 +42,9 @@ class PlayedSongsList {
     final songs = _songs;
     _ref
         .read(playbackProvider.notifier)
-        .playMediaQueue(
-          [for (final song in songs) playableFromLibrary(song.item!)],
+        .playMappedQueue(
+          songs,
+          (song) => playableFromLibrary(song.item!),
           startIndex: index,
           externalPath: songs[index].item!.filePath,
         );

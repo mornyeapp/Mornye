@@ -18,7 +18,6 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_directory_index.dart';
-import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -35,25 +34,40 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/counting_list.dart';
 import 'support/fixed_settings.dart';
 import 'support/hero_search.dart';
+import 'support/library_playback_recorder.dart';
 import 'support/scroll_rebuilds.dart';
 import 'support/tooltip_finder.dart';
 
-class _Playback extends PlaybackController {
-  final queues = <List<String>>[];
-  final starts = <int>[];
+const _root = '/storage/emulated/0/Music';
+
+class _MeasuredSong extends UnifiedLibraryItem {
+  _MeasuredSong(DownloadHistoryItem song, this.labels, this.titles)
+    : super(
+        id: LibraryItemSource.downloaded.qualifyId(song.id),
+        trackName: song.trackName,
+        artistName: song.artistName,
+        albumName: song.albumName,
+        filePath: song.filePath,
+        addedAt: song.downloadedAt,
+        source: LibraryItemSource.downloaded,
+        historyItem: song,
+      );
+
+  final List<String> labels;
+  final Set<String> titles;
 
   @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    queues.add([for (final media in queue) media.source]);
-    starts.add(startIndex);
+  String get trackName {
+    titles.add(id);
+    return super.trackName;
+  }
+
+  @override
+  String? qualityForMode(String mode) {
+    labels.add(id);
+    return super.qualityForMode(mode);
   }
 }
-
-const _root = '/storage/emulated/0/Music';
 
 /// Two album folders, a song beside them and a CUE sheet in one of them.
 final _paths = {
@@ -82,7 +96,7 @@ LibraryDirectoryIndex _index([Map<String, String>? paths]) =>
         LibraryDirectoryEntry(source: 'downloaded', id: id, path: path),
     ]);
 
-Future<_Playback> _pump(
+Future<LibraryPlaybackRecorder> _pump(
   WidgetTester tester, {
   LibraryDirectoryIndex? index,
   List<UnifiedLibraryItem>? songs,
@@ -97,7 +111,7 @@ Future<_Playback> _pump(
   tester.view.physicalSize = const Size(1000, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final playback = _Playback();
+  final playback = LibraryPlaybackRecorder();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -453,21 +467,24 @@ void main() {
       'or a reload rebuilds them', (tester) async {
     SharedPreferences.setMockInitialValues({});
     const count = 3000;
-    UnifiedLibraryItem song(String id) =>
-        UnifiedLibraryItem.fromDownloadHistory(
-          DownloadHistoryItem(
-            id: id,
-            trackName: 'Song $id',
-            artistName: 'Artist',
-            albumName: 'Album',
-            filePath: '$_root/Flat/$id.flac',
-            service: 'example-provider',
-            downloadedAt: DateTime(2026, 10, 24),
-            bitDepth: 24,
-            sampleRate: 96000,
-            format: 'flac',
-          ),
-        );
+    final labels = <String>[];
+    final titles = <String>{};
+    UnifiedLibraryItem song(String id) => _MeasuredSong(
+      DownloadHistoryItem(
+        id: id,
+        trackName: 'Song $id',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: '$_root/Flat/$id.flac',
+        service: 'example-provider',
+        downloadedAt: DateTime(2026, 10, 24),
+        bitDepth: 24,
+        sampleRate: 96000,
+        format: 'flac',
+      ),
+      labels,
+      titles,
+    );
     await _pump(
       tester,
       desktop: true,
@@ -486,6 +503,10 @@ void main() {
     final loaded = rows();
     expect(loaded, hasLength(count));
     expect(loaded.first.quality, '24-bit');
+    final initial = labels.length;
+    expect(initial, inInclusiveRange(1, 80));
+    expect(titles.length, inInclusiveRange(1, 80));
+    expect(labels, isNot(contains('dl_2999')));
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.tap(find.text('Song 0'));
@@ -496,6 +517,7 @@ void main() {
     );
     expect(table.selectedIds, {'dl_0'});
     expect(table.rows, same(loaded));
+    expect(labels, hasLength(initial));
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(LibraryDirectoryView)),
@@ -509,15 +531,31 @@ void main() {
     expect(relabeled.first.quality, '24-bit/96kHz');
     expect(find.text('24-bit/96kHz'), findsWidgets);
 
+    labels.clear();
     container.invalidate(libraryDirectoryTracksProvider);
     await tester.pumpAndSettle();
     expect(rebuilt(relabeled), count);
+    final reloaded = rows();
+    final target = reloaded.indexWhere((row) => row.id == 'dl_2999');
     expect(find.text('Song 0'), findsOneWidget);
     expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
     await tester.enterText(find.byType(EditableText), 'Song 2999');
     await tester.pumpAndSettle();
     expect(rows().single.title, 'Song 2999');
+    expect(rows().single, same(reloaded[target]));
+    expect(rows().single.number, target + 1);
+    expect(labels.where((id) => id == 'dl_2999'), hasLength(1));
     expect(find.byType(LibraryTrackSelectionBar), findsNothing);
+
+    await tester.enterText(find.byType(EditableText), '');
+    await tester.pumpAndSettle();
+    expect(rows(), same(reloaded));
+    await tester.tap(find.text('Quality'));
+    await tester.pumpAndSettle();
+    expect(labels, hasLength(count));
+    await tester.tap(find.text('Quality'));
+    await tester.pumpAndSettle();
+    expect(labels, hasLength(count));
   });
 
   testWidgets('desktop browses a cover grid into album-style folder pages', (

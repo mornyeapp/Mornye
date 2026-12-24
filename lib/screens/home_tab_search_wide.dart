@@ -6,7 +6,7 @@ part of 'home_tab.dart';
 /// of covers, and the All view shows one shelf of covers per kind.
 extension _HomeTabSearchWideUI on _HomeTabState {
   List<Widget> _buildWideSearchResults({
-    required WidgetRef resultsRef,
+    required ({SearchBehavior behavior, String selected}) searchFilters,
     required List<Track> tracks,
     required bool isLoading,
     required String? error,
@@ -14,33 +14,10 @@ extension _HomeTabSearchWideUI on _HomeTabState {
     required bool hasResults,
     required bool showEmptySearchResult,
     required bool showLocalLibraryIndicator,
-    required List<Extension> extensions,
   }) {
-    final currentSearchProvider = resultsRef.watch(
-      settingsProvider.select((s) => s.searchProvider),
-    );
-    final defaultSearchTab = resultsRef.watch(
-      settingsProvider.select((s) => s.defaultSearchTab),
-    );
-    final selectedSearchFilter = resultsRef.watch(
-      trackProvider.select((s) => s.selectedSearchFilter),
-    );
-    final displayFilter = HomeSearchProviderPolicy.displayFilterSelection(
-      selectedSearchFilter,
-      defaultSearchTab,
-      currentSearchProvider,
-      extensions,
-    );
-    final overview = displayFilter == 'all';
-    final filters = _resolveSearchFilters(
-      context,
-      currentSearchProvider,
-      extensions,
-    );
-    String? filterFor(String kind) => filters
-        .where((filter) => canonicalExtensionSearchFilterId(filter.id) == kind)
-        .firstOrNull
-        ?.id;
+    final overview = searchFilters.selected == 'all';
+    String? filterFor(String kind) =>
+        overview ? searchFilters.behavior.filterIdForKind(kind) : null;
 
     final hasActualData = tracks.isNotEmpty;
     // The results fade in once over the skeleton's place; a new search
@@ -59,7 +36,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
             child: HomeSearchSkeleton(
               layout: switch (overview
                   ? 'all'
-                  : canonicalExtensionSearchFilterId(displayFilter)) {
+                  : canonicalExtensionSearchFilterId(searchFilters.selected)) {
                 'all' => HomeSearchSkeletonLayout.overview,
                 'artist' => HomeSearchSkeletonLayout.artistGrid,
                 'track' ||
@@ -111,7 +88,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
       onSaveCover: () => _saveSearchResultCover(songs[index]),
     );
     void addSongs() {
-      final songFilter = overview ? filterFor('track') : null;
+      final songFilter = filterFor('track');
       Widget cell(BuildContext context, int index, double extent) =>
           song(index, extent: extent);
       slivers
@@ -186,7 +163,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
         songsAdded = true;
       }
       if (sorted.isEmpty) continue;
-      final filter = overview ? filterFor(kind) : null;
+      final filter = filterFor(kind);
       Widget cell(BuildContext context, int index, double extent) =>
           _SearchCollectionResult(
             key: ValueKey('$kind-${sorted[index].id}'),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/library_database_models.dart';
@@ -38,6 +39,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/library_playback_recorder.dart';
 import 'support/tooltip_finder.dart';
 
 /// Scrolls [finder] into view. The page header shrinks while scrolling, so
@@ -588,58 +590,14 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
-  testWidgets('network browser honors external player mode', (tester) async {
-    final opened = <String>[];
-    final played = <PlayableMedia>[];
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsProvider.overrideWith(_ExternalSettings.new),
-          musicPlayerControllerProvider.overrideWithValue(
-            _PlayedController(played),
-          ),
-          playbackProvider.overrideWith(
-            () => PlaybackController(
-              openExternal: (source) async => opened.add(source),
-            ),
-          ),
-        ],
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: NetworkStorageScreen(
-            service: _CoverFolder(),
-            path: 'Album',
-            connection: const NetworkConnection(
-              id: 'nas',
-              name: 'NAS',
-              protocol: NetworkProtocol.webdav,
-              address: 'https://nas.test/music/',
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Song.flac'));
-    await tester.pumpAndSettle();
-    expect(opened, ['network://nas/Album/Song.flac']);
-    expect(played, isEmpty);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('playing a folder passes its cover image as a reference', (
-    tester,
+  Future<void> openAlbum(
+    WidgetTester tester,
+    NetworkStorageService service,
+    List<Override> overrides,
   ) async {
-    final service = _CoverFolder();
-    final played = <PlayableMedia>[];
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          musicPlayerControllerProvider.overrideWithValue(
-            _PlayedController(played),
-          ),
-        ],
+        overrides: overrides,
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -657,17 +615,107 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('network browser honors external player mode', (tester) async {
+    final opened = <String>[];
+    final played = <PlayableMedia>[];
+    final other = _CountedEntry(1);
+    await openAlbum(tester, _CoverFolder([other]), [
+      settingsProvider.overrideWith(
+        () => FixedSettingsNotifier(const AppSettings(playerMode: 'external')),
+      ),
+      musicPlayerControllerProvider.overrideWithValue(
+        _PlayedController(played),
+      ),
+      playbackProvider.overrideWith(
+        () => PlaybackController(
+          openExternal: (source) async => opened.add(source),
+        ),
+      ),
+    ]);
+    final reads = other.paths;
+    await tester.tap(find.text('Song.flac'));
+    expect(other.paths, reads);
+    await tester.pumpAndSettle();
+    expect(opened, ['network://nas/Album/Song.flac']);
+    expect(played, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('playing a folder passes its cover image as a reference', (
+    tester,
+  ) async {
+    final tagged = SubsonicSong({
+      'id': 'song',
+      'title': 'Tagged',
+      'album': 'Original',
+      'artist': 'Artist',
+      'coverArt': 'own',
+      'duration': 123,
+      'bitDepth': 24,
+      'samplingRate': 96000,
+      'bitRate': 1000,
+      'suffix': 'flac',
+      'explicitStatus': 'explicit',
+    });
+    final service = _CoverFolder([tagged.entry]);
+    final played = <PlayableMedia>[];
+    await openAlbum(tester, service, [
+      musicPlayerControllerProvider.overrideWithValue(
+        _PlayedController(played),
+      ),
+    ]);
     await tester.tap(find.text('Song.flac'));
     await tester.pumpAndSettle();
     // The cover store keeps the cover by its reference; a loopback URL
     // would name it for this run only.
     expect(service.resolved, isEmpty);
-    expect(played.single.artUri, isNull);
+    expect(played, hasLength(2));
+    expect(played.first.artUri, isNull);
+    expect((played.first.title, played.first.album), ('Song', 'Album'));
     expect(
-      played.single.networkArtworkSource,
+      played.first.networkArtworkSource,
       NetworkStorageService.source('nas', 'Album/cover.jpg'),
     );
+    final song = played.last;
+    expect(
+      song.networkArtworkSource,
+      NetworkStorageService.source('nas', tagged.coverPath!),
+    );
+    expect(
+      (song.title, song.artist, song.album),
+      ('Tagged', 'Artist', 'Original'),
+    );
+    expect((song.bitDepth, song.sampleRate, song.bitrate), (24, 96000, 1000));
+    expect(song.duration, const Duration(seconds: 123));
+    expect(song.explicit, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a large network folder classifies once and defers the queue', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(750, 1420);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final entries = List.generate(1200, _CountedEntry.new);
+    final player = LibraryPlaybackRecorder();
+    await openAlbum(tester, _CoverFolder(entries), [
+      settingsProvider.overrideWith(FixedSettingsNotifier.new),
+      playbackProvider.overrideWith(() => player),
+    ]);
+    final last = entries.last;
+    expect(last.paths, 0);
+    await tester.tap(find.text('1.flac'));
+    expect(last.paths, 0);
+    await tester.pumpAndSettle();
+    expect(player.deferredStarts, ['network://nas/Album/1.flac']);
+    expect(player.starts.single, 2);
+    expect(player.queues.single, hasLength(1201));
+    expect(player.queues.single.last, 'network://nas/Album/1199.flac');
+    expect(last.paths, 1);
+    expect(entries.every((entry) => entry.checks == 1), isTrue);
   });
 
   for (final olderFails in [false, true]) {
@@ -1517,17 +1565,38 @@ void main() {
   }
 }
 
+class _CountedEntry extends NetworkEntry {
+  _CountedEntry(int index) : super('Album/$index.flac', '$index.flac');
+  int checks = 0;
+  int paths = 0;
+
+  @override
+  bool get audio {
+    checks++;
+    return super.audio;
+  }
+
+  @override
+  String get path {
+    paths++;
+    return super.path;
+  }
+}
+
 class _CoverFolder extends NetworkStorageService {
-  _CoverFolder() : super(read: () async => null, write: (_) async {});
+  _CoverFolder([this.more = const []])
+    : super(read: () async => null, write: (_) async {});
+  final List<NetworkEntry> more;
   final resolved = <String>[];
 
   @override
   Future<List<NetworkEntry>> list(
     NetworkConnection connection, [
     String path = '',
-  ]) async => const [
-    NetworkEntry('Album/Song.flac', 'Song.flac'),
-    NetworkEntry('Album/cover.jpg', 'cover.jpg'),
+  ]) async => [
+    const NetworkEntry('Album/Song.flac', 'Song.flac'),
+    const NetworkEntry('Album/cover.jpg', 'cover.jpg'),
+    ...more,
   ];
 
   @override
@@ -1543,11 +1612,6 @@ class _Library extends LocalLibraryNotifier {
 
   @override
   LocalLibraryState build() => initial;
-}
-
-class _ExternalSettings extends SettingsNotifier {
-  @override
-  AppSettings build() => const AppSettings(playerMode: 'external');
 }
 
 class _ReadyHandler extends Fake implements MusicPlayerHandler {}

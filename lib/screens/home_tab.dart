@@ -136,7 +136,8 @@ import 'package:mornye/services/library_mixes.dart'
     show LibraryMixKind, stableTextHash;
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/media_kind.dart';
-import 'package:mornye/services/music_player_service.dart' show PlayableMedia;
+import 'package:mornye/services/playable_media.dart'
+    show PlayableMedia, playableFromLibrary;
 import 'package:mornye/services/suggestion_outcomes.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/screens/album_screen.dart';
@@ -234,6 +235,41 @@ part 'home_tab_spoken.dart';
 part 'home_tab_status.dart';
 part 'home_tab_unfinished.dart';
 part 'home_tab_widgets.dart';
+
+// The field, live typing and submission all use the same enabled extension.
+// A delayed search reads the latest choice, even if it changed mid-query.
+final _searchExtensionProvider = Provider.autoDispose<Extension?>(
+  (ref) => resolveSearchExtension(
+    ref.watch(extensionProvider.select((s) => s.extensions)),
+    ref.watch(settingsProvider.select((s) => s.searchProvider)),
+  ),
+);
+
+// The toolbar and wide results agree on the active filter. Show the
+// extension's original IDs; default labels are localized by _searchFilterLabel.
+final _searchFiltersProvider = Provider.autoDispose((ref) {
+  final extension = ref.watch(_searchExtensionProvider);
+  final declared = extension?.id.isNotEmpty == true
+      ? extension?.searchBehavior
+      : null;
+  final behavior = declared != null && declared.filters.isNotEmpty
+      ? declared
+      : const SearchBehavior(
+          enabled: true,
+          filters: [
+            SearchFilter(id: 'track', icon: 'music'),
+            SearchFilter(id: 'artist', icon: 'artist'),
+            SearchFilter(id: 'album', icon: 'album'),
+            SearchFilter(id: 'playlist', icon: 'playlist'),
+          ],
+        );
+  final selected = HomeSearchProviderPolicy.displayFilterSelection(
+    ref.watch(trackProvider.select((s) => s.selectedSearchFilter)),
+    ref.watch(settingsProvider.select((s) => s.defaultSearchTab)),
+    extension,
+  );
+  return (behavior: behavior, selected: selected);
+});
 
 /// Home is the person's own page ([browse]): the player, shortcuts and
 /// Library shelves. Search ([search]) finds music and, before anything is
@@ -521,54 +557,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
     return map;
   }
 
-  List<SearchFilter> _resolveSearchFilters(
-    BuildContext context,
-    String? currentSearchProvider,
-    List<Extension> extensions,
-  ) {
-    final resolvedSearchProvider = HomeSearchProviderPolicy.resolveProvider(
-      currentSearchProvider,
-      extensions,
-    );
-    final isUsingExtensionSearch =
-        resolvedSearchProvider != null &&
-        resolvedSearchProvider.isNotEmpty &&
-        extensions.any((e) => e.id == resolvedSearchProvider && e.enabled);
-
-    if (isUsingExtensionSearch) {
-      final currentSearchExtension = extensions
-          .where((e) => e.id == resolvedSearchProvider && e.enabled)
-          .firstOrNull;
-      final filters = currentSearchExtension?.searchBehavior?.filters;
-      if (filters != null && filters.isNotEmpty) {
-        return filters;
-      }
-    }
-
-    return [
-      SearchFilter(
-        id: 'track',
-        label: context.l10n.searchTracks,
-        icon: 'music',
-      ),
-      SearchFilter(
-        id: 'artist',
-        label: context.l10n.searchArtists,
-        icon: 'artist',
-      ),
-      SearchFilter(
-        id: 'album',
-        label: context.l10n.searchAlbums,
-        icon: 'album',
-      ),
-      SearchFilter(
-        id: 'playlist',
-        label: context.l10n.searchPlaylists,
-        icon: 'playlist',
-      ),
-    ];
-  }
-
   HomeSearchResultBuckets _getSearchResultBuckets(List<Track> tracks) {
     if (!identical(tracks, _searchBucketsSourceTracks)) {
       _searchBucketsCache = bucketHomeSearchResults(tracks);
@@ -663,21 +651,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   bool _isLiveSearchEnabled() {
-    final settings = ref.read(settingsProvider);
     final extState = ref.read(extensionProvider);
     if (!extState.isInitialized && extState.error == null) return true;
-
-    final searchProvider = HomeSearchProviderPolicy.resolveProvider(
-      settings.searchProvider,
-      extState.extensions,
-    );
-
-    if (searchProvider == null || searchProvider.isEmpty) return false;
-
-    final extension = extState.extensions
-        .where((e) => e.id == searchProvider && e.enabled)
-        .firstOrNull;
-    return extension != null;
+    return ref.read(_searchExtensionProvider)?.id.isNotEmpty ?? false;
   }
 
   void _onSearchChanged() {
@@ -719,7 +695,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       _activeSearchInput = null;
     }
 
-    if (_isLiveSearchEnabled() && text.length >= _minLiveSearchChars) {
+    if (text.length >= _minLiveSearchChars && _isLiveSearchEnabled()) {
       if (looksLikeUrlOrSpotifyUri(text)) return;
 
       _liveSearchDebounce?.cancel();
@@ -740,41 +716,20 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   Future<void> _performSearch(String query, {String? filterOverride}) async {
     final generation = ++_searchGeneration;
-    var extState = ref.read(extensionProvider);
+    final extState = ref.read(extensionProvider);
     if (!extState.isInitialized && extState.error == null) {
       await ref.read(extensionProvider.notifier).waitForInitialization();
-      if (!mounted || generation != _searchGeneration) return;
-      extState = ref.read(extensionProvider);
     }
     if (!mounted || generation != _searchGeneration) return;
 
     final settings = ref.read(settingsProvider);
-    final searchProvider = HomeSearchProviderPolicy.resolveProvider(
-      settings.searchProvider,
-      extState.extensions,
+    final extension = ref.read(_searchExtensionProvider);
+    final searchProvider = extension?.id;
+    final selectedFilter = HomeSearchProviderPolicy.requestFilter(
+      filterOverride ?? ref.read(trackProvider).selectedSearchFilter,
+      settings.defaultSearchTab,
+      extension,
     );
-    final storedFilter = ref.read(trackProvider).selectedSearchFilter;
-    final selectedFilter = switch (filterOverride) {
-      'all' => null,
-      final explicit? => HomeSearchProviderPolicy.sanitizeFilter(
-        explicit,
-        searchProvider,
-        extState.extensions,
-      ),
-      null => switch (storedFilter) {
-        'all' => null,
-        final stored? => HomeSearchProviderPolicy.sanitizeFilter(
-          stored,
-          searchProvider,
-          extState.extensions,
-        ),
-        null => HomeSearchProviderPolicy.preferredFilter(
-          settings.defaultSearchTab,
-          searchProvider,
-          extState.extensions,
-        ),
-      },
-    };
 
     final searchKey =
         '${searchProvider ?? 'default'}:$query:${selectedFilter ?? 'all'}';
@@ -792,30 +747,16 @@ class _HomeTabState extends ConsumerState<HomeTab>
     _searchSortOption = HomeSearchSortOption.defaultOrder;
     ref.read(trackProvider.notifier).setSearchText(query.trim().isNotEmpty);
 
-    final isExtensionEnabled =
-        searchProvider != null &&
-        searchProvider.isNotEmpty &&
-        extState.extensions.any((e) => e.id == searchProvider && e.enabled);
-
-    if (isExtensionEnabled) {
-      Map<String, dynamic>? options;
-      if (selectedFilter != null) {
-        options = {'filter': selectedFilter};
-      }
+    if (searchProvider != null && searchProvider.isNotEmpty) {
       await ref
           .read(trackProvider.notifier)
           .customSearch(
             searchProvider,
             query,
-            options: options,
+            options: selectedFilter == null ? null : {'filter': selectedFilter},
             selectedFilter: selectedFilter,
           );
     } else {
-      if (searchProvider != null &&
-          searchProvider.isNotEmpty &&
-          !isExtensionEnabled) {
-        ref.read(settingsProvider.notifier).setSearchProvider(null);
-      }
       await ref
           .read(trackProvider.notifier)
           .search(query, filterOverride: selectedFilter);
@@ -1028,15 +969,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
     final searchError = showsResultState
         ? ref.watch(trackProvider.select((s) => s.error))
         : null;
-    final explicitSearchProvider = _showsSearch
-        ? ref.watch(settingsProvider.select((s) => s.searchProvider))
+    final searchExtension = _showsSearch
+        ? ref.watch(_searchExtensionProvider)
         : null;
-    final defaultSearchTab = _showsSearch
-        ? ref.watch(settingsProvider.select((s) => s.defaultSearchTab))
-        : '';
-    final extensions = _showsSearch
-        ? ref.watch(extensionProvider.select((s) => s.extensions))
-        : const <Extension>[];
     final extensionReadiness = _showsSearch
         ? ref.watch(
             extensionProvider.select(
@@ -1068,10 +1003,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
     final isSearchProviderLoading =
         !extensionReadiness.isInitialized && extensionReadiness.error == null;
-    final hasSearchProvider = HomeSearchProviderPolicy.hasProvider(
-      explicitSearchProvider,
-      extensions,
-    );
     final searchToolbar = _offersLibraryScope;
     final canShowRecentAccess =
         _showsSearch &&
@@ -1112,7 +1043,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         _showsSearch &&
         !searchToolbar &&
         !isSearchProviderLoading &&
-        !hasSearchProvider &&
+        searchExtension == null &&
         !hasHomeFeedExtension &&
         !hasExploreContent;
     // Recent searches wait for the field while a feed fills the page; without
@@ -1207,7 +1138,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               if (searchToolbar)
-                ..._buildDesktopSearchToolbarSlivers()
+                ..._buildDesktopSearchToolbarSlivers(searchExtension)
               else if (greeting != null && _homeDesktop(context))
                 _HomeCoversHeader(greeting: greeting)
               else
@@ -1226,10 +1157,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
               if (hasActiveSearchSurface &&
                   !showRecentAccess &&
                   !showLibraryResults)
-                _buildSearchFilterSliver(
-                  colorScheme: colorScheme,
-                  defaultSearchTab: defaultSearchTab,
-                ),
+                _buildSearchFilterSliver(colorScheme),
               if (showFeedError)
                 SliverToBoxAdapter(
                   child: Padding(
@@ -1310,18 +1238,8 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   /// Centers the search field with the scope control at the trailing edge.
-  List<Widget> _buildDesktopSearchToolbarSlivers() {
-    final extensions = ref.watch(extensionProvider.select((s) => s.extensions));
-    final providerId = HomeSearchProviderPolicy.resolveProvider(
-      ref.watch(settingsProvider.select((s) => s.searchProvider)),
-      extensions,
-    );
-    final online =
-        extensions
-            .where((e) => e.id == providerId && e.enabled)
-            .firstOrNull
-            ?.displayName ??
-        context.l10n.librarySourceOnline;
+  List<Widget> _buildDesktopSearchToolbarSlivers(Extension? extension) {
+    final online = extension?.displayName ?? context.l10n.librarySourceOnline;
     // Equal segments, each hugging the longer label.
     final labelStyle = Theme.of(
       context,
@@ -1578,22 +1496,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
     );
   }
 
-  Widget _buildSearchFilterSliver({
-    required ColorScheme colorScheme,
-    required String defaultSearchTab,
-  }) {
+  Widget _buildSearchFilterSliver(ColorScheme colorScheme) {
     return _buildSearchWidthSliver(
       (context, wide) => Consumer(
         builder: (context, ref, _) {
-          final currentSearchProvider = ref.watch(
-            settingsProvider.select((s) => s.searchProvider),
-          );
-          final extensions = ref.watch(
-            extensionProvider.select((s) => s.extensions),
-          );
-          final selectedSearchFilter = ref.watch(
-            trackProvider.select((s) => s.selectedSearchFilter),
-          );
+          final (:behavior, :selected) = ref.watch(_searchFiltersProvider);
           // Wide results keep Sort and the view button here, clear of each
           // section's Show all.
           // A Mornye computer keeps one compact bar at every width.
@@ -1602,26 +1509,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
               (wide || mornyeDesktop) &&
               ref.watch(trackProvider.select((s) => s.tracks.isNotEmpty));
           final grid =
+              showTools &&
+              wide &&
               ref.watch(settingsProvider.select((s) => s.searchViewMode)) ==
-              'grid';
-          final searchFilters = _resolveSearchFilters(
-            context,
-            currentSearchProvider,
-            extensions,
-          );
-          final displayFilter = HomeSearchProviderPolicy.displayFilterSelection(
-            selectedSearchFilter,
-            defaultSearchTab,
-            currentSearchProvider,
-            extensions,
-          );
-          // Section headers are shortcuts; the compact filter menu keeps
-          // every extension-declared filter reachable, even without results.
-          final noChips = mornyeDesktop;
-          final showBack = noChips && displayFilter != 'all';
-          if (!showTools && !showBack && searchFilters.isEmpty) {
-            return const SliverToBoxAdapter(child: SizedBox.shrink());
-          }
+                  'grid';
           final tools = showTools
               ? Row(
                   mainAxisSize: MainAxisSize.min,
@@ -1636,17 +1527,18 @@ class _HomeTabState extends ConsumerState<HomeTab>
                 )
               : null;
           return SliverToBoxAdapter(
-            child: noChips
+            // The compact menu keeps every filter reachable, even with no results.
+            child: mornyeDesktop
                 ? _buildSearchBackBar(
                     colorScheme,
-                    showBack: showBack,
-                    filters: searchFilters,
-                    selectedFilter: displayFilter,
+                    showBack: selected != 'all',
+                    filters: behavior.filters,
+                    selectedFilter: selected,
                     tools: tools,
                   )
                 : _buildSearchFilterBar(
-                    searchFilters,
-                    displayFilter,
+                    behavior.filters,
+                    selected,
                     colorScheme,
                     tools: tools,
                   ),
@@ -1792,22 +1684,13 @@ class _HomeTabState extends ConsumerState<HomeTab>
         final tracks = ref.watch(trackProvider.select((s) => s.tracks));
         final isLoading = ref.watch(trackProvider.select((s) => s.isLoading));
         final error = ref.watch(trackProvider.select((s) => s.error));
-        final searchExtensionId = ref.watch(
-          trackProvider.select((s) => s.searchExtensionId),
-        );
         final localLibrarySettings = ref.watch(
           settingsProvider.select(
             (s) => (s.localLibraryEnabled, s.localLibraryShowDuplicates),
           ),
         );
-        final extensions = ref.watch(
-          extensionProvider.select((s) => s.extensions),
-        );
         final showLocalLibraryIndicator =
             localLibrarySettings.$1 && localLibrarySettings.$2;
-        final thumbnailSizesByExtensionId = _getThumbnailSizesByExtensionId(
-          extensions,
-        );
         final hasResults =
             tracks.isNotEmpty ||
             isLoading ||
@@ -1817,7 +1700,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         return SliverMainAxisGroup(
           slivers: coverLayout
               ? _buildWideSearchResults(
-                  resultsRef: ref,
+                  searchFilters: ref.watch(_searchFiltersProvider),
                   tracks: tracks,
                   isLoading: isLoading,
                   error: error,
@@ -1825,7 +1708,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   hasResults: hasResults,
                   showEmptySearchResult: showEmptySearchResult,
                   showLocalLibraryIndicator: showLocalLibraryIndicator,
-                  extensions: extensions,
                 )
               : _buildSearchResults(
                   tracks: tracks,
@@ -1834,9 +1716,13 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   colorScheme: colorScheme,
                   hasResults: hasResults,
                   showEmptySearchResult: showEmptySearchResult,
-                  searchExtensionId: searchExtensionId,
+                  searchExtensionId: ref.watch(
+                    trackProvider.select((s) => s.searchExtensionId),
+                  ),
                   showLocalLibraryIndicator: showLocalLibraryIndicator,
-                  thumbnailSizesByExtensionId: thumbnailSizesByExtensionId,
+                  thumbnailSizesByExtensionId: _getThumbnailSizesByExtensionId(
+                    ref.watch(extensionProvider.select((s) => s.extensions)),
+                  ),
                   toolsBesideFilters: wide,
                 ),
         );

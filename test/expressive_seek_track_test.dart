@@ -103,17 +103,26 @@ void main() {
     tester,
   ) async {
     var builds = 0;
+    final color = ValueNotifier<Color>(Colors.blue);
+    addTearDown(color.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ExpressiveSeekTrack(
-            playing: true,
-            child: Builder(
-              builder: (context) {
-                SliderTheme.of(context);
-                builds++;
-                return Slider(value: 0.3, onChanged: (_) {});
-              },
+          body: ValueListenableBuilder(
+            valueListenable: color,
+            builder: (context, ink, child) => SliderTheme(
+              data: SliderThemeData(activeTrackColor: ink),
+              child: child!,
+            ),
+            child: ExpressiveSeekTrack(
+              playing: true,
+              child: Builder(
+                builder: (context) {
+                  SliderTheme.of(context);
+                  builds++;
+                  return Slider(value: 0.3, onChanged: (_) {});
+                },
+              ),
             ),
           ),
         ),
@@ -129,6 +138,13 @@ void main() {
     expect(_track(tester), same(shape));
     expect(shape.phase, isNot(initialPhase));
     expect(shape.amplitude, 1);
+    color.value = Colors.green;
+    await tester.pump();
+    expect(
+      SliderTheme.of(tester.element(find.byType(Slider))).activeTrackColor,
+      Colors.green,
+    );
+    expect(_track(tester), same(shape));
   });
 
   testWidgets('wave travels during playback and settles smoothly on pause', (
@@ -167,8 +183,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     final bounds = tester.getRect(find.byType(Slider));
     final gesture = await tester.startGesture(bounds.center);
-    await gesture.moveBy(Offset(bounds.width * 0.2, 0));
+    await gesture.moveBy(Offset(bounds.width * 0.08, 0));
     await tester.pump();
+    final themes = Set<SliderThemeData>.identity();
+    for (var i = 0; i < 12; i++) {
+      await gesture.moveBy(Offset(bounds.width * 0.01, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      themes.add(SliderTheme.of(tester.element(find.byType(Slider))));
+    }
     await tester.pump(const Duration(milliseconds: 400));
     expect(_track(tester).amplitude, 0);
     expect(seeks, isEmpty);
@@ -178,6 +200,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(seeks, [Duration(milliseconds: preview.round())]);
     expect(_track(tester).amplitude, 1);
+    expect(themes.length, 1);
   });
 
   testWidgets('reduced motion and hidden routes stop the animation', (

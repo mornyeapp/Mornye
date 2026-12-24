@@ -129,6 +129,36 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Auto keeps the desktop filter alias until All is chosen', (
+    tester,
+  ) async {
+    final results = SearchFixtureResults();
+    await pumpSearchFixture(
+      tester,
+      size: _desktop,
+      mornye: true,
+      desktop: true,
+      settings: _grid.copyWith(
+        clearSearchProvider: true,
+        defaultSearchTab: 'album',
+      ),
+      filters: const [SearchFilter(id: 'records', label: 'Albums')],
+      results: results,
+    );
+    expect(results.requestedFilters.single, 'records');
+    expect(find.text('All'), findsOneWidget);
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(results.requestedFilters.last, isNull);
+    expect(find.text('All'), findsNothing);
+
+    await tester.tap(find.text('Albums'));
+    await tester.pumpAndSettle();
+    expect(results.requestedFilters.last, 'records');
+    expect(find.text('All'), findsOneWidget);
+  });
+
   testWidgets('Mornye desktop results move between kinds without chips', (
     tester,
   ) async {

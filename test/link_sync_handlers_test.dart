@@ -300,8 +300,9 @@ void main() {
       });
       final page = forOther! as Map;
       expect(page['device'], isA<String>());
-      // A full page may have more; the next page says it is the last.
-      expect(page['more'], isTrue);
+      // A full last page needs no extra request to discover it is done.
+      expect(page['more'], isFalse);
+      expect(page['cursor'], page['latest']);
       final change = (page['changes'] as List).single as Map;
       expect(change['origin'], 'phone');
       expect((change['data'] as Map)['addedMs'], 900);

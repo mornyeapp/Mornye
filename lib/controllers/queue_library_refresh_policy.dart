@@ -551,13 +551,11 @@ class CompletionBridgePlayableProbeCache {
     return entry.notifier;
   }
 
-  /// Rechecks cached probes that mention [filePath], including a previously
-  /// missing result from an earlier completion of the same destination.
-  void refreshForPath(String? filePath) {
-    final path = filePath?.trim();
-    if (path == null || path.isEmpty || _disposed) return;
+  /// Restart each affected probe once, even if both destinations changed.
+  void refreshForPaths(Set<String> paths) {
+    if (paths.isEmpty || _disposed) return;
     for (final entry in _entries.values) {
-      if (!entry.candidates.contains(path)) continue;
+      if (!entry.candidates.any(paths.contains)) continue;
       entry.timer?.cancel();
       entry.timer = null;
       entry.generation++;

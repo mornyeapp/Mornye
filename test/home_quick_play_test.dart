@@ -36,6 +36,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/library_playback_recorder.dart';
 import 'support/no_spoken_shelves.dart';
 import 'support/tooltip_finder.dart';
 
@@ -70,27 +71,6 @@ class _PendingPlayer extends MusicPlayerController {
 
   @override
   Future<bool> shuffleLibrary({String? artist}) => result.future;
-}
-
-class _PlaybackRecorder extends PlaybackController {
-  _PlaybackRecorder({this.pending});
-
-  final Future<void>? pending;
-  final paths = <String>[];
-  final queues = <List<String>>[];
-  final starts = <int>[];
-
-  @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    paths.add(externalPath);
-    queues.add([for (final media in queue) media.source]);
-    starts.add(startIndex);
-    await pending;
-  }
 }
 
 List<Override> _overrides(
@@ -357,7 +337,7 @@ void main() {
             overrides: [
               musicPlayerControllerProvider.overrideWithValue(player),
               playbackProvider.overrideWith(
-                () => _PlaybackRecorder(pending: play.future),
+                () => LibraryPlaybackRecorder(pending: play.future),
               ),
               homeRecommendationsProvider.overrideWith(
                 (ref) async => [_song('Suggestion').toTrack()],
@@ -651,7 +631,7 @@ void main() {
     testWidgets('a tap plays that song with the others after it', (
       tester,
     ) async {
-      final player = _PlaybackRecorder();
+      final player = LibraryPlaybackRecorder();
       await _open(
         tester,
         _home,

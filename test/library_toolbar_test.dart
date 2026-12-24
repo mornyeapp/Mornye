@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -38,7 +37,6 @@ import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/playlist_order_page.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/folder_playlists.dart';
-import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_directory_index.dart';
 import 'package:mornye/services/library_search.dart';
@@ -70,10 +68,10 @@ import 'package:mornye/widgets/shared_axis_page_switch.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
 
 import 'support/empty_library_lyrics.dart';
 import 'support/library_playback_recorder.dart';
+import 'support/library_widget.dart';
 import 'support/page_back.dart';
 import 'support/pump_frames.dart';
 import 'support/scroll_rebuilds.dart';
@@ -122,15 +120,6 @@ class _History extends DownloadHistoryNotifier {
   );
 }
 
-class _Local extends LocalLibraryNotifier {
-  _Local([this.initial]);
-
-  final LocalLibraryState? initial;
-
-  @override
-  LocalLibraryState build() => initial ?? LocalLibraryState();
-}
-
 class _Collections extends LibraryCollectionsNotifier {
   _Collections(this.playlists, [this.loved = const []]);
 
@@ -143,11 +132,6 @@ class _Collections extends LibraryCollectionsNotifier {
     playlists: playlists,
     loved: loved,
   );
-}
-
-class _Queue extends DownloadQueueNotifier {
-  @override
-  DownloadQueueState build() => DownloadQueueState();
 }
 
 /// The Library's page switch: pills on Material, tabs on Mornye. A wide
@@ -174,48 +158,16 @@ int? _pagePillFill(WidgetTester tester, int index) {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
   final queries = <String>[];
   final albumRows = <List<Object?>>[];
 
   setUp(() {
     queries.clear();
     albumRows.clear();
-    SharedPreferences.setMockInitialValues({});
-    final previousFactory = databaseFactoryOrNull;
-    databaseFactory = databaseFactorySqflitePlugin;
-    addTearDown(() => databaseFactory = previousFactory);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    const paths = MethodChannel('plugins.flutter.io/path_provider');
-    messenger.setMockMethodCallHandler(paths, (_) async => '/test/documents');
-    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
-    // Most tests use an empty database; album order tests supply page rows.
-    const sqlite = MethodChannel('com.tekartik.sqflite');
-    final versions = <int, int>{};
-    messenger.setMockMethodCallHandler(sqlite, (call) async {
-      final args = (call.arguments as Map?) ?? {};
-      if (call.method == 'openDatabase') {
-        final id = versions.length + 1;
-        versions[id] = (args['path'] as String).endsWith('history.db')
-            ? HistoryDatabase.schemaVersion
-            : LibraryDatabase.schemaVersion;
-        return {'id': id};
-      }
-      final sql = args['sql'] as String? ?? '';
-      if (call.method == 'execute' && sql.contains('CREATE VIRTUAL TABLE')) {
-        throw PlatformException(code: 'sqlite_error', message: 'no fts5');
-      }
-      if (call.method != 'query') return null;
+  });
+  setUpLibraryWidget(
+    query: (sql, _) {
       queries.add(sql);
-      if (sql.toLowerCase().contains('pragma user_version')) {
-        return {
-          'columns': ['user_version'],
-          'rows': [
-            [versions[args['id']]],
-          ],
-        };
-      }
       if (sql.trimLeft().startsWith('SELECT *') &&
           sql.contains('sample_file_path') &&
           sql.contains('AS queue_source')) {
@@ -233,11 +185,9 @@ void main() {
           'rows': albumRows,
         };
       }
-      return {'columns': <String>[], 'rows': <List<Object?>>[]};
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(sqlite, null));
-  });
-  tearDown(() => debugDesktopPlatformOverride = null);
+      return null;
+    },
+  );
 
   Future<void> pumpLibrary(
     WidgetTester tester, {
@@ -265,22 +215,7 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final queue = [
-      if (withQueueItem)
-        DownloadItem(
-          id: 'completed',
-          track: const Track(
-            id: 'song',
-            name: 'Song',
-            artistName: 'Artist',
-            albumName: 'Album',
-            duration: 1000,
-          ),
-          service: 'example-provider',
-          status: DownloadStatus.completed,
-          createdAt: DateTime(2026),
-        ),
-    ];
+    final queue = [if (withQueueItem) completedLibraryDownload()];
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -297,11 +232,10 @@ void main() {
           downloadHistoryProvider.overrideWith(
             () => _History(dates ?? [DateTime(2026, 1, 10)], artists),
           ),
-          localLibraryProvider.overrideWith(() => _Local(local)),
-          libraryCollectionsProvider.overrideWith(
-            () => _Collections(playlists, loved),
+          ...librarySources(
+            local: local,
+            collections: () => _Collections(playlists, loved),
           ),
-          downloadQueueProvider.overrideWith(_Queue.new),
           downloadQueueLookupProvider.overrideWith(
             (ref) =>
                 DownloadQueueLookup.fromItems([...queue, ...pendingDownloads]),

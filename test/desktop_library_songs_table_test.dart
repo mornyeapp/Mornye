@@ -8,21 +8,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/controllers/queue_library_pager.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/models/download_item.dart';
+import 'package:mornye/models/library_database_models.dart'
+    show LocalLibraryItem;
 import 'package:mornye/models/settings.dart';
-import 'package:mornye/models/track.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
-import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
-import 'package:mornye/services/history_database.dart';
-import 'package:mornye/services/library_database.dart';
-import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -44,9 +41,11 @@ import 'package:mornye/widgets/settings_form_choice.dart'
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
 
 import 'support/app_icon_finder.dart';
+import 'support/library_playback_recorder.dart';
+import 'support/library_widget.dart';
+import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
 class _Settings extends SettingsNotifier {
@@ -89,11 +88,6 @@ class _History extends DownloadHistoryNotifier {
   );
 }
 
-class _Local extends LocalLibraryNotifier {
-  @override
-  LocalLibraryState build() => LocalLibraryState();
-}
-
 class _Collections extends LibraryCollectionsNotifier {
   _Collections({this.withPlaylistTracks = false, this.lovedKeys = const {}});
 
@@ -134,28 +128,6 @@ final class _PageObserver extends ProviderObserver {
   }
 }
 
-class _Queue extends DownloadQueueNotifier {
-  @override
-  DownloadQueueState build() => DownloadQueueState();
-}
-
-class _Playback extends PlaybackController {
-  final started = <String>[];
-  List<PlayableMedia> _queue = [];
-  int? _startIndex;
-
-  @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    started.add(externalPath);
-    _queue = queue.toList();
-    _startIndex = startIndex;
-  }
-}
-
 class _Player extends MusicPlayerController {
   final toggles = <bool>[];
 
@@ -167,11 +139,7 @@ class _Player extends MusicPlayerController {
 
 /// The Library's database page keeps a loading indicator spinning, so this
 /// settles with bounded pumps.
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 20; i++) {
-    await tester.pump(const Duration(milliseconds: 50));
-  }
-}
+const _settle = pumpFrames;
 
 /// Opening the details reads the song's file first, which needs real time
 /// between the frames.
@@ -195,50 +163,65 @@ Future<void> _rightClick(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-    final previousFactory = databaseFactoryOrNull;
-    databaseFactory = databaseFactorySqflitePlugin;
-    addTearDown(() => databaseFactory = previousFactory);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    const paths = MethodChannel('plugins.flutter.io/path_provider');
-    messenger.setMockMethodCallHandler(paths, (_) async => '/test/documents');
-    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
-    // An empty database: every page query returns no rows.
-    const sqlite = MethodChannel('com.tekartik.sqflite');
-    final versions = <int, int>{};
-    messenger.setMockMethodCallHandler(sqlite, (call) async {
-      final args = (call.arguments as Map?) ?? {};
-      if (call.method == 'openDatabase') {
-        final id = versions.length + 1;
-        versions[id] = (args['path'] as String).endsWith('history.db')
-            ? HistoryDatabase.schemaVersion
-            : LibraryDatabase.schemaVersion;
-        return {'id': id};
-      }
-      final sql = args['sql'] as String? ?? '';
-      if (call.method == 'execute' && sql.contains('CREATE VIRTUAL TABLE')) {
-        throw PlatformException(code: 'sqlite_error', message: 'no fts5');
-      }
-      if (call.method != 'query') return null;
-      if (sql.toLowerCase().contains('pragma user_version')) {
-        return {
-          'columns': ['user_version'],
-          'rows': [
-            [versions[args['id']]],
-          ],
-        };
-      }
-      return {'columns': <String>[], 'rows': <List<Object?>>[]};
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(sqlite, null));
-  });
+  setUpLibraryWidget();
   // Clicks of one test must not complete a double click of the last one.
   setUp(DesktopDoubleClick.reset);
-  tearDown(() => debugDesktopPlatformOverride = null);
+
+  test(
+    'metadata lists are lazy and keep pinned downloads ahead of regular rows',
+    () {
+      DownloadHistoryItem download(String id) => DownloadHistoryItem(
+        id: id,
+        trackName: id,
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: '/downloads/$id.flac',
+        service: 'example',
+        downloadedAt: DateTime(2026),
+      );
+      final local = LocalLibraryItem(
+        id: '0',
+        trackName: 'Local',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: '/local/0.flac',
+        scannedAt: DateTime(2026),
+      );
+      final songs = [
+        UnifiedLibraryItem.fromLocalLibrary(local),
+        for (var i = 0; i < 2999; i++)
+          UnifiedLibraryItem.fromDownloadHistory(download('$i')),
+      ];
+      var reads = 0;
+      final navigation = LibraryMetadataNavigation(
+        songs.map((song) {
+          reads++;
+          return song;
+        }),
+        [download('pinned')],
+      );
+      expect(reads, 0);
+      expect(navigation.downloaded.items.first.id, 'pinned');
+      expect(navigation.downloaded.positions[songs[1].id], 1);
+      expect(navigation.downloaded.positions[songs.last.id], 2999);
+      expect(reads, 3000);
+      expect(navigation.local.items, [local]);
+      expect(navigation.local.positions, {songs.first.id: 0});
+      expect(reads, 6000);
+    },
+  );
+
+  void expectAlphaDetails(WidgetTester tester) {
+    final page = tester.widget<TrackMetadataScreen>(
+      find.byType(TrackMetadataScreen),
+    );
+    expect(page.navigationIndex, 1);
+    expect(page.historyNavigationItems!.map((item) => item.trackName), [
+      'Bravo',
+      'Alpha',
+    ]);
+    expect(page.localNavigationItems, isNull);
+  }
 
   Future<void> pumpLibrary(
     WidgetTester tester, {
@@ -265,21 +248,7 @@ void main() {
         : const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final queue = DownloadQueueLookup.fromItems([
-      DownloadItem(
-        id: 'completed',
-        track: const Track(
-          id: 'song',
-          name: 'Song',
-          artistName: 'Artist',
-          albumName: 'Album',
-          duration: 1000,
-        ),
-        service: 'example-provider',
-        status: DownloadStatus.completed,
-        createdAt: DateTime(2026),
-      ),
-    ]);
+    final queue = DownloadQueueLookup.fromItems([completedLibraryDownload()]);
     await tester.pumpWidget(
       ProviderScope(
         observers: [?pageObserver],
@@ -292,14 +261,12 @@ void main() {
             ),
           ),
           downloadHistoryProvider.overrideWith(_History.new),
-          localLibraryProvider.overrideWith(_Local.new),
-          libraryCollectionsProvider.overrideWith(
-            () => _Collections(
+          ...librarySources(
+            collections: () => _Collections(
               withPlaylistTracks: withPlaylistTracks,
               lovedKeys: lovedKeys,
             ),
           ),
-          downloadQueueProvider.overrideWith(_Queue.new),
           downloadQueueLookupProvider.overrideWithValue(queue),
           if (playback != null) playbackProvider.overrideWith(() => playback),
           if (player != null)
@@ -448,7 +415,7 @@ void main() {
       'list play button starts the full queue without opening details '
       '(mornye: $mornye)',
       (tester) async {
-        final playback = _Playback();
+        final playback = LibraryPlaybackRecorder();
         await pumpLibrary(
           tester,
           desktop: true,
@@ -471,12 +438,12 @@ void main() {
 
         await tester.tap(button);
         await _settle(tester);
-        expect(playback.started, ['/music/Alpha.flac']);
-        expect(playback._queue.map((item) => item.source), [
+        expect(playback.paths, ['/music/Alpha.flac']);
+        expect(playback.queues.single, [
           '/music/Bravo.flac',
           '/music/Alpha.flac',
         ]);
-        expect(playback._startIndex, 1);
+        expect(playback.starts.single, 1);
         expect(find.byType(SliverTrackTable), findsOneWidget);
         expect(find.byType(LibraryTrackSelectionBar), findsNothing);
         expect(tester.takeException(), isNull);
@@ -486,7 +453,7 @@ void main() {
     for (final playing in [false, true]) {
       testWidgets('current list play button toggles playback in place '
           '(mornye: $mornye, playing: $playing)', (tester) async {
-        final playback = _Playback();
+        final playback = LibraryPlaybackRecorder();
         final player = _Player();
         await pumpLibrary(
           tester,
@@ -511,7 +478,7 @@ void main() {
         await tester.tap(icon);
         await _settle(tester);
         expect(player.toggles, [playing]);
-        expect(playback.started, isEmpty);
+        expect(playback.paths, isEmpty);
         expect(find.byType(SliverTrackTable), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
@@ -548,7 +515,7 @@ void main() {
     // opens the details instead.
     testWidgets('a click plays the full queue; the info button opens the '
         'details (mornye: $mornye)', (tester) async {
-      final playback = _Playback();
+      final playback = LibraryPlaybackRecorder();
       await pumpLibrary(
         tester,
         desktop: true,
@@ -564,12 +531,12 @@ void main() {
 
       await tester.tap(find.text('Alpha'));
       await _settle(tester);
-      expect(playback.started, ['/music/Alpha.flac']);
-      expect(playback._queue.map((item) => item.source), [
+      expect(playback.paths, ['/music/Alpha.flac']);
+      expect(playback.queues.single, [
         '/music/Bravo.flac',
         '/music/Alpha.flac',
       ]);
-      expect(playback._startIndex, 1);
+      expect(playback.starts.single, 1);
       expect(find.byType(TrackMetadataScreen), findsNothing);
       expect(find.byType(LibraryTrackSelectionBar), findsNothing);
 
@@ -579,12 +546,12 @@ void main() {
       await tester.tap(findByTooltip('Show details').first);
       await _settleDetails(tester);
       expect(find.byType(TrackMetadataScreen), findsOneWidget);
-      expect(playback.started, ['/music/Alpha.flac']);
+      expect(playback.paths, ['/music/Alpha.flac']);
     });
 
     testWidgets('with the details setting a click opens the details '
         '(mornye: $mornye)', (tester) async {
-      final playback = _Playback();
+      final playback = LibraryPlaybackRecorder();
       await pumpLibrary(
         tester,
         desktop: true,
@@ -596,14 +563,14 @@ void main() {
       await tester.tap(find.text('Alpha'));
       await _settleDetails(tester);
       // See above: Material stops at the cover extraction.
-      if (mornye) expect(find.byType(TrackMetadataScreen), findsOneWidget);
-      expect(playback.started, isEmpty);
+      if (mornye) expectAlphaDetails(tester);
+      expect(playback.paths, isEmpty);
     });
 
     for (final playing in [false, true]) {
       testWidgets('a click on the current song toggles playback in place '
           '(mornye: $mornye, playing: $playing)', (tester) async {
-        final playback = _Playback();
+        final playback = LibraryPlaybackRecorder();
         final player = _Player();
         await pumpLibrary(
           tester,
@@ -621,7 +588,7 @@ void main() {
         await tester.tap(find.text('Alpha'));
         await _settle(tester);
         expect(player.toggles, [playing]);
-        expect(playback.started, isEmpty);
+        expect(playback.paths, isEmpty);
         expect(find.byType(TrackMetadataScreen), findsNothing);
         expect(tester.takeException(), isNull);
       });
@@ -629,7 +596,7 @@ void main() {
 
     testWidgets('a click on the current song does nothing while it loads '
         '(mornye: $mornye)', (tester) async {
-      final playback = _Playback();
+      final playback = LibraryPlaybackRecorder();
       final player = _Player();
       await pumpLibrary(
         tester,
@@ -647,7 +614,7 @@ void main() {
       await tester.tap(find.text('Alpha'));
       await _settle(tester);
       expect(player.toggles, isEmpty);
-      expect(playback.started, isEmpty);
+      expect(playback.paths, isEmpty);
       expect(find.byType(TrackMetadataScreen), findsNothing);
     });
   }
@@ -655,7 +622,7 @@ void main() {
   for (final mornye in [false, true]) {
     testWidgets('a Shift-click still selects instead of playing '
         '(mornye: $mornye)', (tester) async {
-      final playback = _Playback();
+      final playback = LibraryPlaybackRecorder();
       await pumpLibrary(
         tester,
         desktop: true,
@@ -667,13 +634,13 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await _settle(tester);
       expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
-      expect(playback.started, isEmpty);
+      expect(playback.paths, isEmpty);
       expect(find.byType(TrackMetadataScreen), findsNothing);
     });
 
     testWidgets('a right-click menu leaves the selection toolbar closed '
         '(mornye: $mornye)', (tester) async {
-      final playback = _Playback();
+      final playback = LibraryPlaybackRecorder();
       await pumpLibrary(
         tester,
         desktop: true,
@@ -702,7 +669,7 @@ void main() {
       await _rightClick(tester, find.text('Alpha'));
       await tester.tap(menuRow('Play'));
       await _settle(tester);
-      expect(playback.started, ['/music/Alpha.flac']);
+      expect(playback.paths, ['/music/Alpha.flac']);
       expect(toolbar, findsNothing);
 
       // A bulk action keeps the selection, so the toolbar returns.
@@ -929,7 +896,7 @@ void main() {
     testWidgets('a click marks a row, a double click or Enter plays', (
       tester,
     ) async {
-      final playback = _Playback();
+      final playback = LibraryPlaybackRecorder();
       await pumpLibrary(
         tester,
         desktop: true,
@@ -939,7 +906,7 @@ void main() {
       final scheme = schemeOf(tester);
 
       await click(tester, find.text('Alpha'));
-      expect(playback.started, isEmpty);
+      expect(playback.paths, isEmpty);
       expect(find.byType(LibraryTrackSelectionBar), findsNothing);
       expect(fillColor(tester, 'Alpha'), albumRowSelectionColor(scheme));
       expect(textColor(tester, 'Alpha'), Colors.white);
@@ -950,8 +917,8 @@ void main() {
       );
 
       await click(tester, find.text('Alpha'));
-      expect(playback.started, ['/music/Alpha.flac']);
-      expect(playback._queue.map((item) => item.source), [
+      expect(playback.paths, ['/music/Alpha.flac']);
+      expect(playback.queues.single, [
         '/music/Bravo.flac',
         '/music/Alpha.flac',
       ]);
@@ -963,7 +930,7 @@ void main() {
       expect(fillColor(tester, 'Bravo'), albumRowSelectionColor(scheme));
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await _settle(tester);
-      expect(playback.started, ['/music/Alpha.flac', '/music/Bravo.flac']);
+      expect(playback.paths, ['/music/Alpha.flac', '/music/Bravo.flac']);
     });
 
     testWidgets('the mark turns gray while the table does not take the keys', (
@@ -1328,21 +1295,28 @@ void main() {
     expect(find.text('January 2026'), findsOneWidget);
   });
 
-  for (final mornye in [false, true]) {
+  for (final (mornye, view) in [
+    (false, 'list'),
+    (false, 'grid'),
+    (true, 'list'),
+  ]) {
+    final grid = view == 'grid';
+    final card = grid ? TrackGridCard : TrackCard;
     for (final tapPlays in [true, false]) {
       testWidgets('a phone Songs row ${tapPlays ? 'plays' : 'opens details'} '
-          'on a tap (mornye: $mornye)', (tester) async {
-        final playback = _Playback();
+          'on a tap (mornye: $mornye, $view)', (tester) async {
+        final playback = LibraryPlaybackRecorder();
         await pumpLibrary(
           tester,
           desktop: false,
           mornye: mornye,
+          viewMode: view,
           playback: playback,
           // Null keeps the default setting.
           tapPlays: tapPlays ? null : false,
         );
         final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
-        final row = find.widgetWithText(TrackCard, 'Alpha');
+        final row = find.widgetWithText(card, 'Alpha');
         expect(
           find.descendant(of: row, matching: findByTooltip('Show details')),
           tapPlays ? findsOneWidget : findsNothing,
@@ -1360,29 +1334,30 @@ void main() {
         await tester.tap(find.text('Alpha'));
         await _settleDetails(tester);
         if (tapPlays) {
-          expect(playback.started, ['/music/Alpha.flac']);
-          expect(playback._queue.map((item) => item.source), [
+          expect(playback.paths, ['/music/Alpha.flac']);
+          expect(playback.queues.single, [
             '/music/Bravo.flac',
             '/music/Alpha.flac',
           ]);
           expect(find.byType(TrackMetadataScreen), findsNothing);
         } else {
-          expect(playback.started, isEmpty);
+          expect(playback.paths, isEmpty);
           // Material extracts the embedded cover first; see the desktop test.
           if (mornye) {
-            expect(find.byType(TrackMetadataScreen), findsOneWidget);
+            expectAlphaDetails(tester);
           }
         }
       });
     }
 
     testWidgets('a phone Songs row keeps toggling selection on a tap '
-        '(mornye: $mornye)', (tester) async {
-      final playback = _Playback();
+        '(mornye: $mornye, $view)', (tester) async {
+      final playback = LibraryPlaybackRecorder();
       await pumpLibrary(
         tester,
         desktop: false,
         mornye: mornye,
+        viewMode: view,
         playback: playback,
       );
       // The test font wraps the Mornye panel's labels: keep the rows clear.
@@ -1393,20 +1368,21 @@ void main() {
       expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
       await tester.tap(find.text('Bravo'));
       await _settle(tester);
-      expect(
-        tester
-            .widget<TrackCard>(find.widgetWithText(TrackCard, 'Bravo'))
-            .isSelected,
-        isTrue,
-      );
-      expect(playback.started, isEmpty);
+      final selected = find.widgetWithText(card, 'Bravo');
+      if (grid) {
+        expect(tester.widget<TrackGridCard>(selected).isSelected, isTrue);
+        expect(find.byType(TrackGridPlayButton), findsNothing);
+      } else {
+        expect(tester.widget<TrackCard>(selected).isSelected, isTrue);
+      }
+      expect(playback.paths, isEmpty);
       expect(find.byType(TrackMetadataScreen), findsNothing);
     });
   }
 
   testWidgets('a phone Songs row whose file is missing keeps opening its '
       'details', (tester) async {
-    final playback = _Playback();
+    final playback = LibraryPlaybackRecorder();
     // Mornye, which opens the details without extracting a cover first.
     await pumpLibrary(tester, desktop: false, mornye: true, playback: playback);
     // The test songs have no files; the Library confirms the miss after its
@@ -1430,7 +1406,7 @@ void main() {
 
     await tester.tap(find.text('Alpha'));
     await _settleDetails(tester);
-    expect(playback.started, isEmpty);
+    expect(playback.paths, isEmpty);
     expect(find.byType(TrackMetadataScreen), findsOneWidget);
   });
 

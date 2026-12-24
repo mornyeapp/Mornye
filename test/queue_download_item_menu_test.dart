@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/controllers/completion_bridge_tracker.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
@@ -19,13 +20,54 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
 
 class _History extends DownloadHistoryNotifier {
   @override
   DownloadHistoryState build() => DownloadHistoryState();
+}
+
+class _CompletedSong extends DownloadHistoryItem {
+  _CompletedSong(String id, String path)
+    : super(
+        id: id,
+        trackName: id,
+        artistName: 'Artist',
+        albumName: 'Album',
+        service: 'example',
+        filePath: path,
+        downloadedAt: DateTime.utc(2026),
+      );
+
+  int reads = 0;
+
+  @override
+  String get filePath {
+    reads++;
+    return super.filePath;
+  }
+}
+
+class _ProgressLookup extends Fake implements DownloadQueueLookup {
+  _ProgressLookup(this.lookup);
+  final DownloadQueueLookup lookup;
+  int reads = 0;
+
+  @override
+  List<String> get itemIds => lookup.itemIds;
+
+  @override
+  List<String> get notCompletedItemIds => lookup.notCompletedItemIds;
+
+  @override
+  Map<String, DownloadItem> get byItemId {
+    reads++;
+    return lookup.byItemId;
+  }
 }
 
 class _Queue extends DownloadQueueNotifier {
@@ -41,19 +83,19 @@ class _Queue extends DownloadQueueNotifier {
   DownloadQueueState build() =>
       const DownloadQueueState().copyWith(items: items, isPaused: true);
 
-  void become(DownloadStatus status, {double progress = 0}) =>
+  void become(DownloadStatus status, {double progress = 0, int index = 0}) =>
       state = state.copyWith(
-        items: [
-          state.items.single.copyWith(status: status, progress: progress),
-        ],
+        items: [...state.items]
+          ..[index] = state.items[index].copyWith(
+            status: status,
+            progress: progress,
+          ),
       );
 
   void advance(double progress, {double? speed}) {
-    state = state.copyWith(
-      items: [
-        state.items.single.copyWith(progress: progress, speedMBps: speed),
-      ],
-    );
+    state = state.withItemReplacements({
+      0: state.items.single.copyWith(progress: progress, speedMBps: speed),
+    });
   }
 }
 
@@ -86,6 +128,7 @@ Future<AppLocalizations> _pumpQueue(
   required bool mornye,
   bool settle = true,
   bool grid = false,
+  bool inline = false,
   List<DownloadItem> others = const [],
 }) async {
   tester.view.physicalSize = const Size(430, 1000);
@@ -95,11 +138,11 @@ Future<AppLocalizations> _pumpQueue(
     ProviderScope(
       overrides: [
         settingsProvider.overrideWith(
-          grid
+          grid || inline
               ? () => FixedSettingsNotifier(
-                  const AppSettings(
+                  AppSettings(
                     defaultLibraryView: 'all',
-                    historyViewMode: 'grid',
+                    historyViewMode: grid ? 'grid' : 'list',
                     listeningStatisticsEnabled: false,
                   ),
                 )
@@ -113,7 +156,7 @@ Future<AppLocalizations> _pumpQueue(
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: QueueTab(librarySection: grid ? null : 'downloads'),
+          body: QueueTab(librarySection: grid || inline ? null : 'downloads'),
         ),
       ),
     ),
@@ -171,6 +214,167 @@ final _scrim = find.byWidgetPredicate(
 
 void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
+
+  test('progress skips completed downloads but removals clear them', () {
+    final tracker = CompletionBridgeTracker();
+    final active = _download(DownloadStatus.downloading);
+    final initial = const DownloadQueueState().copyWith(
+      items: [
+        active,
+        for (var i = 0; i < 100; i++)
+          _download(DownloadStatus.downloading, name: 'Song $i'),
+      ],
+    );
+    final refreshes = <Set<String>>[];
+    void update(DownloadQueueLookup from, DownloadQueueLookup to) {
+      tracker.onQueueLookupChanged(
+        from,
+        to,
+        setState: (change) => change(),
+        refreshPaths: refreshes.add,
+      );
+    }
+
+    final batch = initial.withItemReplacements({
+      for (var i = 1; i < initial.items.length; i++)
+        i: initial.items[i].copyWith(
+          status: DownloadStatus.completed,
+          filePath: ' /music/${i % 10}.flac ',
+        ),
+    });
+    update(initial.lookup, batch.lookup);
+    expect(tracker.items, hasLength(100));
+    expect(refreshes.single, {for (var i = 0; i < 10; i++) '/music/$i.flac'});
+    final tick = batch.withItemReplacements({
+      0: active.copyWith(progress: 0.5),
+    });
+    final progress = _ProgressLookup(tick.lookup);
+    update(batch.lookup, progress);
+    expect(progress.reads, 0);
+    final removed = tick.withoutItem(tick.items.last.id);
+    update(tick.lookup, removed.lookup);
+    expect(tracker.items, hasLength(99));
+    expect(refreshes, hasLength(1));
+  });
+
+  test('completed files refresh once per path without scanning each song', () {
+    final tracker = CompletionBridgeTracker();
+    final rows = List.generate(
+      200,
+      (i) => _CompletedSong('$i', '/music/$i.flac'),
+    );
+    for (var i = 100; i < 200; i++) {
+      final item = _download(
+        DownloadStatus.completed,
+        name: '$i',
+      ).copyWith(filePath: '/music/$i.flac');
+      tracker.items[item.id] = item;
+    }
+    final history = DownloadHistoryState(items: rows);
+    final checks = tracker.pathsToRefresh(history);
+    final reads = rows.fold<int>(0, (total, row) => total + row.reads);
+    expect(reads, lessThanOrEqualTo(rows.length + tracker.items.length));
+    expect(checks, {for (var i = 100; i < 200; i++) '/music/$i.flac'});
+  });
+
+  test(
+    'a moved completion checks both files without probing a format alias',
+    () {
+      final item = _download(
+        DownloadStatus.completed,
+      ).copyWith(filePath: ' /music/Song.flac ');
+      final moved = _CompletedSong(item.id, '/music/new.flac');
+      final edition = _CompletedSong('other', '/music/Song.mp3');
+      final history = DownloadHistoryState(items: [edition, moved]);
+      final tracker = CompletionBridgeTracker()..items[item.id] = item;
+      // Cards accept converted formats. File probes only match exact paths.
+      expect(history.completedDownload(item), same(edition));
+      expect(tracker.pathsToRefresh(history), {
+        '/music/Song.flac',
+        '/music/new.flac',
+      });
+      final recent = history.copyWith(lookupItems: []);
+      expect(recent.completedDownload(item), same(moved));
+      expect(tracker.pathsToRefresh(recent), tracker.pathsToRefresh(history));
+    },
+  );
+
+  for (final grid in [false, true]) {
+    testWidgets(
+      'inline downloads show newest first and pin completions (grid: $grid)',
+      (tester) async {
+        debugDesktopPlatformOverride = false;
+        await _pumpQueue(
+          tester,
+          _download(DownloadStatus.queued, name: 'Earlier'),
+          others: [_download(DownloadStatus.downloading, name: 'Later')],
+          mornye: false,
+          inline: true,
+          grid: grid,
+          settle: false,
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        final cards = find.byType(grid ? TrackGridCard : TrackCard);
+        List<String> titles() => [
+          for (final card in tester.widgetList<Widget>(cards))
+            if (card is TrackGridCard)
+              card.title
+            else
+              (card as TrackCard).title,
+        ];
+        expect(titles(), ['Later', 'Earlier']);
+        final queue =
+            ProviderScope.containerOf(
+                  tester.element(cards.first),
+                  listen: false,
+                ).read(downloadQueueProvider.notifier)
+                as _Queue;
+        queue.become(DownloadStatus.completed, index: 1);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(titles(), ['Earlier', 'Later']);
+      },
+    );
+  }
+
+  for (final (type, mornye, desktop) in [
+    (TrackCard, false, false),
+    (TrackCard, true, false),
+    (TrackGridCard, false, false),
+    (DesktopDownloadRow, true, true),
+  ]) {
+    testWidgets('progress keeps the $type in place (Mornye: $mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = desktop;
+      final grid = type == TrackGridCard;
+      await _pumpQueue(
+        tester,
+        _download(DownloadStatus.downloading, progress: 0.2),
+        mornye: mornye,
+        grid: grid,
+        settle: false,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      final row = find.byType(type);
+      final queue =
+          ProviderScope.containerOf(
+                tester.element(row),
+                listen: false,
+              ).read(downloadQueueProvider.notifier)
+              as _Queue;
+      var replaced = 0;
+      for (var i = 1; i <= 5; i++) {
+        final before = tester.widget(row);
+        queue.advance(0.2 + i / 10, speed: i.toDouble());
+        await tester.pump();
+        if (!identical(tester.widget(row), before)) replaced++;
+      }
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(grid ? '70%' : '70% • 5.0 MB/s'), findsOneWidget);
+      expect(replaced, 0);
+    });
+  }
 
   for (final (look, mornye, grid) in [
     ('a Material row', false, false),

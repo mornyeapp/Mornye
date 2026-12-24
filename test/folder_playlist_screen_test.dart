@@ -21,22 +21,8 @@ import 'package:mornye/widgets/animation_utils.dart'
     show AlbumTrackListSkeleton;
 import 'package:mornye/widgets/track_card.dart';
 
+import 'support/library_playback_recorder.dart';
 import 'support/tooltip_finder.dart';
-
-class _Player extends PlaybackController {
-  int? _start;
-  List<String>? _paths;
-
-  @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    _start = startIndex;
-    _paths = queue.map((item) => item.source).toList();
-  }
-}
 
 UnifiedLibraryItem _song(String id, String title) =>
     UnifiedLibraryItem.fromLocalLibrary(
@@ -99,43 +85,49 @@ class _Collections extends LibraryCollectionsNotifier {
 }
 
 void main() {
-  testWidgets('tapping the last repeated song starts at that occurrence', (
-    tester,
-  ) async {
-    const file = FolderPlaylist(
-      LocalLibrarySource(id: 'disk', path: '/music', displayName: 'Disk'),
-      'set.m3u',
-      '/music/set.m3u',
-      {},
-    );
-    final a = _song('a', 'First');
-    final b = _song('b', 'Second');
-    final player = _Player();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          folderPlaylistContentsProvider((
-            sourceId: 'disk',
-            relativePath: 'set.m3u',
-          )).overrideWith(
-            (ref) async => (tracks: [a, b, a], missing: 1, ambiguous: 2),
+  for (final extra in [0, 1000]) {
+    testWidgets(
+      'tapping the last repeated song starts at that occurrence ($extra more)',
+      (tester) async {
+        const file = FolderPlaylist(
+          LocalLibrarySource(id: 'disk', path: '/music', displayName: 'Disk'),
+          'set.m3u',
+          '/music/set.m3u',
+          {},
+        );
+        final a = _song('a', 'First');
+        final b = _song('b', 'Second');
+        final tracks = [a, b, a, ...List.filled(extra, b)];
+        final player = LibraryPlaybackRecorder();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              folderPlaylistContentsProvider((
+                sourceId: 'disk',
+                relativePath: 'set.m3u',
+              )).overrideWith(
+                (ref) async => (tracks: tracks, missing: 1, ambiguous: 2),
+              ),
+              playbackProvider.overrideWith(() => player),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const FolderPlaylistScreen(playlist: file),
+            ),
           ),
-          playbackProvider.overrideWith(() => player),
-        ],
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const FolderPlaylistScreen(playlist: file),
-        ),
-      ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('1 unavailable'), findsOneWidget);
+        expect(find.textContaining('2 with multiple matches'), findsOneWidget);
+        await tester.tap(find.text('First').last);
+        await tester.pumpAndSettle();
+        expect(player.starts.single, 2);
+        expect(player.queues.single, tracks.map((item) => item.filePath));
+        expect(player.deferredStarts, extra == 0 ? isEmpty : [a.filePath]);
+      },
     );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('1 unavailable'), findsOneWidget);
-    expect(find.textContaining('2 with multiple matches'), findsOneWidget);
-    await tester.tap(find.text('First').last);
-    expect(player._start, 2);
-    expect(player._paths, [a.filePath, b.filePath, a.filePath]);
-  });
+  }
 
   Future<(_Queue, _Collections)> openMore(
     WidgetTester tester, {
@@ -153,7 +145,7 @@ void main() {
           )).overrideWith(
             (ref) async => (tracks: songs, missing: missing, ambiguous: 0),
           ),
-          playbackProvider.overrideWith(_Player.new),
+          playbackProvider.overrideWith(LibraryPlaybackRecorder.new),
           musicPlayerControllerProvider.overrideWithValue(queue),
           playerUiEnabledProvider.overrideWithValue(true),
           libraryCollectionsProvider.overrideWith(() => collections),
@@ -263,7 +255,7 @@ void main() {
               sourceId: 'disk',
               relativePath: 'set.m3u',
             )).overrideWith((ref) => reading.future),
-            playbackProvider.overrideWith(_Player.new),
+            playbackProvider.overrideWith(LibraryPlaybackRecorder.new),
           ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,

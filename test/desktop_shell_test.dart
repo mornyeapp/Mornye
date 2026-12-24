@@ -219,6 +219,7 @@ void main() {
   });
 
   List<Override> overrides({
+    Stream<PlaybackState>? playback,
     List<UserPlaylistCollection>? playlists,
     MediaItem? item = _track,
     Stream<MediaItem?>? mediaItems,
@@ -236,14 +237,16 @@ void main() {
       (ref, notifier) => mediaItems ?? Stream.value(item),
     ),
     playbackStateProvider.overrideWith(
-      (ref) => Stream.value(
-        PlaybackState(
-          playing: playing,
-          processingState: loading
-              ? AudioProcessingState.buffering
-              : AudioProcessingState.ready,
-        ),
-      ),
+      (ref) =>
+          playback ??
+          Stream.value(
+            PlaybackState(
+              playing: playing,
+              processingState: loading
+                  ? AudioProcessingState.buffering
+                  : AudioProcessingState.ready,
+            ),
+          ),
     ),
     activeRemotePlaybackProvider.overrideWithValue(remote),
     linkDevicesAvailableProvider.overrideWithValue(linkAvailable),
@@ -290,6 +293,7 @@ void main() {
     WidgetTester tester, {
     required bool mornye,
     required double width,
+    Stream<PlaybackState>? playback,
     ShellTab selected = ShellTab.home,
     MediaItem? item = _track,
     Stream<MediaItem?>? mediaItems,
@@ -318,6 +322,7 @@ void main() {
       ProviderScope(
         overrides: [
           ...overrides(
+            playback: playback,
             playlists: playlists,
             item: item,
             mediaItems: mediaItems,
@@ -1586,6 +1591,42 @@ void main() {
       ]) {
         expect(card.contains(tester.getCenter(control)), isTrue);
       }
+    });
+
+    testWidgets('the island advances the slider without rebuilding the clock', (
+      tester,
+    ) async {
+      final playback = StreamController<PlaybackState>();
+      addTearDown(playback.close);
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        playback: playback.stream,
+      );
+      await openIsland(tester);
+      final seek = find.byType(PlaybackSeekSlider);
+      final theme = find
+          .ancestor(of: seek, matching: find.byType(SliderTheme))
+          .first;
+      final clocks = <Widget>{};
+      final themes = <Widget>{};
+      for (final ms in [10100, 10300, 10500, 10700, 11000]) {
+        final position = Duration(milliseconds: ms);
+        playback.add(
+          PlaybackState(
+            processingState: AudioProcessingState.ready,
+            updatePosition: position,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(tester.widget<PlaybackSeekSlider>(seek).position, position);
+        clocks.add(tester.widget(find.text('0:${position.inSeconds} / 3:00')));
+        themes.add(tester.widget(theme));
+      }
+      expect(clocks, hasLength(2));
+      expect(themes, hasLength(1));
     });
 
     testWidgets('a passing pointer leaves the player closed', (tester) async {

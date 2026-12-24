@@ -132,11 +132,20 @@ void main() {
     final total = find.byType(ScrubTime).last;
     final elapsedWidgets = <Widget>{tester.widget(elapsed)};
     final totalWidgets = <Widget>{tester.widget(total)};
+    final sliderTheme = find
+        .ancestor(
+          of: find.byType(PlaybackSeekSlider),
+          matching: find.byType(SliderTheme),
+        )
+        .first;
+    final themes = <Widget>{tester.widget(sliderTheme)};
     for (final ms in [10200, 10400, 10600, 10800]) {
       await report(ms);
       elapsedWidgets.add(tester.widget(elapsed));
       totalWidgets.add(tester.widget(total));
+      themes.add(tester.widget(sliderTheme));
     }
+    expect(themes, hasLength(1));
     expect(elapsedWidgets, hasLength(1));
     expect(totalWidgets, hasLength(1));
     await report(11000);

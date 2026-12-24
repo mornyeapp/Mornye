@@ -283,13 +283,17 @@ Future<void> _exercise() async {
   );
   await history.upsert(_download('h-9-1', 9, 1));
   await history.updateExistingBatch([_download('h-9-1', 9, 1)]);
-  await history.deleteInspectedEntries([
+  await history.applyInspectedEntries(
     {
-      'id': 'h-9-1',
-      'file_path': '/Users/me/Downloads/D9/1.flac',
-      'downloaded_at': DateTime.utc(2026, 8, 10, 1).toIso8601String(),
+      'h-9-1': {
+        'id': 'h-9-1',
+        'file_path': '/Users/me/Downloads/D9/1.flac',
+        'downloaded_at': DateTime.utc(2026, 8, 10, 1).toIso8601String(),
+      },
     },
-  ]);
+    remove: ['h-9-1'],
+    repairs: const {},
+  );
   await history.deleteByIds(['h-3-2']);
   await library.removeSource('music');
 }

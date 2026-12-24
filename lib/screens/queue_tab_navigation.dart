@@ -1,11 +1,6 @@
 part of 'queue_tab.dart';
 
 extension _QueueTabNavigation on _QueueTabState {
-  PlaybackRowKey _libraryPlaybackKey(UnifiedLibraryItem item) => (
-    id: item.historyItem?.id ?? item.localItem?.id ?? item.id,
-    path: item.filePath,
-  );
-
   Future<void> _openFile(
     String filePath, {
     String title = '',
@@ -72,8 +67,9 @@ extension _QueueTabNavigation on _QueueTabState {
       final playable = _playableSongs(libraryItems);
       if (playable.isEmpty) return;
       final start = playable.indexWhere((u) => u.id == item.id);
-      await player.playMediaQueue(
-        playable.map(playableFromLibrary),
+      await player.playMappedQueue(
+        playable,
+        playableFromLibrary,
         startIndex: start < 0 ? 0 : start,
         externalPath: item.filePath,
       );
@@ -101,20 +97,25 @@ extension _QueueTabNavigation on _QueueTabState {
       ).catchError((Object _) => null);
       if (!mounted) return;
     }
-    final playable =
-        songs?.map((song) => song.media) ??
-        _playableSongs(loaded).map(playableFromLibrary);
-    if (playable.isEmpty) return;
-    final start = Random().nextInt(playable.length);
-    try {
+    Future<void> shuffle<T>(
+      List<T> items,
+      PlayableMedia Function(T) convert,
+    ) async {
+      if (items.isEmpty) return;
+      final start = Random().nextInt(items.length);
       await ref.read(musicPlayerControllerProvider).setShuffle(true);
+      if (!mounted) return;
       await ref
           .read(playbackProvider.notifier)
-          .playMediaQueue(
-            playable,
-            startIndex: start,
-            externalPath: playable.elementAt(start).source,
-          );
+          .playMappedQueue(items, convert, startIndex: start);
+    }
+
+    try {
+      if (songs == null) {
+        await shuffle(_playableSongs(loaded), playableFromLibrary);
+      } else {
+        await shuffle(songs, (song) => song.media);
+      }
     } catch (e) {
       if (mounted) showCannotOpenFileSnackBar(context, e);
     }

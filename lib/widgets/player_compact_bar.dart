@@ -209,20 +209,10 @@ class PlayerCompactBar extends ConsumerWidget {
             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
             overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
           ),
-          child: Consumer(
-            builder: (context, ref, _) {
-              final visible = TickerMode.valuesOf(context).enabled;
-              return PlaybackSeekSlider(
-                key: ValueKey(mediaItem.id),
-                position: visible
-                    ? ref.watch(playbackPositionProvider)
-                    : ref.read(playbackPositionProvider),
-                duration: duration,
-                onSeek: controller.seek,
-                preview: seekPreview,
-                playing: playing && !loading,
-              );
-            },
+          child: playerSeekSlider(
+            mediaId: mediaItem.id,
+            duration: duration,
+            preview: seekPreview,
           ),
         ),
       ),

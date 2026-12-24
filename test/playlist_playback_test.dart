@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -135,7 +136,10 @@ class _Playback extends PlaybackController {
   };
 
   @override
-  Future<List<String?>> resolveTrackFilePaths(List<Track> tracks) async {
+  Future<List<String?>> resolveTrackFilePaths(
+    List<Track> tracks, {
+    bool Function()? isCancelled,
+  }) async {
     final names = tracks.map((track) => track.id).toList();
     resolvedRequests.add(names);
     await held[names.join(' ')]?.future;
@@ -374,6 +378,40 @@ class _History extends DownloadHistoryNotifier {
     removedFiles.addAll(paths);
     deletionCompleted.complete();
   }
+}
+
+Widget _folderApp(
+  bool mornye, {
+  required List<Override> overrides,
+  LibraryTracksFolderMode mode = LibraryTracksFolderMode.playlist,
+  bool scaffold = false,
+  bool rtl = false,
+}) {
+  final page = LibraryTracksFolderScreen(
+    mode: mode,
+    playlistId: mode == LibraryTracksFolderMode.playlist ? 'playlist' : null,
+  );
+  return ProviderScope(
+    overrides: [
+      settingsProvider.overrideWith(_Settings.new),
+      localLibraryProvider.overrideWith(_Library.new),
+      downloadHistoryProvider.overrideWith(_History.new),
+      localLibraryCoverProvider.overrideWith((ref, request) async => null),
+      localLibraryFirstCoverProvider.overrideWith((ref, request) async => null),
+      ...overrides,
+    ],
+    child: MaterialApp(
+      theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+      locale: rtl ? const Locale('ar') : null,
+      localizationsDelegates: rtl
+          ? const [_EnglishStrings(), ...GlobalMaterialLocalizations.delegates]
+          : appLocalizationsDelegates,
+      supportedLocales: rtl
+          ? const [Locale('ar')]
+          : AppLocalizations.supportedLocales,
+      home: scaffold ? Scaffold(body: page) : page,
+    ),
+  );
 }
 
 Widget _selectionApp({
@@ -881,9 +919,9 @@ void main() {
       final requests = <CollectionSuggestionsRequest>[];
       final historyBatches = <int>[];
       await tester.pumpWidget(
-        ProviderScope(
+        _folderApp(
+          mornye,
           overrides: [
-            settingsProvider.overrideWith(_Settings.new),
             libraryCollectionsProvider.overrideWith(_LocalCollections.new),
             collectionSuggestionsProvider.overrideWith((_, request) async {
               requests.add(request);
@@ -892,8 +930,6 @@ void main() {
                 related: true,
               );
             }),
-            localLibraryProvider.overrideWith(_Library.new),
-            downloadHistoryProvider.overrideWith(_History.new),
             downloadHistoryVisibleBatchExistsProvider.overrideWith((
               ref,
               request,
@@ -901,24 +937,7 @@ void main() {
               historyBatches.add(request.tracks.length);
               return const {};
             }),
-            localLibraryCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
-            localLibraryFirstCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
           ],
-          child: MaterialApp(
-            theme: mornye
-                ? MornyeTheme.build(Brightness.dark)
-                : AppTheme.light(),
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const LibraryTracksFolderScreen(
-              mode: LibraryTracksFolderMode.playlist,
-              playlistId: 'playlist',
-            ),
-          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1036,34 +1055,14 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         await tester.pumpWidget(
-          ProviderScope(
+          _folderApp(
+            mornye,
+            mode: mode,
             overrides: [
-              settingsProvider.overrideWith(_Settings.new),
               musicPlayerControllerProvider.overrideWithValue(_Player()),
               playbackProvider.overrideWith(_Playback.new),
               libraryCollectionsProvider.overrideWith(_EmptyCollections.new),
-              localLibraryProvider.overrideWith(_Library.new),
-              downloadHistoryProvider.overrideWith(_History.new),
-              localLibraryCoverProvider.overrideWith(
-                (ref, request) async => null,
-              ),
-              localLibraryFirstCoverProvider.overrideWith(
-                (ref, request) async => null,
-              ),
             ],
-            child: MaterialApp(
-              theme: mornye
-                  ? MornyeTheme.build(Brightness.dark)
-                  : AppTheme.light(),
-              localizationsDelegates: appLocalizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: LibraryTracksFolderScreen(
-                mode: mode,
-                playlistId: mode == LibraryTracksFolderMode.playlist
-                    ? 'playlist'
-                    : null,
-              ),
-            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -1086,9 +1085,10 @@ void main() {
           addTearDown(tester.view.reset);
           final calls = <(String, List<String>)>[];
           await tester.pumpWidget(
-            ProviderScope(
+            _folderApp(
+              mornye,
+              mode: mode,
               overrides: [
-                settingsProvider.overrideWith(_Settings.new),
                 musicPlayerControllerProvider.overrideWithValue(_Player()),
                 playbackProvider.overrideWith(_Playback.new),
                 libraryCollectionsProvider.overrideWith(
@@ -1096,31 +1096,10 @@ void main() {
                     (kind, keys) => calls.add((kind, keys)),
                   ),
                 ),
-                localLibraryProvider.overrideWith(_Library.new),
-                downloadHistoryProvider.overrideWith(_History.new),
                 downloadHistoryVisibleBatchExistsProvider.overrideWith(
                   (ref, request) => const {},
                 ),
-                localLibraryCoverProvider.overrideWith(
-                  (ref, request) async => null,
-                ),
-                localLibraryFirstCoverProvider.overrideWith(
-                  (ref, request) async => null,
-                ),
               ],
-              child: MaterialApp(
-                theme: mornye
-                    ? MornyeTheme.build(Brightness.dark)
-                    : AppTheme.light(),
-                localizationsDelegates: appLocalizationsDelegates,
-                supportedLocales: AppLocalizations.supportedLocales,
-                home: LibraryTracksFolderScreen(
-                  mode: mode,
-                  playlistId: mode == LibraryTracksFolderMode.playlist
-                      ? 'playlist'
-                      : null,
-                ),
-              ),
             ),
           );
           await tester.pumpAndSettle();
@@ -1183,39 +1162,20 @@ void main() {
       ) async {
         final player = _Player();
         await tester.pumpWidget(
-          ProviderScope(
+          _folderApp(
+            mornye,
             overrides: [
-              settingsProvider.overrideWith(_Settings.new),
               librarySongTapPlaysProvider.overrideWithValue(tapPlays),
               musicPlayerControllerProvider.overrideWithValue(player),
               playbackProvider.overrideWith(_Playback.new),
               libraryCollectionsProvider.overrideWith(_Collections.new),
-              localLibraryProvider.overrideWith(_Library.new),
-              downloadHistoryProvider.overrideWith(_History.new),
               downloadHistoryVisibleBatchExistsProvider.overrideWith(
                 (ref, request) => {
                   for (final track in request.tracks)
                     if (track.spotifyId != 'Unavailable') track.lookupKey,
                 },
               ),
-              localLibraryCoverProvider.overrideWith(
-                (ref, request) async => null,
-              ),
-              localLibraryFirstCoverProvider.overrideWith(
-                (ref, request) async => null,
-              ),
             ],
-            child: MaterialApp(
-              theme: mornye
-                  ? MornyeTheme.build(Brightness.dark)
-                  : AppTheme.light(),
-              localizationsDelegates: appLocalizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: const LibraryTracksFolderScreen(
-                mode: LibraryTracksFolderMode.playlist,
-                playlistId: 'playlist',
-              ),
-            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -1260,32 +1220,13 @@ void main() {
       addTearDown(tester.view.reset);
       final player = _Player();
       await tester.pumpWidget(
-        ProviderScope(
+        _folderApp(
+          mornye,
           overrides: [
-            settingsProvider.overrideWith(_Settings.new),
             musicPlayerControllerProvider.overrideWithValue(player),
             playbackProvider.overrideWith(_Playback.new),
             libraryCollectionsProvider.overrideWith(_Collections.new),
-            localLibraryProvider.overrideWith(_Library.new),
-            downloadHistoryProvider.overrideWith(_History.new),
-            localLibraryCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
-            localLibraryFirstCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
           ],
-          child: MaterialApp(
-            theme: mornye
-                ? MornyeTheme.build(Brightness.dark)
-                : AppTheme.light(),
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const LibraryTracksFolderScreen(
-              mode: LibraryTracksFolderMode.playlist,
-              playlistId: 'playlist',
-            ),
-          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1310,34 +1251,14 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        ProviderScope(
+        _folderApp(
+          mornye,
+          scaffold: true,
           overrides: [
-            settingsProvider.overrideWith(_Settings.new),
             musicPlayerControllerProvider.overrideWithValue(_Player()),
             playbackProvider.overrideWith(() => _Playback()..paths.clear()),
             libraryCollectionsProvider.overrideWith(_PreviewCollections.new),
-            localLibraryProvider.overrideWith(_Library.new),
-            downloadHistoryProvider.overrideWith(_History.new),
-            localLibraryCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
-            localLibraryFirstCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
           ],
-          child: MaterialApp(
-            theme: mornye
-                ? MornyeTheme.build(Brightness.dark)
-                : AppTheme.light(),
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(
-              body: LibraryTracksFolderScreen(
-                mode: LibraryTracksFolderMode.playlist,
-                playlistId: 'playlist',
-              ),
-            ),
-          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1363,34 +1284,14 @@ void main() {
       final player = _Player();
       final playback = _Playback()..paths.clear();
       await tester.pumpWidget(
-        ProviderScope(
+        _folderApp(
+          mornye,
+          scaffold: true,
           overrides: [
-            settingsProvider.overrideWith(_Settings.new),
             musicPlayerControllerProvider.overrideWithValue(player),
             playbackProvider.overrideWith(() => playback),
             libraryCollectionsProvider.overrideWith(_Collections.new),
-            localLibraryProvider.overrideWith(_Library.new),
-            downloadHistoryProvider.overrideWith(_History.new),
-            localLibraryCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
-            localLibraryFirstCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
           ],
-          child: MaterialApp(
-            theme: mornye
-                ? MornyeTheme.build(Brightness.dark)
-                : AppTheme.light(),
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(
-              body: LibraryTracksFolderScreen(
-                mode: LibraryTracksFolderMode.playlist,
-                playlistId: 'playlist',
-              ),
-            ),
-          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1413,34 +1314,15 @@ void main() {
       addTearDown(tester.view.reset);
       final read = _PlaylistRead();
       await tester.pumpWidget(
-        ProviderScope(
+        _folderApp(
+          mornye,
           overrides: [
-            settingsProvider.overrideWith(_Settings.new),
             musicPlayerControllerProvider.overrideWithValue(_Player()),
             playbackProvider.overrideWith(_Playback.new),
             libraryCollectionsProvider.overrideWith(
               () => _UnloadedCollections(read),
             ),
-            localLibraryProvider.overrideWith(_Library.new),
-            downloadHistoryProvider.overrideWith(_History.new),
-            localLibraryCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
-            localLibraryFirstCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
           ],
-          child: MaterialApp(
-            theme: mornye
-                ? MornyeTheme.build(Brightness.dark)
-                : AppTheme.light(),
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const LibraryTracksFolderScreen(
-              mode: LibraryTracksFolderMode.playlist,
-              playlistId: 'playlist',
-            ),
-          ),
         ),
       );
       await tester.pump();
@@ -1473,36 +1355,14 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        ProviderScope(
+        _folderApp(
+          mornye,
+          rtl: true,
           overrides: [
-            settingsProvider.overrideWith(_Settings.new),
             musicPlayerControllerProvider.overrideWithValue(_Player()),
             playbackProvider.overrideWith(_Playback.new),
             libraryCollectionsProvider.overrideWith(_Collections.new),
-            localLibraryProvider.overrideWith(_Library.new),
-            downloadHistoryProvider.overrideWith(_History.new),
-            localLibraryCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
-            localLibraryFirstCoverProvider.overrideWith(
-              (ref, request) async => null,
-            ),
           ],
-          child: MaterialApp(
-            locale: const Locale('ar'),
-            theme: mornye
-                ? MornyeTheme.build(Brightness.dark)
-                : AppTheme.light(),
-            localizationsDelegates: const [
-              _EnglishStrings(),
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            supportedLocales: const [Locale('ar')],
-            home: const LibraryTracksFolderScreen(
-              mode: LibraryTracksFolderMode.playlist,
-              playlistId: 'playlist',
-            ),
-          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1632,6 +1492,17 @@ void main() {
         .read(playbackProvider.notifier)
         .playTrackList(_tracks, startIndex: 1);
     expect(player.queue[player.index!].title, 'Selected');
+    expect(player.queue.map((item) => item.title), [
+      'First',
+      'Selected',
+      'Last',
+    ]);
+    expect(playback.resolvedRequests.expand((ids) => ids), [
+      'Unavailable',
+      'Selected',
+      'Last',
+      'First',
+    ]);
   });
 
   test('a list ending in songs without files starts at its top', () async {
@@ -1643,11 +1514,39 @@ void main() {
         .playTrackList(_tracks, startIndex: 2);
     expect(player.queue.map((item) => item.title), ['First']);
     expect(player.index, 0);
+    expect(playback.resolvedRequests.expand((ids) => ids), [
+      'Selected',
+      'Last',
+      'First',
+      'Unavailable',
+    ]);
+  });
+
+  test('a long gap checks each position once even across the end', () async {
+    final tracks = [
+      ...List.filled(1100, _tracks[1]),
+      _tracks.first,
+      _tracks.last,
+      ...List.filled(900, _tracks[1]),
+    ];
+    for (final start in [100, 1200]) {
+      playback.resolvedRequests.clear();
+      await container
+          .read(playbackProvider.notifier)
+          .playTrackList(tracks, startIndex: start);
+      expect(player.queue.map((item) => item.title), ['First', 'Last']);
+      expect(player.index, 0);
+      final checked = playback.resolvedRequests.expand((ids) => ids);
+      expect(checked.length, tracks.length);
+      expect(
+        playback.resolvedRequests.every((batch) => batch.length <= 512),
+        isTrue,
+      );
+    }
   });
 
   test('the chosen song plays before the rest of its list is found', () async {
-    final rest = playback.held['First Unavailable Selected Last'] =
-        Completer<void>();
+    final rest = playback.held['First Unavailable Last'] = Completer<void>();
     final played = container
         .read(playbackProvider.notifier)
         .playTrackList(_tracks, startIndex: 2);
@@ -1657,6 +1556,10 @@ void main() {
 
     rest.complete();
     await played;
+    expect(playback.resolvedRequests, [
+      ['Selected'],
+      ['First', 'Unavailable', 'Last'],
+    ]);
     expect(player.queue.map((item) => item.title), [
       'First',
       'Selected',

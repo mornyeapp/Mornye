@@ -33,8 +33,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
     _slideSelect.begin(item.id);
     if (!_slideSelect.isActive) return;
     _slideSelectFilter = filterMode;
-    _slideSelectItems = visibleItems;
-    _slideSelectItemIds = [for (final entry in visibleItems) entry.id];
+    _slideSelectItemIds = _songsFor(visibleItems).order;
     _slideSelectBase = before;
   }
 
@@ -245,9 +244,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
       _isSelectionMode = true;
       _selectionAnchorId = addOrderedSelectionRange(
         selected: _selectedIds,
-        visibleItems: visibleItems
-            .map((item) => item.id)
-            .toList(growable: false),
+        visibleItems: _songsFor(visibleItems).order,
         target: itemId,
         anchor: _selectionAnchorId,
       );

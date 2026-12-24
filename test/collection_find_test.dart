@@ -125,9 +125,10 @@ class _Playback extends PlaybackController {
   }) async => started.add(([for (final item in queue) item.id], startIndex));
 
   @override
-  Future<List<String?>> resolveTrackFilePaths(List<Track> tracks) async => [
-    for (final _ in tracks) null,
-  ];
+  Future<List<String?>> resolveTrackFilePaths(
+    List<Track> tracks, {
+    bool Function()? isCancelled,
+  }) async => [for (final _ in tracks) null];
 }
 
 final _more = findByTooltip('Show menu').hitTestable();

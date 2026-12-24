@@ -412,11 +412,11 @@ void main() {
       final keys = List<_RowKey>.unmodifiable(
         List.generate(1000, (_) => _RowKey()),
       );
-      final membership = Set<_RowKey>.unmodifiable(keys);
       List<_RowKey> update() =>
-          rows.slots(keys, animate: true, membership: membership);
-      _RowKey.hashes = 0;
+          rows.slots(keys, animate: true, immutable: true);
       update();
+      LeavingRow.live(rows, keys.last, const SizedBox(), slot: 999);
+      _RowKey.hashes = 0;
       final result = update();
       expect(_RowKey.hashes, 0);
       expect(result, same(keys));
@@ -426,8 +426,8 @@ void main() {
       tester,
     ) async {
       final rows = LeavingRows<String>();
-      List<String> update(List<String> keys, {bool animate = true}) => rows
-          .slots(keys, animate: animate, membership: Set.unmodifiable(keys));
+      List<String> update(List<String> keys, {bool animate = true}) =>
+          rows.slots(keys, animate: animate, immutable: true);
       const original = ['a', 'b', 'c'];
       const reordered = ['c', 'b', 'a'];
       const removed = ['c', 'a'];
@@ -447,10 +447,68 @@ void main() {
       expect(update(removed), reordered);
       expect(update(removed), reordered);
       expect(rows.isLeaving('b'), isTrue);
-      expect(update(removed, animate: false), same(removed));
+      // The next removal starts before the first animation has finished.
+      const last = ['a'];
+      expect(update(last), reordered);
+      expect(rows.liveIndex(2), 0);
+      rows.gone('c');
+      final closing = update(last);
+      expect(closing, ['b', 'a']);
+      expect(rows.liveIndex(0), isNull);
+      expect(rows.liveIndex(1), 0);
+      expect(rows.slotOf(closing, const ValueKey('a')), 1);
+      expect(update(last, animate: false), same(last));
       expect(rows.isLeaving('b'), isFalse);
       expect(update(added), same(added));
       expect(update(added), same(added));
+    });
+
+    testWidgets('one pass closes a group near the end of a long playlist', (
+      tester,
+    ) async {
+      final rows = LeavingRows<_RowKey>();
+      final keys = List.generate(3000, (_) => _RowKey());
+      rows.slots(keys, animate: true);
+      final visible = keys.sublist(2986);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Column(
+            children: [
+              for (var i = 2986; i < keys.length; i++)
+                LeavingRow.live(
+                  rows,
+                  keys[i],
+                  const SizedBox(height: 20),
+                  slot: i,
+                ),
+            ],
+          ),
+        ),
+      );
+      // Offscreen removals vanish at once. The twelve rows on screen
+      // stay between their neighbours until their animations finish.
+      final remaining = [...keys.getRange(100, 2987), keys.last];
+      _RowKey.comparisons = 0;
+      final closing = rows.slots(remaining, animate: true);
+      final before = _RowKey.comparisons;
+      for (final (i, key) in visible.indexed) {
+        expect(rows.slotOf(closing, ValueKey(key)), 2886 + i);
+      }
+      final moved = _RowKey.comparisons - before;
+      expect(rows.liveIndex(2886), 2886);
+      expect(rows.liveIndex(2899), 2887);
+      expect(rows.liveIndex(2890), isNull);
+      for (final key in visible.getRange(1, 13)) {
+        expect(rows.isLeaving(key), isTrue);
+        rows.gone(key);
+      }
+      final settled = rows.slots(remaining, animate: true);
+      expect(rows.liveIndex(2887), 2887);
+      expect(moved, lessThan(keys.length));
+      expect(_RowKey.comparisons, lessThan(keys.length * 2));
+      expect(closing, keys.skip(100));
+      expect(settled, same(remaining));
     });
 
     test('a mutable list still discards removed rows', () {
@@ -511,7 +569,9 @@ void main() {
       }
       expect(_RowKey.comparisons, lessThan(50));
       final reordered = rows.slots(keys.reversed.toList(), animate: true);
+      _RowKey.hashes = 0;
       expect(rows.slotOf(reordered, ValueKey(keys.last)), 0);
+      expect(_RowKey.hashes, lessThan(50));
       expect(rows.slotOf(reordered, ValueKey(_RowKey())), isNull);
     });
 

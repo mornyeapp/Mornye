@@ -4,20 +4,15 @@ String _formatDownloadSizeMB(num bytes) => '${formatMegabytes(bytes)} MB';
 
 String _formatDownloadProgressLabel(
   BuildContext context,
-  DownloadItem item, {
-  double? visualProgress,
-}) {
-  final progress = (visualProgress ?? item.progress).clamp(0.0, 1.0);
+  DownloadItem item,
+  double progress,
+) {
   final speedSuffix = item.speedMBps > 0
       ? ' • ${item.speedMBps.toStringAsFixed(1)} MB/s'
       : '';
 
   if (item.bytesTotal > 0) {
-    final received = visualProgress != null
-        ? item.bytesTotal * progress
-        : item.bytesReceived > 0
-        ? item.bytesReceived
-        : item.bytesTotal * progress;
+    final received = item.bytesTotal * progress;
     final percent = (progress * 100).toStringAsFixed(0);
     return '${_formatDownloadSizeMB(received)} / ${_formatDownloadSizeMB(item.bytesTotal)} • $percent%$speedSuffix';
   }
@@ -69,33 +64,17 @@ String _formatDownloadProgressLabel(
   return context.l10n.queueDownloadStarting;
 }
 
-String _formatDownloadStatusLine(
-  BuildContext context,
-  DownloadItem item, {
-  double? visualProgress,
-}) {
-  final base = _formatDownloadProgressLabel(
-    context,
-    item,
-    visualProgress: visualProgress,
-  );
-  final eta = _formatDownloadEta(item, visualProgress: visualProgress);
-  return eta == null ? base : '$base • $eta';
-}
-
-String? _formatDownloadEta(DownloadItem item, {double? visualProgress}) {
-  if (item.speedMBps <= 0 || item.bytesTotal <= 0) return null;
-  final progress = (visualProgress ?? item.progress).clamp(0.0, 1.0);
-  final received = visualProgress != null
-      ? (item.bytesTotal * progress).round()
-      : item.bytesReceived > 0
-      ? item.bytesReceived
-      : (item.bytesTotal * progress).round();
-  final remaining = item.bytesTotal - received;
-  if (remaining <= 0) return null;
+String _formatDownloadStatusLine(BuildContext context, double progress) {
+  final item = context
+      .dependOnInheritedWidgetOfExactType<_DownloadStatusData>()!
+      .item;
+  final base = _formatDownloadProgressLabel(context, item, progress);
+  if (item.speedMBps <= 0 || item.bytesTotal <= 0) return base;
+  final remaining = item.bytesTotal - (item.bytesTotal * progress).round();
+  if (remaining <= 0) return base;
   final seconds = remaining / (item.speedMBps * 1024 * 1024);
-  if (!seconds.isFinite || seconds > 3600) return null;
-  return formatDownloadEtaSeconds(seconds);
+  if (!seconds.isFinite || seconds > 3600) return base;
+  return '$base • ${formatDownloadEtaSeconds(seconds)}';
 }
 
 /// "~45s" or "~1m05s"; rounds first so 119.6 s reads "~2m00s", not "~1m60s".

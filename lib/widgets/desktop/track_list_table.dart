@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
@@ -180,9 +181,9 @@ class _TrackListRow extends TrackTableRow {
 
 class _TrackListTableState extends ConsumerState<TrackListTable> {
   // Selection changes keep the same rows and the table's sort order.
-  late List<TrackTableRow> _rows = _buildRows();
-  late Map<String, int> _indexById;
-  late bool _hasQuality;
+  late TrackTableRows _rows = _buildRows();
+  Map<String, int> get _indexById => _rows.order.positions;
+  bool? _hasQuality;
   late final _albumMark = ValueNotifier<String?>(null)
     ..addListener(() => setState(() {}));
 
@@ -208,21 +209,32 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         !listEquals(widget.tracks, oldWidget.tracks) ||
         !listEquals(widget.ids, oldWidget.ids) ||
         widget.historyForRow != oldWidget.historyForRow) {
-      _rows = _buildRows();
+      _rows = _buildRows(
+        identical(widget.ids, oldWidget.ids) ? _rows.order : null,
+      );
     }
   }
 
-  List<TrackTableRow> _buildRows() {
-    final tracks = widget.tracks;
-    _indexById = {};
-    _hasQuality = false;
-    return List.generate(tracks.length, (i) {
-      final row = _TrackListRow(this, i, tracks[i], widget);
-      _indexById[row.id] = i;
-      _hasQuality |= row.quality?.isNotEmpty ?? false;
-      return row;
-    }, growable: false);
+  TrackTableRows _buildRows([CatalogTrackOrder? order]) {
+    final table = widget;
+    assert(table.tracks.length == table.ids.length);
+    _hasQuality = null;
+    return TrackTableRows(
+      order ?? CatalogTrackOrder(table.ids),
+      (i) => _TrackListRow(this, i, table.tracks[i], table),
+      discAt: (i) => table.tracks[i].discNumber,
+      hasTrailing:
+          table.showRowMenu ||
+          table.rowAction != null ||
+          !table.rowActionPinned,
+    );
   }
+
+  bool get _showQuality =>
+      widget.showQuality ??
+      (_hasQuality ??= widget.tracks.any(
+        (track) => track.audioQuality?.isNotEmpty ?? false,
+      ));
 
   ({
     Widget? leading,
@@ -293,7 +305,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
     final anchor = widget.albumLayout && widget.selectedIds.isEmpty
         ? _albumMark.value
         : widget.historyAnchorId;
-    final index = _indexById[anchor];
+    final index = anchor == null ? null : _indexById[anchor];
     final history = widget.historyForRow;
     if (index != null && history != null) {
       ref.listen(history(widget._sourceIndex(index)), (_, _) {});
@@ -319,7 +331,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           TrackTableColumn.artist,
           if (widget.showAlbum) TrackTableColumn.album,
           // Catalog pages often list no quality before a download.
-          if (widget.showQuality ?? _hasQuality) TrackTableColumn.quality,
+          if (!widget.albumLayout && _showQuality) TrackTableColumn.quality,
           TrackTableColumn.duration,
         ],
         selectedIds: widget.selectedIds,

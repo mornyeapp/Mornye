@@ -1,20 +1,18 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart'
-    show ValueListenable, listEquals, setEquals;
+    show ValueListenable, listEquals, setEquals, visibleForTesting;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'package:flutter/rendering.dart'
-    show
-        OverflowBoxFit,
-        RenderAbstractViewport,
-        RenderSliver,
-        RenderViewportBase;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/album_track_time.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -23,8 +21,8 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/widgets/desktop/clear_of_bars.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_list_cursor.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
@@ -150,6 +148,106 @@ class TrackTableRow {
   final bool explicit;
 }
 
+/// The source already knows its row IDs and whether it has actions.
+/// Materialize a row only on display or when a sort needs its metadata.
+class TrackTableRows extends UnmodifiableListView<TrackTableRow> {
+  factory TrackTableRows(
+    CatalogTrackOrder order,
+    TrackTableRow Function(int) build, {
+    required bool hasTrailing,
+    int? Function(int)? discAt,
+  }) {
+    final cache = List<TrackTableRow?>.filled(order.length, null);
+    return TrackTableRows._(
+      order,
+      hasTrailing,
+      discAt,
+      cache,
+      Iterable.generate(cache.length, (i) => cache[i] ??= build(i)),
+    );
+  }
+
+  TrackTableRows._(
+    this.order,
+    this.hasTrailing,
+    this.discAt,
+    this._cache,
+    super.source,
+  );
+  final CatalogTrackOrder order;
+  final bool hasTrailing;
+  final int? Function(int)? discAt;
+  final List<TrackTableRow?> _cache;
+
+  @visibleForTesting
+  int get materializedCount => _cache.nonNulls.length;
+}
+
+/// Album rows and playback use the record's original, unqualified ID.
+String libraryRecordId(UnifiedLibraryItem item) =>
+    item.historyItem?.id ?? item.localItem?.id ?? item.id;
+
+PlaybackRowKey libraryPlaybackKey(UnifiedLibraryItem item) =>
+    (id: libraryRecordId(item), path: item.filePath);
+
+/// Library songs, albums and folders sort and select by their original metadata.
+/// Format only the cells the table shows or uses as a sort key.
+class LibraryTrackTableRow extends TrackTableRow {
+  LibraryTrackTableRow(
+    this.item,
+    this.mode, {
+    required super.id,
+    super.number,
+    super.disc,
+    super.explicit,
+    super.genre,
+    super.leading,
+    super.titleTrailing,
+    super.favorite,
+    super.onToggleFavorite,
+    this.albumTime,
+    this.showFormat = false,
+  }) : super(
+         title: item.trackName,
+         artist: item.artistName,
+         album: item.albumName,
+       );
+
+  final UnifiedLibraryItem item;
+  final String mode;
+
+  /// Folders keep the table's standard duration and quality labels.
+  final AlbumTrackTime? albumTime;
+  final bool showFormat;
+  late final _format = libraryTrackFileFormat(
+    item.historyItem?.format ?? item.localItem?.format,
+    item.filePath,
+    fileName: item.historyItem?.safFileName,
+  );
+  late final _quality = albumTime == null
+      ? item.qualityForMode(mode)
+      : albumTrackQuality(item.qualityForMode(mode), _format);
+  late final _duration = switch (item.historyItem?.duration ??
+      item.localItem?.duration) {
+    final seconds? when seconds > 0 && albumTime != AlbumTrackTime.hidden =>
+      Duration(seconds: seconds),
+    _ => null,
+  };
+  late final _durationText = albumTime?.label(duration?.inSeconds);
+  late final _playback = mediaItemPlaybackUiProvider(libraryPlaybackKey(item));
+
+  @override
+  String? get fileFormat => showFormat ? _format : null;
+  @override
+  String? get quality => _quality;
+  @override
+  Duration? get duration => _duration;
+  @override
+  String? get durationText => _durationText;
+  @override
+  Provider<MediaPlaybackUi> get playback => _playback;
+}
+
 /// Desktop song list: a header of sortable columns over one row per song.
 ///
 /// Clicking a header sorts by that column, again reverses the order, and a
@@ -267,7 +365,8 @@ class SliverTrackTable extends StatefulWidget {
   State<SliverTrackTable> createState() => _SliverTrackTableState();
 }
 
-class _SliverTrackTableState extends State<SliverTrackTable> {
+class _SliverTrackTableState extends State<SliverTrackTable>
+    with DesktopListCursor<SliverTrackTable> {
   TrackTableSort? _localSort;
 
   // The shown rows, kept while the rows and the applied sort stay the same,
@@ -275,9 +374,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   List<TrackTableRow>? _source;
   TrackTableSort? _sortedBy;
   List<TrackTableRow> _rows = const [];
-  final _order = CatalogTrackSelection<TrackTableRow>((row, _) => row.id);
-  List<String> get _orderedIds => _order.ids;
-  Map<String, int> get _positions => _order.positionsFor(_rows);
+  late CatalogTrackOrder _order;
   bool _hasTrailing = false;
 
   // Album layout: row indexes, with a disc heading (disc set) before each
@@ -288,11 +385,12 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   String? _ownMark;
   String? get _markedId => widget.markedRow?.value ?? _ownMark;
 
-  // A Material computer's row clicked or moved to last: where a Shift range
-  // and the arrow keys start. Rows register their contexts to be scrolled to.
-  String? _cursorId;
-  final _rowContexts = <String, BuildContext>{};
-  VoidCallback? _releaseArrows;
+  @override
+  CatalogTrackOrder get cursorOrder => _order;
+
+  @override
+  double get cursorHeaderHeight =>
+      widget.showHeader ? TrackTableLayout.headerHeightFor(context) : 0;
 
   bool get _keyboardRows =>
       isDesktopPlatform &&
@@ -300,34 +398,26 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
       !widget.albumLayout &&
       !widget.libraryLayout;
 
-  void _claimArrows(bool keyboardRows) {
-    if (keyboardRows == (_releaseArrows != null)) return;
-    _releaseArrows?.call();
-    _releaseArrows = keyboardRows
-        ? DesktopListScope.markArrows(context, _moveCursor) ?? () {}
-        : null;
-  }
-
   void _clickRow(String id, List<String> orderedIds) {
     final keyboardRows = _keyboardRows;
     handleDesktopRowClick(
       id,
       select: (kind) {
         // A Shift range with nothing selected starts at the row clicked last.
-        final cursor = _cursorId;
+        final cursor = cursorId;
         if (keyboardRows &&
             kind == DesktopClick.extend &&
             widget.selectedIds.isEmpty &&
             cursor != null &&
             cursor != id &&
-            _positions.containsKey(cursor)) {
+            _order.positions.containsKey(cursor)) {
           widget.onSelect(cursor, DesktopClick.replace, orderedIds);
         }
         widget.onSelect(id, kind, orderedIds);
       },
       activate: () => widget.onActivate(id),
     );
-    if (keyboardRows) _cursorId = id;
+    if (keyboardRows) cursorId = id;
   }
 
   /// Moves the selection a row up or down from the last row reached, or to
@@ -340,168 +430,31 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     required bool extend,
     BuildContext? from,
   }) {
-    final ids = _orderedIds;
-    if (!mounted || ids.isEmpty || !_keyboardRows) return false;
+    if (!mounted ||
+        !_keyboardRows ||
+        arrow == DesktopArrow.left ||
+        arrow == DesktopArrow.right) {
+      return false;
+    }
     final fromRow = from?.findAncestorWidgetOfExactType<_RowAnchor>();
-    if (from != null && !identical(fromRow?.rows, _rowContexts)) return false;
-    final step = switch (arrow) {
-      DesktopArrow.up => -1,
-      DesktopArrow.down => 1,
-      DesktopArrow.home => -ids.length,
-      DesktopArrow.end => ids.length,
-      DesktopArrow.left || DesktopArrow.right => 0,
-    };
-    if (step == 0) return false;
-    final cursor = _positions[_cursorId];
-    final selected = cursor != null && widget.selectedIds.contains(_cursorId)
-        ? cursor
-        : _firstPosition(widget.selectedIds);
-    if (step.abs() == 1 && selected == null) {
-      final start = _startRow(focused: fromRow?.id);
-      if (start == null) return false;
-      widget.onSelect(start, DesktopClick.replace, ids);
-      _cursorId = start;
-      _reveal(start);
-      return true;
-    }
-    final at = cursor ?? selected ?? -1;
-    final to = at < 0
-        ? (step > 0 ? ids.length - 1 : 0)
-        : (at + step).clamp(0, ids.length - 1);
-    if (extend && at >= 0 && widget.selectedIds.isEmpty) {
-      widget.onSelect(ids[at], DesktopClick.replace, ids);
-    }
-    final id = ids[to];
-    widget.onSelect(
-      id,
-      extend && at >= 0 ? DesktopClick.extend : DesktopClick.replace,
-      ids,
+    if (from != null && !identical(fromRow?.rows, cursorItems)) return false;
+    late final container = ProviderScope.containerOf(context, listen: false);
+    return moveCursor(
+      arrow,
+      extend: extend,
+      focused: fromRow?.id,
+      selected: widget.selectedIds,
+      onSelect: widget.onSelect,
+      playing: (index) {
+        final playback = _rows[index].playback;
+        return playback != null && container.read(playback).isCurrent;
+      },
     );
-    _cursorId = id;
-    // Home goes back to the page's very top, as a wheel does.
-    if (to == 0 && arrow == DesktopArrow.home) scrollListsToStart(context);
-    _reveal(id);
-    return true;
-  }
-
-  /// Where Up and Down start with nothing selected: the [focused] row, else
-  /// the row clicked or reached last, the playing row, or the first row,
-  /// each only where it shows.
-  String? _startRow({String? focused, bool withPlaying = true}) {
-    final positions = _positions;
-    if (focused != null && positions.containsKey(focused)) return focused;
-    final container = ProviderScope.containerOf(context, listen: false);
-    String? cursor;
-    String? playing;
-    String? first;
-    var firstTop = double.infinity;
-    for (final MapEntry(key: id, value: built) in _rowContexts.entries) {
-      final box = built.mounted ? built.findRenderObject() : null;
-      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
-      final index = positions[id];
-      if (index == null) continue;
-      final center = box.localToGlobal(box.size.center(Offset.zero));
-      if (!clickReaches(built, box, center)) continue;
-      if (id == _cursorId) cursor = id;
-      final playback = withPlaying ? _rows[index].playback : null;
-      if (playback != null && container.read(playback).isCurrent) {
-        playing = id;
-      }
-      final top = box.localToGlobal(Offset.zero).dy;
-      if (top < firstTop) {
-        firstTop = top;
-        first = id;
-      }
-    }
-    return cursor ?? playing ?? first;
-  }
-
-  int? _firstPosition(Iterable<String> ids) {
-    final positions = _positions;
-    int? first;
-    for (final id in ids) {
-      final index = positions[id];
-      if (index == 0) return index;
-      if (index != null && (first == null || index < first)) first = index;
-    }
-    return first;
-  }
-
-  /// The row Tab enters the table on: the first selected one that is built,
-  /// else the one reached last or the first one, where it shows.
-  BuildContext? _tabEntry() {
-    final first = _firstPosition(
-      _rowContexts.keys.where(
-        (id) => widget.selectedIds.contains(id) && _rowContexts[id]!.mounted,
-      ),
-    );
-    return _rowContexts[first == null
-        ? _startRow(withPlaying: false)
-        : _orderedIds[first]];
   }
 
   BuildContext? _rowOf(BuildContext control) {
     final row = control.findAncestorStateOfType<_RowAnchorState>();
-    return identical(row?.widget.rows, _rowContexts) ? row!.context : null;
-  }
-
-  // The row to scroll into view after this frame.
-  String? _revealId;
-
-  void _reveal(String id) {
-    final pending = _revealId != null;
-    _revealId = id;
-    if (!pending) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _revealNow(0));
-    }
-  }
-
-  // Measured by hand: the viewport's reveal offsets miss the table's pinned
-  // header inside its group, so a row would stay under it or past the end.
-  void _revealNow(int pass) {
-    final id = _revealId;
-    final positions = _positions;
-    final to = positions[id];
-    final target = _rowContexts[id];
-    // The row itself, or one built row to count whole rows from.
-    final measured = [
-      if (target != null) MapEntry(id!, target),
-      ..._rowContexts.entries,
-    ];
-    for (final MapEntry(key: builtId, value: built) in measured) {
-      if (!mounted || to == null) break;
-      final box = built.mounted ? built.findRenderObject() : null;
-      final at = positions[builtId];
-      if (box is! RenderBox || !box.attached || !box.hasSize || at == null) {
-        continue;
-      }
-      final viewport = RenderAbstractViewport.maybeOf(box);
-      if (viewport is! RenderViewportBase) break;
-      // The viewport's own child holding the row.
-      RenderObject? sliver = box;
-      while (sliver != null && sliver.parent != viewport) {
-        sliver = sliver.parent;
-      }
-      if (sliver is! RenderSliver) break;
-      // Pinned bars before the table cover its start, then its own header.
-      final shown = scrollClearOfBars(
-        built,
-        offset: (to - at) * box.size.height,
-        topRoom:
-            sliver.constraints.overlap +
-            (widget.showHeader ? TrackTableLayout.headerHeightFor(context) : 0),
-      );
-      // Counted from another row, or held at the list's end until the room
-      // for a selection bar arrives: measure again next frame.
-      if ((builtId != id || !shown) && pass < 4) {
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => _revealNow(pass + 1),
-        );
-        return;
-      }
-      break;
-    }
-    _revealId = null;
+    return identical(row?.widget.rows, cursorItems) ? row!.context : null;
   }
 
   TrackTableSort? get _sort => widget.onSort == null ? _localSort : widget.sort;
@@ -524,7 +477,6 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   @override
   void dispose() {
     widget.markedRow?.removeListener(_sharedMarkChanged);
-    _releaseArrows?.call();
     super.dispose();
   }
 
@@ -559,25 +511,32 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     _rows = sort == null
         ? rows
         : [for (final i in _sortOrder(rows, sort)) rows[i]];
-    _order.update(_rows);
-    _hasTrailing = _rows.any(
-      (row) => row.trailing != null || row.pinned != null,
-    );
+    _order = switch (_rows) {
+      TrackTableRows(:final order) => order,
+      _ => CatalogTrackOrder([for (final row in _rows) row.id]),
+    };
+    _hasTrailing = rows is TrackTableRows
+        ? rows.hasTrailing
+        : rows.any((row) => row.trailing != null || row.pinned != null);
     _albumEntries = null;
   }
 
   static List<({int row, int? disc})> _discEntries(List<TrackTableRow> rows) {
-    final discs = [
-      for (final row in rows) (row.disc ?? 1) < 1 ? 1 : row.disc ?? 1,
-    ];
-    var headed = discs.toSet().length > 1;
-    for (var i = 1; headed && i < discs.length; i++) {
-      if (discs[i] < discs[i - 1]) headed = false;
+    final discAt = rows is TrackTableRows ? rows.discAt : null;
+    final headings = <int, int>{};
+    var last = 0;
+    for (var i = 0; i < rows.length; i++) {
+      final number = discAt == null ? rows[i].disc : discAt(i);
+      final disc = math.max(number ?? 1, 1);
+      if (disc < last) return const [];
+      if (disc != last) headings[i] = disc;
+      last = disc;
     }
+    // A single disc uses the row indexes directly.
+    if (headings.length < 2) return const [];
     return [
       for (var i = 0; i < rows.length; i++) ...[
-        if (headed && (i == 0 || discs[i] != discs[i - 1]))
-          (row: i, disc: discs[i]),
+        if (headings[i] case final disc?) (row: i, disc: disc),
         (row: i, disc: null),
       ],
     ];
@@ -602,13 +561,13 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   bool _activateMarkedRow() {
     final id = _markedId;
     if (!mounted || id == null || widget.selectedIds.isNotEmpty) return false;
-    if (!_orderedIds.contains(id)) return false;
+    if (!_order.positions.containsKey(id)) return false;
     widget.onActivate(id);
     return true;
   }
 
   void _clickAlbumRow(String id) {
-    final orderedIds = _orderedIds;
+    final orderedIds = _order;
     handleDesktopRowMarkClick(
       id,
       select: (kind) {
@@ -633,6 +592,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   Widget _buildAlbumList() {
     final rows = _rows;
     final entries = _albumEntries ??= _discEntries(rows);
+    final count = entries.isEmpty ? rows.length : entries.length;
     final albumArtist = widget.albumArtist?.trim().toLowerCase();
     final onContextMenu = widget.onContextMenu;
     final focus = DesktopListScope.focusOf(context);
@@ -647,10 +607,10 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
               end: TrackTableLayout.albumListInset,
             ),
       sliver: SliverList.builder(
-        itemCount: entries.length,
+        itemCount: count,
         itemBuilder: (context, index) {
-          final entry = entries[index];
-          if (entry.disc case final disc?) {
+          final entry = entries.isEmpty ? null : entries[index];
+          if (entry?.disc case final disc?) {
             final key = ValueKey('disc-$disc');
             return compact
                 ? _AlbumDiscHeading(key: key, disc: disc)
@@ -660,7 +620,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
                     child: _AlbumDiscHeading(disc: disc),
                   );
           }
-          final row = rows[entry.row];
+          final row = rows[entry?.row ?? index];
           final artist = row.displayArtist?.trim();
           return SongDragSource(
             key: ValueKey(row.id),
@@ -674,8 +634,8 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
                   ? null
                   : artist,
               last:
-                  index == entries.length - 1 ||
-                  entries[index + 1].disc != null,
+                  index == count - 1 ||
+                  (entry != null && entries[index + 1].disc != null),
               compact: compact,
               selected: _albumRowSelected(row.id),
               focus: focus,
@@ -782,7 +742,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   @override
   Widget build(BuildContext context) {
     _updateRows();
-    _claimArrows(_keyboardRows);
+    claimArrows(_keyboardRows, _moveCursor);
     if (widget.albumLayout) return _buildAlbumList();
     final table = _buildTable();
     if (widget.libraryLayout || context.isMornye) return table;
@@ -980,7 +940,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
                     selected: widget.selectedIds.contains(row.id),
                     current: current,
                     playing: playing,
-                    onTap: () => _clickRow(row.id, _orderedIds),
+                    onTap: () => _clickRow(row.id, _order),
                     onContextMenu: widget.onContextMenu == null
                         ? null
                         : (position) => widget.onContextMenu!(row.id, position),
@@ -1028,7 +988,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
               return _RowAnchor(
                 key: ValueKey(row.id),
                 id: row.id,
-                rows: _rowContexts,
+                rows: cursorItems,
                 child: item,
               );
             }),
@@ -1041,7 +1001,11 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   /// The rows a keyboard reaches are one Tab stop; the arrow keys move
   /// between them.
   Widget _rowTabStop(bool keyboardRows, Widget rows) => keyboardRows
-      ? ListTabStop(itemOf: _rowOf, entry: _tabEntry, child: rows)
+      ? ListTabStop(
+          itemOf: _rowOf,
+          entry: () => cursorTabEntry(widget.selectedIds),
+          child: rows,
+        )
       : rows;
 
   /// Material rows sit on one group surface, as a settings group does;

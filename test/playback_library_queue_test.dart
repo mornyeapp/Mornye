@@ -23,7 +23,38 @@ class _ExternalSettings extends SettingsNotifier {
   AppSettings build() => const AppSettings(playerMode: 'external');
 }
 
-class _Handler extends Fake implements MusicPlayerHandler {}
+class _Handler extends Fake implements MusicPlayerHandler {
+  late PlayableMedia first;
+  late PlaybackQueueLoader load;
+
+  @override
+  Future<void> playWithQueue(
+    PlayableMedia song,
+    PlaybackQueueLoader load,
+  ) async {
+    first = song;
+    this.load = load;
+  }
+}
+
+class _Song extends LocalLibraryItem {
+  _Song(int i)
+    : super(
+        id: '$i',
+        trackName: 'Song $i',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: '/music/$i.flac',
+        scannedAt: DateTime.utc(2026),
+      );
+
+  int reads = 0;
+  @override
+  String get trackName {
+    reads++;
+    return super.trackName;
+  }
+}
 
 class _Remote extends Fake implements RemotePlayback {
   final calls = <(String, int)>[];
@@ -39,6 +70,8 @@ class _Remote extends Fake implements RemotePlayback {
 
 class _Player extends MusicPlayerController {
   final calls = <(String, int)>[];
+  final handler = _Handler();
+  Future<MusicPlayerHandler?>? delayed;
 
   /// A chosen device takes the songs before it plays in this one's place,
   /// so [remote] stays null.
@@ -46,7 +79,8 @@ class _Player extends MusicPlayerController {
   RemotePlayback? pickTarget;
 
   @override
-  Future<MusicPlayerHandler?> ensureInitialized() async => _Handler();
+  Future<MusicPlayerHandler?> ensureInitialized() =>
+      delayed ?? Future.value(handler);
 
   @override
   Future<void> playAll(
@@ -231,6 +265,65 @@ void main() {
       expect(reads, 0);
     },
   );
+
+  test(
+    'long local queues prepare one song before playback and retain order',
+    () async {
+      final songs = List.generate(3000, _Song.new);
+      await container
+          .read(playbackProvider.notifier)
+          .playLocalLibraryQueue(songs, startItem: songs[2178]);
+      int reads() => songs.fold(0, (n, song) => n + song.reads);
+      expect(reads(), 1);
+      expect(player.handler.first.id, '2178');
+      final result = await player.handler.load(Completer<void>().future);
+      expect(result!.index, 2178);
+      expect(result.items.map((song) => song.id), songs.map((song) => song.id));
+      expect(result.items[result.index], same(player.handler.first));
+      expect(reads(), 3000);
+    },
+  );
+
+  test('a newer library tap wins while the player starts', () async {
+    final controller = container.read(playbackProvider.notifier);
+    final first = song('a').localItem!;
+    final last = song('b').localItem!;
+    final gate = Completer<MusicPlayerHandler?>();
+    player.delayed = gate.future;
+    final pending = controller.playLocalLibraryQueue([first], startItem: first);
+    player.delayed = null;
+    await controller.playLocalLibraryQueue([last], startItem: last);
+    gate.complete(player.handler);
+    await pending;
+    expect(player.calls, [('b', 0)]);
+  });
+
+  test('cancelling a long local queue stops between batches', () async {
+    final songs = List.generate(3000, _Song.new);
+    await container
+        .read(playbackProvider.notifier)
+        .playLocalLibraryQueue(songs, startItem: songs.last);
+    final cancelled = Completer<void>();
+    final pending = player.handler.load(cancelled.future);
+    await Future<void>.delayed(Duration.zero);
+    cancelled.complete();
+    expect(await pending, isNull);
+    expect(
+      songs.where((song) => song.reads > 0).length,
+      inInclusiveRange(2, 513),
+    );
+  });
+
+  test('a remote player gets the long local queue in one command', () async {
+    final songs = List.generate(1100, _Song.new);
+    final remote = _Remote();
+    player.pickTarget = remote;
+    await container
+        .read(playbackProvider.notifier)
+        .playLocalLibraryQueue(songs, startItem: songs[600]);
+    expect(remote.calls, [(songs.map((song) => song.id).join(' '), 600)]);
+    expect(player.calls, isEmpty);
+  });
 
   // Blank paths are skipped and the start item keeps its place among the
   // playable rows. The built-in player plays CUE tracks.
