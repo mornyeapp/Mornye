@@ -66,12 +66,15 @@ class AudiobookCover extends StatelessWidget {
         dimension: size,
         child: cover == null
             ? AudiobookTitleCover(book: book, size: size)
-            : LocalOrNetworkCoverImage(
-                url: cover,
-                localCacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
-                    .round(),
-                placeholder: (_) =>
-                    ColoredBox(color: colorScheme.surfaceContainerHighest),
+            : settledDecodeLayout(
+                (context, square) => LocalOrNetworkCoverImage(
+                  url: cover,
+                  localCacheWidth:
+                      (square.maxWidth * MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                  placeholder: (_) =>
+                      ColoredBox(color: colorScheme.surfaceContainerHighest),
+                ),
               ),
       ),
     );

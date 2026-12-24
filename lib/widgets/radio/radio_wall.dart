@@ -21,7 +21,6 @@ import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/radio/radio_station_cards.dart';
 import 'package:mornye/widgets/radio/radio_station_logo.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
-import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// What the wall shows: the listener's stations, the ones played lately, or
 /// the chosen country's popular ones of a genre (all of them when [genre]
@@ -228,33 +227,23 @@ class _RadioLogoWallState extends ConsumerState<RadioLogoWall> {
       idOf: (station) => station.id,
       before: _order,
     );
-    return SliverLayoutInfoBuilder<double>(
-      select: (constraints) => constraints.crossAxisExtent,
-      builder: (context, width) {
-        final layout = MediaWallLayout.of(
-          width,
-          rtl: Directionality.of(context) == TextDirection.rtl,
-        );
-        return SliverGrid.builder(
-          gridDelegate: MediaWallDelegate(layout),
-          itemCount: order.length,
-          itemBuilder: (context, index) {
-            widget.onReached?.call(index);
-            final station = order[index];
-            return _WallTile(
-              // The large tile keeps its place as its station changes.
-              key: index == 0
-                  ? const ValueKey('radio-wall-lead')
-                  : ValueKey(station.id),
-              station: station,
-              among: order,
-              size: layout.extentOf(index),
-              large: index == 0 && layout.hasLarge,
-              inRecents: widget.inRecents,
-            );
-          },
-        );
-      },
+    final inRecents = widget.inRecents;
+    return SliverMediaWall(
+      key: ValueKey(inRecents),
+      items: order,
+      // Stations are equal by id; an edited one is another object.
+      isSame: identical,
+      onReached: widget.onReached,
+      tile: (station, place) => _WallTile(
+        // The large tile keeps its place as its station changes.
+        key: place.lead
+            ? const ValueKey('radio-wall-lead')
+            : ValueKey(station.id),
+        station: station,
+        among: () => _order,
+        large: place.large,
+        inRecents: inRecents,
+      ),
     );
   }
 }
@@ -266,14 +255,14 @@ class _WallTile extends ConsumerWidget {
     super.key,
     required this.station,
     required this.among,
-    required this.size,
     required this.large,
     required this.inRecents,
   });
 
   final RadioStation station;
-  final List<RadioStation> among;
-  final double size;
+
+  /// The wall's stations now, which Next and Previous go through.
+  final ValueGetter<List<RadioStation>> among;
   final bool large;
   final bool inRecents;
 
@@ -291,7 +280,7 @@ class _WallTile extends ConsumerWidget {
       context,
       ref,
       station,
-      among: among,
+      among: among(),
       current: current,
     );
     void menu(Offset position) => unawaited(
@@ -316,11 +305,13 @@ class _WallTile extends ConsumerWidget {
           large: large,
           onTap: play,
           onMenu: menu,
-          artwork: RadioStationArtwork(
+          artwork: LayoutBuilder(
             key: ValueKey(station.id),
-            station: station,
-            size: size,
-            borderRadius: mediaWallRadius(context, large: large),
+            builder: (context, square) => RadioStationArtwork(
+              station: station,
+              size: square.maxWidth,
+              borderRadius: mediaWallRadius(context, large: large),
+            ),
           ),
           mark: large
               ? MediaLeadPill(

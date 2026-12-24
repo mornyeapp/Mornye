@@ -151,19 +151,18 @@ class PodcastArtwork extends StatelessWidget {
     final link = url;
     if (link == null || !link.startsWith('http')) return placeholder(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final side = size ?? constraints.biggest.shortestSide;
-        return CachedCoverImage(
-          imageUrl: link,
-          width: size,
-          height: size,
-          borderRadius: radius,
-          memCacheWidth: side.isFinite ? (side * ratio).round() : null,
-          placeholder: (context, _) => placeholder(context),
-          errorWidget: (context, _, _) => placeholder(context),
-        );
-      },
+    Widget cover(double side) => CachedCoverImage(
+      imageUrl: link,
+      width: size,
+      height: size,
+      borderRadius: radius,
+      memCacheWidth: side.isFinite ? (side * ratio).round() : null,
+      placeholder: (context, _) => placeholder(context),
+      errorWidget: (context, _, _) => placeholder(context),
+    );
+    if (size case final size?) return cover(size);
+    return settledDecodeLayout(
+      (context, constraints) => cover(constraints.biggest.shortestSide),
     );
   }
 }

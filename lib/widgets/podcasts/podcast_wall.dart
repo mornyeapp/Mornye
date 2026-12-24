@@ -11,7 +11,6 @@ import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
 import 'package:mornye/widgets/radio/media_wall.dart';
-import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// The Podcasts page on a computer: the listener's own shows, the popular
 /// ones and the categories in a column at the start, and what is chosen as
@@ -233,23 +232,10 @@ class PodcastCoverWall extends StatelessWidget {
   final List<PodcastWallShow> shows;
 
   @override
-  Widget build(BuildContext context) => SliverLayoutInfoBuilder<double>(
-    select: (constraints) => constraints.crossAxisExtent,
-    builder: (context, width) {
-      final layout = MediaWallLayout.of(
-        width,
-        rtl: Directionality.of(context) == TextDirection.rtl,
-      );
-      return SliverGrid.builder(
-        gridDelegate: MediaWallDelegate(layout),
-        itemCount: shows.length,
-        itemBuilder: (context, index) => _ShowTile(
-          key: ValueKey(shows[index].feedUrl),
-          show: shows[index],
-          large: index == 0 && layout.hasLarge,
-        ),
-      );
-    },
+  Widget build(BuildContext context) => SliverMediaWall(
+    items: shows,
+    tile: (show, place) =>
+        _ShowTile(key: ValueKey(show.feedUrl), show: show, large: place.large),
   );
 }
 

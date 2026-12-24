@@ -356,11 +356,10 @@ class _RadioStationArtworkState extends State<RadioStationArtwork> {
         color: look.fill,
         child: Padding(
           padding: EdgeInsets.all(inset),
-          // Station icons are logos of any shape; none is cropped.
+          // Station icons are logos of any shape; none is cropped. The tile
+          // gives the size, so a resize does not decode at every width.
           child: CachedCoverImage(
             imageUrl: url,
-            width: dimension - 2 * inset,
-            height: dimension - 2 * inset,
             fit: BoxFit.contain,
             placeholder: (_, _) => ColoredBox(color: look.fill),
             errorWidget: (_, _, _) => mark,

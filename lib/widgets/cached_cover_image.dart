@@ -91,7 +91,7 @@ class CachedCoverImage extends StatelessWidget {
     }
     // Grid cells size their children through constraints rather than explicit
     // width/height. Use those bounds for decoding as well as explicit sizes.
-    return _decodeLayout(_buildImage);
+    return settledDecodeLayout(_buildImage);
   }
 
   Widget _buildImage(BuildContext context, BoxConstraints constraints) {
@@ -267,7 +267,7 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
     if (localCacheWidth != null || localCacheHeight != null) {
       return _buildLocalImage(context, file, const BoxConstraints());
     }
-    return _decodeLayout(
+    return settledDecodeLayout(
       (context, constraints) => _buildLocalImage(context, file, constraints),
     );
   }
@@ -410,7 +410,8 @@ class _LocalImageFadeState extends State<_LocalImageFade> {
 /// Builds a cover with the constraints it decodes for. On desktop a pane
 /// resizes across many frames, so a cover keeps its decode while its cell
 /// shrinks or grows a little and decodes again once the size settles.
-Widget _decodeLayout(
+/// Its box must be tight: the constraints may lag behind the cell.
+Widget settledDecodeLayout(
   Widget Function(BuildContext context, BoxConstraints constraints) builder,
 ) => isDesktopPlatform
     ? _SettledDecodeLayout(builder: builder)

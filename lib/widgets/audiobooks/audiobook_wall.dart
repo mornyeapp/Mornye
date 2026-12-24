@@ -23,7 +23,6 @@ import 'package:mornye/widgets/radio/media_wall.dart';
 import 'package:mornye/widgets/radio/radio_common.dart' show radioHeadingInset;
 import 'package:mornye/widgets/radio/radio_station_cards.dart'
     show RadioOnAirMark;
-import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// The Audiobooks page on a computer: the started books, all of them and
 /// their authors in a column at the start, and what is chosen as a wall of
@@ -197,24 +196,13 @@ class _AudiobookCoverWallState extends State<AudiobookCoverWall> {
             idOf: (book) => book.id,
             before: _order,
           );
-    return SliverLayoutInfoBuilder<double>(
-      select: (constraints) => constraints.crossAxisExtent,
-      builder: (context, width) {
-        final layout = MediaWallLayout.of(
-          width,
-          rtl: Directionality.of(context) == TextDirection.rtl,
-        );
-        return SliverGrid.builder(
-          gridDelegate: MediaWallDelegate(layout),
-          itemCount: order.length,
-          itemBuilder: (context, index) => _BookTile(
-            key: ValueKey('audiobook:${order[index].id}'),
-            book: order[index],
-            size: layout.extentOf(index),
-            large: index == 0 && layout.hasLarge,
-          ),
-        );
-      },
+    return SliverMediaWall(
+      items: order,
+      tile: (book, place) => _BookTile(
+        key: ValueKey('audiobook:${book.id}'),
+        book: book,
+        large: place.large,
+      ),
     );
   }
 }
@@ -222,15 +210,9 @@ class _AudiobookCoverWallState extends State<AudiobookCoverWall> {
 /// One cover of the wall. The pointer or the keyboard over it shows the
 /// title, what is left, and Play; a click opens the book.
 class _BookTile extends ConsumerWidget {
-  const _BookTile({
-    super.key,
-    required this.book,
-    required this.size,
-    required this.large,
-  });
+  const _BookTile({super.key, required this.book, required this.large});
 
   final Audiobook book;
-  final double size;
   final bool large;
 
   @override
@@ -284,10 +266,12 @@ class _BookTile extends ConsumerWidget {
           large: large,
           onTap: open,
           onMenu: menu,
-          artwork: AudiobookCover(
-            book: book,
-            size: size,
-            radius: radius.topLeft.x,
+          artwork: LayoutBuilder(
+            builder: (context, square) => AudiobookCover(
+              book: book,
+              size: square.maxWidth,
+              radius: radius.topLeft.x,
+            ),
           ),
           mark: _mark(
             context,

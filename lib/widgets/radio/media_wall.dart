@@ -14,6 +14,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
     show contextMenuOriginOf;
 import 'package:mornye/widgets/desktop/control_cursor.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/kept_builder.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -207,6 +208,10 @@ class _MediaWallTileState extends State<MediaWallTile> {
                 children: [
                   AnimatedSwitcher(
                     duration: fade.duration * 2,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
                     child: widget.artwork,
                   ),
                   if (widget.mark case final mark?)
@@ -400,19 +405,68 @@ class MediaWallLayout extends SliverGridLayout {
   }
 }
 
-class MediaWallDelegate extends SliverGridDelegate {
-  const MediaWallDelegate(this.layout);
+class _MediaWallDelegate extends SliverGridDelegate {
+  const _MediaWallDelegate({required this.rtl});
 
-  final MediaWallLayout layout;
-
-  @override
-  SliverGridLayout getLayout(SliverConstraints constraints) => layout;
+  final bool rtl;
 
   @override
-  bool shouldRelayout(MediaWallDelegate oldDelegate) =>
-      oldDelegate.layout.width != layout.width ||
-      oldDelegate.layout.columns != layout.columns ||
-      oldDelegate.layout.rtl != layout.rtl;
+  SliverGridLayout getLayout(SliverConstraints constraints) =>
+      MediaWallLayout.of(constraints.crossAxisExtent, rtl: rtl);
+
+  @override
+  bool shouldRelayout(_MediaWallDelegate oldDelegate) => oldDelegate.rtl != rtl;
+}
+
+/// Where a tile of the wall stands: whether it leads, and is [large] there.
+typedef MediaWallPlace = ({bool lead, bool large});
+
+/// [items] in a [MediaWallLayout]. A resize moves and sizes their tiles
+/// without building them again, so a tile that needs its side lays out for it.
+class SliverMediaWall<T extends Object> extends StatelessWidget {
+  const SliverMediaWall({
+    super.key,
+    required this.items,
+    required this.tile,
+    this.isSame,
+    this.onReached,
+  });
+
+  final List<T> items;
+
+  /// The tile of an item. It is kept while the item stays in its place, so
+  /// it may take nothing else that changes.
+  final Widget Function(T item, MediaWallPlace place) tile;
+
+  /// Whether two items look the same, for a [T] whose equality leaves out
+  /// something the tile shows; null takes `==`.
+  final bool Function(T a, T b)? isSame;
+
+  /// Told the index of each tile as it is built.
+  final ValueChanged<int>? onReached;
+
+  @override
+  Widget build(BuildContext context) => SliverLayoutInfoBuilder<bool>(
+    select: (constraints) =>
+        MediaWallLayout.of(constraints.crossAxisExtent).hasLarge,
+    builder: (context, hasLarge) => SliverGrid.builder(
+      gridDelegate: _MediaWallDelegate(
+        rtl: Directionality.of(context) == TextDirection.rtl,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        onReached?.call(index);
+        final item = items[index];
+        final place = (lead: index == 0, large: hasLarge && index == 0);
+        return KeptBuilder(
+          inputs: (item, place),
+          isSame: (a, b) =>
+              a.$2 == b.$2 && (isSame?.call(a.$1, b.$1) ?? a.$1 == b.$1),
+          builder: () => tile(item, place),
+        );
+      },
+    ),
+  );
 }
 
 /// [items] with [lead] first. Given the order from [before], every item
@@ -559,7 +613,9 @@ class MediaWallSkeleton extends StatelessWidget {
       final layout = MediaWallLayout.of(width);
       final count = layout.hasLarge ? 1 + (layout.columns - 2) * 2 : 0;
       return SliverGrid.builder(
-        gridDelegate: MediaWallDelegate(layout),
+        gridDelegate: _MediaWallDelegate(
+          rtl: Directionality.of(context) == TextDirection.rtl,
+        ),
         itemCount: count + layout.columns * 3,
         itemBuilder: (context, index) => ShimmerLoading(
           child: SkeletonBox(
