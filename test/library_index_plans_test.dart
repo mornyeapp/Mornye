@@ -468,6 +468,30 @@ void main() {
     }
   });
 
+  test('looking up a playlist seeks its songs in the downloads', () async {
+    await _seed();
+    final history = await HistoryDatabase.instance.database;
+    recording = true;
+    await HistoryDatabase.instance.findExistingTracks([
+      for (var index = 0; index < 80; index++)
+        HistoryLookupRequest(
+          spotifyId: 'track$index',
+          isrc: 'USBBB26$index',
+          trackName: 'Song $index',
+          artistName: 'Artist',
+        ),
+    ]);
+    recording = false;
+    final plan = (await _plans({
+      history: statements[history]!,
+    })).values.single.split('\n');
+    expect(plan.where((detail) => detail.startsWith('SCAN h')), isEmpty);
+    expect(
+      plan.where((detail) => detail.startsWith('SEARCH h USING INDEX')),
+      hasLength(4),
+    );
+  });
+
   test(
     'an album artist page seeks its albums instead of scanning the Library',
     () async {
