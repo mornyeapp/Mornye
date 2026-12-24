@@ -15,6 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- With several computers paired to a phone, each of them gets the covers of the phone's songs and can play them, not only the computer the phone last played on.
 - **App icon**: On Android and iPhone, choosing another app icon in *Settings > Appearance* had no effect in 5.6.0, and the Christmas icon did not appear. Both work again.
 
 ## [5.6.0] - 2026-12-24

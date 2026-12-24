@@ -11,6 +11,7 @@ import 'package:mornye/services/link/features/link_phone_library.dart';
 import 'package:mornye/services/link/features/link_phone_library_sync.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/features/link_upload_transcode.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_permissions.dart';
@@ -48,6 +49,32 @@ final _revisionProvider =
     NotifierProvider<_RevisionNotifier, LinkPhoneLibraryRevision>(
       _RevisionNotifier.new,
     );
+
+const _otherServer = LinkServerRecord(
+  serverId: 'server-2',
+  name: 'MacBook Air',
+  connectionId: 'conn-2',
+  address: 'https://192.0.2.11:8443',
+  fingerprint: 'ef:01',
+);
+
+/// This phone with [clients] paired.
+class _Paired extends LinkClientController {
+  _Paired(this.clients);
+
+  final List<FakeLinkClient> clients;
+
+  @override
+  LinkClientState build() => LinkClientState(
+    loaded: true,
+    servers: [for (final client in clients) client.server],
+    activeServerId: clients.first.server.serverId,
+  );
+
+  @override
+  LinkClientApi? clientFor(String serverId) =>
+      clients.where((client) => client.server.serverId == serverId).firstOrNull;
+}
 
 void main() {
   late Directory dir;
@@ -1194,6 +1221,7 @@ void main() {
 
     ProviderContainer container(
       FakeLibraryRows rows, {
+      List<FakeLinkClient>? paired,
       LinkPhoneOptions options = const LinkPhoneOptions(loaded: true),
       LinkComputerPermissions computers = const LinkComputerPermissions(
         loaded: true,
@@ -1211,11 +1239,90 @@ void main() {
           linkComputerPermissionsProvider.overrideWith(
             () => LinkComputerPermissionsNotifier(initial: computers),
           ),
+          if (paired != null)
+            linkClientControllerProvider.overrideWith(() => _Paired(paired)),
         ],
       );
       addTearDown(container.dispose);
       return container;
     }
+
+    FakeLinkClient computer([LinkServerRecord server = linkTestServer]) =>
+        FakeLinkClient(
+          server: server,
+          onGet: (op, _) => op == LinkOps.phoneCovers
+              ? {'ids': <String>[]}
+              : {'version': null},
+        );
+
+    test('every paired computer gets the songs and their covers', () async {
+      final cover = jpeg('cover.jpg', 400);
+      final active = computer();
+      final other = computer(_otherServer);
+      final sharedPhone = computer(_otherServer.copyWith(platform: 'android'));
+      final phone = container(
+        FakeLibraryRows([
+          linkLocalRow(_uri(0), {'format': 'flac', 'coverPath': cover}),
+        ]),
+        paired: [active, other],
+      );
+      phone.read(linkActiveClientProvider.notifier).set(active);
+      phone.listen(linkPhoneLibrariesProvider, (_, _) {});
+      phone.listen(linkPhoneLibraryProvider, (_, _) {});
+      await until(() => pages(active).isNotEmpty && pages(other).isNotEmpty);
+      for (final client in [active, other]) {
+        expect(pages(client).single['total'], 1);
+        final covers = client.posts
+            .where((post) => post.op == LinkOps.phoneCovers)
+            .single;
+        expect(covers.body['covers'], hasLength(1));
+      }
+
+      final alone = container(_uriRows(1), paired: [sharedPhone]);
+      alone.listen(linkPhoneLibrariesProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(sharedPhone.gets, isEmpty);
+    });
+
+    test('playing on another computer sends no list again', () async {
+      final active = computer();
+      final other = computer(_otherServer);
+      final phone = container(_uriRows(2), paired: [active, other]);
+      phone.read(linkActiveClientProvider.notifier).set(active);
+      phone.listen(linkPhoneLibrariesProvider, (_, _) {});
+      phone.listen(linkPhoneLibraryProvider, (_, _) {});
+      await until(() => pages(active).isNotEmpty && pages(other).isNotEmpty);
+      final publisher = phone.read(
+        linkPhoneLibraryForProvider(_otherServer.serverId),
+      );
+
+      phone.read(linkActiveClientProvider.notifier).set(other);
+      await pumpEventQueue();
+      expect(phone.read(linkPhoneLibraryProvider), same(publisher));
+      expect(pages(active), hasLength(1));
+      expect(pages(other), hasLength(1));
+    });
+
+    test('a computer kept from the songs gets none of them', () async {
+      final active = computer();
+      final other = computer(_otherServer);
+      final phone = container(
+        _uriRows(2),
+        paired: [active, other],
+        computers: LinkComputerPermissions(
+          loaded: true,
+          stored: {
+            _otherServer.serverId: [LinkPermission.player.wire],
+          },
+        ),
+      );
+      phone.read(linkActiveClientProvider.notifier).set(active);
+      phone.listen(linkPhoneLibrariesProvider, (_, _) {});
+      await until(() => pages(active).isNotEmpty && pages(other).isNotEmpty);
+      expect(pages(active).single['total'], 2);
+      expect(pages(other).single['total'], 0);
+      expect(pages(other).single['songs'], isEmpty);
+    });
 
     test('waits for what the computer may do', () async {
       final phone = container(

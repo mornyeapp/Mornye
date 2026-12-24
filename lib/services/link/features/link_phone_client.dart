@@ -27,12 +27,12 @@ final linkPhoneClientProvider = Provider<LinkClientApi?>((ref) {
 /// Look up an exact host even when another one is selected for playback.
 final linkPairedClientProvider = Provider.autoDispose
     .family<LinkClientApi?, String>((ref, serverId) {
-      return ref.watch(linkClientForServerProvider(serverId)) ??
-          ref.watch(
+      return ref.watch(
             linkPhoneClientProvider.select(
               (active) => active?.server.serverId == serverId ? active : null,
             ),
-          );
+          ) ??
+          ref.watch(linkClientForServerProvider(serverId));
     });
 
 /// The connection state of [linkPhoneClientProvider]'s session.
