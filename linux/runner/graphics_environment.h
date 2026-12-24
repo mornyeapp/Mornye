@@ -6,6 +6,36 @@
 #include <fstream>
 #include <string>
 
+// #1226: the 5.6 window turned black between redraws on Zorin OS.
+// Keep GTK's frame and the single-sample renderer there. Other Ubuntu
+// derivatives share ID_LIKE, so match only the distribution's own ID.
+inline bool is_zorin_os(std::istream& release) {
+  std::string line;
+  while (std::getline(release, line)) {
+    if (line.compare(0, 3, "ID=") == 0) {
+      return line == "ID=zorin" || line == "ID=\"zorin\"" ||
+             line == "ID='zorin'";
+    }
+  }
+  return false;
+}
+
+struct WindowGraphics {
+  bool impeller;
+  bool system_title_bar;
+};
+
+inline WindowGraphics window_graphics(bool zorin, bool nvidia,
+                                      const char* impeller,
+                                      const char* title_bar) {
+  bool use_impeller = !zorin && !nvidia;
+  if (impeller && std::strcmp(impeller, "1") == 0) use_impeller = true;
+  if (impeller && std::strcmp(impeller, "0") == 0) use_impeller = false;
+  const bool system = title_bar && std::strcmp(title_bar, "system") == 0;
+  const bool app = title_bar && std::strcmp(title_bar, "app") == 0;
+  return {use_impeller, system || (zorin && !app)};
+}
+
 // On 620.85.02 NVIDIA also corrupts the non-Impeller renderer. Select Mesa
 // before GTK opens a display, respecting explicit renderer choices.
 inline void configure_graphics(const char* driver_version, const char* mesa) {

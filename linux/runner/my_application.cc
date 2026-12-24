@@ -14,6 +14,7 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "graphics_environment.h"
 #include "url_scheme.h"
 
 // Smallest window, in logical pixels, that the desktop layouts support.
@@ -360,19 +361,18 @@ static gboolean set_window_mode(MyApplication* self, const gchar* mode) {
 // trust to blit (NVIDIA among them) from that missing texture: the window
 // stays blank. Without Impeller the frame has a texture. MORNYE_IMPELLER=1
 // or =0 overrides the choice.
-static gboolean use_impeller() {
-  const gchar* forced = g_getenv("MORNYE_IMPELLER");
-  if (g_strcmp0(forced, "1") == 0) return TRUE;
-  if (g_strcmp0(forced, "0") == 0) return FALSE;
-  return !g_file_test("/proc/driver/nvidia/version", G_FILE_TEST_EXISTS);
+static WindowGraphics display_settings() {
+  std::ifstream release("/etc/os-release");
+  return window_graphics(
+      is_zorin_os(release),
+      g_file_test("/proc/driver/nvidia/version", G_FILE_TEST_EXISTS),
+      g_getenv("MORNYE_IMPELLER"), g_getenv("MORNYE_TITLE_BAR"));
 }
 
 // Whether the page can take the title bar's place. GTK then draws the
 // window's shadow and resize edges, for which an X11 window manager has to
 // know GTK's frame; others, such as i3, keep their own title bar.
-// MORNYE_TITLE_BAR=system keeps the title bar everywhere.
 static gboolean supports_own_title_bar(GtkWindow* window) {
-  if (g_strcmp0(g_getenv("MORNYE_TITLE_BAR"), "system") == 0) return FALSE;
 #ifdef GDK_WINDOWING_X11
   GdkScreen* screen = gtk_window_get_screen(window);
   if (GDK_IS_X11_SCREEN(screen)) {
@@ -1021,7 +1021,9 @@ static void my_application_activate(GApplication* application) {
   // in case the window manager does more exotic layout, e.g. tiling.
   // If running on Wayland assume the header bar will work (may need changing
   // if future cases occur).
-  self->own_title_bar = supports_own_title_bar(window);
+  const auto graphics = display_settings();
+  self->own_title_bar =
+      !graphics.system_title_bar && supports_own_title_bar(window);
   gboolean use_header_bar = !self->own_title_bar;
 #ifdef GDK_WINDOWING_X11
   GdkScreen* screen = gtk_window_get_screen(window);
@@ -1061,7 +1063,7 @@ static void my_application_activate(GApplication* application) {
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
-  fl_dart_project_set_enable_impeller(project, use_impeller());
+  fl_dart_project_set_enable_impeller(project, graphics.impeller);
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
