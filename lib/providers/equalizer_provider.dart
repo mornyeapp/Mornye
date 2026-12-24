@@ -55,28 +55,35 @@ class EqualizerController extends Notifier<EqualizerState> {
     return const EqualizerState();
   }
 
+  /// Reads the stored form; throws when it is damaged.
+  static EqualizerState _parse(String raw) {
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    return EqualizerState(
+      settings: EqualizerSettings.fromJson(
+        Map<String, dynamic>.from(data['settings'] as Map),
+      ),
+      presets: (data['presets'] as List? ?? const [])
+          .take(maxPresets)
+          .map(
+            (v) =>
+                EqualizerPreset.fromJson(Map<String, dynamic>.from(v as Map)),
+          )
+          .toList(growable: false),
+    );
+  }
+
   Future<void> _load() async {
     final revision = _revision;
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(storageKey);
       if (_disposed || raw == null) return;
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      final settings = EqualizerSettings.fromJson(
-        Map<String, dynamic>.from(data['settings'] as Map),
-      );
-      final presets = (data['presets'] as List? ?? const [])
-          .take(100)
-          .map(
-            (v) =>
-                EqualizerPreset.fromJson(Map<String, dynamic>.from(v as Map)),
-          )
-          .toList(growable: false);
+      final stored = _parse(raw);
       if (revision == _revision) {
-        state = EqualizerState(settings: settings, presets: presets);
+        state = stored;
       } else {
         final merged = {
-          for (final preset in presets) preset.name: preset,
+          for (final preset in stored.presets) preset.name: preset,
           for (final preset in state.presets) preset.name: preset,
         };
         for (final name in _deletedPresets) {
@@ -110,6 +117,29 @@ class EqualizerController extends Notifier<EqualizerState> {
     }
     _deletedPresets.removeAll(names);
     _commit(state.settings, presets.take(maxPresets).toList());
+  }
+
+  /// Puts back the curve and presets of a backup, as they are stored. A
+  /// preset made here under another name stays; a damaged entry changes
+  /// nothing.
+  Future<void> restoreFromBackup(String saved) async {
+    await _loading;
+    if (_disposed) return;
+    final EqualizerState restored;
+    try {
+      restored = _parse(saved);
+    } catch (_) {
+      return;
+    }
+    final names = {for (final preset in restored.presets) preset.name};
+    _deletedPresets.removeAll(names);
+    _commit(
+      restored.settings,
+      [
+        ...restored.presets,
+        ...state.presets.where((preset) => !names.contains(preset.name)),
+      ].take(maxPresets).toList(),
+    );
   }
 
   void applyPreset(EqualizerPreset preset) =>

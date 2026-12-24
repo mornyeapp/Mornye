@@ -520,6 +520,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
       autoBackupFolder: current.autoBackupFolder,
       autoBackupFolderLabel: current.autoBackupFolderLabel,
       autoBackupFolderBookmark: current.autoBackupFolderBookmark,
+      // A backup restored during setup must not end setup half way.
+      isFirstLaunch: current.isFirstLaunch,
+      hasCompletedTutorial: current.hasCompletedTutorial,
       embeddedCoverMaxDimension: _normalizeEmbeddedCoverMaxDimension(
         restored.embeddedCoverMaxDimension,
       ),
@@ -1143,7 +1146,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setLyricsTranslateDownloads(bool enabled) =>
       _commit(state.copyWith(lyricsTranslateDownloads: enabled));
 
-  Future<void> setFirstLaunchComplete() async {
+  /// Ends setup. [skipTutorial] is for someone who restored a backup: they
+  /// know the app already.
+  Future<void> setFirstLaunchComplete({bool skipTutorial = false}) async {
     // The router leaves setup as soon as this flag changes. Persist the final
     // folder settings first so a restart cannot send the user back to setup.
     await ensureLoaded();
@@ -1156,7 +1161,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
     try {
       do {
         _saveQueued = false;
-        final completed = state.copyWith(isFirstLaunch: false);
+        final completed = state.copyWith(
+          isFirstLaunch: false,
+          hasCompletedTutorial: skipTutorial ? true : null,
+        );
         if (!await prefs.setString(
           _settingsKey,
           jsonEncode(completed.toJson()),

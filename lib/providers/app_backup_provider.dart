@@ -9,17 +9,22 @@ import 'package:mornye/models/home_pin.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/collection_track_sort_provider.dart';
+import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/lyrics_output_offset_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/learning_backup.dart';
+import 'package:mornye/services/song_tempo_store.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show DesktopBindings, desktopBindings;
 
@@ -74,16 +79,30 @@ Future<bool> restoreListeningBackup(
   return restored;
 }
 
-/// The Home pins and computer shortcuts (with [settings]) and the song orders
-/// of albums and playlists (with [collections]), as they are stored.
+/// The theme's entry among a backup's choices.
+const themeBackupKey = 'theme_settings';
+
+/// The theme, Home pins, computer shortcuts, equalizer, lyrics timing and
+/// song speeds (with [settings]) and the song orders of albums and playlists
+/// (with [collections]), as they are stored.
 Future<Map<String, dynamic>> exportChoicesBackup({
   required bool settings,
   required bool collections,
 }) async {
   final prefs = await SharedPreferences.getInstance();
   return {
+    if (settings) ...{
+      themeBackupKey: ?ThemeNotifier.exportStored(prefs),
+      SongTempoStore.backupKey: ?await SongTempoStore.instance.exportJson(),
+    },
     for (final key in [
-      if (settings) ...[HomePinsNotifier.prefsKey, DesktopBindings.prefsKey],
+      if (settings) ...[
+        HomePinsNotifier.prefsKey,
+        DesktopBindings.prefsKey,
+        EqualizerController.storageKey,
+        kSongLyricsOffsetsKey,
+        kLyricsOutputOffsetsKey,
+      ],
       if (collections) ...[
         AlbumTrackChoices.prefsKey,
         CollectionTrackSorts.prefsKey,
@@ -143,9 +162,22 @@ Future<void> restoreChoicesBackup(
     HomePinsNotifier.prefsKey,
     read(homePinsProvider.notifier).restoreFromBackup,
   );
-  // DesktopBindings validates its own platform-specific format.
-  if (bundle.choices[DesktopBindings.prefsKey] case final String saved) {
-    await desktopBindings.restoreFromBackup(saved);
+  // These read their own format and leave a damaged entry out.
+  final ownFormats = <String, Future<void> Function(String saved)>{
+    DesktopBindings.prefsKey: desktopBindings.restoreFromBackup,
+    themeBackupKey: (saved) =>
+        read(themeProvider.notifier).restoreFromBackup(saved),
+    EqualizerController.storageKey: (saved) =>
+        read(equalizerProvider.notifier).restoreFromBackup(saved),
+    kSongLyricsOffsetsKey: (saved) => read(
+      songLyricsOffsetsProvider.notifier,
+    ).applySynced(decodeSongLyricsOffsets(saved)),
+    kLyricsOutputOffsetsKey: (saved) =>
+        read(lyricsOutputOffsetsProvider.notifier).restoreFromBackup(saved),
+    SongTempoStore.backupKey: SongTempoStore.instance.restoreFromBackup,
+  };
+  for (final MapEntry(:key, value: apply) in ownFormats.entries) {
+    if (bundle.choices[key] case final String saved) await apply(saved);
   }
   await restore(
     AlbumTrackChoices.prefsKey,

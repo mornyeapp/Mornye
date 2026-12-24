@@ -205,7 +205,9 @@ class BackupBundle {
       favoriteStationCount > 0 ||
       _listCount(radio, 'recents') > 0 ||
       followedShowCount > 0 ||
-      audiobookFolderCount > 0;
+      audiobookFolderCount > 0 ||
+      _listCount(podcasts, 'progress') > 0 ||
+      _listCount(audiobooks, 'progress') > 0;
 }
 
 class BackupService {

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/models/settings.dart' show playbackSpeedFromJson;
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:sqflite/sqflite.dart';
@@ -469,5 +470,112 @@ class MediaProgressStore {
       finishedChanged: false,
       speedChanged: true,
     );
+  }
+
+  /// Every stored item of [kind] and the speeds of its shows or books, for
+  /// the app's backup. Empty when there are none.
+  Future<Map<String, Object?>> exportJson(MediaKind kind) async {
+    final db = await _open();
+    final rows = await db.query(
+      'progress',
+      columns: _backupColumns,
+      where: 'kind = ?',
+      whereArgs: [kind.name],
+    );
+    final speeds = await db.query(
+      'collection_prefs',
+      where: 'speed IS NOT NULL AND collection_id LIKE ?',
+      whereArgs: [kind == MediaKind.episode ? 'podcast:%' : 'book:%'],
+    );
+    return {
+      if (rows.isNotEmpty) 'progress': rows,
+      if (speeds.isNotEmpty)
+        'speeds': {
+          for (final row in speeds)
+            row['collection_id']! as String: row['speed'],
+        },
+    };
+  }
+
+  static const _backupColumns = [
+    'media_id',
+    'collection_id',
+    'position_ms',
+    'duration_ms',
+    'finished',
+    'updated_at',
+  ];
+
+  /// Puts back what [exportJson] saved for [kind]. An item played here later
+  /// than in the backup keeps its place.
+  Future<void> restoreFromBackup(
+    MediaKind kind,
+    Map<Object?, Object?> json,
+  ) async {
+    final progress = json['progress'];
+    final speeds = json['speeds'];
+    final rows = [
+      if (progress is List)
+        for (final entry in progress) ?_rowFromBackup(kind, entry),
+    ];
+    final speedRows = [
+      if (speeds is Map)
+        for (final MapEntry(:key, :value) in speeds.entries)
+          if (key is String && key.isNotEmpty && value is num)
+            {'collection_id': key, 'speed': playbackSpeedFromJson(value)},
+    ];
+    if (rows.isEmpty && speedRows.isEmpty) return;
+    final db = await _open();
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.update(
+          'progress',
+          row,
+          where: 'media_id = ? AND updated_at < ?',
+          whereArgs: [row['media_id'], row['updated_at']],
+        );
+        batch.insert(
+          'progress',
+          row,
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      for (final row in speedRows) {
+        batch.insert(
+          'collection_prefs',
+          row,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+    _knownFinished.clear();
+    if (rows.isNotEmpty) _notifyChange(kind: kind);
+    if (speedRows.isNotEmpty) {
+      _notifyChange(kind: kind, finishedChanged: false, speedChanged: true);
+    }
+  }
+
+  /// A stored row from a backup's [entry], or null when it is damaged.
+  static Map<String, Object?>? _rowFromBackup(MediaKind kind, Object? entry) {
+    if (entry is! Map) return null;
+    final id = entry['media_id'], collection = entry['collection_id'];
+    final updated = entry['updated_at'];
+    if (id is! String || id.isEmpty || updated is! int) return null;
+    int milliseconds(String key) {
+      final value = entry[key];
+      return value is int && value > 0 ? value : 0;
+    }
+
+    return {
+      'media_id': id,
+      'kind': kind.name,
+      'collection_id': collection is String ? collection : '',
+      'position_ms': milliseconds('position_ms'),
+      'duration_ms': milliseconds('duration_ms'),
+      'finished': entry['finished'] == 1 ? 1 : 0,
+      'updated_at': updated,
+    };
   }
 }

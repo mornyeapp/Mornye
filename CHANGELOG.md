@@ -47,6 +47,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Pair by scanning a code**: When you pair a phone in Mornye Link, the computer now also shows a QR code. On the phone, open Mornye Link and choose *Scan code* instead of typing the six digits. It also works between two phones. On Android it needs Google Play services, and an iPhone or iPad asks for the camera the first time. The digits still work everywhere.
 - **Native DSD on the iFi Uno** is available through Direct USB on Android. Thanks @marunchuan.
 - **DSD on network drives** lets you add mono and stereo DSF and uncompressed DFF songs to your Library from SMB and WebDAV folders. Thanks @marunchuan.
+- **Restore a backup while setting up**: The first page of setup can now restore a backup, so a new phone or computer starts with your settings, playlists and more. You still choose its download folder, and the tutorial is skipped.
 
 ### Improved
 
@@ -84,6 +85,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Simplified Chinese**: The translation now also covers smart playlists, podcast transcripts, automatic backup and the other features added in 5.5.5. Thanks @sige1991.
 - **Spanish** now covers 30 more messages in Home, Search, setup, playlist imports and Mornye Link. Thanks @odlanyer666.
 - **The window opens where you left it**: On a computer, Mornye remembers the size of its window and whether it was maximized, and also its place on the screen where the system allows it. If that screen is gone, the window opens at its usual size.
+- **Backups hold more of your app**: They now also keep the theme, the equalizer with your own presets, lyrics timing, songs with their own speed, how far you are in podcasts and audiobooks, and audiobook bookmarks. Restoring never moves an episode or book back from a later place. Custom font files are not included.
 
 ### Fixed
 

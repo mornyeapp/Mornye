@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/podcasts/podcast_database.dart';
 import 'package:mornye/services/podcasts/podcast_downloads.dart';
@@ -442,18 +443,22 @@ class PodcastRepository {
   Future<bool> markEpisodeSeen(String episodeId) =>
       _database.clearNew(episodeId);
 
-  /// Every followed show, for the app's backup.
+  /// Every followed show, how far each episode was played and the speed of
+  /// each show, for the app's backup.
   Future<Map<String, Object?>> exportJson() async => {
     'version': 1,
     'shows': [for (final show in await _database.shows()) show.toJson()],
+    ...await _progress.exportJson(MediaKind.episode),
   };
 
   /// Follows the shows of a backup made by [exportJson] that are not
-  /// followed yet. Their episodes arrive with the next refresh. Returns how
-  /// many shows were added.
+  /// followed yet and puts back how far their episodes were played. The
+  /// episodes arrive with the next refresh. Returns how many shows were
+  /// added.
   Future<int> restoreFromBackup(Object? json) async {
     final Object? data = json is String ? jsonDecode(json) : json;
     if (data is! Map) return 0;
+    await _progress.restoreFromBackup(MediaKind.episode, data);
     var added = 0;
     for (final entry in data['shows'] as List? ?? const []) {
       final show = PodcastShow.fromJson(entry);

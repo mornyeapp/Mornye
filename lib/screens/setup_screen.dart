@@ -15,6 +15,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/backup_restore_flow.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
@@ -92,6 +93,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   /// The folder a computer offers before the person chooses one.
   String? _desktopDefaultDirectory;
   bool _isLoading = false;
+  bool _restoringBackup = false;
+
+  /// Whether setup restored a backup, which also skips the tutorial.
+  bool _backupRestored = false;
   int _androidSdkVersion = 0;
 
   /// Whether the person chose the folder themselves. Such a folder also
@@ -161,6 +166,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
         _selectedTreeUri = draft['treeUri'] as String?;
         _notificationPermissionSkipped = draft['skipNotifications'] == true;
         _nearbyRefused = draft['nearbyRefused'] == true;
+        _backupRestored = draft['backupRestored'] == true;
       }
       if (_isDesktop) {
         _desktopDefaultDirectory = await resolveDesktopDefaultOutputDirectory();
@@ -206,7 +212,29 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       'treeUri': _selectedTreeUri,
       'skipNotifications': _notificationPermissionSkipped,
       'nearbyRefused': _nearbyRefused,
+      'backupRestored': _backupRestored,
     });
+  }
+
+  /// Restores a backup before the rest is set up. The folder and the
+  /// permissions still come from the steps after this one.
+  Future<void> _restoreBackup() async {
+    if (_isLoading) return;
+    final restored = await pickAndRestoreBackup(
+      context,
+      ref,
+      firstSetup: true,
+      onBusy: (busy) {
+        if (mounted) setState(() => _isLoading = _restoringBackup = busy);
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      // The backup's language applies from here on.
+      _selectedLocale = ref.read(settingsProvider).locale;
+      _backupRestored = _backupRestored || restored;
+    });
+    if (restored) await _saveProgress();
   }
 
   Future<void> _restoreSelectedFolder() => _folderRecovery ??=
@@ -706,10 +734,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
         await const SafMigrationPromptStore().markShown();
       }
       await _addChosenFolderToLibrary();
-      await ref.read(settingsProvider.notifier).setFirstLaunchComplete();
+      await ref
+          .read(settingsProvider.notifier)
+          .setFirstLaunchComplete(skipTutorial: _backupRestored);
       await _progressStore.clear();
 
-      if (mounted) context.go('/tutorial');
+      if (mounted) context.go(_backupRestored ? '/' : '/tutorial');
     } catch (e) {
       if (mounted) {
         showAppSnackBar(

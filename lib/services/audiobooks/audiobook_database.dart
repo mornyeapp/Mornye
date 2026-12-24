@@ -390,14 +390,49 @@ class AudiobookDatabase {
     );
   }
 
+  static Map<String, Object?> _bookmarkRow(AudiobookBookmark bookmark) => {
+    'id': bookmark.id,
+    'book_id': bookmark.bookId,
+    'created_at': bookmark.createdAt.toIso8601String(),
+    'bookmark_json': jsonEncode(bookmark.toJson()),
+  };
+
   Future<void> upsertBookmark(AudiobookBookmark bookmark) async {
     final db = await _open();
-    await db.insert('bookmarks', {
-      'id': bookmark.id,
-      'book_id': bookmark.bookId,
-      'created_at': bookmark.createdAt.toIso8601String(),
-      'bookmark_json': jsonEncode(bookmark.toJson()),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'bookmarks',
+      _bookmarkRow(bookmark),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// The bookmarks of every book, for the app's backup.
+  Future<List<AudiobookBookmark>> allBookmarks() async {
+    final db = await _open();
+    final rows = await db.query(
+      'bookmarks',
+      columns: ['bookmark_json'],
+      orderBy: 'created_at',
+    );
+    return [
+      for (final row in rows)
+        ?AudiobookBookmark.fromJson(_decode(row['bookmark_json']) ?? const {}),
+    ];
+  }
+
+  /// Adds [bookmarks] of a backup; one that is still here stays as it is.
+  Future<void> addMissingBookmarks(List<AudiobookBookmark> bookmarks) async {
+    if (bookmarks.isEmpty) return;
+    final db = await _open();
+    final batch = db.batch();
+    for (final bookmark in bookmarks) {
+      batch.insert(
+        'bookmarks',
+        _bookmarkRow(bookmark),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<void> removeBookmark(String id) async {

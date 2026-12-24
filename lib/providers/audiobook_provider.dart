@@ -381,17 +381,23 @@ class AudiobooksNotifier extends Notifier<AudiobooksState> {
     state = state.copyWith(failures: {...state.failures, folderId: failure});
   }
 
-  /// The folders for the app's backup; books are found again by a scan.
+  /// The folders, listening places, speeds and bookmarks for the app's
+  /// backup; the books themselves are found again by a scan.
   Future<String> exportJson() async {
     await _ensureLoaded();
+    final bookmarks = await _db.allBookmarks();
     return jsonEncode({
       'version': 1,
       'folders': [for (final folder in state.folders) folder.toJson()],
+      ...await _progress.exportJson(MediaKind.book),
+      if (bookmarks.isNotEmpty)
+        'bookmarks': [for (final bookmark in bookmarks) bookmark.toJson()],
     });
   }
 
   /// Puts the folders of a backup made by [exportJson] in place of the
-  /// current ones, then scans them. [json] is the text or its decoded map.
+  /// current ones, adds its places and bookmarks, then scans the folders.
+  /// [json] is the text or its decoded map.
   Future<void> restoreFromBackup(Object json) async {
     final decoded = json is String ? jsonDecode(json) : json;
     if (decoded is! Map) {
@@ -404,10 +410,21 @@ class AudiobooksNotifier extends Notifier<AudiobooksState> {
           if (entry is Map)
             ?AudiobookFolder.fromJson(Map<String, dynamic>.from(entry)),
     ];
+    final marks = decoded['bookmarks'];
+    final bookmarks = <AudiobookBookmark>[
+      if (marks is List)
+        for (final entry in marks)
+          if (entry is Map)
+            ?AudiobookBookmark.fromJson(Map<String, dynamic>.from(entry)),
+    ];
     await _mutate(() async {
       _cancelled.addAll(state.folders.map((folder) => folder.id));
       final removed = await _db.replaceFolders(folders);
       await _forget(removed);
+      // A book's id comes from where it is, so its place waits for the scan.
+      await _progress.restoreFromBackup(MediaKind.book, decoded);
+      await _db.addMissingBookmarks(bookmarks);
+      ref.invalidate(_storedBookmarksProvider);
       final gone = {for (final book in removed) book.id};
       state = state.copyWith(
         folders: folders,

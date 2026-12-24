@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:material_ui/material_ui.dart';
@@ -255,6 +256,47 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
       debugPrint('Error saving theme settings: $e');
     }
   });
+
+  /// The stored theme choices for the app's backup, or null when nothing was
+  /// chosen. The font file is not in a backup, so its name stays out too.
+  static String? exportStored(SharedPreferences prefs) {
+    final chosen = {
+      for (final key in const ThemeSettings().toJson().keys)
+        if (key != kCustomFontIdKey && key != kCustomFontNameKey)
+          key: ?prefs.get(key),
+    };
+    return chosen.isEmpty ? null : jsonEncode(chosen);
+  }
+
+  /// Puts back what [exportStored] saved. A choice the backup lacks, or one
+  /// that is damaged, stays as it is here.
+  Future<void> restoreFromBackup(String saved) async {
+    await _loadFuture;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(saved);
+    } on FormatException {
+      return;
+    }
+    if (decoded is! Map || !ref.mounted) return;
+    final Map<Object?, Object?> json = decoded;
+    final current = state.toJson();
+    bool fits(String key) => switch (current[key]) {
+      int() => json[key] is int,
+      num() => json[key] is num,
+      bool() => json[key] is bool,
+      _ => json[key] is String,
+    };
+    _editState(
+      (theme) => ThemeSettings.fromJson({
+        ...current,
+        for (final key in current.keys)
+          if (key != kCustomFontIdKey && key != kCustomFontNameKey && fits(key))
+            key: json[key],
+      }),
+    );
+    await _saveToStorage();
+  }
 
   Future<void> setThemeMode(ThemeMode mode) async {
     _editState((current) => current.copyWith(themeMode: mode));

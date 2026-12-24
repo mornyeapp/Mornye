@@ -57,6 +57,13 @@ extension _SetupScreenDesktop on _SetupScreenState {
       title: context.l10n.appName,
       titleSize: 26,
       message: context.l10n.setupDownloadInFlac,
+      child: _backupRestored
+          ? _buildRestoredNote(colorScheme, fontSize: 13)
+          : DesktopPushButton(
+              label: context.l10n.setupRestoreBackup,
+              busy: _restoringBackup,
+              onPressed: _isLoading ? null : _restoreBackup,
+            ),
     );
   }
 

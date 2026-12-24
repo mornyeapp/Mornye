@@ -44,6 +44,44 @@ void main() {
     expect(await store.read('song:1'), isNull);
   });
 
+  test('a backup restores places, never over a later one', () async {
+    Future<void> play(String id, int minutes, DateTime now) => store.save(
+      mediaId: id,
+      kind: MediaKind.episode,
+      collectionId: 'podcast:show',
+      position: Duration(minutes: minutes),
+      now: now,
+    );
+    Future<int?> placeOf(String id) async =>
+        (await store.read(id))?.position.inMinutes;
+    await play('episode:old', 5, noon);
+    await play('episode:new', 5, noon);
+    await store.setSpeed('podcast:show', 1.5);
+    await store.setSpeed('book:other', 2);
+    final backup = await store.exportJson(MediaKind.episode);
+    expect(backup['speeds'], {'podcast:show': 1.5});
+    expect(await store.exportJson(MediaKind.radio), {
+      'speeds': {'book:other': 2.0},
+    });
+
+    final later = noon.add(const Duration(hours: 1));
+    await play('episode:new', 20, later);
+    await play('episode:old', 1, noon.subtract(const Duration(hours: 1)));
+    await store.setSpeed('podcast:show', null);
+    await store.restoreFromBackup(MediaKind.episode, {
+      ...backup,
+      'progress': [
+        ...backup['progress']! as List,
+        'damaged',
+        {'media_id': 'episode:undated'},
+      ],
+    });
+    expect(await placeOf('episode:old'), 5);
+    expect(await placeOf('episode:new'), 20);
+    expect(await store.read('episode:undated'), isNull);
+    expect(await store.speedFor('podcast:show'), 1.5);
+  });
+
   test('reaching the last seconds marks an item finished', () async {
     await store.save(
       mediaId: 'episode:1',

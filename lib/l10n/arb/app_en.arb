@@ -1101,7 +1101,7 @@
   "@backupSelectListening": {
     "description": "Backup switch that includes followed podcast shows, audiobook folders and favorite radio stations"
   },
-  "backupSelectListeningDescription": "Followed shows, audiobook folders and favorite stations",
+  "backupSelectListeningDescription": "Shows, audiobook folders and stations, with where you left off",
   "@backupSelectListeningDescription": {
     "description": "Explanation under the Podcasts, audiobooks and live radio backup switch"
   },
@@ -2123,6 +2123,18 @@
   "setupFolderLibraryNote": "Music already in this folder is added to your Library.",
   "@setupFolderLibraryNote": {
     "description": "Note under the folder a person chose in setup: its existing music is scanned into the Library"
+  },
+  "setupRestoreBackup": "Restore a backup",
+  "@setupRestoreBackup": {
+    "description": "Button on the welcome page of the first setup: picks a backup file and restores it before setup goes on"
+  },
+  "setupRestoreMessage": "Everything below is put on this device. You choose its download folder in the next steps.",
+  "@setupRestoreMessage": {
+    "description": "Message of the dialog that asks to restore a backup during the first setup, above the list of what the backup holds"
+  },
+  "setupBackupRestored": "Your backup is restored. The next steps set up this device.",
+  "@setupBackupRestored": {
+    "description": "Shown on the welcome page of the first setup in place of the restore button once a backup is restored"
   },
   "setupSelectFolder": "Select Folder",
   "@setupSelectFolder": {
@@ -12800,7 +12812,7 @@
   "profileTitle": "Profile",
   "profileSetUp": "Set up your profile",
   "profileEdit": "Edit name and photo",
-  "backupIncludesProfile": "Includes your profile name and photo",
+  "backupIncludesProfile": "With your profile, theme, equalizer and lyrics timing",
   "profileName": "Name",
   "profileNameHint": "Your name",
   "profileChangePhoto": "Choose photo",

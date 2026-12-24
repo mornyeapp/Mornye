@@ -4,12 +4,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show SingleActivator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/equalizer_settings.dart';
 import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/providers/app_backup_provider.dart';
 import 'package:mornye/providers/collection_track_sort_provider.dart';
+import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/home_pins_provider.dart';
+import 'package:mornye/providers/lyrics_output_offset_provider.dart';
+import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/services/backup_service.dart';
+import 'package:mornye/services/lyrics_output.dart';
+import 'package:mornye/services/song_tempo_store.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -100,6 +108,84 @@ void main() {
       ..read(collectionTrackSortsProvider);
     await pumpEventQueue();
     _expectChosen(restarted);
+  });
+
+  test('the look, equalizer and lyrics timing return', () async {
+    const output = LyricsOutput('a2dp', 'Car');
+    const songKey = 'example song|example artist';
+    const curve = EqualizerSettings(enabled: true, bass: 4);
+    final first = _container();
+    final theme = first.read(themeProvider.notifier);
+    await theme.setStyle(AppThemeStyle.mornye);
+    await theme.setMornyeAccent(MornyeAccent.pink);
+    await theme.setLyricsOffsetMs(150);
+    await theme.setCustomFont('font-a', 'Example font');
+    first.read(equalizerProvider.notifier)
+      ..update(curve)
+      ..savePreset('Evening');
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await first
+        .read(songLyricsOffsetsProvider.notifier)
+        .setOffsetMs(songKey, 300);
+    await first
+        .read(lyricsOutputOffsetsProvider.notifier)
+        .setOffsetMs(output, 500);
+    final saved = await exportChoicesBackup(settings: true, collections: true);
+    expect(saved[themeBackupKey], isNot(contains('font')));
+    final bundle = await _roundTrip(saved);
+
+    SharedPreferences.setMockInitialValues({kUseAmoledKey: true});
+    final container = _container();
+    await container
+        .read(themeProvider.notifier)
+        .setCustomFont('font-b', 'Own font');
+    container.read(equalizerProvider.notifier).savePreset('Morning');
+    await restoreChoicesBackup(container.read, bundle);
+
+    final restored = container.read(themeProvider);
+    expect(restored.style, AppThemeStyle.mornye);
+    expect(restored.mornyeAccent, MornyeAccent.pink);
+    expect(restored.lyricsOffsetMs, 150);
+    // What the backup does not hold stays this device's own.
+    expect(restored.useAmoled, isTrue);
+    expect(restored.customFontName, 'Own font');
+    final equalizer = container.read(equalizerProvider);
+    expect(equalizer.settings.enabled, isTrue);
+    expect(equalizer.settings.bass, 4);
+    expect(equalizer.presets.map((preset) => preset.name), [
+      'Evening',
+      'Morning',
+    ]);
+    expect(container.read(songLyricsOffsetsProvider)[songKey]?.offsetMs, 300);
+    expect(
+      container.read(lyricsOutputOffsetsProvider)[output.key]?.offsetMs,
+      500,
+    );
+  });
+
+  test('a damaged look, equalizer or timing changes nothing', () async {
+    final container = _container();
+    await container
+        .read(themeProvider.notifier)
+        .setMornyeAccent(MornyeAccent.pink);
+    container
+        .read(equalizerProvider.notifier)
+        .update(const EqualizerSettings(bass: 4));
+    await restoreChoicesBackup(
+      container.read,
+      await _roundTrip(const {
+        themeBackupKey: '{"mornye_accent":7,"use_amoled":"yes"}',
+        EqualizerController.storageKey: '{"settings":{"gains":[1]}}',
+        kSongLyricsOffsetsKey: 'not json',
+        kLyricsOutputOffsetsKey: '[]',
+        SongTempoStore.backupKey: '[]',
+      }),
+    );
+    expect(container.read(themeProvider).mornyeAccent, MornyeAccent.pink);
+    expect(container.read(themeProvider).useAmoled, isFalse);
+    expect(container.read(equalizerProvider).settings.bass, 4);
+    expect(container.read(songLyricsOffsetsProvider), isEmpty);
+    expect(container.read(lyricsOutputOffsetsProvider), isEmpty);
   });
 
   test('a backup without them leaves the device alone', () async {

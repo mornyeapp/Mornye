@@ -302,6 +302,10 @@ extension _SetupScreenSteps on _SetupScreenState {
                       height: 1.5,
                     ),
                   ),
+                  if (!isAndroidTv) ...[
+                    SizedBox(height: titleGap),
+                    _buildRestoreAction(colorScheme),
+                  ],
                 ],
               ),
             ),
@@ -310,6 +314,36 @@ extension _SetupScreenSteps on _SetupScreenState {
       },
     );
   }
+
+  /// Restoring a backup, or word that one was restored.
+  Widget _buildRestoreAction(ColorScheme colorScheme) {
+    if (_backupRestored) return _buildRestoredNote(colorScheme);
+    return ExpressiveButton(
+      text: true,
+      onPressed: _isLoading ? null : _restoreBackup,
+      icon: _restoringBackup
+          ? AppLoadingIndicator(size: 18, color: colorScheme.primary)
+          : const Icon(Icons.settings_backup_restore),
+      child: Text(context.l10n.setupRestoreBackup),
+    );
+  }
+
+  Widget _buildRestoredNote(ColorScheme colorScheme, {double? fontSize}) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      AppIcon(Icons.check_circle, size: 20, color: colorScheme.primary),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(
+          context.l10n.setupBackupRestored,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+            fontSize: fontSize,
+          ),
+        ),
+      ),
+    ],
+  );
 
   void _onLanguageSelected(String locale) {
     _setState(() => _selectedLocale = locale);

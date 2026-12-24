@@ -236,6 +236,40 @@ void main() {
     expect(state().books.map((b) => b.title), ['Alpha']);
   });
 
+  test('a backup brings back places, speeds and bookmarks', () async {
+    final folder = await addBooks('/a', ['Alpha']);
+    final book = state().books.single;
+    const place = Duration(minutes: 3);
+    await progress.save(
+      mediaId: book.partMediaId(1),
+      kind: MediaKind.book,
+      collectionId: book.id,
+      position: place,
+      duration: const Duration(minutes: 30),
+    );
+    await progress.setSpeed(book.id, 1.5);
+    await notifier().addBookmark(
+      book.id,
+      partIndex: 1,
+      position: place,
+      note: 'Here',
+    );
+    final json = await notifier().exportJson();
+
+    await notifier().removeFolder(folder.id);
+    expect(await progress.read(book.partMediaId(1)), isNull);
+    await notifier().restoreFromBackup(json);
+    await notifier().rescan();
+    expect(state().books.single.id, book.id);
+    expect((await progress.read(book.partMediaId(1)))?.position, place);
+    expect(await progress.speedFor(book.id), 1.5);
+    final marks = await container.read(
+      audiobookBookmarksProvider(book.id).future,
+    );
+    expect(marks.single.note, 'Here');
+    expect(marks.single.partIndex, 1);
+  });
+
   test('book progress follows the store', () async {
     await addBooks('/a', ['Alpha']);
     final book = state().books.single;

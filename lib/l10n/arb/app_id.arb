@@ -1374,6 +1374,9 @@
   "@setupFolderDescription": {
     "description": "Explanation for folder selection"
   },
+  "setupRestoreBackup": "Pulihkan cadangan",
+  "setupRestoreMessage": "Semua isi di bawah ini akan dipulihkan ke perangkat ini. Folder download kamu pilih di langkah berikutnya.",
+  "setupBackupRestored": "Cadangan kamu sudah dipulihkan. Langkah berikutnya menyiapkan perangkat ini.",
   "setupFolderLibraryNote": "Musik yang sudah ada di folder ini ikut masuk ke Koleksi.",
   "@setupFolderLibraryNote": {
     "description": "Note under the folder a person chose in setup: its existing music is scanned into the Library"
@@ -10026,7 +10029,7 @@
   "profileTitle": "Profil",
   "profileSetUp": "Atur profil Anda",
   "profileEdit": "Edit nama dan foto",
-  "backupIncludesProfile": "Termasuk nama dan foto profil",
+  "backupIncludesProfile": "Termasuk profil, tema, equalizer, dan waktu lirik",
   "profileName": "Nama",
   "profileNameHint": "Nama Anda",
   "profileChangePhoto": "Pilih foto",
@@ -11970,7 +11973,7 @@
   "@backupSelectListening": {
     "description": "Backup switch that includes followed podcast shows, audiobook folders and favorite radio stations"
   },
-  "backupSelectListeningDescription": "Acara yang diikuti, folder buku audio, dan stasiun favorit",
+  "backupSelectListeningDescription": "Acara, folder buku audio, dan stasiun, beserta posisi terakhir",
   "@backupSelectListeningDescription": {
     "description": "Explanation under the Podcasts, audiobooks and live radio backup switch"
   },
