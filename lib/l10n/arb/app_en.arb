@@ -13713,6 +13713,10 @@
   "@radioWebsiteFailed": {
     "description": "Message when a station's web page could not be opened"
   },
+  "radioRenameStation": "Rename station",
+  "@radioRenameStation": {
+    "description": "Menu action and dialog title for giving a saved or recent radio station another name"
+  },
   "radioCopyStreamLink": "Copy stream link",
   "@radioCopyStreamLink": {
     "description": "Menu action that copies the link of a station's stream"

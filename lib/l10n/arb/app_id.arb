@@ -10645,6 +10645,10 @@
   "@radioWebsiteFailed": {
     "description": "Message when a station's web page could not be opened"
   },
+  "radioRenameStation": "Ganti nama stasiun",
+  "@radioRenameStation": {
+    "description": "Menu action and dialog title for giving a saved or recent radio station another name"
+  },
   "radioCopyStreamLink": "Salin tautan siaran",
   "@radioCopyStreamLink": {
     "description": "Menu action that copies the link of a station's stream"

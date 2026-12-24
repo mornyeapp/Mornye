@@ -18,6 +18,7 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton;
 import 'package:mornye/widgets/desktop/hover_play_button.dart'
     show DesktopCoverHover;
+import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/radio/radio_station_logo.dart';
@@ -272,8 +273,8 @@ Future<void> toggleRadioFavorite(
   );
 }
 
-/// The station's menu at [position]: favorite, share, website, copy, and
-/// in Recently played taking it out.
+/// The station's menu at [position]: favorite, share, website and copy, a
+/// new name once it is saved or played, and in Recently played taking it out.
 Future<void> showRadioStationMenu(
   BuildContext context,
   WidgetRef ref,
@@ -301,6 +302,12 @@ Future<void> showRadioStationMenu(
           checked: favorite,
           onSelected: () => toggleRadioFavorite(context, ref, station),
         ),
+        if (ref.read(radioProvider).stationById(station.id) != null)
+          ContextMenuAction(
+            icon: Icons.edit_outlined,
+            label: l10n.radioRenameStation,
+            onSelected: () => _renameStation(context, ref, station),
+          ),
       ],
       [
         ContextMenuAction(
@@ -351,6 +358,24 @@ Future<void> showRadioStationMenu(
         ],
     ],
   ).then((_) {});
+}
+
+Future<void> _renameStation(
+  BuildContext context,
+  WidgetRef ref,
+  RadioStation station,
+) async {
+  if (!context.mounted) return;
+  final l10n = context.l10n;
+  final notifier = ref.read(radioProvider.notifier);
+  final name = await showLinkTextInputDialog(
+    context,
+    title: l10n.radioRenameStation,
+    label: l10n.networkConnectionName,
+    confirmLabel: l10n.dialogSave,
+    initialValue: ref.read(radioProvider).stationById(station.id)?.name ?? '',
+  );
+  if (name != null) await notifier.rename(station.id, name);
 }
 
 Future<void> _openWebsite(BuildContext context, Uri website) async {

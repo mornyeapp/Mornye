@@ -95,6 +95,14 @@ class _Radio extends RadioNotifier {
     return station;
   }
 
+  final renames = <(String, String)>[];
+
+  @override
+  Future<bool> rename(String stationId, String name) async {
+    renames.add((stationId, name));
+    return true;
+  }
+
   @override
   Future<int> importStations(List<RadioStation> stations) async {
     imports.add(stations);
@@ -789,6 +797,28 @@ void main() {
         await tester.tap(find.text('Remove from your stations'));
         await tester.pumpAndSettle();
         expect(radio.state.favorites, isEmpty);
+      });
+
+      testWidgets('a saved station takes another name from its menu', (
+        tester,
+      ) async {
+        final radio = _Radio(favorites: [_a]);
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: radio,
+          directory: _Directory(),
+        );
+        await tester.longPress(_logo(_a));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Rename station'));
+        await tester.pumpAndSettle();
+        final field = find.byType(EditableText).last;
+        expect(tester.widget<EditableText>(field).controller.text, _a.name);
+        await tester.enterText(field, 'Morning station');
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(radio.renames, [(_a.id, 'Morning station')]);
       });
 
       testWidgets('without the page header Add and More follow the search', (
