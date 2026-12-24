@@ -14,6 +14,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/lyrics_output_offset_provider.dart';
+import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/providers/podcast_episode_sort_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
@@ -84,9 +85,9 @@ Future<bool> restoreListeningBackup(
 const themeBackupKey = 'theme_settings';
 
 /// The theme, Home pins, computer shortcuts, equalizer, lyrics timing and
-/// song speeds (with [settings]), the song orders of albums and playlists
-/// (with [collections]) and the episode orders of shows (with [listening]),
-/// as they are stored.
+/// song speeds (with [settings]), the song orders of albums and playlists and
+/// the order of the playlists (with [collections]) and the episode orders of
+/// shows (with [listening]), as they are stored.
 Future<Map<String, dynamic>> exportChoicesBackup({
   required bool settings,
   required bool collections,
@@ -110,6 +111,7 @@ Future<Map<String, dynamic>> exportChoicesBackup({
       if (collections) ...[
         AlbumTrackChoices.prefsKey,
         CollectionTrackSorts.prefsKey,
+        PlaylistOrderNotifier.prefsKey,
       ],
       if (listening) PodcastEpisodeSorts.prefsKey,
     ])
@@ -144,6 +146,14 @@ bool _validChoice(String key, String saved) {
     case CollectionTrackSorts.prefsKey:
       final sorts = CollectionTrackSort.values.asNameMap();
       return value is Map && value.values.every(sorts.containsKey);
+    case PlaylistOrderNotifier.prefsKey:
+      if (value is! Map) return false;
+      final sort = value['sort'];
+      final ids = value['ids'];
+      return (sort == null ||
+              PlaylistSort.values.asNameMap().containsKey(sort)) &&
+          ids is List &&
+          ids.every((id) => id is String);
     default:
       return false;
   }
@@ -195,6 +205,10 @@ Future<void> restoreChoicesBackup(
   await restore(
     CollectionTrackSorts.prefsKey,
     read(collectionTrackSortsProvider.notifier).restoreFromBackup,
+  );
+  await restore(
+    PlaylistOrderNotifier.prefsKey,
+    read(playlistOrderProvider.notifier).restoreFromBackup,
   );
 }
 

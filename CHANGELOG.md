@@ -56,6 +56,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Missing songs of one album**: The page of an incomplete album in your Library says how many songs are missing and offers *Download missing songs* for that album only. It is also in the menu you get when you hold or right-click the album, and the Albums page offers it for every incomplete album while its *Incomplete* filter is on.
 - **Download songs again when their files are gone**: Select songs whose file no longer exists and choose *Download again*, or start from *Cleanup Missing Files* in the Library settings, which now asks whether to download the songs again or remove them. Songs without a reliable match online stay in your Library, and a finished download replaces the old entry.
 - **Queue a whole playlist**: *Play next* and *Add to queue* are in the menu of a playlist, Loved and your Wishlist, and a message says how many songs without a file were skipped. Playlist files in your Library folders have them too, along with *Shuffle*, *Save as playlist*, which makes your own copy, and the usual song menu.
+- **Playlists in your own order**: The Playlists page of the Library has a sort button of its own. Choose *Custom Order* to drag your playlists into place. New playlists go to the top, and the sidebar on a computer follows the same order.
 
 ### Improved
 

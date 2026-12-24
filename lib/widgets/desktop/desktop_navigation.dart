@@ -13,6 +13,7 @@ import 'package:mornye/models/app_icon_variant.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playing_playlist_provider.dart';
+import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/user_profile_store.dart';
@@ -78,10 +79,19 @@ class DesktopSidebarLink {
 /// root, which the first Library link stands for.
 final desktopSidebarLink = ValueNotifier<String?>(null);
 
-/// The user's playlists listed in the sidebar.
-final desktopSidebarPlaylistsProvider = Provider<List<UserPlaylistCollection>>(
-  (ref) => ref.watch(libraryCollectionsProvider.select((s) => s.playlists)),
-);
+/// The user's playlists listed in the sidebar, in their custom order while the
+/// Library uses it.
+final desktopSidebarPlaylistsProvider = Provider<List<UserPlaylistCollection>>((
+  ref,
+) {
+  final playlists = ref.watch(
+    libraryCollectionsProvider.select((s) => s.playlists),
+  );
+  final order = ref.watch(playlistOrderProvider);
+  return order.sort == PlaylistSort.custom
+      ? order.arrange(playlists)
+      : playlists;
+});
 
 /// The profile in the Mornye sidebar's account row and on the Material
 /// rail's Settings, once it has loaded.

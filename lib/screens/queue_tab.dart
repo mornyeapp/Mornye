@@ -69,7 +69,10 @@ import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/folder_playlists_provider.dart';
 import 'package:mornye/services/folder_playlists.dart';
+import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/screens/folder_playlist_screen.dart';
+import 'package:mornye/screens/playlist_order_page.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart' show showHeaderMenu;
 import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/library_source_provider.dart';
@@ -361,7 +364,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   List<_LibrarySection> _cachedTrackSections = const [];
   List<UserPlaylistCollection>? _playlistIndexesSource;
   String? _playlistIndexesQuery;
-  String? _playlistIndexesSort;
+  (PlaylistSort, PlaylistOrder)? _playlistIndexesSort;
   List<int> _playlistIndexesCache = const [];
   (List<LibraryBrowseEntry>, List<_LibrarySection>)? _artistSectionsCache;
   (List<LibraryBrowseEntry>, List<_LibrarySection>)? _genreSectionsCache;
@@ -1519,13 +1522,15 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       // A computer makes playlists from the toolbar.
                       if (toolbarSearch &&
                           widget.librarySection == 'playlists' &&
-                          !_isPlaylistSelectionMode)
+                          !_isPlaylistSelectionMode) ...[
+                        ..._plainTools(_playlistOrderTools(context)),
                         IconButton(
                           key: const ValueKey('playlists-toolbar-create'),
                           tooltip: context.l10n.collectionCreatePlaylist,
                           icon: const AppIcon.adaptive(Icons.add),
                           onPressed: () => _showCreatePlaylistDialog(context),
                         ),
+                      ],
                       if (showSearchField && toolbarSearch)
                         _toolbarSearchField(
                           const ValueKey('library-toolbar-search'),

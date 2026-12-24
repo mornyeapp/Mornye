@@ -368,22 +368,93 @@ extension _QueueTabSections on _QueueTabState {
     if (materialExpressiveEnabled(context)) {
       return ToolButtonGroup(tools: tools);
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final tool in tools)
-          Builder(
-            builder: (button) => GestureDetector(
-              onLongPress: tool.onLongPress,
-              child: AppIconButton(
-                tooltip: tool.tooltip,
-                onPressed: () => tool.onPressed(button),
-                icon: tool.icon,
-              ),
-            ),
+    return Row(mainAxisSize: MainAxisSize.min, children: _plainTools(tools));
+  }
+
+  /// [tools] as separate icon buttons.
+  List<Widget> _plainTools(List<ToolButton> tools) => [
+    for (final tool in tools)
+      Builder(
+        builder: (button) => GestureDetector(
+          onLongPress: tool.onLongPress,
+          child: AppIconButton(
+            tooltip: tool.tooltip,
+            onPressed: () => tool.onPressed(button),
+            icon: tool.icon,
           ),
-      ],
+        ),
+      ),
+  ];
+
+  /// The playlists' own sort and, in the custom order, the page that edits it.
+  List<ToolButton> _playlistOrderTools(BuildContext context) {
+    final l10n = context.l10n;
+    final playlists = ref.watch(
+      libraryCollectionsProvider.select((state) => state.playlists),
     );
+    if (playlists.length < 2) return const [];
+    final current = ref.watch(playlistSortProvider);
+    String label(PlaylistSort sort) => switch (sort) {
+      PlaylistSort.custom => l10n.albumSortCustom,
+      PlaylistSort.latest => l10n.libraryFilterSortLatest,
+      PlaylistSort.oldest => l10n.libraryFilterSortOldest,
+      PlaylistSort.nameAsc => l10n.searchSortTitleAZ,
+      PlaylistSort.nameDesc => l10n.searchSortTitleZA,
+    };
+    void editOrder() =>
+        pushPage<void>(this.context, (_) => const PlaylistOrderPage());
+    Future<void> choose(PlaylistSort sort) async {
+      final order = ref.read(playlistOrderProvider);
+      await ref
+          .read(playlistOrderProvider.notifier)
+          .setSort(
+            sort,
+            shown: [
+              for (final playlist in sortPlaylists(playlists, current, order))
+                playlist.id,
+            ],
+          );
+      // The first custom order has nothing to show yet, so it opens to edit.
+      if (mounted && sort == PlaylistSort.custom && order.ids.isEmpty) {
+        editOrder();
+      }
+    }
+
+    ContextMenuAction action(PlaylistSort sort, IconData icon) =>
+        ContextMenuAction(
+          icon: icon,
+          label: label(sort),
+          checked: sort == current,
+          onSelected: () => choose(sort),
+        );
+    return [
+      ToolButton(
+        icon: Semantics(
+          value: label(current),
+          child: const AppIcon.adaptive(Icons.sort),
+        ),
+        tooltip: l10n.playlistsSort,
+        onPressed: (button) => showHeaderMenu(
+          button,
+          choiceTitle: l10n.playlistsSort,
+          groups: [
+            [action(PlaylistSort.custom, Icons.swap_vert)],
+            [
+              action(PlaylistSort.latest, Icons.schedule),
+              action(PlaylistSort.oldest, Icons.schedule),
+              action(PlaylistSort.nameAsc, Icons.sort_by_alpha),
+              action(PlaylistSort.nameDesc, Icons.sort_by_alpha),
+            ],
+          ],
+        ),
+      ),
+      if (current == PlaylistSort.custom)
+        ToolButton(
+          icon: const AppIcon.adaptive(Icons.swap_vert),
+          tooltip: l10n.playlistEditOrder,
+          onPressed: (_) => editOrder(),
+        ),
+    ];
   }
 
   /// Shuffle on the Songs page. Material shows it as one of the page's

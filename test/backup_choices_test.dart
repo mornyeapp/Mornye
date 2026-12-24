@@ -13,6 +13,7 @@ import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/lyrics_output_offset_provider.dart';
+import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/providers/podcast_episode_sort_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
@@ -48,6 +49,9 @@ Future<void> _choose(ProviderContainer container) async {
   container
       .read(podcastEpisodeSortsProvider.notifier)
       .setSort(_podcast, PodcastEpisodeSort.oldest);
+  await container
+      .read(playlistOrderProvider.notifier)
+      .setSort(PlaylistSort.custom, shown: ['mix', 'other']);
   await desktopBindings.assign(
     _playPause,
     const SingleActivator(LogicalKeyboardKey.f7),
@@ -67,6 +71,8 @@ void _expectChosen(ProviderContainer container) {
   expect(container.read(podcastEpisodeSortsProvider), {
     _podcast.id: PodcastEpisodeSort.oldest,
   });
+  expect(container.read(playlistOrderProvider).sort, PlaylistSort.custom);
+  expect(container.read(playlistOrderProvider).ids, ['mix', 'other']);
   expect(desktopCommandShortcut(_playPause)?.trigger, LogicalKeyboardKey.f7);
 }
 
@@ -120,7 +126,8 @@ void main() {
       ..read(homePinsProvider)
       ..read(albumTrackChoicesProvider)
       ..read(collectionTrackSortsProvider)
-      ..read(podcastEpisodeSortsProvider);
+      ..read(podcastEpisodeSortsProvider)
+      ..read(playlistOrderProvider);
     await pumpEventQueue();
     _expectChosen(restarted);
   });
@@ -222,6 +229,7 @@ void main() {
         HomePinsNotifier.prefsKey: 'not json',
         AlbumTrackChoices.prefsKey: '{"example":{"sort":"custom","custom":42}}',
         CollectionTrackSorts.prefsKey: '[]',
+        PlaylistOrderNotifier.prefsKey: '{"sort":"elsewhere","ids":[]}',
       }),
     );
     expect(await _exportAll(), before);
@@ -239,11 +247,14 @@ void main() {
           HomePinsNotifier.prefsKey: '[]',
           AlbumTrackChoices.prefsKey: '{}',
           CollectionTrackSorts.prefsKey: '{}',
+          PlaylistOrderNotifier.prefsKey: '{"ids":[]}',
         }),
       );
       expect(container.read(homePinsProvider), isEmpty);
       expect(container.read(albumTrackChoicesProvider), isEmpty);
       expect(container.read(collectionTrackSortsProvider), isEmpty);
+      expect(container.read(playlistOrderProvider).sort, isNull);
+      expect(container.read(playlistOrderProvider).ids, isEmpty);
     },
   );
 
@@ -279,6 +290,7 @@ void main() {
     expect(await keys(collections: true), {
       AlbumTrackChoices.prefsKey,
       CollectionTrackSorts.prefsKey,
+      PlaylistOrderNotifier.prefsKey,
     });
   });
 }

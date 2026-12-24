@@ -32,6 +32,7 @@ import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
+import 'package:mornye/screens/playlist_order_page.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
@@ -46,6 +47,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
     show MornyeActionCapsule;
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/error_card.dart' show StateBadge;
@@ -2857,6 +2859,93 @@ void main() {
       expect(tester.getRect(field), rest);
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final desktop in [false, true]) {
+    for (final mornye in [false, true]) {
+      testWidgets('playlists take an order of their own '
+          '(desktop: $desktop, Mornye: $mornye)', (tester) async {
+        await pumpLibrary(
+          tester,
+          desktop: desktop,
+          mornye: mornye,
+          size: desktop ? const Size(1280, 900) : const Size(393, 851),
+          librarySection: 'playlists',
+          playlists: [
+            for (final (index, name) in ['Third', 'Second', 'First'].indexed)
+              UserPlaylistCollection(
+                id: name,
+                name: name,
+                createdAt: DateTime(2026, 1, index + 1),
+                updatedAt: DateTime(2026, 1, index + 1),
+                tracks: const [],
+              ),
+          ],
+        );
+        final l10n = l10nOf(tester);
+        Finder tool(IconData icon) => find.byWidgetPredicate(
+          (widget) => widget is AppIcon && widget.icon == icon,
+        );
+        final sort = tool(Icons.sort);
+        final edit = tool(Icons.swap_vert);
+        List<String> shown() {
+          final tiles = [
+            for (final name in ['First', 'Second', 'Third'])
+              (name, tester.getTopLeft(find.byKey(ValueKey('plgrid_$name')))),
+          ];
+          tiles.sort((a, b) {
+            final row = a.$2.dy.compareTo(b.$2.dy);
+            return row != 0 ? row : a.$2.dx.compareTo(b.$2.dx);
+          });
+          return [for (final (name, _) in tiles) name];
+        }
+
+        expect(shown(), ['First', 'Second', 'Third']);
+        expect(edit, findsNothing);
+
+        await tester.tap(sort);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.albumSortCustom));
+        await tester.pumpAndSettle();
+        // The first time, the page that sets the order opens by itself.
+        expect(find.byType(PlaylistOrderPage), findsOneWidget);
+        final handles = tool(Icons.drag_handle);
+        final step =
+            tester.getCenter(handles.at(1)).dy -
+            tester.getCenter(handles.at(0)).dy;
+        final gesture = await tester.startGesture(
+          tester.getCenter(handles.at(2)),
+        );
+        await tester.pump();
+        for (var i = 0; i < 10; i++) {
+          await gesture.moveBy(Offset(0, -step * 0.25));
+          await tester.pump();
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.dialogSave));
+        await tester.pumpAndSettle();
+        expect(find.byType(PlaylistOrderPage), findsNothing);
+        expect(shown(), ['Third', 'First', 'Second']);
+
+        // Another sort hides Edit order and keeps the order for later.
+        await tester.tap(sort);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.searchSortTitleAZ));
+        await tester.pumpAndSettle();
+        expect(shown(), ['First', 'Second', 'Third']);
+        expect(edit, findsNothing);
+        await tester.tap(sort);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.albumSortCustom));
+        await tester.pumpAndSettle();
+        expect(find.byType(PlaylistOrderPage), findsNothing);
+        expect(shown(), ['Third', 'First', 'Second']);
+        expect(edit, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        debugDesktopPlatformOverride = null;
+      });
+    }
   }
 
   testWidgets('a Mornye computer sets playlists in the album grid', (

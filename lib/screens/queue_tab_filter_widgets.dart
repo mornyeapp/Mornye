@@ -359,35 +359,27 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     final List<int> playlistIndexes;
     if (filterMode == 'playlists') {
       final query = _searchQuery.trim().toLowerCase();
+      final sort = (
+        ref.watch(playlistSortProvider),
+        ref.watch(playlistOrderProvider),
+      );
       if (identical(_playlistIndexesSource, collectionState.playlists) &&
           _playlistIndexesQuery == query &&
-          _playlistIndexesSort == _sortMode) {
+          _playlistIndexesSort == sort) {
         playlistIndexes = _playlistIndexesCache;
       } else {
-        final built = <int>[];
-        for (var i = 0; i < collectionState.playlists.length; i++) {
-          if (query.isEmpty ||
-              collectionState.playlists[i].name.toLowerCase().contains(query)) {
-            built.add(i);
-          }
-        }
-        built.sort((a, b) {
-          final first = collectionState.playlists[a];
-          final second = collectionState.playlists[b];
-          return switch (_sortMode) {
-            'a-z' => first.name.toLowerCase().compareTo(
-              second.name.toLowerCase(),
-            ),
-            'z-a' => second.name.toLowerCase().compareTo(
-              first.name.toLowerCase(),
-            ),
-            'oldest' => first.createdAt.compareTo(second.createdAt),
-            _ => second.updatedAt.compareTo(first.updatedAt),
-          };
-        });
-        _playlistIndexesSource = collectionState.playlists;
+        final playlists = collectionState.playlists;
+        final places = {
+          for (final (index, playlist) in playlists.indexed) playlist.id: index,
+        };
+        final built = [
+          for (final playlist in sortPlaylists(playlists, sort.$1, sort.$2))
+            if (query.isEmpty || playlist.name.toLowerCase().contains(query))
+              places[playlist.id]!,
+        ];
+        _playlistIndexesSource = playlists;
         _playlistIndexesQuery = query;
-        _playlistIndexesSort = _sortMode;
+        _playlistIndexesSort = sort;
         _playlistIndexesCache = built;
         playlistIndexes = built;
       }
@@ -892,6 +884,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   maintainState: true,
                   child: materialPhoneLayout(context)
                       ? _phoneTools(context, [
+                          ..._playlistOrderTools(context),
                           ToolButton(
                             icon: const AppIcon(Icons.add),
                             tooltip: context.l10n.collectionCreatePlaylist,
@@ -899,14 +892,23 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                                 _showCreatePlaylistDialog(context),
                           ),
                         ])
-                      : ExpressiveButton(
-                          text: true,
-                          onPressed: () => _showCreatePlaylistDialog(context),
-                          icon: const Icon(Icons.add, size: 20),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          child: Text(context.l10n.collectionCreatePlaylist),
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ..._plainTools(_playlistOrderTools(context)),
+                            ExpressiveButton(
+                              text: true,
+                              onPressed: () =>
+                                  _showCreatePlaylistDialog(context),
+                              icon: const Icon(Icons.add, size: 20),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: Text(
+                                context.l10n.collectionCreatePlaylist,
+                              ),
+                            ),
+                          ],
                         ),
                 ),
               ],

@@ -17053,6 +17053,18 @@
   "@playlistEditOrderDescriptionPointer": {
     "description": "Explanation at the top of the playlist reorder page on a computer, where there is a pointer and no touch"
   },
+  "playlistsSort": "Sort playlists",
+  "@playlistsSort": {
+    "description": "Tooltip of the button that orders the Library's playlists, and title of its choices"
+  },
+  "playlistsOrderDescription": "Drag a playlist by its handle, or touch and hold it, to move it. New playlists go to the top.",
+  "@playlistsOrderDescription": {
+    "description": "Explanation at the top of the page that orders the playlists themselves"
+  },
+  "playlistsOrderDescriptionPointer": "Drag a playlist by its handle to move it. New playlists go to the top.",
+  "@playlistsOrderDescriptionPointer": {
+    "description": "Explanation at the top of the page that orders the playlists themselves, on a computer"
+  },
   "playlistEditOrderSaved": "Playlist order saved",
   "collectionOrderSaved": "Song order saved",
   "collectionOrderChanged": "This collection changed while editing. Please reorder it again.",
