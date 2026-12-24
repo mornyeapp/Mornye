@@ -88,6 +88,7 @@ import 'package:mornye/providers/library_mixes_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/preview_player_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';

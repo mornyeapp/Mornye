@@ -294,6 +294,7 @@ class DesktopRankRow extends StatelessWidget {
     this.trailing,
     this.round = false,
     this.rule = true,
+    this.onTap,
   });
 
   static const height = 48.0;
@@ -312,9 +313,24 @@ class DesktopRankRow extends StatelessWidget {
   /// A round cover for a person, a squircle for a song.
   final bool round;
   final bool rule;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    if (onTap case final onTap?) {
+      return Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: _row(context),
+        ),
+      );
+    }
+    return _row(context);
+  }
+
+  Widget _row(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final family = theme.textTheme.bodyMedium?.fontFamily;

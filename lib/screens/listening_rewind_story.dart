@@ -48,20 +48,24 @@ List<_Slide> _slidesFor(ListeningRewind rewind) {
 /// Full-screen story of Rewind slides. Slides advance on their own unless the
 /// system asks for reduced motion; tapping the left third goes back, the rest
 /// goes forward, holding pauses, and swiping pages manually.
-class _RewindStory extends StatefulWidget {
+class _RewindStory extends ConsumerStatefulWidget {
   const _RewindStory({required this.rewind, required this.period});
 
   final ListeningRewind rewind;
   final ListeningRewindPeriod period;
 
   @override
-  State<_RewindStory> createState() => _RewindStoryState();
+  ConsumerState<_RewindStory> createState() => _RewindStoryState();
 }
 
-class _RewindStoryState extends State<_RewindStory>
+class _RewindStoryState extends ConsumerState<_RewindStory>
     with WidgetsBindingObserver {
   static const _slideDuration = Duration(seconds: 6);
 
+  /// As many top songs as the listening statistics list.
+  static const _topSongs = 20;
+
+  late final _tracks = widget.rewind.summary.tracks.take(_topSongs).toList();
   late final List<_Slide> _slides = _slidesFor(widget.rewind);
   final _pages = PageController();
   final _progress = ValueNotifier(0.0);
@@ -188,6 +192,15 @@ class _RewindStoryState extends State<_RewindStory>
       _ => 0,
     };
     if (side == 0) return KeyEventResult.ignored;
+    // The last slide's buttons sit side by side: reach them all first.
+    if (_index == _slides.length - 1 &&
+        event is! KeyUpEvent &&
+        (FocusManager.instance.primaryFocus?.focusInDirection(
+              side < 0 ? TraversalDirection.left : TraversalDirection.right,
+            ) ??
+            false)) {
+      return KeyEventResult.handled;
+    }
     if (event is KeyDownEvent) {
       _go(
         Directionality.of(context) == TextDirection.rtl
@@ -255,6 +268,40 @@ class _RewindStoryState extends State<_RewindStory>
     final palette = palettes[_index];
     final lastSlide = _index == _slides.length - 1;
     final desktop = _desktopChrome(context);
+    // Read from the first slide on, so the last one opens complete.
+    final songs = PlayedSongsList.watch(ref, _tracks);
+    void save() {
+      final period = widget.period == ListeningRewindPeriod.year
+          ? '${widget.rewind.range.start.year}'
+          : listeningRewindPeriodLabel(context, widget.period);
+      songs.save(context, '${l10n.listeningRewind} · $period');
+    }
+
+    // Beside Share, in its row: the slide keeps its room and its picture.
+    Widget besideShare(Widget share, {bool wide = false}) => !songs.ready
+        ? share
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _RewindSongsButton(
+                icon: Icons.play_arrow,
+                tooltip: l10n.tooltipPlay,
+                color: palette.foreground,
+                size: wide ? 56 : 48,
+                onPressed: songs.playAll,
+              ),
+              const SizedBox(width: 12),
+              if (wide) Expanded(child: share) else share,
+              const SizedBox(width: 12),
+              _RewindSongsButton(
+                icon: Icons.playlist_add,
+                tooltip: l10n.homeMixSaveAsPlaylist,
+                color: palette.foreground,
+                size: wide ? 56 : 48,
+                onPressed: save,
+              ),
+            ],
+          );
     final story = AnnotatedRegion<SystemUiOverlayStyle>(
       value:
           ThemeData.estimateBrightnessForColor(palette.background) ==
@@ -332,27 +379,30 @@ class _RewindStoryState extends State<_RewindStory>
                         order: 4,
                         // The slide's own ink as the fill, as the theme's
                         // primary can match the slide behind it.
-                        child: ExpressiveButton(
-                          onPressed: _sharing ? null : _chooseShare,
-                          icon: const Icon(Icons.share),
-                          style: ButtonStyle(
-                            backgroundColor: WidgetStatePropertyAll(
-                              palette.foreground,
+                        child: besideShare(
+                          wide: true,
+                          ExpressiveButton(
+                            onPressed: _sharing ? null : _chooseShare,
+                            icon: const Icon(Icons.share),
+                            style: ButtonStyle(
+                              backgroundColor: WidgetStatePropertyAll(
+                                palette.foreground,
+                              ),
+                              foregroundColor: WidgetStatePropertyAll(
+                                palette.background,
+                              ),
+                              iconColor: WidgetStatePropertyAll(
+                                palette.background,
+                              ),
+                              minimumSize: const WidgetStatePropertyAll(
+                                Size.fromHeight(56),
+                              ),
+                              textStyle: WidgetStatePropertyAll(
+                                Theme.of(context).textTheme.titleMedium,
+                              ),
                             ),
-                            foregroundColor: WidgetStatePropertyAll(
-                              palette.background,
-                            ),
-                            iconColor: WidgetStatePropertyAll(
-                              palette.background,
-                            ),
-                            minimumSize: const WidgetStatePropertyAll(
-                              Size.fromHeight(56),
-                            ),
-                            textStyle: WidgetStatePropertyAll(
-                              Theme.of(context).textTheme.titleMedium,
-                            ),
+                            child: Text(l10n.listeningRewindShare),
                           ),
-                          child: Text(l10n.listeningRewindShare),
                         ),
                       ),
                     ),
@@ -370,15 +420,34 @@ class _RewindStoryState extends State<_RewindStory>
                         child: _Reveal(
                           order: 4,
                           child: desktop
-                              ? DesktopPushButton(
-                                  accent: true,
-                                  label: l10n.listeningRewindShare,
-                                  onPressed: _sharing ? null : _chooseShare,
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (songs.ready) ...[
+                                      DesktopPushButton(
+                                        label: l10n.tooltipPlay,
+                                        onPressed: songs.playAll,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      DesktopPushButton(
+                                        label: l10n.homeMixSaveAsPlaylist,
+                                        onPressed: save,
+                                      ),
+                                      const SizedBox(width: 10),
+                                    ],
+                                    DesktopPushButton(
+                                      accent: true,
+                                      label: l10n.listeningRewindShare,
+                                      onPressed: _sharing ? null : _chooseShare,
+                                    ),
+                                  ],
                                 )
-                              : AppActionButton(
-                                  onPressed: _sharing ? null : _chooseShare,
-                                  icon: const Icon(Icons.share),
-                                  label: Text(l10n.listeningRewindShare),
+                              : besideShare(
+                                  AppActionButton(
+                                    onPressed: _sharing ? null : _chooseShare,
+                                    icon: const Icon(Icons.share),
+                                    label: Text(l10n.listeningRewindShare),
+                                  ),
                                 ),
                         ),
                       ),
@@ -570,6 +639,36 @@ class _DesktopRewindButton extends StatelessWidget {
       minimumSize: const Size.square(28),
       pressedOpacity: 0.5,
       child: Icon(icon, size: 17, color: color.withValues(alpha: 0.8)),
+    ),
+  );
+}
+
+/// Plays or saves the Rewind's songs, a circle in the slide's own ink.
+class _RewindSongsButton extends StatelessWidget {
+  const _RewindSongsButton({
+    required this.icon,
+    required this.tooltip,
+    required this.color,
+    required this.size,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final Color color;
+  final double size;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => AppIconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    icon: AppIcon.adaptive(icon, color: color),
+    style: IconButton.styleFrom(
+      foregroundColor: color,
+      backgroundColor: color.withValues(alpha: 0.16),
+      fixedSize: Size.square(size),
+      shape: const CircleBorder(),
     ),
   );
 }

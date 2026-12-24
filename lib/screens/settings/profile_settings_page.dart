@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/controllers/clickable_metadata.dart'
+    show openLibraryArtist;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
@@ -28,9 +30,11 @@ import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/hires_report_view.dart' show HiResSongColors;
 import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/tv_navigation.dart' show TvTapTarget;
 
 part 'profile_sections.dart';
 
@@ -91,7 +95,7 @@ class ProfileSettingsPage extends ConsumerWidget {
                     icon: Icons.insights_outlined,
                   )
                 else
-                  ..._listening(context, data),
+                  ..._listening(context, ref, data),
                 SettingsSectionHeader(title: l10n.profileCollection),
                 const _Collection(),
                 if (player) const SizedBox(height: 16),
@@ -131,10 +135,15 @@ class ProfileSettingsPage extends ConsumerWidget {
     );
   }
 
-  List<Widget> _listening(BuildContext context, ProfileOverview data) {
+  List<Widget> _listening(
+    BuildContext context,
+    WidgetRef ref,
+    ProfileOverview data,
+  ) {
     final l10n = context.l10n;
     final all = data.allTime;
     final summary = data.summary;
+    final songs = PlayedSongsList.watch(ref, summary.tracks.take(5).toList());
     return [
       SettingsSectionHeader(title: l10n.profileAllTime),
       _StatGrid(
@@ -180,6 +189,7 @@ class ProfileSettingsPage extends ConsumerWidget {
                     artwork: artistArtwork[artist.key],
                     title: artist.key,
                     detail: _duration(context, artist.value),
+                    onTap: () => openLibraryArtist(context, artist.key),
                   ),
               ],
             );
@@ -209,15 +219,27 @@ class ProfileSettingsPage extends ConsumerWidget {
                 detail: album.artist.trim().isEmpty
                     ? _duration(context, album.milliseconds)
                     : album.artist,
+                onTap: null,
               ),
           ],
         ),
       ],
       SettingsSectionHeader(title: l10n.listeningStatsTopTracks),
+      if (songs.offered)
+        _Inset(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: PlayedSongsButtons(
+              songs: songs,
+              playlistName: l10n.listeningStatsTopTracks,
+            ),
+          ),
+        ),
       SettingsGroup(
         children: [
-          for (final total in summary.tracks.take(5))
+          for (final total in songs.shown)
             ListTile(
+              onTap: songs.playFrom(total.track),
               leading: _Cover(artwork: total.track.artwork, size: 48),
               title: Text(
                 total.track.title,
@@ -986,7 +1008,12 @@ class _HabitsCard extends StatelessWidget {
   }
 }
 
-typedef _ShelfTile = ({String? artwork, String title, String detail});
+typedef _ShelfTile = ({
+  String? artwork,
+  String title,
+  String detail,
+  VoidCallback? onTap,
+});
 
 /// Covers side by side with a name and a detail under each: as many of
 /// [tiles] as the width holds, three on a phone.
@@ -998,6 +1025,17 @@ class _Shelf extends StatelessWidget {
 
   final List<_ShelfTile> tiles;
   final bool round;
+
+  static Widget _tappable(VoidCallback? onTap, Widget child) => onTap == null
+      ? child
+      : Semantics(
+          button: true,
+          child: TvTapTarget(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: child,
+          ),
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -1022,32 +1060,35 @@ class _Shelf extends StatelessWidget {
                 if (index > 0) const SizedBox(width: gap),
                 SizedBox(
                   width: size,
-                  child: Column(
-                    crossAxisAlignment: round
-                        ? CrossAxisAlignment.center
-                        : CrossAxisAlignment.start,
-                    children: [
-                      _Cover(artwork: tile.artwork, size: size, round: round),
-                      const SizedBox(height: 8),
-                      Text(
-                        tile.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: round ? TextAlign.center : TextAlign.start,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                  child: _tappable(
+                    tile.onTap,
+                    Column(
+                      crossAxisAlignment: round
+                          ? CrossAxisAlignment.center
+                          : CrossAxisAlignment.start,
+                      children: [
+                        _Cover(artwork: tile.artwork, size: size, round: round),
+                        const SizedBox(height: 8),
+                        Text(
+                          tile.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: round ? TextAlign.center : TextAlign.start,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      Text(
-                        tile.detail,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: round ? TextAlign.center : TextAlign.start,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                        Text(
+                          tile.detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: round ? TextAlign.center : TextAlign.start,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],

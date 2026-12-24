@@ -147,7 +147,7 @@ bool _sameQueueRows(
   return true;
 }
 
-typedef HomeRepeatTrack = ({ListeningTrack track, UnifiedLibraryItem? item});
+typedef HomeRepeatTrack = PlayedSong;
 
 /// Candidates read from the statistics at a time; most shelves fill from
 /// the first page.
@@ -349,7 +349,7 @@ Future<List<HomeRepeatTrack>> _homeReplayableTracks(
           ? totals.skip(next).take(missing).toList()
           : totals;
       next += round.length;
-      final found = await _homeRepeatTracks(
+      final found = await matchPlayedSongs(
         round,
         history: history,
         includeLocal: includeLocal,
@@ -360,84 +360,6 @@ Future<List<HomeRepeatTrack>> _homeReplayableTracks(
     if (tracks.length == limit || totals.length < page) break;
   }
   return tracks;
-}
-
-/// A played key's Library entry: a download or a scanned file, or none.
-/// [hidden] is a scanned file while Local Library is off.
-typedef _HomeRepeatMatch = ({UnifiedLibraryItem? item, bool hidden});
-
-/// [totals] that can still play, in order, matched to their Library entry
-/// as a download first, then as a scanned file. All lookups of a round run
-/// together; [matches] keeps them while the Library stays the same.
-Future<List<HomeRepeatTrack>> _homeRepeatTracks(
-  List<ListeningTotal> totals, {
-  required DownloadHistoryNotifier history,
-  required bool includeLocal,
-  required Map<String, _HomeRepeatMatch> matches,
-}) async {
-  final missing = [
-    for (final total in totals)
-      if (!matches.containsKey(total.track.key)) total.track.key,
-  ];
-  if (missing.isNotEmpty) {
-    final database = LibraryDatabase.instance;
-    final downloads = await history.getByFilePathsAsync(missing);
-    final scannedKeys = [
-      for (final key in missing)
-        if (!downloads.containsKey(key)) key,
-    ];
-    final scannedIds = scannedKeys.isEmpty
-        ? const <String, String>{}
-        : await database.getPhysicalFileIdsByPath(scannedKeys);
-    // With Local Library off its songs stay off Home as well.
-    final rows = includeLocal && scannedIds.isNotEmpty
-        ? {
-            for (final row in await database.getByIds(
-              scannedIds.values.toSet().toList(growable: false),
-            ))
-              row['id']: row,
-          }
-        : const <Object?, Map<String, dynamic>>{};
-    for (final key in missing) {
-      if (downloads[key] case final downloaded?) {
-        matches[key] = (
-          item: UnifiedLibraryItem.fromDownloadHistory(downloaded),
-          hidden: false,
-        );
-      }
-    }
-    for (final key in scannedKeys) {
-      final id = scannedIds[key];
-      final row = id == null ? null : rows[id];
-      matches[key] = (
-        item: row == null
-            ? null
-            : UnifiedLibraryItem.fromLocalLibrary(
-                LocalLibraryItem.fromJson(row),
-              ),
-        hidden: id != null && !includeLocal,
-      );
-    }
-  }
-  // Files played from outside the Library stay while they still exist,
-  // checked each time since they can go at any moment.
-  final outside = [
-    for (final total in totals)
-      if (matches[total.track.key] case (item: null, hidden: false))
-        total.track.key,
-  ];
-  final present = await Future.wait(outside.map(fileExists));
-  final exists = {
-    for (final (index, key) in outside.indexed) key: present[index],
-  };
-  return [
-    for (final total in totals)
-      if (matches[total.track.key]! case (
-        :final item,
-        :final hidden,
-      ) when !hidden && (item != null || exists[total.track.key]!))
-        (track: total.track, item: item),
-  ];
 }
 
 bool _sameRepeatTracks(
@@ -472,7 +394,7 @@ class _HomeShelfMemo {
   ({List<Map<String, dynamic>> rows, List<UnifiedLibraryItem> items})?
   recentlyAdded;
   (int, int, bool)? repeatLibrary;
-  Map<String, _HomeRepeatMatch> repeatMatches = {};
+  Map<String, PlayedSongMatch> repeatMatches = {};
   List<HomeRepeatTrack>? onRepeat;
   List<HomeRepeatTrack>? recentlyPlayed;
   List<LibraryBrowseEntry>? libraryAlbums;

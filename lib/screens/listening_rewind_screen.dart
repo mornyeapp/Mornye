@@ -45,6 +45,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
         desktopTitleBarInContentFor,
         desktopWindowControlsWidthFor,
         desktopWindowFullScreen;
+import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settled_blur.dart';

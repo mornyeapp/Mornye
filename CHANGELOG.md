@@ -50,6 +50,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Restore a backup while setting up**: The first page of setup can now restore a backup, so a new phone or computer starts with your settings, playlists and more. You still choose its download folder, and the tutorial is skipped.
 - **Choose other lyrics while a song plays**: When the lyrics are wrong or out of time, open the lyrics menu in the player and choose *Choose lyrics*. It lists what each lyrics provider has, and the one you pick is saved with the song. You are asked before lyrics the song already has are replaced.
 - **Get your queue back**: When you play something else, the queue you had is kept, also after a restart. Choose *Previous queue* in the Up Next menu to continue where it stood, and choose it again to return. The same menu can now clear what comes next, and *Undo* puts those songs back in their places.
+- **Play what you hear most**: In Listening statistics and on your profile, tap a top song to play it with the ones after it, or an artist to open their page. *Play* and *Save as playlist* take the whole list, also on the last page of your Rewind. The statistics also show how often you played each song.
 
 ### Improved
 

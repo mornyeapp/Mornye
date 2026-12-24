@@ -308,6 +308,23 @@ Future<String?> libraryArtistFor(
   return null;
 }
 
+/// Opens the Library's page of the artist, or says that the Library has none.
+Future<void> openLibraryArtist(BuildContext context, String artistName) async {
+  final artist = await libraryArtistFor(
+    ProviderScope.containerOf(context, listen: false),
+    artistName,
+  );
+  if (!context.mounted) return;
+  if (artist == null) {
+    _showUnavailable(context, context.l10n.trackArtist);
+    return;
+  }
+  pushViaPreferredNavigator(
+    context,
+    (context) => LibraryArtistScreen(artist: artist),
+  );
+}
+
 /// The whole credit first, then each of the names it lists.
 Set<String> _creditNames(String credit) =>
     {credit.trim(), ...splitArtistNames(credit)}..remove('');

@@ -4,6 +4,8 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoColors;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:mornye/controllers/clickable_metadata.dart'
+    show openLibraryArtist;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/listening_statistics_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -35,6 +37,7 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeSegmentedControl;
+import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaRowColumns, RadioSectionHeading, mediaRowColumns;
@@ -552,6 +555,7 @@ class _ListeningStatisticsScreenState
         ? 0
         : days.map((e) => e.value).reduce((a, b) => a > b ? a : b);
     final cacheWidth = (34 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    final songs = PlayedSongsList.watch(ref, topTracks);
     final locale = Localizations.localeOf(context).toLanguageTag();
 
     Widget artistColumn() => Column(
@@ -568,6 +572,7 @@ class _ListeningStatisticsScreenState
             rule: index < topArtists.length - 1,
             title: artist.key,
             subtitle: _listenedLabel(context.l10n, artist.value),
+            onTap: () => openLibraryArtist(context, artist.key),
             artwork: artistArtwork[artist.key] == null
                 ? ColoredBox(
                     color: colors.onSurface.withValues(alpha: 0.08),
@@ -590,19 +595,33 @@ class _ListeningStatisticsScreenState
     Widget trackColumn() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RadioSectionHeading(
-          title: context.l10n.listeningStatsTopTracks,
-          inset: 0,
+        Stack(
+          children: [
+            RadioSectionHeading(
+              title: context.l10n.listeningStatsTopTracks,
+              inset: 0,
+            ),
+            if (songs.offered)
+              PositionedDirectional(
+                // The heading's own margins, so both share its line.
+                top: context.tokens.gapXl,
+                bottom: context.tokens.gapSm,
+                end: 0,
+                child: DesktopPlayedSongsActions(
+                  songs: songs,
+                  playlistName: _playlistName(context),
+                ),
+              ),
+          ],
         ),
         for (final (index, total) in topTracks.indexed)
           DesktopRankRow(
             rank: index + 1,
             rule: index < topTracks.length - 1,
             title: total.track.title,
-            subtitle: total.track.artist.trim().isEmpty
-                ? context.l10n.unknownArtist
-                : total.track.artist,
+            subtitle: _songDetails(context.l10n, total),
             trailing: _listenedLabel(context.l10n, total.milliseconds),
+            onTap: songs.playFrom(total.track),
             artwork: PlayerArtwork(
               artUri: total.track.artwork,
               colorScheme: colors,
@@ -670,6 +689,13 @@ class _ListeningStatisticsScreenState
           },
         ),
     ];
+  }
+
+  /// The name a playlist of the shown top songs starts with.
+  String _playlistName(BuildContext context) {
+    final l10n = context.l10n;
+    final period = _days == 0 ? '$_year' : l10n.listeningStatsDays(_days);
+    return '${l10n.listeningStatsTopTracks} · $period';
   }
 
   /// Material rows form an expressive connected list; Mornye keeps plain rows.
@@ -844,6 +870,7 @@ class _ListeningStatisticsScreenState
     final refreshed = materialRefreshedLayout(context);
     // Rows' covers follow the boxed rows of the other pages.
     final cover = refreshed ? 52.0 : 48.0;
+    final songs = PlayedSongsList.watch(ref, topTracks);
     return [
       SliverToBoxAdapter(
         child: _heroCard(
@@ -989,6 +1016,7 @@ class _ListeningStatisticsScreenState
                 ),
                 title: Text(artist.key),
                 subtitle: Text(_listenedLabel(context.l10n, artist.value)),
+                onTap: () => openLibraryArtist(context, artist.key),
               ),
             ),
         ],
@@ -1021,18 +1049,26 @@ class _ListeningStatisticsScreenState
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  total.track.artist.trim().isEmpty
-                      ? context.l10n.unknownArtist
-                      : total.track.artist,
+                  _songDetails(context.l10n, total),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: Text(
                   _listenedLabel(context.l10n, total.milliseconds),
                 ),
+                onTap: songs.playFrom(total.track),
               ),
             ),
         ],
+        trackActions: songs.offered
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: PlayedSongsButtons(
+                  songs: songs,
+                  playlistName: _playlistName(context),
+                ),
+              )
+            : null,
       ),
     ];
   }
@@ -1044,24 +1080,28 @@ class _ListeningStatisticsScreenState
     BuildContext context, {
     required List<Widget> artists,
     required List<Widget> tracks,
+    Widget? trackActions,
   }) {
     final l10n = context.l10n;
-    List<Widget> slivers(String title, List<Widget> rows) => [
-      if (rows.isNotEmpty)
-        SliverToBoxAdapter(child: SettingsSectionHeader(title: title)),
-      SliverList.list(children: rows),
-    ];
+    List<Widget> slivers(String title, List<Widget> rows, [Widget? actions]) =>
+        [
+          if (rows.isNotEmpty)
+            SliverToBoxAdapter(child: SettingsSectionHeader(title: title)),
+          if (actions != null) SliverToBoxAdapter(child: actions),
+          SliverList.list(children: rows),
+        ];
     final stacked = [
       ...slivers(l10n.listeningStatsTopArtists, artists),
-      ...slivers(l10n.listeningStatsTopTracks, tracks),
+      ...slivers(l10n.listeningStatsTopTracks, tracks, trackActions),
     ];
     if (!materialWideLayout(context) || artists.isEmpty || tracks.isEmpty) {
       return stacked;
     }
-    Widget column(String title, List<Widget> rows) => Column(
+    Widget column(String title, List<Widget> rows, [Widget? actions]) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsSectionHeader(title: title),
+        ?actions,
         ...rows,
       ],
     );
@@ -1075,7 +1115,7 @@ class _ListeningStatisticsScreenState
           return SliverToBoxAdapter(
             child: MediaRowColumns.halves(width, [
               column(l10n.listeningStatsTopArtists, artists),
-              column(l10n.listeningStatsTopTracks, tracks),
+              column(l10n.listeningStatsTopTracks, tracks, trackActions),
             ]),
           );
         },
@@ -1083,6 +1123,12 @@ class _ListeningStatisticsScreenState
     ];
   }
 }
+
+/// The artist and how often the song was played.
+String _songDetails(AppLocalizations l10n, ListeningTotal total) => [
+  total.track.artist.trim().isEmpty ? l10n.unknownArtist : total.track.artist,
+  if (total.plays > 0) l10n.listeningRewindPlays(total.plays),
+].join(' · ');
 
 /// Listening time in minutes, or in seconds before the first full minute.
 String _listenedLabel(AppLocalizations l10n, int milliseconds) =>
