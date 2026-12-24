@@ -18862,5 +18862,150 @@
   "onboardingSkip": "Skip",
   "@onboardingSkip": {
     "description": "First run: button that leaves the tour and opens the app"
+  },
+  "homeFirstTitle": "Your music starts here",
+  "@homeFirstTitle": {
+    "description": "Home without any music: heading over the ways to start"
+  },
+  "homeFirstWayPhone": "Songs on this phone",
+  "@homeFirstWayPhone": {
+    "description": "Home without any music, on a phone: line under the heading while the folder shape is lit"
+  },
+  "homeFirstWayTablet": "Songs on this tablet",
+  "@homeFirstWayTablet": {
+    "description": "Home without any music, on a tablet: line under the heading while the folder shape is lit"
+  },
+  "homeFirstWayExtensions": "Search, with an extension",
+  "@homeFirstWayExtensions": {
+    "description": "Home without any music: line under the heading while the extension shape is lit; search needs an extension"
+  },
+  "homeFirstWaySearch": "Search for a song",
+  "@homeFirstWaySearch": {
+    "description": "Home without any music: line under the heading while the search shape is lit"
+  },
+  "homeFirstWayComputer": "Songs on your computer",
+  "@homeFirstWayComputer": {
+    "description": "Home without any music: line under the heading while the shape for Mornye on a computer is lit"
+  },
+  "homeFirstWayServer": "Songs on your server or NAS",
+  "@homeFirstWayServer": {
+    "description": "Home without any music: line under the heading while the network storage shape is lit"
+  },
+  "homeFirstAddFolder": "Add a folder",
+  "@homeFirstAddFolder": {
+    "description": "Home without any music: button that picks a music folder for the Library"
+  },
+  "homeFirstPlayRadio": "Play radio",
+  "@homeFirstPlayRadio": {
+    "description": "Home without any music: button that opens the Radio tab"
+  },
+  "homeFirstFindSong": "Find a song",
+  "@homeFirstFindSong": {
+    "description": "Home without any music: button that opens Search, shown when an extension can search"
+  },
+  "homeFirstPlayedSong": "Your first song",
+  "@homeFirstPlayedSong": {
+    "description": "Home without any music: heading right after the first song was played; the line under it names the song"
+  },
+  "homeFirstPlayedStation": "Your first station",
+  "@homeFirstPlayedStation": {
+    "description": "Home without any music: heading right after the first radio station was played"
+  },
+  "homeFirstPlayedPodcast": "Your first podcast",
+  "@homeFirstPlayedPodcast": {
+    "description": "Home without any music: heading right after the first podcast episode was played"
+  },
+  "homeFirstPlayedBook": "Your first audiobook",
+  "@homeFirstPlayedBook": {
+    "description": "Home without any music: heading right after the first audiobook was played"
+  },
+  "homeFirstTitleByArtist": "{title} by {artist}",
+  "@homeFirstTitleByArtist": {
+    "description": "A song and its artist on one line",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "homeFirstFillingUp": "Home is filling up",
+  "@homeFirstFillingUp": {
+    "description": "Home without any music: heading while a few of its shapes hold something that was played"
+  },
+  "homeFirstFilled": "{count} of {total}",
+  "@homeFirstFilled": {
+    "description": "Home without any music: how many of its shapes hold something",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "homeFirstSongs": "{count, plural, =1{1 song} other{{count} songs}}",
+  "@homeFirstSongs": {
+    "description": "Home while the first music folder comes in: heading that counts its songs",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeFirstAddingFolder": "Adding your {folder} folder",
+  "@homeFirstAddingFolder": {
+    "description": "Home while the first music folder is read: line under the number of songs; folder is its name",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "homeFirstFromFolder": "From your {folder} folder",
+  "@homeFirstFromFolder": {
+    "description": "Home once the first music folder was read: line under the number of songs; folder is its name",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "homeFirstNoSongs": "No songs in {folder}",
+  "@homeFirstNoSongs": {
+    "description": "Home without any music: line under the heading after a folder without songs was added",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "homeFirstStartListening": "Start listening",
+  "@homeFirstStartListening": {
+    "description": "Home while a large music folder is read: button that shuffles the songs already found"
+  },
+  "homeFirstAdding": "{count, plural, =1{Adding 1 song} other{Adding {count} songs}}",
+  "@homeFirstAdding": {
+    "description": "Home: pill before the shortcuts while the first music folder is still read",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeFirstAdded": "{count, plural, =1{1 song added} other{{count} songs added}}",
+  "@homeFirstAdded": {
+    "description": "Home: the same pill once the folder was read, before it leaves",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
   }
 }

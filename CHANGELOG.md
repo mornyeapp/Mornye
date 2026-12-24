@@ -16,6 +16,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Added
 
 - **A new first start**: On phones and tablets, the welcome, the setup and the tour are now one flow of large, moving pages. On the way you allow access, choose the folder for your music, see how to find and save a song, and pick the app's color. Tap *Next* or swipe to go on, and *Skip* leaves the tour. Computers and Android TV keep their setup.
+- **A first Home that fills with your music**: In the Material style on phones and tablets, a Home without music now shows nine shapes, each for something you can listen to right away: a folder on the device, radio, podcasts, your computer or your server. Add a folder and its covers fill the shapes, then move to their places on Home.
+- **Listen while a large folder is still being added**: The songs of a new folder now appear in the Library as they are found, not only once the whole folder has been read. On the first Home, *Start listening* shuffles the ones already there.
 - **Moving background in the Material style**: The cover's colors can now drift slowly behind the Material player too, on phones, tablets and computers. Turn it on in *Settings > Playback > Player screen > Moving background*. It is off by default and stands still while music is paused.
 - **Settings back in the navigation bar**: In the Material style on phones and tablets, turn on *Settings > App > Settings tab* and Settings takes the place of the Radio tab at the end of the bar. The profile picture on Home, which opened Settings, goes away meanwhile. Turn it off and Radio is back. If you had already turned Radio off, Settings now shows in the bar by itself.
 - **A white app icon**: *Settings > Appearance > App icon* also offers the Mornye mark in dark teal on white, on Android and iPhone.
@@ -23,6 +25,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Improved
 
 - **Lyrics no longer look cut off at the top**: In the Material style, lyrics in the player run on to the top edge of the screen. They blur softly under the buttons, and once the buttons hide only a thin blur stays behind the status bar. In the Mornye style, they pass right under the cover and title instead of stopping short of them. The line being sung stays where it was.
+- **Quick play stays put**: When songs are added to your Library, the songs already shown in *Quick play* on Home keep their place for the rest of the day instead of all changing.
 
 ### Fixed
 

@@ -44,14 +44,15 @@ List<({int offset, int limit})> homeQuickSongStretches(
   ];
 }
 
-/// Up to [limit] songs for Quick play: [played] first, then [pool] in the
-/// day's order, one song per album while albums are left. Each song has its
-/// own place in that order, so a Library change swaps a tile, not the grid.
+/// Up to [limit] songs for Quick play: [played] first, then [shown], the
+/// day's earlier picks, then [pool] in the day's order, one song per album
+/// while albums are left. So a Library change swaps a tile, not the grid.
 @visibleForTesting
 List<UnifiedLibraryItem> homeQuickSongPicks({
   required List<UnifiedLibraryItem> played,
   required List<UnifiedLibraryItem> pool,
   required String day,
+  List<UnifiedLibraryItem> shown = const [],
   int limit = _homeQuickSongCount,
 }) {
   String album(UnifiedLibraryItem song) => song.albumName.trim().isEmpty
@@ -77,7 +78,7 @@ List<UnifiedLibraryItem> homeQuickSongPicks({
       });
   final albums = {for (final song in picks.values) album(song)};
   final repeats = <UnifiedLibraryItem>[];
-  for (final song in rest) {
+  for (final song in shown.followedBy(rest)) {
     if (picks.length == limit) break;
     if (picks.containsKey(song.filePath)) continue;
     if (albums.add(album(song))) {
@@ -91,6 +92,31 @@ List<UnifiedLibraryItem> homeQuickSongPicks({
     picks.putIfAbsent(song.filePath, () => song);
   }
   return picks.values.toList();
+}
+
+/// The Library entries [songs] have now, without those removed since.
+Future<List<UnifiedLibraryItem>> _homeSongsAsStored(
+  List<UnifiedLibraryItem> songs, {
+  required bool includeLocal,
+}) async {
+  if (songs.isEmpty) return const [];
+  final (downloads, scanned) = await (
+    HistoryDatabase.instance.getByIds([
+      for (final song in songs) ?song.historyItem?.id,
+    ]),
+    LibraryDatabase.instance.getByIds([
+      if (includeLocal)
+        for (final song in songs) ?song.localItem?.id,
+    ]),
+  ).wait;
+  final stored = [
+    for (final row in downloads.values)
+      UnifiedLibraryItem.fromDownloadHistory(DownloadHistoryItem.fromJson(row)),
+    for (final row in scanned)
+      UnifiedLibraryItem.fromLocalLibrary(LocalLibraryItem.fromJson(row)),
+  ];
+  final byId = {for (final song in stored) song.id: song};
+  return [for (final song in songs) ?byId[song.id]];
 }
 
 /// The songs of Quick play: the Library's most played of the last four
@@ -140,10 +166,17 @@ final homeQuickSongsProvider =
       }
       final songs = homeQuickSongPicks(
         played: played,
+        shown: memo.quickDay == day && played.length < count
+            ? await _homeSongsAsStored(
+                memo.quickSongs ?? const [],
+                includeLocal: includeLocal,
+              )
+            : const [],
         pool: pool,
         day: day,
         limit: count,
       );
+      memo.quickDay = day;
       final last = memo.quickSongs;
       if (last != null && _sameLibraryItems(last, songs)) return last;
       return memo.quickSongs = songs;
@@ -273,6 +306,7 @@ class _HomeQuickPlay extends ConsumerWidget {
         MediaQuery.textScalerOf(context).scale(_homePhoneQuickTextMinWidth);
     Widget tile(int index) => _HomeQuickRowTile(
       key: ValueKey('home-quick-play-${shown[index].id}'),
+      slot: _homeFirstQuickSlot(index),
       song: shown[index],
       extent: extent,
       showArtist: single,
@@ -349,6 +383,7 @@ class _HomeQuickPlay extends ConsumerWidget {
                             key: ValueKey(
                               'home-quick-play-${shown[row + column].id}',
                             ),
+                            slot: _homeFirstQuickSlot(row + column),
                             song: shown[row + column],
                             extent: extent,
                             showArtist: true,
@@ -385,12 +420,15 @@ class _HomeQuickPlay extends ConsumerWidget {
 class _HomeQuickRowTile extends StatelessWidget {
   const _HomeQuickRowTile({
     super.key,
+    required this.slot,
     required this.song,
     required this.extent,
     required this.onTap,
     this.showArtist = false,
   });
 
+  /// The first Home's slot this tile is, null for none.
+  final int? slot;
   final UnifiedLibraryItem song;
 
   /// The tile's height and the cover's side.
@@ -423,7 +461,7 @@ class _HomeQuickRowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final tokens = context.tokens;
-    return Semantics(
+    final tile = Semantics(
       button: true,
       label: context.l10n.a11yOpenTrackByArtist(
         song.trackName,
@@ -442,11 +480,19 @@ class _HomeQuickRowTile extends StatelessWidget {
             children: [
               SizedBox.square(
                 dimension: extent,
-                child: _homeLibraryCover(
-                  song,
-                  colorScheme,
-                  extent,
-                  (extent * MediaQuery.devicePixelRatioOf(context)).round(),
+                child: _homeFirstCover(
+                  context,
+                  slot: slot,
+                  song: song,
+                  radius: const BorderRadiusDirectional.horizontal(
+                    start: Radius.circular(_homePhoneTileRadius),
+                  ).resolve(Directionality.of(context)),
+                  child: _homeLibraryCover(
+                    song,
+                    colorScheme,
+                    extent,
+                    (extent * MediaQuery.devicePixelRatioOf(context)).round(),
+                  ),
                 ),
               ),
               SizedBox(width: tokens.gapMd),
@@ -465,6 +511,7 @@ class _HomeQuickRowTile extends StatelessWidget {
         ),
       ),
     );
+    return HomeFirstTile(slot: slot, child: tile);
   }
 }
 

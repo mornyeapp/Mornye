@@ -269,6 +269,38 @@ void main() {
       );
     });
 
+    test('songs already shown keep their tiles while the Library grows', () {
+      final shown = homeQuickSongPicks(
+        played: const [],
+        pool: pool.take(12).toList(),
+        day: '2026-11-23',
+      );
+      List<String> after(List<UnifiedLibraryItem> still) => names(
+        homeQuickSongPicks(
+          played: const [],
+          shown: still,
+          pool: pool.skip(12).toList(),
+          day: '2026-11-23',
+        ),
+      );
+      expect(after(shown), names(shown));
+      expect(after(shown.skip(1).toList()).take(8), names(shown).skip(1));
+    });
+
+    test('a shown second song of an album makes room for another album', () {
+      final picks = homeQuickSongPicks(
+        played: const [],
+        shown: [
+          _song('Same 1', album: 'One album', artist: 'One artist'),
+          _song('Same 2', album: 'One album', artist: 'One artist'),
+        ],
+        pool: pool,
+        day: '2026-11-23',
+      );
+      expect(names(picks).first, 'Same 1');
+      expect(names(picks), isNot(contains('Same 2')));
+    });
+
     test('a small Library gives what it has', () {
       final picks = homeQuickSongPicks(
         played: const [],

@@ -10,6 +10,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/material_symbols.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/app_checkbox.dart';
@@ -61,6 +62,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/home_context_provider.dart';
+import 'package:mornye/providers/home_first_provider.dart';
 import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/home_status_provider.dart';
 import 'package:mornye/providers/home_top_picks_provider.dart';
@@ -113,8 +115,11 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
 import 'package:mornye/models/theme_settings.dart' show AppThemeStyle;
+import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/screens/favorite_artists_screen.dart';
+import 'package:mornye/screens/home_first/home_first_scope.dart';
+import 'package:mornye/screens/home_first/home_first_view.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/widgets/album_related_shelves.dart'
     show openLibraryAlbum;
@@ -122,6 +127,7 @@ import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
+import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
 import 'package:mornye/screens/music_recognition_screen.dart';
@@ -129,6 +135,7 @@ import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/album_completeness.dart';
+import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/home_recommendations.dart'
     show homeRecommendationShelvesApart;
 import 'package:mornye/services/library_database.dart';
@@ -173,6 +180,7 @@ import 'package:mornye/widgets/desktop/desktop_selection.dart'
 import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
+import 'package:mornye/widgets/add_library_folder.dart';
 import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
@@ -222,6 +230,7 @@ part 'home_tab_covers.dart';
 part 'home_tab_desktop.dart';
 part 'home_tab_helpers.dart';
 part 'home_tab_explore.dart';
+part 'home_tab_first.dart';
 part 'home_tab_recent.dart';
 part 'home_tab_import.dart';
 part 'home_tab_intro.dart';
@@ -293,6 +302,8 @@ class _HomeTabState extends ConsumerState<HomeTab>
   final _urlController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final _homeScrollController = ScrollController();
+  final _first = HomeFirstController();
+  bool _firstHolds = false;
   String _lastSearchText = '';
   String? _lastSearchQuery;
   String? _activeSearchInput;
@@ -408,6 +419,16 @@ class _HomeTabState extends ConsumerState<HomeTab>
   void initState() {
     super.initState();
     if (_showsSearch) _listenForSearch();
+    _first.addListener(_onFirstHome);
+  }
+
+  /// The page does not scroll while the places stand in for its sections.
+  void _onFirstHome() {
+    if (_firstHolds == _first.holds) return;
+    setState(() => _firstHolds = _first.holds);
+    if (_firstHolds && _homeScrollController.hasClients) {
+      _homeScrollController.jumpTo(0);
+    }
   }
 
   @override
@@ -530,6 +551,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
   @override
   void dispose() {
     if (_showsSearch) _stopListeningForSearch();
+    _first.dispose();
     _homeScrollController.dispose();
     _urlController.dispose();
     _searchFocusNode.dispose();
@@ -1118,6 +1140,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
       });
     }
 
+    // Computers keep the plain message, as TV and Mornye do.
+    final hasFirstHome =
+        _showsHome && _homeRefreshed(context) && !isDesktopPlatform;
     final page = GestureDetector(
       onTap: () {
         if (_searchFocusNode.hasFocus) {
@@ -1135,6 +1160,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
           notificationPredicate: (notification) => showExplore || showFeedError,
           child: CustomScrollView(
             controller: _homeScrollController,
+            physics: hasFirstHome && _firstHolds
+                ? const NeverScrollableScrollPhysics()
+                : null,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               if (searchToolbar)
@@ -1185,6 +1213,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   !_searchingLibrary &&
                   !homeFeedDisabled)
                 _buildBrowseSliver(),
+              if (hasFirstHome) _HomeFirst(controller: _first),
               if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
               if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
               if (showExploreLoading) _buildExploreLoadingSliver(),
@@ -1203,7 +1232,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
     // A search request may arrive while another page still covers Search.
     // Check again when it appears, without rebuilding the results on
     // every tab change or route transition.
-    return Builder(
+    final content = Builder(
       builder: (context) {
         if (_showsSearch &&
             TickerMode.valuesOf(context).enabled &&
@@ -1213,6 +1242,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
         return page;
       },
     );
+    return hasFirstHome
+        ? HomeFirstScope(controller: _first, child: content)
+        : content;
   }
 
   void _setSearchScope({required bool library}) {

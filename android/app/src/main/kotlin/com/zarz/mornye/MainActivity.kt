@@ -226,6 +226,8 @@ open class MainActivity: DiscordRpcActivity() {
         var errorCount: Int = 0,
         var progressPct: Double = 0.0,
         var isComplete: Boolean = false,
+        /** Where a running scan writes its rows, for readers that follow it. */
+        var partialOutput: String = "",
         /** Failed documents and why, up to [REPORTED_SCAN_FAILURES]. The list
          * is replaced, never changed, so a snapshot can be read unlocked. */
         var failures: List<Pair<String, String>> = emptyList(),

@@ -1,12 +1,8 @@
-import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart' show DateFormat;
-import 'package:permission_handler/permission_handler.dart';
-import 'package:device_info_plus/device_info_plus.dart';
 import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/controllers/library_re_enrich_all.dart';
 import 'package:mornye/controllers/track_redownload.dart';
@@ -26,10 +22,9 @@ import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/link/link_source_names.dart';
-import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
-import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/add_library_folder.dart';
 import 'package:mornye/widgets/duplicate_review_sheet.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -48,7 +43,6 @@ import 'package:mornye/utils/reveal_in_file_manager.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
-import 'package:mornye/widgets/ios_library_folder_sheet.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 
@@ -95,30 +89,9 @@ class LibrarySettingsPage extends ConsumerStatefulWidget {
 }
 
 class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
-  int _androidSdkVersion = 0;
-  bool _hasStoragePermission = false;
   bool _isCleaningMissingFiles = false;
   bool _isFindingMovedDownloads = false;
   bool _isLoadingReEnrich = false;
-
-  String _getDisplayPath(String path) {
-    if (!path.startsWith('content://')) return path;
-    try {
-      final decoded = Uri.parse(path).pathSegments.last;
-      if (decoded.startsWith('primary:')) {
-        return '/storage/emulated/0/${decoded.substring('primary:'.length)}';
-      }
-      return decoded;
-    } catch (_) {
-      return path;
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _initDeviceInfo();
-  }
 
   /// The part a Settings search result lives in, which this page then
   /// shows in place of its own rows.
@@ -138,143 +111,6 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           target == l10n.libraryReviewDuplicates &&
           !ref.read(settingsProvider).localLibraryEnabled;
       if (!here) _searchSection = librarySectionFor(l10n, target);
-    }
-  }
-
-  Future<void> _initDeviceInfo() async {
-    if (Platform.isAndroid) {
-      final deviceInfo = DeviceInfoPlugin();
-      final androidInfo = await deviceInfo.androidInfo;
-      final sdkVersion = androidInfo.version.sdkInt;
-
-      if (mounted) {
-        setState(() {
-          _androidSdkVersion = sdkVersion;
-          _hasStoragePermission = sdkVersion >= 29 ? true : false;
-        });
-        if (sdkVersion < 29) {
-          final hasPermission = await Permission.storage.isGranted;
-          if (mounted) {
-            setState(() => _hasStoragePermission = hasPermission);
-          }
-        }
-      }
-    } else if (Platform.isIOS) {
-      setState(() => _hasStoragePermission = true);
-    } else {
-      setState(() => _hasStoragePermission = true);
-    }
-  }
-
-  Future<bool> _requestStoragePermission() async {
-    if (!Platform.isAndroid) return true;
-    if (_androidSdkVersion >= 29) return true;
-
-    final status = await Permission.storage.request();
-
-    if (status.isGranted) {
-      setState(() => _hasStoragePermission = true);
-      return true;
-    } else if (status.isPermanentlyDenied && mounted) {
-      final shouldOpen = await showAppConfirmDialog(
-        context,
-        title: context.l10n.libraryStorageAccessRequired,
-        message: context.l10n.libraryStorageAccessMessage,
-        confirmLabel: context.l10n.setupOpenSettings,
-        confirmIsDefault: true,
-      );
-      if (shouldOpen) await openAppSettings();
-    }
-    return false;
-  }
-
-  Future<void> _pickLibraryFolder() async {
-    if (Platform.isAndroid && _androidSdkVersion >= 29) {
-      // Use SAF tree picker - no MANAGE_EXTERNAL_STORAGE needed
-      final result = await PlatformBridge.pickSafTree();
-      if (result != null) {
-        final treeUri = result['tree_uri'] as String? ?? '';
-        if (treeUri.isNotEmpty) {
-          final source = await ref
-              .read(localLibraryProvider.notifier)
-              .addSource(
-                path: treeUri,
-                displayName:
-                    result['display_name'] as String? ??
-                    _getDisplayPath(treeUri),
-                volumeId: result['volume_id'] as String?,
-                isRemovable: result['is_removable'] == true,
-              );
-          await ref
-              .read(localLibraryProvider.notifier)
-              .startSourceScan(source.id);
-        }
-      }
-    } else {
-      // Older Android needs storage permission; iOS chooses internal or Files.
-      if (!_hasStoragePermission) {
-        final granted = await _requestStoragePermission();
-        if (!granted) return;
-      }
-      if (Platform.isIOS) {
-        if (!mounted) return;
-        IosPickedDirectory? picked;
-        try {
-          picked = await showIosLibraryFolderSheet(context);
-        } catch (e) {
-          if (mounted) {
-            showAppSnackBar(
-              context,
-              content: Text(
-                context.l10n.snackbarFolderPickerFailed(
-                  context.friendlyError(e),
-                ),
-              ),
-            );
-          }
-          return;
-        }
-        if (picked != null && mounted) {
-          final library = ref.read(localLibraryProvider.notifier);
-          final source = await library.addSource(
-            path: picked.path,
-            displayName: picked.bookmark.isEmpty
-                ? context.l10n.setupAppDocumentsFolder
-                : picked.path,
-            bookmark: picked.bookmark,
-          );
-          await library.startSourceScan(source.id);
-        }
-        return;
-      }
-      String? result;
-      try {
-        result = Platform.isAndroid
-            // Android 9 and older scan by path; pickDirectory gives a tree URI.
-            // ignore: deprecated_member_use
-            ? await FilePicker.getDirectoryPath()
-            : await pickDesktopDirectoryPath();
-      } catch (e) {
-        // Linux reaches the picker through the desktop portal, which a
-        // session may not run.
-        if (mounted) {
-          showAppSnackBar(
-            context,
-            content: Text(
-              context.l10n.snackbarFolderPickerFailed(context.friendlyError(e)),
-            ),
-          );
-        }
-        return;
-      }
-      if (result != null) {
-        final source = await ref
-            .read(localLibraryProvider.notifier)
-            .addSource(path: result, displayName: result);
-        await ref
-            .read(localLibraryProvider.notifier)
-            .startSourceScan(source.id);
-      }
     }
   }
 
@@ -994,7 +830,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       subtitle: librarySources.isEmpty
           ? context.l10n.libraryFolderHint
           : context.l10n.libraryAddFolderSubtitle,
-      onTap: settings.localLibraryEnabled ? _pickLibraryFolder : null,
+      onTap: settings.localLibraryEnabled
+          ? () => addLibraryFolder(context, ref)
+          : null,
     ),
   );
 

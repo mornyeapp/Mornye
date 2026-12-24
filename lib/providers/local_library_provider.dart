@@ -15,6 +15,7 @@ import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/library_cleanup.dart';
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/library_scan_intake.dart';
 import 'package:mornye/services/network_library_scanner.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/notification_service.dart';
@@ -207,6 +208,9 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
   bool _scanNotificationsEnabled = true;
   Future<void>? _scanCompletion;
   NetworkLibraryScanner? _networkScanner;
+
+  /// Stores a first scan's songs as they are found; null in later scans.
+  LibraryScanIntake? _scanIntake;
   String? _activeScanPath;
   String? _activeScanSourceId;
   String? _nativeLibraryRequestId;

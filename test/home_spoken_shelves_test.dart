@@ -305,7 +305,10 @@ void main() {
       expect(find.text('Pick up where you left off'), findsNothing);
       expect(find.text('New episodes'), findsNothing);
       expect(find.text('Your stations'), findsNothing);
-      expect(find.text(_nothingYet), findsOneWidget);
+      expect(
+        find.text(mornye ? _nothingYet : 'Your music starts here'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('they do not make a Home without songs look full ($style)', (

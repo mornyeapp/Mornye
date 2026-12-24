@@ -10,6 +10,32 @@ const localLibraryActiveScanStartedAtKey =
 const localLibraryActiveScanNotifyKey = 'local_library_active_scan_notify';
 const localLibraryRecoveredScanKey = 'local_library_recovered_scan';
 const localLibraryScanFailuresKey = 'local_library_scan_failures';
+const localLibraryPartialSourcesKey = 'local_library_partial_sources';
+
+/// Whether [sourceId] holds songs of a first scan that has not finished.
+bool isLocalLibrarySourcePartial(SharedPreferences prefs, String sourceId) =>
+    prefs.getStringList(localLibraryPartialSourcesKey)?.contains(sourceId) ??
+    false;
+
+/// Notes that [sourceId] holds only the first songs of its folder, or with
+/// [partial] false that a whole scan replaced them.
+Future<void> markLocalLibrarySourcePartial(
+  SharedPreferences prefs,
+  String sourceId, {
+  required bool partial,
+}) async {
+  if (isLocalLibrarySourcePartial(prefs, sourceId) == partial) return;
+  final sources = {
+    ...?prefs.getStringList(localLibraryPartialSourcesKey),
+    if (partial) sourceId,
+  };
+  if (!partial) sources.remove(sourceId);
+  if (sources.isEmpty) {
+    await prefs.remove(localLibraryPartialSourcesKey);
+  } else {
+    await prefs.setStringList(localLibraryPartialSourcesKey, [...sources]);
+  }
+}
 
 /// The unreadable files of each source's last scan, by source ID.
 Map<String, LibraryScanFailures> readLocalLibraryScanFailures(

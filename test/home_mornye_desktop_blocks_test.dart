@@ -309,12 +309,12 @@ void main() {
       // The shared gray notice: a 13 pt title and one accent capsule.
       expect(find.byType(EmptyState), findsOneWidget);
       expect(
-        find.widgetWithText(HeaderFilledButton, 'Find music'),
+        find.widgetWithText(HeaderFilledButton, 'Add a folder'),
         findsNothing,
       );
       expect(_fontSize(tester, 'Nothing here yet'), 13);
       expect(
-        find.widgetWithText(DesktopPushButton, 'Find music'),
+        find.widgetWithText(DesktopPushButton, 'Add a folder'),
         findsOneWidget,
       );
     });

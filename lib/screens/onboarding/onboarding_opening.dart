@@ -14,6 +14,7 @@ class OnboardingOpening {
     required this.picture,
     required this.from,
     required this.echo,
+    this.onOpen,
   });
 
   final ui.Image picture;
@@ -21,6 +22,9 @@ class OnboardingOpening {
   /// The middle of the button that was pressed.
   final Offset from;
   final (Color, Color) echo;
+
+  /// The app below begins to show.
+  final VoidCallback? onOpen;
 
   static const _quickFrame = Duration(milliseconds: 24);
   static const _longestWait = Duration(milliseconds: 1200);
@@ -46,6 +50,7 @@ class OnboardingOpening {
           ..ensureVisualUpdate();
       } else {
         _started.value = true;
+        onOpen?.call();
       }
     }
 
@@ -59,6 +64,7 @@ class OnboardingOpening {
   void cancel() {
     if (_removed) return;
     _removed = true;
+    onOpen?.call();
     entry
       ..remove()
       ..dispose();

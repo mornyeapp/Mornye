@@ -251,7 +251,7 @@ class ShapeMorph implements SoftOutline {
 
   SoftShape get shape => _shape;
 
-  bool get _resting => _spring.value == 1 && _spring.velocity == 0;
+  bool get isResting => _spring.value == 1 && _spring.velocity == 0;
 
   void to(SoftShape shape) {
     if (shape == _shape) return;
@@ -265,14 +265,14 @@ class ShapeMorph implements SoftOutline {
   }
 
   void step(double seconds) {
-    if (_resting) return;
+    if (isResting) return;
     _spring.step(seconds);
     _path = null;
   }
 
   @override
   List<double> get radii {
-    if (_resting) return _shape.radii;
+    if (isResting) return _shape.radii;
     final to = _shape.radii;
     final along = _spring.value;
     return [
@@ -281,5 +281,5 @@ class ShapeMorph implements SoftOutline {
   }
 
   @override
-  Path get path => _resting ? _shape.path : _path ??= softPath(radii);
+  Path get path => isResting ? _shape.path : _path ??= softPath(radii);
 }

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/theme_settings.dart';
+import 'package:mornye/providers/home_first_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_look.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
@@ -370,8 +371,11 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     if (!mounted) return;
     final overlay = Navigator.maybeOf(context, rootNavigator: true)?.overlay;
     final screen = _screen.currentContext?.findRenderObject();
+    // Home greets a new person with what the setup brought.
+    final home = setup == null ? null : ref.read(homeFirstRunProvider.notifier);
+    home?.cover();
     if (stage.still || overlay == null || screen is! RenderRepaintBoundary) {
-      await widget.onDone();
+      await widget.onDone() ? home?.open() : home?.clear();
       return;
     }
     setState(() => _leaving = true);
@@ -384,11 +388,13 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
         (stage.barTop + 32) * stage.scale,
       ),
       echo: (look.scheme.primary, look.scheme.accentShape),
+      onOpen: home?.open,
     );
     overlay.insert(opening.entry);
     if (await widget.onDone()) {
       opening.start();
     } else {
+      home?.clear();
       opening.cancel();
       if (mounted) setState(() => _leaving = false);
     }

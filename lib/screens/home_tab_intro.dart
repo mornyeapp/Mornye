@@ -399,6 +399,7 @@ class _HomeShelfMemo {
   List<HomeRepeatTrack>? recentlyPlayed;
   List<LibraryBrowseEntry>? libraryAlbums;
   List<UnifiedLibraryItem>? quickSongs;
+  String? quickDay;
 }
 
 final _homeShelfMemoProvider = Provider<_HomeShelfMemo>(
@@ -957,8 +958,34 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         if (layout.shows(section)) section: ?built[section],
     };
 
+    // The first Home speaks for a page with no shelf at all.
+    final first = HomeFirstScope.maybeOf(context);
+    final hasCards =
+        first != null &&
+        (sections.containsKey(HomeSection.link) ||
+            ref.watch(homePinsProvider.select((pins) => pins.isNotEmpty)) ||
+            sections.containsKey(HomeSection.downloads) &&
+                ref.watch(
+                  homeQueueSummaryProvider.select(
+                    (queue) => queue.active > 0 || queue.failed > 0,
+                  ),
+                ));
+    final nothing =
+        settled && !hasCards && !sections.keys.any(_homeSpokenShelves.contains);
+    if (first != null) {
+      final known =
+          settled || !sections.keys.every(_homeStandingSections.contains);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        first.hasCards = hasCards;
+        if (known) first.bare = nothing;
+      });
+    }
+
     Widget? nothingYet;
-    if (settled) {
+    if (settled && !(nothing && first != null)) {
+      // Search finds nothing without an extension; a folder always works.
+      final searches = ref.watch(_searchExtensionProvider) != null;
       nothingYet = ConstrainedBox(
         constraints: BoxConstraints(
           minHeight: MediaQuery.sizeOf(context).height * (mornye ? 0.5 : 0.3),
@@ -971,11 +998,18 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           message: showPlayer
               ? l10n.homeNothingYetMessage
               : l10n.homeNothingYetMessageNoPlayer,
-          action: ExpressiveButton(
-            onPressed: () => ShellNavigationService.requestTab(ShellTab.search),
-            icon: const Icon(Icons.search),
-            child: Text(l10n.homeFindMusic),
-          ),
+          action: searches
+              ? ExpressiveButton(
+                  onPressed: () =>
+                      ShellNavigationService.requestTab(ShellTab.search),
+                  icon: const Icon(Icons.search),
+                  child: Text(l10n.homeFindMusic),
+                )
+              : ExpressiveButton(
+                  onPressed: () => addLibraryFolder(context, ref),
+                  icon: const Icon(Icons.create_new_folder_outlined),
+                  child: Text(l10n.homeFirstAddFolder),
+                ),
         ),
       );
     }
@@ -1050,12 +1084,12 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
       // Keep its slot in the list even while the card is closed.
       const resume = HomeSection.continueListening;
       final folds = playerShows && layout.shows(resume);
-      final first = sections.keys
+      final topmost = sections.keys
           .where((id) => !folds || id != resume)
           .firstOrNull;
       final resumeFirst =
           folds &&
-          (first == null || order.indexOf(resume) < order.indexOf(first));
+          (topmost == null || order.indexOf(resume) < order.indexOf(topmost));
       // Mount the first Mornye shelves at full height. Once anything is
       // visible, keep the slots so later arrivals move it smoothly.
       if (sections.isNotEmpty || footer.isNotEmpty) _hasShownContent = true;
@@ -1074,6 +1108,19 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           : mornye && !_hasShownContent
           ? const <HomeSection>[]
           : order;
+      // The sections come in one after another when the first Home leaves.
+      final shownOrder = sections.keys.toList();
+      Widget entering(HomeSection? section, Widget child) => first == null
+          ? child
+          : HomeFirstEntrance(
+              delay: section == HomeSection.shortcuts
+                  ? .3
+                  : section == null
+                  ? .8
+                  : math.min(.36 + .08 * shownOrder.indexOf(section), .8),
+              sideways: section == HomeSection.shortcuts,
+              child: child,
+            );
       // Keep each section's slot while its height animates and its horizontal
       // scroll offset in PageStorage when it leaves the viewport.
       final children = [
@@ -1083,7 +1130,7 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
               key: const ValueKey(resume),
               padding: EdgeInsets.only(
                 top: resumeFirst ? 0 : gapBefore(resume),
-                bottom: resumeFirst && first != null ? gapBefore(first) : 0,
+                bottom: resumeFirst && topmost != null ? gapBefore(topmost) : 0,
               ),
               child: sections[resume],
             )
@@ -1095,9 +1142,9 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
                   ? const SizedBox.shrink()
                   : Padding(
                       padding: EdgeInsets.only(
-                        top: section == first ? 0 : gapBefore(section),
+                        top: section == topmost ? 0 : gapBefore(section),
                       ),
-                      child: sections[section],
+                      child: entering(section, sections[section]!),
                     ),
             ),
         _HomeTabState._resizeSection(
@@ -1106,9 +1153,12 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           notice ??
               Padding(
                 padding: const EdgeInsets.only(bottom: 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: footer,
+                child: entering(
+                  null,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: footer,
+                  ),
                 ),
               ),
         ),
@@ -2614,22 +2664,33 @@ class _HomeRecentlyAddedShelf extends ConsumerWidget {
               return _HomeLibraryTile(trackCount: trackCount, size: coverSize);
             }
             final item = items[index];
-            return _HomeShelfTile(
-              size: coverSize,
-              title: item.trackName,
-              subtitle: item.artistName,
-              explicit: _libraryItemExplicit(item),
-              semanticLabel: context.l10n.a11yOpenTrackByArtist(
-                item.trackName,
-                item.artistName,
+            final slot = _homeFirstAddedSlot(index);
+            return HomeFirstTile(
+              slot: slot,
+              opens: false,
+              child: _HomeShelfTile(
+                size: coverSize,
+                title: item.trackName,
+                subtitle: item.artistName,
+                explicit: _libraryItemExplicit(item),
+                semanticLabel: context.l10n.a11yOpenTrackByArtist(
+                  item.trackName,
+                  item.artistName,
+                ),
+                cover: _homeFirstCover(
+                  context,
+                  slot: slot,
+                  song: item,
+                  radius: BorderRadius.circular(_homeShelfRadiusOf(context)),
+                  child: _homeLibraryCover(
+                    item,
+                    colorScheme,
+                    coverSize,
+                    cacheWidth,
+                  ),
+                ),
+                onTap: () => _homePlayLibraryItems(context, ref, items, index),
               ),
-              cover: _homeLibraryCover(
-                item,
-                colorScheme,
-                coverSize,
-                cacheWidth,
-              ),
-              onTap: () => _homePlayLibraryItems(context, ref, items, index),
             );
           },
         );
@@ -3788,6 +3849,7 @@ class _HomeShortcuts extends ConsumerWidget {
       padding: EdgeInsets.symmetric(horizontal: inset ?? 0),
       child: Row(
         children: [
+          _HomeFirstReading(gap: gap),
           for (final (index, pill) in pills.indexed) ...[
             if (index > 0) SizedBox(width: gap),
             pill,
