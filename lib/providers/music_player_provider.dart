@@ -453,7 +453,7 @@ class MusicPlayerController {
 
   /// Where songs picked here go: [remote], or a device chosen to take them
   /// that does not play in this one's place yet.
-  RemotePlayback? get _pickTarget => _picks?.call();
+  RemotePlayback? get pickTarget => _picks?.call();
 
   MusicPlayerHandler? get _handler => _runtime.handler;
 
@@ -487,7 +487,7 @@ class MusicPlayerController {
   }) async {
     // A remote device sends on songs only and plays a station, episode or
     // audiobook file picked first on this device.
-    if (_pickTarget case final remote?) {
+    if (pickTarget case final remote?) {
       await remote.playAll(items, initialIndex: initialIndex);
       // The remote cannot take a start; seek wherever the item now plays.
       if (initialPosition != null) await remote.seek(initialPosition);
@@ -508,7 +508,7 @@ class MusicPlayerController {
     List<PlayableMedia> items, {
     int initialIndex = 0,
   }) async {
-    if (_pickTarget case final remote?) {
+    if (pickTarget case final remote?) {
       return remote.playAll(items, initialIndex: initialIndex);
     }
     final handler = await ensureInitialized();
@@ -556,7 +556,7 @@ class MusicPlayerController {
       ];
     }
     if (media.isEmpty) return false;
-    if (_pickTarget case final remote?) {
+    if (pickTarget case final remote?) {
       await remote.setShuffle(true);
       await remote.playAll(media, initialIndex: Random().nextInt(media.length));
       return true;
@@ -723,7 +723,7 @@ class MusicPlayerController {
       remote?.setRepeatMode(mode) ?? _handler?.setRepeatMode(mode);
 
   Future<void> playNext(PlayableMedia item) async {
-    if (_pickTarget case final remote?) {
+    if (pickTarget case final remote?) {
       await remote.enqueue([item], playNext: true);
     } else {
       await (await ensureInitialized())?.enqueue(item, playNext: true);
@@ -732,7 +732,7 @@ class MusicPlayerController {
   }
 
   Future<void> addToQueue(PlayableMedia item) async {
-    if (_pickTarget case final remote?) {
+    if (pickTarget case final remote?) {
       await remote.enqueue([item]);
     } else {
       await (await ensureInitialized())?.enqueue(item);
@@ -759,7 +759,7 @@ class MusicPlayerController {
     bool playNext = false,
   }) async {
     if (media.isEmpty) return;
-    if (_pickTarget case final remote?) {
+    if (pickTarget case final remote?) {
       await remote.enqueue(media, playNext: playNext);
     } else {
       await (await ensureInitialized())?.enqueueAll(media, playNext: playNext);
