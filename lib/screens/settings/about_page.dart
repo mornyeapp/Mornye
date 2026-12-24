@@ -179,8 +179,11 @@ class AboutPage extends StatelessWidget {
                   icon: Icons.lightbulb_outline,
                   title: context.l10n.aboutFeatureRequest,
                   subtitle: context.l10n.aboutFeatureRequestSubtitle,
-                  onTap: () =>
-                      _launchUrl(context, '${AppInfo.githubUrl}/issues/new'),
+                  onTap: () => _launchUrl(
+                    context,
+                    '${AppInfo.githubUrl}/issues/new'
+                    '?template=feature_request.yml',
+                  ),
                   showDivider: false,
                 ),
               ],
