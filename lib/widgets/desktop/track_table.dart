@@ -30,6 +30,7 @@ import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/list_tab_stop.dart';
 import 'package:mornye/widgets/desktop/row_action_reveal.dart';
 import 'package:mornye/widgets/desktop/song_drag.dart';
+import 'package:mornye/widgets/kept_builder.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, settingsGroupColor;
@@ -869,13 +870,21 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     return columns;
   }
 
+  /// The columns of the plain table's last build, kept as one list while
+  /// they stay, as a page may pass an equal new one each time.
+  List<TrackTableColumn> _plainColumns = const [];
+
   Widget _buildPlainTable(
     List<TrackTableColumn> columns, [
     _TableWidths? layout,
   ]) {
+    if (listEquals(columns, _plainColumns)) {
+      columns = _plainColumns;
+    } else {
+      _plainColumns = columns;
+    }
     final rows = _rows;
     final sort = _sort;
-    final orderedIds = _orderedIds;
     final hasTrailing = _hasTrailing;
     final keyboardRows = _keyboardRows;
     Widget rowList(IndexedWidgetBuilder builder) {
@@ -957,30 +966,45 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
                     selected: widget.selectedIds.contains(row.id),
                     current: current,
                     playing: playing,
-                    onTap: () => _clickRow(row.id, orderedIds),
+                    onTap: () => _clickRow(row.id, _orderedIds),
                     onContextMenu: widget.onContextMenu == null
                         ? null
                         : (position) => widget.onContextMenu!(row.id, position),
                   );
               final rowPlayback = row.playback;
+              final follows = rowPlayback != null && !context.isMornye;
               // A row the keyboard can reach carries its key on its anchor.
               final key = keyboardRows ? null : ValueKey(row.id);
-              final Widget content;
-              if (rowPlayback == null || context.isMornye) {
-                content = rowView();
-              } else {
+              // The page builds the table again at each pixel of a resize;
+              // a row that draws the same stays as it is.
+              final content = KeptBuilder(
+                inputs: (
+                  row: row,
+                  first: index == 0,
+                  last: index == rows.length - 1,
+                  columns: columns,
+                  widths: layout?.widths,
+                  hasTrailing: hasTrailing,
+                  trailingWidth: widget.trailingWidth,
+                  selected: widget.selectedIds.contains(row.id),
+                  menu: widget.onContextMenu != null,
+                  follows: follows,
+                ),
                 // Each row follows only its own track, so a track change
                 // rebuilds the two rows involved rather than the whole table.
-                content = Consumer(
-                  builder: (context, ref, _) {
-                    final playback = ref.watch(rowPlayback);
-                    return rowView(
-                      current: playback.isCurrent,
-                      playing: playback.isPlaying,
-                    );
-                  },
-                );
-              }
+                builder: () => follows
+                    ? Consumer(
+                        builder: (context, ref, _) {
+                          final playback = ref.watch(rowPlayback);
+                          return rowView(
+                            current: playback.isCurrent,
+                            playing: playback.isPlaying,
+                          );
+                        },
+                      )
+                    : rowView(),
+              );
+              // The drag carries the selection, so it is never kept.
               final item = SongDragSource(
                 key: key,
                 drag: widget.songDrag?.call(row.id),

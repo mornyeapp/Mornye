@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,6 +141,98 @@ void main() {
         TrackTableColumn.duration,
       ]);
       expect(_titleRoom(tester), greaterThanOrEqualTo(120));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('a page built again keeps the rows that draw the same '
+        '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
+      tester.view.physicalSize = const Size(1100, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var rows = [
+        for (var i = 0; i < 4; i++)
+          TrackTableRow(
+            id: '$i',
+            title: 'Song title $i',
+            artist: 'Artist $i',
+            album: 'Album $i',
+            quality: '24-bit',
+          ),
+      ];
+      var width = 1000.0;
+      var selected = <String>{};
+      List<String>? clicked;
+      late StateSetter rebuild;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  rebuild = setState;
+                  return Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: width,
+                      child: CustomScrollView(
+                        slivers: [
+                          SliverTrackTable(
+                            rows: rows,
+                            columns: [..._columns],
+                            selectedIds: selected,
+                            onSelect: (_, _, ids) => clicked = ids,
+                            onActivate: (_) {},
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      Widget title(int i) => tester.widget(find.text('Song title $i'));
+      final before = [for (var i = 0; i < 4; i++) title(i)];
+      final artist = tester.getTopLeft(find.text('Artist 0')).dx;
+      for (var i = 0; i < 20; i++) {
+        rebuild(() => width -= 5);
+        await tester.pump();
+      }
+      for (var i = 0; i < 4; i++) {
+        expect(title(i), same(before[i]));
+      }
+      expect(tester.getTopLeft(find.text('Artist 0')).dx, lessThan(artist));
+
+      // Only the row that is selected draws anew.
+      rebuild(() => selected = {'1'});
+      await tester.pump();
+      expect(title(1), isNot(same(before[1])));
+      expect(title(2), same(before[2]));
+
+      // A row kept while others trade places reports the order as it is now.
+      rebuild(() => rows = [rows[1], rows[0], rows[2], rows[3]]);
+      await tester.pump();
+      expect(title(2), same(before[2]));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(find.text('Song title 2'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(clicked, ['1', '0', '2', '3']);
+
+      if (!mornye) {
+        rebuild(() => width = 420);
+        await tester.pump();
+        expect(_shown(tester), isNot(_columns));
+      }
       expect(tester.takeException(), isNull);
     });
   }
