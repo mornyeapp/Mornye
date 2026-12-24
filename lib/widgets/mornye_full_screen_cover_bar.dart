@@ -144,8 +144,11 @@ class MornyeFullScreenCoverBar extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      MornyePlayerFavoriteButton(mediaItem: mediaItem),
+                      const SizedBox(width: 4),
+                      Transform.translate(
+                        offset: const Offset(0, -10),
+                        child: MornyePlayerFavoriteButton(mediaItem: mediaItem),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),

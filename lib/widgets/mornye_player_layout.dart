@@ -713,6 +713,8 @@ class MornyePlayerLayout extends ConsumerWidget {
       // Both pairs keep the same 10:9 ratio, so the morph scales into them.
       final headerTextScale = transitioning ? (20 - 2 * progress) / 20 : 1.0;
       final iconScale = transitioning ? actionSize / 24.0 : 1.0;
+      final titleLineHeight = (settledCompact ? 18.0 : 20.0) * _mornyeHeaderLineHeight;
+      final favoriteBoxSize = (settledCompact ? _mornyeCompactIconSize : 24.0) + 16.0;
       return Column(
         // Centred on the compact cover, which is taller than the titles.
         mainAxisAlignment: MainAxisAlignment.center,
@@ -720,6 +722,7 @@ class MornyePlayerLayout extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: PlayerTrackSwipeTitles(
@@ -750,19 +753,29 @@ class MornyePlayerLayout extends ConsumerWidget {
                   ),
                 ),
               ),
-              Transform.scale(
-                scale: iconScale,
-                filterQuality: transitioning ? FilterQuality.low : null,
-                child: settledCompact ? compactFavorite : expandedFavorite,
+              const SizedBox(width: 4),
+              Transform.translate(
+                offset: Offset(0, (titleLineHeight - favoriteBoxSize) / 2),
+                child: Transform.scale(
+                  scale: iconScale,
+                  filterQuality: transitioning ? FilterQuality.low : null,
+                  child: settledCompact ? compactFavorite : expandedFavorite,
+                ),
               ),
               // The closing menu presses the bare glyph back into place.
-              MornyeMenuReturn(
-                child: SizedBox.square(
-                  dimension: _mornyeHeaderButtonSize,
-                  child: Transform.scale(
-                    scale: iconScale,
-                    filterQuality: transitioning ? FilterQuality.low : null,
-                    child: settledCompact ? compactMore : expandedMore,
+              Transform.translate(
+                offset: Offset(
+                  0,
+                  (titleLineHeight - _mornyeHeaderButtonSize) / 2,
+                ),
+                child: MornyeMenuReturn(
+                  child: SizedBox.square(
+                    dimension: _mornyeHeaderButtonSize,
+                    child: Transform.scale(
+                      scale: iconScale,
+                      filterQuality: transitioning ? FilterQuality.low : null,
+                      child: settledCompact ? compactMore : expandedMore,
+                    ),
                   ),
                 ),
               ),

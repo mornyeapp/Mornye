@@ -45,7 +45,6 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
-import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/player_artwork.dart';
@@ -56,6 +55,7 @@ import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
+import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
@@ -1055,20 +1055,16 @@ class _PlayerColumn extends StatelessWidget {
                 colorScheme: colorScheme,
               ),
             ),
-          ] else if (kind.isSong)
-            // Align the 24dp heart ink inside the 48dp target with the
-            // trailing edge of the edgeAligned controls below.
+          ] else if (kind.isSong) ...[
+            const SizedBox(width: 8),
             Transform.translate(
               offset: Offset(
                 Directionality.of(context) == TextDirection.rtl ? -12 : 12,
                 0,
               ),
-              child: MornyePlayerFavoriteButton(
-                key: ValueKey(mediaItem.id),
-                mediaItem: mediaItem,
-                color: colorScheme.onSurfaceVariant,
-              ),
+              child: MornyePlayerFavoriteButton(mediaItem: mediaItem),
             ),
+          ],
         ],
       ),
       PlayerPlaybackControls(

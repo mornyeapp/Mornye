@@ -14,7 +14,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
-import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_fitted_pane.dart';
@@ -23,6 +22,7 @@ import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
+import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
@@ -517,20 +517,21 @@ class MaterialPlayerLayout extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // A skip the app started crossfades in place. When the next
-            // title takes another number of lines, the block resizes
-            // on the slow spatial spring as the old title leaves.
             Padding(
               padding: EdgeInsetsDirectional.only(
                 start: 28,
                 end: kind.isSong ? 16 : 28,
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _resized(
-                      titleResize,
-                      QueuedTrackCrossfade(
+              // Keep the heart outside QueuedTrackCrossfade so track changes
+              // do not crossfade it, and inside PlayerMorphPart(title) so it
+              // moves cleanly with the title during swipe-down dismissal.
+              child: _resized(
+                titleResize,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: QueuedTrackCrossfade(
                         trackKey: mediaItem.id,
                         alignment: AlignmentDirectional.topStart,
                         child: Column(
@@ -586,18 +587,17 @@ class MaterialPlayerLayout extends StatelessWidget {
                           ],
                         ),
                       ),
-                      fontSize: titleSize,
                     ),
-                  ),
-                  if (kind.isSong) ...[
-                    const SizedBox(width: 4),
-                    MornyePlayerFavoriteButton(
-                      key: ValueKey(mediaItem.id),
-                      mediaItem: mediaItem,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    if (kind.isSong) ...[
+                      const SizedBox(width: 4),
+                      _swipeHidingHeart(
+                        context,
+                        MornyePlayerFavoriteButton(mediaItem: mediaItem),
+                      ),
+                    ],
                   ],
-                ],
+                ),
+                fontSize: titleSize,
               ),
             ),
             if (kind.isSpoken)
@@ -661,6 +661,29 @@ class MaterialPlayerLayout extends StatelessWidget {
             ),
         ].map(_band),
     ];
+  }
+
+  /// Hides the Material heart the instant a swipe-down route drag begins,
+  /// while keeping its layout space and state intact if the drag cancels.
+  static Widget _swipeHidingHeart(BuildContext context, Widget child) {
+    final route = NowPlayingRoute.routeOf(context);
+    if (route is! NowPlayingRoute) return child;
+    return AnimatedBuilder(
+      animation: route.animation ?? kAlwaysCompleteAnimation,
+      child: child,
+      builder: (context, child) {
+        final dragging =
+            route.morphFrame != null ||
+            (route.animation?.value ?? 1.0) < 0.999;
+        return Visibility(
+          visible: !dragging,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: child!,
+        );
+      },
+    );
   }
 
   /// A part of the controls, which rise with a phone's surface.
