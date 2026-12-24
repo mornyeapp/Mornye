@@ -14419,6 +14419,10 @@
   "@homeSectionAboutRecentlyAdded": {
     "description": "Edit Home: what the Recently added section shows"
   },
+  "homeSectionAboutLoved": "Songs you loved",
+  "@homeSectionAboutLoved": {
+    "description": "Edit Home: what the Loved section shows"
+  },
   "homeSectionAboutUnfinished": "Wishlist songs, albums missing songs and failed downloads",
   "@homeSectionAboutUnfinished": {
     "description": "Edit Home: what the Finish your collection section shows"

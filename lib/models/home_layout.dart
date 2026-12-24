@@ -34,6 +34,9 @@ enum HomeSection {
   mixes,
   recentlyAdded,
 
+  /// Songs the person favorited.
+  favoriteSongs,
+
   /// The newest episodes of the followed shows.
   newEpisodes,
 
@@ -63,7 +66,7 @@ enum HomeSection {
     downloads => !player,
     topPicks => mornye,
     recentlyPlayed => mornye && player,
-    continueListening || quickPlay => player,
+    continueListening || quickPlay || favoriteSongs => player,
     // They are the Radio tab's shelves: without the tab, Home has none.
     spokenContinue || newEpisodes || stations => player && radio,
     shortcuts => !mornye,

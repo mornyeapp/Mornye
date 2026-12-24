@@ -537,6 +537,10 @@ class _LibraryTracksFolderScreenState
           context.l10n.collectionAddToPlaylist,
         ),
     };
+    final isLovedMode = widget.mode == LibraryTracksFolderMode.loved;
+    final isLovedGrid =
+        isLovedMode &&
+        ref.watch(settingsProvider.select((s) => s.historyViewMode)) == 'grid';
     final folderTracks = _folderData.tracks;
     // The desktop table and its keyboard actions share all the flags.
     // Phone rows subscribe individually in the displayed order.
@@ -682,6 +686,55 @@ class _LibraryTracksFolderScreenState
                 _orderDraft = next;
               });
             },
+          )
+        else if (isLovedGrid)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              max(16.0, wideListInset(context)),
+              collectionRunTopGap(context),
+              max(16.0, wideListInset(context)),
+              24,
+            ),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 180,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 0.66,
+              ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final entry = shownEntries[index];
+                final trackIndex = whole(index);
+                final isSelected = selectedIds.contains(entry.key);
+                return _CollectionTrackGridCard(
+                  key: ValueKey(entry.key),
+                  entry: entry,
+                  artworkSource: artworkSources?[trackIndex],
+                  playlistId: widget.playlistId,
+                  folderTracks: folderTracks,
+                  trackIndex: trackIndex,
+                  isSelectionMode: isSelectionMode,
+                  isSelected: isSelected,
+                  onTap: isSelectionMode
+                      ? () => toggleSelection(entry.key)
+                      : null,
+                  onLongPress: () => holdToSelect(entry.key),
+                  onContextMenu: inHistory == null
+                      ? null
+                      : (position) => showSelectionMenu(
+                          entry.key,
+                          () => _showEntryMenu(
+                            context,
+                            entries,
+                            folderTracks,
+                            inHistory,
+                            trackIndex,
+                            position,
+                          ),
+                        ),
+                );
+              }, childCount: shownEntries.length),
+            ),
           )
         else if (inHistory != null)
           TrackListTable(
@@ -1354,6 +1407,9 @@ class _LibraryTracksFolderScreenState
       cacheWidth,
       colorScheme,
     ), buildBackground);
+    final isLovedGrid =
+        isLovedMode &&
+        ref.watch(settingsProvider.select((s) => s.historyViewMode)) == 'grid';
     final sortable = !_editingOrder && !isSelectionMode && entries.length > 1;
     // Never beside a manual reorder.
     final findable = !_editingOrder && entries.length > 1;
@@ -1370,10 +1426,10 @@ class _LibraryTracksFolderScreenState
             child: Text(context.l10n.dialogSave),
           ),
         ),
-      if (sortable && isDesktopPlatform)
+      if (sortable && isDesktopPlatform && !isLovedMode)
         CollectionTrackSortButton(sortKey: _sortKey),
-      // Phones: Share stays a button; Sort and the rest share More. The
-      // desktop header adds its own More from [moreMenu].
+      // Phones: Share stays a button; Sort (except Loved) and the rest share More.
+      // The desktop header adds its own More from [moreMenu].
       if (moreMenu != null && !isDesktopPlatform)
         Builder(
           builder: (toolbar) => HeaderShareMore(
@@ -1388,7 +1444,7 @@ class _LibraryTracksFolderScreenState
               button,
               groups: [
                 [
-                  if (sortable)
+                  if (sortable && !isLovedMode)
                     collectionTrackSortAction(button, ref, _sortKey),
                   if (findable) collectionFindAction(button, _openFind),
                 ],
@@ -1497,6 +1553,26 @@ class _LibraryTracksFolderScreenState
       // Play is the one wide action, between Download All and Shuffle.
       actions: entries.isEmpty || _editingOrder
           ? null
+          : isLovedMode
+          ? plain
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 12,
+                    children: [
+                      _buildShuffleButton(),
+                      _buildPlayAllCenterButton(_folderData.tracks),
+                      if (!isSelectionMode) _buildViewToggleButton(isLovedGrid),
+                    ],
+                  )
+                : ExpressiveButtonGroup(
+                    flexible: const {1},
+                    spacing: 8,
+                    children: [
+                      _buildShuffleButton(),
+                      _buildPlayAllCenterButton(_folderData.tracks),
+                      if (!isSelectionMode) _buildViewToggleButton(isLovedGrid),
+                    ],
+                  )
           : plain
           // Shuffle, Play, then Download All, as the album pages order them.
           ? Row(
@@ -1558,6 +1634,18 @@ class _LibraryTracksFolderScreenState
       onPressed: tracks.isEmpty ? null : () => _confirmDownloadAll(tracks),
     );
   }
+
+  Widget _buildViewToggleButton(bool isGrid) => HeaderCircleButton(
+    key: const ValueKey('collection-view-toggle'),
+    icon: isGrid ? Icons.view_list : Icons.grid_view,
+    tooltip: isGrid
+        ? context.l10n.appearanceHistoryViewList
+        : context.l10n.appearanceHistoryViewGrid,
+    tonal: true,
+    onPressed: () => ref
+        .read(settingsProvider.notifier)
+        .setHistoryViewMode(isGrid ? 'list' : 'grid'),
+  );
 
   Future<void> _playAll(List<Track> tracks) async {
     if (tracks.isEmpty) return;
@@ -1774,6 +1862,124 @@ Future<void> _playList(
           .read(playbackProvider.notifier)
           .playTrackList(tracks, startIndex: index),
     );
+
+class _CollectionTrackGridCard extends ConsumerWidget {
+  final CollectionTrackEntry entry;
+  final String? artworkSource;
+  final String? playlistId;
+  final List<Track> folderTracks;
+  final int trackIndex;
+  final bool isSelectionMode;
+  final bool isSelected;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final ValueChanged<Offset>? onContextMenu;
+
+  const _CollectionTrackGridCard({
+    super.key,
+    required this.entry,
+    this.artworkSource,
+    required this.playlistId,
+    required this.folderTracks,
+    required this.trackIndex,
+    required this.isSelectionMode,
+    required this.isSelected,
+    this.onTap,
+    this.onLongPress,
+    this.onContextMenu,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final track = entry.track;
+    final rawCoverUrl = _resolveRawCoverUrl(track);
+    final effectiveCoverUrl = collectionCoverIsPortable(rawCoverUrl)
+        ? rawCoverUrl
+        : ref
+              .watch(
+                localLibraryCoverProvider(LocalLibraryCoverRequest.of(track)),
+              )
+              .maybeWhen(data: (cover) => cover, orElse: () => rawCoverUrl);
+    final playback = ref.watch(
+      catalogTrackPlaybackUiProvider(catalogTrackKey(track)),
+    );
+    final isCurrent = playback.isCurrent;
+    final isPlaying = playback.isPlaying;
+    void openDetails() => _openCollectionTrack(context, ref, track);
+    Future<void> play() async {
+      if (isCurrent) {
+        ref.read(musicPlayerControllerProvider).togglePlayPause(isPlaying);
+        return;
+      }
+      try {
+        await _playList(ref, playlistId, folderTracks, trackIndex);
+      } catch (error) {
+        if (context.mounted) showCannotOpenFileSnackBar(context, error);
+      }
+    }
+
+    return TrackGridCard(
+      cover: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.maxWidth;
+          final colorScheme = Theme.of(context).colorScheme;
+          return TrackArtworkThumbnail(
+            source: artworkSource ?? '',
+            title: track.name,
+            artist: track.artistName,
+            album: track.albumName,
+            size: size,
+            child: LocalOrNetworkCoverImage(
+              key: ValueKey(entry.key),
+              url: effectiveCoverUrl ?? '',
+              width: size,
+              height: size,
+              networkCacheWidth: (size * 2).toInt(),
+              fadeInDuration: const Duration(milliseconds: 180),
+              fadeOutDuration: const Duration(milliseconds: 90),
+              songFile: artworkSource,
+              placeholder: (_) => Container(
+                width: size,
+                height: size,
+                color: colorScheme.surfaceContainerHighest,
+                child: Icon(
+                  Icons.music_note,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+      title: track.name,
+      subtitle: Text(track.artistName),
+      isSelected: isSelected,
+      semanticLabel: context.l10n.a11yOpenTrackByArtist(
+        track.name,
+        track.artistName,
+      ),
+      overlays: [
+        if (!isSelectionMode)
+          PositionedDirectional(
+            end: 4,
+            bottom: 4,
+            child: TrackGridPlayButton(
+              tooltip: isPlaying
+                  ? context.l10n.actionPause
+                  : context.l10n.tooltipPlay,
+              icon: isPlaying ? Icons.pause : Icons.play_arrow,
+              onPressed: play,
+            ),
+          ),
+      ],
+      onTap: isSelectionMode
+          ? onTap
+          : songRowTap(ref, openDetails: openDetails, play: play),
+      onLongPress: onLongPress,
+      onContextMenu: onContextMenu,
+    );
+  }
+}
 
 class _CollectionTrackTile extends ConsumerWidget {
   final CollectionTrackEntry entry;

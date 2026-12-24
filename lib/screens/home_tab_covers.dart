@@ -2333,6 +2333,76 @@ _HomeCover _homeRecommendationCover(
   );
 }
 
+/// Artwork for a favorited [track], falling back to its stored URL while
+/// local cover resolution runs.
+class _HomeFavoriteTrackArt extends ConsumerWidget {
+  const _HomeFavoriteTrackArt({required this.track, required this.size});
+
+  final Track track;
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final artUri = ref
+        .watch(localLibraryCoverProvider(LocalLibraryCoverRequest.of(track)))
+        .maybeWhen(data: (cover) => cover, orElse: () => track.coverUrl);
+    return PlayerArtwork(
+      artUri: artUri,
+      colorScheme: Theme.of(context).colorScheme,
+      cacheWidth: _homeCacheWidth(context, size),
+      iconSize: 32,
+    );
+  }
+}
+
+/// Plays favorited [entries] starting at [index] through the built-in player.
+Future<void> _homePlayFavoriteTracks(
+  BuildContext context,
+  WidgetRef ref,
+  List<CollectionTrackEntry> entries,
+  int index,
+) => _homePlay(
+  context,
+  () => ref
+      .read(playingPlaylistProvider.notifier)
+      .follow(
+        null,
+        () => ref
+            .read(playbackProvider.notifier)
+            .playTrackList([
+              for (final entry in entries) entry.track,
+            ], startIndex: index),
+      ),
+);
+
+_HomeCover _homeFavoriteSongCover(
+  BuildContext context,
+  WidgetRef ref,
+  List<CollectionTrackEntry> entries,
+  int index,
+) {
+  final entry = entries[index];
+  final track = entry.track;
+  void play() => _homePlayFavoriteTracks(context, ref, entries, index);
+  return _HomeCover(
+    id: entry.key,
+    title: track.name,
+    subtitle: track.artistName,
+    label: context.l10n.a11yOpenTrackByArtist(track.name, track.artistName),
+    art: (context, size) => _HomeFavoriteTrackArt(track: track, size: size),
+    onTap: play,
+    onPlay: play,
+    playback: catalogTrackPlaybackUiProvider(catalogTrackKey(track)),
+    onMenu: (tile, position) async =>
+        TrackCollectionQuickActions.showTrackOptionsSheet(
+          tile,
+          ref,
+          track,
+          position: position,
+        ),
+  );
+}
+
 _HomeCover _homeRepeatCover(
   BuildContext context,
   WidgetRef ref,

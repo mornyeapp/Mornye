@@ -22,6 +22,7 @@ import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
+import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
@@ -513,22 +514,26 @@ class MaterialPlayerLayout extends StatelessWidget {
         : null;
     return [
       if (showMetadata) ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // A skip the app started crossfades in place. When the next
-              // title takes another number of lines, the block resizes
-              // on the slow spatial spring as the old title leaves.
-              _resized(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: 28,
+                end: kind.isSong ? 16 : 28,
+              ),
+              // Keep the heart outside QueuedTrackCrossfade so track changes
+              // do not crossfade it, and inside PlayerMorphPart(title) so it
+              // moves cleanly with the title during swipe-down dismissal.
+              child: _resized(
                 titleResize,
-                QueuedTrackCrossfade(
-                  trackKey: mediaItem.id,
-                  alignment: AlignmentDirectional.topStart,
-                  child: Row(
-                    children: [
-                      Expanded(
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: QueuedTrackCrossfade(
+                        trackKey: mediaItem.id,
+                        alignment: AlignmentDirectional.topStart,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -582,22 +587,35 @@ class MaterialPlayerLayout extends StatelessWidget {
                           ],
                         ),
                       ),
+                    ),
+                    if (kind.isSong) ...[
+                      const SizedBox(width: 4),
+                      _swipeHidingHeart(
+                        context,
+                        MornyePlayerFavoriteButton(mediaItem: mediaItem),
+                      ),
                     ],
-                  ),
+                  ],
                 ),
                 fontSize: titleSize,
               ),
-              if (kind.isSpoken)
-                _band(
+            ),
+            if (kind.isSpoken)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: _band(
                   PlayerSpokenDetails(
                     kind: kind,
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-              // Outside the crossfade: the line keeps its row from one
-              // song to the next, so a skip moves nothing around it.
-              if (kind.isSong && !showLyrics && !compact)
-                _band(
+              ),
+            // Outside the crossfade: the line keeps its row from one
+            // song to the next, so a skip moves nothing around it.
+            if (kind.isSong && !showLyrics && !compact)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: _band(
                   PlayerLyricPreview(
                     metadata: metadata,
                     seekPreview: seekPreview,
@@ -605,8 +623,8 @@ class MaterialPlayerLayout extends StatelessWidget {
                     onTap: onOpenLyrics,
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
         SizedBox(height: compact ? 12 : 24),
       ],
@@ -643,6 +661,29 @@ class MaterialPlayerLayout extends StatelessWidget {
             ),
         ].map(_band),
     ];
+  }
+
+  /// Hides the Material heart the instant a swipe-down route drag begins,
+  /// while keeping its layout space and state intact if the drag cancels.
+  static Widget _swipeHidingHeart(BuildContext context, Widget child) {
+    final route = NowPlayingRoute.routeOf(context);
+    if (route is! NowPlayingRoute) return child;
+    return AnimatedBuilder(
+      animation: route.animation ?? kAlwaysCompleteAnimation,
+      child: child,
+      builder: (context, child) {
+        final dragging =
+            route.morphFrame != null ||
+            (route.animation?.value ?? 1.0) < 0.999;
+        return Visibility(
+          visible: !dragging,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: child!,
+        );
+      },
+    );
   }
 
   /// A part of the controls, which rise with a phone's surface.

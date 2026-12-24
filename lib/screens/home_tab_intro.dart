@@ -535,6 +535,16 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             homeRecentlyAddedProvider,
             (shelf) => shelf?.items.isNotEmpty ?? false,
           );
+      final favoriteEntries = showPlayer && reads(HomeSection.favoriteSongs)
+          ? ref.watch(
+              libraryCollectionsProvider.select(
+                (s) => s.isLoaded ? s.loved : const <CollectionTrackEntry>[],
+              ),
+            )
+          : const <CollectionTrackEntry>[];
+      final visibleFavorites = favoriteEntries
+          .take(covers ? 2 * _homeShelfLimit : _homeShelfLimit)
+          .toList(growable: false);
       // What was heard and the mixes built from it belong to the built-in
       // player; with another app playing, Home keeps to the Library.
       final onRepeat = showPlayer && reads(HomeSection.onRepeat)
@@ -643,7 +653,10 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
                 },
               ),
             );
-        final loved = showPlayer && reads(picks)
+        final loved =
+            showPlayer &&
+                reads(picks) &&
+                !layout.shows(HomeSection.favoriteSongs)
             ? ref.watch(libraryCollectionsProvider.select((s) => s.lovedCount))
             : 0;
         return {
@@ -710,6 +723,20 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             )
           else if (hasRecentlyAdded)
             HomeSection.recentlyAdded: const _HomeRecentlyAddedCovers(),
+          if (visibleFavorites.isNotEmpty)
+            HomeSection.favoriteSongs: _HomeCoverSection(
+              title: l10n.collectionLoved,
+              onShowAll: () => pushPage<void>(
+                context,
+                (_) => const LibraryTracksFolderScreen(
+                  mode: LibraryTracksFolderMode.loved,
+                ),
+              ),
+              covers: [
+                for (var index = 0; index < visibleFavorites.length; index++)
+                  _homeFavoriteSongCover(context, ref, visibleFavorites, index),
+              ],
+            ),
           if (newEpisodes.isNotEmpty)
             HomeSection.newEpisodes: _HomeCoverSection(
               title: l10n.homeSectionNewEpisodes,
@@ -858,6 +885,22 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             inset: inset,
             shelf: true,
             child: _HomeRecentlyAddedShelf(inset: mornye ? inset + 8 : inset),
+          ),
+        if (visibleFavorites.isNotEmpty)
+          HomeSection.favoriteSongs: _HomeSection(
+            title: l10n.collectionLoved,
+            inset: inset,
+            shelf: true,
+            onShowAll: () => pushPage<void>(
+              context,
+              (_) => const LibraryTracksFolderScreen(
+                mode: LibraryTracksFolderMode.loved,
+              ),
+            ),
+            child: _HomeFavoriteSongsShelf(
+              entries: visibleFavorites,
+              inset: mornye ? inset + 8 : inset,
+            ),
           ),
         if (newEpisodes.isNotEmpty)
           HomeSection.newEpisodes: _HomeSection(
@@ -2584,6 +2627,97 @@ class _HomeRecommendationTileState
           downloadSingleTrack(context, ref, track);
         },
         onLongPress: () => showOptions(held: true),
+      ),
+    );
+  }
+}
+
+class _HomeFavoritePlayButton extends ConsumerWidget {
+  const _HomeFavoritePlayButton({required this.entries, required this.index});
+
+  final List<CollectionTrackEntry> entries;
+  final int index;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final track = entries[index].track;
+    final playback = ref.watch(
+      catalogTrackPlaybackUiProvider(catalogTrackKey(track)),
+    );
+    return TrackGridPlayButton(
+      tooltip: playback.isPlaying
+          ? context.l10n.actionPause
+          : context.l10n.tooltipPlay,
+      icon: playback.isPlaying ? Icons.pause : Icons.play_arrow,
+      compact: true,
+      onPressed: playback.isCurrent
+          ? () => ref
+                .read(musicPlayerControllerProvider)
+                .togglePlayPause(playback.isPlaying)
+          : () => _homePlayFavoriteTracks(context, ref, entries, index),
+    );
+  }
+}
+
+class _HomeFavoriteSongsShelf extends ConsumerWidget {
+  const _HomeFavoriteSongsShelf({required this.entries, required this.inset});
+
+  final List<CollectionTrackEntry> entries;
+  final double inset;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _HomeShelfSize(
+      inset: inset,
+      builder: (context, coverSize) => _HomeShelf(
+        inset: inset,
+        coverSize: coverSize,
+        itemCount: entries.length,
+        itemBuilder: (context, index) {
+          final track = entries[index].track;
+          void showOptions({Offset? position, bool held = false}) =>
+              TrackCollectionQuickActions.showTrackOptionsSheet(
+                context,
+                ref,
+                track,
+                position: position,
+                held: held,
+              );
+          return DesktopContextMenuRegion(
+            onContextMenu: (position) => showOptions(position: position),
+            child: Stack(
+              children: [
+                _HomeShelfTile(
+                  size: coverSize,
+                  title: track.name,
+                  subtitle: track.artistName,
+                  explicit: track.explicit == true,
+                  semanticLabel: context.l10n.a11yOpenTrackByArtist(
+                    track.name,
+                    track.artistName,
+                  ),
+                  cover: _HomeFavoriteTrackArt(track: track, size: coverSize),
+                  onTap: () =>
+                      _homePlayFavoriteTracks(context, ref, entries, index),
+                  onLongPress: () => showOptions(held: true),
+                ),
+                PositionedDirectional(
+                  end: 4,
+                  top: 0,
+                  width: coverSize,
+                  height: coverSize - 4,
+                  child: Align(
+                    alignment: AlignmentDirectional.bottomEnd,
+                    child: _HomeFavoritePlayButton(
+                      entries: entries,
+                      index: index,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
