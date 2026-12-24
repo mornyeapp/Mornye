@@ -8,8 +8,17 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import androidx.core.app.NotificationManagerCompat
+import com.ryanheise.audioservice.AudioServicePlugin
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Hands what the system asks for to lib/services/app_actions.dart: icon
@@ -31,12 +40,16 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
     private var ready = false
     private var pending: Pair<String, Any?>? = null
 
+    /** Up before [ready] when the player runs without the app's pages. */
+    private val playerReady = MutableStateFlow(false)
+
     fun attach(context: Context, flutterEngine: FlutterEngine) {
         if (engine !== flutterEngine) {
             engine?.removeEngineLifecycleListener(this)
             engine = flutterEngine
             flutterEngine.addEngineLifecycleListener(this)
             ready = false
+            playerReady.value = false
         }
         val app = context.applicationContext
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.zarz.mornye/app_actions").also {
@@ -44,9 +57,14 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
                 when (call.method) {
                     "ready" -> {
                         ready = true
+                        playerReady.value = true
                         result.success(null)
                         pending?.let { (method, argument) -> send(method, argument) }
                         pending = null
+                    }
+                    "playerReady" -> {
+                        playerReady.value = true
+                        result.success(null)
                     }
                     "titles" -> {
                         AppShortcuts.publish(app, call.arguments as? Map<*, *>)
@@ -60,10 +78,12 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
 
     override fun onPreEngineRestart() {
         ready = false
+        playerReady.value = false
     }
 
     override fun onEngineWillDestroy() {
         ready = false
+        playerReady.value = false
         channel = null
         pending = null
         engine = null
@@ -117,6 +137,30 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
             override fun notImplemented() = finish(false)
         })
         return true
+    }
+
+    /**
+     * Plays what an assistant asks for, starting the player without the app's
+     * pages if need be. Returns the song's title and artist, null when the
+     * Library has no such music.
+     */
+    suspend fun ask(context: Context, query: String, kind: String?): Map<*, *>? = withContext(Dispatchers.Main) {
+        AudioServicePlugin.getFlutterEngine(context.applicationContext)
+        withTimeout(25.seconds) {
+            playerReady.first { it }
+            val focus = kind?.let { mapOf(MediaStore.EXTRA_MEDIA_FOCUS to "vnd.android.cursor.item/$it") }
+            suspendCancellableCoroutine { answer ->
+                channel?.invokeMethod(
+                    "ask",
+                    mapOf("query" to query, "extras" to focus.orEmpty()),
+                    object : MethodChannel.Result {
+                        override fun success(result: Any?) = answer.resume(result as? Map<*, *>)
+                        override fun error(code: String, message: String?, details: Any?) = answer.resume(null)
+                        override fun notImplemented() = answer.resume(null)
+                    },
+                ) ?: answer.resume(null)
+            }
+        }
     }
 }
 

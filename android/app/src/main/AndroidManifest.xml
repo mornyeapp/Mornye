@@ -342,6 +342,27 @@
             </intent-filter>
         </service>
 
+        <!-- Lets an assistant such as Gemini play music (AssistantFunctions.kt).
+             The class is generated; Android 16 and later bind to it. -->
+        <service
+            android:name=".AssistantFunctionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
+            tools:targetApi="36">
+            <property
+                android:name="android.app.appfunctions.schema"
+                android:value="app_functions_schema.xsd" />
+            <property
+                android:name="android.app.appfunctions.v2"
+                android:value="assistant_functions.xml" />
+            <intent-filter>
+                <action android:name="android.app.appfunctions.AppFunctionService" />
+            </intent-filter>
+        </service>
+        <property
+            android:name="android.app.appfunctions.app_metadata"
+            android:resource="@xml/assistant_metadata" />
+
         <service
             android:name=".BackgroundWorkService"
             android:exported="false"

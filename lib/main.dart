@@ -344,6 +344,9 @@ void main() {
       // Waits until startup settles, then analyzes how songs sound for
       // Autoplay. Media browsers that start without the app shell skip it.
       musicPlayerRuntime.startSongAnalysis();
+      if (Platform.isAndroid) {
+        unawaited(AppActionService.instance.answerAssistant(_playForAssistant));
+      }
       unawaited(
         AppActionService.instance.initialize(
           onAction: _runAppAction,
@@ -559,10 +562,24 @@ Future<void> _startBackgroundPlayback() async {
     );
     installMediaKindPlayback();
     AudioService.setAndroidBrowserStartHandler(_startBrowserPlayback);
+    unawaited(AppActionService.instance.answerAssistant(_playForAssistant));
     await _startBrowserPlayback();
   } catch (error, stack) {
     _log.e('Failed to start playback without the app open', error, stack);
   }
+}
+
+/// Plays what an assistant asks for from the Library, with or without the app
+/// open. Unlike a spoken request it never opens Search.
+Future<({String title, String artist})?> _playForAssistant(
+  String query,
+  Map<String, dynamic> extras,
+) async {
+  await restorePersistedPlaybackSession();
+  final handler = await initMusicPlayer();
+  if (!await handler.playSpoken(query, extras)) return null;
+  final song = handler.mediaItem.value;
+  return (title: song?.title ?? '', artist: song?.artist ?? '');
 }
 
 Future<void> _startBrowserPlayback() async {
