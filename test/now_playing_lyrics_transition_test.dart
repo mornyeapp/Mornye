@@ -87,6 +87,7 @@ import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/playlist_pocket/playlist_pocket_sheet.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/up_next/up_next_page.dart';
@@ -109,6 +110,12 @@ void main() {
   late Map<String, dynamic> metadataOverrides;
   late List<String> metadataReads;
   late List<({String? raw, Completer<ParsedLyrics> completion})> lyricsRequests;
+
+  // Made in a test's fake time, their queues would stop with that test.
+  setUpAll(() {
+    NetworkStorageService.instance;
+    NetworkMetadataService.instance;
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -3891,7 +3898,15 @@ void main() {
     await pumpFrames(tester);
     // The picker is the menu's next page.
     expect(find.text('Go to Album'), findsNothing);
-    expect(find.text(l10n.collectionCreatePlaylist), findsWidgets);
+    final picker = find.descendant(
+      of: sheet,
+      matching: find.byType(PlaylistPocketSheet),
+    );
+    expect(
+      tester.widget<PlaylistPocketSheet>(picker).tracks.single.id,
+      'first',
+    );
+    expect(row(l10n.collectionAddToPlaylist), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
