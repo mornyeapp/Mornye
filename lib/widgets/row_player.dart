@@ -40,6 +40,9 @@ abstract interface class RowPlayerDock {
   /// The height the chrome keeps free for the card at this moment.
   double get room;
 
+  /// Whether the card shares a row with the navigation bar.
+  bool get besideBar;
+
   /// Whether the card has a song to show.
   bool get hasSong;
 
@@ -199,13 +202,17 @@ class RowPlayer {
       }
     }
     if (!dock.hasSong && before != null) _over = true;
+    final still =
+        _still ||
+        NowPlayingRoute.moving.value ||
+        MediaQuery.disableAnimationsOf(dock.context);
     // Under a sheet the player changes hands in place.
     final moves =
-        !_still &&
-        !NowPlayingRoute.moving.value &&
-        !MediaQuery.disableAnimationsOf(dock.context) &&
+        !still &&
         !Navigator.of(dock.context, rootNavigator: true).canPop() &&
         ((next ?? before)?._route?.isCurrent ?? true);
+    // A bar on the card's row never jumps, not as the row's page leaves.
+    final slides = moves || dock.besideBar && !still;
 
     if (next != before) {
       var from = before?.bounds(root) ?? before?.lastBounds;
@@ -231,8 +238,8 @@ class RowPlayer {
           fromFill: before?.fill,
         );
       }
-      _holdBy(next, moves: moves, flies: flies);
-    } else if (_flight == null && !moves) {
+      _holdBy(next, moves: slides, flies: flies);
+    } else if (_flight == null && !slides) {
       _holdBy(next, moves: false);
     }
     for (final row in _rows) {
@@ -276,13 +283,15 @@ class RowPlayer {
     holder.value = row;
     final away = row != null;
     final rest = away || _over ? 0.0 : 1.0;
+    // A bar on the card's row stays put when the card does not come back.
+    final clear = away || _over && (_dock?.besideBar ?? false) ? 1.0 : 0.0;
     if (!flies) _land();
     if (!moves) {
       _rise.jump(rest);
-      _clear.jump(away ? 1 : 0);
+      _clear.jump(clear);
     } else {
       flies ? _rise.jump(0) : _rise.target = rest;
-      _clear.target = away ? 1 : 0;
+      _clear.target = clear;
       _run();
     }
     _publish();
@@ -1114,8 +1123,14 @@ class RowPlayerHandover extends ConsumerWidget {
 /// The floating card in its slot, which it leaves while a row holds the
 /// player and rises back into from behind the navigation bar.
 class RowPlayerDockSlot extends StatelessWidget {
-  const RowPlayerDockSlot({super.key, required this.child});
+  const RowPlayerDockSlot({
+    super.key,
+    required this.besideBar,
+    required this.child,
+  });
 
+  /// Whether the card shares a row with the bar, which then moves it.
+  final bool besideBar;
   final Widget child;
 
   @override
@@ -1127,11 +1142,11 @@ class RowPlayerDockSlot extends StatelessWidget {
       child: ExcludeSemantics(
         excluding: shown == 0,
         child: ClipRect(
-          clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
+          clipBehavior: shown < 1 && !besideBar ? Clip.hardEdge : Clip.none,
           child: FractionalTranslation(
-            translation: Offset(0, 1 - shown),
+            translation: Offset(0, besideBar ? 0 : 1 - shown),
             child: Opacity(
-              opacity: (shown / 0.3).clamp(0.0, 1.0),
+              opacity: besideBar ? 1 : (shown / 0.3).clamp(0.0, 1.0),
               child: child,
             ),
           ),

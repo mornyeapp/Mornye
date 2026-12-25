@@ -57,6 +57,8 @@ import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/floating_chrome_row.dart';
+import 'package:mornye/widgets/tablet_navigation_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -1603,7 +1605,10 @@ void main() {
       tester.view.physicalSize = const Size(1500, 1000);
       await settle(tester);
 
-      expect(find.byType(ExpressiveNavigationRail), findsOneWidget);
+      expect(
+        find.byType(mornye ? ExpressiveNavigationRail : TabletNavigationBar),
+        findsOneWidget,
+      );
       expect(bar, findsNothing);
       // The tab pages moved with the tab view instead of starting over.
       expect(tester.element(find.byType(_ProbePage)), same(probe));
@@ -1664,8 +1669,12 @@ void main() {
         final mini = find.byType(MiniPlayer);
         expect(bar, rail ? findsNothing : findsOneWidget);
         expect(
+          find.byType(TabletNavigationBar),
+          size == _landscapeTablet ? findsOneWidget : findsNothing,
+        );
+        expect(
           find.byType(ExpressiveNavigationRail),
-          rail ? findsOneWidget : findsNothing,
+          size == _landscapePhone ? findsOneWidget : findsNothing,
         );
         expect(
           find.ancestor(of: mini, matching: find.byType(PlayerArtworkTheme)),
@@ -1701,7 +1710,8 @@ void main() {
         );
         expect(FloatingChromeSurface.frostedOpacity, lessThan(0.8));
         // The shapes span the phone less 12 dp a side; in a wider pane they
-        // are 560 dp wide, centred in the space beside the rail.
+        // are 560 dp wide, centred in the space beside the rail. An upright
+        // tablet lays them on one row.
         final card = tester.getRect(
           find.descendant(
             of: mini,
@@ -1719,15 +1729,18 @@ void main() {
         expect(frame.start, paneLeft);
         expect(frame.maxWidth, 560 + 24);
         expect(card.height, 64);
-        expect(card.center.dx, paneLeft + paneWidth / 2);
-        if (size == null) {
+        final oneRow = size == _portraitTablet;
+        if (!oneRow) expect(card.center.dx, paneLeft + paneWidth / 2);
+        if (oneRow) {
+          expect(card.right, window.width - FloatingChromeRow.margin);
+        } else if (size == null) {
           expect(card.left, FloatingChrome.sideMargin);
         } else {
           expect(card.width, 560);
         }
         if (rail) {
           expect(card.bottom, window.height - FloatingChrome.bottomMargin);
-          // A tablet's rail stands apart from the page by its tone alone.
+          // A tablet's bar floats beside the page with nothing between.
           expect(
             find.descendant(
               of: find.byType(MainShell),
@@ -1735,6 +1748,13 @@ void main() {
             ),
             size == _landscapePhone ? findsOneWidget : findsNothing,
           );
+        } else if (oneRow) {
+          final stadium = tester.getRect(bar);
+          expect(stadium.left, FloatingChromeRow.margin);
+          expect(card.left - stadium.right, FloatingChrome.gap);
+          expect(stadium.top, card.top);
+          expect(stadium.bottom, card.bottom);
+          expect(stadium.bottom, window.height - FloatingChrome.bottomMargin);
         } else {
           // Two shapes of one width with an 8 dp gap between them.
           final stadium = tester.getRect(bar);
@@ -2030,18 +2050,21 @@ void main() {
             matching: find.byType(FloatingChromeSurface),
           ),
         );
-        expect(bar.left, card.left);
-        expect(bar.right, card.right);
-        if (size == _landscapeTablet) {
-          // The rail's foot is not under the bar's backdrop.
-          final rail = tester.getRect(find.byType(ExpressiveNavigationRail));
+        if (size == _portraitTablet) {
+          // It takes the place of the whole row, in the middle of it.
+          expect(bar.width, 560);
+          expect(bar.center.dx, _portraitTablet.width / 2);
           expect(
-            find
-                .byType(ExpressiveNavigationRail)
-                .hitTestable(at: const Alignment(0, 0.95)),
-            findsOneWidget,
+            bar.bottom,
+            _portraitTablet.height - FloatingChrome.bottomMargin,
           );
-          expect(bar.left, greaterThan(rail.right));
+        } else {
+          expect(bar.left, card.left);
+          expect(bar.right, card.right);
+        }
+        if (size == _landscapeTablet) {
+          final beside = find.byType(TabletNavigationBar);
+          expect(bar.left, greaterThan(tester.getRect(beside).right));
         }
       }
       overlay.hide(animate: false);
@@ -2061,7 +2084,7 @@ const _radioOff = AppSettings(
   showRadioTab: false,
 );
 
-/// A landscape tablet: the rail, and the mini player beside it.
+/// A landscape tablet: the bar beside the page, the mini player over it.
 const _landscapeTablet = Size(1280, 800);
 
 /// A landscape phone: the phone arrangement with the rail.

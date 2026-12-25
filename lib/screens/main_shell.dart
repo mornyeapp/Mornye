@@ -58,12 +58,14 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/page_ground.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/row_player.dart';
+import 'package:mornye/widgets/tablet_navigation_bar.dart';
 import 'package:mornye/widgets/tv_shell.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/floating_chrome_row.dart';
 import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -185,8 +187,9 @@ class _MainShellState extends ConsumerState<MainShell>
   late final _PreviewStopNavigatorObserver _repoPreviewStopObserver;
   late final _PreviewStopNavigatorObserver _searchPreviewStopObserver;
 
-  /// Desktop: whether Library shows its root page, so the Mornye sidebar
-  /// returns to the Library root's link and the Material rail to Library.
+  /// Whether Library shows its root page, so the Mornye sidebar returns to
+  /// the Library root's link, and the Material rail and a tablet's bar to
+  /// Library.
   late final _libraryDepthObserver = _PageDepthObserver(
     onRoot: () => desktopSidebarLink.value = null,
   );
@@ -1129,11 +1132,10 @@ class _MainShellState extends ConsumerState<MainShell>
   /// The page a desktop sidebar or rail link opens in the Library tab, or
   /// null for the Library root.
   Widget? _desktopLibraryPage(String id) {
-    const playlistPrefix = 'playlist:';
-    if (id.startsWith(playlistPrefix)) {
+    if (DesktopSidebarLink.playlistOf(id) case final playlistId?) {
       return LibraryTracksFolderScreen(
         mode: LibraryTracksFolderMode.playlist,
-        playlistId: id.substring(playlistPrefix.length),
+        playlistId: playlistId,
       );
     }
     // Only the Library root links to sections from its own page.
@@ -1168,9 +1170,11 @@ class _MainShellState extends ConsumerState<MainShell>
     };
   }
 
+  static const _linkExit = AppMotionSpec(Duration.zero, Curves.linear);
+
   /// Shows a Library page or playlist picked in the Mornye desktop sidebar,
-  /// or a playlist picked in the Material rail, in the Library tab, in place
-  /// of the page it showed.
+  /// or a playlist picked in the Material rail or a tablet's bar, in the
+  /// Library tab, in place of the page it showed.
   void _openDesktopLibraryLink(String id) {
     final page = _desktopLibraryPage(id);
     // A link replaces the Library page at once, as in a source list, so the
@@ -1183,8 +1187,16 @@ class _MainShellState extends ConsumerState<MainShell>
           navigator.push(
             PageRouteBuilder<void>(
               transitionDuration: Duration.zero,
-              reverseTransitionDuration: Duration.zero,
-              pageBuilder: (_, _, _) => SidebarRootPage(child: page),
+              reverseTransitionDuration: isDesktopPlatform
+                  ? Duration.zero
+                  : AppMotion.effects(context, _linkExit).duration,
+              // A tablet's page keeps its back button and fades away under
+              // it: upright its bar shows no playlists.
+              pageBuilder: (_, _, _) =>
+                  isDesktopPlatform ? SidebarRootPage(child: page) : page,
+              transitionsBuilder: (_, animation, _, child) => isDesktopPlatform
+                  ? child
+                  : FadeTransition(opacity: animation, child: child),
             ),
           ),
         );
@@ -1322,10 +1334,7 @@ class _MainShellState extends ConsumerState<MainShell>
             _TabShown(shown: index == 1, child: child!),
         child: _TabNavigator(
           navigatorKey: _libraryTabNavigatorKey,
-          observers: [
-            _libraryPreviewStopObserver,
-            if (isDesktopPlatform) _libraryDepthObserver,
-          ],
+          observers: [_libraryPreviewStopObserver, _libraryDepthObserver],
           heroAnimationsEnabled: heroAnimationsEnabled,
           child: const _LibraryTabRoot(),
         ),
@@ -1684,8 +1693,12 @@ class _MainShellState extends ConsumerState<MainShell>
       screenSize.width,
       MediaQuery.textScalerOf(context),
     );
-    // Material floats its two shapes no wider than reads as one control,
-    // in either arrangement; beside the rail they float over the pane alone.
+    // After a tablet turned, its bar opens along the edge it moved to.
+    final turned = wide && _barAside != null && _barAside != useNavigationRail;
+    _barAside = wide ? useNavigationRail : null;
+    // Material floats its two shapes no wider than reads as one control;
+    // beside the rail they float over the pane alone. An upright tablet lays
+    // them on one row.
     var chromeStart = 0.0;
     if (!context.isMornye && useNavigationRail) {
       final padding = MediaQuery.paddingOf(context);
@@ -1706,41 +1719,49 @@ class _MainShellState extends ConsumerState<MainShell>
       body: useNavigationRail
           ? Row(
               children: [
-                Builder(
-                  builder: (context) {
-                    final rtl = Directionality.of(context) == TextDirection.rtl;
-                    return SafeArea(
-                      left: !rtl,
-                      right: rtl,
-                      bottom: false,
-                      child: _withSelection((index) {
-                        // Beside a page tinted by its cover the rail takes
-                        // that page's tone.
-                        final rail = PageGroundBuilder(
-                          surface: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainer,
-                          container: true,
-                          builder: (_, color, _) => ExpressiveNavigationRail(
-                            selectedIndex: index.clamp(0, maxIndex),
-                            onDestinationSelected: _onNavTap,
-                            backgroundColor: color,
-                            destinations: destinations,
-                          ),
-                        );
-                        // A fixed width, so the floating chrome knows where
-                        // the pane beside it starts.
-                        return !context.isMornye
-                            ? SizedBox(
-                                width: ExpressiveNavigationRail.width,
-                                child: rail,
-                              )
-                            : rail;
-                      }),
-                    );
-                  },
-                ),
-                // A tablet's rail stands apart by its tone alone.
+                if (wide)
+                  _tabletBar(
+                    destinations: destinations,
+                    maxIndex: maxIndex,
+                    insets: MediaQuery.viewPaddingOf(context),
+                    opens: turned,
+                  )
+                else
+                  Builder(
+                    builder: (context) {
+                      final rtl =
+                          Directionality.of(context) == TextDirection.rtl;
+                      return SafeArea(
+                        left: !rtl,
+                        right: rtl,
+                        bottom: false,
+                        child: _withSelection((index) {
+                          // Beside a page tinted by its cover the rail takes
+                          // that page's tone.
+                          final rail = PageGroundBuilder(
+                            surface: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainer,
+                            container: true,
+                            builder: (_, color, _) => ExpressiveNavigationRail(
+                              selectedIndex: index.clamp(0, maxIndex),
+                              onDestinationSelected: _onNavTap,
+                              backgroundColor: color,
+                              destinations: destinations,
+                            ),
+                          );
+                          // A fixed width, so the floating chrome knows where
+                          // the pane beside it starts.
+                          return !context.isMornye
+                              ? SizedBox(
+                                  width: ExpressiveNavigationRail.width,
+                                  child: rail,
+                                )
+                              : rail;
+                        }),
+                      );
+                    },
+                  ),
                 if (!wide) const VerticalDivider(width: 1),
                 // Width-based layout (centered columns, grids) measures
                 // the space beside the rail rather than the whole screen.
@@ -1759,7 +1780,9 @@ class _MainShellState extends ConsumerState<MainShell>
                               ),
                             )
                             .removePadding(removeLeft: !rtl, removeRight: rtl),
-                        child: pageView,
+                        child: wide
+                            ? _fadingBesideBar(context, pageView)
+                            : pageView,
                       );
                     },
                   ),
@@ -1836,6 +1859,8 @@ class _MainShellState extends ConsumerState<MainShell>
             blur: blurEnabled,
             maxWidth: chromeMaxWidth,
             leading: chromeStart,
+            oneRow: wide && !useNavigationRail,
+            opens: turned,
           );
         },
       ),
@@ -1848,12 +1873,92 @@ class _MainShellState extends ConsumerState<MainShell>
     );
   }
 
+  /// Whether a tablet's bar last stood beside the page; null off a tablet.
+  bool? _barAside;
+
+  /// The bar beside a landscape tablet's page, on the page's own ground.
+  Widget _tabletBar({
+    required List<NavigationDestination> destinations,
+    required int maxIndex,
+    required EdgeInsets insets,
+    required bool opens,
+  }) => Builder(
+    builder: (context) {
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      return PageGroundBuilder(
+        surface: Theme.of(context).colorScheme.surface,
+        builder: (_, ground, bar) => ColoredBox(color: ground, child: bar),
+        child: SafeArea(
+          left: !rtl,
+          right: rtl,
+          top: false,
+          bottom: false,
+          child: ValueListenableBuilder<String?>(
+            valueListenable: desktopSidebarLink,
+            builder: (context, link, _) => _withSelection((index) {
+              final library = _tabAt(index) == ShellTab.library;
+              return TabletNavigationBar(
+                destinations: destinations,
+                selectedIndex: index.clamp(0, maxIndex),
+                // Library leaves an open playlist for its own page; the tab
+                // alone would show the playlist again.
+                onDestinationSelected: (index) =>
+                    link != null && _tabAt(index) == ShellTab.library
+                    ? _openDesktopLibraryLink(DesktopSidebarLink.libraryRootId)
+                    : _onNavTap(index),
+                openPlaylistId: library
+                    ? DesktopSidebarLink.playlistOf(link)
+                    : null,
+                onOpenPlaylist: (id) => _openDesktopLibraryLink(
+                  id == null
+                      ? DesktopSidebarLink.libraryRootId
+                      : DesktopSidebarLink.playlistId(id),
+                ),
+                insets: insets,
+                opens: opens,
+              );
+            }),
+          ),
+        ),
+      );
+    },
+  );
+
+  /// Fades what scrolls sideways under a tablet's bar into the page's
+  /// ground, over the width of the page's own margin.
+  Widget _fadingBesideBar(BuildContext context, Widget page) => Stack(
+    children: [
+      Positioned.fill(child: page),
+      PositionedDirectional(
+        start: 0,
+        top: 0,
+        bottom: 0,
+        width: 16,
+        child: IgnorePointer(
+          child: PageGroundBuilder(
+            surface: Theme.of(context).colorScheme.surface,
+            builder: (_, ground, _) => DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.centerStart,
+                  end: AlignmentDirectional.centerEnd,
+                  colors: [ground, ground.withValues(alpha: 0)],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
   /// The widest the floating mini player and bar grow.
   static const double _wideChromeWidth = 560;
 
   /// A Material phone's chrome: the mini player and the navigation bar
   /// float as two shapes in the app scheme, without the cover's colours.
-  /// They centre within [maxWidth] in the pane [leading] past the rail.
+  /// They centre within [maxWidth] in the pane [leading] past the rail, or
+  /// share one row of the window ([oneRow]) where it has room for both.
   Widget _floatingChrome(
     BuildContext context, {
     required List<NavigationDestination> destinations,
@@ -1862,36 +1967,65 @@ class _MainShellState extends ConsumerState<MainShell>
     required bool blur,
     double? maxWidth,
     double leading = 0,
+    bool oneRow = false,
+    bool opens = false,
   }) {
     final dark = Theme.of(context).colorScheme.brightness == Brightness.dark;
     const margin = FloatingChrome.sideMargin;
-    Widget shapes = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (showBar) const SizedBox(height: FloatingChrome.gap),
-        MiniPlayer(
-          floating: true,
-          bottomPadding: showBar ? FloatingChrome.gap : 0,
+    // Holiday snow settles on the bar while no mini player covers it.
+    Widget bar() => SnowLedge(
+      radius: FloatingNavigationBar.height / 2,
+      child: _withSelection(
+        (index) => FloatingNavigationBar(
+          selectedIndex: index.clamp(0, maxIndex),
+          onDestinationSelected: _onNavTap,
+          destinations: destinations,
+          blur: blur,
+          opens: opens,
         ),
-        if (showBar)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: margin),
-            // Holiday snow settles on the bar while no mini player covers it.
-            child: SnowLedge(
-              radius: FloatingNavigationBar.height / 2,
-              child: _withSelection(
-                (index) => FloatingNavigationBar(
-                  selectedIndex: index.clamp(0, maxIndex),
-                  onDestinationSelected: _onNavTap,
-                  destinations: destinations,
-                  blur: blur,
-                ),
+      ),
+    );
+    final row = oneRow
+        ? FloatingChromeRow.fit(
+            context,
+            destinations,
+            width:
+                MediaQuery.sizeOf(context).width -
+                MediaQuery.paddingOf(context).horizontal,
+          )
+        : null;
+    Widget shapes = row != null
+        ? Padding(
+            padding: const EdgeInsets.only(top: FloatingChrome.gap),
+            child: FloatingChromeRow(
+              barWidth: row.bar,
+              away: RowPlayer.instance.clearance,
+              docked: RowPlayer.instance.dockShown,
+              bar: bar(),
+              player: (beside) => MiniPlayer(
+                floating: true,
+                bottomPadding: 0,
+                beside: beside,
+                showNext: row.next,
               ),
             ),
-          ),
-      ],
-    );
-    if (maxWidth != null) {
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showBar) const SizedBox(height: FloatingChrome.gap),
+              MiniPlayer(
+                floating: true,
+                bottomPadding: showBar ? FloatingChrome.gap : 0,
+              ),
+              if (showBar)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: margin),
+                  child: bar(),
+                ),
+            ],
+          );
+    if (maxWidth != null && row == null) {
       shapes = Center(
         heightFactor: 1,
         child: ConstrainedBox(

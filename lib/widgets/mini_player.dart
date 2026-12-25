@@ -39,6 +39,7 @@ import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/floating_chrome_row.dart' show PlayerBesideBar;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
@@ -73,6 +74,8 @@ class MiniPlayer extends ConsumerStatefulWidget {
     this.bottomPadding = 8,
     this.onGlassLiftChanged,
     this.floating = false,
+    this.beside,
+    this.showNext = true,
   });
 
   /// The bottom bar uses this to stop sharing the lift's backdrop while the
@@ -85,6 +88,14 @@ class MiniPlayer extends ConsumerStatefulWidget {
   /// A Material phone's card floating over the page in the app scheme, with
   /// play-pause and next only; [bottomPadding] is the gap under it.
   final bool floating;
+
+  /// The bar on the same row, for a [floating] card that comes out from
+  /// behind it instead of rising over it.
+  final PlayerBesideBar? beside;
+
+  /// False for a [floating] card too narrow for a second button; a swipe
+  /// still changes the song.
+  final bool showNext;
 
   @override
   ConsumerState<MiniPlayer> createState() => _MiniPlayerState();
@@ -183,6 +194,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
       bottomPadding: widget.bottomPadding,
       onGlassLiftChanged: widget.onGlassLiftChanged,
       floating: floating,
+      beside: floating ? widget.beside : null,
+      showNext: widget.showNext,
     );
     // The floating card keeps the calm app scheme.
     if (context.isMornye || floating) return body;
@@ -205,12 +218,16 @@ class _MiniPlayerBody extends ConsumerStatefulWidget {
     required this.bottomPadding,
     required this.onGlassLiftChanged,
     required this.floating,
+    required this.beside,
+    required this.showNext,
   });
 
   final bool compact;
   final double bottomPadding;
   final ValueChanged<bool>? onGlassLiftChanged;
   final bool floating;
+  final PlayerBesideBar? beside;
+  final bool showNext;
 
   @override
   ConsumerState<_MiniPlayerBody> createState() => _MiniPlayerBodyState();
@@ -278,8 +295,11 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   Rect? _restingBounds(GlobalKey key) {
     final slot = _slotHeight;
     if (!mounted || slot == null) return null;
-    final open = _presenceKey.currentState?.open ?? 1;
+    if (widget.beside case final beside?) {
+      return _bounds(key)?.translate(-beside.offset, 0);
+    }
     final away = 1 - RowPlayer.instance.dockShown.value;
+    final open = _presenceKey.currentState?.open ?? 1;
     return _bounds(key)?.translate(0, (open - 1 - away) * slot);
   }
 
@@ -289,9 +309,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   @override
   Rect? get restingTitles => _restingBounds(_titlesKey);
 
+  // Beside the bar the card has no height of its own to give away.
   @override
-  double get room =>
-      (_slotHeight ?? 0) * (_presenceKey.currentState?.open ?? 1);
+  double get room => besideBar
+      ? 0
+      : (_slotHeight ?? 0) * (_presenceKey.currentState?.open ?? 1);
+
+  @override
+  bool get besideBar => widget.beside != null;
 
   @override
   bool get hasSong => _lastShown != null;
@@ -811,6 +836,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               playing: playing,
               loading: loading,
               mini: true,
+              showNext: widget.showNext,
               playTooltip: playTooltip ?? '',
               previousTooltip: '',
               nextTooltip: nextTooltip ?? '',
@@ -839,16 +865,17 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               ? const AppLoadingIndicator(size: 22, strokeWidth: 2.5)
               : _PlayPauseGlyph(playing: playing, animates: live),
         ),
-        AppIconButton(
-          key: live ? const ValueKey('mini-player-next') : null,
-          color: color,
-          iconSize: 26,
-          tooltip: nextTooltip,
-          onPressed: onNext ?? () {},
-          icon: skipBack != null
-              ? SkipSecondsIcon(seconds: skipBack, forward: false)
-              : const AppIcon(Icons.skip_next),
-        ),
+        if (widget.showNext)
+          AppIconButton(
+            key: live ? const ValueKey('mini-player-next') : null,
+            color: color,
+            iconSize: 26,
+            tooltip: nextTooltip,
+            onPressed: onNext ?? () {},
+            icon: skipBack != null
+                ? SkipSecondsIcon(seconds: skipBack, forward: false)
+                : const AppIcon(Icons.skip_next),
+          ),
       ],
     );
   }
@@ -1742,17 +1769,21 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                     shown: live != null,
                     arriving: arriving,
                     behindBar: widget.bottomPadding > 0,
+                    beside: widget.beside,
                     onGone: () {
                       if (mounted) setState(() => _leaving = null);
                     },
                     child: RowPlayerDockSlot(
+                      besideBar: besideBar,
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          FloatingChrome.sideMargin,
-                          0,
-                          FloatingChrome.sideMargin,
-                          widget.bottomPadding,
-                        ),
+                        padding: besideBar
+                            ? EdgeInsets.zero
+                            : EdgeInsets.fromLTRB(
+                                FloatingChrome.sideMargin,
+                                0,
+                                FloatingChrome.sideMargin,
+                                widget.bottomPadding,
+                              ),
                         // The card gives under a held press. A tap opens the
                         // player over it at once, so it does not bounce.
                         child: ExpressivePressable.builder(
@@ -1880,6 +1911,7 @@ class _FloatingPresence extends StatefulWidget {
     required this.shown,
     required this.arriving,
     required this.behindBar,
+    required this.beside,
     required this.onGone,
     required this.child,
   });
@@ -1893,6 +1925,9 @@ class _FloatingPresence extends StatefulWidget {
   /// Whether a bar under the card hides where its room is cut; without one
   /// nothing but the window cuts the card.
   final bool behindBar;
+
+  /// The bar on the same row: the card grows out of its end instead.
+  final PlayerBesideBar? beside;
 
   /// Called once a leaving card is out of sight.
   final VoidCallback onGone;
@@ -1911,11 +1946,14 @@ class _FloatingPresenceState extends State<_FloatingPresence>
 
   /// How much of the card's room, the card and the gap under it, is open.
   /// The card rides the room's top.
-  late final _room = AnimationController(vsync: this, value: 1);
+  late final _room = AnimationController(vsync: this, value: 1)
+    ..addListener(_tellBar);
   bool _started = false;
 
   /// The share of the card's room that is open.
   double get open => _room.value.clamp(0.0, 1.0);
+
+  void _tellBar() => widget.beside?.open.value = open;
 
   @override
   void didChangeDependencies() {
@@ -1926,6 +1964,7 @@ class _FloatingPresenceState extends State<_FloatingPresence>
       _room.value = 0;
       _move();
     }
+    _tellBar();
   }
 
   @override
@@ -1936,6 +1975,7 @@ class _FloatingPresenceState extends State<_FloatingPresence>
 
   @override
   void dispose() {
+    widget.beside?.open.value = 0;
     _room.dispose();
     super.dispose();
   }
@@ -1969,13 +2009,27 @@ class _FloatingPresenceState extends State<_FloatingPresence>
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _room,
+    animation: widget.beside == null
+        ? _room
+        : Listenable.merge([_room, RowPlayer.instance.dockShown]),
     child: IgnorePointer(
       ignoring: !widget.shown,
       child: ExcludeSemantics(excluding: !widget.shown, child: widget.child),
     ),
     builder: (context, child) {
       final room = _room.value.clamp(0.0, 1.0);
+      if (widget.beside != null) {
+        final out = room * RowPlayer.instance.dockShown.value;
+        return ClipRRect(
+          clipBehavior: out < 1 ? Clip.antiAlias : Clip.none,
+          clipper: _BesideClip(out, Directionality.of(context)),
+          child: Opacity(
+            // Solid by the time it has left the bar.
+            opacity: (out * 5).clamp(0.0, 1.0),
+            child: child,
+          ),
+        );
+      }
       return ClipRect(
         clipBehavior: room < 1 && widget.behindBar ? Clip.hardEdge : Clip.none,
         child: Align(
@@ -1989,6 +2043,34 @@ class _FloatingPresenceState extends State<_FloatingPresence>
       );
     },
   );
+}
+
+/// The part of a card beside the bar that is out: its cover first, then the
+/// rest of it, towards the window's edge.
+class _BesideClip extends CustomClipper<RRect> {
+  _BesideClip(this.out, this.direction);
+
+  final double out;
+  final TextDirection direction;
+
+  @override
+  RRect getClip(Size size) {
+    final least = math.min(size.width, size.height);
+    final width = least + (size.width - least) * out;
+    return RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        direction == TextDirection.rtl ? size.width - width : 0,
+        0,
+        width,
+        size.height,
+      ),
+      const Radius.circular(floatingCardRadius),
+    );
+  }
+
+  @override
+  bool shouldReclip(_BesideClip oldClipper) =>
+      out != oldClipper.out || direction != oldClipper.direction;
 }
 
 /// Full-size preview when the rising cover has no known destination.

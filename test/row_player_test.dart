@@ -18,6 +18,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/floating_chrome_row.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/page_ground.dart';
 import 'package:mornye/widgets/row_player.dart';
@@ -135,6 +136,7 @@ Future<_Phone> _open(
   TextDirection direction = TextDirection.ltr,
   Size size = const Size(412, 892),
   Color? page,
+  bool besideBar = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view
@@ -143,6 +145,15 @@ Future<_Phone> _open(
     ..padding = const FakeViewPadding(top: 40, bottom: 16);
   addTearDown(tester.view.reset);
   final player = _Player();
+  final bar = FloatingNavigationBar(
+    selectedIndex: 0,
+    blur: false,
+    onDestinationSelected: (_) {},
+    destinations: const [
+      NavigationDestination(icon: Icon(Icons.home), label: 'A'),
+      NavigationDestination(icon: Icon(Icons.radio), label: 'B'),
+    ],
+  );
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -196,25 +207,29 @@ Future<_Phone> _open(
           bottomNavigationBar: FloatingChrome(
             clearance: RowPlayer.instance.clearance,
             clearedHeight: () => RowPlayer.instance.clearedHeight,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: FloatingChrome.gap),
-                const MiniPlayer(
-                  floating: true,
-                  bottomPadding: FloatingChrome.gap,
-                ),
-                FloatingNavigationBar(
-                  selectedIndex: 0,
-                  blur: false,
-                  onDestinationSelected: (_) {},
-                  destinations: const [
-                    NavigationDestination(icon: Icon(Icons.home), label: 'A'),
-                    NavigationDestination(icon: Icon(Icons.radio), label: 'B'),
-                  ],
-                ),
-              ],
-            ),
+            child: besideBar
+                ? FloatingChromeRow(
+                    barWidth: 300,
+                    away: RowPlayer.instance.clearance,
+                    docked: RowPlayer.instance.dockShown,
+                    bar: bar,
+                    player: (beside) => MiniPlayer(
+                      floating: true,
+                      bottomPadding: 0,
+                      beside: beside,
+                    ),
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: FloatingChrome.gap),
+                      const MiniPlayer(
+                        floating: true,
+                        bottomPadding: FloatingChrome.gap,
+                      ),
+                      bar,
+                    ],
+                  ),
           ),
           body: Navigator(
             onGenerateRoute: (_) => MaterialPageRoute<void>(
@@ -546,6 +561,64 @@ void main() {
     expect(tablet.held, 'S2');
     expect(tablet.rows.dockShown.value, 0);
     await tablet.close();
+  });
+
+  testWidgets('a bar beside the player steps aside for it and back, and never '
+      'jumps', (tester) async {
+    final tablet = await _open(
+      tester,
+      size: const Size(800, 1280),
+      besideBar: true,
+    );
+    final bar = find.byType(FloatingNavigationBar);
+    double left() => tester.getRect(bar).left;
+    const aside = FloatingChromeRow.margin;
+    const middle = 250.0;
+
+    /// Runs the bar to [end], in small steps and one direction.
+    Future<void> runsTo(double end) async {
+      final from = left();
+      var last = from;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final now = left();
+        expect((now - last).abs(), lessThan((end - from).abs() / 4 + 1));
+        expect((end - now).abs(), lessThanOrEqualTo((end - last).abs() + .01));
+        last = now;
+      }
+      expect(last, moreOrLessEquals(end, epsilon: .5));
+    }
+
+    expect(tablet.held, 'S2');
+    expect(left(), middle);
+
+    // Its row leaves the list, and comes back.
+    tablet.position.jumpTo(1400);
+    await runsTo(aside);
+    expect(tablet.held, isNull);
+    tablet.position.jumpTo(0);
+    await runsTo(middle);
+    expect(tablet.held, 'S2');
+
+    // Playback ends in the row: the bar has nothing to step aside for.
+    tablet.play(null);
+    await runsTo(middle);
+    tablet.play(3);
+    await runsTo(middle);
+    expect(tablet.held, 'S3');
+
+    // The page leaves under the row.
+    tester
+        .state<NavigatorState>(find.byType(Navigator).last)
+        .pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+        );
+    await runsTo(aside);
+    expect(tablet.held, isNull);
+    expect(tablet.rows.dockShown.value, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('the chrome fades into the colour of the page in view', (

@@ -22,6 +22,9 @@ const double _rowExtent = _rowHeight + 2;
 const double _glyphLabelStart = 56;
 const double _pictureLabelStart = 64;
 
+/// A playlist's cover in the rail.
+const double _coverSize = 44;
+
 /// The room of a label that starts at [start], in the expanded rail.
 double _labelWidth(double start) =>
     desktopSidebarWidth - (_panelMargin + _rowInset) * 2 - start - 16;
@@ -935,10 +938,13 @@ class _RailPlaylistRowState extends State<_RailPlaylistRow>
         // a cover.
         child: playlist == null
             ? const AppIcon(Icons.grid_view)
-            : _RailCover(
+            // The pointer rounds it, as playing does.
+            : PlaylistRingCover(
+                size: _coverSize,
+                radius: 14,
                 round: _hovered || widget.playing,
                 playing: widget.playing,
-                child: PlaylistCover(playlist: playlist, size: _RailCover.size),
+                child: PlaylistCover(playlist: playlist, size: _coverSize),
               ),
       ),
     );
@@ -963,70 +969,6 @@ class _RailPlaylistRowState extends State<_RailPlaylistRow>
                 ),
                 child: row,
               ),
-      ),
-    );
-  }
-}
-
-/// A playlist's cover in the rail: a rounded square that turns into a disc
-/// under the pointer, and stays one inside a ring while the playlist plays.
-class _RailCover extends StatelessWidget {
-  const _RailCover({
-    required this.round,
-    required this.playing,
-    required this.child,
-  });
-
-  static const double size = 44;
-  static const double _ringSize = size + 8;
-
-  final bool round;
-  final bool playing;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    const still = AppMotionSpec(Duration.zero, Curves.linear);
-    final move = AppMotion.spatialFast(context, still);
-    final fade = AppMotion.effectsFast(context, still);
-    return SizedBox.square(
-      dimension: _ringSize,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AnimatedScale(
-            scale: playing ? 1 : size / _ringSize,
-            duration: move.duration,
-            curve: move.curve,
-            child: AnimatedOpacity(
-              key: const ValueKey('desktop-rail-playing'),
-              opacity: playing ? 1 : 0,
-              duration: fade.duration,
-              curve: fade.curve,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  shape: CircleBorder(
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.primary,
-                      width: 2,
-                    ),
-                  ),
-                ),
-                child: const SizedBox.square(dimension: _ringSize),
-              ),
-            ),
-          ),
-          TweenAnimationBuilder<double>(
-            tween: Tween(end: round ? size / 2 : 14),
-            duration: move.duration,
-            curve: move.curve,
-            builder: (context, radius, cover) => ClipRRect(
-              borderRadius: BorderRadius.circular(radius),
-              child: cover,
-            ),
-            child: SizedBox.square(dimension: size, child: child),
-          ),
-        ],
       ),
     );
   }

@@ -1,0 +1,628 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/playing_playlist_provider.dart';
+import 'package:mornye/providers/playlist_order_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/navigation_pill.dart';
+import 'package:mornye/widgets/page_ground.dart';
+import 'package:mornye/widgets/playlist_cover.dart';
+import 'package:mornye/widgets/playlist_ring_cover.dart';
+
+/// The playlists a tablet's bar can hold: the Library's list as it is
+/// sorted there.
+final tabletBarPlaylistsProvider = Provider<List<UserPlaylistCollection>>((
+  ref,
+) {
+  final playlists = ref.watch(
+    libraryCollectionsProvider.select((s) => s.playlists),
+  );
+  if (playlists.isEmpty) return playlists;
+  final sorted = sortPlaylists(
+    playlists,
+    ref.watch(playlistSortProvider),
+    ref.watch(playlistOrderProvider),
+  );
+  return sorted.take(TabletNavigationBar.mostPlaylists).toList();
+});
+
+/// The navigation of a landscape tablet: the phone's floating bar stood on
+/// its end beside the page, in the middle of the window's height. The chosen
+/// place holds the pill with its label under the icon, the others show their
+/// icon alone. Under a hairline wait the Library's first playlists as
+/// covers, as many as the height has room for.
+class TabletNavigationBar extends ConsumerStatefulWidget {
+  const TabletNavigationBar({
+    super.key,
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.openPlaylistId,
+    required this.onOpenPlaylist,
+    this.insets = EdgeInsets.zero,
+    this.opens = false,
+  });
+
+  /// The strip beside the page that the bar floats in.
+  static const double width = panelWidth + 2 * margin;
+  static const double panelWidth = 72;
+  static const double margin = 12;
+  static const int mostPlaylists = 3;
+
+  static const _radius = 32.0;
+  static const _inset = 8.0;
+  static const _pillRadius = _radius - _inset;
+  static const _slot = 56.0;
+  static const _chosenSlot = 70.0;
+
+  /// The hairline over the covers, with the room around it.
+  static const _divider = 17.0;
+
+  final List<NavigationDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  /// The playlist whose page the Library shows; its cover takes the pill.
+  final String? openPlaylistId;
+
+  /// Opens a playlist, or the Library's own page for null.
+  final ValueChanged<String?> onOpenPlaylist;
+
+  /// The window's top and bottom system bars.
+  final EdgeInsets insets;
+
+  /// Whether a new bar opens out of its pill, as after the tablet turned.
+  final bool opens;
+
+  @override
+  ConsumerState<TabletNavigationBar> createState() =>
+      _TabletNavigationBarState();
+}
+
+class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
+    with TickerProviderStateMixin {
+  /// Its edges are dp from the top of the panel.
+  NavigationPillMotion? _pill;
+  late int _count;
+  late int _selected;
+
+  /// Null once the bar stands open.
+  AnimationController? _opening;
+
+  /// Where the panel was last laid out.
+  final _panel = _PanelPlace();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.opens) _opening = AnimationController(vsync: this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _pill?.settle();
+    final opening = _opening;
+    if (opening == null || opening.isAnimating) return;
+    final motion = AppMotion.surface(context);
+    opening
+        .animateTo(1, duration: motion.duration, curve: motion.curve)
+        .whenComplete(() {
+          if (!mounted) return;
+          setState(() => _opening = null);
+          opening.dispose();
+        });
+  }
+
+  @override
+  void dispose() {
+    _opening?.dispose();
+    _pill?.dispose();
+    super.dispose();
+  }
+
+  NavigationPillMotion _follow(int count, int selected) {
+    final pill = _pill;
+    if (pill == null) {
+      _pill = NavigationPillMotion(this, count: count, selected: selected);
+    } else if (count != _count) {
+      pill.reset(count: count, selected: selected);
+    } else if (selected != _selected) {
+      pill.move(context, previous: _selected, selected: selected);
+    }
+    _count = count;
+    _selected = selected;
+    return _pill!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final playlists = ref.watch(tabletBarPlaylistsProvider);
+    final playing = ref.watch(playingPlaylistProvider);
+    // The keyboard covers the bar's foot rather than pushing it up.
+    final window = MediaQuery.sizeOf(context).height;
+    const margin = TabletNavigationBar.margin;
+    final top = math.max(margin, widget.insets.top);
+    final bottom = math.max(margin, widget.insets.bottom);
+    return SizedBox(
+      width: TabletNavigationBar.width,
+      child: OverflowBox(
+        alignment: Alignment.topCenter,
+        minHeight: window,
+        maxHeight: window,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(margin, top, margin, bottom),
+          child: RepaintBoundary(
+            child: PageGroundBuilder(
+              surface: Theme.of(context).colorScheme.surfaceContainerHigh,
+              container: true,
+              builder: (context, tone, child) => CustomPaint(
+                painter: _PanelPainter(_panel, tone, _opening),
+                child: child,
+              ),
+              child: _bar(context, window - top - bottom, playlists, playing),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bar(
+    BuildContext context,
+    double height,
+    List<UserPlaylistCollection> playlists,
+    String? playing,
+  ) {
+    const inset = TabletNavigationBar._inset;
+    const chosenSlot = TabletNavigationBar._chosenSlot;
+    const divider = TabletNavigationBar._divider;
+    final scheme = Theme.of(context).colorScheme;
+    final chosen = navigationPillColors(scheme);
+    final destinations = widget.destinations;
+    final places = destinations.length;
+    // A window shorter than the places squeezes them.
+    final slot = math.min(
+      TabletNavigationBar._slot,
+      (height - 2 * inset - chosenSlot) / math.max(1, places - 1),
+    );
+    final own = 2 * inset + (places - 1) * slot + chosenSlot;
+    final covers = ((height - own - divider) / slot).floor().clamp(
+      0,
+      playlists.length,
+    );
+    final open = widget.openPlaylistId;
+    final cover = open == null
+        ? -1
+        : playlists.take(covers).toList().indexWhere((p) => p.id == open);
+    final selected = cover < 0 ? widget.selectedIndex : places + cover;
+    final count = places + covers;
+    final pill = _follow(count, selected);
+    // Where the chosen place rests: every place before it is unchosen.
+    final start = inset + selected * slot + (cover < 0 ? 0 : divider);
+    pill.rest = (start, start + (cover < 0 ? chosenSlot : slot));
+    final weights = pill.weights(selected);
+    final contents = CustomMultiChildLayout(
+      delegate: _SideBarLayout(
+        motion: pill.motion,
+        pill: () => pill.pill!,
+        weights: weights,
+        places: places,
+        slot: slot,
+        panel: _panel,
+      ),
+      children: [
+        LayoutId(
+          id: _SideBarLayout.indicator,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  TabletNavigationBar._pillRadius,
+                ),
+              ),
+              color: chosen.fill,
+            ),
+          ),
+        ),
+        if (covers > 0)
+          LayoutId(
+            id: _SideBarLayout.line,
+            child: ColoredBox(color: scheme.outlineVariant),
+          ),
+        for (final (i, destination) in destinations.indexed)
+          LayoutId(
+            id: i,
+            child: _Place(
+              selected: i == selected,
+              onTap: () => widget.onDestinationSelected(i),
+              label: destination.label,
+              progress: weights[i],
+              restColor: scheme.onSurfaceVariant,
+              chosenColor: chosen.content,
+              child: _PlaceFace(
+                destination: destination,
+                selected: i == selected,
+                progress: weights[i],
+                restColor: scheme.onSurfaceVariant,
+                chosenColor: chosen.content,
+              ),
+            ),
+          ),
+        for (final (i, playlist) in playlists.take(covers).indexed)
+          LayoutId(
+            id: places + i,
+            key: ValueKey('tablet-bar-playlist:${playlist.id}'),
+            child: DesktopContextMenuRegion(
+              touch: true,
+              onContextMenu: (position) => _showMenu(playlist, position),
+              child: _Place(
+                selected: places + i == selected,
+                onTap: () => widget.onOpenPlaylist(playlist.id),
+                label: playlist.name,
+                semanticLabel:
+                    '${playlist.name}, '
+                    '${context.l10n.tracksCount(playlist.trackCount)}',
+                holds: true,
+                progress: weights[places + i],
+                restColor: scheme.onSurfaceVariant,
+                chosenColor: chosen.content,
+                child: ExcludeSemantics(
+                  child: PlaylistRingCover(
+                    size: _coverSize,
+                    radius: 13,
+                    round: playlist.id == playing,
+                    playing: playlist.id == playing,
+                    child: PlaylistCover(playlist: playlist, size: _coverSize),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    return ClipRRect(
+      clipper: NavigationBarOpening(
+        opening: _opening ?? kAlwaysCompleteAnimation,
+        moves: pill.motion,
+        radius: TabletNavigationBar._radius,
+        pill: (_) => _panel.end,
+        bar: (_) => _panel.whole,
+      ),
+      child: contents,
+    );
+  }
+
+  static const _coverSize = 40.0;
+
+  void _showMenu(UserPlaylistCollection playlist, Offset position) =>
+      showSidebarPlaylistMenu(
+        context,
+        ref,
+        playlist,
+        position,
+        onOpen: () => widget.onOpenPlaylist(playlist.id),
+        onDeleted: () {
+          if (mounted && widget.openPlaylistId == playlist.id) {
+            widget.onOpenPlaylist(null);
+          }
+        },
+      );
+}
+
+/// The panel in the strip, as the last layout placed it.
+class _PanelPlace {
+  Rect whole = Rect.zero;
+
+  /// The panel around its pill alone.
+  Rect end = Rect.zero;
+}
+
+/// The panel behind the places; it opens with them.
+class _PanelPainter extends CustomPainter {
+  _PanelPainter(this.panel, this.color, this.opening) : super(repaint: opening);
+
+  final _PanelPlace panel;
+  final Color color;
+  final Animation<double>? opening;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final open = (opening?.value ?? 1).clamp(0.0, 1.0);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.lerp(panel.end, panel.whole, open)!,
+        const Radius.circular(TabletNavigationBar._radius),
+      ),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PanelPainter oldDelegate) =>
+      color != oldDelegate.color || opening != oldDelegate.opening;
+}
+
+/// Lays out the pill and the places in a panel as long as they are, centred
+/// in the strip. Their gestures and semantics stay mounted without
+/// rebuilding the bar on each tick.
+class _SideBarLayout extends MultiChildLayoutDelegate {
+  _SideBarLayout({
+    required Animation<double> motion,
+    required this.pill,
+    required this.weights,
+    required this.places,
+    required this.slot,
+    required this.panel,
+  }) : super(relayout: motion);
+
+  static const indicator = -1;
+  static const line = -2;
+  static const _lineWidth = 28.0;
+
+  final (double, double) Function() pill;
+  final List<Animation<double>> weights;
+
+  /// How many of the places are destinations, before the playlists.
+  final int places;
+  final double slot;
+  final _PanelPlace panel;
+
+  @override
+  void performLayout(Size size) {
+    const inset = TabletNavigationBar._inset;
+    const divider = TabletNavigationBar._divider;
+    double extent(int i) => i < places
+        ? lerpDouble(slot, TabletNavigationBar._chosenSlot, weights[i].value)!
+        : slot;
+    var length = 2 * inset + (weights.length > places ? divider : 0);
+    for (var i = 0; i < weights.length; i++) {
+      length += extent(i);
+    }
+    final top = ((size.height - length) / 2).clamp(0.0, double.infinity);
+    final (start, end) = pill();
+    panel
+      ..whole = Rect.fromLTWH(0, top, size.width, length)
+      ..end = Rect.fromLTRB(
+        0,
+        top + start - inset,
+        size.width,
+        top + end + inset,
+      );
+    final width = size.width - 2 * inset;
+    layoutChild(
+      indicator,
+      BoxConstraints.tightFor(width: width, height: math.max(0, end - start)),
+    );
+    positionChild(indicator, Offset(inset, top + start));
+    var y = top + inset;
+    for (var i = 0; i < weights.length; i++) {
+      if (i == places) {
+        layoutChild(line, BoxConstraints.tight(const Size(_lineWidth, 1)));
+        positionChild(
+          line,
+          Offset((size.width - _lineWidth) / 2, y + (divider - 1) / 2),
+        );
+        y += divider;
+      }
+      layoutChild(
+        i,
+        BoxConstraints.tightFor(width: size.width, height: extent(i)),
+      );
+      positionChild(i, Offset(0, y));
+      y += extent(i);
+    }
+  }
+
+  @override
+  bool shouldRelayout(_SideBarLayout oldDelegate) =>
+      weights != oldDelegate.weights ||
+      places != oldDelegate.places ||
+      slot != oldDelegate.slot;
+}
+
+/// One place's touch, tooltip and semantics around its [child].
+class _Place extends StatelessWidget {
+  const _Place({
+    required this.selected,
+    required this.onTap,
+    required this.label,
+    this.semanticLabel,
+    this.holds = false,
+    required this.progress,
+    required this.restColor,
+    required this.chosenColor,
+    required this.child,
+  });
+
+  final bool selected;
+  final VoidCallback onTap;
+  final String label;
+  final String? semanticLabel;
+
+  /// Whether a long press belongs to a menu, so the tooltip leaves it.
+  final bool holds;
+  final Animation<double> progress;
+  final Color restColor;
+  final Color chosenColor;
+  final Widget child;
+
+  /// A small target gives more than a card for the same feel.
+  static const _pressedScale = 0.9;
+
+  /// The name stands beside the bar, clear of the finger and the page's edge.
+  static Offset Function(TooltipPositionContext) _beside(bool rtl) => (tip) {
+    const reach = TabletNavigationBar.panelWidth / 2 + 8;
+    return Offset(
+      rtl
+          ? tip.target.dx - reach - tip.tooltipSize.width
+          : tip.target.dx + reach,
+      tip.target.dy - tip.tooltipSize.height / 2,
+    );
+  };
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: semanticLabel ?? label,
+      child: Tooltip(
+        message: label,
+        triggerMode: holds ? TooltipTriggerMode.manual : null,
+        positionDelegate: _beside(
+          Directionality.of(context) == TextDirection.rtl,
+        ),
+        excludeFromSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          excludeFromSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: TabletNavigationBar._inset,
+            ),
+            // The icon or cover gives under a press; the pill stays.
+            child: ExpressivePressable.builder(
+              pressedScale: _pressedScale,
+              builder: (context, onHighlightChanged) => Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: onTap,
+                  onHighlightChanged: onHighlightChanged,
+                  borderRadius: BorderRadius.circular(
+                    TabletNavigationBar._pillRadius,
+                  ),
+                  overlayColor: WidgetStateProperty.resolveWith(
+                    (states) => Color.lerp(
+                      restColor,
+                      chosenColor,
+                      progress.value.clamp(0.0, 1.0),
+                    )!.withValues(alpha: _inkOpacity(states)),
+                  ),
+                  child: Center(child: child),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  static double _inkOpacity(Set<WidgetState> states) =>
+      states.contains(WidgetState.pressed)
+      ? 0.10
+      : states.contains(WidgetState.hovered)
+      ? 0.08
+      : states.contains(WidgetState.focused)
+      ? 0.10
+      : 0;
+}
+
+/// A destination's icon, which steps up as its label comes in under it.
+class _PlaceFace extends StatelessWidget {
+  const _PlaceFace({
+    required this.destination,
+    required this.selected,
+    required this.progress,
+    required this.restColor,
+    required this.chosenColor,
+  });
+
+  final NavigationDestination destination;
+  final bool selected;
+
+  /// How far the pill has reached this destination, 0 to 1.
+  final Animation<double> progress;
+  final Color restColor;
+  final Color chosenColor;
+
+  static const _iconSize = 24.0;
+
+  /// The icon's and the label's middle from the place's, once chosen.
+  static const _iconUp = 10.0;
+  static const _labelDown = 15.0;
+
+  /// The label's room in the pill, and the least it may shrink to fit it.
+  static const _labelRoom = 46.0;
+  static const _leastScale = 0.8;
+
+  /// How far the label grows with the text size: the pill keeps its height.
+  static const _mostScale = 1.3;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelMedium!.copyWith(
+      fontSize: 12.5,
+      letterSpacing: 0,
+      fontWeight: FontWeight.w600,
+    );
+    final width = navigationLabelWidth(
+      destination.label,
+      style: style,
+      scaler: TextScaler.noScaling,
+      direction: Directionality.of(context),
+    );
+    // A label shows whole or not at all, as on the phone's bar.
+    final scale = math.min(
+      _labelRoom / width,
+      MediaQuery.textScalerOf(context).scale(12.5) / 12.5,
+    );
+    final labelled = scale >= _leastScale;
+    final icon = selected
+        ? destination.selectedIcon ?? destination.icon
+        : destination.icon;
+    return AnimatedBuilder(
+      animation: progress,
+      builder: (context, _) {
+        final weight = progress.value.clamp(0.0, 1.0);
+        final color = Color.lerp(restColor, chosenColor, weight)!;
+        final up = labelled ? _iconUp * weight : 0.0;
+        // The label waits for the pill to be most of the way there.
+        final shown = labelled ? (weight * 1.6 - 0.6).clamp(0.0, 1.0) : 0.0;
+        return Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            Transform.translate(
+              offset: Offset(0, -up),
+              child: IconTheme.merge(
+                data: IconThemeData(size: _iconSize, color: color),
+                child: KeyedSubtree(key: ValueKey(selected), child: icon),
+              ),
+            ),
+            if (shown > 0)
+              Transform.translate(
+                offset: Offset(0, _labelDown + (1 - weight) * 7),
+                child: Opacity(
+                  opacity: shown,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      destination.label,
+                      style: style.copyWith(color: color),
+                      textScaler: TextScaler.linear(
+                        math.min(scale, _mostScale),
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}

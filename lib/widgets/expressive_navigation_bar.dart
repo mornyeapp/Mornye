@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter, lerpDouble;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
@@ -8,6 +8,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/navigation_pill.dart';
 import 'package:mornye/widgets/page_ground.dart';
 
 /// The fill of the phone's floating chrome: `surfaceContainerHigh`, frosted
@@ -259,55 +260,72 @@ class FloatingNavigationBar extends StatefulWidget {
     required this.selectedIndex,
     required this.onDestinationSelected,
     required this.blur,
+    this.opens = false,
   });
 
   static const double height = 64;
+
+  static const _inset = 8.0;
+  static const _iconSize = 24.0;
+  static const _labelGap = 8.0;
+  static const _pillPadding = 16.0;
 
   final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final bool blur;
 
+  /// Whether a new bar opens out of its pill, as after a tablet turned.
+  final bool opens;
+
+  static TextStyle _labelStyle(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.labelLarge!.copyWith(fontWeight: FontWeight.w600);
+
+  /// The width of a bar whose icons stand [slot] apart, with room for its
+  /// longest label.
+  static double widthFor(
+    BuildContext context,
+    List<NavigationDestination> destinations, {
+    required double slot,
+  }) {
+    final style = _labelStyle(context);
+    var widest = 0.0;
+    for (final destination in destinations) {
+      final width = navigationLabelWidth(
+        destination.label,
+        style: style,
+        scaler: MediaQuery.textScalerOf(context),
+        direction: Directionality.of(context),
+      );
+      widest = math.max(widest, width);
+    }
+    final pill = _iconSize + 2 * _pillPadding + _labelGap + widest;
+    return 2 * _inset + (destinations.length - 1) * slot + pill;
+  }
+
   @override
   State<FloatingNavigationBar> createState() => _FloatingNavigationBarState();
 }
 
 class _FloatingNavigationBarState extends State<FloatingNavigationBar>
-    with SingleTickerProviderStateMixin {
-  static const _inset = 8.0;
+    with TickerProviderStateMixin {
+  static const _inset = FloatingNavigationBar._inset;
   static const _pillHeight = 48.0;
-  static const _iconSize = 24.0;
-  static const _labelGap = 8.0;
-  static const _pillPadding = 16.0;
+  static const _iconSize = FloatingNavigationBar._iconSize;
+  static const _labelGap = FloatingNavigationBar._labelGap;
+  static const _pillPadding = FloatingNavigationBar._pillPadding;
   static const _minSlot = 48.0;
-  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
-  // The leading edge drives the slots and their labels. Evaluate its
-  // spring once per tick, and let the trailing edge finish on its own.
-  final _leadProgress = ValueNotifier(1.0);
-  late final _weightProgress = Animation<double>.fromValueListenable(
-    _leadProgress,
+  /// Its edges are fractions of the row.
+  late final _pill = NavigationPillMotion(
+    this,
+    count: widget.destinations.length,
+    selected: widget.selectedIndex,
   );
-  late final AnimationController _motion = AnimationController(
-    vsync: SteadyStartTicks(this),
-    value: 1,
-  )..addListener(_followLead);
 
-  void _followLead() {
-    _leadProgress.value = _leadCurve.transform(_motion.value);
-  }
-
-  /// The selection weights the move started from, one per destination.
-  late List<double> _fromWeights = _oneHot(widget.selectedIndex);
-
-  /// The pill's edges the move started from, as fractions of the row.
-  (double, double)? _fromPill;
-
-  /// The settled pill's edges, as fractions of the row.
-  (double, double)? _pill;
-  Curve _leadCurve = Curves.linear;
-  Curve _trailCurve = Curves.linear;
-  bool _movesRight = true;
+  /// Null once the bar stands open.
+  AnimationController? _opening;
 
   // Label widths are measured once per text, style and scale.
   List<String> _measuredLabels = const [];
@@ -317,82 +335,51 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   List<double> _labelWidths = const [];
   List<_FloatingDestination> _buttons = const [];
 
-  List<double> _oneHot(int index) => [
-    for (var i = 0; i < widget.destinations.length; i++) i == index ? 1.0 : 0.0,
-  ];
-
-  double get _lead => _leadProgress.value;
-  double get _trail => _trailCurve.transform(_motion.value);
+  @override
+  void initState() {
+    super.initState();
+    if (widget.opens) _opening = AnimationController(vsync: this);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context) && _motion.isAnimating) {
-      _motion.value = 1;
-    }
+    if (MediaQuery.disableAnimationsOf(context)) _pill.settle();
+    final opening = _opening;
+    if (opening == null || opening.isAnimating) return;
+    final motion = AppMotion.surface(context);
+    opening
+        .animateTo(1, duration: motion.duration, curve: motion.curve)
+        .whenComplete(() {
+          if (!mounted) return;
+          setState(() => _opening = null);
+          opening.dispose();
+        });
   }
 
   @override
   void didUpdateWidget(FloatingNavigationBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.destinations.length != widget.destinations.length) {
-      _motion.value = 1;
-      _fromWeights = _oneHot(widget.selectedIndex);
-      _fromPill = null;
-      return;
+      _pill.reset(
+        count: widget.destinations.length,
+        selected: widget.selectedIndex,
+      );
+    } else if (oldWidget.selectedIndex != widget.selectedIndex) {
+      _pill.move(
+        context,
+        previous: oldWidget.selectedIndex,
+        selected: widget.selectedIndex,
+      );
     }
-    if (oldWidget.selectedIndex == widget.selectedIndex) return;
-    _fromWeights = [
-      for (var i = 0; i < oldWidget.destinations.length; i++)
-        lerpDouble(
-          _fromWeights.length == oldWidget.destinations.length
-              ? _fromWeights[i]
-              : 0,
-          i == oldWidget.selectedIndex ? 1 : 0,
-          _lead,
-        )!,
-    ];
-    _fromPill = _currentPill;
-    _movesRight = widget.selectedIndex > oldWidget.selectedIndex;
-    final lead = AppMotion.surface(context);
-    final trail = AppMotion.spatial(context, _still);
-    final total = lead.duration > trail.duration
-        ? lead.duration
-        : trail.duration;
-    if (total == Duration.zero) {
-      _motion.value = 1;
-      return;
-    }
-    double part(Duration duration) =>
-        duration.inMicroseconds / total.inMicroseconds;
-    _leadCurve = Interval(0, part(lead.duration), curve: lead.curve);
-    _trailCurve = Interval(0, part(trail.duration), curve: trail.curve);
-    _motion
-      ..duration = total
-      ..forward(from: 0);
-  }
-
-  /// The pill's edges on screen now, as fractions of the row.
-  (double, double)? get _currentPill {
-    final to = _pill;
-    final from = _fromPill;
-    if (to == null) return null;
-    if (from == null) return to;
-    final left = lerpDouble(from.$1, to.$1, _movesRight ? _trail : _lead)!;
-    final right = lerpDouble(from.$2, to.$2, _movesRight ? _lead : _trail)!;
-    return (left, right);
   }
 
   @override
   void dispose() {
-    _motion.dispose();
-    _leadProgress.dispose();
+    _opening?.dispose();
+    _pill.dispose();
     super.dispose();
   }
-
-  TextStyle _labelStyle(BuildContext context) => Theme.of(
-    context,
-  ).textTheme.labelLarge!.copyWith(fontWeight: FontWeight.w600);
 
   List<double> _measure(BuildContext context, TextStyle style) {
     final scaler = MediaQuery.textScalerOf(context);
@@ -410,23 +397,44 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     _measuredStyle = style;
     _measuredScaler = scaler;
     _measuredDirection = direction;
-    double measure(String label) {
-      final painter = TextPainter(
-        text: TextSpan(text: label, style: style),
-        textDirection: direction,
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      final width = painter.width.ceilToDouble();
-      painter.dispose();
-      return width;
-    }
+    return _labelWidths = [
+      for (final label in labels)
+        navigationLabelWidth(
+          label,
+          style: style,
+          scaler: scaler,
+          direction: direction,
+        ),
+    ];
+  }
 
-    return _labelWidths = [for (final label in labels) measure(label)];
+  /// The bar around its pill alone, where it opens from.
+  Rect _pillEnd(Size size) {
+    final (start, end) = _pill.pill ?? (0, 1);
+    final row = size.width - 2 * _inset;
+    final (left, right) = Directionality.of(context) == TextDirection.rtl
+        ? (1 - end, 1 - start)
+        : (start, end);
+    return Rect.fromLTRB(left * row, 0, right * row + 2 * _inset, size.height);
   }
 
   @override
   Widget build(BuildContext context) {
+    final bar = _surface(context);
+    final opening = _opening;
+    if (opening == null) return bar;
+    return ClipRRect(
+      clipper: NavigationBarOpening(
+        opening: opening,
+        radius: FloatingNavigationBar.height / 2,
+        pill: _pillEnd,
+        bar: (size) => Offset.zero & size,
+      ),
+      child: bar,
+    );
+  }
+
+  Widget _surface(BuildContext context) {
     return FloatingChromeSurface(
       borderRadius: BorderRadius.circular(FloatingNavigationBar.height / 2),
       blur: widget.blur,
@@ -449,7 +457,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final count = widget.destinations.length;
     final row = math.max(0.0, width - 2 * _inset);
     if (count == 0 || row == 0) return const SizedBox.expand();
-    final style = _labelStyle(context);
+    final style = FloatingNavigationBar._labelStyle(context);
     final labels = _measure(context, style);
     final minSlot = math.min(_minSlot, row / count);
     final widest = row - (count - 1) * minSlot;
@@ -467,20 +475,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final selected = widget.selectedIndex.clamp(0, count - 1);
     final rest = count > 1 ? (row - pills[selected]) / (count - 1) : 0.0;
     final settledLeft = selected * rest;
-    _pill = (settledLeft / row, (settledLeft + pills[selected]) / row);
-    // Only destinations gaining or losing the pill need to animate their
-    // contents. A quick return may have more than two in flight.
-    final weights = [
-      for (var i = 0; i < count; i++)
-        if (_fromWeights[i] == 0 && i != selected)
-          kAlwaysDismissedAnimation
-        else if (!_motion.isAnimating)
-          i == selected ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation
-        else
-          _weightProgress.drive(
-            Tween<double>(begin: _fromWeights[i], end: i == selected ? 1 : 0),
-          ),
-    ];
+    _pill.rest = (settledLeft / row, (settledLeft + pills[selected]) / row);
+    final weights = _pill.weights(selected);
     final chosen = navigationPillColors(scheme);
     // A tab change moves every slot, but the buttons outside the move
     // can keep their gestures, focus and semantics untouched.
@@ -511,8 +507,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     _buttons = [for (var i = 0; i < count; i++) button(i)];
     return CustomMultiChildLayout(
       delegate: _FloatingBarLayout(
-        motion: _motion,
-        pill: () => _currentPill!,
+        motion: _pill.motion,
+        pill: () => _pill.pill!,
         rtl: Directionality.of(context) == TextDirection.rtl,
         widths: pills,
         weights: weights,

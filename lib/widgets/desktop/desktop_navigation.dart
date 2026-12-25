@@ -42,6 +42,7 @@ import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/page_ground.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
+import 'package:mornye/widgets/playlist_ring_cover.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/scroll_edge_fade.dart';
 
@@ -67,7 +68,14 @@ class DesktopSidebarLink {
   final int Function(WidgetRef)? watchCount;
 
   /// The link id of the user playlist [id].
-  static String playlistId(String id) => 'playlist:$id';
+  static String playlistId(String id) => '$_playlist$id';
+  static const _playlist = 'playlist:';
+
+  /// The user playlist that the link [id] opens, or null for another page.
+  static String? playlistOf(String? id) =>
+      id != null && id.startsWith(_playlist)
+      ? id.substring(_playlist.length)
+      : null;
 
   /// The link that opens the list of every playlist.
   static const allPlaylistsId = 'playlists';
