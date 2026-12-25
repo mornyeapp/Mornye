@@ -178,7 +178,9 @@ void main() {
 
       final albums = await counts(LibraryArtistGrouping.album);
       expect(albums['various artists'], 4);
-      expect(albums['a & b'], 1);
+      expect(albums['a'], 1);
+      expect(albums['b'], 1);
+      expect(albums, isNot(contains('a & b')));
       expect(albums['ana'], 4);
       expect(albums, isNot(contains('dean martin')));
       expect(albums, isNot(contains('dan')));
@@ -212,6 +214,51 @@ void main() {
       }
     },
   );
+
+  test('a shared album is under each of its artists, never under a joined '
+      'name', () async {
+    await HistoryDatabase.instance.upsertBatch([
+      _download('solo', 'Eve Stone'),
+      // One album credited to two, and singles without an album artist.
+      _download('joint', 'Eve Stone', albumArtist: 'Eve Stone, Max Reed'),
+      _download('single', 'eve stone, Jo-Lin'),
+      _download('guest', 'Eve Stone feat. Guest', albumArtist: 'Eve Stone'),
+      _download('duo', 'Simon & Garfunkel'),
+    ]);
+    final library = LibraryDatabase.instance;
+    final rows = await library.getQueueArtistPage(
+      const QueueLibraryDbQuery(artistGrouping: LibraryArtistGrouping.album),
+    );
+    final counts = {
+      for (final row in rows) row['artist_name']: row['track_count'],
+    };
+    expect(counts['Eve Stone'], 4);
+    expect(counts['Max Reed'], 1);
+    expect(counts['Jo-Lin'], 1);
+    expect(counts['Simon & Garfunkel'], 1);
+    expect(counts, isNot(contains('Guest')));
+    expect(counts.keys.where((name) => '$name'.contains(',')), isEmpty);
+
+    Future<Set<Object?>> albumsOf(String artist) async => {
+      for (final row in await library.getQueueAlbumPage(
+        QueueLibraryDbQuery(
+          artistGrouping: LibraryArtistGrouping.album,
+          albumArtist: artist,
+          includeSingleTrackAlbums: true,
+          combineAlbumSources: true,
+        ),
+      ))
+        row['album_name'],
+    };
+    expect(await albumsOf('Eve Stone'), {
+      'Album solo',
+      'Album joint',
+      'Album single',
+      'Album guest',
+    });
+    expect(await albumsOf('Max Reed'), {'Album joint'});
+    expect(await albumsOf('Jo-Lin'), {'Album single'});
+  });
 
   test('an artist has the songs of their albums and the songs that credit '
       'them, from downloads and scanned folders', () async {

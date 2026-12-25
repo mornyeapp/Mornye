@@ -18,18 +18,16 @@ String libraryAlbumArtistKey(String? albumArtist, String? artist) {
   return key.isEmpty ? libraryArtistKey(artist) : key;
 }
 
-/// An album stays under its complete credit. Track and combined views split
-/// collaborators, counting a repeated name only once per song.
+/// Every view splits collaborators, counting a repeated name only once per
+/// song. The album view leaves out guests the album artist does not name, so
+/// a compilation stays under "Various Artists".
 Map<String, String> libraryArtistCredits(
   String? albumArtist,
   String? artist, {
   LibraryArtistGrouping grouping = LibraryArtistGrouping.all,
 }) {
   final album = libraryArtistName(albumArtist);
-  if (grouping == LibraryArtistGrouping.album) {
-    final owner = album.isEmpty ? libraryArtistName(artist) : album;
-    return {if (owner.isNotEmpty) owner.toLowerCase(): owner};
-  }
+  final track = libraryArtistName(artist);
   final credits = <String, String>{};
   void add(String label) {
     for (final name in splitArtistNames(label)) {
@@ -37,7 +35,10 @@ Map<String, String> libraryArtistCredits(
     }
   }
 
-  final track = libraryArtistName(artist);
+  if (grouping == LibraryArtistGrouping.album) {
+    add(album.isEmpty ? track : album);
+    return credits;
+  }
   if (album.isNotEmpty &&
       (grouping == LibraryArtistGrouping.all || track.isEmpty)) {
     add(album);

@@ -988,12 +988,9 @@ class LibraryQueueStore {
     final artist = libraryArtistKey(request.albumArtist);
     // Read on every call: a const query object is shared between reads.
     if (artist.isEmpty) return;
-    if (request.artistGrouping == LibraryArtistGrouping.album) {
-      _albumArtistOwnerKeys[request] = [artist];
-      return;
-    }
     final credits = await _currentArtistCredits();
-    if (request.artistGrouping != null) {
+    if (request.artistGrouping != null &&
+        request.artistGrouping != LibraryArtistGrouping.album) {
       final source = _artistSource(request);
       final cached = credits.releases;
       final keys =

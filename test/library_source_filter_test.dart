@@ -343,11 +343,9 @@ void main() {
       albumArtist: 'Guest; Shelf Artist',
     );
 
-    // The default keeps the album credit intact. Switching to all credits
-    // splits it without changing which sources are included.
-    expect(await browse(studio, artists: true), [
-      'Studio Artist', 'Studio Artist & Guest', //
-    ]);
+    // The default lists each name of the album credit. Switching to all
+    // credits adds the track artists from the same sources.
+    expect(await browse(studio, artists: true), ['Guest', 'Studio Artist']);
     Future<List<String>> allCredits(String? source) async {
       final rows = await store.artistPage(
         query(source, grouping: LibraryArtistGrouping.all),
