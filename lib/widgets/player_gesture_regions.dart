@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
+import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
 /// The footer opens the queue upwards and dismisses the route downwards.
+/// Where the player folds into its queue, it does so under the finger.
 class PlayerQueueSwipeRegion extends StatefulWidget {
   const PlayerQueueSwipeRegion({
     super.key,
@@ -26,6 +28,7 @@ class _PlayerQueueSwipeRegionState extends State<PlayerQueueSwipeRegion> {
     final route = NowPlayingRoute.routeOf(context);
     final playerRoute = route is NowPlayingRoute ? route : null;
     final pageHeight = MediaQuery.sizeOf(context).height;
+    final stage = UpNextScope.maybeOf(context);
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onVerticalDragStart: (_) {
@@ -38,7 +41,9 @@ class _PlayerQueueSwipeRegionState extends State<PlayerQueueSwipeRegion> {
           return;
         }
         _total += details.primaryDelta ?? 0;
-        if (_total > 12 && playerRoute != null) {
+        if (stage != null && (stage.pulling || _total < -4)) {
+          stage.pull(details.primaryDelta ?? 0);
+        } else if (_total > 12 && playerRoute != null) {
           playerRoute.startDrag();
           _forwarding = true;
         }
@@ -46,12 +51,15 @@ class _PlayerQueueSwipeRegionState extends State<PlayerQueueSwipeRegion> {
       onVerticalDragEnd: (details) {
         if (_forwarding) {
           playerRoute?.endDrag(details, pageHeight);
+        } else if (stage != null && stage.pulling) {
+          stage.release(details.primaryVelocity ?? 0);
         } else if ((details.primaryVelocity ?? 0) < -300 || _total < -40) {
           widget.onOpenQueue();
         }
       },
       onVerticalDragCancel: () {
         if (_forwarding) playerRoute?.cancelDrag();
+        if (stage != null && stage.pulling) stage.release(0);
       },
       child: widget.child,
     );
@@ -59,6 +67,7 @@ class _PlayerQueueSwipeRegionState extends State<PlayerQueueSwipeRegion> {
 }
 
 /// Artwork forwards vertical drags inside scroll views to the player route.
+/// Upwards they fold the player into its queue, where it does that.
 class PlayerArtworkDragRegion extends StatelessWidget {
   const PlayerArtworkDragRegion({super.key, required this.child});
 
@@ -69,6 +78,12 @@ class PlayerArtworkDragRegion extends StatelessWidget {
     final route = NowPlayingRoute.routeOf(context);
     if (route is! NowPlayingRoute) return PlayerTrackSwipeRegion(child: child);
     final pageHeight = MediaQuery.sizeOf(context).height;
+    if (UpNextScope.maybeOf(context) != null) {
+      // The footer's own region goes both ways.
+      return PlayerTrackSwipeRegion(
+        child: PlayerQueueSwipeRegion(onOpenQueue: () {}, child: child),
+      );
+    }
     return PlayerTrackSwipeRegion(
       child: GestureDetector(
         onVerticalDragStart: (_) => route.startDrag(),

@@ -73,6 +73,8 @@ import 'package:mornye/widgets/mornye_player_layout.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
+import 'package:mornye/widgets/up_next/up_next_page.dart';
+import 'package:mornye/widgets/up_next/up_next_stage.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_dim.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
@@ -240,6 +242,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   // A window too short for the full cover: the small cover on every page.
   bool _short = false;
   bool _queueSheetShowing = false;
+
+  /// The page the phone player folds into.
+  final _upNext = GlobalKey<UpNextHostState>();
   String? _measuredMotionSource;
   double? _motionAspectRatio;
   String? _failedMotionSource;
@@ -546,13 +551,24 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               artUri: mediaItem?.artUri?.toString(),
               fadesSurfaceOnly: true,
               child: Builder(
-                builder: (context) => _buildPlayer(
-                  context,
-                  mediaItem,
-                  fullScreenCover: fullScreenCover,
-                  coverFade: coverFade,
-                  wholeCover: wholeCover,
-                  movingBackground: movingBackground,
+                builder: (context) => UpNextHost(
+                  key: _upNext,
+                  // A very short window keeps the sheet.
+                  enabled:
+                      mediaItem != null &&
+                      !widget.embedded &&
+                      materialPhonePlayer(context) &&
+                      !materialPlayerShort(context),
+                  child: Builder(
+                    builder: (context) => _buildPlayer(
+                      context,
+                      mediaItem,
+                      fullScreenCover: fullScreenCover,
+                      coverFade: coverFade,
+                      wholeCover: wholeCover,
+                      movingBackground: movingBackground,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -913,15 +929,16 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               ? null
               : [
                   // A phone reaches the paired computer from its output
-                  // button, so its header keeps two actions.
-                  if (!materialPhone)
+                  // button and its queue with a swipe up or from More.
+                  if (!materialPhone) ...[
                     LinkDevicesButton(color: overCover ? Colors.white : null),
-                  AppIconButton(
-                    tooltip: context.l10n.nowPlayingUpNext,
-                    color: overCover ? Colors.white : null,
-                    icon: const AppIcon(Icons.queue_music),
-                    onPressed: () => _showQueueSheet(context, colorScheme),
-                  ),
+                    AppIconButton(
+                      tooltip: context.l10n.nowPlayingUpNext,
+                      color: overCover ? Colors.white : null,
+                      icon: const AppIcon(Icons.queue_music),
+                      onPressed: () => _showQueueSheet(context, colorScheme),
+                    ),
+                  ],
                   AppIconButton(
                     color: overCover ? Colors.white : null,
                     tooltip: MaterialLocalizations.of(
@@ -1208,9 +1225,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                       ),
                                       onPressed: _toggleMaterialLyrics,
                                     ),
-                                    PlayerPlaybackModeToolbar(
-                                      colorScheme: footerScheme,
-                                      width: segment,
+                                    UpNextPart(
+                                      role: UpNextPartRole.modes,
+                                      child: PlayerPlaybackModeToolbar(
+                                        colorScheme: footerScheme,
+                                        width: segment,
+                                      ),
                                     ),
                                   ],
                                   AudioOutputButton(
@@ -1661,6 +1681,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       _lyricsAutoHideLayout &&
       _lyricsAutoHideEnabled &&
       _currentPage == 1 &&
+      !(_upNext.currentState?.stage.awake.value ?? false) &&
       ref.read(playbackPlayingProvider);
 
   /// Names what keeps the controls from hiding when lyrics open, so a log
@@ -2179,6 +2200,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       case 'viewCover':
         await openPlayingCoverViewer(context, mediaItem);
         break;
+      case 'queue':
+        _showQueueSheet(context, colorScheme);
+        break;
       case 'sleepTimer':
         await _showSleepTimerSheet(context, controller, colorScheme);
         break;
@@ -2350,6 +2374,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     required (String, String?)? tempo,
     required bool volumeShown,
   }) => [
+    // A phone's header has no button for it.
+    if (!widget.embedded && materialPhonePlayer(context))
+      _MoreRow('queue', Icons.queue_music, l10n.nowPlayingUpNext),
     if (ref.read(sleepTimerAvailableProvider))
       _MoreRow(
         'sleepTimer',
@@ -2466,6 +2493,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       _setMornyePage(2);
       return;
     }
+    if (_upNext.currentState?.open() ?? false) return;
     if (_queueSheetShowing) return;
     _queueSheetShowing = true;
     showPlayerQueueSheet(

@@ -6981,7 +6981,7 @@
   "@nowPlayingMinimize": {
     "description": "Tooltip for minimizing the now playing screen"
   },
-  "nowPlayingUpNext": "Up next",
+  "nowPlayingUpNext": "次に再生",
   "nowPlayingAudioOutput": "Audio Output",
   "nowPlayingWrittenBy": "Written by: {writers}",
   "@nowPlayingWrittenBy": {
@@ -10603,5 +10603,24 @@
   "linkScanFailed": "読み取り画面を開けませんでした。もう一度試すか、PINでペアリングしてください。",
   "linkScanPermission": "Mornyeはカメラを使えません。システムの設定で許可するか、PINでペアリングしてください。",
   "linkScanUnknown": "ペアリング用のコードではないか、別のバージョンのMornyeのコードです。",
-  "linkScanHint": "もう1台のデバイスのMornyeに表示されたコードにカメラを向けてください"
+  "linkScanHint": "もう1台のデバイスのMornyeに表示されたコードにカメラを向けてください",
+  "upNextSongCount": "{count}曲",
+  "upNextEndsAt": "{songs}、{time}に終了",
+  "upNextStopsAt": "{songs}、{time}に停止",
+  "upNextThenRepeats": "{songs}、その後は最初から",
+  "upNextThenSimilar": "{songs}、その後は似た曲",
+  "upNextLastSong": "最後の曲",
+  "upNextLastSongEndsAt": "最後の曲、{time}に終了",
+  "upNextMusicStopsAt": "{time}に音楽が止まります",
+  "upNextPlaysAt": "{time}に再生",
+  "upNextStartsIn": "あと{time}",
+  "upNextPlayed": "再生済み",
+  "upNextHidePlayed": "隠す",
+  "upNextEmptyTitle": "この曲が最後です",
+  "upNextEmptyMessage": "曲が終わると音楽が止まります。",
+  "upNextSimilarFollow": "似た曲が続きます",
+  "upNextSimilarAfterLast": "最後の曲の後に似た曲を再生",
+  "upNextSimilarWaits": "キューのリピート中は待機します",
+  "upNextRemoved": "{title}を削除しました",
+  "upNextMovedNext": "次に{title}を再生します"
 }

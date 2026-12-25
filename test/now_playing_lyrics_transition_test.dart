@@ -91,6 +91,7 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
+import 'package:mornye/widgets/up_next/up_next_page.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/link_fakes.dart';
@@ -4624,7 +4625,7 @@ void main() {
   }
 
   for (final width in [320.0, 430.0]) {
-    testWidgets('Material queue shows covers and one More menu at $width', (
+    testWidgets('a Material phone opens its queue from More at $width', (
       tester,
     ) async {
       final queue = [item('first'), item('second')];
@@ -4645,42 +4646,30 @@ void main() {
       );
       mediaItems.add(queue.first);
       await settlePlayer(tester);
-      await tester.tap(findAppIcon(Icons.queue_music));
+      expect(findAppIcon(Icons.queue_music), findsNothing);
+      await tester.tap(findAppIcon(Icons.more_vert));
       await settlePlayer(tester);
-      final rows = find.descendant(
-        of: find.byType(ReorderableListView),
-        matching: find.byType(ListTile),
-      );
-      expect(rows, findsNWidgets(2));
-      expect(
-        find.descendant(of: rows, matching: find.byType(PlayerArtwork)),
-        findsNWidgets(2),
-      );
-      expect(tester.widgetList<ListTile>(rows).map((row) => row.selected), [
-        true,
-        false,
-      ]);
-      // Shuffle and repeat stay in the player's footer; the queue's own
-      // actions sit under one More button.
-      final sheet = find.byType(DraggableScrollableSheet);
+      await tester.tap(find.byKey(const ValueKey('player-menu-queue')));
+      await settlePlayer(tester);
+      // Shuffle and repeat travel along; the queue's own actions sit under
+      // one More button.
+      final page = find.byType(UpNextPage);
       expect(
         find.descendant(
-          of: sheet,
-          matching: find.byType(PlayerPlaybackModeButton),
+          of: page,
+          matching: find.byType(PlayerPlaybackModeToolbar),
         ),
-        findsNothing,
+        findsOneWidget,
       );
       expect(
         find.descendant(
-          of: sheet,
+          of: page,
           matching: find.byKey(const ValueKey('queue-more')),
         ),
         findsOneWidget,
       );
       expect(find.text('Shuffle library'), findsNothing);
-      await tester.tap(
-        find.descendant(of: rows, matching: find.text('Second')),
-      );
+      await tester.tap(find.bySemanticsLabel('Second, Artist'));
       await settlePlayer(tester);
       expect(controller.selected, [1]);
       expect(tester.takeException(), isNull);
@@ -7586,7 +7575,7 @@ void main() {
     );
   }
 
-  testWidgets('a Material phone header keeps two buttons and no title', (
+  testWidgets('a Material phone header ends in More alone, without a title', (
     tester,
   ) async {
     await pumpNowPlaying(
@@ -7610,7 +7599,9 @@ void main() {
       ),
       findsNothing,
     );
-    expect(appBar.actions, hasLength(2));
+    // The foot of the player and More open its queue.
+    expect(appBar.actions, hasLength(1));
+    expect(findAppIcon(Icons.queue_music), findsNothing);
     // The paired computer is one of the output button's routes instead.
     expect(find.byType(LinkDevicesButton), findsNothing);
     expect(

@@ -7048,7 +7048,7 @@
   "@nowPlayingMinimize": {
     "description": "Tooltip for minimizing the now playing screen"
   },
-  "nowPlayingUpNext": "Up next",
+  "nowPlayingUpNext": "A seguir",
   "nowPlayingAudioOutput": "Audio Output",
   "nowPlayingWrittenBy": "Written by: {writers}",
   "@nowPlayingWrittenBy": {
@@ -10670,5 +10670,24 @@
   "linkScanFailed": "O leitor não abriu. Tente de novo ou use o PIN.",
   "linkScanPermission": "O Mornye não pode usar a câmera. Permita nas configurações do sistema ou use o PIN.",
   "linkScanUnknown": "Este não é um código de pareamento, ou é de outra versão do Mornye.",
-  "linkScanHint": "Aponte a câmera para o código que o Mornye mostra no outro dispositivo"
+  "linkScanHint": "Aponte a câmera para o código que o Mornye mostra no outro dispositivo",
+  "upNextSongCount": "{count, plural, =1{1 música} other{{count} músicas}}",
+  "upNextEndsAt": "{songs}, termina às {time}",
+  "upNextStopsAt": "{songs}, para às {time}",
+  "upNextThenRepeats": "{songs}, depois volta ao início",
+  "upNextThenSimilar": "{songs}, depois músicas parecidas",
+  "upNextLastSong": "Última música",
+  "upNextLastSongEndsAt": "Última música, termina às {time}",
+  "upNextMusicStopsAt": "A música para às {time}",
+  "upNextPlaysAt": "Toca às {time}",
+  "upNextStartsIn": "em {time}",
+  "upNextPlayed": "Tocadas",
+  "upNextHidePlayed": "Ocultar",
+  "upNextEmptyTitle": "Nada depois desta música",
+  "upNextEmptyMessage": "O som para quando ela terminar.",
+  "upNextSimilarFollow": "Músicas parecidas vêm a seguir",
+  "upNextSimilarAfterLast": "Músicas parecidas depois da última",
+  "upNextSimilarWaits": "Espera enquanto a fila se repete",
+  "upNextRemoved": "{title} foi removida",
+  "upNextMovedNext": "{title} toca a seguir"
 }

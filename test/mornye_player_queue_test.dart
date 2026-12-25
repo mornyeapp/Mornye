@@ -30,7 +30,7 @@ class _Player extends MusicPlayerController {
   @override
   Future<void> jumpTo(int index) async => jumpedTo = index;
   @override
-  void moveQueueItem(int oldIndex, int newIndex) =>
+  void moveQueueItem(int oldIndex, int newIndex, {bool chosen = false}) =>
       moved = (oldIndex, newIndex);
   @override
   void removeQueuedItem(MediaItem item) => removed.add(item.title);

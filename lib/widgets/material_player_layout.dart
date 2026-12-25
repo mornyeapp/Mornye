@@ -30,6 +30,7 @@ import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
+import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
 /// Shortest side of a window that is a phone, held either way.
 const double _phoneShortestSide = 600;
@@ -200,6 +201,7 @@ class MaterialPlayerLayout extends StatelessWidget {
       builder: (context, constraints) {
         final height = constraints.maxHeight - barHeight;
         final dpr = MediaQuery.devicePixelRatioOf(context);
+        int decodeWidth(double size) => math.max(1, (size * dpr).round());
         Widget artworkAt(double artSize, {double? decodeSize}) =>
             fullScreenArtwork
             ? const PlayerArtworkDragRegion(
@@ -260,17 +262,25 @@ class MaterialPlayerLayout extends StatelessWidget {
                           curve: motion.curve,
                           // A phone's cover grows out of the mini player's
                           // in place, under the title.
-                          child: PlayerMorphPart(
-                            role: PlayerMorphRole.cover,
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween(end: radius),
-                              duration: motion.duration,
-                              curve: motion.curve,
-                              builder: (context, radius, artwork) => ClipRRect(
-                                borderRadius: BorderRadius.circular(radius),
-                                child: artwork,
+                          child: UpNextPart(
+                            role: UpNextPartRole.cover,
+                            corner: radius,
+                            pictureWidth: decodeWidth(decodeSize ?? artSize),
+                            child: PlayerMorphPart(
+                              role: PlayerMorphRole.cover,
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(end: radius),
+                                duration: motion.duration,
+                                curve: motion.curve,
+                                builder: (context, radius, artwork) =>
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        radius,
+                                      ),
+                                      child: artwork,
+                                    ),
+                                child: image,
                               ),
-                              child: image,
                             ),
                           ),
                         );
@@ -288,10 +298,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                               mediaItem.extras?['trackArtworkAnimation']
                                   as String?,
                           colorScheme: colorScheme,
-                          cacheWidth: math.max(
-                            1,
-                            ((decodeSize ?? artSize) * dpr).round(),
-                          ),
+                          cacheWidth: decodeWidth(decodeSize ?? artSize),
                           crossfade: playerTrackChangeMotion(context),
                           crossfadeScale: AppMotion.spatialSlow(
                             context,
@@ -588,6 +595,9 @@ class MaterialPlayerLayout extends StatelessWidget {
               ?.fontSize ??
           24,
     );
+    final subtitleSize = MediaQuery.textScalerOf(
+      context,
+    ).scale(subtitleStyle?.fontSize ?? 16);
     // A phone names the source in its Audio info sheet instead.
     final sourceLabel = showSourceLabel && !phone
         ? PlaybackSourceLabel(
@@ -616,53 +626,60 @@ class MaterialPlayerLayout extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            PlayerMetadataTitle(
-                              mediaItem: mediaItem,
-                              metadata: metadata,
-                              style:
-                                  (compact
-                                          ? Theme.of(
-                                              context,
-                                            ).textTheme.titleLarge
-                                          : Theme.of(
-                                              context,
-                                            ).textTheme.headlineSmall)
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.onSurface,
-                                      ),
-                              textAlign: TextAlign.start,
-                              maxLines: compact ? 1 : 2,
+                            UpNextPart(
+                              role: UpNextPartRole.title,
+                              fontSize: titleSize,
+                              child: PlayerMetadataTitle(
+                                mediaItem: mediaItem,
+                                metadata: metadata,
+                                style:
+                                    (compact
+                                            ? Theme.of(
+                                                context,
+                                              ).textTheme.titleLarge
+                                            : Theme.of(
+                                                context,
+                                              ).textTheme.headlineSmall)
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          color: colorScheme.onSurface,
+                                        ),
+                                textAlign: TextAlign.start,
+                                maxLines: compact ? 1 : 2,
+                              ),
                             ),
                             SizedBox(height: compact ? 4 : 6),
                             ?sourceLabel,
-                            if (!kind.isSong)
-                              PlayerKindSubtitle(
-                                item: mediaItem,
-                                style: subtitleStyle,
-                                maxLines: kind.isLive ? 2 : 1,
-                              )
-                            else
-                              Consumer(
-                                builder: (context, ref, _) {
-                                  final track = ref
-                                      .watch(
-                                        playerCollectionTrackProvider(
-                                          mediaItem,
-                                        ),
-                                      )
-                                      .value;
-                                  // No extensionId: a downloaded track's
-                                  // source is its download service, not a
-                                  // metadata catalog.
-                                  return ClickableArtistName(
-                                    artistName: mediaItem.artist ?? '',
-                                    artistId: track?.artistId,
-                                    style: subtitleStyle,
-                                    textAlign: TextAlign.start,
-                                  );
-                                },
-                              ),
+                            UpNextPart(
+                              role: UpNextPartRole.artist,
+                              fontSize: subtitleSize,
+                              child: !kind.isSong
+                                  ? PlayerKindSubtitle(
+                                      item: mediaItem,
+                                      style: subtitleStyle,
+                                      maxLines: kind.isLive ? 2 : 1,
+                                    )
+                                  : Consumer(
+                                      builder: (context, ref, _) {
+                                        final track = ref
+                                            .watch(
+                                              playerCollectionTrackProvider(
+                                                mediaItem,
+                                              ),
+                                            )
+                                            .value;
+                                        // No extensionId: a downloaded track's
+                                        // source is its download service, not
+                                        // a metadata catalog.
+                                        return ClickableArtistName(
+                                          artistName: mediaItem.artist ?? '',
+                                          artistId: track?.artistId,
+                                          style: subtitleStyle,
+                                          textAlign: TextAlign.start,
+                                        );
+                                      },
+                                    ),
+                            ),
                           ],
                         ),
                       ),

@@ -7292,7 +7292,7 @@
   "@nowPlayingMinimize": {
     "description": "Tooltip for minimizing the now playing screen"
   },
-  "nowPlayingUpNext": "Thu nhỏ",
+  "nowPlayingUpNext": "Tiếp theo",
   "nowPlayingAudioOutput": "Đầu ra âm thanh",
   "nowPlayingWrittenBy": "Sáng tác: {writers}",
   "@nowPlayingWrittenBy": {
@@ -10914,5 +10914,24 @@
   "linkScanFailed": "Không mở được trình quét. Hãy thử lại hoặc ghép nối bằng mã PIN.",
   "linkScanPermission": "Mornye chưa được dùng máy ảnh. Hãy cho phép trong cài đặt hệ thống hoặc ghép nối bằng mã PIN.",
   "linkScanUnknown": "Đây không phải mã ghép nối, hoặc mã này từ một phiên bản Mornye khác.",
-  "linkScanHint": "Hướng máy ảnh vào mã mà Mornye hiện trên thiết bị kia"
+  "linkScanHint": "Hướng máy ảnh vào mã mà Mornye hiện trên thiết bị kia",
+  "upNextSongCount": "{count} bài hát",
+  "upNextEndsAt": "{songs}, kết thúc lúc {time}",
+  "upNextStopsAt": "{songs}, dừng lúc {time}",
+  "upNextThenRepeats": "{songs}, rồi phát lại từ đầu",
+  "upNextThenSimilar": "{songs}, rồi đến bài tương tự",
+  "upNextLastSong": "Bài cuối cùng",
+  "upNextLastSongEndsAt": "Bài cuối cùng, kết thúc lúc {time}",
+  "upNextMusicStopsAt": "Nhạc dừng lúc {time}",
+  "upNextPlaysAt": "Phát lúc {time}",
+  "upNextStartsIn": "sau {time}",
+  "upNextPlayed": "Đã phát",
+  "upNextHidePlayed": "Ẩn",
+  "upNextEmptyTitle": "Không có gì sau bài này",
+  "upNextEmptyMessage": "Nhạc sẽ dừng khi bài này kết thúc.",
+  "upNextSimilarFollow": "Tiếp theo là các bài tương tự",
+  "upNextSimilarAfterLast": "Các bài tương tự sau bài cuối cùng",
+  "upNextSimilarWaits": "Chờ trong khi hàng đợi lặp lại",
+  "upNextRemoved": "Đã xóa {title}",
+  "upNextMovedNext": "{title} sẽ phát tiếp theo"
 }

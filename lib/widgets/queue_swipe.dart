@@ -393,9 +393,11 @@ class _QueueSwipeState extends State<QueueSwipe>
       child: RawGestureDetector(
         gestures: active
             ? {
-                _QueueSwipeRecognizer:
-                    GestureRecognizerFactoryWithHandlers<_QueueSwipeRecognizer>(
-                      () => _QueueSwipeRecognizer(debugOwner: this),
+                SidewaysDragRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      SidewaysDragRecognizer
+                    >(
+                      () => SidewaysDragRecognizer(debugOwner: this),
                       (recognizer) => recognizer
                         ..allowStart = _allowStart
                         ..allowTravel = _offers
@@ -595,8 +597,8 @@ class QueueSwipeSemantics extends StatelessWidget {
 /// A horizontal drag that only wins a clearly sideways movement (at least
 /// twice as wide as it is tall) and ignores touches that start where
 /// [allowStart] says no. Mice and trackpads never start it.
-class _QueueSwipeRecognizer extends HorizontalDragGestureRecognizer {
-  _QueueSwipeRecognizer({super.debugOwner})
+class SidewaysDragRecognizer extends HorizontalDragGestureRecognizer {
+  SidewaysDragRecognizer({super.debugOwner})
     : super(
         supportedDevices: const {
           PointerDeviceKind.touch,

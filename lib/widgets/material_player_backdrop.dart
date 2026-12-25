@@ -21,6 +21,7 @@ import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
+import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
 /// Full-screen cover style for the Material player: the cover fills the top
 /// of the page edge to edge, then fades into a blurred copy of itself.
@@ -223,11 +224,16 @@ class _FadedArtwork extends StatelessWidget {
     );
     // The phone player moves and clips the cover every frame. Keep its
     // fade inside that transform so only changes to the artwork repaint it.
-    return PlayerMorphPart(
-      role: PlayerMorphRole.cover,
-      child: playerGrowsByParts(context)
-          ? RepaintBoundary(child: cover)
-          : cover,
+    return UpNextPart(
+      role: UpNextPartRole.cover,
+      fadeStart: fadeStart,
+      pictureWidth: PlayerArtwork.transitionCacheWidth(context),
+      child: PlayerMorphPart(
+        role: PlayerMorphRole.cover,
+        child: playerGrowsByParts(context)
+            ? RepaintBoundary(child: cover)
+            : cover,
+      ),
     );
   }
 }

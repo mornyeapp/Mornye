@@ -2886,7 +2886,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     return true;
   }
 
-  void moveQueueItem(int oldIndex, int newIndex) {
+  /// Moves one entry. With [chosen], a song Autoplay added counts as the
+  /// listener's own from then on.
+  void moveQueueItem(int oldIndex, int newIndex, {bool chosen = false}) {
     if (oldIndex < 0 ||
         oldIndex >= _media.length ||
         newIndex < 0 ||
@@ -2894,8 +2896,16 @@ class MusicPlayerHandler extends BaseAudioHandler
         oldIndex == newIndex) {
       return;
     }
-    final media = _media.removeAt(oldIndex);
-    final qi = _queueItems.removeAt(oldIndex);
+    var media = _media.removeAt(oldIndex);
+    var qi = _queueItems.removeAt(oldIndex);
+    if (chosen && media.autoplay) {
+      media = media.chosenByListener;
+      final entry = _toMediaItem(media);
+      final original = _originalQueueOrder;
+      final at = original?.indexWhere((item) => identical(item, qi)) ?? -1;
+      if (at >= 0) original![at] = entry;
+      qi = entry;
+    }
     _media.insert(newIndex, media);
     _queueItems.insert(newIndex, qi);
     _markSessionQueueChanged();

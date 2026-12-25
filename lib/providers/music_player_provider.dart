@@ -833,11 +833,13 @@ class MusicPlayerController {
     return await _handler?.playQueuedItemNext(item) ?? false;
   }
 
-  void moveQueueItem(int oldIndex, int newIndex) {
+  /// With [chosen], a song Autoplay added counts as the listener's own from
+  /// then on.
+  void moveQueueItem(int oldIndex, int newIndex, {bool chosen = false}) {
     if (remote case final remote?) {
       unawaited(remote.moveQueueItem(oldIndex, newIndex));
     } else {
-      _handler?.moveQueueItem(oldIndex, newIndex);
+      _handler?.moveQueueItem(oldIndex, newIndex, chosen: chosen);
     }
   }
 
@@ -847,6 +849,14 @@ class MusicPlayerController {
     } else {
       _handler?.removeQueuedItem(item);
     }
+  }
+
+  /// [removeQueuedItem], with a way to put [item] back; null while another
+  /// device plays.
+  void Function()? takeQueuedItem(MediaItem item) {
+    final undo = remote == null ? _handler?.undoRemovalOf([item]) : null;
+    removeQueuedItem(item);
+    return undo;
   }
 
   /// Removes [items], such as every song after the current one, at once.

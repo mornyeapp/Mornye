@@ -43,6 +43,7 @@ import 'package:mornye/widgets/sleep_timer/sleep_flower.dart'
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart'
     show SleepPausedBadge;
 import 'package:mornye/widgets/slider_hold.dart' show ScrubTime;
+import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
 const _mornyeTimelinePadding = 28.0;
 
@@ -332,11 +333,14 @@ class PlayerPlaybackControls extends ConsumerWidget {
                           overlayRadius: 24,
                         ),
                       ),
-                      child: playerSeekSlider(
-                        mediaId: mediaId,
-                        duration: duration,
-                        preview: seekPreview,
-                        edgeAligned: edgeAligned,
+                      child: UpNextPart(
+                        role: UpNextPartRole.seek,
+                        child: playerSeekSlider(
+                          mediaId: mediaId,
+                          duration: duration,
+                          preview: seekPreview,
+                          edgeAligned: edgeAligned,
+                        ),
                       ),
                     ),
                     if (!mornye) const SizedBox(height: 8),
@@ -506,6 +510,14 @@ class PlayerPlaybackControls extends ConsumerWidget {
                 onPlayPause: () => controller.togglePlayPause(isPlaying),
                 onPrevious: spoken ? controller.skipBack : controller.previous,
                 onNext: spoken ? controller.skipForward : controller.next,
+                wrapButton: (slot, button) => slot != 1
+                    ? button
+                    : UpNextPart(
+                        role: UpNextPartRole.play,
+                        // The large icon button's square shape.
+                        corner: 28,
+                        child: button,
+                      ),
                 previousIcon: skip == null
                     ? null
                     : SkipSecondsIcon(seconds: skip.back, forward: false),

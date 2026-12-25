@@ -19388,5 +19388,142 @@
   "linkDeviceTapToPlay": "Tap to play here",
   "@linkDeviceTapToPlay": {
     "description": "Devices page: under the name of the device the music can move to with a tap"
+  },
+  "upNextSongCount": "{count, plural, =1{1 song} other{{count} songs}}",
+  "@upNextSongCount": {
+    "description": "Up next page: how many songs wait after the playing one; also fills {songs} in the lines that say what follows",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "upNextEndsAt": "{songs}, ends at {time}",
+  "@upNextEndsAt": {
+    "description": "Up next page: line under the title; {songs} is the number of songs, such as 12 songs, and {time} the time of day the last one ends",
+    "placeholders": {
+      "songs": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "upNextStopsAt": "{songs}, stops at {time}",
+  "@upNextStopsAt": {
+    "description": "Up next page: line under the title while a sleep timer stops the music at {time}, before the last song",
+    "placeholders": {
+      "songs": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "upNextThenRepeats": "{songs}, then from the start",
+  "@upNextThenRepeats": {
+    "description": "Up next page: line under the title while the queue repeats",
+    "placeholders": {
+      "songs": {
+        "type": "String"
+      }
+    }
+  },
+  "upNextThenSimilar": "{songs}, then similar songs",
+  "@upNextThenSimilar": {
+    "description": "Up next page: line under the title while Autoplay adds similar songs after the last one",
+    "placeholders": {
+      "songs": {
+        "type": "String"
+      }
+    }
+  },
+  "upNextLastSong": "Last song",
+  "@upNextLastSong": {
+    "description": "Up next page: line under the title while the last song of the queue plays and its length is not known"
+  },
+  "upNextLastSongEndsAt": "Last song, ends at {time}",
+  "@upNextLastSongEndsAt": {
+    "description": "Up next page: line under the title while the last song of the queue plays",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "upNextMusicStopsAt": "Music stops at {time}",
+  "@upNextMusicStopsAt": {
+    "description": "Up next page: line between two songs where the sleep timer stops the music",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "upNextPlaysAt": "Plays at {time}",
+  "@upNextPlaysAt": {
+    "description": "Up next page: under the title of a song while a finger drags it, the time of day it would start",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "upNextStartsIn": "in {time}",
+  "@upNextStartsIn": {
+    "description": "Up next page: at the end of the next song's row, counting down to its start, such as in 2:27",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "upNextPlayed": "Played",
+  "@upNextPlayed": {
+    "description": "Up next page: small button beside the covers of the songs that already played; shows them"
+  },
+  "upNextHidePlayed": "Hide",
+  "@upNextHidePlayed": {
+    "description": "Up next page: the Played button while the played songs show; hides them again"
+  },
+  "upNextEmptyTitle": "Nothing after this song",
+  "@upNextEmptyTitle": {
+    "description": "Up next page: title when no song follows the playing one"
+  },
+  "upNextEmptyMessage": "The music stops when it ends.",
+  "@upNextEmptyMessage": {
+    "description": "Up next page: line under Nothing after this song"
+  },
+  "upNextSimilarFollow": "Similar songs follow",
+  "@upNextSimilarFollow": {
+    "description": "Up next page: line under Autoplay when the similar songs it added are listed below"
+  },
+  "upNextSimilarAfterLast": "Similar songs after the last one",
+  "@upNextSimilarAfterLast": {
+    "description": "Up next page: line under Autoplay, what the switch does once the queue ends"
+  },
+  "upNextSimilarWaits": "Waits while the queue repeats",
+  "@upNextSimilarWaits": {
+    "description": "Up next page: line under Autoplay while it is on but repeat keeps the queue from ending"
+  },
+  "upNextRemoved": "Removed {title}",
+  "@upNextRemoved": {
+    "description": "Up next page: message after a song was swiped out of the queue, beside Undo",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "upNextMovedNext": "{title} plays next",
+  "@upNextMovedNext": {
+    "description": "Up next page: message after a song was moved to the front of the queue",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
   }
 }
