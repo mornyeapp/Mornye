@@ -11370,5 +11370,17 @@
   "podcastNothingNew": "Nada nuevo. Lo has escuchado todo.",
   "podcastDownloadsHere": "Los episodios que descargues aparecerán aquí.",
   "libraryNewSongs": "{count, plural, =1{1 canción nueva} other{{count} canciones nuevas}}",
-  "libraryNoNewSongs": "No hay canciones nuevas"
+  "libraryNoNewSongs": "No hay canciones nuevas",
+  "profileFaceDay": "Día",
+  "profileFaceWeek": "Semana",
+  "profilePart": "{amount}, el {percent} de lo que escuchas",
+  "profileQuietDay": "Un día tranquilo",
+  "profileMostlyDecade": "Sobre todo {decade}",
+  "profileGoalTo": "hacia {goal}",
+  "profileGoalLeft": "Faltan {left} para {goal}",
+  "profileFirstSteps": "Tus primeros pasos",
+  "profileHalfArtists": "{count, plural, =1{1 artista es la mitad} other{{count} artistas son la mitad}}",
+  "profileReturnTo": "Canciones a las que vuelves",
+  "profileNewTitle": "Encantado de conocerte",
+  "profileNewNote": "Tu anillo crece a medida que escuchas"
 }

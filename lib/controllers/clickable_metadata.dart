@@ -749,8 +749,9 @@ class DetailPage {
 }
 
 /// Pushes detail pages into the active tab navigator when invoked from a root
-/// modal such as Now Playing. The root modal is dismissed first so the album
-/// is immediately visible instead of being hidden behind it. A [page] that
+/// modal such as Now Playing. Everything over the tabs is dismissed first,
+/// also Settings under a page of its own, so the album is immediately visible
+/// instead of being hidden behind it. A [page] that
 /// is already on top is not pushed again. A [card] that was tapped in the
 /// same navigator opens the page with a zoom out of it.
 void pushViaPreferredNavigator(
@@ -785,7 +786,7 @@ void pushViaPreferredNavigator(
       currentRoute != null && currentRoute.isFirst == false;
 
   if (shouldPopCurrentRoute && currentNavigator.canPop()) {
-    currentNavigator.pop();
+    currentNavigator.popUntil((route) => route.isFirst);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!activeTabNavigator.mounted) return;
       push(activeTabNavigator);

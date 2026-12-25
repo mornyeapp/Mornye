@@ -11263,5 +11263,17 @@
   "podcastNothingNew": "Ничего нового. Вы всё прослушали.",
   "podcastDownloadsHere": "Скачанные выпуски появятся здесь.",
   "libraryNewSongs": "{count, plural, one{{count} новая песня} few{{count} новые песни} many{{count} новых песен} other{{count} новой песни}}",
-  "libraryNoNewSongs": "Новых песен нет"
+  "libraryNoNewSongs": "Новых песен нет",
+  "profileFaceDay": "День",
+  "profileFaceWeek": "Неделя",
+  "profilePart": "{amount}, {percent} прослушивания",
+  "profileQuietDay": "Тихий день",
+  "profileMostlyDecade": "В основном {decade}",
+  "profileGoalTo": "до {goal}",
+  "profileGoalLeft": "Осталось {left} до {goal}",
+  "profileFirstSteps": "Твои первые шаги",
+  "profileHalfArtists": "{count, plural, one{{count} исполнитель составляет половину} few{{count} исполнителя составляют половину} many{{count} исполнителей составляют половину} other{{count} исполнителя составляют половину}}",
+  "profileReturnTo": "Песни, к которым ты возвращаешься",
+  "profileNewTitle": "Приятно познакомиться",
+  "profileNewNote": "Кольцо растёт, пока ты слушаешь"
 }

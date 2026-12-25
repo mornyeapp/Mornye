@@ -11139,5 +11139,17 @@
   "podcastNothingNew": "Rien de nouveau. Vous avez tout écouté.",
   "podcastDownloadsHere": "Les épisodes que vous téléchargez apparaissent ici.",
   "libraryNewSongs": "{count, plural, =1{1 nouveau morceau} other{{count} nouveaux morceaux}}",
-  "libraryNoNewSongs": "Aucun nouveau morceau"
+  "libraryNoNewSongs": "Aucun nouveau morceau",
+  "profileFaceDay": "Jour",
+  "profileFaceWeek": "Semaine",
+  "profilePart": "{amount}, {percent} de votre écoute",
+  "profileQuietDay": "Un jour calme",
+  "profileMostlyDecade": "Surtout {decade}",
+  "profileGoalTo": "vers {goal}",
+  "profileGoalLeft": "Encore {left} avant {goal}",
+  "profileFirstSteps": "Vos premiers pas",
+  "profileHalfArtists": "{count, plural, =1{1 artiste en fait la moitié} other{{count} artistes en font la moitié}}",
+  "profileReturnTo": "Les titres que vous réécoutez",
+  "profileNewTitle": "Ravi de faire votre connaissance",
+  "profileNewNote": "Votre anneau grandit au fil de vos écoutes"
 }

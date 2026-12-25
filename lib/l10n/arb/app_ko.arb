@@ -11122,5 +11122,17 @@
   "podcastNothingNew": "새로운 에피소드가 없습니다. 모두 들었습니다.",
   "podcastDownloadsHere": "다운로드한 에피소드가 여기에 표시됩니다.",
   "libraryNewSongs": "{count, plural, other{새로운 곡 {count}개}}",
-  "libraryNoNewSongs": "새로운 곡이 없습니다"
+  "libraryNoNewSongs": "새로운 곡이 없습니다",
+  "profileFaceDay": "하루",
+  "profileFaceWeek": "한 주",
+  "profilePart": "{amount}, 전체 청취의 {percent}",
+  "profileQuietDay": "조용한 하루",
+  "profileMostlyDecade": "주로 {decade}",
+  "profileGoalTo": "목표 {goal}",
+  "profileGoalLeft": "{goal}까지 {left} 남음",
+  "profileFirstSteps": "첫걸음",
+  "profileHalfArtists": "{count, plural, other{아티스트 {count}명이 절반을 차지해요}}",
+  "profileReturnTo": "자꾸 다시 듣는 노래",
+  "profileNewTitle": "만나서 반가워요",
+  "profileNewNote": "음악을 들을수록 링이 자라요"
 }

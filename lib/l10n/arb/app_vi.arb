@@ -11309,5 +11309,17 @@
   "podcastNothingNew": "Không có gì mới. Bạn đã nghe hết.",
   "podcastDownloadsHere": "Các tập bạn tải xuống sẽ hiện ở đây.",
   "libraryNewSongs": "{count, plural, other{{count} bài hát mới}}",
-  "libraryNoNewSongs": "Không có bài hát mới"
+  "libraryNoNewSongs": "Không có bài hát mới",
+  "profileFaceDay": "Ngày",
+  "profileFaceWeek": "Tuần",
+  "profilePart": "{amount}, {percent} thời gian nghe của bạn",
+  "profileQuietDay": "Một ngày yên tĩnh",
+  "profileMostlyDecade": "Chủ yếu là {decade}",
+  "profileGoalTo": "đến {goal}",
+  "profileGoalLeft": "Còn {left} nữa là đến {goal}",
+  "profileFirstSteps": "Những bước đầu tiên",
+  "profileHalfArtists": "{count, plural, other{{count} nghệ sĩ chiếm một nửa}}",
+  "profileReturnTo": "Những bài hát bạn hay nghe lại",
+  "profileNewTitle": "Rất vui được gặp bạn",
+  "profileNewNote": "Vòng tròn của bạn lớn dần khi bạn nghe nhạc"
 }

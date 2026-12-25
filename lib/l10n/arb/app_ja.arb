@@ -10998,5 +10998,17 @@
   "podcastNothingNew": "新着はありません。すべて聴き終えました。",
   "podcastDownloadsHere": "ダウンロードしたエピソードがここに表示されます。",
   "libraryNewSongs": "{count, plural, other{新しい曲が{count}曲あります}}",
-  "libraryNoNewSongs": "新しい曲はありません"
+  "libraryNoNewSongs": "新しい曲はありません",
+  "profileFaceDay": "1日",
+  "profileFaceWeek": "1週間",
+  "profilePart": "{amount}、再生全体の{percent}",
+  "profileQuietDay": "静かな一日",
+  "profileMostlyDecade": "中心は{decade}",
+  "profileGoalTo": "目標 {goal}",
+  "profileGoalLeft": "{goal}まであと{left}",
+  "profileFirstSteps": "最初の一歩",
+  "profileHalfArtists": "{count, plural, other{{count}組のアーティストで半分}}",
+  "profileReturnTo": "何度も戻ってくる曲",
+  "profileNewTitle": "はじめまして",
+  "profileNewNote": "聴くほどにリングが育ちます"
 }

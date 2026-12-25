@@ -47,8 +47,10 @@ class _ProfileStore extends UserProfileStore {
     required String name,
     Uint8List? photo,
     bool removePhoto = false,
+    String? shape,
     int? nameEditedMs,
     int? photoEditedMs,
+    int? shapeEditedMs,
   }) async {
     var path = removePhoto ? null : profile.photoPath;
     if (photo != null) {
@@ -59,12 +61,18 @@ class _ProfileStore extends UserProfileStore {
     return profile = UserProfile(
       name: name.trim(),
       photoPath: path,
+      shape: shape ?? profile.shape,
       nameEditedMs:
           nameEditedMs ??
           (name.trim() == profile.name ? profile.nameEditedMs : clock()),
       photoEditedMs:
           photoEditedMs ??
           (path == profile.photoPath ? profile.photoEditedMs : clock()),
+      shapeEditedMs:
+          shapeEditedMs ??
+          (shape == null || shape == profile.shape
+              ? profile.shapeEditedMs
+              : clock()),
     );
   }
 }
@@ -216,12 +224,14 @@ Future<void> _edit(
   String? name,
   Uint8List? photo,
   bool removePhoto = false,
+  String? shape,
 }) => side.container
     .read(userProfileProvider.notifier)
     .save(
       name: name ?? side.store.profile.name,
       photo: photo,
       removePhoto: removePhoto,
+      shape: shape,
     );
 
 _FakeClient _connect(_Side phone, _Side desk) {
@@ -384,6 +394,24 @@ void main() {
       expect(desk.store.profile.name, 'Ann C');
     });
 
+    test('the shape of the photo travels both ways', () async {
+      final clock = _Clock();
+      final desk = await _side(clock);
+      final phone = await _side(clock, enabled: true);
+      await _edit(phone, name: 'Ann', shape: 'clover');
+      final client = _connect(phone, desk);
+      await _eventually(() => desk.store.profile.shape == 'clover');
+
+      await _edit(desk, shape: 'sun');
+      await desk.container.read(linkProfileSyncProvider).captureLocal();
+      client.pushed.add({
+        'type': LinkSoundSyncMessages.preferencesChanged,
+        'scope': LinkSyncScopes.profile,
+      });
+      await _eventually(() => phone.store.profile.shape == 'sun');
+      expect(phone.store.profile.name, 'Ann');
+    });
+
     test('of two pictures the one set later stays on both', () async {
       final clock = _Clock();
       final desk = await _side(clock);
@@ -453,5 +481,15 @@ void main() {
     final renamed = await store.save(name: 'Bea', nameEditedMs: 12);
     expect(renamed.nameEditedMs, 12);
     expect(renamed.photoEditedMs, 77);
+
+    // The shape is dated once it is chosen, and stays with the photo.
+    expect(renamed.shape, isNull);
+    expect(renamed.shapeEditedMs, isNull);
+    final shaped = await store.save(name: 'Bea', shape: 'clover');
+    expect(shaped.shape, 'clover');
+    expect(shaped.shapeEditedMs, isNotNull);
+    final kept = await store.save(name: 'Bea', photo: _png(2));
+    expect(kept.shape, 'clover');
+    expect((await store.read()).shapeEditedMs, shaped.shapeEditedMs);
   });
 }

@@ -5,7 +5,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
@@ -18,7 +17,7 @@ import 'package:mornye/screens/settings/places/place_tile.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/screens/settings/places/settings_place_search.dart';
-import 'package:mornye/screens/settings/profile_settings_page.dart';
+import 'package:mornye/screens/settings/profile/profile_route.dart';
 import 'package:mornye/services/cache_overview.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -182,11 +181,19 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
   Future<void> _search() =>
       openSettingsSearch(context, from: _searchFrom, onOpen: _open);
 
+  final _photo = GlobalKey();
+
+  /// Whether the profile is open, which has the small photo then.
+  bool _profileOpen = false;
+
   void _openProfile() {
     final profile = ref.read(userProfileProvider).value;
-    if (profile == null) return;
+    if (profile == null || _profileOpen) return;
+    setState(() => _profileOpen = true);
     unawaited(
-      pushPage<void>(context, (_) => ProfileSettingsPage(profile: profile)),
+      openProfile(context, profile, from: _photo).whenComplete(() {
+        if (mounted) setState(() => _profileOpen = false);
+      }),
     );
   }
 
@@ -196,7 +203,11 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     final beside = settingsPlaceBeside(context);
     final title = context.l10n.settingsTitle;
     final search = SettingsSearchButton(key: _searchFrom, onPressed: _search);
-    final profile = _ProfileButton(onPressed: _openProfile);
+    final profile = _ProfileButton(
+      photo: _photo,
+      hidden: _profileOpen,
+      onPressed: _openProfile,
+    );
     // A computer has room for the field itself, where its open pages have it.
     final trailing = isDesktopPlatform
         ? Row(
@@ -554,24 +565,37 @@ class _DayAndNight extends ConsumerWidget {
 
 /// The listener's picture, which opens the profile.
 class _ProfileButton extends ConsumerWidget {
-  const _ProfileButton({required this.onPressed});
+  const _ProfileButton({
+    required this.photo,
+    required this.hidden,
+    required this.onPressed,
+  });
 
+  final GlobalKey photo;
+
+  /// Whether the open profile has the photo.
+  final bool hidden;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(userProfileProvider).value;
     return IconButton(
-      tooltip: context.l10n.profileEdit,
-      iconSize: 44,
+      tooltip: context.l10n.profileTitle,
+      iconSize: settingsPhotoSize,
       padding: const EdgeInsets.all(6),
       constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
       visualDensity: VisualDensity.standard,
       onPressed: profile == null ? null : onPressed,
-      icon: ProfileAvatar(
-        name: profile?.name ?? ref.watch(userProfileNameProvider),
-        photoPath: profile?.photoPath,
-        size: 44,
+      icon: Opacity(
+        key: photo,
+        opacity: hidden ? 0 : 1,
+        child: ProfileAvatar(
+          name: profile?.name ?? ref.watch(userProfileNameProvider),
+          photoPath: profile?.photoPath,
+          shape: profile?.shape,
+          size: settingsPhotoSize,
+        ),
       ),
     );
   }

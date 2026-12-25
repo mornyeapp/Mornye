@@ -11288,5 +11288,17 @@
   "podcastNothingNew": "沒有更新，你已全部聽完。",
   "podcastDownloadsHere": "你下載的單集會顯示在這裡。",
   "libraryNewSongs": "{count, plural, other{{count} 首新歌曲}}",
-  "libraryNoNewSongs": "沒有新歌曲"
+  "libraryNoNewSongs": "沒有新歌曲",
+  "profileFaceDay": "一天",
+  "profileFaceWeek": "一週",
+  "profilePart": "{amount}，佔你聆聽的 {percent}",
+  "profileQuietDay": "安靜的一天",
+  "profileMostlyDecade": "主要是 {decade}",
+  "profileGoalTo": "目標 {goal}",
+  "profileGoalLeft": "距離 {goal} 還差 {left}",
+  "profileFirstSteps": "你的第一步",
+  "profileHalfArtists": "{count, plural, other{{count} 位藝人佔了一半}}",
+  "profileReturnTo": "你常回來聽的歌",
+  "profileNewTitle": "很高興認識你",
+  "profileNewNote": "聽得越多，圓環就越長"
 }

@@ -11329,5 +11329,17 @@
   "podcastNothingNew": "Нічого нового. Ви все прослухали.",
   "podcastDownloadsHere": "Завантажені випуски з’являться тут.",
   "libraryNewSongs": "{count, plural, one{{count} нова пісня} few{{count} нові пісні} many{{count} нових пісень} other{{count} нової пісні}}",
-  "libraryNoNewSongs": "Нових пісень немає"
+  "libraryNoNewSongs": "Нових пісень немає",
+  "profileFaceDay": "День",
+  "profileFaceWeek": "Тиждень",
+  "profilePart": "{amount}, {percent} прослуховування",
+  "profileQuietDay": "Тихий день",
+  "profileMostlyDecade": "Здебільшого {decade}",
+  "profileGoalTo": "до {goal}",
+  "profileGoalLeft": "Залишилося {left} до {goal}",
+  "profileFirstSteps": "Ваші перші кроки",
+  "profileHalfArtists": "{count, plural, one{{count} виконавець складає половину} few{{count} виконавці складають половину} many{{count} виконавців складають половину} other{{count} виконавця складають половину}}",
+  "profileReturnTo": "Пісні, до яких ви повертаєтеся",
+  "profileNewTitle": "Приємно познайомитися",
+  "profileNewNote": "Ваше кільце росте, поки ви слухаєте"
 }

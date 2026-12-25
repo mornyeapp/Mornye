@@ -11065,5 +11065,17 @@
   "podcastNothingNew": "Nada de novo. Você já ouviu tudo.",
   "podcastDownloadsHere": "Os episódios que você baixar aparecem aqui.",
   "libraryNewSongs": "{count, plural, =1{1 música nova} other{{count} músicas novas}}",
-  "libraryNoNewSongs": "Nenhuma música nova"
+  "libraryNoNewSongs": "Nenhuma música nova",
+  "profileFaceDay": "Dia",
+  "profileFaceWeek": "Semana",
+  "profilePart": "{amount}, {percent} do que ouve",
+  "profileQuietDay": "Um dia calmo",
+  "profileMostlyDecade": "Sobretudo {decade}",
+  "profileGoalTo": "até {goal}",
+  "profileGoalLeft": "Faltam {left} para {goal}",
+  "profileFirstSteps": "Os seus primeiros passos",
+  "profileHalfArtists": "{count, plural, =1{1 artista é metade} other{{count} artistas são metade}}",
+  "profileReturnTo": "Músicas a que volta sempre",
+  "profileNewTitle": "Prazer em conhecer",
+  "profileNewNote": "O seu anel cresce à medida que ouve"
 }

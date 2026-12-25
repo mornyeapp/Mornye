@@ -286,3 +286,21 @@ class ShapeMorph implements SoftOutline {
   @override
   Path get path => isResting ? _shape.path : _path ??= softPath(radii);
 }
+
+/// Clips to a [SoftShape] at any size.
+class SoftShapeClipper extends CustomClipper<Path> {
+  const SoftShapeClipper(this.shape);
+
+  final SoftShape shape;
+
+  @override
+  Path getClip(Size size) => placePath(
+    shape.path,
+    size.width / 2,
+    size.height / 2,
+    size.shortestSide / 2,
+  );
+
+  @override
+  bool shouldReclip(SoftShapeClipper oldClipper) => oldClipper.shape != shape;
+}

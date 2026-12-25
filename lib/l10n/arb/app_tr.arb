@@ -11304,5 +11304,17 @@
   "podcastNothingNew": "Yeni bir şey yok. Hepsini dinlediniz.",
   "podcastDownloadsHere": "İndirdiğiniz bölümler burada görünür.",
   "libraryNewSongs": "{count, plural, other{{count} yeni şarkı}}",
-  "libraryNoNewSongs": "Yeni şarkı yok"
+  "libraryNoNewSongs": "Yeni şarkı yok",
+  "profileFaceDay": "Gün",
+  "profileFaceWeek": "Hafta",
+  "profilePart": "{amount}, dinlemenin {percent} kadarı",
+  "profileQuietDay": "Sessiz bir gün",
+  "profileMostlyDecade": "Çoğunlukla {decade}",
+  "profileGoalTo": "hedef {goal}",
+  "profileGoalLeft": "{goal} için {left} kaldı",
+  "profileFirstSteps": "İlk adımların",
+  "profileHalfArtists": "{count, plural, =1{Yarısı 1 sanatçı} other{Yarısı {count} sanatçı}}",
+  "profileReturnTo": "Tekrar tekrar döndüğün şarkılar",
+  "profileNewTitle": "Tanıştığımıza memnun olduk",
+  "profileNewNote": "Halkan sen dinledikçe büyür"
 }

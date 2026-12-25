@@ -1,12 +1,15 @@
-/// Mornye Link profile sync: the name and the picture a user gave their
-/// profile travel between the phone and the paired computer while the
-/// phone's "Sync profile" switch is on.
+/// Mornye Link profile sync: the name, the picture and its shape a user
+/// gave their profile travel between the phone and the paired computer
+/// while the phone's "Sync profile" switch is on.
 ///
 /// Items (`POST /mornye/v1/preferences/profile`, the exchange of
 /// link_sound_sync_protocol.dart):
 ///   `profile`/`name`, `data` = `{"value": the name}`, empty when unset.
 ///   `profile`/`photo`, `data` = `{"sha256": hex, "size": bytes}` of the
 ///   picture's PNG file. No picture is a tombstone once one was removed.
+///   `profile`/`shape`, `data` = `{"value": the shape's name}`, once one
+///   was chosen. An app that does not know the item leaves it out, which
+///   changes nothing on the other device.
 ///
 /// The picture itself travels beside the items, only when the receiver
 /// lacks it: `"photo": {"sha256", "png": base64}` in a request or a reply.
@@ -33,6 +36,7 @@ import 'package:mornye/services/link/sync/link_sound_sync_store.dart';
 
 const _photoId = (LinkSoundKinds.profile, LinkProfileKeys.photo);
 const _nameId = (LinkSoundKinds.profile, LinkProfileKeys.name);
+const _shapeId = (LinkSoundKinds.profile, LinkProfileKeys.shape);
 
 const _pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -133,6 +137,7 @@ class LinkProfileAccess implements LinkSoundSettingsAccess {
         _nameId: {'value': profile.name},
         if (photo != null)
           _photoId: {'sha256': photo.sha256, 'size': photo.bytes.length},
+        if (profile.shape case final shape?) _shapeId: {'value': shape},
       };
     } on Object {
       return null;
@@ -142,7 +147,11 @@ class LinkProfileAccess implements LinkSoundSettingsAccess {
   @override
   int? editedMs(LinkSoundId id) {
     final profile = _ref.read(userProfileProvider).value;
-    return id == _nameId ? profile?.nameEditedMs : profile?.photoEditedMs;
+    return switch (id.$2) {
+      LinkProfileKeys.name => profile?.nameEditedMs,
+      LinkProfileKeys.shape => profile?.shapeEditedMs,
+      _ => profile?.photoEditedMs,
+    };
   }
 
   @override
@@ -153,12 +162,19 @@ class LinkProfileAccess implements LinkSoundSettingsAccess {
     Uint8List? photo;
     var removePhoto = false;
     int? photoEditedMs;
+    String? shape;
+    int? shapeEditedMs;
     for (final item in winners) {
       if (item.id == _nameId) {
         final value = item.data?['value'];
         if (value is! String || value == name) continue;
         name = value;
         nameEditedMs = item.updatedMs;
+      } else if (item.id == _shapeId) {
+        final value = item.data?['value'];
+        if (value is! String || value == profile.shape) continue;
+        shape = value;
+        shapeEditedMs = item.updatedMs;
       } else if (item.id == _photoId) {
         if (item.deleted) {
           removePhoto = profile.photoPath != null;
@@ -174,15 +190,21 @@ class LinkProfileAccess implements LinkSoundSettingsAccess {
       }
     }
     _staged = null;
-    if (nameEditedMs == null && photoEditedMs == null) return;
+    if (nameEditedMs == null &&
+        photoEditedMs == null &&
+        shapeEditedMs == null) {
+      return;
+    }
     await _ref
         .read(userProfileProvider.notifier)
         .save(
           name: name,
           photo: photo,
           removePhoto: removePhoto,
+          shape: shape,
           nameEditedMs: nameEditedMs,
           photoEditedMs: photoEditedMs,
+          shapeEditedMs: shapeEditedMs,
         );
   }
 }

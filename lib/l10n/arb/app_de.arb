@@ -11044,5 +11044,17 @@
   "podcastNothingNew": "Nichts Neues. Du hast alles gehört.",
   "podcastDownloadsHere": "Geladene Folgen erscheinen hier.",
   "libraryNewSongs": "{count, plural, =1{1 neuer Song} other{{count} neue Songs}}",
-  "libraryNoNewSongs": "Keine neuen Songs"
+  "libraryNoNewSongs": "Keine neuen Songs",
+  "profileFaceDay": "Tag",
+  "profileFaceWeek": "Woche",
+  "profilePart": "{amount}, {percent} deiner Hörzeit",
+  "profileQuietDay": "Ein stiller Tag",
+  "profileMostlyDecade": "Vor allem {decade}",
+  "profileGoalTo": "bis {goal}",
+  "profileGoalLeft": "Noch {left} bis {goal}",
+  "profileFirstSteps": "Deine ersten Schritte",
+  "profileHalfArtists": "{count, plural, =1{1 Künstler macht die Hälfte aus} other{{count} Künstler machen die Hälfte aus}}",
+  "profileReturnTo": "Songs, zu denen du zurückkehrst",
+  "profileNewTitle": "Schön, dich kennenzulernen",
+  "profileNewNote": "Dein Ring wächst, während du hörst"
 }

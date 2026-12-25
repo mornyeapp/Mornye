@@ -248,6 +248,7 @@ void main() {
         name: 'Backed up listener',
         photo: withPhoto ? photo : null,
         removePhoto: !withPhoto,
+        shape: 'clover',
       );
       final file = await BackupService.writeBackupArchive(
         settings: {'theme': 'dark'},
@@ -273,6 +274,7 @@ void main() {
       await bundle.cleanup();
       final restored = await destinationStore.read();
       expect(restored.name, 'Backed up listener');
+      expect(restored.shape, 'clover');
       expect(container.read(userProfileProvider).value!.name, restored.name);
       if (withPhoto) {
         expect(restored.photoPath, startsWith(destination.path));

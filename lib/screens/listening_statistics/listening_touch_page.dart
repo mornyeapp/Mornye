@@ -923,24 +923,6 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
   }
 }
 
-/// Clips to a [SoftShape] at any size.
-class SoftShapeClipper extends CustomClipper<Path> {
-  const SoftShapeClipper(this.shape);
-
-  final SoftShape shape;
-
-  @override
-  Path getClip(Size size) => placePath(
-    shape.path,
-    size.width / 2,
-    size.height / 2,
-    size.shortestSide / 2,
-  );
-
-  @override
-  bool shouldReclip(SoftShapeClipper old) => old.shape != shape;
-}
-
 /// A count that keeps up with the bars and never passes its goal.
 class _CountCurve extends Curve {
   const _CountCurve();

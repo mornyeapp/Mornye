@@ -14,6 +14,8 @@ import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
+import 'package:mornye/screens/settings/profile/profile_page.dart';
+import 'package:mornye/screens/settings/profile/profile_route.dart';
 import 'package:mornye/screens/settings/profile_edit_page.dart';
 import 'package:mornye/screens/settings/profile_share_screen.dart';
 import 'package:mornye/services/listening_rewind.dart';
@@ -40,15 +42,20 @@ part 'profile_sections.dart';
 
 /// The listener's profile: who they are, what is playing, and what the
 /// listening record and the Library say about their taste. The name and
-/// photo are changed on [ProfileEditPage].
+/// photo are changed on [ProfileEditPage]. The refreshed Material look has
+/// its own, [ProfilePage].
 class ProfileSettingsPage extends ConsumerWidget {
-  const ProfileSettingsPage({super.key, required this.profile});
+  const ProfileSettingsPage({super.key, required this.profile, this.route});
 
   /// Shown until the stored profile has loaded.
   final UserProfile profile;
+  final ProfileRoute? route;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (materialRefreshedLayout(context)) {
+      return ProfilePage(profile: this.profile, route: route);
+    }
     final l10n = context.l10n;
     final profile = ref.watch(userProfileProvider).value ?? this.profile;
     // The listening record belongs to the built-in player; with another app

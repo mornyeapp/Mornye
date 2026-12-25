@@ -163,6 +163,7 @@ class _RailProfilePicture extends ConsumerWidget {
     return ProfileAvatar(
       name: profile?.name ?? '',
       photoPath: profile?.photoPath,
+      shape: profile?.shape,
       size: 40,
     );
   }

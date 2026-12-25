@@ -45,15 +45,22 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
     final photo = path == null
         ? null
         : await prepareProfilePhoto(await File(path).readAsBytes());
-    await save(name: profile.name, photo: photo, removePhoto: photo == null);
+    await save(
+      name: profile.name,
+      photo: photo,
+      removePhoto: photo == null,
+      shape: profile.shape,
+    );
   }
 
   Future<void> save({
     required String name,
     Uint8List? photo,
     bool removePhoto = false,
+    String? shape,
     int? nameEditedMs,
     int? photoEditedMs,
+    int? shapeEditedMs,
   }) async {
     await future;
     final profile = await ref
@@ -62,8 +69,10 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
           name: name,
           photo: photo,
           removePhoto: removePhoto,
+          shape: shape,
           nameEditedMs: nameEditedMs,
           photoEditedMs: photoEditedMs,
+          shapeEditedMs: shapeEditedMs,
         );
     state = AsyncData(profile);
   }

@@ -17735,5 +17735,17 @@
   "podcastNothingNew": "没有更新，你已全部听完。",
   "podcastDownloadsHere": "你下载的单集会显示在这里。",
   "libraryNewSongs": "{count, plural, other{{count} 首新歌曲}}",
-  "libraryNoNewSongs": "没有新歌曲"
+  "libraryNoNewSongs": "没有新歌曲",
+  "profileFaceDay": "一天",
+  "profileFaceWeek": "一周",
+  "profilePart": "{amount}，占你收听的 {percent}",
+  "profileQuietDay": "安静的一天",
+  "profileMostlyDecade": "主要是{decade}",
+  "profileGoalTo": "目标 {goal}",
+  "profileGoalLeft": "距离 {goal} 还差 {left}",
+  "profileFirstSteps": "你的第一步",
+  "profileHalfArtists": "{count, plural, other{{count} 位艺人占了一半}}",
+  "profileReturnTo": "你常回来听的歌",
+  "profileNewTitle": "很高兴认识你",
+  "profileNewNote": "听得越多，圆环就越长"
 }

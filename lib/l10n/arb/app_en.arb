@@ -20198,5 +20198,84 @@
   "libraryNoNewSongs": "No new songs",
   "@libraryNoNewSongs": {
     "description": "Library: shown after pulling the list down found nothing new"
+  },
+  "profileFaceDay": "Day",
+  "@profileFaceDay": {
+    "description": "Short button on the profile: the ring shows listening by hour of the day"
+  },
+  "profileFaceWeek": "Week",
+  "@profileFaceWeek": {
+    "description": "Short button on the profile: the ring shows listening by day of the week"
+  },
+  "profilePart": "{amount}, {percent} of your listening",
+  "@profilePart": {
+    "description": "What a touched part of the profile ring stands for. {amount} is a time such as 12 h, or a number of plays",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "profileQuietDay": "A quiet day",
+  "@profileQuietDay": {
+    "description": "A day without listening, touched in the profile ring"
+  },
+  "profileMostlyDecade": "Mostly the {decade}",
+  "@profileMostlyDecade": {
+    "description": "Headline of the profile when most songs came out in one decade, which arrives as profileDecade writes it",
+    "placeholders": {
+      "decade": {
+        "type": "String"
+      }
+    }
+  },
+  "profileGoalTo": "to {goal}",
+  "@profileGoalTo": {
+    "description": "On the back of a shape under All time, below what is left: the next round number, such as 500 h",
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "profileGoalLeft": "{left} left to {goal}",
+  "@profileGoalLeft": {
+    "description": "Screen reader text of a shape under All time",
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "profileFirstSteps": "Your first steps",
+  "@profileFirstSteps": {
+    "description": "Heading over the shapes of the profile while nothing was heard yet"
+  },
+  "profileHalfArtists": "{count, plural, =1{1 artist is half of it} other{{count} artists are half of it}}",
+  "@profileHalfArtists": {
+    "description": "Heading over the artists that take half of the listening time together",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profileReturnTo": "Songs you return to",
+  "@profileReturnTo": {
+    "description": "Heading over the most played songs of the profile"
+  },
+  "profileNewTitle": "Nice to meet you",
+  "@profileNewTitle": {
+    "description": "Headline of the profile while nothing was heard yet"
+  },
+  "profileNewNote": "Your ring grows as you listen",
+  "@profileNewNote": {
+    "description": "Under profileNewTitle: the ring is the drawing around the profile picture"
   }
 }

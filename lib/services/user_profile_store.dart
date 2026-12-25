@@ -13,17 +13,24 @@ class UserProfile {
   const UserProfile({
     this.name = '',
     this.photoPath,
+    this.shape,
     this.nameEditedMs,
     this.photoEditedMs,
+    this.shapeEditedMs,
   });
 
   final String name;
   final String? photoPath;
 
-  /// When the name and the photo were last set or removed, in Unix
-  /// milliseconds, where known. Mornye Link dates an edit by them.
+  /// The name of the shape cut out of the photo, or null while none was
+  /// chosen.
+  final String? shape;
+
+  /// When the name, the photo and its shape were last set or removed, in
+  /// Unix milliseconds, where known. Mornye Link dates an edit by them.
   final int? nameEditedMs;
   final int? photoEditedMs;
+  final int? shapeEditedMs;
 }
 
 /// Local identity only. Persist a relative filename so iOS container relocation
@@ -71,6 +78,7 @@ class UserProfileStore {
       UserProfile resolved(String? path) => UserProfile(
         name: name,
         photoPath: path,
+        shape: data['shape'] as String?,
         nameEditedMs: nameEdited,
         // A photo saved before edit times were kept is dated by its file.
         photoEditedMs:
@@ -78,6 +86,7 @@ class UserProfileStore {
             (stamp == null
                 ? null
                 : (int.tryParse(stamp.group(1)!) ?? 0) ~/ 1000),
+        shapeEditedMs: _stamp(data['shapeEdited']),
       );
 
       Future<UserProfile> withPhoto() async {
@@ -96,14 +105,17 @@ class UserProfileStore {
     }
   }
 
-  /// [nameEditedMs] and [photoEditedMs] date a value that was set elsewhere
-  /// (Mornye Link); without them a changed value is dated now.
+  /// [nameEditedMs], [photoEditedMs] and [shapeEditedMs] date a value that
+  /// was set elsewhere (Mornye Link); without them a changed value is dated
+  /// now. Without a [shape] the photo keeps the one it has.
   Future<UserProfile> save({
     required String name,
     Uint8List? photo,
     bool removePhoto = false,
+    String? shape,
     int? nameEditedMs,
     int? photoEditedMs,
+    int? shapeEditedMs,
   }) async {
     final previous = await read();
     File? created;
@@ -122,6 +134,7 @@ class UserProfileStore {
       final updated = UserProfile(
         name: name.trim(),
         photoPath: path,
+        shape: shape ?? previous.shape,
         nameEditedMs:
             nameEditedMs ??
             (name.trim() == previous.name
@@ -132,14 +145,21 @@ class UserProfileStore {
             (path == previous.photoPath
                 ? previous.photoEditedMs
                 : now.millisecondsSinceEpoch),
+        shapeEditedMs:
+            shapeEditedMs ??
+            (shape == null || shape == previous.shape
+                ? previous.shapeEditedMs
+                : now.millisecondsSinceEpoch),
       );
       final saved = await (await _preferences()).setString(
         _key,
         jsonEncode({
           'name': updated.name,
           'photo': path == null ? '' : p.basename(path),
+          'shape': ?updated.shape,
           'nameEdited': ?updated.nameEditedMs,
           'photoEdited': ?updated.photoEditedMs,
+          'shapeEdited': ?updated.shapeEditedMs,
         }),
       );
       if (!saved) throw const FileSystemException('Could not save profile');

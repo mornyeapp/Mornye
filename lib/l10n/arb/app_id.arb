@@ -13545,5 +13545,17 @@
   "podcastNothingNew": "Tidak ada yang baru. Semuanya sudah didengar.",
   "podcastDownloadsHere": "Episode yang diunduh muncul di sini.",
   "libraryNewSongs": "{count, plural, other{{count} lagu baru}}",
-  "libraryNoNewSongs": "Tidak ada lagu baru"
+  "libraryNoNewSongs": "Tidak ada lagu baru",
+  "profileFaceDay": "Hari",
+  "profileFaceWeek": "Minggu",
+  "profilePart": "{amount}, {percent} dari yang kamu dengarkan",
+  "profileQuietDay": "Hari yang tenang",
+  "profileMostlyDecade": "Kebanyakan {decade}",
+  "profileGoalTo": "menuju {goal}",
+  "profileGoalLeft": "{left} lagi menuju {goal}",
+  "profileFirstSteps": "Langkah pertamamu",
+  "profileHalfArtists": "{count, plural, other{{count} artis adalah separuhnya}}",
+  "profileReturnTo": "Lagu yang selalu kamu putar lagi",
+  "profileNewTitle": "Senang berkenalan denganmu",
+  "profileNewNote": "Cincinmu tumbuh seiring kamu mendengarkan"
 }
