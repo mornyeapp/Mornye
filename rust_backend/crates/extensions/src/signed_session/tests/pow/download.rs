@@ -2,7 +2,10 @@ use super::*;
 use mornye_core::cancellation::{CancellationDomain, CancellationRegistry, RequestLease};
 
 fn enabled() -> Reply {
-    let mut info = discovery();
+    enabled_with(discovery())
+}
+
+fn enabled_with(mut info: Value) -> Reply {
     info["pow_download_v1"] = json!({
         "version":1, "optional":true, "algorithms":["sha256-lz-v1"],
         "offer_transport":"response_header", "offer_header":"X-Mornye-Download-PoW",
@@ -20,7 +23,12 @@ fn ticket() -> Reply {
 }
 
 fn song() -> Reply {
+    song_with_op(OP)
+}
+
+fn song_with_op(op: &str) -> Reply {
     let mut challenge = offer().1["pow_v2"].clone();
+    challenge["op"] = op.into();
     challenge["expires_at_ms"] = 1800000060000_u64.into();
     let value = B64.encode(challenge.to_string());
     (
@@ -508,6 +516,228 @@ fn legacy_session_waits_for_the_next_natural_exchange() {
     let requests = gateway.requests.lock().unwrap();
     assert_eq!(requests.len(), 5);
     assert!(!requests[4].headers.contains_key("x-mornye-download-id"));
+}
+
+fn migration_catalog() -> Value {
+    let mut info = discovery();
+    info["device_migration_v1"] = 1.into();
+    let (_, mut catalog) = enabled_with(info);
+    let header = catalog["fixture_headers"].as_str().unwrap();
+    catalog["fixture_headers"] =
+        format!("{header}Cache-Control: no-store, no-transform\r\n").into();
+    let packages = catalog["scopes"][0]["packages"].as_array_mut().unwrap();
+    let mut peer = packages[0].clone();
+    peer["id"] = "other".into();
+    packages.push(peer);
+    catalog
+}
+
+#[test]
+fn first_use_of_a_provider_accepts_work_with_a_migrated_peers_receipt() {
+    use super::super::migration;
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".v2-device-upgrade"), []).unwrap();
+    let receipt = format!("1800000000000.sess_{}.{}", "a".repeat(20), "b".repeat(43));
+    let mut renewal = session("renewed");
+    renewal.1["device_receipt"] = receipt.clone().into();
+    let gateway = Gateway::new(vec![
+        challenge(),
+        session("old"),
+        migration::linked(),
+        challenge(),
+        renewal,
+        offer(),
+        accepted(),
+    ]);
+    *gateway.discovery.lock().unwrap() = Some(migration_catalog());
+    let host = registry(dir.path(), 1);
+    let old = migration::prepare(&gateway, &host, "other");
+    migration::enroll(&old);
+    let mut record = old.load().unwrap();
+    record.expires_at = "2001-01-01T00:00:00Z".into();
+    old.store.save(&record).unwrap();
+    assert!(old.preflight(|| Ok(())).unwrap());
+    old.complete_grant("gr_bbbbbbbbbbbbbbbbbbbbbbbb", || Ok(()))
+        .unwrap();
+
+    let new = gateway.configured_client(&host, "example", true);
+    new.device.as_ref().unwrap().catalog.expire();
+    assert!(new.store.link.is_none());
+    assert!(!new.preflight(|| Ok(())).unwrap());
+    finished(&new);
+    assert_eq!(old.load().unwrap().install_id, record.install_id);
+    assert_ne!(new.load().unwrap().install_id, record.install_id);
+    let requests = gateway.requests.lock().unwrap();
+    let calls: Vec<_> = requests
+        .iter()
+        .filter(|r| r.path.starts_with("/v2/"))
+        .collect();
+    assert_eq!(calls.len(), 7);
+    let origin = gateway.url.trim_end_matches("/v2");
+    let key = B64
+        .decode(&calls[3].headers["x-mornye-device-key"])
+        .unwrap();
+    assert_eq!(calls[5].headers["x-mornye-device-key"], B64.encode(&key));
+    assert_eq!(calls[5].headers["x-mornye-device-receipt"], receipt);
+    assert_eq!(calls[5].headers["x-mornye-download-pow-opt-in"], "1");
+    assert_opt_in(calls[5], origin, &key);
+    assert_answer(&new, calls[6], origin, &key);
+}
+
+#[test]
+fn migrated_providers_negotiate_session_and_song_work_after_natural_renewal() {
+    use super::super::migration;
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".v2-device-upgrade"), []).unwrap();
+    let receipt = format!("1800000000000.sess_{}.{}", "a".repeat(20), "b".repeat(43));
+    let mut renewal = offer();
+    renewal.1["device_receipt"] = receipt.clone().into();
+    let op = "fedcba9876543210fedcba9876543210";
+    let mut ack = accepted();
+    ack.1["op"] = op.into();
+    let gateway = Gateway::new(vec![
+        challenge(),
+        session("old-first"),
+        migration::linked(),
+        challenge(),
+        session("old-second"),
+        migration::linked(),
+        ticket(),
+        (200, json!({"ok":true})),
+        challenge(),
+        renewal,
+        accepted(),
+        (200, json!({"ticket_id":"first-ticket"})),
+        (404, json!({"ok":false})),
+        session("renewed-peer"),
+        ticket(),
+        song_with_op(op),
+        ack,
+    ]);
+    *gateway.discovery.lock().unwrap() = Some(migration_catalog());
+    let host = registry(dir.path(), 1);
+    let mut owners = Vec::new();
+    for id in ["example", "other"] {
+        let old = migration::prepare(&gateway, &host, id);
+        owners.push(old.load().unwrap().install_id.clone());
+        let client = gateway.configured_client(&host, id, true);
+        client.device.as_ref().unwrap().catalog.expire();
+        migration::enroll(&client);
+        assert!(client.store.link.as_ref().unwrap().confirmed());
+    }
+    drop(host);
+    let host = registry(dir.path(), 1);
+    let first = gateway.configured_client(&host, "example", true);
+    let second = gateway.configured_client(&host, "other", true);
+    first.device.as_ref().unwrap().catalog.expire();
+    let cancellation = CancellationRegistry::new(CancellationDomain::Download);
+    let lease = Arc::new(
+        cancellation
+            .acquire("item")
+            .unwrap()
+            .with_download_action(action(&first)),
+    );
+    // Enrollment must not turn the still-valid legacy session into a new one.
+    assert_eq!(download(&first, &lease)["ok"], true);
+    drop(lease);
+    assert_ne!(owners[0], owners[1]);
+    for (client, owner) in [&first, &second].into_iter().zip(&owners) {
+        let mut record = client.load().unwrap();
+        assert_eq!(&record.install_id, owner);
+        assert!(record.download_pow_package.is_empty());
+        record.expires_at = "2001-01-01T00:00:00Z".into();
+        client.store.save(&record).unwrap();
+    }
+    assert!(first.preflight(|| Ok(())).unwrap());
+    first
+        .complete_grant("gr_bbbbbbbbbbbbbbbbbbbbbbbb", || Ok(()))
+        .unwrap();
+    finished(&first);
+    let lease = Arc::new(
+        cancellation
+            .acquire("next-item")
+            .unwrap()
+            .with_download_action(action(&first).replace("bc", "de")),
+    );
+    assert_eq!(download(&first, &lease)["statusCode"], 404);
+    assert!(!second.preflight(|| Ok(())).unwrap());
+    assert_eq!(download(&second, &lease)["ok"], true);
+    finished(&second);
+    let requests = gateway.requests.lock().unwrap();
+    let calls: Vec<_> = requests
+        .iter()
+        .filter(|r| r.path.starts_with("/v2/"))
+        .collect();
+    assert_eq!(calls.len(), 17);
+    let origin = gateway.url.trim_end_matches("/v2");
+    let key = B64
+        .decode(&calls[8].headers["x-mornye-device-key"])
+        .unwrap();
+    for i in [2, 5] {
+        assert_eq!(calls[i].path, "/v2/device/migrate");
+        let link: Value = serde_json::from_str(&calls[i].body).unwrap();
+        assert_eq!(link["key"], B64.encode(&key));
+    }
+    assert_eq!(calls[7].headers["x-sig-session"], "old-first");
+    assert!(!calls[7].headers.contains_key("x-mornye-download-id"));
+    assert!(calls[8].path.contains(&owners[0]));
+    assert_opt_in(calls[9], origin, &key);
+    assert_answer(&first, calls[10], origin, &key);
+    assert!(calls[13].path.contains(&owners[1]));
+    assert_eq!(calls[13].headers["x-mornye-device-receipt"], receipt);
+    assert_opt_in(calls[13], origin, &key);
+    for i in [9, 13] {
+        assert_eq!(calls[i].headers["x-mornye-download-pow-opt-in"], "1");
+    }
+    assert_eq!(calls[11].path, "/v2/tickets");
+    assert_eq!(calls[14].path, "/v2/tickets");
+    let h = &calls[15].headers;
+    let id = &h["x-mornye-download-id"];
+    // The queue action survives fallback, while the tickets and sessions do not cross providers.
+    assert_eq!(calls[12].headers["x-sig-session"], "current");
+    assert_eq!(&calls[12].headers["x-mornye-download-id"], id);
+    assert_eq!(calls[12].headers["x-sig-ticket"], "first-ticket");
+    assert_eq!(h["x-sig-ticket"], "example-ticket");
+    let answer = calls[16];
+    assert_eq!(answer.path, "/v2/pow/download/answer");
+    assert_eq!(&answer.headers["x-mornye-download-id"], id);
+    for c in &calls[14..] {
+        assert_eq!(c.headers["x-sig-session"], "renewed-peer");
+    }
+    let package = hash("archive");
+    let verifier = signature::UnparsedPublicKey::new(&signature::ED25519, &key);
+    let request = format!(
+        "MORNYE-V2-DOWNLOAD-POW-REQUEST-1\n{origin}\n/v2\nexample\nrenewed-peer\n{package}\n{id}\n{}",
+        h["x-sig-signature"]
+    );
+    verifier
+        .verify(
+            request.as_bytes(),
+            &B64.decode(&h["x-mornye-download-signature"]).unwrap(),
+        )
+        .unwrap();
+    let body: Value = serde_json::from_str(&answer.body).unwrap();
+    assert_eq!(body["op"], op);
+    let digest = Sha256::new()
+        .chain_update([0u8; 24])
+        .chain_update(body["counter"].as_u64().unwrap().to_be_bytes())
+        .finalize();
+    assert_eq!(digest[0], 0);
+    let message = format!(
+        "MORNYE-V2-DOWNLOAD-POW-ANSWER-1\n{origin}\n/v2\nexample\nrenewed-peer\n{package}\n{id}\n{}\n{}\n{}",
+        answer.headers["x-sig-timestamp"],
+        answer.headers["x-sig-nonce"],
+        hash(&answer.body)
+    );
+    verifier
+        .verify(
+            message.as_bytes(),
+            &B64.decode(&answer.headers["x-mornye-download-pow-answer-signature"])
+                .unwrap(),
+        )
+        .unwrap();
 }
 
 #[test]

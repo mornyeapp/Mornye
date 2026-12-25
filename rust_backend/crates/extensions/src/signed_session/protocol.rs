@@ -281,6 +281,12 @@ fn typed_fields(
 pub struct Record {
     #[serde(default, deserialize_with = "string_or_null")]
     pub install_id: String,
+    // Local provenance only. An older session with no proof of its type
+    // stays on the previous path until a normal free grant is exchanged.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub free_grant: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub linked_session: String,
     #[serde(
         default,
         skip_serializing_if = "String::is_empty",
@@ -344,6 +350,8 @@ impl Record {
             bytes,
             &[
                 "install_id",
+                "free_grant",
+                "linked_session",
                 "download_pow_package",
                 "session_id",
                 "session_secret",
@@ -380,6 +388,7 @@ impl Record {
     }
 
     pub fn clear(&mut self) {
+        self.free_grant.clear();
         self.session_id.clear();
         self.session_secret.zeroize();
         self.expires_at.clear();
@@ -436,6 +445,20 @@ fn hmac(key: &[u8], message: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
 }
 
+pub(super) fn timestamp(now: i128) -> Result<String, String> {
+    let time = OffsetDateTime::from_unix_timestamp_nanos(now).map_err(|error| error.to_string())?;
+    Ok(format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+        time.year(),
+        u8::from(time.month()),
+        time.day(),
+        time.hour(),
+        time.minute(),
+        time.second(),
+        time.millisecond()
+    ))
+}
+
 pub fn signed_headers(
     config: &SignedSession,
     record: &Record,
@@ -447,16 +470,7 @@ pub fn signed_headers(
 ) -> Result<BTreeMap<String, String>, String> {
     let url = UrlParts::parse(url).ok_or("invalid signed session URL")?;
     let time = OffsetDateTime::from_unix_timestamp_nanos(now).map_err(|error| error.to_string())?;
-    let timestamp = format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        time.year(),
-        u8::from(time.month()),
-        time.day(),
-        time.hour(),
-        time.minute(),
-        time.second(),
-        time.millisecond()
-    );
+    let timestamp = timestamp(now)?;
     let hash = hex(&Sha256::digest(body));
     if config.time_window_seconds <= 0 {
         return Err("invalid signed session time window".into());

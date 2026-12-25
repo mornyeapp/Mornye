@@ -56,7 +56,12 @@ pub(super) struct Policy {
 }
 
 impl Policy {
+    #[cfg(test)]
     pub(super) fn from_headers(headers: &BTreeMap<String, Vec<String>>) -> Option<Self> {
+        Self::decode(&Self::discovery(headers)?)
+    }
+
+    pub(super) fn discovery(headers: &BTreeMap<String, Vec<String>>) -> Option<Vec<u8>> {
         let mut values = headers
             .iter()
             .filter(|(key, _)| key.eq_ignore_ascii_case("x-mornye-pow-discovery"))
@@ -65,10 +70,10 @@ impl Policy {
         if values.next().is_some() || value.len() > 2048 {
             return None;
         }
-        Self::decode(&B64.decode(value).ok()?)
+        B64.decode(value).ok()
     }
 
-    fn decode(bytes: &[u8]) -> Option<Self> {
+    pub(super) fn decode(bytes: &[u8]) -> Option<Self> {
         let health: Health = serde_json::from_slice(bytes).ok()?;
         let p = health.pow_v2;
         (health.status == "ok"
@@ -466,7 +471,7 @@ impl SignedSessionClient {
         if !self.config.proof_of_work {
             return None;
         }
-        let device = self.device.as_ref()?;
+        let device = self.active_device()?;
         let package = self.package.as_ref()?;
         let catalog = &device.catalog;
         if catalog.scope.base_path != "/v2"

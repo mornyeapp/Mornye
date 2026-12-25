@@ -112,7 +112,7 @@ impl SignedSessionClient {
         let policy = policy?;
         policy.download?;
         self.registry.power.permit()?;
-        let device = self.device.as_ref()?;
+        let device = self.active_device()?;
         if !self.config.proof_of_work
             || record.download_pow_package != self.package.as_ref()?.sha256
             || !record.session_id.bytes().all(|b| b.is_ascii_graphic())

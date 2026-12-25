@@ -433,6 +433,7 @@ fn catalog_no_store_is_per_request_and_duplicate_versions_are_denied() {
         catalog
             .authorize(&network, &package, &|| Ok(()))
             .unwrap()
+            .pow
             .is_some()
     );
     assert!(catalog.authorize(&network, &package, &|| Ok(())).is_err());

@@ -57,6 +57,7 @@ pub(super) struct State {
     // Dropping this marker invalidates work after logout, refresh or replacement.
     pub pow_session: Option<(String, Arc<()>)>,
     pub last_work: Option<[u8; 32]>,
+    pub(super) link: Option<Arc<super::migration::Link>>,
 }
 
 impl State {
@@ -180,13 +181,19 @@ impl SignedRegistry {
         let requested = protocol::requests_device(&config);
         let config = protocol::defaults(config);
         let mut store = RecordStore::open(&self.root, &config)?;
-        // A preexisting provider identity always keeps its quota and session.
-        let device = if requested
-            && let Some(master) = self.master.as_ref()
-            && !store.has_legacy_identity()?
-        {
-            let device = self.device_for(&config, master)?;
-            if let Some(active) = &device {
+        let legacy = if requested {
+            store.legacy_record()?
+        } else {
+            None
+        };
+        let device = if requested && let Some(master) = self.master.as_ref() {
+            let device = match self.device_for(&config, master) {
+                Err(_) if legacy.is_some() => None,
+                result => result?,
+            };
+            if legacy.is_none()
+                && let Some(active) = &device
+            {
                 store.bind_device(id, &active.install_id, master);
             }
             device
@@ -199,6 +206,25 @@ impl SignedRegistry {
         let mut scopes = self.scopes.lock().expect("signed session scopes lock");
         self.check()?;
         let scope = Arc::clone(scopes.entry(store.path().to_owned()).or_default());
+        drop(scopes);
+        if let (Some(previous), Some(device), Some(master)) =
+            (legacy, device.as_ref(), self.master.as_ref())
+        {
+            // The old slot remains the authority for this provider's quota.
+            let mut state = scope.lock().expect("signed session coordinator lock");
+            let link = state.link.get_or_insert_with(|| {
+                Arc::new(super::migration::Link::new(
+                    master, device, id, &previous, &config,
+                ))
+            });
+            if !link.matches(id, &previous, device, &config) {
+                return Err("incompatible provider installation".into());
+            }
+            if !previous.linked_session.is_empty() {
+                link.open(&previous)?;
+            }
+            store.link = Some(link.clone());
+        }
         Ok(Arc::new(SignedSessionClient {
             id: id.to_owned(),
             registry: Arc::clone(self),
@@ -209,6 +235,7 @@ impl SignedRegistry {
             scope,
             network,
             issued: Mutex::default(),
+            migration_enabled: AtomicBool::new(false),
             verification_url: Mutex::new(String::new()),
         }))
     }
@@ -235,10 +262,14 @@ impl SignedRegistry {
             .expect("signed session scopes lock")
             .values()
         {
-            state
-                .lock()
-                .expect("signed session coordinator lock")
-                .clear_challenge(&self.auth);
+            let link = {
+                let mut state = state.lock().expect("signed session coordinator lock");
+                state.clear_challenge(&self.auth);
+                state.link.clone()
+            };
+            if let Some(link) = link {
+                link.finish();
+            }
         }
     }
 
@@ -254,6 +285,9 @@ impl SignedRegistry {
         {
             let mut state = scope.lock().expect("signed session coordinator lock");
             state.pending_ids.remove(id);
+            if let Some(link) = state.link.as_ref() {
+                link.cancel(id);
+            }
             if state
                 .pow_session
                 .as_ref()
@@ -282,16 +316,31 @@ pub struct SignedSessionClient {
     pub(super) scope: Arc<Mutex<State>>,
     pub(super) network: Arc<NetworkSession>,
     pub(super) issued: Mutex<Option<super::fetch::IssuedTicket>>,
+    migration_enabled: AtomicBool,
     verification_url: Mutex<String>,
 }
 
 impl SignedSessionClient {
+    pub(super) fn active_device(&self) -> Option<&Arc<device::Device>> {
+        self.device.as_ref().filter(|_| {
+            self.store.link.as_ref().is_none_or(|link| {
+                link.confirmed() && self.migration_enabled.load(Ordering::Acquire)
+            })
+        })
+    }
+
     pub(crate) fn device_bound(&self) -> bool {
-        self.device.is_some()
+        self.active_device().is_some()
+    }
+
+    // Host-only grants and ticket handles also apply before enrollment and
+    // when a previously opted-in provider falls back to ordinary verification.
+    pub(crate) fn host_managed(&self) -> bool {
+        protocol::requests_device(&self.config)
     }
 
     pub(crate) fn device_challenge(&self) -> Option<PendingAuthRequest> {
-        self.device.as_ref()?.pending(&self.registry.auth)
+        self.active_device()?.pending(&self.registry.auth)
     }
     pub(super) fn diagnostic(&self, event: &'static str) {
         let _ = self.registry.logs.add("debug", "SignedSession", event);
@@ -303,14 +352,29 @@ impl SignedSessionClient {
 
     pub(super) fn authorize(&self, check: Check<'_>) -> Result<Option<super::pow::Policy>, String> {
         self.check(check)?;
+        if self
+            .store
+            .link
+            .as_ref()
+            .is_some_and(|link| !link.confirmed())
+        {
+            return Ok(None);
+        }
         if let Some(device) = &self.device {
             let package = self
                 .package
                 .as_ref()
                 .ok_or("Shared verification unavailable")?;
-            return device
+            let approval = device
                 .catalog
                 .authorize(&self.network, package, &|| self.check(check));
+            if self.store.link.is_some() {
+                self.migration_enabled.store(
+                    approval.as_ref().is_ok_and(|a| a.migration),
+                    Ordering::Release,
+                );
+            }
+            return Ok(approval?.pow);
         }
         Ok(None)
     }
@@ -332,8 +396,8 @@ impl SignedSessionClient {
         Ok(
             json!({"authenticated":record.usable(self.registry.auth.now()) && !blocked, "verification_required":blocked,
             "expires_at":record.expires_at,
-            "install_id":if self.device.is_some() { "" } else { &record.install_id },
-            "session_id":if self.device.is_some() { "" } else { &record.session_id },
+            "install_id":if self.host_managed() { "" } else { &record.install_id },
+            "session_id":if self.host_managed() { "" } else { &record.session_id },
             "app_version":self.config.app_version,"platform":self.config.platform}),
         )
     }
@@ -344,6 +408,9 @@ impl SignedSessionClient {
 
     pub(crate) fn clear_with_check(&self, check: Check<'_>) -> Result<(), String> {
         self.authorize(check)?;
+        if let Some(link) = &self.store.link {
+            link.cancel(&self.id);
+        }
         self.issued.lock().expect("issued ticket").take();
         let mut state = self.scope.lock().expect("signed session coordinator lock");
         let mut record = self.load()?;
@@ -379,7 +446,7 @@ impl SignedSessionClient {
                 .lock()
                 .expect("signed session verification URL lock") = url.clone();
         }
-        if self.device.is_some() {
+        if self.host_managed() {
             return json!({"ok":false,"needsVerification":true,"error":"VERIFY_REQUIRED"});
         }
         json!({"ok":false,"needsVerification":true,"error":"VERIFY_REQUIRED","open_auth_url":url,"auth_url":url})
@@ -396,12 +463,18 @@ impl SignedSessionClient {
         timeout: Option<Duration>,
         check: Check<'_>,
     ) -> Result<(HttpResponse, Option<super::pow::Policy>), String> {
+        if super::migration::reserved(&url) {
+            return Err("reserved signed route".into());
+        }
         if let Some(device) = &self.device
             && !device.catalog.scope.contains(&url)
         {
             return Err("Request outside verification gateway".into());
         }
         let advertised = self.authorize(check)?;
+        if device_proof.is_some() && !self.device_bound() {
+            return Err("Shared verification unavailable".into());
+        }
         let policy =
             device_proof.and_then(|proof| self.opt_in_pow(&mut headers, proof, advertised));
         // Header matching is case-insensitive on the wire. Normalize before

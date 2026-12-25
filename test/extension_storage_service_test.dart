@@ -102,7 +102,7 @@ void main() {
     expect(await marker.exists(), isTrue);
   });
 
-  test('legacy data or an existing key never opts in on upgrade', () async {
+  test('an upgrade never creates a fresh installation marker', () async {
     await seed('support/extension_data/example/settings.json', [123, 125]);
     final storage = await ExtensionStorageService.prepare();
     final marker = File('${storage.dataDir}/.v2-device-install');
@@ -125,6 +125,64 @@ void main() {
       throwsA(isA<ExtensionStorageModeException>()),
     );
     expect(await localKey().exists(), isFalse);
+  });
+
+  test(
+    'a secure upgrade is detected again even after the first update',
+    () async {
+      await seed('support/extension_data/example/settings.json', [123, 125]);
+      final original = await ExtensionStorageService.prepare();
+      final marker = File('${original.dataDir}/.v2-device-upgrade');
+      expect(await marker.exists(), isFalse);
+      await seed('support/extension_data/signed_sessions/example.json', [
+        123,
+        125,
+      ]);
+      for (var i = 0; i < 2; i++) {
+        ExtensionStorageService.resetForTesting();
+        final upgraded = await ExtensionStorageService.prepare();
+        expect(upgraded.masterKey, original.masterKey);
+        expect(await marker.length(), 0);
+        expect(
+          await File('${upgraded.dataDir}/.v2-device-install').exists(),
+          isFalse,
+        );
+      }
+    },
+  );
+
+  test('unsecured storage cannot enroll legacy provider sessions', () async {
+    linux();
+    await seed('support/extension_data/signed_sessions/example.json', [
+      123,
+      125,
+    ]);
+    await ExtensionStorageService.setUnsecuredStorage(true);
+    final storage = await ExtensionStorageService.prepare();
+    expect(
+      await File('${storage.dataDir}/.v2-device-upgrade').exists(),
+      isFalse,
+    );
+  });
+
+  test('losing the secure key revokes a pending device upgrade', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await seed('support/extension_data/signed_sessions/example.json', [
+      123,
+      125,
+    ]);
+    final original = await ExtensionStorageService.prepare();
+    final marker = File('${original.dataDir}/.v2-device-upgrade');
+    ExtensionStorageService.resetForTesting();
+    await ExtensionStorageService.prepare();
+    expect(await marker.exists(), isTrue);
+    values.clear();
+    for (var i = 0; i < 2; i++) {
+      ExtensionStorageService.resetForTesting();
+      final recovered = await ExtensionStorageService.prepare();
+      expect(recovered.masterKey, isNot(original.masterKey));
+      expect(await marker.exists(), isFalse);
+    }
   });
 
   test('mode changes serialize with startup and waiting preparation', () async {

@@ -3,6 +3,7 @@ use super::{
     catalog::{Catalog, Package, Scope},
     protocol,
 };
+mod migration;
 mod pow;
 use crate::environment::PackageSource;
 use crate::{auth::AuthRegistry, manifest::SignedSession, storage::StorageMasterKey};
@@ -130,7 +131,12 @@ impl Gateway {
                 if status == 0 {
                     continue;
                 }
-                let delay = Duration::from_millis(data["delay_ms"].as_u64().unwrap_or_default());
+                let delay = Duration::from_millis(
+                    data.as_object_mut()
+                        .and_then(|fields| fields.remove("delay_ms"))
+                        .and_then(|delay| delay.as_u64())
+                        .unwrap_or_default(),
+                );
                 let started = Instant::now();
                 while started.elapsed() < delay && !done.load(Ordering::Acquire) {
                     thread::sleep(Duration::from_millis(5));

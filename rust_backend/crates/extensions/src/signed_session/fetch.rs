@@ -54,7 +54,10 @@ impl SignedSessionClient {
         let advertised = self.authorize(&check)?;
         let method = method.trim().to_uppercase();
         let route = path.split('?').next().unwrap_or_default();
-        if self.device.is_some() {
+        if super::migration::reserved(route) {
+            return Err("reserved signed route".into());
+        }
+        if self.host_managed() {
             let endpoints = &self.config.endpoints;
             if route
                 .trim_matches('/')
@@ -93,7 +96,7 @@ impl SignedSessionClient {
         } else {
             None
         };
-        if self.device_bound() && ticketed && issued.is_none() {
+        if self.host_managed() && ticketed && issued.is_none() {
             return Err("no pending ticket for this operation".into());
         }
         if mint {
@@ -103,6 +106,9 @@ impl SignedSessionClient {
             let _state = self.scope.lock().expect("signed session coordinator lock");
             self.load()?
         };
+        if mint {
+            self.schedule_migration(&record);
+        }
         // A ticket belongs to the issuing session. Do not rotate that session
         // between issue and redemption, or change it during a busy retry.
         if !ticketed && record.refresh_due(&self.config, self.registry.auth.now()) {
@@ -179,7 +185,7 @@ impl SignedSessionClient {
             {
                 // The extension can pass this one-use handle back to its
                 // own runtime without ever seeing the gateway credential.
-                let handle = if self.device_bound() {
+                let handle = if self.host_managed() {
                     let handle = protocol::random_hex(16)?;
                     let mut visible = serde_json::json!({"ticket_id":handle});
                     if let Ok(fields) =
