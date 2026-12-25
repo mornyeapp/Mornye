@@ -19116,5 +19116,191 @@
         "format": "decimalPattern"
       }
     }
+  },
+  "listeningStatsHoursMinutes": "{hours} h {minutes} min",
+  "@listeningStatsHoursMinutes": {
+    "description": "Listening statistics: a time of an hour or more, also as the large figure of the page",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningStatsChart": "Listening time",
+  "@listeningStatsChart": {
+    "description": "Listening statistics: the chart's name for screen readers"
+  },
+  "listeningStatsLastDays": "Last {days} days",
+  "@listeningStatsLastDays": {
+    "description": "Listening statistics: what the time shown is of; days is 7 or 30",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningStatsThisYear": "This year",
+  "@listeningStatsThisYear": {
+    "description": "Listening statistics: what the time shown is of"
+  },
+  "listeningStatsSame": "About the same as before",
+  "@listeningStatsSame": {
+    "description": "Listening statistics: the time shown is close to that of the days, month or year before"
+  },
+  "listeningStatsMoreDays": "{time} more than the {days} days before",
+  "@listeningStatsMoreDays": {
+    "description": "Listening statistics: comparison under the total time; days is 7 or 30, time is like 1 h 20 min",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningStatsLessDays": "{time} less than the {days} days before",
+  "@listeningStatsLessDays": {
+    "description": "Listening statistics: comparison under the total time; days is 7 or 30, time is like 1 h 20 min",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningStatsMoreMonth": "{time} more than the month before",
+  "@listeningStatsMoreMonth": {
+    "description": "Listening statistics: comparison under the total time of a past month",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsLessMonth": "{time} less than the month before",
+  "@listeningStatsLessMonth": {
+    "description": "Listening statistics: comparison under the total time of a past month",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsMoreMonthSoFar": "{time} more than by this day last month",
+  "@listeningStatsMoreMonthSoFar": {
+    "description": "Listening statistics: comparison under the total time of the current month, with as many days of the month before",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsLessMonthSoFar": "{time} less than by this day last month",
+  "@listeningStatsLessMonthSoFar": {
+    "description": "Listening statistics: comparison under the total time of the current month, with as many days of the month before",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsMoreYear": "{time} more than the year before",
+  "@listeningStatsMoreYear": {
+    "description": "Listening statistics: comparison under the total time of a past year",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsLessYear": "{time} less than the year before",
+  "@listeningStatsLessYear": {
+    "description": "Listening statistics: comparison under the total time of a past year",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsMoreYearSoFar": "{time} more than by this day last year",
+  "@listeningStatsMoreYearSoFar": {
+    "description": "Listening statistics: comparison under the total time of the current year, with the same dates of last year",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsLessYearSoFar": "{time} less than by this day last year",
+  "@listeningStatsLessYearSoFar": {
+    "description": "Listening statistics: comparison under the total time of the current year, with the same dates of last year",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsNoMusic": "No music",
+  "@listeningStatsNoMusic": {
+    "description": "Listening statistics: under the time of a day, month or period in which nothing was played"
+  },
+  "listeningStatsMostly": "Mostly {title} by {artist}",
+  "@listeningStatsMostly": {
+    "description": "Listening statistics: the song heard longest on the day or in the month chosen in the chart",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsFirstDay": "Your first day",
+  "@listeningStatsFirstDay": {
+    "description": "Listening statistics: under the total time while only one day has been recorded"
+  },
+  "listeningStatsSeeMonth": "See {month}",
+  "@listeningStatsSeeMonth": {
+    "description": "Listening statistics: button that opens the days of the month chosen in the year's chart; month is its full name on its own",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsWholePeriod": "Show the whole period",
+  "@listeningStatsWholePeriod": {
+    "description": "Listening statistics: tooltip of the close button that lets go of the chosen day or month"
+  },
+  "listeningStatsEarlier": "Earlier",
+  "@listeningStatsEarlier": {
+    "description": "Listening statistics: tooltip of the arrow to the days, month or year before"
+  },
+  "listeningStatsLater": "Later",
+  "@listeningStatsLater": {
+    "description": "Listening statistics: tooltip of the arrow to the days, month or year after"
+  },
+  "listeningStatsShowLess": "Show less",
+  "@listeningStatsShowLess": {
+    "description": "Listening statistics: button that folds the list of top tracks again"
+  },
+  "listeningStatsFirstBar": "Play a song and today gets its first bar.",
+  "@listeningStatsFirstBar": {
+    "description": "Listening statistics without any data: under the heading, below an empty bar chart"
+  },
+  "listeningStatsTurnOnHint": "Turn it on and what you play from now on shows up here.",
+  "@listeningStatsTurnOnHint": {
+    "description": "Listening statistics without any data while recording is off: under the heading Recording is off"
+  },
+  "listeningStatsTurnOn": "Turn on recording",
+  "@listeningStatsTurnOn": {
+    "description": "Listening statistics without any data while recording is off: button"
   }
 }

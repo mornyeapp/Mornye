@@ -10,6 +10,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/listening_statistics_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
+import 'package:mornye/screens/listening_statistics/listening_touch_page.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -77,6 +78,8 @@ class _ListeningStatisticsScreenState
     try {
       await listeningRecorder.clear(ListeningStatisticsStore.instance.clear);
       ref.invalidate(listeningSummaryProvider);
+      ref.invalidate(listeningChartProvider);
+      ref.invalidate(listeningBarProvider);
       ref.invalidate(listeningRewindProvider);
       ref.invalidate(listeningRewindSpotlightProvider);
     } catch (_) {
@@ -93,6 +96,9 @@ class _ListeningStatisticsScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (materialRefreshedLayout(context) && !isDesktopPlatform) {
+      return ListeningTouchPage(clearing: _clearing, onClear: _clear);
+    }
     final period = (days: _days, year: _year);
     final summary = ref.watch(listeningSummaryProvider(period));
     final colors = Theme.of(context).colorScheme;

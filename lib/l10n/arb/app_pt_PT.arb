@@ -8589,7 +8589,7 @@
   "listeningStatsRecord": "Record listening",
   "listeningStatsDescription": "Stored only on this device, starting now. Records the built-in player only; pauses, buffering and seeking add no listening time. A play counts after 30 seconds.",
   "listeningStatsEmpty": "Play music with the built-in player to start your listening recap. Earlier listening cannot be recovered.",
-  "listeningStatsDays": "{days} days",
+  "listeningStatsDays": "{days} dias",
   "@listeningStatsDays": {
     "placeholders": {
       "days": {
@@ -10604,5 +10604,31 @@
   "homeFirstNoSongs": "Nenhuma música em {folder}",
   "homeFirstStartListening": "Começar a ouvir",
   "homeFirstAdding": "{count, plural, =1{Adicionando 1 música} other{Adicionando {count} músicas}}",
-  "homeFirstAdded": "{count, plural, =1{1 música adicionada} other{{count} músicas adicionadas}}"
+  "homeFirstAdded": "{count, plural, =1{1 música adicionada} other{{count} músicas adicionadas}}",
+  "listeningStatsHoursMinutes": "{hours} h {minutes} min",
+  "listeningStatsChart": "Tempo de audição",
+  "listeningStatsLastDays": "Últimos {days} dias",
+  "listeningStatsThisYear": "Este ano",
+  "listeningStatsSame": "Mais ou menos como antes",
+  "listeningStatsMoreDays": "Mais {time} do que nos {days} dias anteriores",
+  "listeningStatsLessDays": "Menos {time} do que nos {days} dias anteriores",
+  "listeningStatsMoreMonth": "Mais {time} do que no mês anterior",
+  "listeningStatsLessMonth": "Menos {time} do que no mês anterior",
+  "listeningStatsMoreMonthSoFar": "Mais {time} do que no mês passado até este dia",
+  "listeningStatsLessMonthSoFar": "Menos {time} do que no mês passado até este dia",
+  "listeningStatsMoreYear": "Mais {time} do que no ano anterior",
+  "listeningStatsLessYear": "Menos {time} do que no ano anterior",
+  "listeningStatsMoreYearSoFar": "Mais {time} do que no ano passado até este dia",
+  "listeningStatsLessYearSoFar": "Menos {time} do que no ano passado até este dia",
+  "listeningStatsNoMusic": "Sem música",
+  "listeningStatsMostly": "Sobretudo {title} de {artist}",
+  "listeningStatsFirstDay": "O seu primeiro dia",
+  "listeningStatsSeeMonth": "Ver {month}",
+  "listeningStatsWholePeriod": "Mostrar todo o período",
+  "listeningStatsEarlier": "Antes",
+  "listeningStatsLater": "Depois",
+  "listeningStatsShowLess": "Mostrar menos",
+  "listeningStatsFirstBar": "Toque uma música e hoje terá a sua primeira barra.",
+  "listeningStatsTurnOnHint": "Ative-o e o que ouvir a partir de agora aparece aqui.",
+  "listeningStatsTurnOn": "Ativar o registo"
 }

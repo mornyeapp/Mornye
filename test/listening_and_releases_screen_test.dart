@@ -8,7 +8,6 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
-import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/weekly_releases_screen.dart';
 import 'package:mornye/services/listening_statistics.dart';
@@ -36,9 +35,17 @@ void main() {
       supportedLocales: AppLocalizations.supportedLocales,
       home: page,
     );
+    // Material phones and tablets have a page of their own.
+    void onComputer() {
+      if (mornye) return;
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+    }
+
     testWidgets(
       'listening recap shows totals and supports annual view ($mornye)',
       (tester) async {
+        onComputer();
         final requested = <({int days, int year})>[];
         await tester.pumpWidget(
           ProviderScope(
@@ -99,6 +106,7 @@ void main() {
     testWidgets(
       'a period with no listening shows no empty top lists ($mornye)',
       (tester) async {
+        onComputer();
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -124,6 +132,7 @@ void main() {
     testWidgets(
       'a period with no listening says when recording is off ($mornye)',
       (tester) async {
+        onComputer();
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -152,6 +161,7 @@ void main() {
     testWidgets(
       'listening recap shows network covers and none for broken ones ($mornye)',
       (tester) async {
+        onComputer();
         const cover = 'network://nas/Album/cover.jpg';
         Map<String, Object?> row(String key, String artwork, int minutes) => {
           'day': '2026-10-01',
@@ -298,17 +308,24 @@ void main() {
     expect(find.text('Retry'), findsOneWidget);
   });
 
-  testWidgets('a Material phone joins Rewind to the switch and keeps the '
-      'totals card neutral', (tester) async {
-    tester.view.physicalSize = const Size(393, 851);
+  testWidgets('a Material computer shows the totals, pills and the two '
+      'ranked lists side by side', (tester) async {
+    const size = Size(1200, 900);
+    debugDesktopPlatformOverride = true;
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    addTearDown(() {
+      debugDesktopPlatformOverride = null;
+      tester.view.reset();
+    });
+    final days = <int>[];
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(FixedSettingsNotifier.new),
-          listeningSummaryProvider.overrideWith(
-            (ref, period) async => ListeningSummary.fromRows([
+          listeningSummaryProvider.overrideWith((ref, period) async {
+            days.add(period.days);
+            return ListeningSummary.fromRows([
               {
                 'day': '2026-10-01',
                 'track_key': 'one',
@@ -318,8 +335,8 @@ void main() {
                 'milliseconds': 120000,
                 'plays': 1,
               },
-            ]),
-          ),
+            ]);
+          }),
         ],
         child: MaterialApp(
           theme: ThemeData(),
@@ -330,6 +347,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Rewind joins the switch, and the totals stay on the quiet fill.
     final group = find.ancestor(
       of: find.text('Record listening'),
       matching: find.byType(SettingsGroup),
@@ -338,106 +356,38 @@ void main() {
       find.descendant(of: group, matching: find.text('Rewind')),
       findsOneWidget,
     );
-    expect(find.byType(ListeningRewindEntry), findsNothing);
-    final primary = Theme.of(
-      tester.element(find.text('2 min')),
-    ).colorScheme.primaryContainer;
+    // The total leads; the rows below repeat the minutes.
+    final total = find.text('2 min').first;
+    final colors = Theme.of(tester.element(total)).colorScheme;
     expect(
       find.ancestor(
-        of: find.text('2 min'),
+        of: total,
         matching: find.byWidgetPredicate(
-          (widget) => widget is AppContentCard && widget.color == primary,
+          (widget) =>
+              widget is AppContentCard &&
+              widget.color == colors.primaryContainer,
         ),
       ),
       findsNothing,
     );
+    expect(tester.widget<Text>(total).style?.color, colors.primary);
+    // The period is pills sized to their labels, at the start.
+    expect(find.byType(LibraryPill), findsNWidgets(3));
+    final week = find.byKey(const ValueKey('listening-period-7'));
+    final month = find.byKey(const ValueKey('listening-period-30'));
+    expect(tester.widget<LibraryPill>(week).selected, isTrue);
+    expect(tester.getSize(week).width, lessThan(size.width / 3));
+    await tester.tap(month);
+    await tester.pumpAndSettle();
+    expect(tester.widget<LibraryPill>(month).selected, isTrue);
+    expect(days.last, 30);
+    // Top artists and Top tracks stand side by side.
+    final artists = tester.getTopLeft(find.text('Top artists'));
+    final tracks = tester.getTopLeft(find.text('Top tracks'));
+    expect(tracks.dy, artists.dy);
+    expect(tracks.dx, greaterThan(artists.dx + 300));
     expect(tester.takeException(), isNull);
   });
-
-  for (final (label, size, computer) in [
-    ('tablet', const Size(1000, 900), false),
-    ('computer', const Size(1200, 900), true),
-  ]) {
-    testWidgets('a Material $label takes the phone totals, pills and the '
-        'two ranked lists side by side', (tester) async {
-      debugDesktopPlatformOverride = computer ? true : null;
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(() {
-        debugDesktopPlatformOverride = null;
-        tester.view.reset();
-      });
-      final days = <int>[];
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            settingsProvider.overrideWith(FixedSettingsNotifier.new),
-            listeningSummaryProvider.overrideWith((ref, period) async {
-              days.add(period.days);
-              return ListeningSummary.fromRows([
-                {
-                  'day': '2026-10-01',
-                  'track_key': 'one',
-                  'title': 'One',
-                  'artist': 'Artist',
-                  'album': 'Album',
-                  'milliseconds': 120000,
-                  'plays': 1,
-                },
-              ]);
-            }),
-          ],
-          child: MaterialApp(
-            theme: ThemeData(),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const ListeningStatisticsScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      // Rewind joins the switch, and the totals stay on the quiet fill.
-      final group = find.ancestor(
-        of: find.text('Record listening'),
-        matching: find.byType(SettingsGroup),
-      );
-      expect(
-        find.descendant(of: group, matching: find.text('Rewind')),
-        findsOneWidget,
-      );
-      // The total leads; the rows below repeat the minutes.
-      final total = find.text('2 min').first;
-      final colors = Theme.of(tester.element(total)).colorScheme;
-      expect(
-        find.ancestor(
-          of: total,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is AppContentCard &&
-                widget.color == colors.primaryContainer,
-          ),
-        ),
-        findsNothing,
-      );
-      expect(tester.widget<Text>(total).style?.color, colors.primary);
-      // The period is pills sized to their labels, at the start.
-      expect(find.byType(LibraryPill), findsNWidgets(3));
-      final week = find.byKey(const ValueKey('listening-period-7'));
-      final month = find.byKey(const ValueKey('listening-period-30'));
-      expect(tester.widget<LibraryPill>(week).selected, isTrue);
-      expect(tester.getSize(week).width, lessThan(size.width / 3));
-      await tester.tap(month);
-      await tester.pumpAndSettle();
-      expect(tester.widget<LibraryPill>(month).selected, isTrue);
-      expect(days.last, 30);
-      // Top artists and Top tracks stand side by side.
-      final artists = tester.getTopLeft(find.text('Top artists'));
-      final tracks = tester.getTopLeft(find.text('Top tracks'));
-      expect(tracks.dy, artists.dy);
-      expect(tracks.dx, greaterThan(artists.dx + 300));
-      expect(tester.takeException(), isNull);
-    });
-  }
 
   for (final state in ['loading', 'failed', 'empty', 'loaded']) {
     testWidgets('a wide Material window keeps the $state statistics on the '
@@ -541,69 +491,63 @@ void main() {
     });
   }
 
-  for (final (label, size, mornye) in [
-    ('Material phone', const Size(393, 851), false),
-    ('Material tablet', const Size(800, 1280), false),
-    ('Mornye phone', const Size(393, 851), true),
-  ]) {
-    testWidgets('a $label starts the loading headings where the figures put '
-        'them', (tester) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final summary = Completer<ListeningSummary>();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            settingsProvider.overrideWith(FixedSettingsNotifier.new),
-            listeningSummaryProvider.overrideWith(
-              (ref, period) => summary.future,
-            ),
-          ],
-          child: MaterialApp(
-            theme: mornye ? MornyeTheme.build(Brightness.light) : ThemeData(),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const ListeningStatisticsScreen(),
+  testWidgets('a Mornye phone starts the loading headings where the figures '
+      'put them', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final summary = Completer<ListeningSummary>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          listeningSummaryProvider.overrideWith(
+            (ref, period) => summary.future,
           ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ListeningStatisticsScreen(),
         ),
-      );
-      await tester.pump(const Duration(milliseconds: 300));
-      // Short enough to show where it sits in a phone's width.
-      final heading = find.text('Top artists');
-      expect(find.byType(SkeletonBox), findsWidgets);
-      final loading = tester.getTopLeft(heading).dx;
-      summary.complete(
-        ListeningSummary.fromRows([
-          {
-            'day': '2026-10-01',
-            'track_key': 'one',
-            'title': 'One',
-            'artist': 'Artist',
-            'album': 'Album',
-            'milliseconds': 120000,
-            'plays': 1,
-          },
-        ]),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(SkeletonBox), findsNothing);
-      await tester.scrollUntilVisible(
-        heading,
-        300,
-        scrollable: find
-            .byWidgetPredicate(
-              (widget) =>
-                  widget is Scrollable &&
-                  widget.axisDirection == AxisDirection.down,
-            )
-            .first,
-      );
-      expect(loading, tester.getTopLeft(heading).dx);
-      expect(loading, 32);
-      expect(tester.takeException(), isNull);
-    });
-  }
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    // Short enough to show where it sits in a phone's width.
+    final heading = find.text('Top artists');
+    expect(find.byType(SkeletonBox), findsWidgets);
+    final loading = tester.getTopLeft(heading).dx;
+    summary.complete(
+      ListeningSummary.fromRows([
+        {
+          'day': '2026-10-01',
+          'track_key': 'one',
+          'title': 'One',
+          'artist': 'Artist',
+          'album': 'Album',
+          'milliseconds': 120000,
+          'plays': 1,
+        },
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SkeletonBox), findsNothing);
+    await tester.scrollUntilVisible(
+      heading,
+      300,
+      scrollable: find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
+    expect(loading, tester.getTopLeft(heading).dx);
+    expect(loading, 32);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a Material tablet keeps the failure row on the switch '
       'group\'s edges', (tester) async {
@@ -614,8 +558,8 @@ void main() {
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(FixedSettingsNotifier.new),
-          listeningSummaryProvider.overrideWith(
-            (ref, period) async => throw StateError('offline'),
+          listeningChartProvider.overrideWith(
+            (ref, window) async => throw StateError('offline'),
           ),
         ],
         child: MaterialApp(
@@ -628,10 +572,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     // The tonal row has no margin of its own, so it lines up with the
-    // group above it; a margin on it would pull it inside.
+    // group below it; a margin on it would pull it inside.
     final group = tester.getRect(
       find
-          .ancestor(of: find.text('Rewind'), matching: find.byType(Material))
+          .ancestor(
+            of: find.text('Record listening'),
+            matching: find.byType(Material),
+          )
           .first,
     );
     final row = tester.getRect(
@@ -642,7 +589,7 @@ void main() {
           )
           .first,
     );
-    expect(row.top, greaterThan(group.bottom));
+    expect(row.bottom, lessThan(group.top));
     expect((row.left, row.right), (group.left, group.right));
     expect(tester.takeException(), isNull);
   });

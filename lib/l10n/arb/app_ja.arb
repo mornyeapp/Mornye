@@ -8522,7 +8522,7 @@
   "listeningStatsRecord": "Record listening",
   "listeningStatsDescription": "Stored only on this device, starting now. Records the built-in player only; pauses, buffering and seeking add no listening time. A play counts after 30 seconds.",
   "listeningStatsEmpty": "Play music with the built-in player to start your listening recap. Earlier listening cannot be recovered.",
-  "listeningStatsDays": "{days} days",
+  "listeningStatsDays": "{days}日",
   "@listeningStatsDays": {
     "placeholders": {
       "days": {
@@ -8530,7 +8530,7 @@
       }
     }
   },
-  "listeningStatsMinutes": "{minutes} min",
+  "listeningStatsMinutes": "{minutes}分",
   "@listeningStatsMinutes": {
     "placeholders": {
       "minutes": {
@@ -10537,5 +10537,31 @@
   "homeFirstNoSongs": "{folder}に曲がありません",
   "homeFirstStartListening": "聴きはじめる",
   "homeFirstAdding": "{count, plural, other{{count}曲を追加中}}",
-  "homeFirstAdded": "{count, plural, other{{count}曲を追加しました}}"
+  "homeFirstAdded": "{count, plural, other{{count}曲を追加しました}}",
+  "listeningStatsHoursMinutes": "{hours}時間{minutes}分",
+  "listeningStatsChart": "再生時間",
+  "listeningStatsLastDays": "過去{days}日間",
+  "listeningStatsThisYear": "今年",
+  "listeningStatsSame": "前とほぼ同じ",
+  "listeningStatsMoreDays": "その前の{days}日間より{time}長い",
+  "listeningStatsLessDays": "その前の{days}日間より{time}短い",
+  "listeningStatsMoreMonth": "前の月より{time}長い",
+  "listeningStatsLessMonth": "前の月より{time}短い",
+  "listeningStatsMoreMonthSoFar": "先月の同じ日までより{time}長い",
+  "listeningStatsLessMonthSoFar": "先月の同じ日までより{time}短い",
+  "listeningStatsMoreYear": "前の年より{time}長い",
+  "listeningStatsLessYear": "前の年より{time}短い",
+  "listeningStatsMoreYearSoFar": "昨年の同じ日までより{time}長い",
+  "listeningStatsLessYearSoFar": "昨年の同じ日までより{time}短い",
+  "listeningStatsNoMusic": "再生なし",
+  "listeningStatsMostly": "いちばん聴いた曲: {title}（{artist}）",
+  "listeningStatsFirstDay": "最初の日",
+  "listeningStatsSeeMonth": "{month}を見る",
+  "listeningStatsWholePeriod": "期間全体を表示",
+  "listeningStatsEarlier": "前へ",
+  "listeningStatsLater": "次へ",
+  "listeningStatsShowLess": "一部だけ表示",
+  "listeningStatsFirstBar": "曲を再生すると、今日の最初のバーが現れます。",
+  "listeningStatsTurnOnHint": "オンにすると、これから再生する曲がここに表示されます。",
+  "listeningStatsTurnOn": "記録をオンにする"
 }

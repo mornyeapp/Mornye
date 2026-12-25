@@ -8568,7 +8568,7 @@
   "listeningStatsRecord": "Record listening",
   "listeningStatsDescription": "Stored only on this device, starting now. Records the built-in player only; pauses, buffering and seeking add no listening time. A play counts after 30 seconds.",
   "listeningStatsEmpty": "Play music with the built-in player to start your listening recap. Earlier listening cannot be recovered.",
-  "listeningStatsDays": "{days} days",
+  "listeningStatsDays": "{days} Tage",
   "@listeningStatsDays": {
     "placeholders": {
       "days": {
@@ -10583,5 +10583,31 @@
   "homeFirstNoSongs": "Keine Titel in {folder}",
   "homeFirstStartListening": "Jetzt anhören",
   "homeFirstAdding": "{count, plural, =1{1 Titel wird hinzugefügt} other{{count} Titel werden hinzugefügt}}",
-  "homeFirstAdded": "{count, plural, =1{1 Titel hinzugefügt} other{{count} Titel hinzugefügt}}"
+  "homeFirstAdded": "{count, plural, =1{1 Titel hinzugefügt} other{{count} Titel hinzugefügt}}",
+  "listeningStatsHoursMinutes": "{hours} h {minutes} min",
+  "listeningStatsChart": "Hörzeit",
+  "listeningStatsLastDays": "Letzte {days} Tage",
+  "listeningStatsThisYear": "Dieses Jahr",
+  "listeningStatsSame": "Etwa so viel wie zuvor",
+  "listeningStatsMoreDays": "{time} mehr als in den {days} Tagen davor",
+  "listeningStatsLessDays": "{time} weniger als in den {days} Tagen davor",
+  "listeningStatsMoreMonth": "{time} mehr als im Monat davor",
+  "listeningStatsLessMonth": "{time} weniger als im Monat davor",
+  "listeningStatsMoreMonthSoFar": "{time} mehr als letzten Monat bis zu diesem Tag",
+  "listeningStatsLessMonthSoFar": "{time} weniger als letzten Monat bis zu diesem Tag",
+  "listeningStatsMoreYear": "{time} mehr als im Jahr davor",
+  "listeningStatsLessYear": "{time} weniger als im Jahr davor",
+  "listeningStatsMoreYearSoFar": "{time} mehr als letztes Jahr bis zu diesem Tag",
+  "listeningStatsLessYearSoFar": "{time} weniger als letztes Jahr bis zu diesem Tag",
+  "listeningStatsNoMusic": "Keine Musik",
+  "listeningStatsMostly": "Vor allem {title} von {artist}",
+  "listeningStatsFirstDay": "Dein erster Tag",
+  "listeningStatsSeeMonth": "{month} ansehen",
+  "listeningStatsWholePeriod": "Ganzen Zeitraum zeigen",
+  "listeningStatsEarlier": "Früher",
+  "listeningStatsLater": "Später",
+  "listeningStatsShowLess": "Weniger anzeigen",
+  "listeningStatsFirstBar": "Spiel einen Titel ab, und heute bekommt seinen ersten Balken.",
+  "listeningStatsTurnOnHint": "Schalte sie ein, und was du ab jetzt hörst, erscheint hier.",
+  "listeningStatsTurnOn": "Aufzeichnung einschalten"
 }

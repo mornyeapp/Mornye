@@ -12,6 +12,7 @@ import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
+import 'package:mornye/services/listening_chart.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/playable_media.dart';
@@ -81,6 +82,13 @@ Future<_Playback> _pump(
         }),
         libraryArtistSongsProvider.overrideWith((ref, artist) async => []),
         listeningSummaryProvider.overrideWith((ref, period) async => _summary),
+        listeningChartProvider.overrideWith(
+          (ref, window) async => ListeningChart(
+            window: window,
+            summary: _summary,
+            firstDay: DateTime(2026, 10),
+          ),
+        ),
         listeningRewindProvider.overrideWith(
           (ref, period) async => ListeningRewind.compute(
             range: ListeningRewindRange.of(
@@ -181,7 +189,11 @@ void main() {
         size: desktop ? _computer : _phone,
         requested: requested,
       );
-      await tester.tap(find.text('Save as playlist'));
+      await tester.tap(
+        mornye || desktop
+            ? find.text('Save as playlist')
+            : findByTooltip('Save as playlist'),
+      );
       await tester.pumpAndSettle();
       expect(requested, hasLength(3));
       expect(tester.takeException(), isNull);
@@ -227,7 +239,7 @@ void main() {
       inLibrary: false,
     );
     expect(find.text('Play'), findsNothing);
-    expect(find.text('Save as playlist'), findsNothing);
+    expect(findByTooltip('Save as playlist'), findsNothing);
     await tester.tap(find.text('Song a'));
     expect(playback.played, isEmpty);
 
