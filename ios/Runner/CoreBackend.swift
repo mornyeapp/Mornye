@@ -188,12 +188,49 @@ protocol CoreBackend {
     func releaseMemoryUnderPressure() throws
 }
 
+private final class OptionalWorkPowerMonitor: @unchecked Sendable {
+    private let environment: ExtensionEnvironment
+    private let lock = NSLock()
+    private var observers: [NSObjectProtocol] = []
+
+    init(_ environment: ExtensionEnvironment) {
+        self.environment = environment
+        let notifications: [Notification.Name] = [
+            ProcessInfo.thermalStateDidChangeNotification,
+            .NSProcessInfoPowerStateDidChange,
+        ]
+        observers = notifications.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                self?.update()
+            }
+        }
+        update()
+    }
+
+    private func update() {
+        lock.lock()
+        defer { lock.unlock() }
+        let info = ProcessInfo.processInfo
+        let thermal = info.thermalState
+        environment.setOptionalWorkPower(
+            paused: info.isLowPowerModeEnabled || thermal != .nominal,
+            constrained: info.processorCount <= 4 || info.physicalMemory <= 4 * 1024 * 1024 * 1024
+        )
+    }
+
+    deinit {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        environment.setOptionalWorkPower(paused: true, constrained: true)
+    }
+}
+
 final class RustCoreBackend: CoreBackend {
     static let shared = RustCoreBackend()
     let implementation = "rust"
     private let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("rust-core-pilot", isDirectory: true)
     private let ownerLock = NSLock()
     private var manager: ExtensionManager?
+    private var powerMonitor: OptionalWorkPowerMonitor?
     private var repository: ExtensionRepository?
     private var requests: CancellationRegistry?
     private let dataJobs = CancellationRegistry(domain: .extensionRequest)
@@ -221,19 +258,10 @@ final class RustCoreBackend: CoreBackend {
         return try execution.run(block: block)
     }
 
-    private func powerAwareDownload(_ request: String) -> String {
-        let info = ProcessInfo.processInfo
-        guard info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue,
-              var fields = try? JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String: Any],
-              fields.removeValue(forKey: "download_action") != nil,
-              let data = try? JSONSerialization.data(withJSONObject: fields) else { return request }
-        return String(decoding: data, as: UTF8.self)
-    }
-
     func downloadByStrategy(requestJson: String) throws -> String {
         let current = try owner()
         return try withFFmpegCommands(current) {
-            try current.downloadByStrategy(requestJson: powerAwareDownload(requestJson))
+            try current.downloadByStrategy(requestJson: requestJson)
         }
     }
 
@@ -542,12 +570,14 @@ final class RustCoreBackend: CoreBackend {
             throw error
         }
         identity = requested
+        powerMonitor = OptionalWorkPowerMonitor(created.environment())
         manager = created
     }
 
     private func shutdownOwner() {
         ownerLock.lock()
         defer { ownerLock.unlock() }
+        powerMonitor = nil
         requests?.shutdown()
         requests = nil
         repository?.shutdown()
@@ -833,7 +863,7 @@ final class RustCoreBackend: CoreBackend {
                 throw NSError(domain: "CoreBackend", code: 1, userInfo: [NSLocalizedDescriptionKey: "Download request must be a JSON string"])
             }
             return try withFFmpegCommands(current) {
-                return try current.downloadByStrategy(requestJson: powerAwareDownload(request))
+                return try current.downloadByStrategy(requestJson: request)
             }
         case "getAllDownloadProgress": return try current.environment().downloadState().allProgress()
         case "cleanupConnections": try current.environment().cleanupConnections(); return nil

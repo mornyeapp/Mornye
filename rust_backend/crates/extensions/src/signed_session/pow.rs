@@ -6,6 +6,7 @@ pub(super) use download::{Download, host_header, song_initiation};
 use super::{
     SignedSessionClient,
     coordinator::{Check, State},
+    power::Permit,
     protocol::{self, Record},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
@@ -24,7 +25,6 @@ const ALGORITHM: &str = "sha256-lz-v1";
 const ANSWER: &str = "/pow/answer";
 const MAX_BITS: u8 = 16;
 const MAX_TTL: u64 = 30_000;
-const MAX_WORK: Duration = Duration::from_secs(2);
 
 #[derive(Deserialize)]
 struct Health {
@@ -193,12 +193,7 @@ impl Offer {
         })
     }
 
-    pub(super) fn solve(&self, check: Check<'_>) -> Option<String> {
-        let budget = if self.download_id.is_some() {
-            Duration::from_millis(50)
-        } else {
-            MAX_WORK
-        };
+    pub(super) fn solve(&self, check: Check<'_>, budget: Duration) -> Option<String> {
         let deadline = self.expires.min(Instant::now() + budget);
         let mut input = [0u8; 32];
         input[..24].copy_from_slice(&self.challenge);
@@ -237,6 +232,7 @@ pub(super) struct Job {
 
 struct Pending {
     job: Job,
+    permit: Permit,
     client: Arc<SignedSessionClient>,
     lease: Option<(Weak<RequestLease>, CancellationSignal)>,
 }
@@ -301,6 +297,9 @@ impl Job {
         check: Check<'_>,
     ) {
         let Some(device) = &client.device else { return };
+        let Some(permit) = client.registry.power.permit() else {
+            return;
+        };
         let Ok(mut worker) = device.pow_worker.try_lock() else {
             return;
         };
@@ -312,6 +311,7 @@ impl Job {
             .map(|lease| (Arc::downgrade(lease), lease.cancellation_signal()));
         let pending = Pending {
             job: self,
+            permit,
             client: client.clone(),
             lease,
         };
@@ -329,7 +329,7 @@ impl Job {
             .spawn(move || {
                 let mut next = pending;
                 loop {
-                    next.job.run(&next.client, next.lease);
+                    next.job.run(&next.client, next.lease, next.permit);
                     let Ok(mut queue) = device.pow_queue.lock() else {
                         return;
                     };
@@ -351,6 +351,7 @@ impl Job {
         self,
         client: &SignedSessionClient,
         lease: Option<(Weak<RequestLease>, CancellationSignal)>,
+        permit: Permit,
     ) {
         let (Some(device), Some(package)) = (&client.device, &client.package) else {
             return;
@@ -359,6 +360,9 @@ impl Job {
         let visible = RefCell::new(None);
         let valid = || {
             client.registry.check()?;
+            if client.registry.power.permit() != Some(permit) {
+                return Err("optional work paused".into());
+            }
             if let Some((lease, signal)) = &lease {
                 if signal.is_cancelled() {
                     return Err("download cancelled".into());
@@ -385,7 +389,14 @@ impl Job {
         {
             return;
         }
-        let Some(body) = self.offer.solve(&valid) else {
+        let Some(body) =
+            client
+                .registry
+                .power
+                .compute(permit, self.offer.download_id.is_some(), |budget| {
+                    self.offer.solve(&valid, budget)
+                })
+        else {
             return;
         };
         for attempt in 0..2 {

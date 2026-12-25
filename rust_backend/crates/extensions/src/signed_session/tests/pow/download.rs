@@ -55,6 +55,38 @@ fn action(client: &SignedSessionClient) -> String {
 }
 
 #[test]
+fn paused_phone_keeps_the_session_and_downloads_then_resumes_only_new_work() {
+    let dir = fresh();
+    let gateway = Gateway::new(vec![
+        enabled(),
+        offer(),
+        ticket(),
+        song(),
+        ticket(),
+        song(),
+        accepted(),
+    ]);
+    let client = with_receipt(&gateway, dir.path());
+    let cancellation = CancellationRegistry::new(CancellationDomain::Download);
+    for (id, paused) in [("first", true), ("second", false)] {
+        client.registry.set_optional_work_power(paused, true);
+        let seed = action(&client).replace("bc", if paused { "bc" } else { "de" });
+        let lease = Arc::new(cancellation.acquire(id).unwrap().with_download_action(seed));
+        assert_eq!(download(&client, &lease)["ok"], true);
+        finished(&client);
+        assert!(client.load().unwrap().usable(client.registry.auth.now()));
+        if paused {
+            assert_eq!(gateway.requests.lock().unwrap().len(), 4);
+        }
+    }
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 7);
+    assert!(!requests[3].headers.contains_key("x-mornye-download-id"));
+    assert!(requests[5].headers.contains_key("x-mornye-download-id"));
+    assert_eq!(requests[6].path, "/v2/pow/download/answer");
+}
+
+#[test]
 fn one_ticket_and_one_background_answer_even_when_the_answer_is_retried() {
     let dir = fresh();
     let gateway = Gateway::new(vec![
@@ -307,8 +339,8 @@ fn cancelling_after_resolution_stops_the_worker_without_holding_the_queue_lease(
 }
 
 #[test]
-fn parallel_offers_have_one_waiting_slot_and_expire_while_waiting() {
-    for expires in [false, true] {
+fn parallel_offers_have_one_waiting_slot_and_stop_on_expiry_or_power_pause() {
+    for mode in ["normal", "expired", "paused"] {
         let dir = fresh();
         let mut slow = accepted();
         slow.1["delay_ms"] = 350.into();
@@ -320,6 +352,9 @@ fn parallel_offers_have_one_waiting_slot_and_expire_while_waiting() {
             accepted(),
         ]);
         let client = enrolled(&gateway, dir.path());
+        if mode == "paused" {
+            client.registry.set_optional_work_power(false, true);
+        }
         assert!(client.preflight(|| Ok(())).unwrap());
         client
             .complete_grant(&format!("gr_{}", "g".repeat(24)), || Ok(()))
@@ -375,15 +410,19 @@ fn parallel_offers_have_one_waiting_slot_and_expire_while_waiting() {
         submit(
             "33",
             &"3".repeat(32),
-            if expires { 2 } else { 60000 },
+            if mode == "expired" { 2 } else { 60000 },
             url.clone(),
         );
         submit("44", &"4".repeat(32), 60000, url);
+        if mode == "paused" {
+            client.registry.set_optional_work_power(true, true);
+            client.registry.set_optional_work_power(false, true);
+        }
         finished(&client);
         let requests = gateway.requests.lock().unwrap();
-        assert_eq!(requests.len(), if expires { 4 } else { 5 });
+        assert_eq!(requests.len(), if mode == "normal" { 5 } else { 4 });
         assert!(requests[3].body.contains(OP));
-        if !expires {
+        if mode == "normal" {
             assert!(requests[4].body.contains(&"3".repeat(32)));
         }
     }

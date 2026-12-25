@@ -111,6 +111,7 @@ impl SignedSessionClient {
     ) -> Option<Download> {
         let policy = policy?;
         policy.download?;
+        self.registry.power.permit()?;
         let device = self.device.as_ref()?;
         if !self.config.proof_of_work
             || record.download_pow_package != self.package.as_ref()?.sha256

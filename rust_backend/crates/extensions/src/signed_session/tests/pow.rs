@@ -360,11 +360,14 @@ fn slow_check_is_in_the_background_and_cancellation_clears_progress() {
 }
 
 #[test]
-fn logout_unload_and_shutdown_stop_work_without_replays() {
-    for mode in ["logout", "unload", "shutdown"] {
+fn power_pause_logout_unload_and_shutdown_stop_work_without_replays() {
+    for mode in ["power", "logout", "unload", "shutdown"] {
         let dir = fresh();
         let gateway = Gateway::new(vec![advertised(), offer(), (200, json!({"delay_ms":4000}))]);
         let client = with_receipt(&gateway, dir.path());
+        if mode == "power" {
+            client.registry.set_optional_work_power(false, true);
+        }
         assert!(!client.preflight(|| Ok(())).unwrap());
         let start = Instant::now();
         while gateway.requests.lock().unwrap().len() < 3 {
@@ -372,6 +375,11 @@ fn logout_unload_and_shutdown_stop_work_without_replays() {
             thread::sleep(Duration::from_millis(5));
         }
         match mode {
+            "power" => {
+                client.registry.set_optional_work_power(true, true);
+                client.registry.set_optional_work_power(false, true);
+                assert!(client.load().unwrap().usable(client.registry.auth.now()));
+            }
             "logout" => client.clear().unwrap(),
             "unload" => client.registry.forget_extension("example"),
             _ => client.registry.shutdown(),
@@ -449,9 +457,13 @@ fn expiry_limits_and_duplicate_fields_fail_closed_without_a_network_request() {
         Instant::now() - Duration::from_secs(31),
     )
     .unwrap();
-    assert!(stale.solve(&|| Ok(())).is_none());
+    assert!(stale.solve(&|| Ok(()), Duration::from_secs(2)).is_none());
     let active = Offer::parse(policy, raw.as_bytes(), &record, Instant::now()).unwrap();
-    assert!(active.solve(&|| Err("cancelled".into())).is_none());
+    assert!(
+        active
+            .solve(&|| Err("cancelled".into()), Duration::from_secs(2))
+            .is_none()
+    );
     let mut broken = discovery();
     broken["pow_v2"]["max_bits"] = 17.into();
     assert!(
@@ -485,7 +497,7 @@ fn gateway_interoperability_fixture() {
         Instant::now(),
     )
     .unwrap();
-    let body = work.solve(&|| Ok(())).unwrap();
+    let body = work.solve(&|| Ok(()), Duration::from_secs(2)).unwrap();
     assert_eq!(body, data["cases"]["valid"]["body_utf8"]);
     let key = signature::UnparsedPublicKey::new(
         &signature::ED25519,

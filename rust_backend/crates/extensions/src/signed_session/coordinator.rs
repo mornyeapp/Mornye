@@ -89,6 +89,7 @@ pub struct SignedRegistry {
     master: Option<Arc<StorageMasterKey>>,
     logs: Arc<crate::logging::LogBuffer>,
     pub(crate) progress: Arc<mornye_core::progress::ProgressRegistry>,
+    pub(super) power: super::power::PowerBudget,
     closed: AtomicBool,
 }
 
@@ -113,8 +114,13 @@ impl SignedRegistry {
             master,
             logs,
             progress: Arc::default(),
+            power: Default::default(),
             closed: AtomicBool::new(false),
         })
+    }
+
+    pub(crate) fn set_optional_work_power(&self, paused: bool, constrained: bool) {
+        self.power.update(paused, constrained);
     }
 
     pub fn set_runtime_state(&self, raw: &str) -> Result<(), String> {
