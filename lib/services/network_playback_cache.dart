@@ -12,6 +12,15 @@ import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('NetworkPlaybackCache');
 
+// Android needs large whole-file caches for native DSD and 192 kHz FLAC
+// delivered through Direct USB. Other platforms keep the original bounds.
+final int _directUsbCacheBytes = Platform.isAndroid
+    ? 16 * 1024 * 1024 * 1024
+    : 1024 * 1024 * 1024;
+final int _directUsbCacheFileBytes = Platform.isAndroid
+    ? 6 * 1024 * 1024 * 1024
+    : 256 * 1024 * 1024;
+
 /// One transfer of a network song: its identity and its whole file.
 abstract interface class NetworkPlaybackTransfer {
   /// See [NetworkFileDownload.identity].
@@ -112,9 +121,9 @@ class NetworkPlaybackCache {
     bool Function(String source)? cacheable,
     SourceDeletionEvents? connectionRemovals,
     DateTime Function()? now,
-    this.maxBytes = 1024 * 1024 * 1024,
+    int? maxBytes,
     this.maxFiles = 32,
-    this.maxFileBytes = 256 * 1024 * 1024,
+    int? maxFileBytes,
     this.verifiedFor = const Duration(minutes: 10),
     this.verifyTimeout = const Duration(seconds: 3),
     this.retryAfter = const Duration(minutes: 5),
@@ -122,6 +131,8 @@ class NetworkPlaybackCache {
        _transfer =
            transfer ?? (() => _StorageTransfer(NetworkStorageService.instance)),
        _cacheable = cacheable ?? _defaultCacheable,
+       maxBytes = maxBytes ?? _directUsbCacheBytes,
+       maxFileBytes = maxFileBytes ?? _directUsbCacheFileBytes,
        _now = now ?? DateTime.now {
     (connectionRemovals ?? NetworkStorageService.instance.connectionRemovals)
         .subscribe(_removeHost);
@@ -166,9 +177,14 @@ class NetworkPlaybackCache {
   bool _pumping = false;
   bool _unavailable = false;
 
-  static Future<Directory> _defaultDirectory() async => Directory(
-    p.join((await getApplicationCacheDirectory()).path, 'network_playback'),
-  );
+  static Future<Directory> _defaultDirectory() async {
+    // Android may clear its cache directory while a Direct USB song is about to
+    // play. Keep whole-song copies in support storage on that platform.
+    final root = Platform.isAndroid
+        ? await getApplicationSupportDirectory()
+        : await getApplicationCacheDirectory();
+    return Directory(p.join(root.path, 'network_playback'));
+  }
 
   static bool _defaultCacheable(String source) =>
       canSaveNetworkOfflineSource(source) && _extension(source).isNotEmpty;
@@ -436,75 +452,89 @@ class NetworkPlaybackCache {
   }
 
   Future<void> _download(String source) async {
-    final job = _Job(source, _transfer());
-    _active = job;
+    const maxAttempts = 2;
     final epoch = _epochs[source] ?? 0;
     final root = _root!;
-    final temp = File(
-      p.join(root, '${sha256.convert(utf8.encode(source))}.part'),
-    );
-    try {
-      String? identity;
+    final digest = sha256.convert(utf8.encode(source));
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      final job = _Job(source, _transfer());
+      _active = job;
+      final temp = File(p.join(root, '$digest.$attempt.part'));
       try {
-        identity = await job.transfer.identity(source);
-      } catch (_) {
-        // Some servers refuse HEAD; such a copy plays only while fresh.
+        String? identity;
+        try {
+          identity = await job.transfer.identity(source);
+        } catch (_) {
+          // Some servers refuse HEAD; such a copy plays only while fresh.
+          job.check();
+        }
         job.check();
-      }
-      job.check();
-      // The folder may have been cleared with the app cache meanwhile.
-      await Directory(root).create(recursive: true);
-      await job.transfer.download(
-        source,
-        temp,
-        checkpoint: job.check,
-        progress: (received, total) {
-          if ((total ?? received) > maxFileBytes) throw const _TooLarge();
-        },
-      );
-      job.check();
-      final size = await temp.length();
-      job.check();
-      if ((_epochs[source] ?? 0) != epoch) throw const _Cancelled();
-      // A new name for each version keeps a copy the player holds open
-      // from blocking its replacement.
-      final version = identity ?? '${_now().microsecondsSinceEpoch}';
-      final key = sha256.convert(utf8.encode('$source\n$version'));
-      final name = '$key${_extension(source)}';
-      await temp.rename(p.join(root, name));
-      if (job.cancelled || (_epochs[source] ?? 0) != epoch) {
-        await _deleteQuietly(File(p.join(root, name)));
-        throw const _Cancelled();
-      }
-      final previous = _entries.remove(source);
-      if (previous != null && previous.file != name) {
-        await _deleteQuietly(File(p.join(root, previous.file)));
-      }
-      _entries[source] = _Entry(name, size, identity, _now());
-      _failed.remove(source);
-      await _evict();
-      _save();
-      _complete(source, true);
-    } on _Cancelled {
-      await _deleteQuietly(temp);
-      if (!_wanted.contains(source)) _complete(source, false);
-    } catch (error) {
-      if (job.cancelled) {
+        // Recreate the folder if a previous cache sweep removed it.
+        await Directory(root).create(recursive: true);
+        await job.transfer.download(
+          source,
+          temp,
+          checkpoint: job.check,
+          progress: (received, total) {
+            if ((total ?? received) > maxFileBytes) throw const _TooLarge();
+          },
+        );
+        job.check();
+        final size = await temp.length();
+        job.check();
+        if ((_epochs[source] ?? 0) != epoch) throw const _Cancelled();
+        // A new name for each version keeps a copy the player holds open
+        // from blocking its replacement.
+        final version = identity ?? '${_now().microsecondsSinceEpoch}';
+        final key = sha256.convert(utf8.encode('$source\n$version'));
+        final name = '$key${_extension(source)}';
+        await temp.rename(p.join(root, name));
+        if (job.cancelled || (_epochs[source] ?? 0) != epoch) {
+          await _deleteQuietly(File(p.join(root, name)));
+          throw const _Cancelled();
+        }
+        final previous = _entries.remove(source);
+        if (previous != null && previous.file != name) {
+          await _deleteQuietly(File(p.join(root, previous.file)));
+        }
+        _entries[source] = _Entry(name, size, identity, _now());
+        _failed.remove(source);
+        await _evict();
+        _save();
+        _complete(source, true);
+        return;
+      } on _Cancelled {
         await _deleteQuietly(temp);
         if (!_wanted.contains(source)) _complete(source, false);
-      } else {
+        return;
+      } catch (error) {
+        if (job.cancelled) {
+          await _deleteQuietly(temp);
+          if (!_wanted.contains(source)) _complete(source, false);
+          return;
+        }
         if (error is _TooLarge) {
           _tooLarge.add(source);
-        } else {
-          _log.w('Network song was not cached: ${error.runtimeType}');
-          _failed[source] = _now();
+          await _deleteQuietly(temp);
+          _complete(source, false);
+          return;
         }
+        if (error is FileSystemException &&
+            attempt < maxAttempts &&
+            _wanted.contains(source)) {
+          _log.w('Network song was not cached: $error; retrying');
+          await _deleteQuietly(temp);
+          continue;
+        }
+        _log.w('Network song was not cached: $error');
+        _failed[source] = _now();
         await _deleteQuietly(temp);
         _complete(source, false);
+        return;
+      } finally {
+        job.transfer.close();
+        if (identical(_active, job)) _active = null;
       }
-    } finally {
-      job.transfer.close();
-      if (identical(_active, job)) _active = null;
     }
   }
 
