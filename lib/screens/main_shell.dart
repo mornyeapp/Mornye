@@ -52,6 +52,7 @@ import 'package:mornye/widgets/app_announcement_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/download_queue_feedback.dart';
 import 'package:mornye/widgets/open_audio_button.dart';
+import 'package:mornye/widgets/opening/opening_places.dart';
 import 'package:mornye/widgets/update_dialog.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -1592,7 +1593,7 @@ class _MainShellState extends ConsumerState<MainShell>
   List<NavigationDestination> _navigationDestinations(List<ShellTab> tabs) {
     final l10n = context.l10n;
     final mornye = context.isMornye;
-    return <NavigationDestination>[
+    final destinations = <NavigationDestination>[
       for (final tab in tabs)
         switch (tab) {
           ShellTab.home => NavigationDestination(
@@ -1680,6 +1681,19 @@ class _MainShellState extends ConsumerState<MainShell>
                     label: l10n.navSettings,
                   ),
         },
+    ];
+    if (mornye) return destinations;
+    return [
+      for (final destination in destinations)
+        NavigationDestination(
+          icon: destination.icon,
+          // The app's mark lands here as the app opens.
+          selectedIcon: OpeningSpot(
+            place: OpeningPlace.tab,
+            child: destination.selectedIcon!,
+          ),
+          label: destination.label,
+        ),
     ];
   }
 
@@ -2279,7 +2293,11 @@ class _HomeTabRoot extends StatelessWidget {
   const _HomeTabRoot();
 
   @override
-  Widget build(BuildContext context) => const HomeTab();
+  Widget build(BuildContext context) => OpeningSpot(
+    place: OpeningPlace.home,
+    hasMusic: homeMayHaveMusic(),
+    child: const HomeTab(),
+  );
 }
 
 /// Library's root page: one [QueueTab] for the life of the tab. A switch of

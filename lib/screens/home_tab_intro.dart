@@ -1409,6 +1409,9 @@ bool _homeHadMusic() {
   return !kept.keys.every(standing.contains);
 }
 
+/// False only for a Home that is known to have shown no music the last time.
+bool homeMayHaveMusic() => PageChoices.homeSections == null || _homeHadMusic();
+
 /// Material phone sections that start without a heading.
 const _homePhoneHeadless = {HomeSection.shortcuts, HomeSection.link};
 

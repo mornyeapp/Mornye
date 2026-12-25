@@ -13,6 +13,10 @@ class AppIconMark extends StatelessWidget {
   /// The tile's corner radius at [size], as the launcher icon has it.
   static double cornerRadius(double size) => size * 20 / 64;
 
+  /// The mark's height as a part of the icon's side, as the launcher icon
+  /// has it.
+  static const double markHeight = 0.55;
+
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: CustomPaint(
@@ -27,10 +31,6 @@ class _AppIconMarkPainter extends CustomPainter {
 
   final AppIconVariant icon;
 
-  // The mark's height as a part of the icon's side, as the launcher icon
-  // has it.
-  static const double _markHeight = 0.55;
-
   @override
   void paint(Canvas canvas, Size size) {
     final side = size.shortestSide;
@@ -41,7 +41,7 @@ class _AppIconMarkPainter extends CustomPainter {
       ),
       Paint()..color = icon.background,
     );
-    final height = side * _markHeight;
+    final height = side * AppIconMark.markHeight;
     final width = height * BrandMark.aspectRatio;
     BrandMark.paint(
       canvas,

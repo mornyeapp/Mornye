@@ -719,6 +719,11 @@ class _HomeStageState extends State<HomeStage>
                     FoldCover(
                       key: ValueKey(slot.pick.id),
                       part: (size) => _coverOf(slot, size),
+                      shape: slot.pick.whole
+                          ? null
+                          : slot.pick.heart
+                          ? SoftShape.heart
+                          : stagePieces.first.shape,
                       child: _Picture(
                         slot: slot,
                         stage: _stage,

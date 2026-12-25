@@ -46,9 +46,17 @@ typedef FoldPart = ({Rect whole, Rect heart});
 /// Marks a picture that flies into its section's row, as a [KickedCover]
 /// does. [part] is told how large its box is.
 class FoldCover extends StatelessWidget {
-  const FoldCover({super.key, required this.part, required this.child});
+  const FoldCover({
+    super.key,
+    required this.part,
+    this.shape,
+    required this.child,
+  });
 
   final FoldPart Function(Size size) part;
+
+  /// The shape its largest cover is cut to, null for one that fills the box.
+  final SoftShape? shape;
   final Widget child;
 
   @override

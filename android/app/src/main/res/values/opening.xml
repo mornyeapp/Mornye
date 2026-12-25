@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How the app opens: a field in the launcher icon's color with the mark in
+     its middle. lib/widgets/opening goes on from it. Android 12 and later
+     take the theme of the chosen icon (OpeningTheme.kt), older versions the
+     brand one. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <attr name="openingField" format="color" />
+    <attr name="openingMark" format="color" />
+
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="openingField">#1E4E4F</item>
+        <item name="openingMark">#BBEBEC</item>
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">?attr/openingField</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/opening_mark_playing</item>
+        <item name="android:windowSplashScreenAnimationDuration" tools:targetApi="31">1000</item>
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
+    </style>
+    <style name="LaunchTheme.Green">
+        <item name="openingField">@color/app_icon_green_background</item>
+        <item name="openingMark">@color/app_icon_green_mark</item>
+    </style>
+    <style name="LaunchTheme.Purple">
+        <item name="openingField">@color/app_icon_purple_background</item>
+        <item name="openingMark">@color/app_icon_purple_mark</item>
+    </style>
+    <style name="LaunchTheme.Blue">
+        <item name="openingField">@color/app_icon_blue_background</item>
+        <item name="openingMark">@color/app_icon_blue_mark</item>
+    </style>
+    <style name="LaunchTheme.Red">
+        <item name="openingField">@color/app_icon_red_background</item>
+        <item name="openingMark">@color/app_icon_red_mark</item>
+    </style>
+    <style name="LaunchTheme.Orange">
+        <item name="openingField">@color/app_icon_orange_background</item>
+        <item name="openingMark">@color/app_icon_orange_mark</item>
+    </style>
+    <style name="LaunchTheme.Pink">
+        <item name="openingField">@color/app_icon_pink_background</item>
+        <item name="openingMark">@color/app_icon_pink_mark</item>
+    </style>
+    <style name="LaunchTheme.Ink">
+        <item name="openingField">@color/app_icon_ink_background</item>
+        <item name="openingMark">@color/app_icon_ink_mark</item>
+    </style>
+    <style name="LaunchTheme.White">
+        <item name="openingField">@color/app_icon_white_background</item>
+        <item name="openingMark">@color/app_icon_white_mark</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+</resources>

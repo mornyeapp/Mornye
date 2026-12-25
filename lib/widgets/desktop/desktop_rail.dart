@@ -149,7 +149,10 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
             ),
           ),
         ),
-        icon: const AppIconMark(icon: AppIconVariant.brand, size: _appIconSize),
+        icon: const OpeningSpot(
+          place: OpeningPlace.icon,
+          child: AppIconMark(icon: AppIconVariant.brand, size: _appIconSize),
+        ),
         onPressed: widget.onToggleExtended,
       ),
     ),

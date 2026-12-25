@@ -125,6 +125,7 @@ internal fun MainActivity.registerAppIconChannel(messenger: BinaryMessenger) {
                         switcher.choose(call.arguments as? String ?: AppIcons.BRAND)
                         // At once only where no task depends on the old entry.
                         switcher.reconcile()
+                        setOpeningTheme(switcher.desired())
                         result.success(appIconState(switcher))
                     }
                 }
@@ -138,6 +139,7 @@ private fun appIconState(switcher: AppIconSwitcher): Map<String, Any> = mapOf(
     "supported" to switcher.supported,
     "icon" to switcher.desired(),
     "applied" to !switcher.pending(),
+    "opening" to OpeningTheme.iconShown(switcher.desired()),
 )
 
 /** On start: brings back a launcher entry and drops strays that no task depends on. */
@@ -145,6 +147,7 @@ internal fun MainActivity.repairAppIcon() {
     try {
         val switcher = AppIconSwitcher(applicationContext)
         switcher.reconcile()
+        setOpeningTheme(switcher.desired())
     } catch (error: Exception) {
         android.util.Log.w("AppIconSwitcher", "Could not check the app icon", error)
     }

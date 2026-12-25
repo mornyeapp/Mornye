@@ -16,9 +16,11 @@ import 'package:mornye/app.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/controllers/extension_auth_launcher.dart';
 import 'package:mornye/l10n/supported_locales.dart';
+import 'package:mornye/models/app_icon_variant.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
+import 'package:mornye/providers/app_icon_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -82,6 +84,7 @@ import 'package:mornye/widgets/desktop/desktop_table_columns.dart'
 import 'package:mornye/widgets/desktop/desktop_wheel_smoother.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show listenDesktopWindowFullScreen, loadDesktopWindowFrame;
+import 'package:mornye/widgets/opening/app_opening.dart';
 
 final _log = AppLogger('Main');
 _StartupBenchmark? _startupBenchmark;
@@ -299,6 +302,9 @@ void main() {
             ),
             initialThemeSettingsProvider.overrideWithValue(bootstrapTheme),
             initialDynamicColorsProvider.overrideWithValue(dynamicColors),
+            openingIconProvider.overrideWithValue(
+              AppIconVariant.fromId(prefs.getString(kOpeningIconKey)),
+            ),
             // While the paired desktop plays in the phone's place, the
             // player screens show and drive it; on the desktop, the phone
             // it follows.

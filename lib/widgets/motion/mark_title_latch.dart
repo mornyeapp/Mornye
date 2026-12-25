@@ -122,7 +122,6 @@ class MarkTitle extends SingleChildRenderObjectWidget {
   }
 }
 
-@visibleForTesting
 class RenderMarkTitle extends RenderProxyBox {
   RenderMarkTitle(this._progress, {bool mark = true}) : _mark = mark;
 
@@ -155,6 +154,24 @@ class RenderMarkTitle extends RenderProxyBox {
 
   /// Whether the word is painted through an opacity layer, mid-way.
   bool get blending => _opacity.layer != null;
+
+  /// Where the mark stands and its colour, while it shows and nothing moves.
+  ({Rect rect, Color color})? get restingMark {
+    final child = this.child;
+    if (!_mark || _progress.value > 0 || child is! RenderParagraph) return null;
+    final style = child.text.style;
+    final color = style?.color;
+    if (color == null) return null;
+    final height = child.textScaler.scale(style?.fontSize ?? 14) * markScale;
+    final width = height * BrandMark.aspectRatio;
+    final left = child.textDirection == TextDirection.rtl
+        ? size.width - width
+        : 0.0;
+    return (
+      rect: Rect.fromLTWH(left, (size.height - height) / 2, width, height),
+      color: color,
+    );
+  }
 
   // Each fades over the middle of the turn and is whole or gone before the
   // spring's tail; the two overlap, so no frame is faint, and the turn back

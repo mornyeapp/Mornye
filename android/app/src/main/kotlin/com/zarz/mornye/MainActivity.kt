@@ -25,6 +25,7 @@ import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.embedding.engine.renderer.FlutterRenderer
 import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
@@ -436,10 +437,13 @@ open class MainActivity: DiscordRpcActivity() {
                 ActivityInfo.SCREEN_ORIENTATION_FULL_USER
             else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
+        val runs = FlutterEngineCache.getInstance()
+            .contains(AudioServicePlugin.getFlutterEngineId())
         // Ensure the shared audio_service engine exists before the activity
         // delegate looks it up by cached id (see getCachedEngineId above).
         AudioServicePlugin.getFlutterEngine(this)
         super.onCreate(savedInstanceState)
+        handOverOpening(runs)
         requestHighestRefreshRate()
         repairAppIcon()
         handleVerificationNotificationIntent(intent)
