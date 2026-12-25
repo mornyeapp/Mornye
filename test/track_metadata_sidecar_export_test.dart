@@ -21,8 +21,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/app_icon_finder.dart';
-import 'support/tooltip_finder.dart';
+import 'support/song_menu.dart';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -218,12 +217,7 @@ void main() {
         ('Save Cover Art', 'jpg'),
         ('Save Lyrics (.lrc)', 'lrc'),
       ]) {
-        await tester.tap(
-          scenario.mornye
-              ? findByTooltip('Show menu')
-              : findAppIcon(Icons.more_vert),
-        );
-        await tester.pumpAndSettle();
+        await openSongTools(tester);
         expect(find.text(label), findsOneWidget);
         // A long menu scrolls, and these rows start below its fold.
         await tester.ensureVisible(find.text(label));
@@ -377,8 +371,7 @@ void main() {
       );
       await _settleIo(tester);
       for (final label in ['Save Cover Art', 'Save Lyrics (.lrc)']) {
-        await tester.tap(findAppIcon(Icons.more_vert));
-        await tester.pumpAndSettle();
+        await openSongTools(tester);
         await tester.tap(find.text(label));
         await _settleIo(tester);
       }
@@ -442,8 +435,7 @@ void main() {
       ),
     );
     await _settleIo(tester);
-    await tester.tap(findAppIcon(Icons.more_vert));
-    await tester.pumpAndSettle();
+    await openSongTools(tester);
     expect(find.text('Save Cover Art'), findsNothing);
     expect(find.text('Save Lyrics (.lrc)'), findsOneWidget);
   });

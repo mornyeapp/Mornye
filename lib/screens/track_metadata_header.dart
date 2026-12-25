@@ -38,10 +38,20 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       HeaderMetaItem(_service[0].toUpperCase() + _service.substring(1)),
   ];
 
+  /// The song's cover: the one in its file, a stored one or the online one.
+  String? get _artworkSource => resolveMetadataArtworkSource(
+    embeddedCoverPath: _hasPath(_embeddedCoverPreviewPath)
+        ? _embeddedCoverPreviewPath
+        : DownloadedEmbeddedCoverResolver.resolve(_filePath),
+    localCoverPath: _localCoverPath,
+    remoteCoverUrl: _coverUrl,
+  );
+
   /// The cover on its way between a list row and the header: this page's
   /// cover, with corners that go from the row thumbnail's to the header's.
   /// Without it the cover would fly with square corners and get them back
   /// on landing. The flight's animation is at 1 on this page both ways.
+  /// [landing] is the corners of a cover that is not clipped by its parents.
   Widget _coverFlight(
     BuildContext flight,
     Animation<double> animation,
@@ -49,12 +59,14 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     BuildContext from,
     BuildContext to,
     double coverSize,
-    bool hasArtwork,
-  ) {
+    bool hasArtwork, {
+    BorderRadiusGeometry? landing,
+  }) {
     final push = direction == HeroFlightDirection.push;
     final header = push ? to : from;
     // The desktop Mornye header clips with continuous corners instead.
     final headerCorners =
+        landing ??
         header.findAncestorWidgetOfExactType<ClipRRect>()?.borderRadius ??
         header.findAncestorWidgetOfExactType<ClipRSuperellipse>()?.borderRadius;
     final corners = BorderRadiusTween(
@@ -116,14 +128,7 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     // Downloaded-item entry points must await resolveOrExtract within the
     // opening budget. This lookup shares its cache or pending read so the
     // Hero and backdrop always agree, including on an in-page swipe.
-    final sharedEmbeddedCoverPath = _hasPath(_embeddedCoverPreviewPath)
-        ? _embeddedCoverPreviewPath
-        : DownloadedEmbeddedCoverResolver.resolve(_filePath);
-    final artworkSource = resolveMetadataArtworkSource(
-      embeddedCoverPath: sharedEmbeddedCoverPath,
-      localCoverPath: _localCoverPath,
-      remoteCoverUrl: _coverUrl,
-    );
+    final artworkSource = _artworkSource;
 
     Widget placeholder(double iconSize) => ColoredBox(
       color: colorScheme.surfaceContainerHighest,

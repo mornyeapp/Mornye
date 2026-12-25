@@ -22,6 +22,9 @@ class HeroMainButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.playing = false,
+    this.progress,
+    this.rollWith,
+    this.roll,
   });
 
   final IconData icon;
@@ -31,12 +34,20 @@ class HeroMainButton extends StatefulWidget {
   /// Turns the soft disc into a rounder square, slowly spinning.
   final bool playing;
 
+  /// From 0 to 1 while the action runs: a ring takes the icon's place on a
+  /// round disc.
+  final double? progress;
+
+  /// Rolls the disc by [roll], in radians, whenever this tells a change.
+  final Listenable? rollWith;
+  final ValueGetter<double>? roll;
+
   @override
   State<HeroMainButton> createState() => _HeroMainButtonState();
 }
 
 class _HeroMainButtonState extends State<HeroMainButton>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static final _spring = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 300,
@@ -46,6 +57,16 @@ class _HeroMainButtonState extends State<HeroMainButton>
   late final _shape = AnimationController.unbounded(
     vsync: this,
     value: widget.playing ? 1 : 0,
+  );
+
+  /// How far the disc is a plain circle with its ring.
+  late final _round = AnimationController.unbounded(
+    vsync: this,
+    value: widget.progress == null ? 0 : 1,
+  );
+  late final _done = AnimationController(
+    vsync: this,
+    value: widget.progress?.clamp(0.0, 1.0) ?? 0,
   );
   final _turn = DecorativePhase(const Duration(seconds: 18));
 
@@ -58,22 +79,38 @@ class _HeroMainButtonState extends State<HeroMainButton>
   @override
   void didUpdateWidget(HeroMainButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.playing == widget.playing) return;
-    final to = widget.playing ? 1.0 : 0.0;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _shape.value = to;
-    } else {
-      _shape.animateWith(
-        SpringSimulation(
-          MotionPace.spring(_spring),
-          _shape.value,
-          to,
-          _shape.velocity,
-          snapToEnd: true,
-        ),
+    final progress = widget.progress;
+    if ((oldWidget.progress == null) != (progress == null)) {
+      _moveTo(_round, progress == null ? 0 : 1);
+      if (progress != null) _done.value = 0;
+    }
+    if (progress != null && progress != oldWidget.progress) {
+      // Reports come in steps; the ring glides between them.
+      _done.animateTo(
+        progress.clamp(0.0, 1.0),
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOutCubic,
       );
     }
+    if (oldWidget.playing == widget.playing) return;
+    _moveTo(_shape, widget.playing ? 1 : 0);
     _syncTurn();
+  }
+
+  void _moveTo(AnimationController controller, double to) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      controller.value = to;
+      return;
+    }
+    controller.animateWith(
+      SpringSimulation(
+        MotionPace.spring(_spring),
+        controller.value,
+        to,
+        controller.velocity,
+        snapToEnd: true,
+      ),
+    );
   }
 
   void _syncTurn() {
@@ -87,6 +124,8 @@ class _HeroMainButtonState extends State<HeroMainButton>
   @override
   void dispose() {
     _shape.dispose();
+    _round.dispose();
+    _done.dispose();
     _turn.dispose();
     super.dispose();
   }
@@ -94,7 +133,8 @@ class _HeroMainButtonState extends State<HeroMainButton>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final enabled = widget.onPressed != null;
+    final busy = widget.progress != null;
+    final enabled = widget.onPressed != null || busy;
     final ink = enabled
         ? scheme.onPrimary
         : scheme.onSurface.withValues(alpha: 0.38);
@@ -105,17 +145,23 @@ class _HeroMainButtonState extends State<HeroMainButton>
         button: true,
         enabled: enabled,
         label: widget.label,
+        value: busy ? '${(widget.progress! * 100).round()}%' : null,
         excludeSemantics: true,
         onTap: widget.onPressed,
         child: ExpressivePressable.tracking(
-          enabled: enabled,
+          enabled: widget.onPressed != null,
           pressedScale: 0.92,
           child: CustomPaint(
             painter: _DiscPainter(
               shape: _shape,
+              round: _round,
+              done: _done,
               turn: _turn,
               scroll: HeroScope.maybeOf(context)?.scroll,
+              rollWith: widget.rollWith,
+              roll: widget.roll,
               color: enabled ? scheme.primary : scheme.surfaceContainerHighest,
+              ink: ink,
             ),
             child: Material(
               type: MaterialType.transparency,
@@ -131,12 +177,14 @@ class _HeroMainButtonState extends State<HeroMainButton>
                 child: LayoutBuilder(
                   builder: (context, constraints) => Center(
                     child: GlyphSwap(
-                      value: widget.icon,
-                      child: AppIcon(
-                        widget.icon,
-                        size: constraints.biggest.shortestSide * 0.38,
-                        color: ink,
-                      ),
+                      value: busy ? null : widget.icon,
+                      child: busy
+                          ? const SizedBox.shrink()
+                          : AppIcon(
+                              widget.icon,
+                              size: constraints.biggest.shortestSide * 0.38,
+                              color: ink,
+                            ),
                     ),
                   ),
                 ),
@@ -152,48 +200,91 @@ class _HeroMainButtonState extends State<HeroMainButton>
 class _DiscPainter extends CustomPainter {
   _DiscPainter({
     required this.shape,
+    required this.round,
+    required this.done,
     required this.turn,
     required this.scroll,
+    required this.rollWith,
+    required this.roll,
     required this.color,
-  }) : super(repaint: Listenable.merge([shape, turn, scroll]));
+    required this.ink,
+  }) : super(
+         repaint: Listenable.merge([
+           shape,
+           round,
+           done,
+           turn,
+           scroll,
+           rollWith,
+         ]),
+       );
 
   final Animation<double> shape;
+  final Animation<double> round;
+  final Animation<double> done;
   final DecorativePhase turn;
   final HeroScroll? scroll;
+  final Listenable? rollWith;
+  final ValueGetter<double>? roll;
   final Color color;
+  final Color ink;
 
   @override
   void paint(Canvas canvas, Size size) {
     final along = shape.value;
+    final circle = round.value.clamp(0.0, 1.0);
     final Path path;
-    if (along == 0) {
+    if (circle == 0 && along == 0) {
       path = SoftShape.cookie9.path;
-    } else if (along == 1) {
+    } else if (circle == 0 && along == 1) {
       path = SoftShape.cookie4.path;
     } else {
       final from = SoftShape.cookie9.radii;
       final to = SoftShape.cookie4.radii;
       path = softPath([
-        for (var i = 0; i < from.length; i++) mix(from[i], to[i], along),
+        for (var i = 0; i < from.length; i++)
+          mix(mix(from[i], to[i], along), 0.96, circle),
       ]);
     }
+    final middle = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
     canvas.drawPath(
       placePath(
         path,
-        size.width / 2,
-        size.height / 2,
-        size.shortestSide / 2 * 1.02,
-        turn.value * math.pi * 2 + (scroll?.roll ?? 0),
+        middle.dx,
+        middle.dy,
+        radius * 1.02,
+        turn.value * math.pi * 2 + (scroll?.roll ?? 0) + (roll?.call() ?? 0),
       ),
       Paint()..color = color,
     );
+    if (circle == 0) return;
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = radius * 0.11
+      ..strokeCap = StrokeCap.round;
+    canvas
+      ..drawCircle(
+        middle,
+        radius * 0.58,
+        stroke..color = ink.withValues(alpha: 0.24 * circle),
+      )
+      ..drawArc(
+        Rect.fromCircle(center: middle, radius: radius * 0.58),
+        -math.pi / 2,
+        math.max(0.02, done.value) * math.pi * 2,
+        false,
+        stroke..color = ink.withValues(alpha: circle),
+      );
   }
 
   @override
   bool shouldRepaint(_DiscPainter oldDelegate) =>
       color != oldDelegate.color ||
+      ink != oldDelegate.ink ||
       shape != oldDelegate.shape ||
-      scroll != oldDelegate.scroll;
+      scroll != oldDelegate.scroll ||
+      rollWith != oldDelegate.rollWith;
 }
 
 /// One of a collection's other actions, a pill in the row under its cover.

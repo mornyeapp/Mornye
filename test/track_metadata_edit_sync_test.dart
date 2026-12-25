@@ -21,7 +21,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
 
-import 'support/app_icon_finder.dart';
+import 'support/song_menu.dart';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -197,8 +197,7 @@ void main() {
     _History? history,
   }) async {
     await showSong(tester, page, history: history);
-    await tester.tap(findAppIcon(Icons.more_vert));
-    await tester.pumpAndSettle();
+    await openSongTools(tester);
     await tester.ensureVisible(find.text('Edit Metadata'));
     await tester.tap(find.text('Edit Metadata'));
     await _settleFileIo(tester);
@@ -239,7 +238,7 @@ void main() {
       history: history,
     );
     expect(history.audioWrites, ['First']);
-    expect(find.textContaining('24-bit/96kHz'), findsWidgets);
+    expect(find.text('24-bit, 96 kHz'), findsOneWidget);
 
     // With no audio measurements the second song keeps its saved label.
     tags = {'title': 'Second'};
@@ -251,11 +250,11 @@ void main() {
     await _settleFileIo(tester);
     expect(find.text('Second'), findsWidgets);
     expect(history.audioWrites, ['First']);
-    expect(find.textContaining('16-bit/44.1kHz'), findsWidgets);
+    expect(find.text('16-bit, 44.1 kHz'), findsOneWidget);
     save.complete();
     await _settleFileIo(tester);
-    expect(find.textContaining('24-bit/96kHz'), findsNothing);
-    expect(find.textContaining('16-bit/44.1kHz'), findsWidgets);
+    expect(find.text('24-bit, 96 kHz'), findsNothing);
+    expect(find.text('16-bit, 44.1 kHz'), findsOneWidget);
     expect(history.audioWrites, ['First']);
   });
 

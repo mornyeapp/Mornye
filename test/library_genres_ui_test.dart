@@ -297,9 +297,9 @@ void main() {
           expect(find.byType(TrackCard), findsNWidgets(3));
         }
 
-        // On a Material phone Play is the round button by the cover.
+        // In the Material style Play is the round button by the cover.
         await tester.tap(
-          desktop || mornye ? find.text('Play') : find.byType(HeroMainButton),
+          mornye ? find.text('Play') : find.byType(HeroMainButton),
         );
         await _settle(tester);
         const queue = [

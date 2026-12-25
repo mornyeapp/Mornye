@@ -28,7 +28,7 @@ abstract final class AudioAnalysisDiskCache {
         final name = entity.path.replaceAll('\\', '/').split('/').last;
         final isCombined = name == '$key.png';
         final isChannel = name.startsWith('${key}_ch') && name.endsWith('.png');
-        if (isCombined || isChannel) {
+        if (isCombined || isChannel || name == _reportFileName(key)) {
           await entity.delete();
         }
       }
@@ -132,6 +132,35 @@ abstract final class AudioAnalysisDiskCache {
     } catch (_) {}
   }
 
+  static String _reportFileName(String key) => '${key}_check.json';
+
+  /// Keeps what the Hi-Res checker sent beside the file's analysis.
+  static Future<void> saveReport(
+    String filePath,
+    Map<String, dynamic> report,
+  ) async {
+    try {
+      final dir = await cacheDir();
+      final file = File('${dir.path}/${_reportFileName(cacheKey(filePath))}');
+      await file.writeAsString(jsonEncode(report));
+    } catch (_) {}
+  }
+
+  /// The report saved for [filePath]. Only good beside an analysis that
+  /// [loadFromCache] still takes for the file's own.
+  static Future<Map<String, dynamic>?> loadReport(String filePath) async {
+    try {
+      final dir = await cacheDir();
+      final file = File('${dir.path}/${_reportFileName(cacheKey(filePath))}');
+      if (!await file.exists()) return null;
+      return Map<String, dynamic>.from(
+        jsonDecode(await file.readAsString()) as Map,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   static String _spectrogramCacheFileName(String key, int channel) =>
       channel < 0 ? '$key.png' : '${key}_ch$channel.png';
 
@@ -165,7 +194,9 @@ abstract final class AudioAnalysisDiskCache {
 class AudioAnalysisCache {
   final Map<String, int> _active = {};
   Future<void> _sweep = Future<void>.value();
-  static final _filename = RegExp(r'^([a-f0-9]+)(?:_ch\d+)?\.(json|png)$');
+  static final _filename = RegExp(
+    r'^([a-f0-9]+)(?:_ch\d+|_check)?\.(json|png)$',
+  );
 
   void Function() retain(String key) {
     _active.update(key, (count) => count + 1, ifAbsent: () => 1);

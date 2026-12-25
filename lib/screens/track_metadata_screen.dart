@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform, listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -20,7 +21,7 @@ import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:mornye/services/file_access_check.dart';
 import 'package:mornye/services/network_file_editor.dart';
 import 'package:mornye/services/network_storage_service.dart';
@@ -141,11 +142,33 @@ import 'package:mornye/services/re_enrich_undo.dart'
     show ReEnrichUndo, ReEnrichUndoOutcome;
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
+import 'package:mornye/controllers/song_sound_check.dart';
+import 'package:mornye/models/download_item.dart';
+import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/utils/lyrics_parser.dart' show LyricLine;
+import 'package:mornye/utils/retail_barcode.dart' show encodeRetailBarcode;
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart'
+    show CollectionColumns;
+import 'package:mornye/widgets/collection_hero/hero_sliver.dart'
+    show HeroMetrics;
+import 'package:mornye/widgets/collection_scaffold.dart' show CollectionTint;
+import 'package:mornye/widgets/motion/step_swap.dart';
+import 'package:mornye/widgets/song_details/fact_run.dart';
+import 'package:mornye/widgets/song_details/fact_tile.dart';
+import 'package:mornye/widgets/song_details/song_pager.dart';
+import 'package:mornye/widgets/song_details/song_sound.dart';
+import 'package:mornye/widgets/song_details/song_verdict.dart';
+import 'package:mornye/widgets/song_details/song_words.dart';
+import 'package:mornye/widgets/track_detail_actions.dart'
+    show formatLongReleaseDate;
 
 part 'track_metadata_screen_cover.dart';
 part 'track_metadata_screen_display.dart';
 part 'track_metadata_screen_menu.dart';
 part 'track_metadata_header.dart';
+part 'track_metadata_page.dart';
 
 part 'track_metadata_cards.dart';
 part 'track_metadata_lyrics.dart';
@@ -333,6 +356,9 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   late DownloadHistoryItem? _currentDownloadItem;
   late LocalLibraryItem? _currentLocalLibraryItem;
   late int? _currentNavigationIndex;
+
+  /// Songs whose gone file was downloaded again here, by their place.
+  final _downloadedAgain = <int, DownloadHistoryItem>{};
   Map<String, dynamic>? _editedMetadata;
   String? _resolvedAudioFormat;
   String? _embeddedCoverPreviewPath;
@@ -772,52 +798,10 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   }
 
   Future<void> _navigateToAdjacentTrack(int offset) async {
-    if (_isTrackSwipeNavigationInFlight || !_hasTrackSwipeNavigation) return;
-    final currentIndex = _navigationIndex;
-    if (currentIndex == null) return;
-    final targetIndex = currentIndex + offset;
-    if (targetIndex < 0 || targetIndex >= _navigationLength) return;
-
+    if (_isTrackSwipeNavigationInFlight || !_turnTo(offset)) return;
     _isTrackSwipeNavigationInFlight = true;
-    final oldPreviewPath = _embeddedCoverPreviewPath;
-
     try {
-      setState(() {
-        _metadataLoadGeneration++;
-        _metadataTransitionDirection = offset > 0 ? 1 : -1;
-        _currentNavigationIndex = targetIndex;
-        if (_hasHistoryNavigation) {
-          _currentDownloadItem = widget.historyNavigationItems![targetIndex];
-          _currentLocalLibraryItem = null;
-        } else {
-          _currentDownloadItem = null;
-          _currentLocalLibraryItem = widget.localNavigationItems![targetIndex];
-        }
-        _fileAccess = null;
-        _networkFileDeletable = false;
-        _lyrics = null;
-        _rawLyrics = null;
-        _lyricsLoading = false;
-        _lyricsError = null;
-        _lyricsSource = null;
-        showTitleNotifier.value = false;
-        _lyricsEmbedded = false;
-        _isInstrumental = false;
-        _embeddedLyricsChecked = false;
-        _hasLoadedResolvedAudioMetadata = false;
-        _editedMetadata = null;
-        _resolvedAudioFormat = null;
-        _embeddedCoverPreviewPath = null;
-        _embeddedCoverDimensions = null;
-      });
-
-      if (scrollController.hasClients) {
-        scrollController.jumpTo(0);
-      }
-
-      if (oldPreviewPath != null) {
-        unawaited(_cleanupTempFileAndParentIfNotCached(oldPreviewPath));
-      }
+      if (scrollController.hasClients) scrollController.jumpTo(0);
       await _checkFile();
     } finally {
       if (mounted) {
@@ -826,8 +810,90 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     }
   }
 
+  /// The place in the list [offset] songs away, or null where it ends.
+  int? _neighborIndex(int offset) {
+    final current = _hasTrackSwipeNavigation ? _navigationIndex : null;
+    if (current == null) return null;
+    final target = current + offset;
+    return target < 0 || target >= _navigationLength ? null : target;
+  }
+
+  /// Shows the song [offset] places away, or returns false where the list
+  /// ends. Its file still has to be checked.
+  bool _turnTo(int offset) {
+    final target = _neighborIndex(offset);
+    if (target == null) return false;
+    _showSong(
+      download:
+          _downloadedAgain[target] ?? widget.historyNavigationItems?[target],
+      local: widget.localNavigationItems?[target],
+      index: target,
+      direction: offset > 0 ? 1 : -1,
+    );
+    return true;
+  }
+
+  void _showSong({
+    DownloadHistoryItem? download,
+    LocalLibraryItem? local,
+    int? index,
+    int direction = 0,
+  }) {
+    final oldPreviewPath = _embeddedCoverPreviewPath;
+    setState(() {
+      _metadataLoadGeneration++;
+      _metadataTransitionDirection = direction;
+      _currentNavigationIndex = index;
+      _currentDownloadItem = download;
+      _currentLocalLibraryItem = download == null ? local : null;
+      _fileAccess = null;
+      _networkFileDeletable = false;
+      _lyrics = null;
+      _rawLyrics = null;
+      _lyricsLoading = false;
+      _lyricsError = null;
+      _lyricsSource = null;
+      showTitleNotifier.value = false;
+      _lyricsEmbedded = false;
+      _isInstrumental = false;
+      _embeddedLyricsChecked = false;
+      _hasLoadedResolvedAudioMetadata = false;
+      _editedMetadata = null;
+      _resolvedAudioFormat = null;
+      _embeddedCoverPreviewPath = null;
+      _embeddedCoverDimensions = null;
+      _reEnrichUndoAvailable = false;
+    });
+    if (oldPreviewPath != null) {
+      unawaited(_cleanupTempFileAndParentIfNotCached(oldPreviewPath));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final page = collectionFormOf(context) == null
+        ? _buildCompactPage(context)
+        : _SongPage(song: this);
+    // Only this builder needs the route. Opening a menu or an editor
+    // changes isCurrent and must not rebuild the whole song underneath.
+    return Builder(
+      builder: (context) {
+        if (!_entered.isCompleted && _entrance == null) {
+          final route = ModalRoute.of(context);
+          // Hero first lays the page out offstage, where the entrance
+          // appears complete. Check the animation after that frame.
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _watchEntrance(route),
+          );
+        }
+        return page;
+      },
+    );
+  }
+
+  /// The page with a small cover: the Mornye style, a television and a phone
+  /// on its side.
+  Widget _buildCompactPage(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     // Only the header's cover flies. Skip the walk through all the facts,
     // lyrics and analysis controls at the start of a push or pop.
@@ -836,7 +902,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       child: _buildAnimatedTrackContent(context, ref, colorScheme),
     );
 
-    final page = GestureDetector(
+    return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragEnd: _handleHorizontalDragEnd,
       child: Scaffold(
@@ -871,21 +937,6 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
           ],
         ),
       ),
-    );
-    // Only this builder needs the route. Opening a menu or an editor
-    // changes isCurrent and must not rebuild the whole song underneath.
-    return Builder(
-      builder: (context) {
-        if (!_entered.isCompleted && _entrance == null) {
-          final route = ModalRoute.of(context);
-          // Hero first lays the page out offstage, where the entrance
-          // appears complete. Check the animation after that frame.
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => _watchEntrance(route),
-          );
-        }
-        return page;
-      },
     );
   }
 

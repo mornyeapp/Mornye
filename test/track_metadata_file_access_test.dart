@@ -18,6 +18,7 @@ import 'package:mornye/widgets/metadata_barcode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/painted_objects.dart';
+import 'support/tooltip_finder.dart';
 
 Future<void> _settleFileIo(WidgetTester tester) async {
   await tester.runAsync(() async {
@@ -42,10 +43,16 @@ void main() {
   tearDownAll(() async => cache.delete(recursive: true));
 
   for (final mornye in [false, true]) {
+    final gone = mornye ? 'File not found' : 'The file is no longer here';
     testWidgets(
       'open details refresh after an edit and deletion (Mornye=$mornye)',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
+        if (!mornye) {
+          tester.view.physicalSize = const Size(412, 3200);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+        }
         final messenger = tester.binding.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(paths, (_) async => cache.path);
         addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
@@ -119,19 +126,24 @@ void main() {
           'File label',
           'File note',
           'Stored genre',
-          '37',
+          mornye ? '37' : 'Song 37',
           '8',
         ]) {
           expect(find.text(value), findsWidgets, reason: value);
         }
         expect(find.text('29'), findsNothing);
-        expect(
-          tester.widget<MetadataBarcode>(find.byType(MetadataBarcode)).value,
-          '0012345678905',
-        );
+        if (mornye) {
+          expect(
+            tester.widget<MetadataBarcode>(find.byType(MetadataBarcode)).value,
+            '0012345678905',
+          );
+        } else {
+          expect(find.byType(RetailBarcodeBars), findsOneWidget);
+          expect(find.text('0012345678905'), findsOneWidget);
+        }
         await SourceDeletionEvents.instance.publish(item.filePath);
         await tester.pumpAndSettle();
-        expect(find.text('File not found'), findsOneWidget);
+        expect(find.text(gone), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -139,8 +151,9 @@ void main() {
     for (final unavailable in [false, true]) {
       testWidgets('file status distinguishes provider errors from absence '
           '(Mornye=$mornye, unavailable=$unavailable)', (tester) async {
-        await tester.binding.setSurfaceSize(const Size(320, 780));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
+        tester.view.physicalSize = const Size(320, 780);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         final messenger = tester.binding.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(channel, (call) async {
           if (call.method == 'safStat') {
@@ -174,10 +187,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.text('File not found'),
-          unavailable ? findsNothing : findsOneWidget,
-        );
+        expect(find.text(gone), unavailable ? findsNothing : findsOneWidget);
         // Material says the first sentence as the title, the rest under it.
         for (final words
             in mornye
@@ -227,22 +237,33 @@ void main() {
           ),
         ),
       );
-      // The app's buttons, not flutter_test's own tooltip type.
-      Finder round(String tooltip) => find.byWidgetPredicate(
-        (widget) => widget is HeaderCircleButton && widget.tooltip == tooltip,
-      );
+      Finder round(String tooltip) => mornye
+          ? find.byWidgetPredicate(
+              (widget) =>
+                  widget is HeaderCircleButton && widget.tooltip == tooltip,
+            )
+          : findByTooltip(tooltip);
       VoidCallback? play() => tester
           .widget<HeaderFilledButton>(find.byType(HeaderFilledButton))
           .onPressed;
       // The first frame, before the check of the file has answered.
       expect(round('Edit Metadata'), findsOneWidget);
       expect(round('Add to queue'), findsOneWidget);
-      expect(play(), isNotNull);
+      if (mornye) {
+        expect(play(), isNotNull);
+      } else {
+        expect(findByTooltip('Play'), findsOneWidget);
+      }
 
       await tester.pumpAndSettle();
       expect(round('Edit Metadata'), findsNothing);
       expect(round('Add to queue'), findsNothing);
-      expect(play(), isNull);
+      if (mornye) {
+        expect(play(), isNull);
+      } else {
+        expect(findByTooltip('Play'), findsNothing);
+        expect(findByTooltip('Re-download'), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
     });
 

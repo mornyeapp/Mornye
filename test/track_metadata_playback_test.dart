@@ -42,6 +42,12 @@ class _Player extends MusicPlayerController {
   Future<void> addToQueue(PlayableMedia item) async => queued.add(item);
 }
 
+void _phone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(393, 852);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.zarz.mornye/backend');
@@ -67,13 +73,13 @@ void main() {
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
   for (final mornye in [false, true]) {
+    final play = mornye ? find.text('Play') : findByTooltip('Play');
     for (final local in [false, true]) {
       for (final format in ['flac', 'opus']) {
         for (final menu in [false, if (mornye) true]) {
           testWidgets('metadata Play carries $format file information '
               '(Mornye=$mornye, local=$local, menu=$menu)', (tester) async {
-            await tester.binding.setSurfaceSize(const Size(393, 852));
-            addTearDown(() => tester.binding.setSurfaceSize(null));
+            _phone(tester);
             final player = _Player();
             final bitDepth = format == 'flac' ? 24 : null;
             final sampleRate = format == 'flac' ? 96000 : 48000;
@@ -134,6 +140,9 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
+            // Lyrics a file lacks are asked for once more after a moment.
+            await tester.pump(const Duration(seconds: 6));
+            await tester.pumpAndSettle();
             if (menu) {
               await tester.tap(findByTooltip('Show menu'));
               await tester.pumpAndSettle();
@@ -145,7 +154,7 @@ void main() {
               );
             } else {
               // Play is in the header, on the first screen.
-              await tester.tap(find.text('Play'));
+              await tester.tap(play);
             }
             await tester.pumpAndSettle();
 
@@ -191,8 +200,7 @@ void main() {
     for (final exists in [true, false]) {
       testWidgets('metadata header holds the song actions '
           '(Mornye=$mornye, file exists=$exists)', (tester) async {
-        await tester.binding.setSurfaceSize(const Size(393, 852));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
+        _phone(tester);
         if (!exists) {
           messenger.setMockMethodCallHandler(channel, (call) async {
             return switch (call.method) {
@@ -229,16 +237,20 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        // Lyrics a file lacks are asked for once more after a moment.
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle();
 
-        // Play stays where it is; the round actions need the file.
-        expect(find.text('Play'), findsOneWidget);
+        // The round actions need the file. Without it Mornye keeps Play and
+        // Material offers the song again in its place.
+        expect(play, mornye || exists ? findsOneWidget : findsNothing);
         final round = exists ? findsOneWidget : findsNothing;
         expect(findByTooltip('Edit Metadata'), round);
         expect(findByTooltip('Add to queue'), round);
         // Delete is kept to the More menu.
         expect(find.text('Delete'), findsNothing);
 
-        await tester.tap(find.text('Play'));
+        if (play.evaluate().isNotEmpty) await tester.tap(play);
         await tester.pumpAndSettle();
         expect(player.played, hasLength(exists ? 1 : 0));
         if (exists) {
@@ -252,8 +264,7 @@ void main() {
 
     testWidgets('Add to queue takes the song a swipe moved to '
         '(Mornye=$mornye)', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(393, 852));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      _phone(tester);
       final player = _Player();
       LocalLibraryItem song(String id, String title) => LocalLibraryItem(
         id: id,
@@ -305,8 +316,7 @@ void main() {
     testWidgets('Play on a CUE sheet track plays it (Mornye=$mornye)', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(393, 852));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      _phone(tester);
       final player = _Player();
       await tester.pumpWidget(
         ProviderScope(
@@ -336,7 +346,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Play'));
+      await tester.tap(play);
       await tester.pumpAndSettle();
       expect(
         player.played.single.source,

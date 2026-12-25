@@ -148,6 +148,25 @@ class MetadataBarcode extends StatelessWidget {
   );
 }
 
+/// Only the bars, for a white plate of the caller's own.
+class RetailBarcodeBars extends StatelessWidget {
+  const RetailBarcodeBars(this.barcode, {super.key, required this.height});
+
+  final RetailBarcodeData barcode;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: RepaintBoundary(
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: CustomPaint(painter: _BarcodePainter(barcode)),
+      ),
+    ),
+  );
+}
+
 class _BarcodePainter extends CustomPainter {
   final RetailBarcodeData barcode;
 

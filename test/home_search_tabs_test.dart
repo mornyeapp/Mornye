@@ -447,6 +447,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 120));
       await tester.pump();
       expect(find.text('Downloading...'), findsOneWidget);
+      // The menu gives up on its cover's colors.
+      await tester.pump(const Duration(seconds: 6));
       expect(tester.takeException(), isNull);
     });
   }

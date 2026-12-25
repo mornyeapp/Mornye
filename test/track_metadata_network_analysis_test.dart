@@ -9,9 +9,10 @@ import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/audio_analysis_widget.dart';
 import 'package:mornye/widgets/hires_check_card.dart';
+import 'package:mornye/widgets/song_details/song_sound.dart';
 
 import 'support/pump_frames.dart';
-import 'support/tooltip_finder.dart';
+import 'support/song_menu.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -66,8 +67,7 @@ void main() {
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
-        await tester.tap(findByTooltip('Show menu'));
-        await pumpFrames(tester);
+        await openSongTools(tester, settle: pumpFrames);
         if (protocol == NetworkProtocol.http ||
             protocol == NetworkProtocol.subsonic) {
           expect(find.text('Delete'), findsNothing);
@@ -77,11 +77,15 @@ void main() {
           expect(find.text('Re-download'), findsNothing);
         } else {
           expect(find.text('Re-download'), findsWidgets);
-          expect(find.text('Delete'), findsWidgets);
           expect(find.text('Edit Metadata'), findsWidgets);
           // The sidecar saves write beside the song on the NAS.
           expect(find.text('Save Cover Art'), findsWidgets);
           expect(find.text('Save Lyrics (.lrc)'), findsWidgets);
+          if (!mornye) {
+            // Back from the tools to the menu itself.
+            await tester.binding.handlePopRoute();
+            await pumpFrames(tester);
+          }
           await tester.ensureVisible(find.text('Delete').last);
           await tester.pump();
           await tester.tap(find.text('Delete').last);
@@ -94,8 +98,7 @@ void main() {
             findsOneWidget,
           );
           await tester.tap(find.text('Cancel'));
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 500));
+          await pumpFrames(tester);
           expect(find.byType(TrackMetadataScreen), findsOneWidget);
           expect(
             find.textContaining(
@@ -134,6 +137,13 @@ void main() {
           );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
+          if (!mornye) {
+            // One button reads the file for both checks.
+            expect(find.byType(SongSoundSection), findsOneWidget);
+            expect(find.text('Check'), findsOneWidget);
+            await tester.pumpWidget(const SizedBox());
+            return;
+          }
           await tester.scrollUntilVisible(
             find.byType(AudioAnalysisCard),
             300,

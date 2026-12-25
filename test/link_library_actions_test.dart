@@ -34,6 +34,8 @@ import 'package:mornye/utils/audio_conversion_utils.dart';
 
 import 'support/link_fakes.dart';
 import 'support/fixed_settings.dart';
+import 'support/pump_frames.dart';
+import 'support/song_menu.dart';
 import 'support/tooltip_finder.dart';
 
 class _Extensions extends ExtensionNotifier {
@@ -234,9 +236,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      await tester.tap(findByTooltip('Show menu'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await openSongTools(tester, settle: pumpFrames);
       for (final label in [
         'Edit Metadata',
         'Re-enrich',
@@ -245,10 +245,10 @@ void main() {
         'Remove ReplayGain',
         'Save Cover Art',
         'Save Lyrics (.lrc)',
-        'Delete',
+        if (mornye) 'Delete',
       ]) {
         // The same words as the actions on this phone's songs.
-        expect(find.text(label), findsOneWidget);
+        expect(find.text(label), findsOneWidget, reason: label);
       }
       // A download would land on this phone, not beside the computer's file.
       expect(find.text('Re-download'), findsNothing);

@@ -483,6 +483,64 @@ String audioSpectrogramExportBaseName(String filePath, {String? exportName}) {
   return stem.isEmpty ? 'audio' : stem;
 }
 
+/// Renders the spectrogram with its axes and legend, then asks where to
+/// save it: the save panel on desktop, the system file picker on mobile.
+Future<void> saveAudioSpectrogram(
+  BuildContext context, {
+  required ui.Image image,
+  required AudioAnalysisData data,
+  required String filePath,
+  String? exportName,
+  int channel = -1,
+}) async {
+  final l10n = context.l10n;
+  final baseName = audioSpectrogramExportBaseName(
+    filePath,
+    exportName: exportName,
+  );
+  final fileName = channel < 0
+      ? '${baseName}_spectrogram.png'
+      : '${baseName}_spectrogram_ch${channel + 1}.png';
+  // Its owner may dispose the shown image while this still renders.
+  final picture = image.clone();
+  try {
+    final bytes = await renderAudioSpectrogramPng(
+      image: picture,
+      title: baseName,
+      sampleRate: data.sampleRate,
+      duration: data.duration,
+      details: [
+        '${l10n.audioAnalysisSampleRate}: ${data.sampleRate} Hz',
+        '${l10n.audioAnalysisNyquist}: '
+            '${(data.sampleRate / 2000).toStringAsFixed(1)} kHz',
+        if (channel >= 0) l10n.audioAnalysisChannelNumber(channel + 1),
+      ],
+    );
+    final saved = await FilePicker.saveFile(
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: 'image/png',
+      dialogTitle: l10n.audioAnalysisSaveSpectrogram,
+    );
+    if (saved == null || !context.mounted) return;
+    final savedName = saved.scheme == 'file'
+        ? p.basename(saved.toFilePath())
+        : fileName;
+    showAppSnackBar(
+      context,
+      content: Text(l10n.audioAnalysisSpectrogramSaved(savedName)),
+    );
+  } catch (e) {
+    if (!context.mounted) return;
+    showAppSnackBar(
+      context,
+      content: Text(l10n.trackSaveFailed(context.friendlyError(e))),
+    );
+  } finally {
+    picture.dispose();
+  }
+}
+
 /// Draws the spectrogram as the card shows it (axes, grid and the dBFS
 /// legend) under a [title] and a line of [details], and encodes it as PNG.
 /// [scale] multiplies the logical layout into image pixels.

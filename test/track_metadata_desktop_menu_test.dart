@@ -126,6 +126,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Lyrics a file lacks are asked for once more after a moment.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
       await tester.tap(findAppIcon(Icons.more_vert));
       await tester.pumpAndSettle();
       final gate = Completer<String>();

@@ -19795,5 +19795,260 @@
         "type": "String"
       }
     }
+  },
+  "songSound": "Sound",
+  "@songSound": {
+    "description": "Song page: heading over the quality, the drawing of the sound and its numbers"
+  },
+  "songAbout": "About",
+  "@songAbout": {
+    "description": "Song page: heading over the album, the release, the genre and other facts of the song"
+  },
+  "songFile": "File",
+  "@songFile": {
+    "description": "Song page: heading over the facts of the song's file"
+  },
+  "songChecking": "Checking…",
+  "@songChecking": {
+    "description": "Song page: the Check button while the whole file is read"
+  },
+  "songChecked": "Checked",
+  "@songChecked": {
+    "description": "Song page: the Check button once the file was read; a tap reads it again"
+  },
+  "songCheckAgain": "Check again",
+  "@songCheckAgain": {
+    "description": "Song page: hint of the button that says Checked"
+  },
+  "songReaches": "Up to {frequency}",
+  "@songReaches": {
+    "description": "Song page: the highest tone found in the file, such as Up to 21.8 kHz",
+    "placeholders": {
+      "frequency": {
+        "type": "String"
+      }
+    }
+  },
+  "songNothingAbove": "Nothing above {frequency}",
+  "@songNothingAbove": {
+    "description": "Song page: the file holds no sound above this frequency, although it could",
+    "placeholders": {
+      "frequency": {
+        "type": "String"
+      }
+    }
+  },
+  "songNothingAboveReason": "Low bitrates and old recordings sound like this.",
+  "@songNothingAboveReason": {
+    "description": "Song page: line under Nothing above 11 kHz"
+  },
+  "songNormalFor": "Normal for {format}",
+  "@songNormalFor": {
+    "description": "Song page: a check found a lossy file as it should be, such as Normal for MP3",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "songLeavesOut": "{format} leaves out what lies above {frequency}.",
+  "@songLeavesOut": {
+    "description": "Song page: line under Normal for MP3",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      },
+      "frequency": {
+        "type": "String"
+      }
+    }
+  },
+  "songLoudness": "Loudness",
+  "@songLoudness": {
+    "description": "Song page: name of the loudness in LUFS"
+  },
+  "songDynamicRange": "Dynamic range",
+  "@songDynamicRange": {
+    "description": "Song page: name of the distance between loud and quiet, in dB"
+  },
+  "songHighestPeak": "Highest peak",
+  "@songHighestPeak": {
+    "description": "Song page: name of the loudest sample, in dB"
+  },
+  "songNoClipping": "None",
+  "@songNoClipping": {
+    "description": "Song page: value over Clipping when no sample is cut off"
+  },
+  "songClippedSamples": "{count, plural, =1{1 sample} other{{count} samples}}",
+  "@songClippedSamples": {
+    "description": "Song page: value over Clipping, the number of samples cut off",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "songTruePeak": "True peak",
+  "@songTruePeak": {
+    "description": "Song page: name of the highest level between samples, in dBTP"
+  },
+  "songAverageLevel": "Average level (RMS)",
+  "@songAverageLevel": {
+    "description": "Song page: name of the RMS level, in dB"
+  },
+  "songHighestSound": "Highest sound",
+  "@songHighestSound": {
+    "description": "Song page: name of the highest frequency found in the file"
+  },
+  "songHighestPossible": "Highest possible",
+  "@songHighestPossible": {
+    "description": "Song page: name of the highest frequency the sample rate can hold"
+  },
+  "songChannelPeaks": "Peak per channel",
+  "@songChannelPeaks": {
+    "description": "Song page: name of the loudest sample of each channel"
+  },
+  "songBitsInUse": "Bits in use",
+  "@songBitsInUse": {
+    "description": "Song page: name of a value such as 16 of 24, how many bits of each sample carry sound"
+  },
+  "songNumberOfTotal": "{number} of {total}",
+  "@songNumberOfTotal": {
+    "description": "Song page: a place in a row or a part of a whole, such as 2 of 9",
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "songIntact": "Intact",
+  "@songIntact": {
+    "description": "Song page: the sound is what was written when the file was made"
+  },
+  "songMatchesChecksum": "Matches its checksum",
+  "@songMatchesChecksum": {
+    "description": "Song page: line under Intact"
+  },
+  "songAllNumbers": "All numbers",
+  "@songAllNumbers": {
+    "description": "Song page: button that shows every measured number"
+  },
+  "songFewerNumbers": "Fewer numbers",
+  "@songFewerNumbers": {
+    "description": "Song page: button that hides the rarer numbers again"
+  },
+  "songSavePicture": "Save picture",
+  "@songSavePicture": {
+    "description": "Song page: button that saves the spectrogram as an image"
+  },
+  "songCompare": "Compare",
+  "@songCompare": {
+    "description": "Song page: button that compares the file with another version"
+  },
+  "songLyricsLookHint": "Mornye can look for them online.",
+  "@songLyricsLookHint": {
+    "description": "Song page: line under No lyrics found in this file"
+  },
+  "songLyricsLook": "Look online",
+  "@songLyricsLook": {
+    "description": "Song page: button that looks for the lyrics online"
+  },
+  "songLooking": "Looking…",
+  "@songLooking": {
+    "description": "Song page: a button while lyrics or missing details are looked for"
+  },
+  "songNoWords": "This song has no words.",
+  "@songNoWords": {
+    "description": "Song page: line under Instrumental track"
+  },
+  "songLyricsGone": "The lyrics were in the file",
+  "@songLyricsGone": {
+    "description": "Song page: lyrics card while the song's file is missing"
+  },
+  "songLyricsGoneHint": "They come back with it, or look online.",
+  "@songLyricsGoneHint": {
+    "description": "Song page: line under The lyrics were in the file"
+  },
+  "songLyricsInFile": "In the file",
+  "@songLyricsInFile": {
+    "description": "Song page: the lyrics are saved in the song's file"
+  },
+  "songLyricsSave": "Save to file",
+  "@songLyricsSave": {
+    "description": "Song page: button that saves the lyrics into the song's file"
+  },
+  "songPlaceOfTotal": "Song {number} of {total}",
+  "@songPlaceOfTotal": {
+    "description": "Song page: line under the album's name, the song's place on it",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "songPlace": "Song {number}",
+  "@songPlace": {
+    "description": "Song page: line under the album's name when its number of songs is unknown",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "songTempo": "Tempo",
+  "@songTempo": {
+    "description": "Song page: name of the beats per minute"
+  },
+  "songMissing": "Missing: {details}",
+  "@songMissing": {
+    "description": "Song page: details the song lacks, such as Missing: Genre, Label",
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "songFindDetails": "Find them",
+  "@songFindDetails": {
+    "description": "Song page: button that looks for the missing details online"
+  },
+  "songDetailsAdded": "Details added",
+  "@songDetailsAdded": {
+    "description": "Song page: the missing details were found and written, beside Undo"
+  },
+  "songCopied": "Copied",
+  "@songCopied": {
+    "description": "Song page: shown for a moment in place of a fact's name after a tap copied it"
+  },
+  "songDownloadedFrom": "Downloaded from",
+  "@songDownloadedFrom": {
+    "description": "Song page: name of the service the file came from"
+  },
+  "songPageOnline": "The song's page online",
+  "@songPageOnline": {
+    "description": "Song page: line under Open in and a service's name"
+  },
+  "songFileGone": "The file is no longer here",
+  "@songFileGone": {
+    "description": "Song page: title of the notice for a song whose file is missing"
+  },
+  "songFileGoneHint": "It was moved or deleted. The button on the cover downloads it again.",
+  "@songFileGoneHint": {
+    "description": "Song page: line under The file is no longer here"
+  },
+  "songDownloadingAgain": "Downloading it again",
+  "@songDownloadingAgain": {
+    "description": "Song page: title of the notice while the missing file is downloaded"
+  },
+  "songDownloadingAgainHint": "It takes its place in your Library when it is done.",
+  "@songDownloadingAgainHint": {
+    "description": "Song page: line under Downloading it again"
   }
 }

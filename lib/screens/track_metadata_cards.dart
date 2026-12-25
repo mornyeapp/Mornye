@@ -611,16 +611,17 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     return DesktopContextMenuRegion(onContextMenu: rightClick, child: row);
   }
 
+  String _openServiceLabel(AppLocalizations l10n) => switch (_linkedService) {
+    MusicServices.deezer => l10n.trackOpenInDeezer,
+    MusicServices.tidal => l10n.trackOpenInService('Tidal'),
+    MusicServices.qobuz => l10n.trackOpenInService('Qobuz'),
+    MusicServices.spotify => l10n.trackOpenInSpotify,
+    _ => l10n.desktopMenuOpen,
+  };
+
   /// Opens the song in the service its catalog ID belongs to.
   Widget _buildOpenServiceButton(BuildContext context) {
-    final l10n = context.l10n;
-    final label = switch (_linkedService) {
-      MusicServices.deezer => l10n.trackOpenInDeezer,
-      MusicServices.tidal => l10n.trackOpenInService('Tidal'),
-      MusicServices.qobuz => l10n.trackOpenInService('Qobuz'),
-      MusicServices.spotify => l10n.trackOpenInSpotify,
-      _ => l10n.desktopMenuOpen,
-    };
+    final label = _openServiceLabel(context.l10n);
     if (desktopInfoLayout(context)) {
       return SettingsFormPushButton(
         title: label,

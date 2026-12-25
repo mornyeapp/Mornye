@@ -611,6 +611,32 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     }
   }
 
+  /// Looks online for the words. The ones the song has stay where nothing
+  /// better is found.
+  Future<void> _lookForLyrics() async {
+    final (lyrics, raw, source, embedded) = (
+      _lyrics,
+      _rawLyrics,
+      _lyricsSource,
+      _lyricsEmbedded,
+    );
+    final generation = _metadataLoadGeneration;
+    final sourcePath = cleanFilePath;
+    await _fetchLyrics();
+    if (!mounted || !_isCurrentSource(generation, sourcePath)) return;
+    if (lyrics == null || (_lyrics != null && _lyricsError == null)) return;
+    final message = _lyricsError ?? context.l10n.trackLyricsNotAvailable;
+    _setState(() {
+      _lyrics = lyrics;
+      _rawLyrics = raw;
+      _lyricsSource = source;
+      _lyricsEmbedded = embedded;
+      _isInstrumental = false;
+      _lyricsError = null;
+    });
+    _showSnackBarMessage(message);
+  }
+
   Future<void> _embedLyrics() async {
     if (_isEmbedding || _rawLyrics == null || !_fileExists) return;
     if (_isNetworkItem) {

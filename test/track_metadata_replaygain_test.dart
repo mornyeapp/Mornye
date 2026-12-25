@@ -10,7 +10,7 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 
-import 'support/app_icon_finder.dart';
+import 'support/song_menu.dart';
 
 class _History extends DownloadHistoryNotifier {
   _History(this._item);
@@ -134,46 +134,42 @@ void main() {
         hasTags,
       );
       for (final text in [
-        'BPM',
-        '120',
+        'Tempo',
+        '120 BPM',
         'Mood',
         'Calm',
         'ReplayGain Track Gain',
-        'ReplayGain Track Peak',
         'ReplayGain Album Gain',
-        'ReplayGain Album Peak',
-        '-6.20 dB',
-        '0.000000',
+        '\u22126.20 dB',
         '0.00 dB',
-        '1.234567',
       ]) {
         expect(find.text(text), hasTags ? findsOneWidget : findsNothing);
       }
       Future<void> openRemoval() async {
-        await tester.tap(findAppIcon(Icons.more_vert));
-        await tester.pumpAndSettle();
+        await openSongTools(tester);
         expect(find.text('Edit audio file'), findsNothing);
         expect(find.text('Similar songs in Library'), findsNothing);
         expect(find.text('Remove ReplayGain'), findsOneWidget);
         await tester.ensureVisible(find.text('Remove ReplayGain'));
         await tester.tap(find.text('Remove ReplayGain'));
         await tester.pumpAndSettle();
-        expect(find.byType(AppAlertDialog), findsOneWidget);
+        // The menu asks in its own place.
+        expect(find.byType(AppAlertDialog), findsNothing);
+        expect(find.text('Cancel'), findsOneWidget);
       }
 
       await openRemoval();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(edits, 0);
-      if (hasTags) expect(find.text('-6.20 dB'), findsOneWidget);
+      while (find.byKey(const ValueKey('song-menu')).evaluate().isNotEmpty) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      if (hasTags) expect(find.text('\u22126.20 dB'), findsOneWidget);
 
       await openRemoval();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AppDialogAction),
-          matching: find.text('Remove ReplayGain'),
-        ),
-      );
+      await tester.tap(find.text('Remove ReplayGain').last);
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });

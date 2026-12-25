@@ -24,8 +24,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/animation_utils.dart';
-import 'package:mornye/widgets/settings_group.dart' show SettingsGroup;
 import 'package:mornye/widgets/settled_blur.dart';
+import 'package:mornye/widgets/song_details/song_sound.dart';
 
 LocalLibraryItem _track(int number) => LocalLibraryItem(
   id: 'track-$number',
@@ -118,8 +118,9 @@ void main() {
     );
   }
 
-  testWidgets('track details apply the file check once the page is in, '
-      'and keep the blurred backdrop through the rebuild', (tester) async {
+  testWidgets('track details apply the file check once the page is in', (
+    tester,
+  ) async {
     final navigator = await mount(
       tester,
       theme: ThemeData.dark(useMaterial3: true),
@@ -149,24 +150,18 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
-    expect(find.text('File not found'), findsNothing);
-    final backdrop = tester.widget<SettledBlur>(find.byType(SettledBlur)).child;
-    final metadata = find.byType(SettingsGroup).first;
-    final facts = tester.widget<SettingsGroup>(metadata);
+    final gone = find.text('The file is no longer here');
+    expect(gone, findsNothing);
+    final facts = find.byType(SongSoundSection);
     await tester.pump(const Duration(milliseconds: 251));
     expect(
-      ModalRoute.of(tester.element(metadata))!.animation!.isCompleted,
+      ModalRoute.of(tester.element(facts))!.animation!.isCompleted,
       isTrue,
     );
     // Paint the cover's landing before applying the file result.
-    expect(find.text('File not found'), findsNothing);
+    expect(gone, findsNothing);
     await tester.pumpAndSettle();
-    expect(find.text('File not found'), findsOneWidget);
-    expect(tester.widget<SettingsGroup>(metadata), same(facts));
-    expect(
-      tester.widget<SettledBlur>(find.byType(SettledBlur)).child,
-      same(backdrop),
-    );
+    expect(gone, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -338,12 +333,14 @@ void main() {
   );
 
   for (final downloaded in [false, true]) {
-    testWidgets('Material album keeps its blur until the artwork changes '
-        '(downloaded=$downloaded)', (tester) async {
+    testWidgets('Material album on its side keeps its blur until the artwork '
+        'changes (downloaded=$downloaded)', (tester) async {
       final navigator = await mount(
         tester,
         theme: ThemeData.dark(useMaterial3: true),
       );
+      // An upright phone has the large cover instead.
+      tester.view.physicalSize = const Size(1000, 440);
       final result = Completer<List<LocalLibraryItem>>();
       Future<List<LocalLibraryItem>> loadTracks() => result.future;
       var cover = 'cover.jpg';

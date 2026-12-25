@@ -42,7 +42,10 @@ class CollectionHero extends StatefulWidget {
     required this.title,
     required this.picture,
     this.titlePlaceholder,
+    this.titleBuilder,
+    this.titleEnd = 0,
     this.barTitle,
+    this.barLeading,
     this.subtitle,
     this.meta,
     this.portrait,
@@ -60,8 +63,18 @@ class CollectionHero extends StatefulWidget {
   final Widget Function(BuildContext context, double side) picture;
   final Widget? titlePlaceholder;
 
+  /// Draws the title itself, at the size and on the lines found for it.
+  final Widget Function(BuildContext context, TextStyle style, int lines)?
+  titleBuilder;
+
+  /// Room [titleBuilder] needs after the title's words, as for a badge.
+  final double titleEnd;
+
   /// Replaces the title in the bar, as a selection's count does.
   final String? barTitle;
+
+  /// Stands after the back button of a page with its songs beside the cover.
+  final Widget? barLeading;
   final Widget? subtitle;
   final Widget? meta;
 
@@ -197,7 +210,7 @@ class _CollectionHeroState extends State<CollectionHero>
           text: widget.title,
           style: base.copyWith(fontSize: size, letterSpacing: size * -0.02),
         )
-        ..layout(maxWidth: math.max(0, width));
+        ..layout(maxWidth: math.max(0, width - widget.titleEnd));
       return !painter.didExceedMaxLines;
     }
 
@@ -312,8 +325,40 @@ class _CollectionHeroState extends State<CollectionHero>
       fontSize: HeroMetrics.dockedTitleSize,
       letterSpacing: -0.2,
     );
+    Widget words(TextStyle style, int lines, String text) =>
+        widget.titleBuilder?.call(context, style, lines) ??
+        Text(
+          text,
+          maxLines: lines,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        );
     final actions = widget.actions;
     final leading = widget.leading;
+    final backSlot = SizedBox(
+      width: BarBackButton.slotWidth(context),
+      // Loose, so the button keeps its circle.
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: leading == null
+            ? BarBackButton(
+                scheme: scheme,
+                onPressed: () => Navigator.pop(context),
+                leavesPage: true,
+              )
+            : Padding(
+                padding: EdgeInsetsDirectional.only(start: edge),
+                // A page may center it for the slot of an app bar.
+                child: UnconstrainedBox(
+                  child: AppIconButtonTone(
+                    style: barControlStyle(scheme),
+                    child: leading,
+                  ),
+                ),
+              ),
+      ),
+    );
     final bar = barActions(context, widget.barActions, scheme: scheme);
     final field = widget.barField;
     return HeaderPalette(
@@ -339,20 +384,17 @@ class _CollectionHeroState extends State<CollectionHero>
               placeholder ??
               Semantics(
                 header: true,
-                child: Text(
-                  widget.title,
-                  maxLines: title.lines,
-                  overflow: TextOverflow.ellipsis,
-                  style: title.style,
-                ),
+                child: words(title.style, title.lines, widget.title),
               ),
-          if (barTitle != null || !stays && !travels && placeholder == null)
+          if (barTitle != null)
             HeroSlot.barTitle: Text(
-              barTitle ?? widget.title,
+              barTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: barStyle,
-            ),
+            )
+          else if (!stays && !travels && placeholder == null)
+            HeroSlot.barTitle: words(barStyle, 1, widget.title),
           if (widget.subtitle != null || widget.meta != null)
             HeroSlot.details: scope(HeroPlace.details, _details(theme)),
           if (actions != null) ...{
@@ -362,30 +404,13 @@ class _CollectionHeroState extends State<CollectionHero>
               RepaintBoundary(child: actions),
             ),
           },
-          HeroSlot.leading: SizedBox(
-            width: BarBackButton.slotWidth(context),
-            // Loose, so the button keeps its circle.
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              heightFactor: 1,
-              child: leading == null
-                  ? BarBackButton(
-                      scheme: scheme,
-                      onPressed: () => Navigator.pop(context),
-                      leavesPage: true,
-                    )
-                  : Padding(
-                      padding: EdgeInsetsDirectional.only(start: edge),
-                      // A page may center it for the slot of an app bar.
-                      child: UnconstrainedBox(
-                        child: AppIconButtonTone(
-                          style: barControlStyle(scheme),
-                          child: leading,
-                        ),
-                      ),
-                    ),
-            ),
-          ),
+          HeroSlot.leading: stays && widget.barLeading != null
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [backSlot, widget.barLeading!],
+                )
+              : backSlot,
           if (bar != null || field != null)
             HeroSlot.trailing: scope(
               HeroPlace.bar,

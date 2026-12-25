@@ -33,6 +33,7 @@ final _item = LocalLibraryItem(
   trackName: 'Night Drive',
   artistName: 'Some Band',
   albumName: 'Far Roads',
+  genre: 'Dream pop',
   scannedAt: DateTime(2026),
 );
 
@@ -154,8 +155,10 @@ void main() {
         desktop: desktop,
         theme: ThemeData.dark(useMaterial3: true),
       );
+      await tester.ensureVisible(find.text('Dream pop'));
+      await tester.pump();
       final gesture = await tester.startGesture(
-        tester.getCenter(find.text('Track name')),
+        tester.getCenter(find.text('Dream pop')),
         kind: PointerDeviceKind.mouse,
         buttons: kSecondaryMouseButton,
       );

@@ -566,6 +566,9 @@ void main() {
           // Details wait a moment for the picture inside the file.
           await tester.pump(const Duration(milliseconds: 300));
           await tester.pumpAndSettle();
+          // Lyrics a file lacks are asked for once more after a moment.
+          await tester.pump(const Duration(seconds: 6));
+          await tester.pumpAndSettle();
           final details = tester.widget<TrackMetadataScreen>(
             find.byType(TrackMetadataScreen),
           );

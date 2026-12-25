@@ -14,7 +14,7 @@ import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 
-import 'support/app_icon_finder.dart';
+import 'support/song_menu.dart';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -179,8 +179,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(findAppIcon(Icons.more_vert));
-      await tester.pumpAndSettle();
+      await openSongTools(tester);
       expect(find.text('Edit audio file'), findsNothing);
       expect(find.text('Similar songs in Library'), findsNothing);
       await tester.ensureVisible(find.text('Edit Metadata'));

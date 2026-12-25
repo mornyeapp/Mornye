@@ -10,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/song_details/song_words.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -17,11 +19,17 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
-  for (final fallbackExplicit in [false, true]) {
+  for (final (mornye, fallbackExplicit) in [
+    (false, false),
+    (false, true),
+    (true, true),
+  ]) {
+    final look = mornye ? 'Fetch from Online' : 'Look online';
+    final save = mornye ? 'Embed Lyrics' : 'Save to file';
     for (final fileExplicit in <bool?>[true, false, null]) {
       testWidgets(
         'lyrics embed preserves tags with fallback explicit=$fallbackExplicit '
-        'and file explicit=$fileExplicit',
+        'and file explicit=$fileExplicit (Mornye=$mornye)',
         (tester) async {
           SharedPreferences.setMockInitialValues({});
           tester.view.physicalSize = const Size(1000, 2400);
@@ -103,6 +111,7 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               child: MaterialApp(
+                theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
                 supportedLocales: AppLocalizations.supportedLocales,
                 home: TrackMetadataScreen(
@@ -122,34 +131,47 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text('Fetch from Online'));
-          await tester.tap(find.text('Fetch from Online'));
+          // Lyrics a file lacks are asked for once more after a moment.
+          await tester.pump(const Duration(seconds: 6));
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text(look));
+          await tester.tap(find.text(look));
           await tester.pumpAndSettle();
           expect(find.text('Fresh online lyrics'), findsOneWidget);
-          // The box spans the card, not just the longest line, so its
-          // scrollbar sits at the card's edge.
-          final lyricsBox = find.ancestor(
-            of: find.text('Fresh online lyrics'),
-            matching: find.byType(Scrollbar),
-          );
-          final titleRow = find
-              .ancestor(
-                of: find.text('Lyrics').last,
-                matching: find.byType(Row),
-              )
-              .first;
-          expect(
-            tester.getSize(lyricsBox).width,
-            moreOrLessEquals(tester.getSize(titleRow).width, epsilon: 1),
-          );
-          await tester.ensureVisible(find.text('Embed Lyrics'));
+          if (mornye) {
+            // The box spans the card, not just the longest line, so its
+            // scrollbar sits at the card's edge.
+            final lyricsBox = find.ancestor(
+              of: find.text('Fresh online lyrics'),
+              matching: find.byType(Scrollbar),
+            );
+            final titleRow = find
+                .ancestor(
+                  of: find.text('Lyrics').last,
+                  matching: find.byType(Row),
+                )
+                .first;
+            expect(
+              tester.getSize(lyricsBox).width,
+              moreOrLessEquals(tester.getSize(titleRow).width, epsilon: 1),
+            );
+          } else {
+            await tester.tap(find.text('Fresh online lyrics'));
+            await tester.pumpAndSettle();
+          }
+          await tester.ensureVisible(find.text(save));
           // Start the file work outside the fake clock so its cleanup can finish.
           await tester.runAsync(() async {
-            await tester.tap(find.text('Embed Lyrics'));
+            await tester.tap(find.text(save));
             for (var i = 0; i < 100 && embedArguments == null; i++) {
               await Future<void>.delayed(const Duration(milliseconds: 10));
             }
-            await Future<void>.delayed(const Duration(milliseconds: 50));
+            // A spinner turns until the working copy is gone again.
+            for (var i = 0; i < 40; i++) {
+              await tester.pump(const Duration(milliseconds: 50));
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+              if (!tester.binding.hasScheduledFrame) break;
+            }
           });
           await tester.pumpAndSettle();
           expect(embedArguments, isNotNull);
@@ -350,21 +372,31 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Fetch from Online'));
-        await tester.tap(find.text('Fetch from Online'));
+        // Lyrics a file lacks are asked for once more after a moment.
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Look online'));
+        await tester.tap(find.text('Look online'));
         if (embed) {
           await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text('Embed Lyrics'));
-          await tester.tap(find.text('Embed Lyrics'));
+          await tester.tap(find.text('A line of the first song'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Save to file'));
         }
         await tester.pump();
         expect(started, isTrue);
+        if (embed) {
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
 
         await tester.fling(
           find.byType(TrackMetadataScreen),
           const Offset(-400, 0),
           1500,
         );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 6));
         await tester.pumpAndSettle();
         expect(find.text('Second song'), findsWidgets);
         expect(find.text('No lyrics found in this file'), findsOneWidget);
@@ -373,7 +405,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(written, embed ? [items.first.filePath] : isEmpty);
         expect(find.text('A line of the first song'), findsNothing);
-        expect(find.text('Embed Lyrics'), findsNothing);
+        expect(find.byType(SongWordsSheet), findsNothing);
         expect(find.text('No lyrics found in this file'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
