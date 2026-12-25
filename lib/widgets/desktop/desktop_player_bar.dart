@@ -124,11 +124,14 @@ class DesktopPlayerBar extends ConsumerWidget {
           : islandHeight + islandMargin) +
       12;
 
-  /// Width of the Mornye capsule in a content pane [paneWidth] wide: a fixed
-  /// 700, as the reference app's edge to edge, never closer than 12 to the
-  /// pane's sides.
+  /// The widest the Mornye capsule grows, as the reference app's edge to
+  /// edge.
+  static const double mornyeWidth = 700;
+
+  /// Width of the Mornye capsule in a content pane [paneWidth] wide, never
+  /// closer than 12 to the pane's sides.
   static double floatingWidth(double paneWidth) =>
-      math.min(700.0, math.max(0.0, paneWidth - 24));
+      math.min(mornyeWidth, math.max(0.0, paneWidth - 24));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

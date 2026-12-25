@@ -199,8 +199,8 @@ class _TransientSnackBar extends SnackBar {
   }
 }
 
-/// The room a computer's floating Material player takes at the bottom of the
-/// window; messages float above it.
+/// The room a computer's floating player takes at the bottom of the window;
+/// messages float above it.
 final messageLift = ValueNotifier<double>(0);
 
 /// How far that player's pane keeps from the window's edges; messages stand
@@ -281,6 +281,9 @@ class _PlacedSnackBarState extends State<_PlacedSnackBar> {
             _moving(context, _overPane(context, _asBoard(context))),
           ),
         )
+      // A computer's glass message keeps its look and stands over the player.
+      : isDesktopPlatform && !_inSheet
+      ? _abovePlayer(context, _overPane(context, widget.shown))
       : widget.shown;
 
   /// While a song row holds the player, the message stands in the place its

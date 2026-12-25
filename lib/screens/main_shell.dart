@@ -85,7 +85,11 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
-    show desktopMiniPlayerOpen, desktopPlayerTucked, setDesktopMiniPlayer;
+    show
+        DesktopPlayerBar,
+        desktopMiniPlayerOpen,
+        desktopPlayerTucked,
+        setDesktopMiniPlayer;
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -1531,10 +1535,11 @@ class _MainShellState extends ConsumerState<MainShell>
             builder: (context, pane, child) => FloatingChromeFrame(
               start: pane.start,
               end: pane.end,
-              maxWidth: mornye
-                  ? null
-                  : FloatingChrome.computerWidth +
-                        2 * FloatingChrome.sideMargin,
+              maxWidth:
+                  (mornye
+                      ? DesktopPlayerBar.mornyeWidth
+                      : FloatingChrome.computerWidth) +
+                  2 * FloatingChrome.sideMargin,
               child: child!,
             ),
             child: Scaffold(

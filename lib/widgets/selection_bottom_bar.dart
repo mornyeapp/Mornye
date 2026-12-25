@@ -127,7 +127,8 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return 0;
     final bar = _barKey.currentContext?.findRenderObject();
     if (bar is! RenderBox || !bar.hasSize) return 0;
-    if (widget.bottomBarKey == null && materialRefreshedLayout(context)) {
+    if (widget.bottomBarKey == null &&
+        (isDesktopPlatform || materialRefreshedLayout(context))) {
       // A computer's toolbar stands above the player, as messages do.
       return math.max(0, bar.size.height - messageLift.value);
     }

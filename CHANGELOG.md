@@ -68,7 +68,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Song titles on busy covers**: In the Material style with the full screen cover, the title and artist in the player could disappear into the picture behind them. The cover now blends into the page's color just above the title, so the text stays readable on any cover, in the light and dark theme.
 - **Leaving a search with Back**: On Android, Back took you out of the results but left your words in the search field, with "No results" below them. Back now clears the field too.
-- **Messages beside the sidebar**: On computers in the Material style, a short message such as "Added to queue" stretched over the whole window and covered the sidebar. It now has the width of the player and stands just above it.
+- **Messages beside the sidebar**: On computers, a short message such as "Added to queue" stretched over the whole window and covered the sidebar, and in the Mornye style the player too. In both styles it now has the width of the player and stands just above it.
 - **Songs you have not downloaded yet**: On computers, *Show details* in the right-click menu of such a song in Loved or a playlist started its download. The menu now says *Download* there, and for several songs at once it tells how many are missing.
 - **Popular songs with large text**: On online artist pages, large text cut off the last rows of *Popular*. All five now have room.
 - **Artists listed once in the Library**: In 5.6.0, songs by several artists made extra entries such as "Ana, Ben" beside Ana. Each artist is now listed once again, with the shared albums and songs on their page. Compilations stay under *Various Artists* instead of adding every singer on them.

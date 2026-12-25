@@ -543,9 +543,92 @@ bool _underWindowButtons(BuildContext context) =>
     desktopOwnTitleBarFor(context) &&
     Directionality.of(context) == TextDirection.rtl;
 
+/// Tells messages how high to float over the pane's bottom edge, where it
+/// lies, and how far the pane is from the window's sides.
+class _MessageRoom extends StatefulWidget {
+  const _MessageRoom({required this.lift, required this.end});
+
+  /// The room the floating player and the window's bottom bar take.
+  final double lift;
+
+  /// What an inspector over the pane takes from the player.
+  final double end;
+
+  @override
+  State<_MessageRoom> createState() => _MessageRoomState();
+}
+
+class _MessageRoomState extends State<_MessageRoom> {
+  static const _wholeWindow = (start: 0.0, end: 0.0);
+
+  /// The pane's width as last measured.
+  double? _width;
+
+  @override
+  void initState() {
+    super.initState();
+    desktopNowPlayingOpen.addListener(_report);
+    _report();
+  }
+
+  @override
+  void didUpdateWidget(_MessageRoom oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.lift != oldWidget.lift || widget.end != oldWidget.end) {
+      _report();
+    }
+  }
+
+  @override
+  void dispose() {
+    desktopNowPlayingOpen.removeListener(_report);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      messageLift.value = 0;
+      messagePane.value = _wholeWindow;
+    });
+    super.dispose();
+  }
+
+  /// After the frame, since a message on screen follows the value.
+  void _report() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    // Now Playing covers the player with the rest of the window.
+    final covered = desktopNowPlayingOpen.value;
+    messageLift.value = covered ? 0 : widget.lift;
+    messagePane.value = covered ? _wholeWindow : _paneInWindow();
+  });
+
+  /// The pane against the shell's Scaffold, which shows the messages.
+  ({double start, double end}) _paneInWindow() {
+    final pane = context.findRenderObject();
+    final window = context
+        .findAncestorStateOfType<ScaffoldState>()
+        ?.context
+        .findRenderObject();
+    if (pane is! RenderBox || window is! RenderBox || !pane.hasSize) {
+      return _wholeWindow;
+    }
+    final left = pane.localToGlobal(Offset.zero, ancestor: window).dx;
+    final right = window.size.width - left - pane.size.width;
+    return Directionality.of(context) == TextDirection.rtl
+        ? (start: right, end: left + widget.end)
+        : (start: left, end: right + widget.end);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth != _width) {
+        _width = constraints.maxWidth;
+        _report();
+      }
+      return const SizedBox.shrink();
+    },
+  );
+}
+
 /// The Material island over the bottom of the pane. It rises into place on
-/// the surface spring and drops away on M3's standard accelerate curve, and
-/// messages float above it meanwhile.
+/// the surface spring and drops away on M3's standard accelerate curve.
 class _IslandPresence extends StatefulWidget {
   const _IslandPresence({
     required this.shown,
@@ -571,49 +654,8 @@ class _IslandPresenceState extends State<_IslandPresence>
   );
 
   @override
-  void initState() {
-    super.initState();
-    desktopNowPlayingOpen.addListener(_liftMessages);
-    _liftMessages();
-  }
-
-  /// After the frame, since a message on screen follows the value.
-  void _liftMessages() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!mounted) return;
-    // Now Playing covers the island with the rest of the window.
-    final covered = desktopNowPlayingOpen.value;
-    messageLift.value = covered
-        ? 0
-        : widget.bottom +
-              (widget.shown ? DesktopPlayerBar.insetOf(context) : 0);
-    messagePane.value = covered ? _wholeWindow : _paneInWindow();
-  });
-
-  static const _wholeWindow = (start: 0.0, end: 0.0);
-
-  /// The pane against the shell's Scaffold, which shows the messages.
-  ({double start, double end}) _paneInWindow() {
-    final pane = context.findRenderObject();
-    final window = context
-        .findAncestorStateOfType<ScaffoldState>()
-        ?.context
-        .findRenderObject();
-    if (pane is! RenderBox || window is! RenderBox || !pane.hasSize) {
-      return _wholeWindow;
-    }
-    final left = pane.localToGlobal(Offset.zero, ancestor: window).dx;
-    final right = window.size.width - left - pane.size.width;
-    return Directionality.of(context) == TextDirection.rtl
-        ? (start: right, end: left)
-        : (start: left, end: right);
-  }
-
-  @override
   void didUpdateWidget(_IslandPresence oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.shown != oldWidget.shown || widget.bottom != oldWidget.bottom) {
-      _liftMessages();
-    }
     if (widget.shown == oldWidget.shown) return;
     if (widget.shown) {
       final motion = AppMotion.surface(context);
@@ -631,43 +673,27 @@ class _IslandPresenceState extends State<_IslandPresence>
 
   @override
   void dispose() {
-    desktopNowPlayingOpen.removeListener(_liftMessages);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      messageLift.value = 0;
-      messagePane.value = _wholeWindow;
-    });
     _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      if (constraints.maxWidth != _width) {
-        _width = constraints.maxWidth;
-        _liftMessages();
-      }
-      return AnimatedBuilder(
-        animation: _controller,
-        child: widget.child,
-        builder: (context, island) {
-          final value = _controller.value;
-          if (value == 0) return const SizedBox.shrink();
-          // It slides out past the window's edge, shadow and all.
-          return Transform.translate(
-            offset: Offset(
-              0,
-              (1 - value) * (DesktopPlayerBar.insetOf(context) + widget.bottom),
-            ),
-            child: island,
-          );
-        },
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: widget.child,
+    builder: (context, island) {
+      final value = _controller.value;
+      if (value == 0) return const SizedBox.shrink();
+      // It slides out past the window's edge, shadow and all.
+      return Transform.translate(
+        offset: Offset(
+          0,
+          (1 - value) * (DesktopPlayerBar.insetOf(context) + widget.bottom),
+        ),
+        child: island,
       );
     },
   );
-
-  /// The pane's width as last measured.
-  double? _width;
 }
 
 /// How far the computer's Now Playing has opened, from 0 (closed) to 1
@@ -1051,10 +1077,20 @@ class _DesktopContentArea extends StatelessWidget {
     final mornye = context.isMornye;
     Widget buildContent(bool beside) {
       final motion = desktopInspectorMotion(context);
+      final inspectorRoom = mornye && beside && panel != null
+          ? mornyeGlassInspectorWidth
+          : 0.0;
       final stack = Stack(
         fit: StackFit.expand,
         children: [
           pages,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 0,
+            child: _MessageRoom(lift: playerInset, end: inspectorRoom),
+          ),
           if (mornye && showPlayer)
             Positioned(
               left: 0,
@@ -1067,9 +1103,7 @@ class _DesktopContentArea extends StatelessWidget {
                     ? Duration.zero
                     : motion.duration,
                 curve: motion.curve,
-                padding: EdgeInsetsDirectional.only(
-                  end: beside && panel != null ? mornyeGlassInspectorWidth : 0,
-                ),
+                padding: EdgeInsetsDirectional.only(end: inspectorRoom),
                 child: LayoutBuilder(
                   builder: (context, constraints) => Center(
                     child: SizedBox(

@@ -9,6 +9,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show ExpressiveNavigationRail, FloatingChrome, FloatingChromeFrame;
+import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:mornye/widgets/motion/eased_place.dart';
 
 /// A shell whose bottom chrome takes its room at once, as the floating mini
@@ -229,6 +230,29 @@ void main() {
       expect(message.center.dx, moreOrLessEquals(start + pane / 2));
     });
   }
+
+  testWidgets('a computer keeps the Mornye message over its pane', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pumpShell(
+      tester,
+      mornye: true,
+      size: const Size(1280, 820),
+      frame: (start: 208, maxWidth: 700 + 2 * FloatingChrome.sideMargin),
+    );
+    final message = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Saved'),
+            matching: find.byType(MornyeGlassPanel),
+          )
+          .first,
+    );
+    expect(message.width, moreOrLessEquals(700));
+    expect(message.center.dx, moreOrLessEquals(208 + (1280 - 208) / 2));
+  });
 
   testWidgets('a phone message is as wide as the chrome', (tester) async {
     await _pumpShell(tester);

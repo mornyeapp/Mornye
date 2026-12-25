@@ -1962,25 +1962,59 @@ void main() {
       );
     });
 
-    testWidgets('the pane tells messages how far it is from the window', (
-      tester,
-    ) async {
-      addTearDown(() => desktopInspectorPanel.value = null);
-      await pumpShell(tester, mornye: false, width: 1400);
-      void matches() {
-        final page = tester.getRect(contentPage());
-        expect(messagePane.value.start, closeTo(page.left, 1));
-        expect(messagePane.value.end, closeTo(1400 - page.right, 1));
-      }
-
-      matches();
-      expect(messagePane.value.start, greaterThan(0));
-      expect(messagePane.value.end, lessThan(1));
-      desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+    testWidgets('a Mornye message floats above the capsule', (tester) async {
+      late BuildContext page;
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1280,
+        body: Builder(
+          builder: (context) {
+            page = context;
+            return const Center(child: Text('content'));
+          },
+        ),
+      );
+      showAppSnackBar(page, content: const Text('a message'));
       await tester.pumpAndSettle();
-      matches();
-      expect(messagePane.value.end, greaterThan(200));
+      final message = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('a message'),
+              matching: find.byType(MornyeGlassPanel),
+            )
+            .first,
+      );
+      final capsule = tester.getRect(find.byType(DesktopPlayerBar));
+      expect(message.bottom, lessThan(capsule.top));
+      expect(message.bottom, greaterThan(capsule.top - 40));
     });
+
+    for (final mornye in [false, true]) {
+      testWidgets(
+        'the pane tells messages how far it is from the window ($mornye)',
+        (tester) async {
+          addTearDown(() => desktopInspectorPanel.value = null);
+          await pumpShell(tester, mornye: mornye, width: 1400);
+          // The player keeps to the middle of the room messages get.
+          void matches() {
+            final player = mornye
+                ? tester.getRect(find.byType(DesktopPlayerBar))
+                : tester.getRect(contentPage());
+            final (:start, :end) = messagePane.value;
+            expect((start + 1400 - end) / 2, closeTo(player.center.dx, 1));
+          }
+
+          matches();
+          expect(messagePane.value.start, greaterThan(0));
+          expect(messagePane.value.end, lessThan(1));
+          desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+          await tester.pumpAndSettle();
+          matches();
+          expect(messagePane.value.end, greaterThan(200));
+        },
+      );
+    }
 
     testWidgets('idle player bar stays in place with disabled controls', (
       tester,
