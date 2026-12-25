@@ -2819,11 +2819,15 @@ class PlatformBridge {
     );
   }
 
+  /// The home feed of [extensionId], or with [section] the one page behind it
+  /// that a section's `more` or a mood's id names. The layouts sent along are
+  /// the ones an extension must not use without being asked.
   static Future<Map<String, dynamic>?> getExtensionHomeFeed(
     String extensionId, {
     bool cancelPrevious = false,
+    String? section,
   }) async {
-    final cacheKey = 'homeFeed:${extensionId.trim()}';
+    final cacheKey = ['homeFeed:${extensionId.trim()}', ?section].join('\n');
     final inFlight = _homeFeedInFlight[cacheKey];
     if (inFlight != null) {
       if (!cancelPrevious) {
@@ -2839,6 +2843,10 @@ class PlatformBridge {
         final result = await _channel.invokeMethod('getExtensionHomeFeed', {
           'extension_id': extensionId,
           'request_id': requestId,
+          'options': jsonEncode({
+            'layouts': const ['moods'],
+            'section': ?section,
+          }),
         });
         return await _decodeNullableMapResultAsync(
           result,

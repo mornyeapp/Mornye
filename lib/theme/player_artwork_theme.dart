@@ -37,6 +37,7 @@ class PlayerArtworkTheme extends StatefulWidget {
     required this.artUri,
     required this.child,
     this.previewUri,
+    this.color,
     this.fadesSurfaceOnly = false,
     this.background = _surfaceOf,
     this.animates = true,
@@ -49,6 +50,9 @@ class PlayerArtworkTheme extends StatefulWidget {
   /// A smaller copy of the artwork that was already on screen. Its scheme, if
   /// known, stands in until [artUri]'s is there, and stays if that one fails.
   final String? previewUri;
+
+  /// What the page takes its colours from while it has no [artUri].
+  final Color? color;
 
   final Widget child;
 
@@ -141,7 +145,11 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
   @override
   void didUpdateWidget(PlayerArtworkTheme oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.artUri != widget.artUri) _sync();
+    if (oldWidget.artUri != widget.artUri) {
+      _sync();
+    } else if (oldWidget.color != widget.color && _source == null) {
+      _moveTo(_plain, animate: _onScreen);
+    }
     if (oldWidget.animates != widget.animates) _readVisibility();
   }
 
@@ -163,7 +171,7 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
     _brightness = brightness;
     final generation = ++_generation;
     if (source == null) {
-      _moveTo(null, animate: animate);
+      _moveTo(_plain, animate: animate);
       return;
     }
     final palette = PlayerArtworkTheme._palette;
@@ -178,6 +186,15 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
           onError: (Object _) => _resolved(generation, _preview),
         );
   }
+
+  /// The scheme of [PlayerArtworkTheme.color], for a page without a cover.
+  ColorScheme? get _plain => switch (widget.color) {
+    final color? => ColorScheme.fromSeed(
+      seedColor: color,
+      brightness: Theme.of(context).brightness,
+    ),
+    null => null,
+  };
 
   ColorScheme? get _preview {
     final source = coverImageSource(widget.previewUri);

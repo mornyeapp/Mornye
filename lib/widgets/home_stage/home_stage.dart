@@ -49,6 +49,53 @@ class StageNow {
 /// The picture Play is pressed on, for a cover that flies from it.
 typedef StageLift = ({GlobalKey source, double radius, StageCover cover});
 
+/// What the stage's one button does where that is not Play or Pause.
+@immutable
+class StageAction {
+  const StageAction({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onColor,
+    this.progress,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color onColor;
+
+  /// How far what it asked for has come in: the button fills with it.
+  final double? progress;
+}
+
+/// The place of a picture that draws its own face.
+class StageView {
+  const StageView._(this._slot, this._stage);
+
+  final _Slot _slot;
+  final _Stage _stage;
+
+  /// Tells of every move of the stage.
+  Listenable get moves => _stage;
+
+  StageForm get form => _stage.form;
+
+  /// The width of the large picture, which a face is laid out at.
+  double get frontWidth => _stage.frontWidth;
+
+  /// How much of the picture is seen now, from its leading edge.
+  double get width => math.max(0, _slot.width.value);
+
+  /// 1 for the large picture, 0 for a strip.
+  double get front => _slot.front.value.clamp(0.0, 1.0);
+
+  double get hover => _slot.hover.value;
+
+  /// Goes on the square a cover may fly from.
+  GlobalKey get lift => _slot.lift;
+}
+
 /// One picture of the stage: something to play.
 @immutable
 class StagePick {
@@ -64,6 +111,8 @@ class StagePick {
     this.loading = false,
     this.now,
     this.onMenu,
+    this.face,
+    this.action,
   });
 
   final String id;
@@ -90,6 +139,12 @@ class StagePick {
   /// Opens its menu at a place on the screen, or at the picture itself.
   final void Function(BuildContext context, Offset? position)? onMenu;
 
+  /// Draws the picture and its words in place of the stage.
+  final Widget Function(BuildContext context, StageView view)? face;
+
+  /// What its button does when that is not Play.
+  final StageAction? action;
+
   bool get playing => now?.playing ?? false;
 
   /// Shows its one cover to the edges.
@@ -100,12 +155,20 @@ class StagePick {
 /// strips, and one Play for whichever is in front. A swipe, a click or an
 /// arrow key turns to another picture; Play stays where it is.
 class HomeStage extends StatefulWidget {
-  const HomeStage({super.key, required this.picks, this.onFront});
+  const HomeStage({
+    super.key,
+    required this.picks,
+    this.onFront,
+    this.formOf = StageForm.of,
+  });
 
   final List<StagePick> picks;
 
   /// Another picture has settled in front.
   final ValueChanged<StagePick>? onFront;
+
+  /// How the stage divides a width.
+  final StageForm Function(double width, {double textScale}) formOf;
 
   /// How tall the stage is on a page [width] wide, with what Play hangs out
   /// of it.
@@ -326,8 +389,10 @@ class _HomeStageState extends State<HomeStage>
       slot.turn.follow(turns);
       moves |= turns;
     }
-    _stage.playTurn.follow((_nearest?.pick.playing ?? false) && !still);
-    _move(moves);
+    final pick = _nearest?.pick;
+    final comesIn = pick?.action?.progress != null;
+    _stage.playTurn.follow(((pick?.playing ?? false) || comesIn) && !still);
+    _move(moves || (comesIn && !still));
   }
 
   void _move(bool moves) {
@@ -634,12 +699,13 @@ class _HomeStageState extends State<HomeStage>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final form = StageForm.of(
+          final form = widget.formOf(
             width,
             textScale: HomeStage._textScaleOf(context),
           );
           if (width != _stage.width ||
               form.height != _stage.form.height ||
+              !listEquals(form.strips, _stage.form.strips) ||
               _told == null) {
             _stage
               ..width = width
@@ -741,11 +807,16 @@ class _HomeStageState extends State<HomeStage>
                     ),
                   _StagePlay(
                     stage: _stage,
-                    label: pick.playing ? l10n.actionPause : l10n.tooltipPlay,
+                    label:
+                        pick.action?.label ??
+                        (pick.playing ? l10n.actionPause : l10n.tooltipPlay),
                     of: pick.title,
                     playing: pick.playing,
                     loading: pick.loading,
-                    turns: _moving && pick.playing,
+                    turns:
+                        _moving &&
+                        (pick.playing || pick.action?.progress != null),
+                    action: pick.action,
                     onPressed: pick.loading ? null : () => _play(front),
                   ),
                 ],
@@ -921,7 +992,8 @@ class _Picture extends StatelessWidget {
         ? pick.details
         : [now!.song!, ?now.artist].join(', ');
     Widget picture = PlayerArtworkTheme(
-      artUri: pick.tint,
+      // A face of its own brings its own colours.
+      artUri: pick.face == null ? pick.tint : null,
       animates: false,
       child: _PictureFace(
         slot: slot,
@@ -1006,17 +1078,32 @@ class _PictureFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final face =
+        slot.pick.face?.call(context, StageView._(slot, stage)) ??
+        _face(context, scheme);
+    if (!ringed) return face;
+    return CustomPaint(
+      foregroundPainter: _RingPainter(
+        stage: stage,
+        slot: slot,
+        color: scheme.primary,
+        mirrored: Directionality.of(context) == TextDirection.rtl,
+      ),
+      child: face,
+    );
+  }
+
+  Widget _face(BuildContext context, ColorScheme scheme) {
     final pick = slot.pick;
     final form = stage.form;
     final whole = pick.whole;
-    final mirrored = Directionality.of(context) == TextDirection.rtl;
     final field = whole ? scheme.primaryContainer : stageField(scheme);
     final sides = _sides(
       form,
       stage.frontWidth,
       whole ? 0 : pick.covers.length,
     );
-    final face = ColoredBox(
+    return ColoredBox(
       color: field,
       child: Flow(
         clipBehavior: Clip.none,
@@ -1024,7 +1111,7 @@ class _PictureFace extends StatelessWidget {
           slot: slot,
           stage: stage,
           sides: sides,
-          mirrored: mirrored,
+          mirrored: Directionality.of(context) == TextDirection.rtl,
           kick: kick,
         ),
         children: [
@@ -1046,16 +1133,6 @@ class _PictureFace extends StatelessWidget {
           _Words(pick: pick, details: details, whole: whole, form: form),
         ],
       ),
-    );
-    if (!ringed) return face;
-    return CustomPaint(
-      foregroundPainter: _RingPainter(
-        stage: stage,
-        slot: slot,
-        color: scheme.primary,
-        mirrored: mirrored,
-      ),
-      child: face,
     );
   }
 }
@@ -1453,6 +1530,7 @@ class _StagePlay extends StatelessWidget {
     required this.playing,
     required this.loading,
     required this.turns,
+    required this.action,
     required this.onPressed,
   });
 
@@ -1464,13 +1542,39 @@ class _StagePlay extends StatelessWidget {
   final bool playing;
   final bool loading;
   final bool turns;
+  final StageAction? action;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final action = this.action;
+    if (action == null) {
+      return _button(context, scheme.primary, scheme.onPrimary, null);
+    }
+    final still = MediaQuery.disableAnimationsOf(context);
+    // The button takes the colours of the picture that comes to the front.
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: action.color),
+      duration: still
+          ? Duration.zero
+          : MotionPace.duration(const Duration(milliseconds: 280)),
+      builder: (context, color, _) => TweenAnimationBuilder<double>(
+        tween: Tween(end: action.progress ?? 0),
+        duration: still || action.progress == null
+            ? Duration.zero
+            : MotionPace.duration(const Duration(milliseconds: 420)),
+        builder: (context, level, _) =>
+            _button(context, color!, action.onColor, level),
+      ),
+    );
+  }
+
+  Widget _button(BuildContext context, Color fill, Color ink, double? level) {
     final side = stage.form.playRadius * 2;
-    final ink = scheme.onPrimary;
+    final icon =
+        action?.icon ??
+        (playing ? Icons.pause_rounded : Icons.play_arrow_rounded);
     return Tooltip(
       message: label,
       excludeFromSemantics: true,
@@ -1487,8 +1591,10 @@ class _StagePlay extends StatelessWidget {
           child: CustomPaint(
             painter: _PlayPainter(
               stage: stage,
-              color: scheme.primary,
+              color: fill,
               turns: turns,
+              level: level ?? 0,
+              levelColor: ink.withValues(alpha: 0.28),
             ),
             child: Material(
               type: MaterialType.transparency,
@@ -1507,14 +1613,8 @@ class _StagePlay extends StatelessWidget {
                   child: loading
                       ? AppLoadingIndicator(size: side * 0.36, color: ink)
                       : GlyphSwap(
-                          value: playing,
-                          child: AppIcon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            size: side * 0.43,
-                            color: ink,
-                          ),
+                          value: icon,
+                          child: AppIcon(icon, size: side * 0.43, color: ink),
                         ),
                 ),
               ),
@@ -1527,30 +1627,49 @@ class _StagePlay extends StatelessWidget {
 }
 
 class _PlayPainter extends CustomPainter {
-  _PlayPainter({required this.stage, required this.color, required this.turns})
-    : super(repaint: Listenable.merge([stage, if (turns) PlayingPhase.turn]));
+  _PlayPainter({
+    required this.stage,
+    required this.color,
+    required this.turns,
+    required this.level,
+    required this.levelColor,
+  }) : super(repaint: Listenable.merge([stage, if (turns) PlayingPhase.turn]));
 
   final _Stage stage;
   final Color color;
   final bool turns;
 
+  /// How full the button is, from its bottom.
+  final double level;
+  final Color levelColor;
+
   @override
   void paint(Canvas canvas, Size size) {
     final middle = size.width / 2;
     final heart = stage.shape.shape == SoftShape.heart;
-    canvas.drawPath(
-      placePath(
-        stage.shape.path,
-        middle,
-        middle,
-        middle,
-        heart ? 0 : stage.playTurn.angle,
-      ),
-      Paint()..color = color,
+    final path = placePath(
+      stage.shape.path,
+      middle,
+      middle,
+      middle,
+      heart ? 0 : stage.playTurn.angle,
     );
+    canvas.drawPath(path, Paint()..color = color);
+    if (level <= 0) return;
+    canvas
+      ..save()
+      ..clipPath(path)
+      ..drawRect(
+        Rect.fromLTRB(0, size.height * (1 - level), size.width, size.height),
+        Paint()..color = levelColor,
+      )
+      ..restore();
   }
 
   @override
   bool shouldRepaint(_PlayPainter oldDelegate) =>
-      color != oldDelegate.color || turns != oldDelegate.turns;
+      color != oldDelegate.color ||
+      turns != oldDelegate.turns ||
+      level != oldDelegate.level ||
+      levelColor != oldDelegate.levelColor;
 }

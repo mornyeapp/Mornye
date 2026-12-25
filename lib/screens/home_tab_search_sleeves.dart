@@ -618,6 +618,10 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
       suffixIcon: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (!_active &&
+              home._urlController.text.isEmpty &&
+              _plainSearchRows(context))
+            _FeedSourceButton(onChanged: () => home._feedCover.value = null),
           GlyphSwap(
             value: home._urlController.text.isEmpty,
             child: home._urlController.text.isEmpty
@@ -1161,23 +1165,6 @@ class _SongSleeveState extends ConsumerState<_SongSleeve> {
     if (_open) _previewPress?.call();
   }
 
-  Future<void> _play({
-    required bool isInHistory,
-    required bool isInLocal,
-  }) async {
-    if (await playLocalIfAvailable(context, ref, widget.track)) return;
-    if (!mounted) return;
-    await _TrackItemWithStatus.activate(
-      context,
-      ref,
-      widget.track,
-      isQueued: false,
-      isInHistory: isInHistory,
-      isInLocalLibrary: isInLocal,
-      onDownload: widget.onDownload,
-    );
-  }
-
   /// The quality a download takes, in the words of the picker; null without
   /// a choice to make here.
   String? _quality() {
@@ -1203,78 +1190,21 @@ class _SongSleeveState extends ConsumerState<_SongSleeve> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final track = widget.track;
-    final (:isInHistory, isQueued: _, :isInLocalLibrary) = _watchSearchSong(
+    final (
+      :action,
+      :owned,
+      current: _,
+      playing: _,
+      :isInLocalLibrary,
+      :press,
+    ) = _watchOnlineSong(
+      context,
       ref,
       track,
-      widget.history,
-      widget.showLocalLibraryIndicator,
+      history: widget.history,
+      showLocalLibraryIndicator: widget.showLocalLibraryIndicator,
+      onDownload: widget.onDownload,
     );
-    final queued = ref.watch(
-      downloadQueueLookupProvider.select((lookup) {
-        final item = lookup.byTrackId[track.id];
-        return item == null
-            ? null
-            : (id: item.id, status: item.status, starts: item.progress <= 0);
-      }),
-    );
-    final owned = isInHistory || isInLocalLibrary;
-    final current =
-        owned &&
-        ref.watch(
-          currentMediaItemProvider.select(
-            (item) => PreviewButton.plays(item.value, track),
-          ),
-        );
-    final playing = current && ref.watch(playbackPlayingProvider);
-    final action = switch (queued?.status) {
-      DownloadStatus.queued => SleeveAction.waiting,
-      DownloadStatus.downloading || DownloadStatus.finalizing =>
-        queued!.starts ? SleeveAction.waiting : SleeveAction.loading,
-      DownloadStatus.failed => SleeveAction.retry,
-      DownloadStatus.completed =>
-        playing ? SleeveAction.pause : SleeveAction.play,
-      _ =>
-        playing
-            ? SleeveAction.pause
-            : owned
-            ? SleeveAction.play
-            : SleeveAction.get,
-    };
-    void press() {
-      final queue = ref.read(downloadQueueProvider.notifier);
-      switch (action) {
-        case SleeveAction.waiting || SleeveAction.loading:
-          queue.dismissItem(queued!.id);
-        case SleeveAction.retry:
-          unawaited(queue.retryItem(queued!.id));
-        case SleeveAction.play when current:
-        case SleeveAction.pause:
-          unawaited(
-            ref.read(musicPlayerControllerProvider).togglePlayPause(playing),
-          );
-        case SleeveAction.play:
-          unawaited(
-            _play(isInHistory: isInHistory, isInLocal: isInLocalLibrary),
-          );
-        case SleeveAction.get || SleeveAction.open:
-          if (queued?.status == DownloadStatus.skipped) {
-            unawaited(queue.retryItem(queued!.id));
-          } else {
-            unawaited(
-              _TrackItemWithStatus.activate(
-                context,
-                ref,
-                track,
-                isQueued: false,
-                isInHistory: false,
-                isInLocalLibrary: false,
-                onDownload: widget.onDownload,
-              ),
-            );
-          }
-      }
-    }
-
     _press = press;
     _previewPress = null;
     final (label, does) = switch (action) {
@@ -1293,16 +1223,8 @@ class _SongSleeveState extends ConsumerState<_SongSleeve> {
         action != SleeveAction.loading
         ? builder(0)
         : Consumer(
-            builder: (_, ref, _) => builder(
-              ref.watch(
-                downloadQueueLookupProvider.select(
-                  (lookup) =>
-                      ((lookup.byTrackId[track.id]?.progress ?? 0) * 100)
-                          .round() /
-                      100,
-                ),
-              ),
-            ),
+            builder: (_, ref, _) =>
+                builder(_watchDownloadProgress(ref, track.id)),
           );
 
     final facts = _plainTrackFacts(context, track, inLibrary: isInLocalLibrary);
@@ -1386,7 +1308,7 @@ class _SongSleeveState extends ConsumerState<_SongSleeve> {
       ),
       openFoot: (context, tone) => Row(
         children: [
-          if (!owned && queued?.status != DownloadStatus.completed)
+          if (!owned)
             PreviewButton(
               track: track,
               builder: (context, status, onPressed) {

@@ -186,6 +186,7 @@ class CollectionTint extends StatelessWidget {
     super.key,
     required this.source,
     this.previewSource,
+    this.color,
     required this.child,
   });
 
@@ -194,12 +195,16 @@ class CollectionTint extends StatelessWidget {
 
   /// The small copy of the cover the page was opened from.
   final String? previewSource;
+
+  /// The page's colour without a cover, as a mood has.
+  final Color? color;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => PlayerArtworkTheme(
     artUri: source,
     previewUri: previewSource,
+    color: color,
     fadesSurfaceOnly: true,
     child: Builder(
       builder: (context) {

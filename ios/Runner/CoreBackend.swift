@@ -722,7 +722,7 @@ final class RustCoreBackend: CoreBackend {
             if method == "getExtensionRelatedTracks" {
                 return try current.getExtensionRelatedTracksJson(extensionId: string("extension_id"), seedsJson: string("seeds"), optionsJson: string("options"), lease: lease)
             }
-            return try current.getExtensionHomeFeedJson(extensionId: string("extension_id"), lease: lease)
+            return try current.getExtensionHomeFeedJson(extensionId: string("extension_id"), optionsJson: string("options"), lease: lease)
         case "initExtensionSystem": try initializeOwner(args); return nil
         case "setDownloadDirectory":
             ownerLock.lock()

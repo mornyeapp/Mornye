@@ -39,6 +39,9 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/downloadable_cover.dart';
+import 'package:mornye/widgets/home_feed/feed_art.dart';
+import 'package:mornye/widgets/home_feed/feed_skeleton.dart';
+import 'package:mornye/widgets/home_feed/feed_songs.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -241,6 +244,7 @@ void main() {
 
       expect(find.text('Recently visited artist'), findsNothing);
       expect(find.byType(ShimmerLoading), findsOneWidget);
+      expect(find.byType(FeedSkeleton), mornye ? findsNothing : findsOneWidget);
       // Artwork placeholders stay square: a card's side padding narrows
       // them, so their height must shrink with it.
       final artwork = find
@@ -249,8 +253,8 @@ void main() {
           .map((element) => element.size!)
           .where((size) => size.height > 40)
           .toList();
-      expect(artwork, isNotEmpty);
-      for (final size in artwork) {
+      if (mornye) expect(artwork, isNotEmpty);
+      for (final size in artwork.where((_) => mornye)) {
         expect(size.width, size.height);
       }
       final searchRect = tester.getRect(find.byType(TextField));
@@ -272,7 +276,15 @@ void main() {
             ExploreSection(
               uri: 'example:featured',
               title: 'Featured albums',
-              items: [],
+              items: [
+                ExploreItem(
+                  id: 'album-1',
+                  uri: 'example:album:1',
+                  type: 'album',
+                  name: 'Feed album',
+                  artists: 'Feed artist',
+                ),
+              ],
             ),
           ],
         ),
@@ -1038,9 +1050,10 @@ void main() {
       addTearDown(tester.view.reset);
       await checkOpeningCover(
         tester,
-        // At 390dp a Material phone's square is 148dp and the editorial
-        // card is 342dp.
-        cacheWidth: fromSong ? 96 : (featured ? 684 : 296),
+        // At 390dp a Material phone sets an album on its own at 148dp and
+        // opens the page with a featured one across its width. Both decode
+        // in steps.
+        cacheWidth: fromSong ? 96 : (featured ? 960 : 384),
         pendingTitle: fromSong,
         open: (cover) async {
           final extensions = _StartupExtensions();
@@ -1495,7 +1508,19 @@ void main() {
     explore.update(
       const ExploreState(
         sections: [
-          ExploreSection(uri: 'example:new', title: 'New releases', items: []),
+          ExploreSection(
+            uri: 'example:new',
+            title: 'New releases',
+            items: [
+              ExploreItem(
+                id: 'album-1',
+                uri: 'example:album:1',
+                type: 'album',
+                name: 'Feed album',
+                artists: 'Feed artist',
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -1824,7 +1849,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Quick Picks keeps both sets of covers during a page change', (
+  testWidgets('Quick Picks keeps the covers of both columns while it moves', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(430, 932);
@@ -1865,18 +1890,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     final drag = await tester.startGesture(
-      tester.getCenter(find.byType(PageView)),
+      tester.getCenter(find.byType(FeedSongs)),
     );
     await drag.moveBy(const Offset(-100, 0));
     await tester.pump();
     await drag.moveBy(const Offset(-60, 0));
     await tester.pump();
-    expect(find.byType(DownloadableCover), findsNWidgets(10));
+    expect(find.byType(FeedCover), findsNWidgets(10));
     var covers = 0;
     final previous = debugOnRebuildDirtyWidget;
     debugOnRebuildDirtyWidget = (element, builtOnce) {
       previous?.call(element, builtOnce);
-      if (element.widget is DownloadableCover) covers++;
+      if (element.widget is FeedCover) covers++;
     };
     addTearDown(() => debugOnRebuildDirtyWidget = previous);
     await drag.moveBy(const Offset(-190, 0));
@@ -1886,7 +1911,7 @@ void main() {
     expect(find.text('Feed track 5').hitTestable(), findsOneWidget);
     expect(covers, 0);
 
-    // Both runs now fit on one page. The old page index is out of range.
+    // Both columns now fit beside each other, so the old place is too far.
     tester.view.physicalSize = const Size(1200, 932);
     await tester.pumpAndSettle();
     expect(find.text('Feed track 0').hitTestable(), findsOneWidget);
@@ -1952,16 +1977,20 @@ void main() {
       // The first card stands under its heading; Material's heading is set
       // 8 in, on the page title's edge.
       expect(
-        tester.getTopLeft(find.byType(DownloadableCover).first).dx,
+        tester
+            .getTopLeft(
+              find.byType(mornye ? DownloadableCover : FeedCover).first,
+            )
+            .dx,
         shelf.dx - (mornye ? 0 : 8),
       );
 
       if (!mornye) {
-        // Material sets two pages of five side by side.
+        // Material sets columns of four side by side.
         final first = tester.getTopLeft(find.text('Feed track 0'));
-        final sixth = tester.getTopLeft(find.text('Feed track 5'));
-        expect(sixth.dy, first.dy);
-        expect(sixth.dx, greaterThan(first.dx + 400));
+        final fifth = tester.getTopLeft(find.text('Feed track 4'));
+        expect(fifth.dy, first.dy);
+        expect(fifth.dx, greaterThan(first.dx + 400));
       }
       expect(tester.takeException(), isNull);
     });

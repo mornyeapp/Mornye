@@ -204,6 +204,13 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/collection_hero/collection_collage.dart';
 import 'package:mornye/widgets/collection_scaffold.dart' show CollectionTint;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/home_feed/feed_art.dart';
+import 'package:mornye/widgets/home_feed/feed_host.dart';
+import 'package:mornye/widgets/home_feed/feed_moods.dart' show feedMoodColor;
+import 'package:mornye/widgets/home_feed/feed_page.dart';
+import 'package:mornye/widgets/home_feed/feed_sections.dart';
+import 'package:mornye/widgets/home_feed/feed_skeleton.dart';
+import 'package:mornye/widgets/home_feed/feed_tone.dart' show feedCoverOf;
 import 'package:mornye/widgets/home_stage/cover_kick.dart';
 import 'package:mornye/widgets/home_stage/home_stage.dart';
 import 'package:mornye/widgets/home_stage/page_fold.dart';
@@ -264,6 +271,7 @@ part 'home_tab_desktop.dart';
 part 'home_tab_edit.dart';
 part 'home_tab_helpers.dart';
 part 'home_tab_explore.dart';
+part 'home_tab_feed.dart';
 part 'home_tab_first.dart';
 part 'home_tab_recent.dart';
 part 'home_tab_import.dart';
@@ -346,6 +354,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   /// The cover of the Top Pick in front, whose colours the page takes.
   final _stageCover = ValueNotifier<String?>(null);
+
+  /// The same for the pictures Search opens with.
+  final _feedCover = ValueNotifier<String?>(null);
+  late final _feedHost = _ExploreHost(this);
   String _lastSearchText = '';
   String? _lastSearchQuery;
   String? _activeSearchInput;
@@ -600,6 +612,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
     if (_showsSearch) _stopListeningForSearch();
     _first.dispose();
     _stageCover.dispose();
+    _feedCover.dispose();
     _homeScrollController.dispose();
     _urlController.dispose();
     _searchFocusNode.dispose();
@@ -1201,6 +1214,8 @@ class _HomeTabState extends ConsumerState<HomeTab>
     // Computers keep the plain message, as TV and Mornye do.
     final hasFirstHome =
         _showsHome && _homeRefreshed(context) && !isDesktopPlatform;
+    // The pictures a page opens with colour all of it.
+    final feedTints = _showsSearch && _plainSearchRows(context);
     // The Material Home folds into the list that arranges it.
     Widget folding(Widget child) => _showsHome && _homeRefreshed(context)
         ? _HomeFoldHost(scroll: _homeScrollController, child: child)
@@ -1218,7 +1233,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       behavior: HitTestBehavior.translucent,
       child: Scaffold(
         // The stage's cover colours the page below it.
-        backgroundColor: _showsHome && _homeRefreshed(context)
+        backgroundColor: feedTints || (_showsHome && _homeRefreshed(context))
             ? Colors.transparent
             : null,
         body: sleeves
@@ -1333,6 +1348,15 @@ class _HomeTabState extends ConsumerState<HomeTab>
         return page;
       },
     );
+    if (feedTints) {
+      final shown = showExplore && !(sleeves && hasSearchInput);
+      return ValueListenableBuilder(
+        valueListenable: _feedCover,
+        child: content,
+        builder: (context, cover, child) =>
+            CollectionTint(source: shown ? cover : null, child: child!),
+      );
+    }
     if (!_showsHome || !_homeRefreshed(context)) return content;
     final home = CoverKickHost(
       child: hasFirstHome
@@ -1738,6 +1762,15 @@ class _HomeTabState extends ConsumerState<HomeTab>
         final exploreSections = ref.watch(
           exploreProvider.select((s) => s.sections),
         );
+        if (_plainSearchRows(context)) {
+          return FeedSectionsSliver(
+            sections: exploreSections,
+            host: _feedHost,
+            edge: searchSectionEdge(context),
+            onFront: (item) =>
+                _feedCover.value = item == null ? null : feedCoverOf(item),
+          );
+        }
         // Home greets; the feed on Search opens with its first section.
         return SliverMainAxisGroup(
           slivers: _buildExploreSections(exploreSections, colorScheme),
@@ -1747,6 +1780,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildExploreLoadingSliver() {
+    if (_plainSearchRows(context)) {
+      return SliverToBoxAdapter(
+        child: FeedSkeleton(edge: searchSectionEdge(context)),
+      );
+    }
     return SliverToBoxAdapter(
       child: ShimmerLoading(
         child: Column(

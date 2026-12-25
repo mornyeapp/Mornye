@@ -55,8 +55,11 @@ function getRelatedTracks(seeds, options) {
         name: "Like " + seeds[0].name, artists: "Other Artist", album_name: "Album",
         duration_ms: 1000, isrc: "EXAMPLE1000" + i}));
 }
+function getHomeFeed(options) {
+    return {success: true, sections: [], asked: options};
+}
 registerExtension({getAlbum: collection, getPlaylist: collection, getArtist, getConcert, handleUrl,
-    searchTracks, customSearch, getRelatedTracks});
+    searchTracks, customSearch, getRelatedTracks, getHomeFeed});
 "#;
 
 fn fixture() -> (tempfile::TempDir, Backend) {
@@ -324,6 +327,26 @@ fn artist_concerts_survive_metadata_and_url_routes_without_provider_special_case
     .unwrap();
     assert_eq!(malformed["artist_info"]["concerts"], json!([]));
     assert_eq!(malformed["artist_info"]["name"], "Example Artist");
+    backend.shutdown();
+}
+
+#[test]
+fn a_home_feed_is_asked_for_with_the_options_of_the_app() {
+    let (_root, backend) = fixture();
+    for (options, asked) in [
+        (
+            r#"{"layouts":["moods"],"section":"list-1"}"#,
+            json!({"layouts": ["moods"], "section": "list-1"}),
+        ),
+        ("", json!({})),
+        ("[1]", json!({})),
+    ] {
+        let feed = backend
+            .get_extension_home_feed_json(ID, options, None)
+            .unwrap();
+        let feed: Value = serde_json::from_str(&feed).unwrap();
+        assert_eq!(feed["asked"], asked, "{options}");
+    }
     backend.shutdown();
 }
 

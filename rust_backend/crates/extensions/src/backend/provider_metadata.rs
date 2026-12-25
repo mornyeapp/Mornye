@@ -196,14 +196,19 @@ impl Backend {
         serde_json::to_string(&normalized).map_err(|error| error.to_string())
     }
 
+    /// The extension's home feed, or the one section of it that
+    /// [options_json] names; extensions that take no options ignore them.
     pub fn get_extension_home_feed_json(
         &self,
         id: &str,
+        options_json: &str,
         lease: Option<Arc<RequestLease>>,
     ) -> Result<String, String> {
         let _operation = self.enter()?;
+        let options = serde_json::from_str::<Map<String, Value>>(options_json).unwrap_or_default();
+        let arguments = json!([options]).to_string();
         self.manager
-            .provider_call(id, "getHomeFeed", "[]", lease, 60_000)
+            .provider_call(id, "getHomeFeed", &arguments, lease, 60_000)
             .map_err(|error| error.to_string())
     }
 

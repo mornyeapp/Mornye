@@ -1344,6 +1344,11 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
               tooltip: context.l10n.actionPaste,
             ),
           ],
+          if (!hasText &&
+              !searchingLibrary &&
+              !_searchFocusNode.hasFocus &&
+              _plainSearchRows(context))
+            _FeedSourceButton(onChanged: () => _feedCover.value = null),
           if (!hasText)
             AppIconButton(
               key: _microphoneKey,

@@ -28,9 +28,13 @@ extension _HomeTabExploreUI on _HomeTabState {
   }
 
   List<Widget> _buildExploreSections(
-    List<ExploreSection> sections,
+    List<ExploreSection> all,
     ColorScheme colorScheme,
   ) {
+    final sections = [
+      for (final section in all)
+        if (!section.isMoods) section,
+    ];
     return [
       SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
@@ -791,25 +795,27 @@ extension _HomeTabExploreUI on _HomeTabState {
     );
   }
 
+  Track _trackOfExploreItem(ExploreItem item) => Track(
+    id: item.id,
+    name: item.name,
+    artistName: item.artists,
+    albumName: item.albumName ?? '',
+    albumId: item.albumId,
+    duration: item.durationMs ~/ 1000,
+    trackNumber: null,
+    discNumber: null,
+    totalDiscs: null,
+    isrc: null,
+    releaseDate: item.releaseDate,
+    coverUrl: item.coverUrl,
+    source: _providerIdForExploreItem(item),
+    explicit: item.explicit,
+  );
+
   Future<void> _handleExploreTrackPrimaryAction(ExploreItem item) async {
     final settings = ref.read(settingsProvider);
 
-    final track = Track(
-      id: item.id,
-      name: item.name,
-      artistName: item.artists,
-      albumName: item.albumName ?? '',
-      albumId: item.albumId,
-      duration: item.durationMs ~/ 1000,
-      trackNumber: null,
-      discNumber: null,
-      totalDiscs: null,
-      isrc: null,
-      releaseDate: item.releaseDate,
-      coverUrl: item.coverUrl,
-      source: _providerIdForExploreItem(item),
-      explicit: item.explicit,
-    );
+    final track = _trackOfExploreItem(item);
 
     if (settings.askQualityBeforeDownload || settings.allowQualityVariants) {
       DownloadServicePicker.show(
@@ -849,7 +855,7 @@ extension _HomeTabExploreUI on _HomeTabState {
       builder: (context, ref, _) {
         final sections = ref
             .watch(exploreProvider.select((s) => s.sections))
-            .where((section) => section.items.isNotEmpty)
+            .where((section) => section.items.isNotEmpty && !section.isMoods)
             .toList();
         final inset = 16 + homeContentInset(context);
         if (sections.isEmpty) {

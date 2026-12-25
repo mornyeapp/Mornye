@@ -17,6 +17,7 @@ class StageForm {
     required this.height,
     required this.strips,
     required this.over,
+    required this.playRadius,
   });
 
   factory StageForm.of(double width, {double textScale = 1}) {
@@ -40,6 +41,41 @@ class StageForm {
       height: 256 + grown * (over ? 60 : 110),
       strips: strips,
       over: over,
+      playRadius: over ? 44 : 46,
+    );
+  }
+
+  /// Tall pictures, one of them nearly as wide as a phone, on a page seen
+  /// [viewHeight] high.
+  factory StageForm.poster(
+    double width, {
+    double textScale = 1,
+    double viewHeight = double.infinity,
+  }) {
+    final grown = textScale.clamp(1.0, maxTextScale) - 1;
+    final strips = width < 560
+        ? const [44.0]
+        : width < 700
+        ? const [128.0, 56.0]
+        : width < 900
+        ? const [200.0, 72.0]
+        : [width * 0.4 - 88, 72.0];
+    final front = strips.fold(width, (rest, strip) => rest - strip - gap);
+    final height =
+        math.min(
+          width < 560
+              ? front + 84
+              : width < 900
+              ? 428.0
+              : 396.0,
+          math.max(260.0, viewHeight * 0.72),
+        ) +
+        grown * 70;
+    return StageForm._(
+      height: height,
+      strips: strips,
+      over: front < height * 1.3,
+      playRadius: width < 560 ? 38 : 42,
     );
   }
 
@@ -61,7 +97,8 @@ class StageForm {
   /// The words lie over the picture rather than beside it.
   final bool over;
 
-  double get playRadius => over ? 44 : 46;
+  /// Half the size of the one button.
+  final double playRadius;
 
   /// The middle of Play, from the large picture's trailing edge and from the
   /// stage's top.
