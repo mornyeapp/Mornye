@@ -307,6 +307,25 @@ class DownloadQueueState {
       checkingSessions.isNotEmpty &&
       checkingSessions.contains(item.service.toLowerCase());
 
+  /// The service has already cancelled its transfers. Include songs that
+  /// were still being prepared in Dart, without cancelling a later addition.
+  DownloadQueueState withCancelledNativeRun(Iterable<DownloadItem> runItems) {
+    final changes = <int, DownloadItem>{};
+    for (final original in runItems) {
+      final index = lookup.indexByItemId[original.id];
+      if (index == null) continue;
+      final item = items[index];
+      if (item.operationSeed != original.operationSeed) continue;
+      if (item.status == DownloadStatus.queued ||
+          item.status == DownloadStatus.downloading ||
+          item.status == DownloadStatus.finalizing) {
+        changes[index] = item.copyWith(status: DownloadStatus.skipped);
+      }
+    }
+    final next = withItemReplacements(changes);
+    return next.isPaused ? next.copyWith(isPaused: false) : next;
+  }
+
   int get queuedCount => items.isEmpty ? 0 : lookup.queuedCount;
   int get completedCount => items.isEmpty ? 0 : lookup.completedCount;
   int get failedCount => items.isEmpty ? 0 : lookup.failedCount;

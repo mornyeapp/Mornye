@@ -67,14 +67,16 @@ class ImpellerCompatibilityTest {
     }
 
     @Test
-    fun pixelSurfaceAnrUsesFallbackOnlyOnPixel10ProWithAndroid17() {
-        assertTrue(hasReportedImpellerSurfaceAnr(37, "Google", "Pixel 10 Pro"))
-        assertTrue(hasReportedImpellerSurfaceAnr(37, "GOOGLE", "pixel 10 pro"))
-        assertFalse(hasReportedImpellerSurfaceAnr(36, "Google", "Pixel 10 Pro"))
-        assertFalse(hasReportedImpellerSurfaceAnr(38, "Google", "Pixel 10 Pro"))
+    fun pixelSurfaceAnrUsesFallbackOnlyOnReportedAndroid17Models() {
+        for (model in listOf("Pixel 10 Pro", "Pixel 10 Pro XL")) {
+            assertTrue(hasReportedImpellerSurfaceAnr(37, "Google", model))
+            assertTrue(hasReportedImpellerSurfaceAnr(37, "GOOGLE", model.lowercase()))
+            assertFalse(hasReportedImpellerSurfaceAnr(36, "Google", model))
+            assertFalse(hasReportedImpellerSurfaceAnr(38, "Google", model))
+            assertFalse(hasReportedImpellerSurfaceAnr(37, "Other", model))
+        }
         assertFalse(hasReportedImpellerSurfaceAnr(37, "Google", "Pixel 10"))
-        assertFalse(hasReportedImpellerSurfaceAnr(37, "Google", "Pixel 10 Pro XL"))
-        assertFalse(hasReportedImpellerSurfaceAnr(37, "Other", "Pixel 10 Pro"))
+        assertFalse(hasReportedImpellerSurfaceAnr(37, "Google", "Pixel 10 Pro Fold"))
     }
 
     @Test

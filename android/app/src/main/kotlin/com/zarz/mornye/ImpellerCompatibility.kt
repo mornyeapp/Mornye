@@ -84,9 +84,10 @@ internal fun hasReportedImpellerSurfaceAnr(sdk: Int, manufacturer: String, model
         // Mornye #1131: surface teardown waited for a Mali GLES snapshot.
         (sdk == 31 && manufacturer.equals("infinix", ignoreCase = true) &&
             model.equals("Infinix X676C", ignoreCase = true)) ||
-        // Mornye #1122: AudioService timed out while the main thread was in surface teardown.
+        // #1122 and #1237: surface teardown stalled service and notification callbacks.
         (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
-            model.equals("Pixel 10 Pro", ignoreCase = true))
+            (model.equals("Pixel 10 Pro", ignoreCase = true) ||
+                model.equals("Pixel 10 Pro XL", ignoreCase = true)))
 
 // #1124 and #1235: the Pova 6 stopped drawing mid-fade while the media
 // session kept advancing. The Android 15 recording identifies the LI7.

@@ -129,7 +129,11 @@ class DownloadService : Service() {
                 .notify(DOWNLOAD_RESULT_NOTIFICATION_ID, builder.build())
         }
 
-        private fun NotificationCompat.Builder.addDownloadControls(context: Context, paused: Boolean) {
+        private fun NotificationCompat.Builder.addDownloadControls(
+            context: Context,
+            paused: Boolean,
+            nativeCancel: PendingIntent? = null,
+        ) {
             if (paused) {
                 addAction(
                     0,
@@ -146,7 +150,7 @@ class DownloadService : Service() {
             addAction(
                 0,
                 context.getString(R.string.download_notification_cancel),
-                context.workControlIntent(WorkControlReceiver.ACTION_CANCEL),
+                nativeCancel ?: context.workControlIntent(WorkControlReceiver.ACTION_CANCEL),
             )
         }
 
@@ -418,6 +422,9 @@ class DownloadService : Service() {
         Thread(runnable, "DownloadQueueCmd").apply { isDaemon = true }
     }
     private val queueCommandDispatcher = queueCommandExecutor.asCoroutineDispatcher()
+    @Volatile private var cancelReceiver: NativeQueueCancelReceiver? = null
+    @Volatile internal var cancelledFromNotification = false
+        private set
     internal var cachedReplayGainJournal: JSONObject? = null
     @Volatile internal var nativeWorkerJob: Job? = null
     @Volatile internal var pendingNativeItemsSnapshotJob: Job? = null
@@ -520,6 +527,13 @@ class DownloadService : Service() {
                 // Satisfy Android's foreground deadline before file I/O,
                 // queue parsing or ReplayGain recovery runs off the main thread.
                 startForegroundService()
+                if (cancelReceiver == null) {
+                    try {
+                        cancelReceiver = NativeQueueCancelReceiver(this, ::enqueueCancel).also { it.register() }
+                    } catch (e: RuntimeException) {
+                        android.util.Log.w("DownloadService", "Using standard notification controls", e)
+                    }
+                }
                 serviceScope.launch(queueCommandDispatcher) {
                     val requestsJson = readNativeQueuePayload(
                         intent,
@@ -594,42 +608,7 @@ class DownloadService : Service() {
                     includeItems = true
                 )
             }
-            ACTION_CANCEL_NATIVE_QUEUE -> serviceScope.launch(queueCommandDispatcher) {
-                nativeWorkerCancelRequested = true
-                synchronized(nativeWorkerItems) {
-                    nativeWorkerResumePending = false
-                    nativeWorkerPausePendingIds.clear()
-                }
-                nativeWorkerVerificationPaused = false
-                nativeWorkerPreparationComplete = true
-                nativeWorkerRequestChannel?.close()
-                cancelScheduledNativeWorkerItemsSnapshot()
-                cancelNativeVerificationNotification()
-                synchronized(nativeWorkerItems) {
-                    for (item in nativeWorkerItems) {
-                        if (item.status == "queued" ||
-                            item.status == "downloading" ||
-                            item.status == "finalizing"
-                        ) {
-                            item.status = "skipped"
-                            try {
-                                coreBackend.cancelDownload(item.itemId)
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
-                }
-                NativeDownloadFinalizer.cancelActiveWork()
-                nativeWorkerJob?.cancel(CancellationException("Native queue cancelled"))
-                onNativeWorkerStateChanged()
-                writeNativeWorkerSnapshotAsync(
-                    isRunning = false,
-                    isPaused = false,
-                    currentItemId = "",
-                    message = "Cancelled",
-                    includeItems = true
-                )
-            }
+            ACTION_CANCEL_NATIVE_QUEUE -> enqueueCancel(null)
             ACTION_UPDATE_PROGRESS -> {
                 currentTrackName = intent.getStringExtra(EXTRA_TRACK_NAME) ?: currentTrackName
                 currentArtistName = intent.getStringExtra(EXTRA_ARTIST_NAME) ?: currentArtistName
@@ -648,6 +627,53 @@ class DownloadService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun enqueueCancel(notificationRunId: String?) {
+        serviceScope.launch(queueCommandDispatcher) {
+            // Check on the serial dispatcher, after any queued start or replacement.
+            val accepted = NativeWorkerPolicy.acceptsCancel(
+                notificationRunId = notificationRunId,
+                runId = nativeWorkerRunId,
+                active = nativeWorkerRunActive,
+                cancelled = nativeWorkerCancelRequested,
+            )
+            if (!accepted) return@launch
+            cancelledFromNotification = notificationRunId != null
+            nativeWorkerCancelRequested = true
+            synchronized(nativeWorkerItems) {
+                nativeWorkerResumePending = false
+                nativeWorkerPausePendingIds.clear()
+            }
+            nativeWorkerVerificationPaused = false
+            nativeWorkerPreparationComplete = true
+            nativeWorkerRequestChannel?.close()
+            cancelScheduledNativeWorkerItemsSnapshot()
+            cancelNativeVerificationNotification()
+            val ids = synchronized(nativeWorkerItems) {
+                nativeWorkerItems.mapNotNull { item ->
+                    if (!NativeWorkerPolicy.canCancelItem(item.status)) return@mapNotNull null
+                    item.status = "skipped"
+                    item.itemId
+                }
+            }
+            for (id in ids) {
+                try {
+                    coreBackend.cancelDownload(id)
+                } catch (_: Exception) {
+                }
+            }
+            NativeDownloadFinalizer.cancelActiveWork()
+            nativeWorkerJob?.cancel(CancellationException("Native queue cancelled"))
+            onNativeWorkerStateChanged()
+            writeNativeWorkerSnapshotAsync(
+                isRunning = false,
+                isPaused = false,
+                currentItemId = "",
+                message = "Cancelled",
+                includeItems = true,
+            )
+        }
     }
 
     private fun readNativeQueuePayload(
@@ -786,6 +812,7 @@ class DownloadService : Service() {
             parseNativeDownloadRequests(requestsJson)
         } catch (e: Exception) {
             if (nativeWorkerJob?.isActive != true) {
+                cancelledFromNotification = false
                 nativeWorkerRunId = requestedRunId
                 writeNativeWorkerSnapshot(
                     isRunning = false,
@@ -799,6 +826,7 @@ class DownloadService : Service() {
             }
             return
         }
+        cancelledFromNotification = false
         nativeWorkerRunId = requestedRunId
         cancelNativeVerificationNotification()
         // Abort the previous run's in-flight work before the shared flags are
@@ -1886,7 +1914,13 @@ class DownloadService : Service() {
             builder.setProgress(0, 0, isLiveDownloadStatus(currentStatus))
         }
         if (!paused && isLiveDownloadStatus(currentStatus)) builder.asLiveUpdate(run)
-        builder.addDownloadControls(this, paused)
+        val runId = nativeWorkerRunId
+        val nativeCancel = if (nativeWorkerRunActive && runId.isNotBlank()) {
+            cancelReceiver?.button(runId)
+        } else {
+            null
+        }
+        builder.addDownloadControls(this, paused, nativeCancel)
 
         return builder.build()
     }
@@ -1964,6 +1998,8 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        cancelReceiver?.close()
+        cancelReceiver = null
         cancelScheduledNativeWorkerItemsSnapshot()
         unregisterNativeWorkerNetworkCallback()
         nativeWorkerCancelRequested = true
