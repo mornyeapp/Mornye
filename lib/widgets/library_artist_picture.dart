@@ -35,9 +35,10 @@ Future<String?> _pickImage(Directory scratch) async {
 }
 
 /// A Library artist's portrait filling its parent: the picture chosen or
-/// found for them, over [fallback] (a cover of theirs) while it loads, when
-/// it cannot load and without one.
-class LibraryArtistPicture extends ConsumerWidget {
+/// found for them, or [fallback] (a cover of theirs) without one and when it
+/// cannot load. A picture shown smaller elsewhere stands in while it loads,
+/// so an artist's page opens with the portrait of the list.
+class LibraryArtistPicture extends ConsumerStatefulWidget {
   const LibraryArtistPicture({
     super.key,
     required this.artist,
@@ -50,15 +51,91 @@ class LibraryArtistPicture extends ConsumerWidget {
   final WidgetBuilder fallback;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final picture = ref.watch(libraryArtistPictureProvider(artist)).value;
-    if (picture == null) return fallback(context);
+  ConsumerState<LibraryArtistPicture> createState() =>
+      _LibraryArtistPictureState();
+}
+
+class _LibraryArtistPictureState extends ConsumerState<LibraryArtistPicture> {
+  static const _keptPictures = 200;
+
+  /// The widths each picture was decoded at, last used last.
+  static final _widths = <String, Set<int>>{};
+
+  /// The picture whose [_smaller] width was looked up.
+  String? _uri;
+  int? _smaller;
+
+  /// Whether this artist showed [LibraryArtistPicture.fallback] before a
+  /// picture was found: it stays until the picture is there.
+  bool _fellBack = false;
+
+  @override
+  void didUpdateWidget(LibraryArtistPicture oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artist != widget.artist) _fellBack = false;
+  }
+
+  void _use(String uri) {
+    if (uri == _uri) return;
+    _uri = uri;
+    final widths = _widths.remove(uri) ?? <int>{};
+    _smaller = null;
+    for (final width in widths) {
+      if (width < widget.cacheWidth && width > (_smaller ?? 0)) {
+        _smaller = width;
+      }
+    }
+    _widths[uri] = widths..add(widget.cacheWidth);
+    if (_widths.length > _keptPictures) _widths.remove(_widths.keys.first);
+  }
+
+  Widget _ground(BuildContext context) =>
+      ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+
+  /// The same picture at the width it was already shown at.
+  Widget _waiting(BuildContext context, {required WidgetBuilder otherwise}) {
+    final image = _smaller == null
+        ? null
+        : coverImageProvider(_uri, cacheWidth: _smaller);
+    if (image == null) return otherwise(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _ground(context),
+        Image(
+          image: image,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (context, _, _) => otherwise(context),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(libraryArtistPictureProvider(widget.artist));
+    final picture = state.value;
+    if (picture == null) {
+      // Reading takes a moment: a cover here would flash before the picture.
+      if (state.isLoading && !state.hasValue) return _ground(context);
+      _fellBack = true;
+      return widget.fallback(context);
+    }
+    _use(picture.uri);
     return LocalOrNetworkCoverImage(
       key: ValueKey(picture.uri),
       url: picture.uri,
-      localCacheWidth: cacheWidth,
-      networkCacheWidth: cacheWidth,
-      placeholder: fallback,
+      localCacheWidth: widget.cacheWidth,
+      networkCacheWidth: widget.cacheWidth,
+      // A file has no fade of its own; a link dissolves its placeholder.
+      fadeInDuration: isHttpCoverUrl(picture.uri)
+          ? null
+          : const Duration(milliseconds: 150),
+      placeholder: (context) => _fellBack
+          ? widget.fallback(context)
+          : _waiting(context, otherwise: _ground),
+      unavailable: (context) => _waiting(context, otherwise: widget.fallback),
     );
   }
 }

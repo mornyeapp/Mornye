@@ -190,6 +190,9 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
   final String Function(String)? urlTransform;
   final Widget Function(BuildContext) placeholder;
 
+  /// Shows when the cover cannot load, instead of [placeholder].
+  final WidgetBuilder? unavailable;
+
   /// A song file on this device whose own artwork shows when [url] cannot
   /// load, as a web cover that is not cached while offline.
   final String? songFile;
@@ -211,19 +214,21 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
     this.fadeOutDuration = Duration.zero,
     this.urlTransform,
     required this.placeholder,
+    this.unavailable,
     this.songFile,
     this.findSongFile,
   });
 
   /// What shows when the cover cannot load: the song file's artwork when
-  /// there is a song file, otherwise [placeholder].
+  /// there is a song file, otherwise [unavailable] or [placeholder].
   Widget _unavailable(BuildContext context) {
-    if (songFile == null && findSongFile == null) return placeholder(context);
+    final none = unavailable ?? placeholder;
+    if (songFile == null && findSongFile == null) return none(context);
     return EmbeddedCoverFallback(
       key: ValueKey(url),
       songFile: songFile,
       findSongFile: findSongFile,
-      placeholder: placeholder(context),
+      placeholder: none(context),
       builder: (_, preview) => LocalOrNetworkCoverImage(
         url: preview,
         width: width,
@@ -259,7 +264,11 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
     if (path == null) {
       return pendingCover(
         url,
-        placeholder: _clip(placeholder(context)),
+        placeholder: _clip(
+          CoverStore.fetches(url)
+              ? placeholder(context)
+              : (unavailable ?? placeholder)(context),
+        ),
         builder: build,
       );
     }

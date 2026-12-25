@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -174,6 +176,60 @@ void main() {
       expect(await store.read(_artist), isNull);
     },
   );
+
+  testWidgets('an artist page opens with the picture of the list', (
+    tester,
+  ) async {
+    final file = File(p.join(root.path, 'portrait.png'))
+      ..writeAsBytesSync(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8A'
+          'AwMCAO+aRZkAAAAASUVORK5CYII=',
+        ),
+      );
+    final answer = Completer<ArtistPortrait?>();
+    addTearDown(
+      () => imageCache
+        ..clear()
+        ..clearLiveImages(),
+    );
+    Widget picture(int width) => SizedBox.square(
+      dimension: 100,
+      child: LibraryArtistPicture(
+        artist: _artist,
+        cacheWidth: width,
+        fallback: (_) => const Text('own cover'),
+      ),
+    );
+    Future<void> pump(List<int> widths) => tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          libraryArtistPictureProvider.overrideWith((_, _) => answer.future),
+        ],
+        child: MaterialApp(
+          home: Column(children: [for (final width in widths) picture(width)]),
+        ),
+      ),
+    );
+    List<int?> shown() => [
+      for (final image in tester.widgetList<Image>(find.byType(Image)))
+        (image.image as ResizeImage).width,
+    ];
+
+    await pump(const [104]);
+    expect(find.text('own cover'), findsNothing, reason: 'still reading');
+    answer.complete((uri: file.path, custom: false));
+    await tester.pump();
+    await tester.pump();
+    expect(shown(), [104]);
+    await pump(const [104, 640]);
+    expect(find.text('own cover'), findsNothing);
+    expect(
+      shown(),
+      unorderedEquals([104, 104, 640]),
+      reason: 'the small one until 640 is read',
+    );
+  });
 
   testWidgets('an artist menu chooses a picture and removes it again', (
     tester,
