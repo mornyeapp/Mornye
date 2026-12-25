@@ -10,6 +10,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/account_logo.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/discord_presence_settings.dart';
 import 'package:mornye/widgets/lastfm_settings.dart';
 import 'package:mornye/widgets/scrobble_settings.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -69,6 +70,38 @@ void main() {
       }
     });
   }
+
+  testWidgets('an account with a switch is as tall as one without', (
+    tester,
+  ) async {
+    final service = LastfmService(
+      api: FakeLastfmApi(),
+      store: MemoryLastfmStore()..session = null,
+      openBrowser: (_) async => true,
+    );
+    try {
+      await _pump(
+        tester,
+        Column(
+          children: [
+            const DiscordPresenceSettings(
+              brief: true,
+              run: (first: true, last: false),
+            ),
+            LastfmSettings(service: service, run: (first: false, last: true)),
+          ],
+        ),
+        mornye: false,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.byType(SettingsSwitchItem)).height,
+        tester.getSize(find.byType(SettingsItem)).height,
+      );
+    } finally {
+      await _close(tester, service);
+    }
+  });
 
   for (final (device, size) in [
     ('phone', const Size(400, 900)),

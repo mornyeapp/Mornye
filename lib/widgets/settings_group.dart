@@ -1414,7 +1414,11 @@ class SettingsSwitchItem extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: context.tokens.rowPaddingH,
-              vertical: context.tokens.rowPaddingVCompact,
+              // A picture is as tall as the switch: it needs the room of
+              // the other rows with one.
+              vertical: showIcon && leading != null
+                  ? context.tokens.rowPaddingV
+                  : context.tokens.rowPaddingVCompact,
             ),
             child: Row(
               children: [
