@@ -16,6 +16,7 @@ import 'package:mornye/services/artwork_repair.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/genre_card.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
 import 'support/fixed_settings.dart';
@@ -113,6 +114,61 @@ void main() {
 
   Widget placeholder(BuildContext context) =>
       const ColoredBox(key: ValueKey('placeholder'), color: Colors.grey);
+
+  testWidgets('a song without a stored cover shows its file art', (
+    tester,
+  ) async {
+    await readSongArt(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox.square(
+            dimension: 56,
+            child: PlayerArtwork(
+              artUri: null,
+              colorScheme: const ColorScheme.dark(),
+              cacheWidth: 112,
+              songFile: audio.path,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(showsPreview(tester), isTrue);
+    expect(extractions, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a genre without stored covers reads them from its songs', (
+    tester,
+  ) async {
+    await readSongArt(tester);
+    var shown = const <String>[];
+    Future<void> pump(List<String> stored) => tester.pumpWidget(
+      GenreCovers(
+        entry: LibraryBrowseEntry(
+          source: '',
+          key: 'folk',
+          name: 'Folk',
+          artist: '',
+          covers: stored,
+          coverFiles: [audio.path, 'network://example/song.flac'],
+          samplePath: audio.path,
+          trackCount: 2,
+        ),
+        builder: (_, covers) {
+          shown = covers;
+          return const SizedBox();
+        },
+      ),
+    );
+
+    await pump(const []);
+    expect(shown.single, startsWith('${directory.path}/previews/'));
+    await pump(const [url]);
+    expect(shown, [url]);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('a web cover that cannot load shows the song file art', (
     tester,

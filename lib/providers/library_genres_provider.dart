@@ -4,6 +4,8 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/library_queue_store.dart'
+    show genreSongSeparator;
 import 'package:mornye/services/sqlite_helpers.dart' show normalizeLookupText;
 import 'package:mornye/utils/genre_tags.dart';
 
@@ -15,6 +17,10 @@ class _Genre {
 
   /// Different covers of its songs, [_cardCovers] at most.
   final covers = <String>{};
+
+  /// A song without a stored cover for each of its albums, by album,
+  /// [_cardCovers] at most.
+  final bareSongs = <String, String>{};
 }
 
 /// How many covers a genre's card shows.
@@ -42,6 +48,12 @@ List<LibraryBrowseEntry> libraryGenresFromRows(
       ])
         if (row[column] case final String cover) cover,
     ];
+    final bareSongs = [
+      for (final column in const ['bare_song', 'other_bare_song'])
+        if (row[column] case final String song)
+          if (song.split(genreSongSeparator) case [final album, final file])
+            (album, file),
+    ];
     final names = splitGenreTag(
       row['genre_name'] as String?,
       separator: separator,
@@ -50,6 +62,11 @@ List<LibraryBrowseEntry> libraryGenresFromRows(
       final genre = genres.putIfAbsent(normalizeLookupText(name), _Genre.new);
       for (final cover in covers) {
         if (genre.covers.length < _cardCovers) genre.covers.add(cover);
+      }
+      for (final (album, file) in bareSongs) {
+        if (genre.bareSongs.length < _cardCovers) {
+          genre.bareSongs.putIfAbsent(album, () => file);
+        }
       }
       genre.spellings.update(name, (n) => n + count, ifAbsent: () => count);
       genre.trackCount += count;
@@ -75,6 +92,9 @@ List<LibraryBrowseEntry> libraryGenresFromRows(
         artist: '',
         cover: genres[key]!.cover,
         covers: genres[key]!.covers.toList(growable: false),
+        coverFiles: genres[key]!.covers.isEmpty
+            ? genres[key]!.bareSongs.values.toList(growable: false)
+            : const [],
         samplePath: genres[key]!.samplePath ?? '',
         trackCount: genres[key]!.trackCount,
       ),

@@ -73,6 +73,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Popular songs with large text**: On online artist pages, large text cut off the last rows of *Popular*. All five now have room.
 - **Artists listed once in the Library**: In 5.6.0, songs by several artists made extra entries such as "Ana, Ben" beside Ana. Each artist is now listed once again, with the shared albums and songs on their page. Compilations stay under *Various Artists* instead of adding every singer on them.
 - **An artist's picture from the first moment**: Opening an artist from the Library showed one of their album covers for a moment before their picture. The page now opens with the picture you tapped.
+- **Genres without covers**: In the Material style, many genres in the Library showed a note although their songs have covers. Covers that are only inside the song files now show there too.
 - **App icon**: On Android and iPhone, choosing another app icon in *Settings > Appearance* had no effect in 5.6.0, and the Christmas icon did not appear. Both work again.
 - **Now Playing in CarPlay**: While a song played on the iPhone, the car's Now Playing page could stay empty. It shows the title, artist, cover and controls again, also when you connect to the car in the middle of a song.
 - **Several computers in Mornye Link**: With several computers paired to a phone, each of them gets the covers of the phone's songs and can play them, not only the computer the phone last played on.

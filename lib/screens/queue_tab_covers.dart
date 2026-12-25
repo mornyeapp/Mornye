@@ -924,10 +924,6 @@ extension _QueueTabCovers on _QueueTabState {
               ),
         delegate: SliverChildBuilderDelegate((context, index) {
           final entry = entries[index];
-          // Without a stored cover a song's own artwork stands in.
-          final covers = entry.covers.isEmpty
-              ? <String?>[entry.cover]
-              : entry.covers;
           void open() => pushPage<void>(
             context,
             (_) => LibraryMixScreen.genre(genre: entry),
@@ -939,33 +935,36 @@ extension _QueueTabCovers on _QueueTabState {
             onOpen: open,
             child: MornyeZoomSource(
               radius: GenreCard.radius,
-              child: GenreCard(
-                name: entry.name,
-                songs: context.l10n.tracksCount(entry.trackCount),
-                colorSource: covers.first,
-                onTap: open,
-                covers: [
-                  for (final cover in covers)
-                    RestackCover(
-                      names: () => [
-                        ..._pictureNames([cover]),
-                        'genre:${entry.key}',
-                      ],
-                      radius: GenreCard.coverRadius,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          GenreCard.coverRadius,
-                        ),
-                        child: _browseCover(
-                          context,
-                          entry,
-                          cover,
-                          artist: false,
-                          cacheWidth: 200,
+              child: GenreCovers(
+                entry: entry,
+                builder: (context, covers) => GenreCard(
+                  name: entry.name,
+                  songs: context.l10n.tracksCount(entry.trackCount),
+                  colorSource: covers.firstOrNull,
+                  onTap: open,
+                  covers: [
+                    for (final cover in covers.isEmpty ? [null] : covers)
+                      RestackCover(
+                        names: () => [
+                          ..._pictureNames([cover]),
+                          'genre:${entry.key}',
+                        ],
+                        radius: GenreCard.coverRadius,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            GenreCard.coverRadius,
+                          ),
+                          child: _browseCover(
+                            context,
+                            entry,
+                            cover,
+                            artist: false,
+                            cacheWidth: 200,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           );

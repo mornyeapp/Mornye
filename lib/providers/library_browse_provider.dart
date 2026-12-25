@@ -29,6 +29,10 @@ class LibraryBrowseEntry {
 
   /// A few different covers of a genre, [cover] among them.
   final List<String> covers;
+
+  /// Songs of a genre without [covers], one for each of a few albums: their
+  /// covers are only inside the files.
+  final List<String> coverFiles;
   final String samplePath;
   final int trackCount;
   final AlbumCompleteness? completeness;
@@ -47,6 +51,7 @@ class LibraryBrowseEntry {
     required this.artist,
     this.cover,
     this.covers = const [],
+    this.coverFiles = const [],
     required this.samplePath,
     required this.trackCount,
     this.completeness,

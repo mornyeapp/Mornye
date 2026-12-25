@@ -2,9 +2,59 @@ import 'dart:math' as math;
 
 import 'package:material_color_utilities/hct/hct.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/providers/library_browse_provider.dart';
+import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+
+/// The covers of a genre's card: the stored ones, else the artwork inside
+/// its [LibraryBrowseEntry.coverFiles], added as each file is read.
+class GenreCovers extends StatefulWidget {
+  const GenreCovers({super.key, required this.entry, required this.builder});
+
+  final LibraryBrowseEntry entry;
+  final Widget Function(BuildContext context, List<String> covers) builder;
+
+  @override
+  State<GenreCovers> createState() => _GenreCoversState();
+}
+
+class _GenreCoversState extends State<GenreCovers> {
+  @override
+  void initState() {
+    super.initState();
+    DownloadedEmbeddedCoverResolver.previewsCleared.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    DownloadedEmbeddedCoverResolver.previewsCleared.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stored = widget.entry.covers;
+    return widget.builder(
+      context,
+      stored.isNotEmpty
+          ? stored
+          : [
+              for (final file in widget.entry.coverFiles)
+                if (DownloadedEmbeddedCoverResolver.isLocalSource(file))
+                  ?DownloadedEmbeddedCoverResolver.resolve(
+                    file,
+                    onChanged: _changed,
+                  ),
+            ],
+    );
+  }
+}
 
 /// A genre in the colour of its first cover, with a few of its covers laid
 /// over each other at the foot.

@@ -1050,7 +1050,8 @@ class _BrowseRow extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final cover = entry.cover;
     final cacheWidth = (52 * MediaQuery.devicePixelRatioOf(context)).ceil();
-    Widget ownCover(BuildContext context) => cover == null || cover.isEmpty
+    Widget ownCover(BuildContext context) =>
+        (cover == null || cover.isEmpty) && entry.samplePath.isEmpty
         ? ColoredBox(
             color: colors.surfaceContainerHighest,
             child: AppIcon(

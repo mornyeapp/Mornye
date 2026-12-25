@@ -36,8 +36,8 @@ class PlayerArtwork extends StatelessWidget {
   /// while it fades in.
   final AppMotionSpec? crossfadeScale;
 
-  /// A song file on this device whose own artwork shows when [artUri]
-  /// cannot load. Not read with [crossfade].
+  /// A song file on this device whose own artwork shows when [artUri] is
+  /// missing or cannot load. Not read with [crossfade].
   final String? songFile;
 
   const PlayerArtwork({
@@ -153,7 +153,9 @@ class PlayerArtwork extends StatelessWidget {
     }
     final image = coverImageProvider(uri, cacheWidth: cacheWidth);
     if (image == null) {
-      return pendingCover(uri, placeholder: placeholder, builder: build);
+      return CoverStore.fetches(uri)
+          ? pendingCover(uri, placeholder: placeholder, builder: build)
+          : _unavailable(placeholder);
     }
     return Image(
       image: image,

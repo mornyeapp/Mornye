@@ -13,6 +13,10 @@ import 'package:mornye/utils/library_format_filters.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/library_artist_name.dart';
 
+/// Between the album key and the file path of a `bare_song` of
+/// [LibraryQueueStore.genreSpellings].
+const genreSongSeparator = '\u001F';
+
 String confirmedMissingLyricsSqlPredicate({
   required String hasLyricsExpr,
   required String lyricsKnownExpr,
@@ -868,7 +872,10 @@ class LibraryQueueStore {
 
   /// Genre tags across downloaded and scanned music, one row for each
   /// spelling of a tag with its song count and up to two covers of each
-  /// source, without loading songs into Dart. Tags compare trimmed and
+  /// source, without loading songs into Dart. `bare_song` and
+  /// `other_bare_song` name songs without a stored cover, of two albums when
+  /// there are two: an album key, [genreSongSeparator] and a file path. Tags
+  /// compare trimmed and
   /// case-folded, as the genre sort does, and a tag listing several genres
   /// is still one tag here.
   /// Songs without a genre and scanned paths already represented by
@@ -880,24 +887,33 @@ class LibraryQueueStore {
     final parts = <String>[
       '''
         SELECT sort_genre AS genre_key, TRIM(genre) AS genre_name,
-          cover_url, NULL AS cover_path, file_path AS sample_file_path
+          cover_url, NULL AS cover_path, file_path AS sample_file_path,
+          album_key
         FROM history_db.history
         WHERE sort_genre != ''
       ''',
       if (includeLocal)
         '''
           SELECT l.sort_genre AS genre_key, TRIM(l.genre) AS genre_name,
-            NULL AS cover_url, l.cover_path, l.file_path AS sample_file_path
+            NULL AS cover_url, l.cover_path, l.file_path AS sample_file_path,
+            l.album_key
           FROM ${LibrarySchema.visibleView} l
           WHERE l.sort_genre != '' AND ${_notShadowedByHistory('l')}
         ''',
     ];
+    const bareSong =
+        "CASE WHEN COALESCE(cover_url, '') = '' "
+        "AND COALESCE(cover_path, '') = '' "
+        "THEN COALESCE(album_key, '') || '$genreSongSeparator' || "
+        'sample_file_path END';
     return _db.rawQuery('''
       SELECT genre_key, genre_name, COUNT(*) AS track_count,
         MAX(NULLIF(cover_url, '')) AS cover_url,
         MAX(NULLIF(cover_path, '')) AS cover_path,
         MIN(NULLIF(cover_url, '')) AS other_cover_url,
         MIN(NULLIF(cover_path, '')) AS other_cover_path,
+        MAX($bareSong) AS bare_song,
+        MIN($bareSong) AS other_bare_song,
         MAX(sample_file_path) AS sample_file_path
       FROM (${parts.join(' UNION ALL ')})
       GROUP BY genre_key, genre_name
