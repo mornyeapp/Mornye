@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -8,6 +11,7 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
@@ -17,6 +21,7 @@ import 'package:mornye/widgets/page_ground.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
 import 'package:mornye/widgets/playlist_pocket/navigation_pocket.dart';
+import 'package:mornye/widgets/playlist_pocket/songs_in_hand.dart';
 
 /// The playlists a tablet's bar can hold: the Library's list as it is
 /// sorted there.
@@ -39,7 +44,8 @@ final tabletBarPlaylistsProvider = Provider<List<UserPlaylistCollection>>((
 /// its end beside the page, in the middle of the window's height. The chosen
 /// place holds the pill with its label under the icon, the others show their
 /// icon alone. Under a hairline wait the Library's first playlists as
-/// pockets, as many as the height has room for.
+/// pockets, as many as the height has room for. They take songs a finger
+/// carries out of the Library.
 class TabletNavigationBar extends ConsumerStatefulWidget {
   const TabletNavigationBar({
     super.key,
@@ -101,10 +107,121 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
   /// Where the panel was last laid out.
   final _panel = _PanelPlace();
 
+  /// The playlists stand still while a finger carries songs and until the
+  /// one that took them has shown it. Null then follows the Library's order.
+  List<String>? _held;
+  bool _taking = false;
+
+  /// The ids as last shown, and how many places each still has to go.
+  List<String> _shown = const [];
+  List<double> _away = const [];
+  late final AnimationController _toPlace;
+  Curve _toPlaceCurve = Curves.linear;
+
+  /// The tag beside the pocket of [_named].
+  final _tag = OverlayPortalController();
+  late final AnimationController _tagOut;
+  String? _named;
+  Timer? _rest;
+
   @override
   void initState() {
     super.initState();
     if (widget.opens) _opening = AnimationController(vsync: this);
+    _toPlace = AnimationController(vsync: this, value: 1);
+    _tagOut = AnimationController(vsync: this)
+      ..addStatusListener((status) {
+        if (status.isDismissed) _tag.hide();
+      });
+    SongsInHand.drop.addListener(_handChanged);
+  }
+
+  void _handChanged() => setState(() {
+    if (SongsInHand.drop.value != null) {
+      _held ??= [for (final p in ref.read(tabletBarPlaylistsProvider)) p.id];
+    } else if (!_taking) {
+      _held = null;
+    }
+  });
+
+  /// Songs reach the pocket of [id], which a finger hides.
+  bool _reach(String id) {
+    if (SongsInHand.drop.value == null) return false;
+    _rest?.cancel();
+    HapticFeedback.selectionClick();
+    SongsInHand.named.value = true;
+    // The tag glides from pocket to pocket, but comes out where it is needed.
+    if (!_tag.isShowing) _tag.show();
+    setState(() {
+      _taking = false;
+      _named = id;
+    });
+    final motion = AppMotion.spatialFast(context, _still);
+    _tagOut.animateTo(1, duration: motion.duration, curve: motion.curve);
+    return true;
+  }
+
+  void _leave() {
+    SongsInHand.named.value = false;
+    final motion = AppMotion.effectsFast(context, _still);
+    _tagOut.animateBack(0, duration: motion.duration, curve: motion.curve);
+  }
+
+  Future<void> _take(Object songs, UserPlaylistCollection playlist) async {
+    final drop = SongsInHand.drop.value;
+    SongsInHand.named.value = false;
+    if (drop == null) return _leave();
+    _taking = true;
+    final say = await drop(songs, playlist);
+    // Other songs may be on their way by now.
+    if (!mounted || !_taking) return;
+    void rest() {
+      _leave();
+      setState(() {
+        _taking = false;
+        if (SongsInHand.drop.value == null) _held = null;
+      });
+    }
+
+    if (say == null) {
+      _rest = Timer(const Duration(milliseconds: 1150), rest);
+      return;
+    }
+    rest();
+    showAppSnackBar(
+      Navigator.of(context, rootNavigator: true).context,
+      content: Text(say),
+    );
+  }
+
+  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
+
+  /// How many places the playlist at [i] still has to go.
+  double _wayOf(int i) => i < _away.length
+      ? _away[i] * (1 - _toPlaceCurve.transform(_toPlace.value))
+      : 0;
+
+  /// Lets the playlists that changed places move to them.
+  void _followOrder(List<String> ids) {
+    if (listEquals(ids, _shown)) return;
+    final away = [
+      for (final (i, id) in ids.indexed)
+        switch (_shown.indexOf(id)) {
+          -1 => 0.0,
+          final was => was + _wayOf(was) - i,
+        },
+    ];
+    _shown = ids;
+    _away = away;
+    final motion = AppMotion.surface(context);
+    _toPlaceCurve = motion.curve;
+    if (motion.duration == Duration.zero || away.every((way) => way == 0)) {
+      _toPlace.value = 1;
+      return;
+    }
+    _toPlace
+      ..duration = motion.duration
+      ..forward(from: 0);
   }
 
   @override
@@ -125,6 +242,10 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
 
   @override
   void dispose() {
+    SongsInHand.drop.removeListener(_handChanged);
+    _rest?.cancel();
+    _tagOut.dispose();
+    _toPlace.dispose();
     _opening?.dispose();
     _pill?.dispose();
     super.dispose();
@@ -146,7 +267,11 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
 
   @override
   Widget build(BuildContext context) {
-    final playlists = ref.watch(tabletBarPlaylistsProvider);
+    var playlists = ref.watch(tabletBarPlaylistsProvider);
+    if (_held case final held?) {
+      final byId = {for (final playlist in playlists) playlist.id: playlist};
+      playlists = [for (final id in held) ?byId[id]];
+    }
     final playing = ref.watch(playingPlaylistProvider);
     // The keyboard covers the bar's foot rather than pushing it up.
     final window = MediaQuery.sizeOf(context).height;
@@ -206,6 +331,8 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
         : playlists.take(covers).toList().indexWhere((p) => p.id == open);
     final selected = cover < 0 ? widget.selectedIndex : places + cover;
     final count = places + covers;
+    final shown = playlists.take(covers).toList();
+    _followOrder([for (final playlist in shown) playlist.id]);
     final pill = _follow(count, selected);
     // Where the chosen place rests: every place before it is unchosen.
     final start = inset + selected * slot + (cover < 0 ? 0 : divider);
@@ -219,6 +346,8 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
         places: places,
         slot: slot,
         panel: _panel,
+        toPlace: _toPlace,
+        wayOf: _wayOf,
       ),
       children: [
         LayoutId(
@@ -258,29 +387,38 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
               ),
             ),
           ),
-        for (final (i, playlist) in playlists.take(covers).indexed)
+        for (final (i, playlist) in shown.indexed)
           LayoutId(
             id: places + i,
             key: ValueKey('tablet-bar-playlist:${playlist.id}'),
-            child: DesktopContextMenuRegion(
-              touch: true,
-              onContextMenu: (position) => _showMenu(playlist, position),
-              child: _Place(
-                selected: places + i == selected,
-                onTap: () => widget.onOpenPlaylist(playlist.id),
-                label: playlist.name,
-                semanticLabel:
-                    '${playlist.name}, '
-                    '${context.l10n.tracksCount(playlist.trackCount)}',
-                holds: true,
-                progress: weights[places + i],
-                restColor: scheme.onSurfaceVariant,
-                chosenColor: chosen.content,
-                child: ExcludeSemantics(
-                  child: _pocket(
-                    playlist,
-                    playing: playlist.id == playing,
-                    open: places + i == selected,
+            child: DragTarget<Object>(
+              onWillAcceptWithDetails: (_) => _reach(playlist.id),
+              onLeave: (_) => _leave(),
+              onAcceptWithDetails: (details) =>
+                  unawaited(_take(details.data, playlist)),
+              builder: (context, over, _) => DesktopContextMenuRegion(
+                touch: true,
+                onContextMenu: (position) => _showMenu(playlist, position),
+                child: _Place(
+                  selected: places + i == selected,
+                  onTap: () => widget.onOpenPlaylist(playlist.id),
+                  label: playlist.name,
+                  semanticLabel:
+                      '${playlist.name}, '
+                      '${context.l10n.tracksCount(playlist.trackCount)}',
+                  holds: true,
+                  progress: weights[places + i],
+                  restColor: scheme.onSurfaceVariant,
+                  chosenColor: chosen.content,
+                  child: ExcludeSemantics(
+                    child: _pocket(
+                      playlist,
+                      playing: playlist.id == playing,
+                      over: over.isNotEmpty,
+                      near:
+                          places + i == selected ||
+                          SongsInHand.drop.value != null,
+                    ),
                   ),
                 ),
               ),
@@ -288,25 +426,47 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
           ),
       ],
     );
-    return ClipRRect(
-      clipper: NavigationBarOpening(
-        opening: _opening ?? kAlwaysCompleteAnimation,
-        moves: pill.motion,
-        radius: TabletNavigationBar._radius,
-        pill: (_) => _panel.end,
-        bar: (_) => _panel.whole,
+    final named = shown.indexWhere((p) => p.id == _named);
+    return OverlayPortal.overlayChildLayoutBuilder(
+      controller: _tag,
+      overlayChildBuilder: (context, bar) => named < 0
+          ? const SizedBox.shrink()
+          : _PocketTag(
+              playlist: shown[named],
+              out: _tagOut,
+              at: MatrixUtils.transformRect(
+                bar.childPaintTransform,
+                Rect.fromLTWH(
+                  0,
+                  _panel.playlists + named * slot,
+                  bar.childSize.width,
+                  slot,
+                ),
+              ),
+              window: bar.overlaySize,
+            ),
+      child: ClipRRect(
+        clipper: NavigationBarOpening(
+          opening: _opening ?? kAlwaysCompleteAnimation,
+          moves: pill.motion,
+          radius: TabletNavigationBar._radius,
+          pill: (_) => _panel.end,
+          bar: (_) => _panel.whole,
+        ),
+        child: contents,
       ),
-      child: contents,
     );
   }
 
   static const _pocketSide = 36.0;
 
-  /// The pocket of [playlist], a little open while its page is.
+  /// The pocket of [playlist]. It opens a little while its page is open or
+  /// it could take the songs in hand, and wide under them.
   Widget _pocket(
     UserPlaylistCollection playlist, {
     required bool playing,
-    required bool open,
+    required bool over,
+    required bool near,
   }) => SizedBox(
     width: _pocketSide,
     height: _pocketSide * (1 + pocketHeadroom),
@@ -315,11 +475,13 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
       child: SizedBox.square(
         dimension: _pocketSide,
         child: NavigationPocket(
+          over: over,
           playing: playing,
           child: Consumer(
             builder: (context, ref, front) => LibraryPocket(
               songs: watchPocketSongs(ref, playlist.id),
-              near: open,
+              over: over,
+              near: near,
               front: front!,
             ),
             child: PlaylistCover(playlist: playlist, size: _pocketSide),
@@ -350,6 +512,103 @@ class _PanelPlace {
 
   /// The panel around its pill alone.
   Rect end = Rect.zero;
+
+  /// Where the playlists start.
+  double playlists = 0;
+}
+
+/// The name of the playlist the songs in hand would go to, and how many it
+/// has, beside its place in the bar.
+class _PocketTag extends StatelessWidget {
+  const _PocketTag({
+    required this.playlist,
+    required this.out,
+    required this.at,
+    required this.window,
+  });
+
+  final UserPlaylistCollection playlist;
+
+  /// How far the tag has come out of the bar.
+  final Animation<double> out;
+
+  /// The playlist's place on the [window].
+  final Rect at;
+  final Size window;
+
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final theme = Theme.of(context);
+    final glide = AppMotion.surface(context);
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: Stack(
+          children: [
+            AnimatedPositioned(
+              duration: glide.duration,
+              curve: glide.curve,
+              top: at.center.dy,
+              left: rtl ? null : at.right + _gap,
+              right: rtl ? window.width - at.left + _gap : null,
+              child: FractionalTranslation(
+                translation: const Offset(0, -.5),
+                child: FadeTransition(
+                  opacity: out,
+                  child: ScaleTransition(
+                    scale: out.drive(Tween(begin: .7, end: 1)),
+                    alignment: rtl
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Material(
+                      key: const ValueKey('tablet-bar-tag'),
+                      // The chip's own fill, whose words it takes over.
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      elevation: 6,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 240),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                playlist.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelLarge,
+                              ),
+                              Text(
+                                context.l10n.collectionPlaylistTracks(
+                                  playlist.trackCount,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The panel behind the places; it opens with them.
@@ -388,7 +647,9 @@ class _SideBarLayout extends MultiChildLayoutDelegate {
     required this.places,
     required this.slot,
     required this.panel,
-  }) : super(relayout: motion);
+    required Listenable toPlace,
+    required this.wayOf,
+  }) : super(relayout: Listenable.merge([motion, toPlace]));
 
   static const indicator = -1;
   static const line = -2;
@@ -401,6 +662,9 @@ class _SideBarLayout extends MultiChildLayoutDelegate {
   final int places;
   final double slot;
   final _PanelPlace panel;
+
+  /// How many places a playlist still has to go to its own.
+  final double Function(int playlist) wayOf;
 
   @override
   void performLayout(Size size) {
@@ -438,12 +702,14 @@ class _SideBarLayout extends MultiChildLayoutDelegate {
           Offset((size.width - _lineWidth) / 2, y + (divider - 1) / 2),
         );
         y += divider;
+        panel.playlists = y;
       }
       layoutChild(
         i,
         BoxConstraints.tightFor(width: size.width, height: extent(i)),
       );
-      positionChild(i, Offset(0, y));
+      final way = i < places ? 0.0 : wayOf(i - places) * slot;
+      positionChild(i, Offset(0, y + way));
       y += extent(i);
     }
   }

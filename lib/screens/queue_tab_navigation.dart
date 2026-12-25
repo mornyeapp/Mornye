@@ -540,10 +540,15 @@ extension _QueueTabNavigation on _QueueTabState {
         _isSelectionMode &&
         _selectedIds.contains(item.id) &&
         _selectedIds.length > 1;
-    return LibraryPlaylistDragChip(
-      trackName: item.trackName,
-      count: isDraggingMultiple ? _selectedIds.length : 1,
-      song: _playlistShelf(context) ? item.toTrack() : null,
+    final song = _playlistShelf(context) ? item.toTrack() : null;
+    return ValueListenableBuilder(
+      valueListenable: SongsInHand.named,
+      builder: (context, named, _) => LibraryPlaylistDragChip(
+        trackName: item.trackName,
+        count: isDraggingMultiple ? _selectedIds.length : 1,
+        song: song,
+        folded: named,
+      ),
     );
   };
 }

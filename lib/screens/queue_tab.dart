@@ -72,6 +72,7 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
 import 'package:mornye/widgets/playlist_pocket/playlist_shelf.dart';
 import 'package:mornye/widgets/playlist_pocket/pocket_motion.dart';
+import 'package:mornye/widgets/playlist_pocket/songs_in_hand.dart';
 import 'package:mornye/widgets/create_playlist_sheet.dart';
 import 'package:mornye/widgets/tool_button_group.dart';
 import 'package:flutter/rendering.dart'

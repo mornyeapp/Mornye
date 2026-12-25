@@ -13,9 +13,12 @@ import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
 import 'package:mornye/widgets/playlist_pocket/playlist_pocket.dart';
+import 'package:mornye/widgets/playlist_pocket/songs_in_hand.dart';
 
 /// The playlists as pockets at the foot of a tablet's Library. It rises once
-/// a finger carries songs away, and sinks when they are let go.
+/// a finger carries songs away, and sinks when they are let go. Meanwhile
+/// the playlists outside the page take the songs too, by [SongsInHand], and
+/// it steps aside while the songs are over one.
 class PlaylistShelf<T extends Object> extends ConsumerStatefulWidget {
   const PlaylistShelf({
     super.key,
@@ -82,6 +85,8 @@ class _PlaylistShelfState<T extends Object>
   @override
   void dispose() {
     widget.carried.removeListener(_carried);
+    // Whoever listens may not rebuild while this page is taken down.
+    if (SongsInHand.drop.value == _take) scheduleMicrotask(_letGo);
     _rest?.cancel();
     _scrolls.dispose();
     _height.dispose();
@@ -94,10 +99,17 @@ class _PlaylistShelfState<T extends Object>
     if (at == null) {
       _from = null;
       _scrolls.stop();
+      _letGo();
       if (!_busy) _sink();
       return;
     }
     final from = _from ??= at;
+    // A place outside the page speaks for the songs now.
+    if (SongsInHand.named.value) {
+      _scrolls.stop();
+      if (!_busy) _sink();
+      return;
+    }
     // A finger that only holds a song selects it.
     if ((!_up || _busy) && (at - from).distance > 24) _rise();
     if (_up && _pull() != 0 && !_scrolls.isActive) {
@@ -106,7 +118,17 @@ class _PlaylistShelfState<T extends Object>
     }
   }
 
+  Future<String?> _take(Object songs, UserPlaylistCollection playlist) =>
+      widget.onDrop(songs as T, playlist);
+
+  void _letGo() {
+    if (SongsInHand.drop.value != _take) return;
+    SongsInHand.drop.value = null;
+    SongsInHand.named.value = false;
+  }
+
   void _rise() {
+    SongsInHand.drop.value = _take;
     _rest?.cancel();
     if (_pockets.hasClients) _pockets.jumpTo(0);
     setState(() {
