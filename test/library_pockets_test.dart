@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +9,9 @@ import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/cover_restack.dart';
 import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
+import 'package:mornye/widgets/playlist_pocket/playlist_pocket.dart';
 import 'package:mornye/widgets/playlist_pocket/playlist_pocket_sheet.dart';
 
 import 'support/library_widget.dart';
@@ -176,5 +180,67 @@ void main() {
     await finger.up();
     await pumpFrames(tester);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a pocket that has come to its place lets its covers up', (
+    tester,
+  ) async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawPaint(Paint()..color = const Color(0xFF3060C0));
+    final picture = await recorder.endRecording().toImage(8, 8);
+    addTearDown(picture.dispose);
+    final pile = GlobalKey<CoverRestackState>();
+    var pockets = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: pocketOverrides(playlists),
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: StatefulBuilder(
+            builder: (context, setState) => CoverRestack(
+              key: pile,
+              child: Center(
+                child: GestureDetector(
+                  onTap: () => pile.currentState!.run(
+                    () => setState(() => pockets = true),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 120,
+                    child: pockets
+                        ? LibraryPocket(
+                            name: 'playlist',
+                            songs: [pocketSong(1), pocketSong(2)],
+                            front: RawImage(image: picture),
+                          )
+                        : RestackCover(
+                            names: () => ['album'],
+                            child: RawImage(image: picture),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(RestackCover));
+
+    // How far the back cover stands over the front.
+    double over() =>
+        tester.getRect(find.byType(LibraryPocket)).top -
+        tester.getRect(find.byType(PocketSongCover).first).top;
+    bool away() =>
+        tester.renderObject<RenderRestackCover>(find.byType(RestackCover)).away;
+
+    await pumpFrames(tester, 12);
+    expect(away(), isTrue);
+    for (var i = 0; i < 120 && away(); i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(away(), isFalse);
+    expect(over(), lessThanOrEqualTo(0));
+    await tester.pumpAndSettle();
+    expect(over(), greaterThan(15));
   });
 }

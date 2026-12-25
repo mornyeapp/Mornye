@@ -7,8 +7,10 @@ import 'package:mornye/widgets/cover_restack.dart';
 void main() {
   late ui.Image picture;
   late ValueNotifier<bool> albums;
+  final arrived = <String>[];
 
   setUp(() async {
+    arrived.clear();
     albums = ValueNotifier(false);
     final recorder = ui.PictureRecorder();
     Canvas(recorder).drawPaint(Paint()..color = const Color(0xFF3060C0));
@@ -33,6 +35,7 @@ void main() {
               names: () => [id, ...names],
               radius: side / 8,
               index: index,
+              onArrived: () => arrived.add(id),
               child: RawImage(image: picture),
             ),
           ),
@@ -98,11 +101,13 @@ void main() {
     expect(pile.currentState!.isRunning, isTrue);
     expect(away(tester, 'album-a'), isTrue);
     expect(away(tester, 'album-b'), isTrue);
+    expect(arrived, isEmpty);
 
     await tester.pumpAndSettle();
     expect(pile.currentState!.isRunning, isFalse);
     expect(away(tester, 'album-a'), isFalse);
     expect(away(tester, 'album-b'), isFalse);
+    expect(arrived, ['album-a', 'album-b']);
   });
 
   testWidgets('a cover can be tapped while it is on its way', (tester) async {

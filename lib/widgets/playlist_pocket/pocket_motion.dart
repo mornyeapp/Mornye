@@ -112,6 +112,15 @@ class PocketMotion extends ChangeNotifier {
     wake();
   }
 
+  /// The covers stand up out of a pocket that has just come to its place.
+  void rise() {
+    for (final card in cards) {
+      final depth = card.depth.target;
+      card.dy.value = rest(depth, 0).over + 4 + 5 * depth;
+    }
+    wake();
+  }
+
   /// A cover arrives in front of the others, [dx] and [dy] units from its
   /// place, and settles from there.
   PocketCard land(

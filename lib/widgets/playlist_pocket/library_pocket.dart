@@ -59,28 +59,26 @@ class PocketCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hovered = RowActionScope.maybeOf(context)?.hovered;
-    Widget pocket(bool near) =>
-        LibraryPocket(songs: songs, over: over, near: near, front: front);
-    final child = hovered == null
-        ? pocket(false)
-        : ValueListenableBuilder(
-            valueListenable: hovered,
-            builder: (_, near, _) => pocket(near),
-          );
+    Widget pocket(bool near) => LibraryPocket(
+      songs: songs,
+      over: over,
+      near: near,
+      name: name,
+      radius: radius,
+      front: front,
+    );
     return AspectRatio(
       aspectRatio: 1 / (1 + pocketHeadroom),
       child: Align(
         alignment: Alignment.bottomCenter,
         child: AspectRatio(
           aspectRatio: 1,
-          child: switch (name) {
-            final name? => RestackCover(
-              names: () => [name],
-              radius: radius,
-              child: child,
-            ),
-            null => child,
-          },
+          child: hovered == null
+              ? pocket(false)
+              : ValueListenableBuilder(
+                  valueListenable: hovered,
+                  builder: (_, near, _) => pocket(near),
+                ),
         ),
       ),
     );
@@ -95,6 +93,8 @@ class LibraryPocket extends StatefulWidget {
     required this.songs,
     this.over = false,
     this.near = false,
+    this.name,
+    this.radius = 0,
     required this.front,
   });
 
@@ -104,6 +104,10 @@ class LibraryPocket extends StatefulWidget {
 
   /// Under a pointer it opens a little.
   final bool near;
+
+  /// What it stands for in a [CoverRestack], with the corners it has there.
+  final String? name;
+  final double radius;
   final Widget front;
 
   @override
@@ -145,6 +149,17 @@ class _LibraryPocketState extends State<LibraryPocket> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      PlaylistPocket(motion: _motion, front: widget.front);
+  Widget build(BuildContext context) {
+    final pocket = PlaylistPocket(motion: _motion, front: widget.front);
+    final name = widget.name;
+    return name == null
+        ? pocket
+        : RestackCover(
+            names: () => [name],
+            radius: widget.radius,
+            // It travels as its front alone.
+            onArrived: _motion.rise,
+            child: pocket,
+          );
+  }
 }

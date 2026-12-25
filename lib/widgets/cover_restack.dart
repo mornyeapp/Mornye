@@ -17,6 +17,7 @@ class RestackCover extends SingleChildRenderObjectWidget {
     this.radius = 0,
     this.outline,
     this.index,
+    this.onArrived,
     required super.child,
   });
 
@@ -32,6 +33,9 @@ class RestackCover extends SingleChildRenderObjectWidget {
   /// Its place in a grid that can change size around it.
   final int? index;
 
+  /// Runs as the cover takes over from the copy that came here.
+  final VoidCallback? onArrived;
+
   @override
   RenderRestackCover createRenderObject(BuildContext context) =>
       RenderRestackCover(
@@ -40,6 +44,7 @@ class RestackCover extends SingleChildRenderObjectWidget {
         radius: radius,
         outline: outline,
         index: index,
+        onArrived: onArrived,
       );
 
   @override
@@ -50,7 +55,8 @@ class RestackCover extends SingleChildRenderObjectWidget {
     ..namesOf = names
     ..radius = radius
     ..outline = outline
-    ..index = index;
+    ..index = index
+    ..onArrived = onArrived;
 }
 
 class RenderRestackCover extends RenderProxyBox {
@@ -60,6 +66,7 @@ class RenderRestackCover extends RenderProxyBox {
     required this.radius,
     required this.outline,
     required this.index,
+    required this.onArrived,
   });
 
   final CoverRestackState? _restack;
@@ -68,6 +75,7 @@ class RenderRestackCover extends RenderProxyBox {
   double radius;
   SoftOutline? outline;
   int? index;
+  VoidCallback? onArrived;
 
   /// Whether a copy of the cover is on its way here, which it leaves the
   /// place to.
@@ -76,7 +84,9 @@ class RenderRestackCover extends RenderProxyBox {
   set away(bool value) {
     if (value == _away) return;
     _away = value;
-    if (attached) markNeedsPaint();
+    if (!attached) return;
+    markNeedsPaint();
+    if (!value) onArrived?.call();
   }
 
   /// The picture shown now, or null while there is none.
@@ -621,7 +631,7 @@ class CoverRestackState extends State<CoverRestack>
           if (landed != null) {
             flight.landed = landed + seconds;
             if (landed > _handOver) done.add(flight);
-          } else if (own > 0 && _spring.isDone(own)) {
+          } else if (own > 0 && _arrives(flight, own)) {
             final target = flight.target!;
             // Its picture may still load; the copy stands in until then.
             if (target.picture != null ||
@@ -639,6 +649,12 @@ class CoverRestackState extends State<CoverRestack>
     }
     _flights.removeWhere(done.contains);
   }
+
+  /// Whether a copy that left [own] seconds ago is where it is going. One
+  /// that starts something there does not wait until it stands still.
+  bool _arrives(_Flight flight, double own) => flight.target?.onArrived == null
+      ? _spring.isDone(own)
+      : _spring.x(own) > 0.995;
 
   /// Place, corners, shape and opacity of [flight] now.
   (Rect, double, double, double) _frame(_Flight flight) {
