@@ -221,8 +221,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.longPress(find.text('Second'));
     await tester.pumpAndSettle();
-    expect(find.text('Add to playlist'), findsOneWidget);
-    await tester.tap(find.text('Add to queue'));
+    expect(find.text('Playlist'), findsOneWidget);
+    await tester.tap(find.text('Queue'));
     await tester.pumpAndSettle();
     expect(queue.queued.single.$1, ['b']);
     expect(queue.queued.single.$2, isFalse);

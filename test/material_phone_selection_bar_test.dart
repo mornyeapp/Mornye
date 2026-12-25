@@ -499,7 +499,7 @@ void main() {
       tester,
     ) async {
       computer(tester);
-      final width = ValueNotifier(1600.0);
+      final width = ValueNotifier(1700.0);
       addTearDown(width.dispose);
       await tester.pumpWidget(
         _app(
@@ -515,7 +515,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final label = tester.widget<Text>(_inBar('Play next'));
-      width.value = 1570;
+      width.value = 1640;
       await tester.pump();
       expect(tester.widget<Text>(_inBar('Play next')), same(label));
       expect(_inBar('More'), findsOneWidget);
@@ -524,7 +524,7 @@ void main() {
       await tester.pump();
       expect(_inBar('More'), findsNothing);
       expect(findByTooltip('More'), findsOneWidget);
-      width.value = 1600;
+      width.value = 1700;
       await tester.pump();
       expect(_inBar('More'), findsOneWidget);
     });

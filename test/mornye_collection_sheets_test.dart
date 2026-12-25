@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/extension_provider.dart';
@@ -20,8 +21,9 @@ import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
-import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
+
+import 'support/tooltip_finder.dart';
 
 const _track = Track(
   id: 'example-track',
@@ -66,12 +68,20 @@ class _Collections extends LibraryCollectionsNotifier {
   @override
   Future<bool> toggleLoved(Track track) async {
     if (pendingToggles.isNotEmpty) await pendingToggles.removeAt(0).future;
+    state = state.copyWith(loved: [_entry(track)]);
     return true;
   }
+
+  CollectionTrackEntry _entry(Track track) => CollectionTrackEntry(
+    key: trackCollectionKey(track),
+    track: track,
+    addedAt: DateTime(2026),
+  );
 
   @override
   Future<bool> toggleWishlist(Track track) async {
     if (pendingToggles.isNotEmpty) await pendingToggles.removeAt(0).future;
+    state = state.copyWith(wishlist: [_entry(track)]);
     return true;
   }
 
@@ -276,30 +286,18 @@ void main() {
     await tester.tap(find.byType(TrackCollectionQuickActions));
     await tester.pumpAndSettle();
 
-    final titles = [
-      for (final item in tester.widgetList<SettingsItem>(
-        find.byType(SettingsItem),
-      ))
-        item.title,
-    ];
-    expect(titles, [
+    for (final label in [
       'Download',
-      'Add to Loved',
-      'Add to Wishlist',
-      'Add to playlist',
-      'Go to Album',
-      'Go to Artist',
+      'Love',
+      'Playlist',
+      'Wishlist',
+      'Album',
+      'Artist',
       'Copy',
-    ]);
-    // Four kinds, four connected groups.
-    expect(find.byType(SettingsGroup), findsNWidgets(4));
-    expect(find.text('Copy track name'), findsNothing);
-    // Rows that act at once draw no page arrow; Copy opens its choices.
-    for (final item in tester.widgetList<SettingsItem>(
-      find.byType(SettingsItem),
-    )) {
-      expect(item.showChevron, item.title == 'Copy', reason: item.title);
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
     }
+    expect(find.text('Copy track name'), findsNothing);
 
     await tester.ensureVisible(find.text('Copy'));
     await tester.pumpAndSettle();
@@ -316,17 +314,19 @@ void main() {
     await tester.tap(find.text('Copy album'));
     await tester.pumpAndSettle();
     expect(copied, 'Example album');
-    // The choice closes both sheets.
-    expect(find.byType(AppScrollableSheet), findsNothing);
+    // The choice closes the page and the menu.
+    expect(find.text('Download'), findsNothing);
     expect(find.text('Copy artist'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  for (final (label, message) in [
-    ('Add to Loved', '"Example track" added to Loved'),
-    ('Add to Wishlist', '"Example track" added to Wishlist'),
+  for (final (label, added) in [
+    ('Add to Loved', 'Remove from Loved'),
+    ('Add to Wishlist', 'Remove from Wishlist'),
   ]) {
-    testWidgets('Material track menu confirms a slow "$label"', (tester) async {
+    testWidgets('Material track menu shows a slow "$label" in place', (
+      tester,
+    ) async {
       final save = Completer<void>();
       final collections = _Collections()..pendingToggles.add(save);
       await tester.pumpWidget(
@@ -339,15 +339,20 @@ void main() {
       );
       await tester.tap(find.byType(TrackCollectionQuickActions));
       await tester.pumpAndSettle();
-      final action = find.text(label);
-      await tester.ensureVisible(action);
+      final action = findByTooltip(label);
       await tester.tap(action);
-      // The save outlasts the menu's closing.
+      // The menu stays, and turns the button only once it is saved.
       await tester.pumpAndSettle();
-      expect(find.byType(AppScrollableSheet), findsNothing);
+      expect(action, findsOneWidget);
       save.complete();
       await tester.pumpAndSettle();
-      expect(find.text(message), findsOneWidget);
+      expect(action, findsNothing);
+      expect(findByTooltip(added), findsOneWidget);
+      expect(
+        tester.getSemantics(findByTooltip(added)),
+        isSemantics(isToggled: true),
+      );
+      expect(find.textContaining('"Example track"'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
