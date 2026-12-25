@@ -34,30 +34,52 @@ class RewindTopRow extends StatelessWidget {
       rewindDesktopChrome(context) ? desktopTitleBarHeightFor(context) : 52;
 
   @override
-  Widget build(BuildContext context) => rewindDesktopChrome(context)
-      ? _DesktopRewindBar(color: color, progress: progress)
-      : SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              math.max(16, DesktopWindowButtonRoom.leadingOf(context)),
-              4,
-              math.max(4, DesktopWindowButtonRoom.trailingOf(context)),
-              0,
-            ),
-            child: Row(
-              children: [
-                Expanded(child: progress ?? const SizedBox.shrink()),
-                AppIconButton(
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  color: color,
-                  icon: AppIcon.adaptive(Icons.close, color: color),
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-              ],
-            ),
+  Widget build(BuildContext context) {
+    if (rewindDesktopChrome(context)) {
+      return _DesktopRewindBar(color: color, progress: progress);
+    }
+    if (!isDesktopPlatform) return _row(context, 16);
+    return Stack(
+      children: [
+        const Positioned.fill(
+          child: DesktopWindowDragArea(zoomOnDoubleClick: true),
+        ),
+        // The bars start past the window controls, which hide in full screen.
+        ValueListenableBuilder<bool>(
+          valueListenable: desktopWindowFullScreen,
+          builder: (context, fullScreen, _) => _row(
+            context,
+            desktopTitleBarInContentFor(context) && !fullScreen
+                ? desktopWindowControlsWidthFor(context) + 12
+                : 16,
           ),
-        );
+        ),
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, double start) => SafeArea(
+    bottom: false,
+    child: Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        math.max(start, DesktopWindowButtonRoom.leadingOf(context)),
+        4,
+        math.max(4, DesktopWindowButtonRoom.trailingOf(context)),
+        0,
+      ),
+      child: Row(
+        children: [
+          Expanded(child: progress ?? const SizedBox.shrink()),
+          AppIconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            color: color,
+            icon: AppIcon.adaptive(Icons.close, color: color),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Rewind's top row on a Mornye computer: the window's title bar row, which

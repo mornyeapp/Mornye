@@ -342,13 +342,33 @@ class HeroRowButton extends StatelessWidget {
   }
 }
 
-/// The row of a collection's other actions, at the end of its details.
+/// The row of a collection's other actions, at the end of its details. A
+/// column too narrow for it narrows the buttons, then puts them on two lines.
 class HeroActionRow extends StatelessWidget {
   const HeroActionRow({super.key, required this.children});
 
   final List<Widget> children;
 
+  static const _gap = 8.0;
+
   @override
-  Widget build(BuildContext context) =>
-      Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: children);
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final each =
+          (box.maxWidth - _gap * (children.length - 1)) / children.length;
+      return Wrap(
+        spacing: _gap,
+        runSpacing: _gap,
+        children: [
+          for (final child in children)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: each < 44 ? HeroRowButton.width : each,
+              ),
+              child: child,
+            ),
+        ],
+      );
+    },
+  );
 }

@@ -408,6 +408,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the keys under the sleeves say what they do', (tester) async {
+    await _pump(tester, size: _computer, desktop: true);
+    Finder enterDoes(String what) => find.descendant(
+      of: find.ancestor(of: find.text('Enter'), matching: find.byType(Row)),
+      matching: find.text(what),
+    );
+    expect(enterDoes(_l10n.dialogDownload), findsOneWidget);
+    // These songs have no preview.
+    expect(find.text('Space'), findsNothing);
+
+    // Past the six songs stand the artists, whose button opens them.
+    for (var i = 0; i < 6; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Found artist 0').hitTestable(), findsOneWidget);
+    expect(enterDoes(_l10n.desktopMenuOpen), findsOneWidget);
+    expect(enterDoes(_l10n.dialogDownload), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(enterDoes(_l10n.dialogDownload), findsOneWidget);
+  });
+
   testWidgets('a mouse takes several songs by dragging', (tester) async {
     final queue = await _pump(tester, size: _computer, desktop: true);
     final from = tester.getCenter(find.text('Found track 1'));

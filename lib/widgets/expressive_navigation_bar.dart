@@ -76,6 +76,9 @@ class FloatingChrome extends StatelessWidget {
   /// The side margin of every shape.
   static const double sideMargin = 12;
 
+  /// The width of a computer's shapes: the player at rest and a message.
+  static const double computerWidth = 460;
+
   /// The gap between two shapes, and above the first one.
   static const double gap = 8;
 
@@ -149,11 +152,12 @@ class _RenderClearedHitTest extends RenderProxyBox {
 }
 
 /// Where the shell's floating chrome sits across the window, so a message
-/// can line up with it. Above every phone and tablet shell, in both styles.
+/// can line up with it. Above every shell but the TV's, in both styles.
 class FloatingChromeFrame extends InheritedWidget {
   const FloatingChromeFrame({
     super.key,
     this.start = 0,
+    this.end = 0,
     this.maxWidth,
     required super.child,
   });
@@ -161,6 +165,10 @@ class FloatingChromeFrame extends InheritedWidget {
   /// From the window's leading edge to the pane the shapes float over, as
   /// past a landscape tablet's rail.
   final double start;
+
+  /// From that pane to the window's trailing edge, as past a computer's
+  /// lyrics.
+  final double end;
 
   /// The widest the shapes grow, side margins included, centred in the
   /// pane; null where they span it, as on a phone or in the Mornye style.
@@ -171,7 +179,9 @@ class FloatingChromeFrame extends InheritedWidget {
 
   @override
   bool updateShouldNotify(FloatingChromeFrame oldWidget) =>
-      start != oldWidget.start || maxWidth != oldWidget.maxWidth;
+      start != oldWidget.start ||
+      end != oldWidget.end ||
+      maxWidth != oldWidget.maxWidth;
 }
 
 /// Fades the page into [color] over the top [fadeHeight] of the chrome,

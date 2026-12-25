@@ -263,6 +263,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
     _keys.dispose();
     _act.dispose();
     _preview.dispose();
+    _songKeys.dispose();
     super.dispose();
   }
 
@@ -519,6 +520,9 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
 
   /// Counts presses of Enter, which the open sleeve's button answers.
   final _act = ValueNotifier<int>(0);
+
+  /// What Enter and Space do for the song that stands open.
+  final _songKeys = ValueNotifier<_SongKeys>((enter: '', previews: false));
 
   // The page.
 
@@ -910,6 +914,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
                 searchExtensionId: ref.read(trackProvider).searchExtensionId,
                 act: _act,
                 preview: _preview,
+                keys: _songKeys,
                 onTap: entry.id == _open ? null : () => _choose(index),
                 onDownload: ({bool forceQualityPicker = false}) => _download(
                   entry.track!,
@@ -940,7 +945,14 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
                     child: stack,
                   ),
                 ),
-                if (isDesktopPlatform) const _SleeveKeys(),
+                if (isDesktopPlatform)
+                  _SleeveKeys(
+                    song:
+                        entries.isEmpty ||
+                            !entries[math.max(0, _openIndex)].isSong
+                        ? null
+                        : _songKeys,
+                  ),
                 SizedBox(height: bottom + (isDesktopPlatform ? 12 : 20)),
               ],
             ),
@@ -1027,12 +1039,29 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   }
 }
 
+/// What Enter does for a song, and whether Space plays a preview of it.
+typedef _SongKeys = ({String enter, bool previews});
+
 /// The keys that work the shelf on a computer.
 class _SleeveKeys extends StatelessWidget {
-  const _SleeveKeys();
+  const _SleeveKeys({required this.song});
+
+  /// Null where an artist, an album or a playlist stands open.
+  final ValueListenable<_SongKeys>? song;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => switch (song) {
+    null => _build(context, (
+      enter: context.l10n.desktopMenuOpen,
+      previews: false,
+    )),
+    final song => ValueListenableBuilder(
+      valueListenable: song,
+      builder: (context, keys, _) => _build(context, keys),
+    ),
+  };
+
+  Widget _build(BuildContext context, _SongKeys keys) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final style = theme.textTheme.bodySmall?.copyWith(
@@ -1047,8 +1076,8 @@ class _SleeveKeys extends StatelessWidget {
           children: [
             for (final (key, does) in [
               (null, l10n.searchKeyChoose),
-              ('Enter', l10n.dialogDownload),
-              ('Space', l10n.previewPlay),
+              if (keys.enter.isNotEmpty) ('Enter', keys.enter),
+              if (keys.previews) ('Space', l10n.previewPlay),
             ])
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1112,6 +1141,7 @@ class _SongSleeve extends ConsumerStatefulWidget {
     required this.searchExtensionId,
     required this.act,
     required this.preview,
+    required this.keys,
     required this.onTap,
     required this.onDownload,
     required this.onMenu,
@@ -1127,6 +1157,9 @@ class _SongSleeve extends ConsumerStatefulWidget {
   /// Presses of Enter and Space, which the open sleeve answers.
   final ValueListenable<int> act;
   final ValueListenable<int> preview;
+
+  /// Where the open sleeve says what those keys do.
+  final ValueNotifier<_SongKeys> keys;
 
   /// Null while it stands open.
   final VoidCallback? onTap;
@@ -1163,6 +1196,17 @@ class _SongSleeveState extends ConsumerState<_SongSleeve> {
 
   void _onPreview() {
     if (_open) _previewPress?.call();
+  }
+
+  String _does = '';
+
+  /// After the frame, when the preview's button is known too.
+  void _tellKeys() {
+    if (!_open || !isDesktopPlatform) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_open) return;
+      widget.keys.value = (enter: _does, previews: _previewPress != null);
+    });
   }
 
   /// The quality a download takes, in the words of the picker; null without
@@ -1219,6 +1263,8 @@ class _SongSleeveState extends ConsumerState<_SongSleeve> {
       _ => (l10n.tooltipPlay, l10n.tooltipPlay),
     };
     final semantic = '$does: ${track.name}';
+    _does = does;
+    _tellKeys();
     Widget withProgress(Widget Function(double progress) builder) =>
         action != SleeveAction.loading
         ? builder(0)
@@ -1313,6 +1359,7 @@ class _SongSleeveState extends ConsumerState<_SongSleeve> {
               track: track,
               builder: (context, status, onPressed) {
                 _previewPress = onPressed;
+                _tellKeys();
                 final on =
                     status == PreviewStatus.playing ||
                     status == PreviewStatus.loading;

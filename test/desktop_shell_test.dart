@@ -1956,6 +1956,26 @@ void main() {
       );
     });
 
+    testWidgets('the pane tells messages how far it is from the window', (
+      tester,
+    ) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: false, width: 1400);
+      void matches() {
+        final page = tester.getRect(contentPage());
+        expect(messagePane.value.start, closeTo(page.left, 1));
+        expect(messagePane.value.end, closeTo(1400 - page.right, 1));
+      }
+
+      matches();
+      expect(messagePane.value.start, greaterThan(0));
+      expect(messagePane.value.end, lessThan(1));
+      desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+      await tester.pumpAndSettle();
+      matches();
+      expect(messagePane.value.end, greaterThan(200));
+    });
+
     testWidgets('idle player bar stays in place with disabled controls', (
       tester,
     ) async {

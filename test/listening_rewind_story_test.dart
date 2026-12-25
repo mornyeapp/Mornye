@@ -12,6 +12,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/listening_rewind/rewind_chrome.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
@@ -532,6 +533,23 @@ void main() {
       expect(_page(tester), 2);
     });
 
+    testWidgets('Material starts the story bars past the window controls', (
+      tester,
+    ) async {
+      addTearDown(() => desktopWindowFullScreen.value = false);
+      await _open(tester, size: window);
+      final bars = find.byType(RewindProgress);
+      expect(
+        tester.getTopLeft(bars).dx,
+        greaterThan(desktopWindowControlsWidth),
+      );
+      expect(find.byType(DesktopWindowDragArea), findsOneWidget);
+      desktopWindowFullScreen.value = true;
+      await tester.pump();
+      expect(tester.getTopLeft(bars).dx, 16);
+      expect(findByTooltip('Close').hitTestable(), findsOneWidget);
+    });
+
     testWidgets('Mornye ends on capsules, Share and the card in the accent', (
       tester,
     ) async {
@@ -554,7 +572,6 @@ void main() {
 
     testWidgets('Material keeps its own row and a full Share', (tester) async {
       await _open(tester, size: window);
-      expect(find.byType(DesktopWindowDragArea), findsNothing);
       expect(findByTooltip('Next'), findsOneWidget);
       await _toEnd(tester);
       expect(find.byType(DesktopPushButton), findsNothing);

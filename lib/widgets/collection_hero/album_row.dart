@@ -298,13 +298,11 @@ class _AlbumRowState extends State<AlbumRow>
                     SizedBox(
                       height: AlbumRow.captionHeight(context),
                       width: double.infinity,
-                      child: CustomSingleChildLayout(
-                        delegate: _CaptionPlace(
-                          row: _row,
-                          index: _front,
-                          direction: _direction,
-                        ),
-                        child: _RowCaption(album: front),
+                      child: _RowCaption(
+                        album: front,
+                        row: _row,
+                        index: _front,
+                        direction: _direction,
                       ),
                     ),
                   ],
@@ -482,8 +480,11 @@ class _AlbumRowFlow extends FlowDelegate {
   bool shouldRelayout(_AlbumRowFlow oldDelegate) => side != oldDelegate.side;
 }
 
-/// Sets the caption under the album in turn, inside the row.
-class _CaptionPlace extends SingleChildLayoutDelegate {
+enum _CaptionLine { title, details }
+
+/// Sets each line under the middle of its album, inside the row. A long title
+/// at an end of the row does not take the line under it along.
+class _CaptionPlace extends MultiChildLayoutDelegate {
   _CaptionPlace({
     required this.row,
     required this.index,
@@ -495,20 +496,18 @@ class _CaptionPlace extends SingleChildLayoutDelegate {
   final double direction;
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen();
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
+  void performLayout(Size size) {
     final along = row.startOf(index) + row.sideOf(index) / 2 - row.slide;
     final middle = direction > 0 ? along : size.width - along;
-    return Offset(
-      (middle - childSize.width / 2).clamp(
-        0.0,
-        math.max(0, size.width - childSize.width),
-      ),
-      12,
-    );
+    var top = 12.0;
+    for (final line in _CaptionLine.values) {
+      if (!hasChild(line)) continue;
+      final box = layoutChild(line, BoxConstraints(maxWidth: size.width));
+      final last = math.max(0.0, size.width - box.width);
+      final start = (middle - box.width / 2).clamp(0, last).toDouble();
+      positionChild(line, Offset(start, top));
+      top += box.height;
+    }
   }
 
   @override
@@ -518,9 +517,17 @@ class _CaptionPlace extends SingleChildLayoutDelegate {
 
 /// The name of the album in turn, which gives way to the next one's.
 class _RowCaption extends StatelessWidget {
-  const _RowCaption({required this.album});
+  const _RowCaption({
+    required this.album,
+    required this.row,
+    required this.index,
+    required this.direction,
+  });
 
   final CarouselAlbum album;
+  final _RowState row;
+  final int index;
+  final double direction;
 
   @override
   Widget build(BuildContext context) {
@@ -534,30 +541,34 @@ class _RowCaption extends StatelessWidget {
         duration: motion.duration,
         switchInCurve: motion.curve,
         switchOutCurve: motion.leaving,
-        child: Column(
+        child: CustomMultiChildLayout(
           key: ValueKey((album.id, 'caption')),
-          mainAxisSize: MainAxisSize.min,
+          delegate: _CaptionPlace(row: row, index: index, direction: direction),
           children: [
-            Text(
-              album.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontSize: 18.5,
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface,
+            LayoutId(
+              id: _CaptionLine.title,
+              child: Text(
+                album.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 18.5,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
             ),
             if (album.details.isNotEmpty)
-              Text(
-                album.details,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 14.5,
-                  color: theme.colorScheme.onSurfaceVariant,
+              LayoutId(
+                id: _CaptionLine.details,
+                child: Text(
+                  album.details,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 14.5,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
           ],

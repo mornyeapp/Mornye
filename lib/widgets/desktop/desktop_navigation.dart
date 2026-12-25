@@ -25,7 +25,8 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_icon_mark.dart';
-import 'package:mornye/widgets/app_snack_bar.dart' show messageLift;
+import 'package:mornye/widgets/app_snack_bar.dart'
+    show messageLift, messagePane;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -483,10 +484,31 @@ class _IslandPresenceState extends State<_IslandPresence>
   void _liftMessages() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
     // Now Playing covers the island with the rest of the window.
-    messageLift.value = widget.shown && !desktopNowPlayingOpen.value
+    final covered = desktopNowPlayingOpen.value;
+    messageLift.value = widget.shown && !covered
         ? DesktopPlayerBar.insetOf(context)
         : 0;
+    messagePane.value = covered ? _wholeWindow : _paneInWindow();
   });
+
+  static const _wholeWindow = (start: 0.0, end: 0.0);
+
+  /// The pane against the shell's Scaffold, which shows the messages.
+  ({double start, double end}) _paneInWindow() {
+    final pane = context.findRenderObject();
+    final window = context
+        .findAncestorStateOfType<ScaffoldState>()
+        ?.context
+        .findRenderObject();
+    if (pane is! RenderBox || window is! RenderBox || !pane.hasSize) {
+      return _wholeWindow;
+    }
+    final left = pane.localToGlobal(Offset.zero, ancestor: window).dx;
+    final right = window.size.width - left - pane.size.width;
+    return Directionality.of(context) == TextDirection.rtl
+        ? (start: right, end: left)
+        : (start: left, end: right);
+  }
 
   @override
   void didUpdateWidget(_IslandPresence oldWidget) {
@@ -510,25 +532,39 @@ class _IslandPresenceState extends State<_IslandPresence>
   @override
   void dispose() {
     desktopNowPlayingOpen.removeListener(_liftMessages);
-    WidgetsBinding.instance.addPostFrameCallback((_) => messageLift.value = 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      messageLift.value = 0;
+      messagePane.value = _wholeWindow;
+    });
     _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    child: widget.child,
-    builder: (context, island) {
-      final value = _controller.value;
-      if (value == 0) return const SizedBox.shrink();
-      // It slides out past the window's edge, shadow and all.
-      return Transform.translate(
-        offset: Offset(0, (1 - value) * DesktopPlayerBar.insetOf(context)),
-        child: island,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth != _width) {
+        _width = constraints.maxWidth;
+        _liftMessages();
+      }
+      return AnimatedBuilder(
+        animation: _controller,
+        child: widget.child,
+        builder: (context, island) {
+          final value = _controller.value;
+          if (value == 0) return const SizedBox.shrink();
+          // It slides out past the window's edge, shadow and all.
+          return Transform.translate(
+            offset: Offset(0, (1 - value) * DesktopPlayerBar.insetOf(context)),
+            child: island,
+          );
+        },
       );
     },
   );
+
+  /// The pane's width as last measured.
+  double? _width;
 }
 
 /// How far the computer's Now Playing has opened, from 0 (closed) to 1

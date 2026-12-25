@@ -91,7 +91,7 @@ class _IslandMetrics {
     );
   }
 
-  static const double _restWidth = 460;
+  static const double _restWidth = FloatingChrome.computerWidth;
   static const double _narrowRest = 380;
 
   /// The room beside the resting card for repeat, lyrics, Up Next and More.

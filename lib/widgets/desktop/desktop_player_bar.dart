@@ -52,6 +52,8 @@ import 'package:mornye/widgets/desktop/track_table.dart'
     show LibraryExplicitBadge;
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_volume_scroll.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart'
+    show FloatingChrome;
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';

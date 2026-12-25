@@ -1526,16 +1526,28 @@ class _MainShellState extends ConsumerState<MainShell>
           : const <DesktopSidebarLink>[];
       return DownloadQueueFeedback(
         child: DesktopLinkTransferNotices(
-          child: Scaffold(
-            body: _withSelection(
-              (index) => DesktopShellLayout(
-                destinations: destinations,
-                selected: order[index.clamp(0, maxIndex)],
-                onSelected: (tab) => _onShellTabRequested(tab, tapped: true),
-                libraryLinks: links,
-                onOpenLibraryLink: _openDesktopLibraryLink,
-                onOpenProfile: mornye ? _openDesktopProfile : null,
-                body: body,
+          child: ValueListenableBuilder(
+            valueListenable: messagePane,
+            builder: (context, pane, child) => FloatingChromeFrame(
+              start: pane.start,
+              end: pane.end,
+              maxWidth: mornye
+                  ? null
+                  : FloatingChrome.computerWidth +
+                        2 * FloatingChrome.sideMargin,
+              child: child!,
+            ),
+            child: Scaffold(
+              body: _withSelection(
+                (index) => DesktopShellLayout(
+                  destinations: destinations,
+                  selected: order[index.clamp(0, maxIndex)],
+                  onSelected: (tab) => _onShellTabRequested(tab, tapped: true),
+                  libraryLinks: links,
+                  onOpenLibraryLink: _openDesktopLibraryLink,
+                  onOpenProfile: mornye ? _openDesktopProfile : null,
+                  body: body,
+                ),
               ),
             ),
           ),

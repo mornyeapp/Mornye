@@ -448,7 +448,9 @@ class RenderHeroSliver extends RenderSliver
     );
     final row = _part(HeroSlot.row)
       ?..layout(
-        m.figured ? aside : BoxConstraints(maxWidth: _width),
+        m.figured || m.form == CollectionForm.pane
+            ? aside
+            : BoxConstraints(maxWidth: _width),
         parentUsesSize: true,
       );
     final buttons = row?.size ?? Size.zero;

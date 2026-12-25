@@ -778,10 +778,10 @@ Future<void> showPodcastEpisodeMenu(
           ),
         ),
         if (!canDownload)
+          // A row of the list: a button has no room for the reason.
           ContextMenuAction(
             icon: Icons.download_outlined,
             label: l10n.podcastDownloadNeedsFollow,
-            kind: MenuKind.downloadEpisode,
             onSelected: null,
           )
         else if (downloaded) ...[

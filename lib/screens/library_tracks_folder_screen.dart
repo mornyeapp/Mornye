@@ -935,6 +935,12 @@ class _LibraryTracksFolderScreenState
     if (!mounted || request != _selectedTrackFiles) return false;
     final showPlayer = ref.read(playerUiEnabledProvider);
     final paths = _localPaths(media);
+    // How many of the songs there are to download.
+    final missing = switch (widget.mode) {
+      LibraryTracksFolderMode.wishlist => count,
+      _ when count == 1 => canPlay ? 0 : 1,
+      _ => count - media.length,
+    };
     final groups = <List<ContextMenuAction>>[
       [
         if (canPlay)
@@ -947,7 +953,8 @@ class _LibraryTracksFolderScreenState
               _playFrom(tracks, index);
             },
           ),
-        if (count == 1)
+        // Without a file it would start the download instead.
+        if (count == 1 && canPlay)
           ContextMenuAction(
             icon: Icons.info_outline,
             label: l10n.desktopMenuShowDetails,
@@ -973,10 +980,10 @@ class _LibraryTracksFolderScreenState
               kind: next ? MenuKind.playNext : MenuKind.addToQueue,
               onSelected: () => _playSelectedFiles(media, playNext: next),
             ),
-        if (widget.mode == LibraryTracksFolderMode.wishlist)
+        if (missing > 0)
           ContextMenuAction(
             icon: Icons.download,
-            label: '${l10n.settingsDownload} ($count)',
+            label: '${l10n.settingsDownload} ($missing)',
             kind: MenuKind.download,
             onSelected: () => _downloadSelected(request.tracks),
           ),

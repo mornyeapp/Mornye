@@ -203,6 +203,13 @@ class _TransientSnackBar extends SnackBar {
 /// window; messages float above it.
 final messageLift = ValueNotifier<double>(0);
 
+/// How far that player's pane keeps from the window's edges; messages stand
+/// over the pane, not over the rail or the lyrics beside it.
+final messagePane = ValueNotifier<({double start, double end})>((
+  start: 0,
+  end: 0,
+));
+
 /// How a Material message rises, and how its words change.
 AppMotionSpec _boardEntrance(BuildContext context) => AppMotion.spatialFast(
   context,
@@ -393,15 +400,25 @@ class _PlacedSnackBarState extends State<_PlacedSnackBar> {
     );
   }
 
-  /// A tablet's message takes the floating chrome's width, centred over the
-  /// pane beside the rail, as the mini player and bar are.
+  /// A message on a tablet or computer takes the floating chrome's width,
+  /// centred over the pane as the player is. A computer's page outside the
+  /// shell centres it in the window.
   Widget _overPane(BuildContext context, SnackBar shown) {
     final frame = FloatingChromeFrame.maybeOf(context);
-    final widest = frame?.maxWidth;
-    if (frame == null || widest == null) return shown;
+    final widest =
+        frame?.maxWidth ??
+        (isDesktopPlatform && !_inSheet
+            ? FloatingChrome.computerWidth + 2 * FloatingChrome.sideMargin
+            : null);
+    if (widest == null) return shown;
+    final before = frame?.start ?? 0;
+    final after = frame?.end ?? 0;
     final direction = Directionality.of(context);
     final rtl = direction == TextDirection.rtl;
-    final pane = MediaQuery.sizeOf(context).width - frame.start;
+    final pane = math.max(
+      0.0,
+      MediaQuery.sizeOf(context).width - before - after,
+    );
     final side =
         (pane - math.min(pane, widest)) / 2 + FloatingChrome.sideMargin;
     // The message keeps its own margin; the rest is padding around it.
@@ -409,8 +426,8 @@ class _PlacedSnackBarState extends State<_PlacedSnackBar> {
         .resolve(direction);
     return Padding(
       padding: EdgeInsetsDirectional.only(
-        start: math.max(0, frame.start + side - (rtl ? own.right : own.left)),
-        end: math.max(0, side - (rtl ? own.left : own.right)),
+        start: math.max(0, before + side - (rtl ? own.right : own.left)),
+        end: math.max(0, after + side - (rtl ? own.left : own.right)),
       ),
       child: shown,
     );

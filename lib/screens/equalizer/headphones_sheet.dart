@@ -13,6 +13,7 @@ import 'package:mornye/screens/equalizer/sound_shape.dart';
 import 'package:mornye/services/headphones/autoeq_directory.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -235,6 +236,7 @@ class _HeadphonesSheetState extends ConsumerState<_HeadphonesSheet> {
               hintText: l10n.headphonesSearch,
               clearTooltip: l10n.dialogClear,
               samplesBackdrop: false,
+              autofocus: isDesktopPlatform,
               onChanged: _search,
               onClear: _clear,
             ),

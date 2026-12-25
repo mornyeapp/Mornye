@@ -5,6 +5,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/collection_hero/album_carousel.dart';
+import 'package:mornye/widgets/collection_hero/album_row.dart';
 import 'package:mornye/widgets/collection_hero/collection_collage.dart';
 import 'package:mornye/widgets/collection_hero/collection_hero.dart';
 import 'package:mornye/widgets/collection_hero/cover_collage.dart';
@@ -45,6 +46,7 @@ void main() {
       bool playing = false,
       HeroPictureKind kind = HeroPictureKind.cover,
       Widget meta = const Text('Details'),
+      bool crowded = false,
     }) => CustomScrollView(
       controller: scroll,
       slivers: [
@@ -64,6 +66,8 @@ void main() {
             isPlaying: playing,
             onPlay: () => plays++,
             onShuffle: () {},
+            onDownload: crowded ? () {} : null,
+            onAddToPlaylist: crowded ? () {} : null,
           ),
           appBarActions: const [
             IconButton(icon: Icon(Icons.more_horiz), onPressed: null),
@@ -241,6 +245,24 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('buttons that a narrow column has no room for grow narrower', (
+      tester,
+    ) async {
+      _phone(tester, const Size(804, 600));
+      await tester.pumpWidget(_app(page(crowded: true)));
+      await tester.pumpAndSettle();
+      final buttons = find.byType(HeroRowButton);
+      expect(buttons, findsNWidgets(3));
+      final last = tester.getRect(buttons.last);
+      expect(last.width, inInclusiveRange(44, HeroRowButton.width - 1));
+      expect(last.top, tester.getRect(buttons.first).top);
+      expect(
+        last.right,
+        lessThan(tester.getRect(find.text('Row 0')).left - 16),
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('an upright tablet stands the cover beside its title, over '
         'the songs', (tester) async {
@@ -420,6 +442,51 @@ void main() {
       });
     }
   });
+
+  for (final text in TextDirection.values) {
+    testWidgets('a long album name at the end of a row leaves its year under '
+        'the cover (${text.name})', (tester) async {
+      _phone(tester, const Size(900, 700));
+      await tester.pumpWidget(
+        _app(
+          text: text,
+          ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            children: [
+              AlbumRow(
+                albums: [
+                  for (final (id, title) in [
+                    ('a', 'A name far longer than the cover it stands under'),
+                    ('b', 'Short'),
+                  ])
+                    CarouselAlbum(
+                      id: id,
+                      title: title,
+                      details: '2026',
+                      cover: (_, size) =>
+                          ColoredBox(key: Key('art $id'), color: Colors.teal),
+                      onOpen: () {},
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final cover = tester.getRect(find.byKey(const Key('art a')));
+      final title = tester.getRect(find.textContaining('A name far longer'));
+      expect(title.width, greaterThan(cover.width));
+      expect(
+        text == TextDirection.ltr ? title.left : title.right,
+        text == TextDirection.ltr ? cover.left : cover.right,
+      );
+      expect(
+        tester.getCenter(find.text('2026')).dx,
+        moreOrLessEquals(cover.center.dx, epsilon: 1),
+      );
+    });
+  }
 
   group('the album carousel', () {
     late List<String> opened;
