@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -20,6 +21,7 @@ import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_title_shade.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
@@ -41,6 +43,7 @@ class MaterialPlayerBackdrop extends StatelessWidget {
     this.videoUrl,
     this.resolvingVideo = false,
     this.onVideoError,
+    this.titleTop,
   });
 
   /// Where the cover starts to fade at the medium Cover fade setting.
@@ -75,6 +78,10 @@ class MaterialPlayerBackdrop extends StatelessWidget {
 
   final VoidCallback? onVideoError;
 
+  /// Where the title starts on the page, for the shade that keeps it
+  /// readable on the cover ([PlayerTitleShade]). Null leaves the cover bare.
+  final ValueListenable<double?>? titleTop;
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
@@ -94,6 +101,7 @@ class MaterialPlayerBackdrop extends StatelessWidget {
     // A skip fades the next cover in over this one, as the card cover does.
     // It fills the box edge to edge, so it fades without growing.
     final trackChange = playerTrackChangeMotion(context);
+    final titleTop = this.titleTop;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -120,6 +128,12 @@ class MaterialPlayerBackdrop extends StatelessWidget {
               // The flying cover must keep its fade in the route overlay.
               child: _FadedArtwork(
                 fadeStart: fadeStart,
+                shade: titleTop == null
+                    ? null
+                    : PlayerTitleShade(
+                        titleTop: titleTop,
+                        color: colorScheme.surface,
+                      ),
                 child: !playsMotionArtwork
                     ? PlayerArtwork(
                         artUri: artUri,
@@ -198,14 +212,27 @@ double _fadeTop(double height, double fadeStart, double devicePixelRatio) {
 /// offscreen mask; a second copy of the same artwork, sharing its decode,
 /// draws the rows above it directly.
 class _FadedArtwork extends StatelessWidget {
-  const _FadedArtwork({required this.fadeStart, required this.child});
+  const _FadedArtwork({
+    required this.fadeStart,
+    required this.shade,
+    required this.child,
+  });
 
   final double fadeStart;
+  final PlayerTitleShade? shade;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final shade = this.shade;
+    final child = shade == null
+        ? this.child
+        : PlayerTitleShaded(
+            shade: shade,
+            fadeStart: fadeStart,
+            child: this.child,
+          );
     final cover = Stack(
       fit: StackFit.passthrough,
       children: [
@@ -227,6 +254,7 @@ class _FadedArtwork extends StatelessWidget {
     return UpNextPart(
       role: UpNextPartRole.cover,
       fadeStart: fadeStart,
+      shade: shade,
       pictureWidth: PlayerArtwork.transitionCacheWidth(context),
       child: PlayerMorphPart(
         role: PlayerMorphRole.cover,

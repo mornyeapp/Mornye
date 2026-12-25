@@ -49,6 +49,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Song titles on busy covers**: In the Material style with the full screen cover, the title and artist in the player could disappear into the picture behind them. The cover now blends into the page's color just above the title, so the text stays readable on any cover, in the light and dark theme.
 - **Popular songs with large text**: On online artist pages, large text cut off the last rows of *Popular*. All five now have room.
 - **Artists listed once in the Library**: In 5.6.0, songs by several artists made extra entries such as "Ana, Ben" beside Ana. Each artist is now listed once again, with the shared albums and songs on their page. Compilations stay under *Various Artists* instead of adding every singer on them.
 - **App icon**: On Android and iPhone, choosing another app icon in *Settings > Appearance* had no effect in 5.6.0, and the Christmas icon did not appear. Both work again.

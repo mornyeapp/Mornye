@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/player_title_shade.dart';
 
 /// The parts of the open player that travel into the playing card of Up
 /// next, where they show again.
@@ -22,6 +23,9 @@ typedef UpNextPartPlace = ({
 
   /// Where a cover that fills the screen starts to fade out, or 1.
   double fadeStart,
+
+  /// What keeps the title readable on that cover.
+  PlayerTitleShade? shade,
 
   /// The width the cover was decoded at.
   int pictureWidth,
@@ -185,6 +189,7 @@ class UpNextStage extends ChangeNotifier {
         fontSize: part._look.fontSize,
         corner: part._look.corner,
         fadeStart: part._look.fadeStart,
+        shade: part._look.shade,
         pictureWidth: part._look.pictureWidth,
       );
     }
@@ -221,6 +226,7 @@ typedef UpNextPartLook = ({
   double fontSize,
   double corner,
   double fadeStart,
+  PlayerTitleShade? shade,
   int pictureWidth,
 });
 
@@ -233,6 +239,7 @@ class UpNextPart extends SingleChildRenderObjectWidget {
     this.fontSize = 0,
     this.corner = 0,
     this.fadeStart = 1,
+    this.shade,
     this.pictureWidth = 0,
     super.child,
   });
@@ -241,12 +248,14 @@ class UpNextPart extends SingleChildRenderObjectWidget {
   final double fontSize;
   final double corner;
   final double fadeStart;
+  final PlayerTitleShade? shade;
   final int pictureWidth;
 
   UpNextPartLook get _look => (
     fontSize: fontSize,
     corner: corner,
     fadeStart: fadeStart,
+    shade: shade,
     pictureWidth: pictureWidth,
   );
 

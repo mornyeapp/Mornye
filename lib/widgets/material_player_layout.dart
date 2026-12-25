@@ -27,6 +27,7 @@ import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
+import 'package:mornye/widgets/player_title_shade.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
@@ -70,6 +71,8 @@ class MaterialPlayerLayout extends StatelessWidget {
     required this.onOpenQueue,
     this.onOpenLyrics,
     this.fullScreenArtwork = false,
+    this.titleTop,
+    this.above = 0,
     this.landscapeLyricsArtwork = false,
     this.barHeight = 0,
     this.immersive = false,
@@ -91,6 +94,13 @@ class MaterialPlayerLayout extends StatelessWidget {
 
   /// The page backdrop paints the cover; this area only keeps its gestures.
   final bool fullScreenArtwork;
+
+  /// Told where the title starts on the page, for the shade behind it on a
+  /// [fullScreenArtwork] cover.
+  final ValueNotifier<double?>? titleTop;
+
+  /// How far below the top of the page this layout starts.
+  final double above;
 
   /// How much of the top the page's own bar covers. The lyrics pass under
   /// it to the top of the screen; everything else stays below.
@@ -503,15 +513,26 @@ class MaterialPlayerLayout extends StatelessWidget {
         final showVolume =
             height >=
             MediaQuery.textScalerOf(context).scale(_volumeMinColumnHeight);
+        const titleGap = 12.0;
+        final titleTop = fullScreenArtwork ? this.titleTop : null;
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Column(
             children: [
-              Expanded(child: visual()),
+              Expanded(
+                child: titleTop == null
+                    ? visual()
+                    : PlayerTitleTopFinder(
+                        titleTop: titleTop,
+                        above: above,
+                        gap: titleGap,
+                        child: visual(),
+                      ),
+              ),
               PlayerLyricsControlsCollapse(
                 hidden: immersive && showLyrics,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: titleGap),
                   child: PlayerQueueSwipeRegion(
                     onOpenQueue: onOpenQueue,
                     child: showVolume ? withVolume : withoutVolume,

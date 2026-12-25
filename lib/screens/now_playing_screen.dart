@@ -304,6 +304,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   final _motionArtworkKey = GlobalKey();
   final _artworkDim = ValueNotifier(0.0);
 
+  /// Where the title of the Material player starts on the page.
+  final _titleTop = ValueNotifier<double?>(null);
+
   /// The still cover [_artworkDim] belongs to, and what was read for the
   /// covers shown before: a cover seen again starts with its layer, so the
   /// player does not open bright and darken once the first reading lands.
@@ -510,6 +513,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     _lyricsTranslation.cancel(owner: this);
     _trackMetadata.dispose();
     _artworkDim.dispose();
+    _titleTop.dispose();
     _seekPreview.dispose();
     super.dispose();
   }
@@ -1073,6 +1077,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                         onCompactPlayerTouch: () =>
                             _compactPlayerTouched = true,
                         fullScreenArtwork: materialFullScreen,
+                        titleTop: _titleTop,
+                        above: materialUnderBar
+                            ? 0
+                            : MediaQuery.paddingOf(context).top +
+                                  kToolbarHeight,
                         landscapeLyricsArtwork: ref.watch(
                           settingsProvider.select(
                             (s) => s.landscapeLyricsArtwork,
@@ -1378,6 +1387,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                     coverFade,
                   ),
                   wholeCover: wholeCover,
+                  titleTop: _titleTop,
                   movingBackground: movingBackground,
                   playsMotionArtwork: true,
                   videoUrl: motionArtwork?.source,

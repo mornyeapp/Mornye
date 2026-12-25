@@ -2054,9 +2054,17 @@ class UpNextScene extends ChangeNotifier {
     }
 
     if (face.fade > .001) {
-      final start = partOf(UpNextPartRole.cover)?.fadeStart ?? 1;
+      final cover = partOf(UpNextPartRole.cover);
+      final start = cover?.fadeStart ?? 1;
       canvas.saveLayer(face.cover, Paint());
       draw(alpha);
+      cover?.shade?.paint(
+        canvas,
+        face.cover,
+        height: cover.rect.height,
+        fadeStart: start,
+        strength: face.fade * alpha,
+      );
       canvas
         ..drawRect(
           face.cover,
